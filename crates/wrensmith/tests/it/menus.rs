@@ -273,5 +273,6 @@ async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppConte
     cx.update(MainWindow::open).await.unwrap();
     assert_eq!(count(cx), 4);
     cx.update(|cx| add(cx, feature::add_items));
-    assert_eq!(count(cx), 5);
+    // The feature brings the menus Git and Tools.
+    assert_eq!(count(cx), 6);
 }

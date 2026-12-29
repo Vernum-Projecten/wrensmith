@@ -6,8 +6,10 @@
 Everything that the menus will hold, with the [requirement](requirements.md) behind it. This
 page is the plan. An item appears in the app when its feature works, and never earlier.
 
-- macOS shows the menus at the top of the screen. Windows and Linux show them inside the
-  window (DSK-1, DSK-2).
+- macOS shows the menus at the top of the screen and draws them itself. We give it the names,
+  the keys and the lines between groups, and draw nothing of our own. Windows and Linux show our
+  own menus inside the window, which can also hold an icon and a count (DSK-1, DSK-2). An icon
+  or a count never says something that the name leaves out.
 - Each item is one action. The command palette, shortcuts, buttons and right-click menus use
   the same one (DSK-6).
 - Phase 1 is the first working editor. The [roadmap](roadmap.md) has all phases. "Later"

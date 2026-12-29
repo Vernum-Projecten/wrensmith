@@ -573,8 +573,14 @@ Each line of code with its person and day. Requirements: GIT-8.
 
 ![Who changed each line screen: each line of code with its person and day](git-lines.jpg)
 
-### The Git menu
+### The Git menu on macOS
 
-Every command of Git in one menu. Requirements: DSK-1, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
+macOS draws the menu, with our items as text. Requirements: DSK-1, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
 
-![The Git menu screen: every command of Git in one menu](git-menu.jpg)
+![The Git menu on macOS screen: macOS draws the menu, with our items as text](git-menu.jpg)
+
+### The Git menu on Windows and Linux
+
+Our own menu inside the window, with icons and counts. Requirements: DSK-2, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
+
+![The Git menu on Windows and Linux screen: our own menu inside the window, with icons and counts](git-menu-windows.jpg)
