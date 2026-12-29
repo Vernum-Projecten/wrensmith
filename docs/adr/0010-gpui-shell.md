@@ -51,5 +51,24 @@ Sharing them on the graphics card comes later if measurements ask for it. GPUI
 - GPUI and GPUI Kit are under Apache-2.0, which fits beside MIT code. Zed's own
   terminal code is GPL and is not copied.
 
+## What S1 measured on macOS
+
+Measured on 2026-12-29 on an Apple M5 Pro with 48 GB, a development build and a scene
+with 12 simple creatures. Windows and Linux still have to be measured, so this decision
+stays proposed.
+
+| Picture | Game makes | Window draws | Input to picture, middle | Slowest 5% take more than |
+| --- | --- | --- | --- | --- |
+| 1280 by 800 | 60 a second | 56 a second | 12 ms | 27 ms |
+| 3200 by 2000 | 59 a second | 55 a second | 16 ms | 41 ms |
+
+- The time runs from sending the input to having the new picture in the window's hands.
+  The time until the screen shows it is not in it. The slowest single one took 127 ms.
+- Copying a picture out of shared memory took 0.07 ms and 0.47 ms. Main memory is fast
+  enough on this computer.
+- GPUI slows a window that is not in front to 30 pictures a second. The setting is
+  `inactive_frame_interval`. Wrensmith turns the limit off while a game plays.
+- After a crash of the game the window stayed, and the game ran again within 0.5 seconds.
+
 If the engine cannot run without a window or the delay is too high, the fallback
 is one Bevy app with a Wrensmith theme.

@@ -30,5 +30,9 @@ agreement.
 
 - The engine can crash, restart or be replaced while the shell keeps running.
 - Scene data is copied between processes, so large scenes load in parts.
+- S1 on macOS used one channel for messages and shared memory with three pictures for the
+  frames. Selecting, moving, changing values and keys all worked over it. The test used a
+  local network port with a token and plain JSON. The private socket and the final
+  encoding still have to be built and measured.
 - Jackdaw has its own protocol for the game. S1 decides whether Wrensmith uses it,
   wraps it or adds to it. The encoding is chosen there too, by measurement.

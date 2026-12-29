@@ -42,6 +42,20 @@ The Remote Protocol has a web server without a sign-in as one of its ways to con
 We leave that out and connect it to our own private socket
 ([ADR 0012](0012-process-protocol.md)). A released game contains none of it.
 
+## What S1 found on macOS
+
+Mesh picking, the handles and the Remote Protocol work without a real window. Three things
+needed help:
+
+- The handles read the mouse from a main window. The game gets a pretend window without a
+  screen, and we write our mouse into it.
+- Bevy's own loop for a program without a window made 41 pictures a second when asked for
+  60. A loop of our own that waits more precisely made 60.
+- The handles draw with a second camera, so "every 3D camera" also finds that one. Only
+  the camera of the game may be marked for the handles.
+
+The rotate and scale handles, the orbit camera and the world grid were not tested yet.
+
 ## Consequences
 
 - The engine process becomes smaller, and improves when Bevy does.

@@ -58,6 +58,37 @@ game maker finds things where they expect them. The
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
   project.
 
+## Values in the inspector
+
+A scan of Bevy 0.20.1 on 2026-12-29 found 272 components that programs can read, and
+these kinds of values in them. The field follows from the type, so the components of a
+game work the same way.
+
+| Kind of value | How the inspector shows it |
+| --- | --- |
+| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A switch shows the four numbers. What you typed stays as typed, because several sets of degrees mean the same rotation |
+| Other angles | Bevy stores radians, for example for the camera's field of view. We show degrees |
+| Position | Relative to the parent, as Bevy stores it. The place in the world is shown too |
+| Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
+| Light | With its unit: lumen for a lamp, lux for the sun |
+| Colour | A picker with transparency. Values above 1 are allowed, because glow uses them |
+| On or off | A switch |
+| Choice | A menu. A choice with values of its own shows them below it |
+| Optional value | A switch between "not set" and a value |
+| Lists, and pairs of name and value | Rows you can add, move and remove |
+| Range | Two fields, from and to |
+| Time | Seconds |
+| Sizes of game menus | A number with its unit, such as pixels or percent |
+| Layers | A list of names with check marks |
+| File | A field that takes only the right kind, with a preview |
+| Link to another thing | Its name. Click to go there, or pick one in the 3D view |
+| Component without values | Only its name. Being there is what it does |
+| Worked out by Bevy | Shown, and locked |
+| Not readable, such as a function | Its name, and why it cannot be changed |
+
+A component that does not offer its values to other programs shows as a name with the
+line of code that would change that.
+
 ## A task from start to end
 
 1. You select something and write what should change, or write a wider task in the

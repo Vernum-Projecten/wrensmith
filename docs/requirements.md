@@ -161,6 +161,9 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-34 | Should | Make a new component from a form that writes the Rust code. |
 | SCN-35 | Should | Measure distances, and snap to the corners and surfaces of other things. |
 | SCN-36 | Should | Play as a chosen screen size, and with a controller. |
+| SCN-37 | Must | Show every value of a component in the inspector with a fitting field, and say so when a value cannot be shown or changed. |
+| SCN-38 | Must | Show a rotation in degrees by default, and as x, y, z and w on request. |
+| SCN-39 | Must | Show which values differ from their default, and set one back. |
 
 ### Parts of the game
 
