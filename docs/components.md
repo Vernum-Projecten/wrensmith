@@ -4,8 +4,8 @@
 # Components
 
 Which ready part of [GPUI Kit](https://gpui-kit.com/component/) each part of our
-[designs](design/README.md) uses, and what we make ourselves. Read on 2026-12-29 for
-GPUI Kit 1.2.0. Read the page of a component before you use it.
+[designs](design/README.md) uses, and what we make ourselves. All 129 pages were
+read next to all 61 screens on 2026-12-29, for GPUI Kit 1.2.0. Read the page of a component before you use it.
 
 GPUI Kit has three layers:
 
@@ -20,29 +20,48 @@ component differ in a detail, the component wins.
 
 ## Ready to use
 
-| Part of the design | Component |
-| --- | --- |
-| Panels that move, split, stack and come back | `Dock`, with `PanelRegistry` for the saved layout |
-| Tabs of scenes and files | The tabs of `Dock` |
-| The bar at the top | `TitleBar`, `Toolbar`, `Button` groups, `DropdownMenu` |
-| The bar at the bottom | `StatusBar` |
-| Menus in the window and right-click menus | `AppMenuBar`, `NativeMenu` |
-| Scene tree, folders of the assets | `Tree`: several selected, search, arrow keys, loading in parts |
-| Groups in the inspector | `Collapsible` or `Accordion` |
-| Values in the inspector | `NumberInput`, `Input`, `Slider`, `Switch`, `Select`, `Combobox`, `ColorPicker` |
-| Settings and project settings | `Settings`, with pages, search and "set back" |
-| Command palette and the add menu | `Command` |
-| Code editor and console | `Editor`, `VirtualList` |
-| Changed files and code | `Diff` |
-| Tasks and questions of an agent | `Message`, `MessageScroller`, `Questionnaire`, `Attachment`, `Marker` |
-| The message box beside a selection | `Popover` with `Textarea` |
-| Lists with columns, such as languages and saved games | `DataTable` |
-| Curves of the profiler | `Chart`, `Plot` |
-| Progress, first build, background work | `Progress`, `Stepper`, `Spinner`, `Notification` |
-| Questions before something is lost | `AlertDialog` |
-| Empty panels | `Empty` |
-| Help beside the work | `TextView`, which shows Markdown |
-| Shortcuts | `Kbd` |
+| Part of the design | Component | Know this |
+| --- | --- | --- |
+| Panels that move, split and stack | `DockArea` with `DockSkin` | A saved layout keeps panels it does not know. A panel cannot float or leave its window |
+| Tabs of scenes and files | The tabs of `Dock` | A middle click closes. The right-click menu is ours |
+| The bar at the top | `TitleBar`, `Toolbar`, `ToolbarGroup`, `DropdownButton` | Nothing moves to a menu by itself when the window is narrow |
+| The bar at the bottom | `StatusBar` | |
+| Menus in the window | `AppMenuBar` | |
+| Right-click menus | `NativeMenu` | It shows no shortcuts and no red item |
+| Scene tree, folders of the assets | `Tree` | `set_items` clears the selection, so we put it back by id. Search and dragging are ours |
+| Pages of Home and Settings | `Sidebar` | |
+| Place in the assets | `Breadcrumb` | |
+| Projects, checkpoints, problems, activity | `List` | It has sections, search and rows of different heights |
+| Groups in the inspector | `Collapsible` or `Accordion` | |
+| A number with X, Y, Z or a unit | `NumberInput` with `stepper(false)`, prefix and suffix | It takes only a point for decimals |
+| On or off, one of a few, one of many | `Switch`, `ToggleGroup`, `Select` | A click on the chosen `ToggleGroup` item clears it, which we refuse |
+| Names with check marks | `Combobox` with several choices | |
+| A value on a scale | `Slider` | It can be logarithmic, and it says when dragging ends |
+| A colour | `ColorSelect` | It holds 0 to 1. Brighter light is a colour with a strength |
+| Hour of the day | `TimeField` | |
+| Settings and project settings | `Settings` | One column. It can open at one setting. It writes at every letter, so a project needs our own fields |
+| Dialogs with fields | `Form`, `Field` | |
+| Cards of which you choose one | `Radio` and `RadioGroup` of Base with our look | Arrow keys come with it |
+| Command palette and the add menu | `Command` | Groups and no submenus. It finds exact text only |
+| Code editor | `Editor` | Completion, errors and hover are ready to fill. Lines of our own inside the code are not possible |
+| Changed code, and merging it | `Diff`, `DiffFile::parse_conflicts` | It scrolls itself, so it never stands in another scrolling area |
+| A few lines of code with a message | `DiffFile::excerpts` | |
+| Questions of an agent through our MCP server | `Questionnaire` | The talk itself is in the terminal (ADR 0003) |
+| The message box beside a selection | `Popover` with `InputGroup` | The selected things can be tokens in the text |
+| Pictures sent along | `Attachment` | Its remove button shows only under the mouse |
+| Tables, such as languages and add-ons | `DataTable` | Row heights do not follow the text size, so we pass one. `cell_label` and `cell_text` are ours |
+| Short fixed tables | `Table` | |
+| Names with values, only to read | `DescriptionList` | |
+| Lines and bars that you look at | `Chart` | No clicks and no keyboard |
+| Progress, first build, background work | `Progress`, `Stepper`, `Spinner` | |
+| A message for the whole window | `Notification` | It can also go to the system |
+| A message in one panel | `Alert` | |
+| Two buttons before something is lost | `AlertDialog` | |
+| More choices or content | `Dialog` | It puts the focus on the first control, so we set the focus ourselves |
+| Empty panels | `Empty` | |
+| Help beside the work | `TextView`, which shows Markdown | It fetches pictures from the internet, which we block |
+| Shortcuts | `Kbd` | It writes `⌘P` on macOS and `Ctrl+P` elsewhere |
+| Back and forward | `History` of Base | |
 
 ## Built from ready parts
 
@@ -51,20 +70,24 @@ component differ in a detail, the component wins.
 | Position, rotation and scale | Three `NumberInput` with a coloured letter. We add changing a value by dragging, which GPUI Kit does not have |
 | Asset grid with pictures | `VirtualList` with our own tile |
 | A field that takes an asset | `Select` with a small picture, and dropping onto it |
-| Undo list | `UndoHistory` groups steps. Our commands stay the owner of undo (ADR 0020) |
+| Undo list | `List`, filled by our own commands (ADR 0020). `UndoHistory` does not let anyone read its steps |
 | Comparing two pictures | Two `Image` and one `Slider` |
 
 ## Made by us
 
 | Part | Why |
 | --- | --- |
-| 3D view | It shows the picture of the engine, with its own keyboard and screen reader support |
+| 3D view, with bars and messages over it | It shows the picture of the engine, with its own keyboard and screen reader support |
 | Handles, grid and shapes in the 3D view | The engine draws them (Bevy) |
 | Terminal | GPUI Kit has none (ADR 0003) |
-| Timeline, keys and cutscenes | GPUI Kit has none |
+| One timeline for animation and cutscenes | GPUI Kit has none |
 | Curves and gradients that you change | `Plot` only shows. We add points that move |
+| Boxes with lines, for behaviour | GPUI Kit has none |
+| Bars inside bars, for the profiler and the systems | `Chart` has one value for each bar. `Plot` and `Stack` help |
+| Scene differences and merging | Only we know what a scene means |
 | Drawing on a picture | GPUI Kit has none |
-| Sound waves | GPUI Kit has none |
+| Wave and level of a sound | GPUI Kit draws only a live microphone |
+| Recording a key or a controller button | GPUI Kit has none |
 
 These need the most time, so each one starts with a small test of its hardest part.
 

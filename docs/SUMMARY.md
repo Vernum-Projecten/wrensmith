@@ -12,6 +12,7 @@
 - [Roadmap](roadmap.md)
 - [Compared with other engines](comparison.md)
 - [All the screens](design/README.md)
+- [Changes to the designs](design/changes.md)
 
 # How it is made
 
