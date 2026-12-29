@@ -4,7 +4,7 @@
 # Screen designs
 
 These pictures show how Wrensmith should look and what each screen holds. They are
-drawings, and nothing here is built yet. The island project in them is an example. Numbers, names and file contents are
+drawings of the plan. [What the pictures do not show](notes.md) is for the people who build them. The island project in them is an example. Numbers, names and file contents are
 examples. The MCP logo
 in them belongs to the Model Context Protocol project. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
@@ -72,9 +72,9 @@ Skeleton, clips and timeline. Requirements: SCN-15.
 
 ### Terrain
 
-Brushes, ground layers and scatter. Requirements: SCN-10.
+A tool of the 3D view, with brushes, ground layers and scatter. Requirements: SCN-10.
 
-![Terrain screen: brushes, ground layers and scatter](terrain.jpg)
+![Terrain screen: a tool of the 3D view, with brushes, ground layers and scatter](terrain.jpg)
 
 ### Build error
 
@@ -122,11 +122,23 @@ A task under way, with a question. Requirements: TSK-1 to TSK-4, AI-9.
 
 ![Agent screen: a task under way, with a question](agent.jpg)
 
+### The AI waits
+
+Only the terminal of the AI tool knows the question. Requirements: AI-9, TSK-3.
+
+![The AI waits screen: only the terminal of the AI tool knows the question](agent-waiting.jpg)
+
 ### Review
 
-Before and after, the changes, and what was measured. Requirements: TSK-5 to TSK-8, CTL-6.
+The changed code, what was measured, and what was not checked. Requirements: TSK-5 to TSK-8, CTL-6.
 
-![Review screen: before and after, the changes, and what was measured](review.jpg)
+![Review screen: the changed code, what was measured, and what was not checked](review.jpg)
+
+### Review in pictures
+
+The game before and after, and the changed value. Requirements: TSK-5 to TSK-8, CTL-6.
+
+![Review in pictures screen: the game before and after, and the changed value](review-pictures.jpg)
 
 ### Checkpoints
 
@@ -144,15 +156,21 @@ Search the scene, assets and commands. Requirements: DSK-6.
 
 ### Build game
 
-Make a build to share. Requirements: SHP-1, SHP-2.
+Choose the system, the name and the folder. Requirements: SHP-1, SHP-2.
 
-![Build game screen: make a build to share](build-game.jpg)
+![Build game screen: choose the system, the name and the folder](build-game.jpg)
+
+### The game is being built
+
+The steps of the build, which you can hide. Requirements: SHP-1, DSK-10.
+
+![The game is being built screen: the steps of the build, which you can hide](building.jpg)
 
 ### Settings
 
-Theme, AI tools and privacy. Requirements: DSK-8, Q-7.
+Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Settings screen: theme, AI tools and privacy](settings.jpg)
+![Settings screen: theme, text size, language and privacy](settings.jpg)
 
 ### Windows
 
@@ -166,13 +184,25 @@ The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
 
 ![Linux light screen: the light theme, with the menus inside the window](linux-light.jpg)
 
+### The smallest window
+
+What stays when the window is 800 by 500 pixels. Requirements: DSK-7.
+
+![The smallest window screen: what stays when the window is 800 by 500 pixels](small-window.jpg)
+
+### Large text
+
+The editor with its text at 200%. Requirements: DSK-15.
+
+![Large text screen: the editor with its text at 200%](large-text.jpg)
+
 ## Set up the game
 
 ### Project settings
 
-Name, window, icon and graphics. Requirements: PRJ-6.
+Name, window, icon and files. Requirements: PRJ-6.
 
-![Project settings screen: name, window, icon and graphics](project-settings.jpg)
+![Project settings screen: name, window, icon and files](project-settings.jpg)
 
 ### Controls
 
@@ -238,6 +268,12 @@ One menu with everything you can add. Requirements: SCN-22.
 
 ![Add screen: one menu with everything you can add](add.jpg)
 
+### Create
+
+What you can make in the assets, with a few words for each. Requirements: AST-1, SCN-15, SCN-17, SCN-18, SCN-20.
+
+![Create screen: what you can make in the assets, with a few words for each](create.jpg)
+
 ### Right-click menu
 
 Actions for the thing under the pointer. Requirements: SCN-23.
@@ -284,17 +320,17 @@ Background work and messages. Requirements: DSK-10, TSK-3.
 
 ### Git
 
-Changed files, and a scene change as pictures. Requirements: GIT-1, GIT-2.
+Changed files, one of them open, and the history. Requirements: GIT-1, GIT-2.
 
-![Git screen: changed files, and a scene change as pictures](git.jpg)
+![Git screen: changed files, one of them open, and the history](git.jpg)
 
 ## When something is different
 
 ### Empty project
 
-An empty world, with four ways to start. Requirements: SCN-22, AST-2.
+An empty world, with three ways to start. Requirements: SCN-22, AST-2.
 
-![Empty project screen: an empty world, with four ways to start](empty-project.jpg)
+![Empty project screen: an empty world, with three ways to start](empty-project.jpg)
 
 ### Recovery
 
@@ -336,9 +372,9 @@ Resources, states and systems of the running game. Requirements: SCN-33.
 
 ### Add component
 
-Choosing a component, or making one from a form. Requirements: SCN-8, SCN-34.
+Making a new component in Rust from a form. Requirements: SCN-8, SCN-34.
 
-![Add component screen: choosing a component, or making one from a form](add-component.jpg)
+![Add component screen: making a new component in Rust from a form](add-component.jpg)
 
 ### Checks
 
@@ -354,9 +390,9 @@ Moving a project step by step. Requirements: PRJ-8, Q-13.
 
 ### Layout
 
-Four views, a loose panel and saved layouts. Requirements: DSK-7, DSK-12.
+A tab that is dragged, the panels and saved layouts. Requirements: DSK-7, DSK-12.
 
-![Layout screen: four views, a loose panel and saved layouts](layout.jpg)
+![Layout screen: a tab that is dragged, the panels and saved layouts](layout.jpg)
 
 ### Shortcuts
 

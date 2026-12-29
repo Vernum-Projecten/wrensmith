@@ -53,7 +53,7 @@ It runs on Windows, macOS and Linux, all three from the first public release.
 
 | | |
 | --- | --- |
-| ![Design of the code editor with the running game beside it](docs/design/code.jpg)<br>**Code** beside the running game | ![Design of the review screen with pictures before and after a change](docs/design/review.jpg)<br>**Review** what an agent changed |
+| ![Design of the code editor with the running game beside it](docs/design/code.jpg)<br>**Code** beside the running game | ![Design of the review screen with pictures before and after a change](docs/design/review-pictures.jpg)<br>**Review** what an agent changed |
 | ![Design of the drawing screen with marks on a picture of the game](docs/design/draw.jpg)<br>**Draw** what you mean | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
 
 See [all the screens](docs/design/README.md).

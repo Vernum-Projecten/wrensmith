@@ -71,6 +71,7 @@ What you add stands where you look, and is selected.
 | Empty thing, Shape, Light, Camera | SCN-22 | 1 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
 | Component to the selection… | SCN-8 | 1 |
+| Describe it to the agent… | TSK-1 | 1 |
 | Template, New template from the selection | SCN-11 | 2 |
 | Collision shape | SCN-24 | 2 |
 | Sky, fog and time of day | SCN-25 | 2 |
@@ -78,12 +79,26 @@ What you add stands where you look, and is selected.
 | Terrain, Particle effect, Sound, Cutscene | SCN-10, SCN-18, SCN-19, SCN-28 | Later |
 | Menu or display of the game | SCN-20 | Later |
 
+## Create
+
+This menu opens from the button in the assets. It makes a file in the open folder and opens it
+in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
+
+| Item | For | Phase |
+| --- | --- | --- |
+| Scene | SCN-42 | 1 |
+| Rust file | COD-1 | 1 |
+| Folder | AST-1 | 1 |
+| Material, Effect | SCN-17, SCN-18 | Later |
+| Animation, Cutscene | SCN-15, SCN-28 | Later |
+| Game menu | SCN-20 | Later |
+
 ## View
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
 | Command palette… | `Mod+Shift+P` | DSK-6 | 1 |
-| Each panel, on or off | | DSK-7 | 1 |
+| Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, Mixer later |
 | Layouts, Save the layout, Reset the layout | | DSK-7 | 1 |
 | Focus on the selection, Show everything | | SCN-13 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
@@ -101,6 +116,7 @@ What you add stands where you look, and is selected.
 | --- | --- | --- |
 | Play, Pause, One step, Stop | SCN-3 | 1 |
 | Play from here | SCN-3 | 1 |
+| Speed of the game | SCN-3 | 1 |
 | Keep the changed values, Throw them away | CTL-3 | 1 |
 | Build, Stop the build | SCN-5 | 1 |
 | Go to the next error | SCN-9 | 1 |
@@ -115,7 +131,7 @@ What you add stands where you look, and is selected.
 | Item | For | Phase |
 | --- | --- | --- |
 | New task… | TSK-1 | 1 |
-| Ask about the selection… | CTL-1 | 1 |
+| Ask about the selection… (`Mod+K`) | CTL-1 | 1 |
 | All tasks | TSK-2 | 1 |
 | Show the proof | TSK-6 | 1 |
 | Accept, Ask for a change…, Go back | TSK-5 | 1 |

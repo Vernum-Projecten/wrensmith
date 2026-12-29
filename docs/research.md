@@ -135,6 +135,26 @@ Read on 29 December 2026.
 - Not read: Unity's AI assistant, and the material, animation and terrain editors of
   these engines.
 
+## Where other editors put their tools
+
+Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
+
+- Unreal: a Modes menu in the toolbar of the level holds Select, Landscape and others.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/level-editor-modes-in-unreal-engine>
+  A double-click on a material in the Content Browser opens the Material Editor.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-material-editor-user-guide>
+- Unity 6: animation has its own window, opened from the Window menu.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/animation-section/animation-mecanim/animation-clips/animation-editor-guide/animeditor-using-animation-editor>
+  The Audio Mixer has its own window too.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/audio/mixer/mixer>
+- Godot: five main screens at the top, and animation and audio in the bottom panel.
+  <https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html>
+- Roblox Studio: the Terrain Editor opens from the Home tab or the Window menu.
+  <https://create.roblox.com/docs/studio/terrain-editor>
+- Nielsen Norman Group on mistakes in the design of applications: a menu named "More" gives
+  little idea of what is inside.
+  <https://www.nngroup.com/articles/top-10-application-design-mistakes/>
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.

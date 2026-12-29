@@ -39,7 +39,7 @@ mdbook build "$work" --dest-dir "$dist/docs"
 cp "$root/site/index.html" "$root/site/404.html" "$root/site/style.css" "$dist/"
 cp -R "$root/site/fonts" "$dist/"
 cp "$root/docs/design/brand/icon.svg" "$root/docs/design/brand/social-preview.jpg" "$dist/img/"
-for name in scene draw review code terrain light-and-sky animation; do
+for name in scene draw review-pictures code terrain light-and-sky animation; do
   cp "$root/docs/design/$name.jpg" "$dist/img/"
 done
 echo "built: $dist"

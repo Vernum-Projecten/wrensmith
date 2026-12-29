@@ -17,14 +17,15 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 61 screens and the logo.
+[screen designs](design/README.md) show 67 screens and the logo, and
+[the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
 +------------------------------------------------------------------+
-| Save Undo Redo | Scene Code Terrain ...  | Play Pause Step Stop   |
+| Save Undo Redo | Scene Code | Play Pause Step Stop | Search ...    |
 +-----------+------------------------------------+-----------------+
 | Scene     | island.bsn | Game                  | Inspector|Agent |
-| tree      | Move Rotate Scale  Snap   Lit View | Transform       |
+| tree      | Move Rotate Scale Terrain Lit View | Transform       |
 |           |                                    | Mesh, material  |
 |           |              3D view               | Every component |
 |           |        [selected] + message box    | of the entity   |
@@ -36,13 +37,25 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 ```
 
-- **Modes** change the tools around the same 3D view. Scene and Code come
-  first. Terrain, Animation, Materials, Effects, Sound and Menus follow.
+- **Scene and Code** are the only two places at the top, and they never change
+  ([ADR 0033](adr/0033-open-what-you-change.md)).
+- **You open what you want to change.** A double-click or Enter on a material, effect, game
+  menu or animation opens it in a tab beside your scene. A small button beside its name in the
+  inspector does the same.
+- **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
+  the left when you choose it or select the ground.
+- **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
+  appears there with the animation or cutscene that you open.
+- **Create** in the assets makes a new material, effect, animation or game menu, and says in a
+  few words what each one is for. **Add** puts something in the scene.
+- **A full page,** such as Git or the project settings, is a tab too. Your scene stays open
+  beside it.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
 - **The MCP button** at the bottom right is the MCP logo with a status dot: green when the
-  server runs, amber while it starts, and a red cross when it has stopped. Its tooltip and
+  server runs, amber while it starts, a red cross when it has stopped, and an empty circle when no AI tool is
+  installed. Its tooltip and
   its label for screen readers say the same. It opens a panel with the server, every AI
   tool on this computer, and what AI tools may do. A question from an agent appears beside
   the button as text. No vendor's name is in the bar.
@@ -54,7 +67,7 @@ game maker finds things where they expect them. The
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
   that changed while playing.
 - You drag a tab to another place, next to another tab or to an edge to split that area.
-  The top bar, the status bar and the 3D view always stay in the window.
+  The top bar and the status bar always stay in the window.
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
   project.
 
@@ -111,15 +124,15 @@ look different.
 | Setup | See what is missing on this computer | Install guide per item |
 | Main window | Build and play the game | Play |
 | Code | Change code beside the running game | Save |
-| Changes | Check what the agent did | Keep or undo |
+| Check the changes | Check what the agent did | Accept or go back |
 | Checkpoints | See and return to an earlier state | Go back |
 | MCP server | See the server, and choose an AI tool | Use this |
-| Activity | See background work and messages | Answer or stop |
+| Background work | See background work and messages | Answer or stop |
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |
 | Profiler | Find what makes the game slow | Record |
 | Git | Review and commit changes | Commit |
-| World | See resources, states and systems of the game | Open the code |
+| Resources, states and systems | See what the running game holds | Open the code |
 | Checks | Run tests and the rules of the game | Run all |
 | Versions | Compare several results of one idea | Use this one |
 | New Bevy version | Move the project step by step | Use this, or stop |
@@ -144,6 +157,8 @@ look different.
   shortcuts.
 - **Colours come from the theme, and sizes follow the text size.** A fixed colour or size in
   a view is a defect, and the compiler check refuses it.
+- **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. A button with only
+  an icon has an icon of 20 px. Nothing that you read or click is smaller.
 - **Movement explains a change of place or state.** It is short, and follows the
   system's setting for reduced motion.
 - **AI actions are visible.** The app shows when an AI changes the scene or starts
