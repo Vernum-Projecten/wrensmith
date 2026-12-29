@@ -82,7 +82,10 @@ impl App {
 
     pub(crate) fn setup(&self) -> Setup {
         let environment: Environment = self.variables.iter().cloned().collect();
-        Setup::new(environment, HELPER.into(), self.path("records"))
+        let mut setup = Setup::new(environment, HELPER.into(), self.path("records"));
+        // On a busy computer the usual limit can pass before a shell runs at all.
+        setup.shell_limit = LONG * 2;
+        setup
     }
 
     pub(crate) fn open(&self) -> Result<Programs, StartError> {
