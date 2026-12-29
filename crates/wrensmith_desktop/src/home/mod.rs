@@ -10,6 +10,9 @@ use std::path::{Component, Path, PathBuf};
 
 use wrensmith_project::Folders;
 
+/// What can stand before a path. Windows writes the last two before one that it resolved.
+const VERBATIM: [&str; 3] = ["", r"\\?\UNC", r"\\?\"];
+
 /// Replaces the home folder of the user by `~`, in every way to write it that we can find.
 ///
 /// Capitals and the kind of slash do not matter. That can hide a folder of someone else whose
@@ -63,7 +66,10 @@ impl HomeHider {
         let mut new = String::with_capacity(text.len());
         let mut rest = text;
         while let Some(letter) = rest.chars().next() {
-            let after = self.homes.iter().find_map(|home| after_home(rest, home));
+            let after = VERBATIM.iter().find_map(|before| {
+                let path = rest.strip_prefix(before)?;
+                self.homes.iter().find_map(|home| after_home(path, home))
+            });
             if let Some(after) = after {
                 new.push('~');
                 rest = after;

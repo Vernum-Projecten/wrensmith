@@ -46,7 +46,7 @@ fn a_home_of_windows_is_found_in_each_spelling() {
             (r"c:\users\ANN\game", r"~\game"),
             (r#""C:\\Users\\ann\\game""#, r#""~\\game""#),
             ("C:/Users/ann/game", "~/game"),
-            (r"\\?\C:\Users\Ann\game", r"\\?\~\game"),
+            (r"\\?\C:\Users\Ann\game", r"~\game"),
             (r"C:\Users\Anna", r"C:\Users\Anna"),
         ] {
             // A home such as `C:` is one name on other systems, which is enough here.
@@ -121,4 +121,13 @@ proptest! {
         }
         prop_assert!(hider.hide(&before).len() <= before.len());
     }
+}
+
+#[test]
+fn what_windows_writes_before_a_resolved_path_goes_too() {
+    let local = HomeHider::with_names(&[PathBuf::from(r"C:\Users\Ann")]);
+    assert_eq!(local.hide(r"in \\?\C:\Users\Ann\game"), r"in ~\game");
+    assert_eq!(local.hide(r"in \\?\D:\game"), r"in \\?\D:\game");
+    let shared = HomeHider::with_names(&[PathBuf::from(r"\\?\UNC\server\homes\Ann")]);
+    assert_eq!(shared.hide(r"\\?\UNC\server\homes\Ann\game"), r"~\game");
 }
