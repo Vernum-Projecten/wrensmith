@@ -62,6 +62,25 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
   local channel (`jackdaw_pie_protocol`). No such mode was found for the editor
   itself.
 
+## Game editors
+
+Read on 29 December 2026.
+
+- Unreal Editor: toolbar, viewport, Outliner, Details panel, Content Browser and
+  modes such as Landscape and Animation.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-editor-interface>
+- Unity 6: Hierarchy, Scene view, Inspector, Project window, Game view and Console.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/unity-editor/editor-windows-views-reference>
+- Godot 4: Scene, FileSystem and Inspector docks, a viewport toolbar, and a bottom
+  panel for the debugger, animation and audio. Changes made in its Game view are not
+  saved when the game stops.
+  <https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html>
+- Roblox Studio: Explorer, Properties, Output and Toolbox, with the Assistant as a
+  chat panel. It adds scripts to the selected object.
+  <https://create.roblox.com/docs/assistant/guide>
+- Not read: Unity's AI assistant, and the material, animation and terrain editors of
+  these engines.
+
 ## Agent-first apps
 
 - Cursor 3 of 2 April 2026 added an Agents Window that runs many agents at once. The

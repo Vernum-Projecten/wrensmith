@@ -8,14 +8,14 @@ This describes the planned design. Nothing here is built. The
 
 ## Overview
 
-Wrensmith is agent first ([ADR 0016](adr/0016-agent-first.md)). A task goes to an
-agent, the agent works on ordinary files through the tools below, and the app shows
-the running game with proof of what changed.
+Wrensmith is a full game editor with an agent inside
+([ADR 0017](adr/0017-full-editor.md)). You and the agent use the same commands on the
+same files, and the app shows what the agent changed, with proof.
 
 ```mermaid
 flowchart TB
   subgraph App["Wrensmith shell (GPUI)"]
-    UI["Panels<br/>tasks, game, proof, changes"]
+    UI["Panels<br/>scene tree, inspector, assets, console, agent"]
     TERM["Agent terminal"]
     CHK["Checkpoints"]
     BLN["Blender bridge"]

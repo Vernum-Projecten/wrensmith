@@ -9,41 +9,50 @@ to this app. The layout is a plan that the first working version tests.
 
 ## Character
 
-Calm, precise and fast. The game and the code are the colourful parts, so the
+A professional game editor: calm, precise and fast. The game and the code are the colourful parts, so the
 interface around them stays neutral. One accent colour marks the main action and
 the current selection.
 
 ## Main window
 
-The game is in the middle, the tasks are on the left, and the conversation is on
-the right.
+The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
+game maker finds things where they expect them. The
+[design](https://claude.ai/artifact/1CjrNPveYZhFX7iqW4HR7H) shows four working
+situations, and is open to the owner's organisation.
 
 ```text
-+----------------------------------------------------------------+
-| Project        Play  Pause  Stop          Status    Checkpoints |
-+-----------+----------------------------------+-----------------+
-| Tasks     |                                  | Conversation    |
-|           |                                  | with the agent  |
-| + New     |          Running game            |                 |
-|           |                                  |                 |
-| Working   |     Point      Tune      Edit    |                 |
-| Waiting   +----------------------------------+                 |
-| Ready     | Proof | Changes | Output         |                 |
-| Accepted  |                                  | Ask or answer   |
-+-----------+----------------------------------+-----------------+
++------------------------------------------------------------------+
+| Save Undo Redo | Scene Terrain Animation | Play Pause Step Stop   |
++-----------+------------------------------------+-----------------+
+| Scene     | island.bsn | Game                  | Inspector|Agent |
+| tree      | Move Rotate Scale  Snap   Lit View | Transform       |
+|           |                                    | Mesh, material  |
+|           |              3D view               | Every component |
+|           |        [selected] + message box    | of the entity   |
++-----------+------------------------------------+                 |
+| Assets | Console | Problems | Profiler         |                 |
+| folders | previews of every asset             | Add component   |
++------------------------------------------------+-----------------+
+| Saved            Errors  Warnings  Git branch  Agent status      |
++------------------------------------------------------------------+
 ```
 
-- The game gets the most space and is never covered by a panel.
-- **Point** selects something in the game for the agent. **Tune** opens its values.
-  **Edit** opens the scene tools and grows over time.
-- Selecting a task shows its conversation, proof and changes together.
-- "Ready" tasks ask for attention. "Working" tasks stay quiet.
+- **Modes** change the tools around the same 3D view. Scene comes first, then
+  Terrain and Animation.
+- **The message box** appears beside a selection and carries it to the agent. It
+  closes with Escape and never hides the selected thing.
+- **The Agent tab** holds the vendor's CLI and the list of changes to check.
+- **A yellow dot** marks what the agent changed and you have not checked yet. Its
+  tooltip and its label for screen readers say the same.
+- **Playing** gives the 3D view a green border. The app asks whether to keep values
+  that changed while playing.
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
-  project. With all side panels hidden, only the game remains.
+  project.
 
 ## A task from start to end
 
-1. You write what you want, and may point at something in the game first.
+1. You select something and write what should change, or write a wider task in the
+   Agent tab.
 2. The app records a checkpoint and the agent starts.
 3. You watch, play or do something else. The task says what it is doing.
 4. The task becomes ready and shows its proof: pictures, checks and changes.
@@ -60,7 +69,7 @@ look different.
 | New project | Choose a name, place and template | Create |
 | Trust | Decide about someone else's project | Trust, or open as files only |
 | Setup | See what is missing on this computer | Install guide per item |
-| Main window | Direct the work and judge the game | New task |
+| Main window | Build and play the game | Play |
 | Changes | See what changed since a checkpoint | Keep or restore |
 | Settings | Change a preference | Applies at once |
 

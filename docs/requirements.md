@@ -19,8 +19,9 @@ far, and will sometimes need help.
 
 ## Goals
 
-- You describe what you want, and an agent makes it and shows proof.
-- You play, point and tune to say what should be different.
+- You can make a whole game by hand, with the tools a game editor is expected to have.
+- You can hand any part of the work to an agent, which uses the same tools and shows proof.
+- You can select anything and say what should change about it.
 - An AI can complete the whole loop: edit, build, play, look, correct.
 - A person can see and undo everything the AI did.
 - Every project keeps working when Wrensmith is uninstalled.
@@ -80,7 +81,7 @@ far, and will sometimes need help.
 
 ### Tasks and proof
 
-These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
+The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
@@ -100,11 +101,12 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| CTL-1 | Must | Click something in the running game, see what it is, and send it to the agent with a remark. |
-| CTL-2 | Must | Change values of the running game with sliders and fields. |
+| CTL-1 | Must | Select one or more things, and write to the agent in a message box beside them, with the selection attached. This works in the 3D view, the scene tree, the assets and the inspector, while editing and while playing. |
+| CTL-2 | Must | Change every value of the running game in the inspector. |
 | CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
 | CTL-4 | Must | Open the code behind a thing in the user's own editor. |
 | CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
+| CTL-6 | Must | Mark what the agent changed in the scene tree, the inspector and the files, and keep or undo each change. |
 
 ### Scene and play
 
@@ -116,11 +118,17 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 | SCN-4 | Must | Survive a crash of the game. |
 | SCN-5 | Must | Show compiler errors and game output. |
 | SCN-6 | Must | Show live component values of the running game. |
-| SCN-7 | Should | Place, move, rotate, scale, copy and delete entities, with snapping. |
-| SCN-8 | Should | Add, change and remove components, including the game's own. |
+| SCN-7 | Must | Place, move, rotate, scale, copy and delete entities with handles in the 3D view, in world or local space, with snapping. |
+| SCN-8 | Must | Add, change and remove components, including the game's own. |
 | SCN-9 | Must | Jump from a compiler error to the line in the code editor. |
 | SCN-10 | Should | Shape and paint terrain. |
 | SCN-11 | Should | Reuse a group of entities as a prefab. |
+| SCN-12 | Must | Search, sort into folders, hide and lock entities in the scene tree. |
+| SCN-13 | Must | Fly, orbit and focus the camera of the 3D view, and switch between perspective and straight views. |
+| SCN-14 | Must | Show the view lit, unlit or as wireframe, and show or hide the grid, lights, cameras and collision shapes. |
+| SCN-15 | Should | Edit animation clips on a timeline, with bones, keys and events. |
+| SCN-16 | Should | Show how long each part of a frame takes. |
+| SCN-17 | Should | Edit materials with a live preview. |
 
 ### Assets
 
@@ -130,6 +138,8 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 | AST-2 | Must | Add files by dragging them in, and copy them into the project. |
 | AST-3 | Must | Report missing and broken assets with the places that use them. |
 | AST-4 | Should | Update the references when an asset is moved or renamed in the app. |
+| AST-5 | Must | Search and filter assets by type and folder. |
+| AST-6 | Must | Drag an asset into the 3D view or onto a field of the inspector. |
 
 ### Shipping a game
 
@@ -148,7 +158,7 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 | AI-3 | Must | Leave sign-in to the vendor's own flow. Never read, store or forward credentials. |
 | AI-4 | Must | Offer project tools to every CLI over the Model Context Protocol (MCP). |
 | AI-5 | Must | Let the AI read the scene, change it, play the game, take screenshots and read errors. |
-| AI-6 | Must | Open, play, tune and restore a project with no AI installed. |
+| AI-6 | Must | Work fully with no AI installed. |
 | AI-7 | Should | Let users add another CLI through configuration. |
 | AI-8 | Should | Run more than one AI session, each in its own Git worktree. |
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
