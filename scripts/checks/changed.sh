@@ -24,6 +24,8 @@ decide() {
       .github/ISSUE_TEMPLATE/* | .github/dependabot.yml) ;;
       .github/workflows/pages.yml | .github/workflows/ai-statement.yml) ;;
       .github/workflows/bevy-ahead.yml) ;;
+      # What we decided about each page of GPUI Kit. The guards always run.
+      .github/workflows/gpui-kit-pages.yml | scripts/checks/gpui-kit-pages.sh | data/gpui-kit/*) ;;
       *) rust=1 bevy=1 ;;
     esac
   done
@@ -47,6 +49,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true true Cargo.lock
   expect false true docs/research.md data/bevy/parts.toml
   expect true true tools/bevy-values/src/main.rs crates/wrensmith/src/lib.rs
+  expect false false data/gpui-kit/pages.txt scripts/checks/gpui-kit-pages.sh
   expect true true .github/workflows/ci.yml
   expect true true something/new.txt
   [ "$(decide < /dev/null)" = "$(printf 'rust=true\nbevy=true')" ] ||

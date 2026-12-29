@@ -35,5 +35,7 @@ place where you depart from a "should", with the reason.
 - Draw each screen you made or changed with the `pictures` example, look at the pictures
   beside the design, and name every difference that is left.
 - Answer the five questions of step 5 of the skill for each screen you made or changed.
+- Name the official pages you read before you built, what you used from them, and each official
+  thing you did not use, with the reason ("Official first" in `docs/engineering.md`).
 - Report what you changed, which checks ran with their result, what you did not test, and
   the branch and the commit. A failing check is reported as failing.

@@ -139,6 +139,11 @@ jobs:
           set -euo pipefail
           scripts/checks/script-modes.sh --self-test
           scripts/checks/script-modes.sh
+      - name: gpui-kit-pages
+        run: |
+          set -euo pipefail
+          scripts/checks/gpui-kit-pages.sh --self-test
+          scripts/checks/gpui-kit-pages.sh --form
       - name: ai-statement
         run: bash scripts/checks/ai-statement.sh --self-test
       - name: tracker helpers

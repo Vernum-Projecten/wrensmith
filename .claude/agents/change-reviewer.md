@@ -25,7 +25,10 @@ your report. Ask for a commit when you got none.
    stable, whether every input path uses the same action, how the focus moves, and whether
    each state of the screen exists. `.claude/rules/interface.md` has the rules, and each
    `#[expect(clippy::disallowed_methods)]` needs a real pixel edge as its reason.
-5. Try to prove each finding wrong before you report it. Read the callers. Drop what does
+5. For each part that the change writes itself, look whether something official does it already:
+   `data/gpui-kit/pages.txt`, `data/bevy/parts.toml` and the rest of "Official first" in
+   `docs/engineering.md`. The same goes for how it is tested. Report what was missed.
+6. Try to prove each finding wrong before you report it. Read the callers. Drop what does
    not survive.
 
 Report each finding with file and line, what goes wrong with which input, and how sure you

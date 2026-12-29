@@ -1,0 +1,199 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# Every page of GPUI Kit, and what we do with it. Compared every week with
+# https://gpui-kit.com/llms.txt by scripts/checks/gpui-kit-pages.sh.
+#
+# use    We use it, or it is a rule for us. The note says where.
+# look   Look at it first when you build the part in the note.
+# no     We do not need it, with the reason.
+/base                          use   Under the finished part, or for a part of our own
+/base/dock                     use   Under the finished part, or for a part of our own
+/base/getting-started          use   How a part without a look is used
+/base/history                  use   Under the finished part, or for a part of our own
+/base/motion                   look  All movement in the interface. It follows reduced motion (#110)
+/base/plot                     use   Under the finished part, or for a part of our own
+/base/primitives               use   The list of all parts of Base
+/base/primitives/accordion     use   Under the finished part, or for a part of our own
+/base/primitives/alert-dialog  use   Under the finished part, or for a part of our own
+/base/primitives/avatar        look  The finished part is /component/avatar
+/base/primitives/button        use   Under the finished part, or for a part of our own
+/base/primitives/calendar      no    The finished part is /component/calendar
+/base/primitives/checkbox      use   The finished part is /component/checkbox
+/base/primitives/collapsible   use   Under the finished part, or for a part of our own
+/base/primitives/color-picker  look  The finished part is /component/color-picker
+/base/primitives/combobox      use   Under the finished part, or for a part of our own
+/base/primitives/date-picker   no    The finished part is /component/date-picker
+/base/primitives/dialog        use   Under the finished part, or for a part of our own
+/base/primitives/editor        use   Under the finished part, or for a part of our own
+/base/primitives/grid-layout   look  The finished part is /component/grid-layout
+/base/primitives/hover-card    look  The finished part is /component/hover-card
+/base/primitives/input         use   Under the finished part, or for a part of our own
+/base/primitives/link          use   Under the finished part, or for a part of our own
+/base/primitives/nav-stack     look  Steps that go back and forward, such as the first start (#88)
+/base/primitives/number-input  use   Under the finished part, or for a part of our own
+/base/primitives/otp-input     no    The finished part is /component/otp-input
+/base/primitives/pagination    no    The finished part is /component/pagination
+/base/primitives/popover       use   Under the finished part, or for a part of our own
+/base/primitives/popup         look  A floating part of our own, when Popover does not fit
+/base/primitives/progress      use   Under the finished part, or for a part of our own
+/base/primitives/radio         use   Under the finished part, or for a part of our own
+/base/primitives/radio-group   use   Under the finished part, or for a part of our own
+/base/primitives/resizable     use   The finished part is /component/resizable
+/base/primitives/scrollbar     look  The bar of our own views, such as the terminal (#100)
+/base/primitives/select        use   Under the finished part, or for a part of our own
+/base/primitives/sheet         look  The finished part is /component/sheet
+/base/primitives/slider        use   Under the finished part, or for a part of our own
+/base/primitives/switch        use   Under the finished part, or for a part of our own
+/base/primitives/table         use   Under the finished part, or for a part of our own
+/base/primitives/tabs          use   Under the finished part, or for a part of our own
+/base/primitives/textarea      use   Under the finished part, or for a part of our own
+/base/primitives/time-field    use   Hour of the day
+/base/primitives/toast         use   Under the finished part, or for a part of our own
+/base/primitives/toggle        use   The finished part is /component/toggle
+/base/primitives/toggle-group  use   Under the finished part, or for a part of our own
+/base/primitives/tooltip       use   The finished part is /component/tooltip
+/base/primitives/tree          use   Under the finished part, or for a part of our own
+/base/text-selection           look  Selecting and copying text in logs and messages (#105)
+/base/text-view                use   Under the finished part, or for a part of our own
+/base/virtual-list             use   Under the finished part, or for a part of our own
+/component                     use   docs/components.md
+/component/accordion           use   docs/components.md
+/component/alert               use   docs/components.md
+/component/alert-dialog        use   docs/components.md
+/component/attachment          use   docs/components.md
+/component/avatar              look  The person behind a commit or pull request (#75, #77)
+/component/badge               use   A count or a dot on an icon
+/component/bubble              no    The talk with an AI tool is in its own terminal (ADR 0003)
+/component/button              use   docs/components.md
+/component/calendar            no    No screen asks for a date
+/component/carousel            no    The designs show pictures side by side
+/component/chart               use   docs/components.md
+/component/checkbox            use   Several choices in a list
+/component/clipboard           use   Copy buttons, first in About
+/component/collapsible         use   docs/components.md
+/component/color-picker        look  It has formats and transparency. Compare it with ColorSelect for the inspector (#36)
+/component/combobox            use   docs/components.md
+/component/command             use   docs/components.md
+/component/data-table          use   docs/components.md
+/component/date-picker         no    No screen asks for a date
+/component/description-list    use   docs/components.md
+/component/dialog              use   docs/components.md
+/component/diff                use   docs/components.md
+/component/dock                use   docs/components.md
+/component/dropdown_button     use   docs/components.md
+/component/editor              use   docs/components.md
+/component/empty               use   docs/components.md
+/component/focus-trap          look  Dialogs have it already. For a layer of our own, such as the add window (#98)
+/component/form                use   docs/components.md
+/component/grid-layout         look  Things that a person moves and resizes in a grid. No design has it yet
+/component/group-box           use   Fields that belong together in a dialog
+/component/hover-card          look  A larger look at an asset under the mouse, with a route for the keyboard (#96)
+/component/icon                use   docs/components.md
+/component/image               use   docs/components.md
+/component/input               use   docs/components.md
+/component/input-group         use   The message box beside a selection
+/component/kbd                 use   docs/components.md
+/component/label               use   Text that a screen reader has to read
+/component/list                use   docs/components.md
+/component/marker              no    The talk with an AI tool is in its own terminal (ADR 0003)
+/component/menu                use   docs/components.md
+/component/message             no    The talk with an AI tool is in its own terminal (ADR 0003)
+/component/message-scroller    no    The talk with an AI tool is in its own terminal (ADR 0003)
+/component/notification        use   docs/components.md
+/component/number-input        use   docs/components.md
+/component/otp-input           no    The app has no sign-in of its own (ADR 0004)
+/component/pagination          no    Long lists scroll and draw only what is seen
+/component/plot                use   docs/components.md
+/component/popover             use   docs/components.md
+/component/progress            use   docs/components.md
+/component/questionnaire       use   docs/components.md
+/component/radio               use   docs/components.md
+/component/rating              no    Nothing is rated
+/component/resizable           use   Parts beside each other inside one panel. Panels themselves are in Dock
+/component/root                use   Around every window. `gpui_kit::open_window` adds it
+/component/scrollable          use   Everything that scrolls
+/component/select              use   docs/components.md
+/component/settings            use   docs/components.md
+/component/sheet               look  Details that slide in from the side. No design has it yet
+/component/shimmer             look  Text while something loads, with reduced motion (#91)
+/component/sidebar             use   docs/components.md
+/component/skeleton            look  The place of a list or picture while it loads (#96)
+/component/slider              use   docs/components.md
+/component/speech              look  Saying a message to an AI tool. It uses the microphone, so it needs a decision first (#100)
+/component/spinner             use   docs/components.md
+/component/status-bar          use   docs/components.md
+/component/stepper             use   docs/components.md
+/component/switch              use   docs/components.md
+/component/table               use   docs/components.md
+/component/tabs                use   docs/components.md
+/component/tag                 use   docs/components.md
+/component/text-view           use   docs/components.md
+/component/textarea            use   docs/components.md
+/component/theme               use   docs/components.md
+/component/time-field          use   docs/components.md
+/component/title-bar           use   docs/components.md
+/component/toggle              use   A button that stays on
+/component/toolbar             use   docs/components.md
+/component/tooltip             use   Every button with only an icon
+/component/tree                use   docs/components.md
+/component/virtual-list        use   docs/components.md
+/docs                          use   Under the finished part, or for a part of our own
+/docs/accessibility            use   .claude/rules/interface.md
+/docs/action                   use   .claude/rules/interface.md
+/docs/animation                use   .claude/rules/interface.md
+/docs/assets                   use   .claude/rules/interface.md
+/docs/auto-update              use   .claude/rules/interface.md
+/docs/coding-guides            use   .claude/rules/interface.md
+/docs/comparison               no    We chose GPUI in ADR 0010
+/docs/context                  use   .claude/rules/interface.md
+/docs/design-guides            use   .claude/rules/interface.md
+/docs/driver                   use   .claude/rules/interface.md
+/docs/element                  use   .claude/rules/interface.md
+/docs/element_id               use   .claude/rules/interface.md
+/docs/entity                   use   .claude/rules/interface.md
+/docs/event                    use   .claude/rules/interface.md
+/docs/faq                      use   What gpui-pre and GPUI Fast are
+/docs/focus                    use   .claude/rules/interface.md
+/docs/fonts                    use   .claude/rules/interface.md
+/docs/fps                      use   .claude/rules/interface.md
+/docs/geometry                 use   .claude/rules/interface.md
+/docs/getting-started          use   How an app starts
+/docs/global                   use   .claude/rules/interface.md
+/docs/i18n                     use   .claude/rules/interface.md
+/docs/image                    use   .claude/rules/interface.md
+/docs/installation             use   Libraries for each system, in ci.yml
+/docs/keybinding               use   .claude/rules/interface.md
+/docs/mobile                   no    Wrensmith is a desktop app (ADR 0027)
+/docs/multi-window             use   .claude/rules/interface.md
+/docs/native-extension         use   .claude/rules/interface.md
+/docs/packaging                use   .claude/rules/interface.md
+/docs/paint                    use   .claude/rules/interface.md
+/docs/render                   use   .claude/rules/interface.md
+/docs/render-once              use   .claude/rules/interface.md
+/docs/shared-string            use   .claude/rules/interface.md
+/docs/style                    use   .claude/rules/interface.md
+/docs/system-notification      use   .claude/rules/interface.md
+/docs/task                     use   .claude/rules/interface.md
+/docs/test                     use   .claude/rules/interface.md
+/docs/text-system              use   .claude/rules/interface.md
+/docs/view-cache               use   .claude/rules/interface.md
+/docs/webassembly              no    Wrensmith is a desktop app (ADR 0027)
+/docs/webview                  no    A web page inside the app is a risk, and Help shows its own text (TextView)
+/docs/window                   use   .claude/rules/interface.md
+/shell                         no    Panels in JavaScript wait (docs/components.md)
+/shell/api                     no    Panels in JavaScript wait (docs/components.md)
+/shell/capabilities            no    Panels in JavaScript wait (docs/components.md)
+/shell/dependencies            no    Panels in JavaScript wait (docs/components.md)
+/shell/dock                    no    Panels in JavaScript wait (docs/components.md)
+/shell/elements                no    Panels in JavaScript wait (docs/components.md)
+/shell/engine                  no    Panels in JavaScript wait (docs/components.md)
+/shell/examples                no    Panels in JavaScript wait (docs/components.md)
+/shell/getting-started         no    Panels in JavaScript wait (docs/components.md)
+/shell/host-module             no    Panels in JavaScript wait (docs/components.md)
+/shell/hosting                 no    Panels in JavaScript wait (docs/components.md)
+/shell/overlays                no    Panels in JavaScript wait (docs/components.md)
+/shell/packaging               no    Panels in JavaScript wait (docs/components.md)
+/shell/performance             no    Panels in JavaScript wait (docs/components.md)
+/shell/state                   no    Panels in JavaScript wait (docs/components.md)
+/shell/styling                 no    Panels in JavaScript wait (docs/components.md)

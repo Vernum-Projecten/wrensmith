@@ -107,11 +107,13 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
 ## Read the page before you build the part
 
 GPUI Kit documents each subject at `https://gpui-kit.com/docs/<page>/`. Where a page and
-the source of the pinned version differ, follow the source.
+the source of the pinned version differ, follow the source. `data/gpui-kit/pages.txt` has every
+page with our choice. Search it for each part you build. A line with `look` names something that
+may save you work.
 
 | You build | Read |
 |---|---|
-| Any screen | `design-guides`, `coding-guides`, `accessibility` |
+| Any screen | `design-guides`, `coding-guides`, `accessibility`, `style`, `render-once`, `element_id` |
 | State and work in the background | `entity`, `context`, `task`, `global` |
 | Menus, shortcuts and commands | `action`, `keybinding`, `focus`, `event`, `native-extension` |
 | Windows and dialogs | `window`, `multi-window` |

@@ -21,6 +21,10 @@ The repository holds the design and the first code in `crates/`.
 - Windows, macOS and Linux are equal. Name and test all three (ADR 0027).
 - Every edit goes through a command that can be undone (ADR 0020). The interface
   treats all AI vendors the same.
+- **Official first, every time.** Before you build, test, measure or package anything, look up
+  what Bevy, GPUI, GPUI Kit, Rust, GitHub or the system already has for it, in the official
+  documentation of the version we use. `docs/engineering.md` (Official first) has the steps. Name
+  the pages you read in the pull request. Something official that we do not use has a reason.
 - Use what Bevy already has before a library or our own code (ADR 0024).
 - Check `docs/reuse.md` before building something from scratch. Copy only under
   the rules of ADR 0014.

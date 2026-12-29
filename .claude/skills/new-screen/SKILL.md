@@ -18,6 +18,8 @@ first, then the parts, then the code, then the proof.
   screen has it.
 - `docs/components.md`, which names the ready component for each part of the designs.
 - `.claude/rules/interface.md`, with the pages that its table names for this part.
+- `data/gpui-kit/pages.txt`, from top to bottom, for anything else that fits this screen or the
+  way to test it. Change a line when you make another choice.
 - The nearest screen we already have, its tests, and the source of each GPUI Kit component
   you plan to use. Take signatures from the pinned source, never from React or memory.
 
