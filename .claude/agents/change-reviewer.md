@@ -21,7 +21,11 @@ your report. Ask for a commit when you got none.
    of a credential, a path outside the project, and a difference between Windows, macOS and
    Linux.
 3. Check the change against the rules in `.claude/rules/` and the decisions in `docs/adr/`.
-4. Try to prove each finding wrong before you report it. Read the callers. Drop what does
+4. For interface code, also check who owns each state and subscription, whether the ids are
+   stable, whether every input path uses the same action, how the focus moves, and whether
+   each state of the screen exists. `.claude/rules/interface.md` has the rules, and each
+   `#[expect(clippy::disallowed_methods)]` needs a real pixel edge as its reason.
+5. Try to prove each finding wrong before you report it. Read the callers. Drop what does
    not survive.
 
 Report each finding with file and line, what goes wrong with which input, and how sure you

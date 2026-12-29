@@ -1,0 +1,278 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The menus hold only what works, and every system gets its own shortcuts.
+
+use std::collections::BTreeSet;
+
+use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::{
+    AnyWindowHandle, AppContext, Context, Entity, InteractiveElement, IntoElement, Keystroke, Menu,
+    MenuItem, OperatingSystem, ParentElement, Render, TestAppContext, Window, WindowOptions,
+    actions, div,
+};
+use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
+use wrensmith::{CloseWindow, MainWindow, Text, add_items};
+
+const SYSTEMS: [OperatingSystem; 3] = [
+    OperatingSystem::Mac,
+    OperatingSystem::Windows,
+    OperatingSystem::Linux,
+];
+
+fn menus(system: OperatingSystem) -> Menus {
+    let mut menus = Menus::new(system);
+    add_items(&mut menus);
+    menus
+}
+
+/// Returns each menu as its name and its items, with a line as `-`.
+fn texts(menus: Vec<Menu>) -> Vec<(String, Vec<String>)> {
+    let text = |item| match item {
+        MenuItem::Separator => "-".to_owned(),
+        MenuItem::Action { name, .. } => name.to_string(),
+        MenuItem::Submenu(menu) => menu.name.to_string(),
+        MenuItem::SystemMenu(menu) => menu.name.to_string(),
+    };
+    menus
+        .into_iter()
+        .map(|menu| {
+            let items = menu.items.into_iter().map(text).collect();
+            (menu.name.to_string(), items)
+        })
+        .collect()
+}
+
+/// Returns the items that the window in front does not handle.
+fn unhandled(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Result<Vec<String>> {
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.draw(cx).clear(cx);
+        let menus = menus(SYSTEM);
+        let dead = menus.items().iter().filter(|item| {
+            item.action()
+                .is_some_and(|action| !window.is_action_available(action, cx))
+        });
+        dead.map(|item| item.name().to_string()).collect()
+    })
+}
+
+#[gpui_kit::test]
+async fn only_the_edit_items_need_a_text_field(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    cx.update(MainWindow::open).await.unwrap();
+    // GPUI disables what nothing handles. Its window always handles Copy.
+    let dead = unhandled(cx.windows()[0], cx).unwrap();
+    assert_eq!(dead, ["Undo", "Redo", "Cut", "Paste", "Select all"]);
+}
+
+struct TextField(Entity<InputState>);
+
+impl Render for TextField {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().key_context(WINDOW_CONTEXT).child(Input::new(&self.0))
+    }
+}
+
+#[gpui_kit::test]
+async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    let opening = cx.update(|cx| {
+        gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            let field = cx.new(|cx| InputState::new(window, cx));
+            field.update(cx, |field, cx| field.focus(window, cx));
+            cx.new(|_| TextField(field))
+        })
+    });
+    let (window, _) = opening.await.unwrap();
+    // This window has no commands for its size, and has all of Edit.
+    let dead = unhandled(window, cx).unwrap();
+    assert_eq!(
+        dead,
+        [
+            "Close window",
+            "Minimise",
+            if SYSTEM == OperatingSystem::Mac {
+                "Zoom"
+            } else {
+                "Maximise"
+            },
+            "Full screen"
+        ]
+    );
+}
+
+#[test]
+fn each_system_has_its_menus_in_the_planned_order() {
+    let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all";
+    let window = "Minimise|Maximise|Full screen";
+    let mac = [
+        (
+            "Wrensmith",
+            "About Wrensmith|-|Services|-|Hide|Hide others|Show all|-|Quit Wrensmith",
+        ),
+        ("File", "Close window"),
+        ("Edit", edit),
+        ("Window", "Minimise|Zoom|Full screen"),
+        ("Help", "Guide|Report a problem…|Website"),
+    ];
+    let others = [
+        ("File", "Close window|-|Quit Wrensmith"),
+        ("Edit", edit),
+        ("Window", window),
+        ("Help", "Guide|Report a problem…|Website|-|About Wrensmith"),
+    ];
+    for system in SYSTEMS {
+        let expected: &[(&str, &str)] = if system == OperatingSystem::Mac {
+            &mac
+        } else {
+            &others
+        };
+        let shown: Vec<_> = texts(menus(system).native())
+            .into_iter()
+            .map(|(name, items)| (name, items.join("|")))
+            .collect();
+        let shown: Vec<_> = shown
+            .iter()
+            .map(|(name, items)| (name.as_str(), items.as_str()))
+            .collect();
+        assert_eq!(shown, expected, "{system:?}");
+    }
+}
+
+#[test]
+fn no_place_and_no_shortcut_is_used_twice() {
+    for system in SYSTEMS {
+        let menus = menus(system);
+        let places: BTreeSet<_> = menus.items().iter().map(Item::place).collect();
+        assert_eq!(places.len(), menus.items().len(), "{system:?}");
+
+        let mut seen = BTreeSet::new();
+        for shortcut in menus.shortcuts() {
+            // The same keys can be written in another order.
+            let keys = Keystroke::parse_with_os(shortcut.keys(), system)
+                .unwrap()
+                .unparse(system);
+            assert!(seen.insert(keys.clone()), "{system:?}: {keys}");
+        }
+    }
+}
+
+#[test]
+fn shortcuts_use_the_modifier_of_the_system() {
+    for system in SYSTEMS {
+        let mac = system == OperatingSystem::Mac;
+        let menus = menus(system);
+        for shortcut in menus.shortcuts() {
+            let stroke = Keystroke::parse_with_os(shortcut.keys(), system).unwrap();
+            // Escape and the function keys need no modifier.
+            let plain = stroke.key == "escape" || stroke.key == "f11";
+            assert_eq!(stroke.modifiers.platform, mac && !plain, "{stroke:?}");
+            if !mac {
+                assert_eq!(stroke.modifiers.control, !plain, "{stroke:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_shortcut_belongs_to_an_item() {
+    for system in SYSTEMS {
+        let menus = menus(system);
+        for shortcut in menus.shortcuts() {
+            let found = menus.items().iter().any(|item| {
+                item.action()
+                    .is_some_and(|action| action.partial_eq(shortcut.action()))
+            });
+            assert!(found, "{system:?}: {}", shortcut.keys());
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn every_shortcut_is_bound_and_a_menu_shows_the_keys_of_its_item(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    cx.update(|cx| {
+        for shortcut in menus(SYSTEM).shortcuts() {
+            assert!(shortcut.binding(cx).is_some(), "{}", shortcut.keys());
+        }
+        // Escape closes the About window too, and a menu shows the first keys.
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        let first = keymap.bindings_for_action(&CloseWindow).next().unwrap();
+        assert_eq!(first.keystrokes()[0].key(), "w");
+    });
+}
+
+/// A feature that comes later, with its own items.
+mod feature {
+    use super::{MenuName, Menus, Place, Text, actions};
+
+    actions!(test_feature, [Measure, Hush, Fetch]);
+
+    // A text without a translation shows its key.
+    pub(super) fn add_items(menus: &mut Menus) {
+        menus.item_with_keys(
+            Place(MenuName::Tools, 20, 10),
+            Text::new("Measure"),
+            Measure,
+            "mod-u",
+        );
+        menus.item(Place(MenuName::Git, 10, 10), Text::new("Fetch"), Fetch);
+        // Between two groups that the app has already.
+        menus.item(Place(MenuName::Help, 10, 15), Text::new("Hush"), Hush);
+    }
+}
+
+#[gpui_kit::test]
+fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
+    cx.update(wrensmith::start);
+    cx.update(|cx| add(cx, feature::add_items));
+
+    let shown = cx.update(|cx| cx.get_menus()).unwrap();
+    let names: Vec<_> = shown.iter().map(|menu| menu.name.to_string()).collect();
+    let window = names.iter().position(|name| name == "Window").unwrap();
+    assert_eq!(names[window - 2..window], ["Git", "Tools"]);
+    cx.update(|cx| {
+        let keymap = cx.key_bindings();
+        assert_eq!(
+            keymap
+                .borrow()
+                .bindings_for_action(&feature::Measure)
+                .count(),
+            1
+        );
+    });
+
+    // The order of adding makes no difference.
+    let mut before = Menus::new(SYSTEM);
+    feature::add_items(&mut before);
+    add_items(&mut before);
+    let mut after = menus(SYSTEM);
+    feature::add_items(&mut after);
+    let help = texts(after.native()).pop().unwrap().1;
+    assert!(help.join("|").starts_with("Guide|Hush|Report a problem…"));
+    assert_eq!(texts(before.native()), texts(after.native()));
+}
+
+/// The bar inside the window is for Windows and Linux.
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt;
+
+    let count = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.update_window(cx.windows()[0], |_, window, cx| {
+            window.render_frame(cx);
+            window.find_all("menu").len()
+        })
+        .unwrap()
+    };
+    cx.update(wrensmith::start);
+    cx.update(MainWindow::open).await.unwrap();
+    assert_eq!(count(cx), 4);
+    cx.update(|cx| add(cx, feature::add_items));
+    // The feature brings the menus Git and Tools.
+    assert_eq!(count(cx), 6);
+}

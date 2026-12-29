@@ -17,14 +17,15 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 61 screens and the logo.
+[screen designs](design/README.md) show 94 screens and the logo, and
+[the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
 +------------------------------------------------------------------+
-| Save Undo Redo | Scene Code Terrain ...  | Play Pause Step Stop   |
+| Save Undo Redo | Scene Code | Play Pause Step Stop | Search ...    |
 +-----------+------------------------------------+-----------------+
 | Scene     | island.bsn | Game                  | Inspector|Agent |
-| tree      | Move Rotate Scale  Snap   Lit View | Transform       |
+| tree      | Move Rotate Scale Terrain Lit View | Transform       |
 |           |                                    | Mesh, material  |
 |           |              3D view               | Every component |
 |           |        [selected] + message box    | of the entity   |
@@ -36,13 +37,30 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 ```
 
-- **Modes** change the tools around the same 3D view. Scene and Code come
-  first. Terrain, Animation, Materials, Effects, Sound and Menus follow.
+- **Scene and Code** are the only two places at the top, and they never change
+  ([ADR 0033](adr/0033-open-what-you-change.md)).
+- **You open what you want to change.** A double-click or Enter on a material, effect, game
+  menu or animation opens it in a tab beside your scene. A small button beside its name in the
+  inspector does the same.
+- **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
+  the left when you choose it or select the ground.
+- **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
+  them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
+  and a tool for tiles takes the place of terrain.
+- **The add window** has groups at the left and pictures at the right. It keeps its size,
+  however much there is to add. Typing turns it into one list of matches.
+- **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
+  appears there with the animation or cutscene that you open.
+- **Create** in the assets makes a new material, effect, animation or game menu, and says in a
+  few words what each one is for. **Add** puts something in the scene.
+- **A full page,** such as Git or the project settings, is a tab too. Your scene stays open
+  beside it.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
 - **The MCP button** at the bottom right is the MCP logo with a status dot: green when the
-  server runs, amber while it starts, and a red cross when it has stopped. Its tooltip and
+  server runs, amber while it starts, a red cross when it has stopped, and an empty circle when no AI tool is
+  installed. Its tooltip and
   its label for screen readers say the same. It opens a panel with the server, every AI
   tool on this computer, and what AI tools may do. A question from an agent appears beside
   the button as text. No vendor's name is in the bar.
@@ -54,29 +72,44 @@ game maker finds things where they expect them. The
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
   that changed while playing.
 - You drag a tab to another place, next to another tab or to an edge to split that area.
-  The top bar, the status bar and the 3D view always stay in the window.
+  The top bar and the status bar always stay in the window.
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
   project.
 
 ## Values in the inspector
 
-A scan of Bevy 0.20.1 on 2026-12-29 found 272 components that programs can read, and
-these kinds of values in them. The field follows from the type, so the components of a
-game work the same way.
+A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
+found 271 components and 45 resources, with these kinds of values in them. The field follows
+from the type, so the components of a game work the same way. The design has
+[every kind of value](design/README.md#every-kind-of-value) on one screen, and the
+[rare kinds](design/README.md#rare-kinds-of-value) on another. Our names and groups are in
+[`data/bevy/parts.toml`](https://github.com/Vernum-Projecten/wrensmith/blob/main/data/bevy/parts.toml).
 
 | Kind of value | How the inspector shows it |
 | --- | --- |
-| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A switch shows the four numbers. What you typed stays as typed, because several sets of degrees mean the same rotation |
+| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A click on the unit shows the four numbers. Together they make 1, and we correct them when you press Enter. What you typed stays as typed, because several sets of degrees mean the same rotation |
 | Other angles | Bevy stores radians, for example for the camera's field of view. We show degrees |
 | Position | Relative to the parent, as Bevy stores it. The place in the world is shown too |
 | Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
-| Light | With its unit: lumen for a lamp, lux for the sun |
+| Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
+| Loudness | Decibels, or 0 to 1 after a click on the unit |
 | Colour | A picker with transparency. Values above 1 are allowed, because glow uses them |
+| Curve | A line with points that you drag, and the numbers of the chosen point |
+| Columns and rows of a grid | Rows you can add and move, each with a size: fixed, a share, or as needed |
+| Yes or no per direction | A check box for each direction |
+| Table of numbers that moves a picture | Moved, repeat and turned |
+| Special signs of a font | Switches for the common ones, and rows with a code for the others |
+| Colours that flow | A bar with points that move, and a row for each point |
 | On or off | A switch |
 | Choice | A menu. A choice with values of its own shows them below it |
 | Optional value | A switch between "not set" and a value |
 | Lists, and pairs of name and value | Rows you can add, move and remove |
 | Range | Two fields, from and to |
+| Part of a picture | Place and size as numbers, and a button to draw it on the picture |
+| Four sides or corners | One field when they are equal, four when they differ |
+| Text | A field of more lines |
+| Long data, such as the tiles of a map | How much there is, and a button that opens its own tool |
+| Link to a file that is gone | The old name in red, to choose another |
 | Time | Seconds |
 | Sizes of game menus | A number with its unit, such as pixels or percent |
 | Layers | A list of names with check marks |
@@ -86,8 +119,24 @@ game work the same way.
 | Worked out by Bevy | Shown, and locked |
 | Not readable, such as a function | Its name, and why it cannot be changed |
 
-A component that does not offer its values to other programs shows as a name with the
-line of code that would change that.
+These rules hold for every component:
+
+- **Changed values:** a value that differs from its start value has a bold name and a button
+  to set it back.
+- **What it does:** point at a name to read what it does, the start value and the name in Bevy.
+  Bevy has its own text for 414 of the 508 fields. Our plain names come first.
+- **Seldom needed:** the values you use most are open. The others stand behind "6 more".
+- **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
+  with values for you stand in groups below it. Those that Bevy keeps for itself share one
+  closed line at the end.
+- **Whole scene:** values that belong to the whole scene, such as the background colour, show
+  when you select the scene in the tree. Bevy calls them resources.
+- **Not listed by Bevy:** Bevy leaves 241 of its components out of its own list. The useful ones
+  are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
+- **Not offered:** a component that does not offer its values to other programs shows as a
+  name with the line of code that would change that. In Bevy itself this holds for the sky of
+  real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
+  readable as a whole, without their parts. We write fields for the ones people need.
 
 ## A task from start to end
 
@@ -111,15 +160,17 @@ look different.
 | Setup | See what is missing on this computer | Install guide per item |
 | Main window | Build and play the game | Play |
 | Code | Change code beside the running game | Save |
-| Changes | Check what the agent did | Keep or undo |
+| Check the changes | Check what the agent did | Accept or go back |
 | Checkpoints | See and return to an earlier state | Go back |
 | MCP server | See the server, and choose an AI tool | Use this |
-| Activity | See background work and messages | Answer or stop |
+| Background work | See background work and messages | Answer or stop |
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |
 | Profiler | Find what makes the game slow | Record |
-| Git | Review and commit changes | Commit |
-| World | See resources, states and systems of the game | Open the code |
+| Git | Commit changes, see the history, answer pull requests | Commit |
+| Branches | Switch, make or merge a branch, from the status bar | Switch |
+| Get a project from Git | Copy a project to this computer | Get |
+| Resources, states and systems | See what the running game holds | Open the code |
 | Checks | Run tests and the rules of the game | Run all |
 | Versions | Compare several results of one idea | Use this one |
 | New Bevy version | Move the project step by step | Use this, or stop |
@@ -142,8 +193,10 @@ look different.
 - **Nothing depends on hover or colour alone.**
 - **The command palette reaches every action.** Menus show the same names and
   shortcuts.
-- **Colours, sizes and spacing come from the theme.** A fixed colour in a view is
-  a defect.
+- **Colours come from the theme, and sizes follow the text size.** A fixed colour or size in
+  a view is a defect, and the compiler check refuses it.
+- **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. A button with only
+  an icon has an icon of 20 px. Nothing that you read or click is smaller.
 - **Movement explains a change of place or state.** It is short, and follows the
   system's setting for reduced motion.
 - **AI actions are visible.** The app shows when an AI changes the scene or starts
@@ -168,7 +221,8 @@ look different.
 ## Before a screen is finished
 
 - Try it at the smallest window size and at 200% text size.
-- Use it without a mouse, and with Narrator on Windows and VoiceOver on macOS.
+- Use it without a mouse, and with Narrator on Windows, VoiceOver on macOS and Orca on
+  Linux.
 - Look at it in light and dark, on Windows, macOS and Linux.
 - Fill it with nothing, with one item and with ten thousand.
 - Ask whether the main action is obvious within a few seconds.

@@ -1,0 +1,173 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The menus, and the shortcuts of their items.
+//!
+//! Each feature adds its own items with [`add`], and gives every item a fixed place. One
+//! list feeds the bar of macOS and the bar inside the window on Windows and Linux.
+
+mod item;
+mod place;
+
+use gpui_kit::component::GlobalState;
+use gpui_kit::component::menu::set_window_menu;
+use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem};
+
+use crate::language::Text;
+use item::Does;
+
+pub(crate) use item::Edit;
+pub use item::{Item, Shortcut};
+pub use place::{MenuName, Place};
+
+/// The system that this app is built for.
+pub const SYSTEM: OperatingSystem = if cfg!(target_os = "macos") {
+    OperatingSystem::Mac
+} else if cfg!(target_os = "windows") {
+    OperatingSystem::Windows
+} else {
+    OperatingSystem::Linux
+};
+
+/// The key context that every window of the app has.
+pub const WINDOW_CONTEXT: &str = "Wrensmith";
+
+/// The items of all menus on one system.
+#[derive(Debug)]
+pub struct Menus {
+    system: OperatingSystem,
+    items: Vec<Item>,
+    shortcuts: Vec<Shortcut>,
+}
+
+impl Global for Menus {}
+
+impl Menus {
+    /// Returns menus without items.
+    #[must_use]
+    pub fn new(system: OperatingSystem) -> Self {
+        Self {
+            system,
+            items: Vec::new(),
+            shortcuts: Vec::new(),
+        }
+    }
+
+    /// Says whether the menus are for macOS, which has a menu for the app itself.
+    #[must_use]
+    pub fn is_mac(&self) -> bool {
+        self.system == OperatingSystem::Mac
+    }
+
+    /// Adds an item that runs an action.
+    pub fn item(&mut self, place: Place, name: Text, action: impl Action) {
+        self.push(place, name, Does::Action(Box::new(action)));
+    }
+
+    /// Adds an item with a shortcut that works in every window.
+    ///
+    /// `mod-` stands for Command on macOS and for Control on Windows and Linux.
+    pub fn item_with_keys(&mut self, place: Place, name: Text, action: impl Action, keys: &str) {
+        self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
+        self.item(place, name, action);
+    }
+
+    pub(crate) fn edit(
+        &mut self,
+        place: Place,
+        name: Text,
+        action: impl Action,
+        edit: Edit,
+        keys: &str,
+    ) {
+        self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
+        self.push(place, name, Does::Edit(Box::new(action), edit));
+    }
+
+    pub(crate) fn services(&mut self, place: Place) {
+        self.push(place, Text::new("menu.app.services"), Does::Services);
+    }
+
+    /// Adds keys to an action in one key context.
+    ///
+    /// A menu shows the first keys of an action, so the keys of its item come first.
+    pub(crate) fn shortcut(&mut self, keys: &str, action: Box<dyn Action>, context: &'static str) {
+        let modifier = if self.is_mac() { "cmd-" } else { "ctrl-" };
+        self.shortcuts.push(Shortcut {
+            keys: keys.replace("mod-", modifier),
+            action,
+            context,
+        });
+    }
+
+    fn push(&mut self, place: Place, name: Text, does: Does) {
+        self.items.push(Item { place, name, does });
+        self.items.sort_by_key(|item| item.place);
+    }
+
+    /// Returns the items in the order of the menus.
+    #[must_use]
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    /// Returns the shortcuts in the order they were added.
+    #[must_use]
+    pub fn shortcuts(&self) -> &[Shortcut] {
+        &self.shortcuts
+    }
+
+    /// Returns the menus for GPUI. A menu without items is left out.
+    #[must_use]
+    pub fn native(&self) -> Vec<Menu> {
+        let mut menus = Vec::new();
+        for name in MenuName::ALL {
+            let mut items = Vec::new();
+            let mut last_group = None;
+            for item in &self.items {
+                let Place(menu, group, _) = item.place;
+                if menu != name {
+                    continue;
+                }
+                if last_group.is_some_and(|last| last != group) {
+                    items.push(MenuItem::separator());
+                }
+                last_group = Some(group);
+                items.push(item.native());
+            }
+            if !items.is_empty() {
+                menus.push(Menu::new(name.text()).items(items));
+            }
+        }
+        menus
+    }
+}
+
+/// Lets a feature add its items, and shows the menus with them.
+///
+/// The feature connects its actions itself.
+pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
+    if !cx.has_global::<Menus>() {
+        cx.set_global(Menus::new(SYSTEM));
+    }
+    let old = cx.global::<Menus>().shortcuts.len();
+    cx.update_global(|menus: &mut Menus, _| feature(menus));
+
+    let menus = cx.global::<Menus>();
+    // NOTE: no specification governs this: our own design. Misspelt keys leave an item
+    // without a shortcut, and a test finds them.
+    let bindings: Vec<_> = menus
+        .shortcuts
+        .iter()
+        .skip(old)
+        .filter_map(|shortcut| shortcut.binding(cx))
+        .collect();
+    let native = menus.native();
+    let inside = menus.native().into_iter().map(Menu::owned).collect();
+
+    // The menus of macOS copy the shortcuts at the moment they are set.
+    cx.bind_keys(bindings);
+    cx.set_menus(native);
+    set_window_menu(&MenuName::Window.text(), cx);
+    GlobalState::global_mut(cx).set_app_menus(inside);
+}

@@ -55,8 +55,8 @@ flowchart TB
   APP --> PRJ
 ```
 
-- Only `wrensmith` and `wrensmith_terminal` use GPUI. Only `wrensmith_engine`
-  uses Bevy. The two never depend on each other.
+- Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
+  Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
 - `wrensmith_project` holds the shared types: project paths, settings and
   versions.
 - `wrensmith_link` holds the messages between processes
@@ -64,7 +64,8 @@ flowchart TB
 - A crate starts when it has its own state, lifecycle and public boundary. Until
   then the code is a module.
 - Inside the shell, code is grouped by feature. A feature keeps its model,
-  commands and views together. There are no global `models` or `views` folders.
+  commands and views together. There are no global `models` or `views` folders. A feature
+  that grows gets its own crate ([ADR 0031](adr/0031-interface-by-capability.md)).
 
 `scripts/checks/crate-borders.sh` checks the direction of these dependencies in CI.
 
@@ -85,6 +86,22 @@ The full lint set and the reasons are in
 - **Public items are documented.** Private items need a comment only for a reason
   the code cannot show.
 - **Files stay below 1,000 lines**, and are split from 750.
+
+## Folders
+
+The project is large, so everyone has to find their way without a search.
+
+- **A crate for each large part,** in `crates/`. The [architecture](architecture.md#planned-crates)
+  lists them.
+- **A folder for each subject** inside a crate, such as `menus/` and `window/`. The files in
+  it have the names of its parts, such as `menus/item.rs` and `menus/place.rs`.
+- **`mod.rs` is the front of a folder.** It says what the subject is, lists the files and says
+  what the rest may use. The clippy lint `self_named_module_files` refuses the other form,
+  `menus.rs` beside a folder `menus/`.
+- **`lib.rs` holds no work.** It lists the subjects and what other crates may use.
+- A subject that fits in one short file is one file, until it gets a second part.
+- Tests of private details stand in their own file, `tests.rs`, when they are long. Tests of
+  the public side stand in `tests/it/`, with a file for each subject.
 
 ## Threads and processes
 
@@ -117,12 +134,14 @@ The full lint set and the reasons are in
 | Contract | Shell and engine agree on every message | Recorded messages |
 | Integration | Real Git, files and a stub CLI in a temporary folder | `cargo nextest` |
 | Interface | A view reacts to actions and shows each state | GPUI's test support |
-| Picture | The main screens look as approved, light and dark | Screenshots, reviewed by a person |
+| Picture | The main screens look as approved, light and dark | `cargo run -p wrensmith --example pictures -- <folder>` on macOS and Linux, and pictures of the real app on Windows, reviewed by a person |
 | Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on Windows, macOS and Linux |
 
 - A bug fix starts with a test that fails.
 - Tests use no network, real account, real home folder or wall clock.
 - A failing test is fixed or left failing. It is never weakened to pass.
+- The checks on a pull request stay under ten minutes
+  ([ADR 0029](adr/0029-fast-checks.md)). Slower ones run at night.
 - Real vendor CLIs are tested by hand before a release, because they need an
   account.
 

@@ -148,16 +148,91 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
 
-  # The app on the three systems, which count the same (ADR 0027). The toolchain
-  # comes from rust-toolchain.toml.
-  rust:
-    name: rust (${{ matrix.os }})
+  # A pull request that cannot break the Rust code skips the Rust jobs. Every other
+  # run does everything (ADR 0029).
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      rust: ${{ steps.decide.outputs.rust }}
+      bevy: ${{ steps.decide.outputs.bevy }}
+    steps:
+      # The commit of a pull request joins it with its base, so two commits are enough.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          scripts/checks/changed.sh --self-test
+          answer="$(printf 'rust=true\nbevy=true')"
+          if [ "$EVENT" = pull_request ]; then
+            answer="$(scripts/checks/changed.sh HEAD^1 HEAD)"
+          fi
+          echo "$answer" | tee -a "$GITHUB_OUTPUT"
+
+  # The app on the three systems, which count the same (ADR 0027). Lints and tests run
+  # side by side. The toolchain comes from rust-toolchain.toml.
+  lint:
+    name: lint (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries for windows on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
+            libssl-dev libzstd-dev libasound2-dev
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --no-deps
+
+  test:
+    name: test (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     permissions:
       contents: read
     defaults:
@@ -187,18 +262,10 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo nextest run --locked --workspace
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace
-      - name: Documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --workspace --no-deps
       - name: Open the real window
         run: |
           set -euo pipefail
@@ -207,6 +274,45 @@ jobs:
           else
             cargo run --locked -p wrensmith --example open_window
           fi
+
+  # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
+  # until every part has its place and every change that can break a project has a rule.
+  bevy:
+    name: bevy
+    needs: changes
+    if: needs.changes.outputs.bevy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: tools/bevy-values
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries of Bevy on Linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/bevy-values
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Format
+        run: cargo fmt --check
+      - name: Tests
+        run: cargo test --locked
+      - name: Our list against Bevy
+        run: cargo run --locked -- check
 
   # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:
@@ -260,12 +366,17 @@ jobs:
       - shellcheck
       - guards
       - site
-      - rust
+      - changes
+      - lint
+      - test
+      - bevy
       - dependencies
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {}
+    permissions:
+      contents: read
+      actions: read # Reads how long the jobs of this run took.
     steps:
       - name: Every required job passed or was skipped
         env:
@@ -280,3 +391,15 @@ jobs:
               ;;
           esac
           echo "all required jobs passed or were skipped"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The checks stay fast
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          scripts/checks/ci-time.sh --self-test
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" |
+            scripts/checks/ci-time.sh

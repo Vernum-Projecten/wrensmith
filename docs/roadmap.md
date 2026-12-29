@@ -18,9 +18,14 @@ then accepted or replaced.
 | S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work, first in Claude Code and later in Codex and Antigravity. Another tool can be added with a text file. | ADR 0003, ADR 0010 |
 | S3 | Can an agent finish a game task and prove it? | Each CLI works through goals of growing difficulty with our MCP tools. The app's own checks are compared with what the agent claims. | ADR 0005, ADR 0017 |
 
-S1 and S3 test the heart of the idea, so they come first. S1 also decides whether
-v0.1.0 needs the separate engine process, or only a small plugin inside the game.
-If S1 fails, the fallback is one Bevy app with a Wrensmith
+**Result on 29 December 2026:** all three questions are answered with yes on macOS, with Claude
+Code. The [checks on Windows and Linux](https://github.com/Vernum-Projecten/wrensmith/issues/83) and [with
+the other AI tools](https://github.com/Vernum-Projecten/wrensmith/issues/84) moved to phase 1, because they
+need computers and accounts that were not there. The numbers are in the decision records.
+Version 0.1.0 has the separate engine process
+([ADR 0012](adr/0012-process-protocol.md)).
+
+If S1 fails on another system, the fallback is one Bevy app with a Wrensmith
 theme. If S2
 fails, Wrensmith opens the user's own terminal app with the project prepared.
 
@@ -29,8 +34,8 @@ fails, Wrensmith opens the user's own terminal app with the project prepared.
 The workspace with its lints and CI on three systems comes first. Then, in this order:
 
 1. Project creation, trust prompt, toolchain check, menus, movable panels, settings, and
-   the list of background work.
-2. The 3D view with its camera and handles, scene tree, inspector, asset browser and
+   the list of background work. Getting a project from Git, commits, branches, pull and push.
+2. The view with its camera and handles, for 3D scenes and for 2D scenes with pictures, scene tree, inspector, asset browser and
    console. Commands with undo, saving and recovery come with the first edit.
 3. Play, and changed values and assets going into the running game.
 4. The add menu, right-click menus, working on several things at once, and the small code
@@ -38,10 +43,11 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 5. The agent terminal with adapters that a user can add, the MCP server with its button,
    checkpoints, the message box on a selection, and tasks with proof.
 
-Three smaller spikes belong to later work. S4 checks early in this phase that a
+Four smaller spikes belong to later work. S4 checks early in this phase that a
 notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
 that saving in Blender updates the scene (ADR 0006). S6 checks early in phase 1 how
-Rust code can change while the game runs, and how long each way takes (ADR 0025).
+Rust code can change while the game runs, and how long each way takes (ADR 0025). S8
+checks before the 2D view is built that a 2D scene can be edited in our window (ADR 0034).
 
 **Proof:** the example game is built in Wrensmith: terrain, plants and moving
 characters. Part of it is made by hand and part by an agent.
@@ -49,7 +55,9 @@ characters. Part of it is made by hand and part by an agent.
 ## Phase 2: your own models, and more tools
 
 Blender export on save, model preview, a material editor, templates, collision shapes,
-controls, light and sky, the undo list and a profiler.
+controls, light and sky, the undo list, a profiler, the history of Git, and moving a project to
+a new Bevy version. For 2D games: tiles, animation with pictures
+and collision shapes.
 
 **Proof:** two people outside the project each start a small game of their own, with
 their own models, and say what they missed.
@@ -57,7 +65,7 @@ their own models, and say what they missed.
 ## Phase 3: public release
 
 Signed Windows installer, signed and notarized macOS app, Linux packages, updater,
-merging of scenes, a user guide, and a template gallery with one good template. Signing
+merging of scenes and code, pull requests, a user guide, and a template gallery with one good template. Signing
 for Windows is arranged in this phase, with a test on a clean computer (S7).
 
 **Proof:** someone outside the project goes from download to a changed, running
@@ -66,9 +74,9 @@ game in under 30 minutes, excluding the first Bevy compile.
 ## Phase 4: wider
 
 AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
-worktrees, the modes for terrain, animation, effects, sound
+worktrees, the tools for terrain, animation, effects, sound
 and game menus, and release builds of games. Then path finding, behaviour, cutscenes,
-languages, saved games, add-ons and the Git view. The people who use Wrensmith decide
+languages, saved games and add-ons. The people who use Wrensmith decide
 the order.
 
 ## Largest risks

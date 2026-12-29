@@ -52,7 +52,8 @@ far, and will sometimes need help.
 | PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
 | PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
 | PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
-| PRJ-8 | Should | Move a project to a new Bevy version in a copy: change known names, show add-ons that do not fit yet, and compare before and after. |
+| PRJ-8 | Must | Move a project to a new Bevy version in a copy: change known names in scenes and code, ask where a choice is needed, show add-ons that do not fit yet, and compare before and after. |
+| PRJ-9 | Should | Show how much space the build files of a project take, and clean them. |
 
 ### First use
 
@@ -80,6 +81,10 @@ far, and will sometimes need help.
 | DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |
 | DSK-11 | Should | Start from the shortcuts of Blender, Unity, Unreal Engine or Godot, and show conflicts. |
 | DSK-12 | Should | Show several views of the scene at once, and put panels on a second screen. |
+| DSK-13 | Must | Keep settings for the user, for the shared project and for the project on this computer. A setting of a project never decides which program starts. |
+| DSK-14 | Should | Open a project from the file manager, also when the app already runs. |
+| DSK-15 | Must | Change the size of the whole interface with one setting, including code, differences and the terminal. |
+| DSK-16 | Must | Prepare a problem report with version, system and log, show all of it, and send nothing by itself. |
 
 ### Saving and recovery
 
@@ -91,6 +96,7 @@ far, and will sometimes need help.
 | SAV-4 | Must | Notice files changed outside the app. Reload them, or ask when there are unsaved edits. |
 | SAV-5 | Must | Never leave a half-written file, also when the computer stops during a save. |
 | SAV-6 | Should | Show the undo steps as a list with their author, and go to any step. |
+| SAV-7 | Must | Keep recovery data on disk while someone works, so ending the app or the computer loses at most a few seconds. |
 
 ### Tasks and proof
 
@@ -166,6 +172,22 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-37 | Must | Show every value of a component in the inspector with a fitting field, and say so when a value cannot be shown or changed. |
 | SCN-38 | Must | Show a rotation in degrees by default, and as x, y, z and w on request. |
 | SCN-39 | Must | Show which values differ from their default, and set one back. |
+| SCN-40 | Must | Keep values of an unknown type when a scene is opened, edited and saved, and show that they are unknown. |
+| SCN-41 | Should | Repair a scene after a component got a new name in the code. |
+| SCN-42 | Must | Make, open, rename, copy and delete scenes, and have several open at once. |
+| SCN-43 | Must | Cut, copy and paste things within a scene and to another one, and group and ungroup them. |
+| SCN-44 | Should | Save places of the camera in the 3D view, and go back to one. |
+| SCN-45 | Must | Hold 2D and 3D scenes in one project, and open each in a view that fits it. |
+| SCN-46 | Must | Place, move, turn, scale and order pictures in a 2D scene, with snapping to pixels. |
+| SCN-47 | Should | Paint tiles on several layers, with tiles that fit their neighbours. |
+| SCN-48 | Should | Cut a picture into frames or tiles, and make a clip from frames with times and events. |
+| SCN-49 | Should | Give pictures and tiles a collision shape in a 2D scene. |
+| SCN-50 | Should | Show what a selected camera sees in a small picture in the view. |
+| SCN-51 | Must | Set the values that belong to the whole scene, such as the background and the light from everywhere. |
+| SCN-52 | Must | Show which components a component brings along, and set their values. |
+| SCN-53 | Must | Add a component from one window with groups and search, by our name or the name in Bevy. |
+| SCN-54 | Must | Show the parts that Bevy does not list, such as a sound file and the sky of real air. |
+| SCN-55 | Must | Say when a new start value of Bevy would change the look of a scene, and offer to keep the old look. |
 
 ### Parts of the game
 
@@ -179,9 +201,19 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| GIT-1 | Should | Show changed files, commit chosen ones, and get and send commits. |
+| GIT-1 | Must | Show changed files, commit chosen files or parts of them, and fetch, pull and push. |
 | GIT-2 | Should | Show a changed scene as pictures and as a list of changed things. |
 | GIT-3 | Must | Merge two versions of a scene thing by thing, and ask only where both changed the same value. |
+| GIT-4 | Must | Get a project from a link, with the sign-in or SSH key that the computer already has. |
+| GIT-5 | Must | Make, switch, rename, compare, merge and delete branches, without losing changes. |
+| GIT-6 | Must | Run no Git command in an opened folder before the project is trusted. |
+| GIT-7 | Should | Show the history with the lines of its branches, and filter it by branch, person, day, file or thing. |
+| GIT-8 | Should | Show who changed a line of code or a thing in the scene, when, and with which AI tool. |
+| GIT-9 | Should | Stash changes, undo a commit with a new one, and copy a commit to another branch. |
+| GIT-10 | Should | Choose a project from GitHub or GitLab after signing in through their own programs. |
+| GIT-11 | Should | Warn about large files before a commit, and set up Git LFS. |
+| GIT-12 | Must | Solve a conflict in code with both versions and the result beside each other. |
+| GIT-13 | Should | Show pull requests with their checks and changes, play one, and answer it. |
 
 ### Code
 
@@ -278,6 +310,8 @@ proves wrong is changed here with the measurement.
 | Q-15 | Logs stay on the computer and hold no file contents, terminal contents or credentials. |
 | Q-16 | Labels and roles are available to Narrator on Windows, VoiceOver on macOS and Orca on Linux. |
 | Q-17 | A user guide covers every "Must" requirement. |
+| Q-18 | The app is readable in the contrast themes of Windows and with increased contrast on macOS. |
+| Q-19 | A project whose scene makes the engine crash can be opened without starting that scene. |
 
 ## Checking the requirements
 

@@ -13,16 +13,16 @@ not rewritten. A later record replaces it and both link to each other.
 | --- | --- | --- |
 | [0001](0001-scope.md) | A workspace around Bevy, with no new engine | Accepted |
 | [0002](0002-build-on-jackdaw.md) | Build the engine process on Jackdaw | Replaced by 0013 |
-| [0003](0003-run-vendor-clis.md) | Run the vendors' own CLIs in a terminal | Proposed, S2 |
+| [0003](0003-run-vendor-clis.md) | Run the vendors' own CLIs in a terminal | Accepted |
 | [0004](0004-no-credentials.md) | Never handle AI credentials | Accepted |
-| [0005](0005-mcp-for-project-tools.md) | Offer project tools over MCP | Proposed, S3 |
+| [0005](0005-mcp-for-project-tools.md) | Offer project tools over MCP | Accepted |
 | [0006](0006-blender-as-a-separate-process.md) | Keep Blender a separate program | Proposed, S5 |
 | [0007](0007-git-checkpoints.md) | Store checkpoints in Git | Proposed |
 | [0008](0008-platforms-and-signing.md) | Signed releases. The order of systems is replaced by 0027 | Proposed, S4 |
 | [0009](0009-licence.md) | MIT licence | Replaced by 0015 |
-| [0010](0010-gpui-shell.md) | GPUI interface, with Bevy in its own process | Proposed, S1 and S2 |
+| [0010](0010-gpui-shell.md) | GPUI interface, with Bevy in its own process | Accepted |
 | [0011](0011-engineering-standards.md) | Strict engineering standards from the first line | Accepted |
-| [0012](0012-process-protocol.md) | A versioned protocol between processes | Proposed, S1 |
+| [0012](0012-process-protocol.md) | A versioned protocol between processes | Accepted |
 | [0013](0013-own-engine.md) | Our own engine process, with Jackdaw libraries as parts | Accepted |
 | [0014](0014-reuse.md) | Reuse proven open source code, with its origin recorded | Accepted |
 | [0015](0015-dual-licence.md) | MIT or Apache-2.0, at your choice | Accepted |
@@ -39,5 +39,13 @@ not rewritten. A later record replaces it and both link to each other.
 | [0026](0026-working-together.md) | Working together through Git first, live sessions later | Accepted |
 | [0027](0027-three-systems.md) | Windows, macOS and Linux are equal | Accepted |
 | [0028](0028-domain-and-app-id.md) | wrensmith.eu, and one app id everywhere | Accepted |
+| [0029](0029-fast-checks.md) | Checks on a pull request stay under ten minutes | Accepted |
+| [0030](0030-updates.md) | Updates through GitHub Releases, checked with our own key | Proposed |
+| [0031](0031-interface-by-capability.md) | The interface is grouped by capability | Accepted |
+| [0032](0032-fixed-from-the-first-release.md) | Names, folders and formats that are fixed from the first release | Accepted |
+| [0033](0033-open-what-you-change.md) | You open the thing that you want to change | Accepted |
+| [0034](0034-2d-and-3d.md) | One project can hold 2D and 3D, and each scene is one of them | Proposed, S8 |
+| [0035](0035-git-in-the-app.md) | Git is a full part of the app, and runs the Git of the computer | Accepted |
+| [0036](0036-follow-bevy.md) | Keep a list of what Bevy has, and move projects along with rules | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

@@ -12,12 +12,15 @@
 - [Roadmap](roadmap.md)
 - [Compared with other engines](comparison.md)
 - [All the screens](design/README.md)
+- [What the pictures do not show](design/notes.md)
 
 # How it is made
 
 - [Requirements](requirements.md)
 - [Architecture](architecture.md)
 - [Interface guide](interface.md)
+- [Menus](menus.md)
+- [Components](components.md)
 - [Engineering guide](engineering.md)
 - [Threat model](threat-model.md)
 - [What we reuse](reuse.md)
@@ -51,3 +54,11 @@
   - [0026: Working together through Git first, live sessions later](adr/0026-working-together.md)
   - [0027: Windows, macOS and Linux are equal](adr/0027-three-systems.md)
   - [0028: wrensmith.eu, and one app id everywhere](adr/0028-domain-and-app-id.md)
+  - [0029: Checks on a pull request stay under ten minutes](adr/0029-fast-checks.md)
+  - [0030: Updates through GitHub Releases, checked with our own key](adr/0030-updates.md)
+  - [0031: The interface is grouped by capability](adr/0031-interface-by-capability.md)
+  - [0032: Names, folders and formats that are fixed from the first release](adr/0032-fixed-from-the-first-release.md)
+  - [0033: You open the thing that you want to change](adr/0033-open-what-you-change.md)
+  - [0034: One project can hold 2D and 3D](adr/0034-2d-and-3d.md)
+  - [0035: Git is a full part of the app](adr/0035-git-in-the-app.md)
+  - [0036: Follow Bevy](adr/0036-follow-bevy.md)

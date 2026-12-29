@@ -15,8 +15,14 @@ homepage = "https://wrensmith.eu"
 publish = false
 
 [workspace.dependencies]
+embed-resource = "3.0.12"
 gpui-kit = "=1.2.0"
+icu_locale_core = "2.4"
+icu_plurals = "2.4"
+image = { version = "0.25.10", default-features = false }
 proptest = "1.12"
+# language.rs and the tests use parts that its macro makes and does not promise to keep.
+rust-i18n = "=4.2.4"
 tempfile = "3.27"
 thiserror = "2.0.27"
 
@@ -68,6 +74,8 @@ multiple_unsafe_ops_per_block = "deny"
 create_dir = "deny"
 filetype_is_file = "deny"
 rc_mutex = "deny"
+# A subject with parts is `name/mod.rs`, never `name.rs` beside a folder.
+self_named_module_files = "deny"
 verbose_file_reads = "deny"
 too_long_first_doc_paragraph = "warn"
 

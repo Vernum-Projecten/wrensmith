@@ -4,6 +4,7 @@
 # 0017: A full game editor with the agent inside
 
 Status: accepted, 2026-12-29. Replaces [ADR 0016](0016-agent-first.md).
+[ADR 0033](0033-open-what-you-change.md) replaces the modes.
 
 ## Context
 

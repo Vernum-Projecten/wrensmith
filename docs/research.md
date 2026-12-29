@@ -135,6 +135,135 @@ Read on 29 December 2026.
 - Not read: Unity's AI assistant, and the material, animation and terrain editors of
   these engines.
 
+## Where other editors put their tools
+
+Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
+
+- Unreal: a Modes menu in the toolbar of the level holds Select, Landscape and others.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/level-editor-modes-in-unreal-engine>
+  A double-click on a material in the Content Browser opens the Material Editor.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-material-editor-user-guide>
+- Unity 6: animation has its own window, opened from the Window menu.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/animation-section/animation-mecanim/animation-clips/animation-editor-guide/animeditor-using-animation-editor>
+  The Audio Mixer has its own window too.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/audio/mixer/mixer>
+- Godot: five main screens at the top, and animation and audio in the bottom panel.
+  <https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html>
+- Roblox Studio: the Terrain Editor opens from the Home tab or the Window menu.
+  <https://create.roblox.com/docs/studio/terrain-editor>
+- Nielsen Norman Group on mistakes in the design of applications: a menu named "More" gives
+  little idea of what is inside.
+  <https://www.nngroup.com/articles/top-10-application-design-mistakes/>
+
+## Values that Bevy offers
+
+Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
+window and prints every registered type. It is on the branch
+[`test/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/test/bevy-values/spikes/bevy-values).
+
+- 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
+  components.
+- The 271 others have 508 fields. 414 have a text that says what they do, and 446 have a start
+  value.
+- 10 of the 271 cannot be changed in place, such as `ChildOf`. A change replaces them.
+- `Camera3d` brings 20 components along and `Camera2d` 17. Two of the 20 and one of the 17 are not readable.
+- `StandardMaterial` has 41 values and is no component. It is an asset.
+- `Exposure`, `CameraRenderGraph` and `CameraMainTextureUsages` are marked `opaque`, so
+  their parts cannot be read by reflection.
+- From the source: `Atmosphere`, `SunDisk` and `EditableText` have no reflection.
+- `DynamicWorld` can hold resources (`bevy_world_serialization`, `dynamic_world.rs`). Whether a
+  `.bsn` file can was not checked.
+
+## How Bevy changes
+
+Read on 29 December 2026, for [ADR 0036](adr/0036-follow-bevy.md). The comparison of 0.19.1 with
+0.20.1 was run with our tool.
+
+- Releases: 0.17 on 30 September 2025, 0.18 on 13 January, 0.19 on 19 June and 0.20 on
+  8 October 2026. The first test version came 18 to 37 days before.
+  <https://crates.io/api/v1/crates/bevy/versions> and
+  <https://bevy.org/learn/contribute/project-information/release-process/>
+- A guide for each breaking change is written in `_release-content/migration-guides` before the
+  release. The `bevy` package on crates.io holds them: 75 files for 0.20.1.
+- `.bsn` files cannot be loaded in 0.20.1 (`bevy_scene`, `lib.rs`, line 852). A `DynamicWorld`
+  file has no version. An unknown type or value is an error for the whole file
+  (`bevy_reflect`, `serde/de/registrations.rs` and `struct_utils.rs`).
+- `registry.schema` of the Bevy Remote Protocol lists types and values, without start values and
+  texts. The version being made adds start values.
+- `#[reflect(@...)]` can carry a unit or a name. No component of Bevy uses it.
+- 241 public components and 287 public resources are not in the list of Bevy. 31 of them are in
+  ours, such as `AudioPlayer`, `LensDistortion`, `Atmosphere` and `ListBox`. We read some as they
+  are and write the fields of the others.
+- From 0.19.1 to 0.20.1: 143 changes that can break a project. 22 types and 13 choices are gone or
+  have a new name, 22 values have another type, 21 start values are different, and 59 times a part
+  no longer brings another one along. The other 6 are of rarer kinds. There are 29 new listed
+  components and resources, and 26 new values. To repeat this, set the version in
+  `tools/bevy-values/Cargo.toml` to 0.19.1, run `save`, set it back and run `compare`.
+- Unity keeps old names of values with
+  [`FormerlySerializedAs`](https://docs.unity.com/en-us/engine/current/script-reference/unityengine/serialization/formerlyserializedasattribute).
+  Unreal has [Core Redirects](https://dev.epicgames.com/documentation/en-us/unreal-engine/core-redirects-in-unreal-engine)
+  and advises to
+  [open a copy](https://dev.epicgames.com/documentation/unreal-engine/updating-projects-to-newer-versions-of-unreal-engine).
+
+## 2D and 3D in other engines and in Bevy
+
+Read on 29 December 2026, for [ADR 0034](adr/0034-2d-and-3d.md).
+
+- Unity 6: "When you create a new project, you choose either 2D or 3D mode", and you can swap at
+  any time. The mode sets how pictures are imported, how the Scene view opens and which light
+  starts in a scene.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/get-started/first-time-user/2dor3d> and
+  <https://docs.unity.com/en-us/engine/6000.0/manual/get-started/project-configuration/2dand3dmode-settings>
+- Godot: 2D and 3D are two of the five main screens.
+  <https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html>
+  A viewport can show 3D inside a 2D game, and 2D inside a 3D game.
+  <https://docs.godotengine.org/en/stable/tutorials/rendering/viewports.html>
+- Unreal has an add-on for 2D, Paper 2D. Its page could not be read.
+- Bevy 0.20.1, from its source: the default features hold `2d` and `3d`. `Sprite` is queued only
+  in the `Transparent2d` phase of a `Camera2d` (`bevy_sprite_render`, `render/mod.rs`). A camera
+  with a higher `order` draws over the others (`bevy_camera`, `camera.rs`). The transform handles
+  use a `Camera3d` of their own (`bevy_gizmos_render`, `transform_gizmo_render.rs`). There is a
+  `TilemapChunk`, a `TextureAtlas` and a `Text2d`.
+- `avian2d` 0.8.0 supports Bevy 0.20 (crates.io). It was not run.
+
+## Git in the app
+
+Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing was run.
+
+- RustRover and IntelliJ have a list of commits with lines and filters, getting a project from
+  GitHub, commits of parts of a file, stash, who changed a line, three columns for a conflict,
+  worktrees and pull requests. <https://www.jetbrains.com/help/idea/log-tab.html> and
+  <https://www.jetbrains.com/help/rust/set-up-a-git-repository.html>
+- Unity 6 names its own version control and Perforce.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/get-started/project-configuration/version-control>
+  Godot has an official add-on for Git. <https://github.com/godotengine/godot-git-plugin>
+  Unreal has Perforce and SVN by default.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/source-control-in-unreal-engine>
+- `gix` 0.91.0 lists push as missing.
+  <https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md> `git2` 0.22.0 can push.
+  It holds libgit2, which is GPL-2.0 with a linking exception.
+  <https://github.com/libgit2/libgit2/blob/main/COPYING>
+- Git 2.98.0 has output for programs: `git log` with `%H`, `%P` and `%D`
+  (<https://git-scm.com/docs/git-log>), `git status --porcelain=v2 -z`
+  (<https://git-scm.com/docs/git-status>), `git blame --porcelain`
+  (<https://git-scm.com/docs/git-blame>), and `git merge-tree --write-tree`, which touches no
+  files (<https://git-scm.com/docs/git-merge-tree>).
+- Git says that it is not safe to run it inside a project you do not trust, because its settings
+  and hooks can start programs. <https://git-scm.com/docs/git#_security>
+- `gh` 2.108.0 and `glab` 1.141.0 are MIT and run on the three systems. Both sign in through
+  the browser and can hand the sign-in to Git.
+  <https://cli.github.com/manual/gh_auth_login> and <https://docs.gitlab.com/cli/auth/login/>
+  All projects a person can reach come from `GET /user/repos`.
+  <https://docs.github.com/en/rest/repos/repos>
+- GitHub warns about files above 50 MiB and refuses files above 100 MiB.
+  <https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github>
+- Git LFS 3.8.1 is MIT and can lock files. Whether GitHub supports the locks was not found.
+- GPUI Kit 1.2.0 has `Diff` with conflicts, `Tree`, `DataTable` and `VirtualList`, and the Git
+  icons of Lucide in `gpui-kit-assets`. It has no list of commits with lines.
+- GitHub's own icons, Octicons, are MIT, but its logo has separate rules, with permission and no
+  change of colour. <https://brand.github.com/foundations/logo> The rules of GitLab could not be
+  read.
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.
@@ -305,8 +434,56 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 - What someone makes with Blender is their own property, including `.blend` files, also in
   commercial games. <https://www.blender.org/about/license/#artwork>
 
+## Updates
+
+Read on 2026-12-29 for ADR 0030.
+
+- GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
+  updater on macOS, the installer on Windows, and the package manager for a `.deb`.
+  <https://gpui-kit.com/docs/auto-update/>
+- `gpui-updater-core` 0.5.0 (2026-12-29, MIT or Apache-2.0) checks minisign signatures of
+  the download and the version file, the end date of that file, and the version inside the
+  signature. It forbids unsafe code. Signatures are optional until they are required in its
+  settings. <https://github.com/AprilNEA/gpui-updater>
+- `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
+  takes the version from a JSON file without a signature.
+  [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)
+- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files.
+  <https://github.com/crabnebula-dev/cargo-packager>
+- Velopack 1.2.161 (2026-09-29) checks the size and hash of a download.
+  [Source](https://raw.githubusercontent.com/velopack/velopack/1.2.161/src/lib-rust/src/manager.rs)
+- GitHub's API allows 60 requests an hour for one address without a login.
+  <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
+- A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.
+  <https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases>
+- GitHub Pages has a soft limit of 100 GB a month.
+  <https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits>
+
+## Languages
+
+Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
+
+- GPUI Kit uses `rust-i18n` 4.2, and an app adds its own `locales` files next to it. The
+  app's texts win over those of GPUI Kit.
+- It does not choose between the forms for one and many, and does not format dates or
+  numbers. The app does that.
+- After a change of language the windows are drawn again and the menus are built again.
+- GPUI Kit mirrors the layout for languages from right to left, and takes the direction from
+  the system. A view has to use the start and end helpers for it, and the app has to set the
+  direction of its own language.
+- `rust-i18n` 4.2.4 takes one file for each language, named after its code, or one file with
+  all languages. We use the first, so a translator works in one file. Its macro does not tell
+  Cargo which files it read, so `build.rs` does.
+  <https://github.com/longbridge/rust-i18n>
+- `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
+  choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
+
 ## Still to verify
 
+- The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
+  and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes
+  that its logos need permission. <https://brand.github.com/foundations/logo> Until this is
+  clear they are only in the designs.
 - The terms for using the MCP logo. The logo files are in the
   [MCP repository](https://github.com/modelcontextprotocol/modelcontextprotocol/tree/main/docs/logo),
   whose licence file covers code and text. No rules for the logo were found. A

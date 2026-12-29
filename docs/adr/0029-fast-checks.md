@@ -1,0 +1,47 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0029: Checks on a pull request stay under ten minutes
+
+Status: accepted, 2026-12-29
+
+## Context
+
+In other products of the owner, checks grew until a pull request took two hours to merge.
+Nobody decided that. Each step was reasonable alone. Bevy, more crates and more tests will
+push Wrensmith the same way, on three systems.
+
+On 2026-12-29 the first app code took about 4 minutes on Linux and 5 on Windows, without
+any saved work from earlier runs.
+
+With the libraries saved by `main`, the same day, every job took under two minutes: 42 to 78
+seconds for the tests on macOS, 50 to 70 on Linux and 71 to 103 on Windows. macOS is not the
+slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
+
+## Decision
+
+1. **The goal is 10 minutes** from push to result. The last check measures it. Above 10
+   minutes it shows a warning on the pull request, and above 20 it fails.
+2. **Raising the limit takes a change of this record.** Making the checks faster is the
+   normal answer.
+3. **Only what a change can break runs.** A change to texts alone skips the Rust checks.
+   When the engine has its own code, the shell and the engine are checked apart, because
+   nothing may depend on the other side.
+4. **Work runs side by side.** Lints and tests are separate jobs on each system.
+5. **Slow checks run at night** on `main`: release builds, the whole app from start to end,
+   performance, and long tests with random input. A failure there opens an issue, and is
+   fixed before new work.
+6. **Compiled libraries are saved** by `main` and reused by pull requests.
+
+Three systems and strict lints stay. Speed never comes from checking less of what the change
+touches.
+
+## Consequences
+
+- A problem that only a night check finds reaches `main` first. It is found within a day.
+- The rule that skips checks can be wrong. When it is unsure, everything runs. `main`
+  always runs everything.
+- GitHub's runners are free for public projects, with 5 macOS jobs at a time. If waiting for
+  a runner becomes the problem, faster runners of our own are the next step. They need care,
+  because a public pull request runs unknown code.
+- A cache above 10 GB costs money, so it is kept below that.

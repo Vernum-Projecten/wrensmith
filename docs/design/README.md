@@ -4,9 +4,9 @@
 # Screen designs
 
 These pictures show how Wrensmith should look and what each screen holds. They are
-drawings, and nothing here is built yet. The island project in them is an example. Numbers, names and file contents are
+drawings of the plan. [What the pictures do not show](notes.md) is for the people who build them. The island project in them is an example. Numbers, names and file contents are
 examples. The MCP logo
-in them belongs to the Model Context Protocol project. The [interface guide](../interface.md) has the rules, and the
+in them belongs to the Model Context Protocol project. The logos of GitHub and GitLab belong to those companies. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
 
 An AI made the drawings and the game scene in them, see the
@@ -22,9 +22,9 @@ Projects, what waits for you, and the state of this computer. Requirements: PRJ-
 
 ### New project
 
-Template, name and folder. Requirements: PRJ-1, FST-2.
+A 3D or 2D template, a name and a folder. Requirements: PRJ-1, FST-2.
 
-![New project screen: template, name and folder](new-project.jpg)
+![New project screen: a 3D or 2D template, a name and a folder](new-project.jpg)
 
 ### Setup
 
@@ -52,6 +52,48 @@ Scene tree, 3D view, inspector, assets, and the message box on a selection. Requ
 
 ![Scene screen: scene tree, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
 
+### Every kind of value
+
+The fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values. Requirements: SCN-37 to SCN-41.
+
+![Every kind of value screen: the fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values](values.jpg)
+
+### A camera
+
+A camera is selected, with its own values and a small picture of what it sees. Requirements: SCN-12, SCN-37, SCN-50.
+
+![A camera screen: a camera is selected, with its own values and a small picture of what it sees](camera.jpg)
+
+### Settings of the scene
+
+Background, light from everywhere, sound, time and values of the game that belong to the whole scene. Requirements: SCN-51.
+
+![Settings of the scene screen: background, light from everywhere, sound, time and values of the game that belong to the whole scene](scene-settings.jpg)
+
+### Add a component
+
+All 174 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
+
+![Add a component screen: all 174 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+
+### Find a component
+
+One list while you type, also with your project and the values that the thing has. Requirements: SCN-53.
+
+![Find a component screen: one list while you type, also with your project and the values that the thing has](find-a-component.jpg)
+
+### The sun and a sky of real air
+
+The sun with its shadows, and the sky that Bevy cannot show by itself. Requirements: SCN-54.
+
+![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
+
+### Rare kinds of value
+
+Grids, fonts, curves, layers and pairs. Requirements: SCN-37.
+
+![Rare kinds of value screen: grids, fonts, curves, layers and pairs](rare-values.jpg)
+
 ### Code
 
 The built-in code editor, with the running game beside it. Requirements: COD-1 to COD-6, CTL-1.
@@ -72,9 +114,9 @@ Skeleton, clips and timeline. Requirements: SCN-15.
 
 ### Terrain
 
-Brushes, ground layers and scatter. Requirements: SCN-10.
+A tool of the 3D view, with brushes, ground layers and scatter. Requirements: SCN-10.
 
-![Terrain screen: brushes, ground layers and scatter](terrain.jpg)
+![Terrain screen: a tool of the 3D view, with brushes, ground layers and scatter](terrain.jpg)
 
 ### Build error
 
@@ -122,11 +164,23 @@ A task under way, with a question. Requirements: TSK-1 to TSK-4, AI-9.
 
 ![Agent screen: a task under way, with a question](agent.jpg)
 
+### The AI waits
+
+Only the terminal of the AI tool knows the question. Requirements: AI-9, TSK-3.
+
+![The AI waits screen: only the terminal of the AI tool knows the question](agent-waiting.jpg)
+
 ### Review
 
-Before and after, the changes, and what was measured. Requirements: TSK-5 to TSK-8, CTL-6.
+The changed code, what was measured, and what was not checked. Requirements: TSK-5 to TSK-8, CTL-6.
 
-![Review screen: before and after, the changes, and what was measured](review.jpg)
+![Review screen: the changed code, what was measured, and what was not checked](review.jpg)
+
+### Review in pictures
+
+The game before and after, and the changed value. Requirements: TSK-5 to TSK-8, CTL-6.
+
+![Review in pictures screen: the game before and after, and the changed value](review-pictures.jpg)
 
 ### Checkpoints
 
@@ -144,15 +198,21 @@ Search the scene, assets and commands. Requirements: DSK-6.
 
 ### Build game
 
-Make a build to share. Requirements: SHP-1, SHP-2.
+Choose the system, the name and the folder. Requirements: SHP-1, SHP-2.
 
-![Build game screen: make a build to share](build-game.jpg)
+![Build game screen: choose the system, the name and the folder](build-game.jpg)
+
+### The game is being built
+
+The steps of the build, which you can hide. Requirements: SHP-1, DSK-10.
+
+![The game is being built screen: the steps of the build, which you can hide](building.jpg)
 
 ### Settings
 
-Theme, AI tools and privacy. Requirements: DSK-8, Q-7.
+Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Settings screen: theme, AI tools and privacy](settings.jpg)
+![Settings screen: theme, text size, language and privacy](settings.jpg)
 
 ### Windows
 
@@ -166,13 +226,25 @@ The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
 
 ![Linux light screen: the light theme, with the menus inside the window](linux-light.jpg)
 
+### The smallest window
+
+What stays when the window is 800 by 500 pixels. Requirements: DSK-7.
+
+![The smallest window screen: what stays when the window is 800 by 500 pixels](small-window.jpg)
+
+### Large text
+
+The editor with its text at 200%. Requirements: DSK-15.
+
+![Large text screen: the editor with its text at 200%](large-text.jpg)
+
 ## Set up the game
 
 ### Project settings
 
-Name, window, icon and graphics. Requirements: PRJ-6.
+Name, window, icon and files. Requirements: PRJ-6.
 
-![Project settings screen: name, window, icon and graphics](project-settings.jpg)
+![Project settings screen: name, window, icon and files](project-settings.jpg)
 
 ### Controls
 
@@ -234,9 +306,27 @@ Shots, movement, light, music and texts on a timeline. Requirements: SCN-28.
 
 ### Add
 
-One menu with everything you can add. Requirements: SCN-22.
+Groups at the left, and pictures of what you can add. Requirements: SCN-22.
 
-![Add screen: one menu with everything you can add](add.jpg)
+![Add screen: groups at the left, and pictures of what you can add](add.jpg)
+
+### Everything you can add
+
+Every group of the window with its things, from lights to menus. Requirements: SCN-22.
+
+![Everything you can add screen: every group of the window with its things, from lights to menus](add-everything.jpg)
+
+### Add while you search
+
+Typing gives one list of matches. Requirements: SCN-22.
+
+![Add while you search screen: typing gives one list of matches](add-search.jpg)
+
+### Create
+
+What you can make in the assets, with a few words for each. Requirements: AST-1, SCN-15, SCN-17, SCN-18, SCN-20.
+
+![Create screen: what you can make in the assets, with a few words for each](create.jpg)
 
 ### Right-click menu
 
@@ -282,19 +372,13 @@ Background work and messages. Requirements: DSK-10, TSK-3.
 
 ![Activity screen: background work and messages](activity.jpg)
 
-### Git
-
-Changed files, and a scene change as pictures. Requirements: GIT-1, GIT-2.
-
-![Git screen: changed files, and a scene change as pictures](git.jpg)
-
 ## When something is different
 
 ### Empty project
 
-An empty world, with four ways to start. Requirements: SCN-22, AST-2.
+An empty world, with three ways to start. Requirements: SCN-22, AST-2.
 
-![Empty project screen: an empty world, with four ways to start](empty-project.jpg)
+![Empty project screen: an empty world, with three ways to start](empty-project.jpg)
 
 ### Recovery
 
@@ -336,9 +420,9 @@ Resources, states and systems of the running game. Requirements: SCN-33.
 
 ### Add component
 
-Choosing a component, or making one from a form. Requirements: SCN-8, SCN-34.
+Making a new component in Rust from a form. Requirements: SCN-8, SCN-34.
 
-![Add component screen: choosing a component, or making one from a form](add-component.jpg)
+![Add component screen: making a new component in Rust from a form](add-component.jpg)
 
 ### Checks
 
@@ -352,11 +436,17 @@ Moving a project step by step. Requirements: PRJ-8, Q-13.
 
 ![New Bevy version screen: moving a project step by step](new-bevy-version.jpg)
 
+### Choices for a new Bevy version
+
+What needs a choice, with the old and the new look beside each other. Requirements: PRJ-8, SCN-55.
+
+![Choices for a new Bevy version screen: what needs a choice, with the old and the new look beside each other](bevy-choices.jpg)
+
 ### Layout
 
-Four views, a loose panel and saved layouts. Requirements: DSK-7, DSK-12.
+A tab that is dragged, the panels and saved layouts. Requirements: DSK-7, DSK-12.
 
-![Layout screen: four views, a loose panel and saved layouts](layout.jpg)
+![Layout screen: a tab that is dragged, the panels and saved layouts](layout.jpg)
 
 ### Shortcuts
 
@@ -402,6 +492,38 @@ A tour in the real editor. Requirements: FST-4.
 
 ![First steps screen: a tour in the real editor](first-steps.jpg)
 
+## Make a 2D game
+
+### A 2D scene
+
+Pictures and tiles in a flat view, in the same project as the 3D island. Requirements: SCN-45, SCN-46.
+
+![A 2D scene screen: pictures and tiles in a flat view, in the same project as the 3D island](scene-2d.jpg)
+
+### Paint tiles
+
+Brushes, the tiles of a picture, and layers. Requirements: SCN-47, SCN-49.
+
+![Paint tiles screen: brushes, the tiles of a picture, and layers](tiles.jpg)
+
+### Animate with pictures
+
+Frames in a row, with their time and events. Requirements: SCN-48.
+
+![Animate with pictures screen: frames in a row, with their time and events](frames.jpg)
+
+### Cut a picture
+
+Turning one picture into frames or tiles. Requirements: SCN-48.
+
+![Cut a picture screen: turning one picture into frames or tiles](cut-picture.jpg)
+
+### Add in a 2D scene
+
+The same window, with what fits a flat scene. Requirements: SCN-22, SCN-46.
+
+![Add in a 2D scene screen: the same window, with what fits a flat scene](add-2d.jpg)
+
 ## Logo
 
 A wren on an anvil, for a small bird that builds and a smith who makes things by hand.
@@ -409,10 +531,92 @@ Below 48 pixels the anvil goes and the bird grows. The files are in [brand](bran
 
 - `icon.svg` and `icon-small.svg` for the app icon
 - `mark.svg` and `mark-light.svg` in one colour, for light and dark backgrounds
+- `icon.ico` for Windows, made from the two icons above, with `icon-small.svg` below 48
+  pixels
 - `social-preview.jpg` for links that people share
 
 The orange belongs to the logo. The interface keeps its neutral colours. Each system
-needs its own icon format, which is made with the first release. The name still needs a
+needs its own icon format. The one for macOS is made with the first release. The name still needs a
 trademark check (issue #11), and the logo belongs in that check.
 
 ![Logo sheet: the icon at several sizes, one colour versions and the ideas that were not chosen](logo.jpg)
+
+## Work with Git
+
+### Changes in Git
+
+Changed files, the parts of one file, and a commit message. Requirements: GIT-1, GIT-2, GIT-9, GIT-11.
+
+![Changes in Git screen: changed files, the parts of one file, and a commit message](git.jpg)
+
+### History
+
+Commits with the lines of their branches, and one commit with pictures of the scene. Requirements: GIT-2, GIT-7.
+
+![History screen: commits with the lines of their branches, and one commit with pictures of the scene](git-history.jpg)
+
+### Branches
+
+The branches as a tree above the status bar, with what you can do with one. Requirements: GIT-5.
+
+![Branches screen: the branches as a tree above the status bar, with what you can do with one](git-branches.jpg)
+
+### Find a branch
+
+A search through all branches, commits and tags. Requirements: GIT-5.
+
+![Find a branch screen: a search through all branches, commits and tags](git-find.jpg)
+
+### Get a project from Git
+
+A link, a folder, and a check that Git can reach it. Requirements: GIT-4, GIT-6.
+
+![Get a project from Git screen: a link, a folder, and a check that Git can reach it](git-get.jpg)
+
+### Choose from GitHub
+
+Your projects and those of your teams. Requirements: GIT-10.
+
+![Choose from GitHub screen: your projects and those of your teams](git-get-github.jpg)
+
+### Both changed the same scene
+
+Two versions of a scene, and a choice for each value that both changed. Requirements: GIT-3.
+
+![Both changed the same scene screen: two versions of a scene, and a choice for each value that both changed](git-merge.jpg)
+
+### Both changed the same code
+
+Both versions of the code with the result between them. Requirements: GIT-12.
+
+![Both changed the same code screen: both versions of the code with the result between them](git-merge-code.jpg)
+
+### Pull requests
+
+A pull request with its pictures, checks and answers. Requirements: GIT-13.
+
+![Pull requests screen: a pull request with its pictures, checks and answers](git-pull-requests.jpg)
+
+### History of one thing
+
+What changed in one creature, when, and by whom. Requirements: GIT-8.
+
+![History of one thing screen: what changed in one creature, when, and by whom](git-thing.jpg)
+
+### Who changed each line
+
+Each line of code with its person and day. Requirements: GIT-8.
+
+![Who changed each line screen: each line of code with its person and day](git-lines.jpg)
+
+### The Git menu on macOS
+
+macOS draws the menu, with our items as text. Requirements: DSK-1, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
+
+![The Git menu on macOS screen: macOS draws the menu, with our items as text](git-menu.jpg)
+
+### The Git menu on Windows and Linux
+
+Our own menu inside the window, with icons and counts. Requirements: DSK-2, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
+
+![The Git menu on Windows and Linux screen: our own menu inside the window, with icons and counts](git-menu-windows.jpg)

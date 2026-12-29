@@ -39,7 +39,7 @@ The AI tool plays the game and shows pictures, values and the changed files. It 
 measured them, and what it did not check. What the app measured itself is marked apart from
 what the AI says.
 
-![Drawing of the review screen](../design/review.jpg)
+![Drawing of the review screen](../design/review-pictures.jpg)
 
 ## 6. Keep it, or go back
 

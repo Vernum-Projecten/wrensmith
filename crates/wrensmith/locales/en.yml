@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# The English texts. "Add a language" in CONTRIBUTING.md explains the format.
+# The names Wrensmith, Rust, Bevy and GPUI Kit stay as they are in every language.
+
+menu:
+  file:
+    title: "File"
+    close_window: "Close window"
+  edit:
+    title: "Edit"
+    undo: "Undo"
+    redo: "Redo"
+    cut: "Cut"
+    copy: "Copy"
+    paste: "Paste"
+    select_all: "Select all"
+  add:
+    title: "Add"
+  view:
+    title: "View"
+  game:
+    title: "Game"
+  task:
+    title: "Task"
+  git:
+    title: "Git"
+  tools:
+    title: "Tools"
+  window:
+    title: "Window"
+    minimise: "Minimise"
+    # macOS says Zoom. Windows and Linux say Maximise.
+    zoom: "Zoom"
+    maximise: "Maximise"
+    full_screen: "Full screen"
+  help:
+    title: "Help"
+    guide: "Guide"
+    report_problem: "Report a problem…"
+    website: "Website"
+  app:
+    about: "About Wrensmith"
+    # The menu that macOS fills with the services of other apps.
+    services: "Services"
+    hide: "Hide"
+    hide_others: "Hide others"
+    show_all: "Show all"
+    quit: "Quit Wrensmith"
+
+about:
+  title: "About Wrensmith"
+  tagline: "A game editor for Rust and Bevy"
+  failed: "The About window could not be opened. Try again."
+  version: "Version"
+  commit: "Commit"
+  build_date: "Build date"
+  system: "System"
+  architecture: "Architecture"
+  graphics_card: "Graphics card"
+  # Stands in place of a fact that the app cannot find out.
+  not_known: "Not known"
+  website: "Website"
+  guide: "Guide"
+  source_code: "Source code"
+  licence: "Licence"
+  copy: "Copy this information"
+  # One line of the copied information, such as "Version: 1.2.0".
+  copied_line: "%{name}: %{value}"

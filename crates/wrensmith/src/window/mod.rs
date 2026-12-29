@@ -1,0 +1,193 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What every window of the app has in common, and the commands that act on a window.
+
+mod main_window;
+
+use gpui_kit::component::{Theme, TitleBar};
+use gpui_kit::{
+    App, Context, FocusHandle, InteractiveElement, SharedString, Subscription, TitlebarOptions,
+    Window, WindowDecorations, WindowOptions, actions,
+};
+
+use crate::APP_ID;
+use crate::app::logo;
+use crate::language::{LanguageChanged, Text};
+use crate::menus::{MenuName, Menus, Place};
+
+pub use main_window::MainWindow;
+
+actions!(
+    wrensmith,
+    [
+        /// Closes the window in front.
+        CloseWindow,
+        /// Puts the window in the Dock or the taskbar.
+        Minimise,
+        /// Makes the window as large as is useful. macOS and Linux also put it back.
+        Zoom,
+        /// Fills the screen with the window, or puts it back.
+        FullScreen,
+    ]
+);
+
+pub(crate) fn add_items(menus: &mut Menus) {
+    let close = Place(MenuName::File, 80, 10);
+    menus.item_with_keys(
+        close,
+        Text::new("menu.file.close_window"),
+        CloseWindow,
+        "mod-w",
+    );
+
+    let place = |order| Place(MenuName::Window, 10, order);
+    if menus.is_mac() {
+        menus.item_with_keys(
+            place(10),
+            Text::new("menu.window.minimise"),
+            Minimise,
+            "mod-m",
+        );
+    } else {
+        menus.item(place(10), Text::new("menu.window.minimise"), Minimise);
+    }
+    // Only macOS says Zoom.
+    let zoom = if menus.is_mac() {
+        Text::new("menu.window.zoom")
+    } else {
+        Text::new("menu.window.maximise")
+    };
+    menus.item(place(20), zoom, Zoom);
+    let keys = if menus.is_mac() { "ctrl-mod-f" } else { "f11" };
+    menus.item_with_keys(
+        place(30),
+        Text::new("menu.window.full_screen"),
+        FullScreen,
+        keys,
+    );
+}
+
+/// Lets an element that has the focus close its window.
+pub(crate) fn closes_window<E: InteractiveElement>(element: E) -> E {
+    element.on_action(|_: &CloseWindow, window, _| window.remove_window())
+}
+
+/// Lets an element that has the focus change the size of its window.
+pub(crate) fn sizes_window<E: InteractiveElement>(element: E) -> E {
+    element
+        .on_action(|_: &Minimise, window, _| window.minimize_window())
+        .on_action(|_: &Zoom, window, _| window.zoom_window())
+        .on_action(|_: &FullScreen, window, _| window.toggle_fullscreen())
+}
+
+/// Returns the options of a window with the title bar of its system.
+///
+/// Linux lets the app draw it, because GNOME draws none.
+pub(crate) fn options(title: impl Into<SharedString>, cx: &App) -> WindowOptions {
+    WindowOptions {
+        app_id: Some(APP_ID.to_owned()),
+        icon: logo::window_icon(cx),
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.into()),
+            ..TitlebarOptions::default()
+        }),
+        window_decorations: Some(WindowDecorations::Client),
+        ..WindowOptions::default()
+    }
+}
+
+/// Returns the options of a window that puts the menus in its title bar.
+pub(crate) fn options_with_menu_bar(title: impl Into<SharedString>, cx: &App) -> WindowOptions {
+    let title = title.into();
+    WindowOptions {
+        titlebar: Some(TitlebarOptions {
+            title: Some(title.clone()),
+            ..TitleBar::title_bar_options()
+        }),
+        app_owns_titlebar_drag: true,
+        ..options(title, cx)
+    }
+}
+
+/// Keeps the colours light or dark, as the system has them.
+pub(crate) fn follow_appearance(window: &mut Window, cx: &mut App) -> Subscription {
+    Theme::sync_system_appearance(Some(window), cx);
+    window.observe_window_appearance(|window, cx| Theme::sync_system_appearance(Some(window), cx))
+}
+
+/// Keeps the title of the window in the language of the app.
+pub(crate) fn follow_language(title: Text, window: &mut Window, cx: &mut App) -> Subscription {
+    // The language can change between asking for the window and its opening.
+    window.set_window_title(&SharedString::from(title));
+    window.observe_global::<LanguageChanged>(cx, move |window, _| {
+        window.set_window_title(&SharedString::from(title));
+    })
+}
+
+/// Gives the focus back when the part that had it disappears.
+///
+/// Without this, the shortcuts and the menus of the window stop working at that moment. The
+/// focus goes to the nearest part around it that is still there, or else to `home`.
+pub(crate) fn keep_focus<V: 'static>(
+    home: &FocusHandle,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Subscription {
+    let home = home.clone();
+    cx.on_focus_lost(window, move |_, window, cx| {
+        let target = window.focus_lost_restore_target(cx);
+        target.unwrap_or_else(|| home.clone()).focus(window, cx);
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{
+        AppContext, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
+        Subscription, TestAppContext, Window, WindowOptions, div,
+    };
+
+    use super::keep_focus;
+
+    struct Panels {
+        home: FocusHandle,
+        panel: Option<FocusHandle>,
+        _keeps_focus: Subscription,
+    }
+
+    impl Render for Panels {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let panel = self.panel.iter().map(|panel| div().track_focus(panel));
+            div().track_focus(&self.home).children(panel)
+        }
+    }
+
+    #[gpui_kit::test]
+    async fn the_focus_comes_back_when_its_panel_disappears(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                cx.new(|cx| {
+                    let (home, panel) = (cx.focus_handle(), cx.focus_handle());
+                    panel.focus(window, cx);
+                    Panels {
+                        _keeps_focus: keep_focus(&home, window, cx),
+                        home,
+                        panel: Some(panel),
+                    }
+                })
+            })
+        });
+        let (window, panels) = opening.await.unwrap();
+        cx.run_until_parked();
+        panels.update(cx, |panels, cx| {
+            panels.panel = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let home = panels.read_with(cx, |panels, _| panels.home.clone());
+        let focused = cx.update_window(window, |_, window, _| home.is_focused(window));
+        assert!(focused.unwrap());
+    }
+}
