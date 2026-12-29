@@ -5,8 +5,8 @@
 
 use gpui_kit::component::{Theme, TitleBar};
 use gpui_kit::{
-    App, InteractiveElement, SharedString, Subscription, TitlebarOptions, Window,
-    WindowDecorations, WindowOptions, actions,
+    App, Context, FocusHandle, InteractiveElement, SharedString, Subscription, TitlebarOptions,
+    Window, WindowDecorations, WindowOptions, actions,
 };
 
 use crate::language::{LanguageChanged, Text};
@@ -116,4 +116,71 @@ pub(crate) fn follow_language(title: Text, window: &mut Window, cx: &mut App) ->
     window.observe_global::<LanguageChanged>(cx, move |window, _| {
         window.set_window_title(&SharedString::from(title));
     })
+}
+
+/// Gives the focus back when the part that had it disappears.
+///
+/// Without this, the shortcuts and the menus of the window stop working at that moment. The
+/// focus goes to the nearest part around it that is still there, or else to `home`.
+pub(crate) fn keep_focus<V: 'static>(
+    home: &FocusHandle,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Subscription {
+    let home = home.clone();
+    cx.on_focus_lost(window, move |_, window, cx| {
+        let target = window.focus_lost_restore_target(cx);
+        target.unwrap_or_else(|| home.clone()).focus(window, cx);
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{
+        AppContext, Context, FocusHandle, InteractiveElement, IntoElement, ParentElement, Render,
+        Subscription, TestAppContext, Window, WindowOptions, div,
+    };
+
+    use super::keep_focus;
+
+    struct Panels {
+        home: FocusHandle,
+        panel: Option<FocusHandle>,
+        _keeps_focus: Subscription,
+    }
+
+    impl Render for Panels {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let panel = self.panel.iter().map(|panel| div().track_focus(panel));
+            div().track_focus(&self.home).children(panel)
+        }
+    }
+
+    #[gpui_kit::test]
+    async fn the_focus_comes_back_when_its_panel_disappears(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let opening = cx.update(|cx| {
+            gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+                cx.new(|cx| {
+                    let (home, panel) = (cx.focus_handle(), cx.focus_handle());
+                    panel.focus(window, cx);
+                    Panels {
+                        _keeps_focus: keep_focus(&home, window, cx),
+                        home,
+                        panel: Some(panel),
+                    }
+                })
+            })
+        });
+        let (window, panels) = opening.await.unwrap();
+        cx.run_until_parked();
+        panels.update(cx, |panels, cx| {
+            panels.panel = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let home = panels.read_with(cx, |panels, _| panels.home.clone());
+        let focused = cx.update_window(window, |_, window, _| home.is_focused(window));
+        assert!(focused.unwrap());
+    }
 }
