@@ -161,35 +161,58 @@ The crate `wrensmith_process` starts every other program: the AI tools, Cargo,
 are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else.
 
 - **Who decides.** An argument comes from our own source code, from the user, or it is the
-  full path of a file. Text from a project does not fit in the type. A command of a project
-  has its own type and starts only with a proof that holds the exact command the user saw.
-  A value that the code marks as the user's choice is believed, so reviewers look at every
-  `UserChoice::made_by_the_user`.
+  full path of a file. A file of a project has its own way in, which follows links and
+  refuses what leads out of the project. A command of a project has its own type and starts
+  only with a proof that holds the exact command the user saw. The compiler cannot check
+  everything: it believes `UserChoice::made_by_the_user` and `Word::path`, and a text that is
+  stored for as long as the app runs passes as our own. Reviewers look at those calls.
 - **Environment.** At the start the app asks the login shell once, in the background and with
-  a time limit of 15 seconds. When that fails, programs get the app's own environment with
-  the usual folders for tools, and the app says so. On Windows it reads the present values
-  from the registry. `Programs::refresh` asks again. The app calls it from a "Look again"
-  button, and when its window comes to the front while a program is missing.
+  a time limit of 15 seconds. When the shell only answers without the start files for a
+  terminal, such as `.zshrc`, or not at all, `Programs::environment` says so and the app tells
+  the user. Without an answer, programs get the app's own environment with the usual folders
+  for tools. On Windows the app reads the present values from the registry.
+  `Programs::refresh` asks again, and a worse answer never takes the place of a better one.
+  The app calls it from a "Look again" button, and when its window comes to the front while a
+  program is missing.
 - **Finding.** A program is never taken from the project or the current folder, also not
   through a link. A batch file on Windows runs with `NoDefaultCurrentDirectoryInExePath`, so
   that `cmd.exe` does not look there either.
 - **AppImage.** Every entry inside the image leaves the environment, in whichever variable it
   stands.
 - **Ending.** On Windows a job object holds each program, and the system ends the job with
-  the app. On macOS and Linux each program leads its own session. The app starts itself a
-  second time as a guard, which ends the programs when the app is gone. A list on disk lets
-  the next start find what was left when the guard was gone too. It shows them and ends
-  nothing by itself. A process counts as ours only when its number and its start time match.
+  the app. On macOS and Linux each program leads its own session. The app collects a program
+  only after everything in its session is gone, so the number of the session cannot go to
+  another program. `ps` shows such a program as ended until then.
+- **When the app is killed.** On macOS and Linux the app starts itself a second time as a
+  guard, which ends the programs when the app is gone. A list on disk lets the next start find
+  what was left when the guard was gone too. It shows them and ends nothing by itself. A
+  process counts as ours only when its number and its start time match. When the guard is
+  asked to end, as at a log out, it waits up to 5 seconds for the app to end too, and then
+  gives the programs one second.
+- **No waiting for each other.** A start, the guard and the disk each work without holding up
+  other programs. A start waits at most one second for the guard and one for the disk, and
+  after that `Programs::protection` says that only the next start will find the programs.
+- **Cost.** While programs run, one list of all processes is read every 5 seconds, and it
+  serves them all. It takes about 7 ms on a Mac with 490 processes. Nothing is read while
+  nothing runs.
 - **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
   it the same program, arguments and environment, and `Programs::adopt` ends that program
   with the app.
 
-What the system does not allow: a process that leaves its session and whose parent has ended
-is not found on macOS and Linux, as with a server that puts itself in the background. An app
-that is killed in the moment between a start and writing it down leaves that program running.
-On Windows, a program without a window does not hear that it is asked to end. A program in
-the terminal joins its job just after its start there, so a child from before that moment
-stays outside.
+What the system does not allow:
+
+- On macOS and Linux, a process that makes its own session is only known when it is seen
+  while its parent lives. A server that puts itself in the background is not found.
+- The terminal collects its own program. After that program ended, its session is lost when
+  all processes in it were replaced by new ones within 2 seconds.
+- The list on disk can be 5 seconds old, so a process that came after it is not found when
+  the app and its guard are both killed.
+- An app that is killed in the moment between a start and writing it down leaves that program
+  running.
+- On Windows, a program without a window does not hear that it is asked to end. A program in
+  the terminal joins its job just after its start there, so a child from before that moment
+  stays outside. The terminal gives its program every variable of the app, and
+  `ForTerminal::left_out` names the ones that should have gone.
 
 ### Game process
 

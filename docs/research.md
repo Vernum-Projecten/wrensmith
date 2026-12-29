@@ -449,6 +449,14 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   Linux we read `/proc` ourselves, because `sysinfo` calculates the start time from the
   clock. <https://docs.rs/sysinfo/0.40.5/sysinfo/>,
   <https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html>
+- `signal-hook` 0.4.7 (2026-12-27, MIT or Apache-2.0, by Michal Vaner) lets the guard hear
+  that it is asked to end. A handler for a signal needs `unsafe` code of our own without it.
+  `alacritty_terminal` uses it too. <https://docs.rs/signal-hook/0.4.7/signal_hook/>
+- `serde` 1.0.230 and `serde_json` 1.0.157 (2026-12, MIT or Apache-2.0, by the `serde-rs`
+  project) write the list for the guard and the disk. Names of programs can hold any sign, so
+  a form of our own would need its own rules for quoting. Replacing them is one file.
+- `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
+  the other crates. No event holds an argument, a variable or output of a program.
 - `win32job` 2.1.0 (2026-11-10, MIT or Apache-2.0, by Ohad Ravid) puts a program that the
   terminal started into a job. It is small, and we could replace it with one call of
   `unsafe` code. <https://docs.rs/win32job/2.1.0/win32job/>
@@ -458,6 +466,15 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `alacritty_terminal` 0.26.0 (Apache-2.0) is only used by the tests here. It adds variables
   to the environment of the app and cannot remove one, and on Windows it starts one line of
   text without quoting the program.
+- Nushell runs `a; b` and shows only the result of the last one, unless `print` writes it.
+  <https://www.nushell.sh/book/thinking_in_nu.html> We ran Nushell 0.118.0 and fish 4.10.0
+  on macOS: with `echo` the first mark was missing in Nushell, and with `print` its answer was
+  complete. In fish `echo` works.
+- A process that ended keeps its number until its parent collects it. A new session gets the
+  number of the process that makes it, so a session keeps its number at least that long.
+  `waitid` with `WNOWAIT` tells how the process ended and leaves it there.
+  <https://pubs.opengroup.org/onlinepubs/9799919799/functions/waitid.html>,
+  <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html>
 - The runtime of an AppImage sets `APPIMAGE`, `APPDIR`, `OWD` and `ARGV0`.
   <https://docs.appimage.org/packaging-guide/environment-variables.html> Its source shows
   that it changes `HOME` and `XDG_CONFIG_HOME` when a folder for them lies beside the image.

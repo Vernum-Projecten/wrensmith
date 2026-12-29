@@ -56,6 +56,7 @@ flowchart TB
   AG --> PRJ
   CHK --> PRJ
   BL --> PRJ
+  PROC --> PRJ
   APP --> PRJ
   APP --> PROC
   TERM --> PROC
@@ -75,7 +76,9 @@ flowchart TB
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
-  `#[expect(clippy::disallowed_types, reason = "...")]`.
+  `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
+  workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
+  the app.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)).
 - A crate starts when it has its own state, lifecycle and public boundary. Until
