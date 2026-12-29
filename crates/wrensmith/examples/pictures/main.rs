@@ -9,6 +9,7 @@
 //! ```
 
 mod gallery;
+mod messages;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -107,7 +108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         gallery::ask(window, cx);
     })?;
     picture(&mut cx, page, &folder.join("gallery-dialog.png"))?;
-    Ok(())
+    messages::draw_all(&folder)
 }
 
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]

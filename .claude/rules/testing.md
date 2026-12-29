@@ -42,7 +42,7 @@ paths: ["**/*.rs", "**/tests/**"]
 | A change of state or a calculation | an ordinary `#[test]` | all three systems |
 | Clicks, keys, focus, layout, menus and dialogs | `#[gpui_kit::test]` with `TestWindowExt`, in a window that nobody sees | all three systems |
 | How something looks | the offscreen renderer, with a picture that a person approved | macOS and Linux, because it gives no picture on Windows |
-| That the real app works | `crates/wrensmith/examples/open_window.rs`, and GPUI Kit's `driver` | all three systems |
+| That the real app works | The examples `open_window` and `whole_app` in `crates/wrensmith/examples/`, and GPUI Kit's `driver` | all three systems |
 
 - Test the real view of the app. A copy made for the test drifts away from it.
 - Work through the window: `click`, `input`, `press`. Then check what the control shows and
