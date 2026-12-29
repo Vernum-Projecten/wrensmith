@@ -1,0 +1,36 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0020: Every edit is a command
+
+Status: proposed, 2026-12-29. Decided when the first scene edit works in phase 1.
+
+## Context
+
+The mouse, the inspector, menus, the command palette, shortcuts and an agent can all
+change the same scene. Undo has to work for all of them (SAV-1). Adding undo to a
+finished editor means changing every tool, so the model has to be there first.
+
+## Decision
+
+1. Every edit is a command with a name, readable text, its targets, its author, and
+   what it needs to be undone.
+2. The engine process runs commands and keeps the list. The interface and the MCP
+   server send the same commands and have no other way to change a scene.
+3. A command works on one or many entities. Selecting several things needs no special
+   path.
+4. Commands can be grouped. Dragging is one step, and so is one tool call of an agent.
+5. A changed code or asset file is a step too. Undo puts the old content back only if
+   the file has not changed since.
+6. Values changed while playing join the list when you keep them.
+7. The list belongs to the open project and is kept for recovery after a crash.
+   Checkpoints remain the way back over a longer time
+   ([ADR 0007](0007-git-checkpoints.md)).
+
+## Consequences
+
+- Menus, shortcuts, the palette and the MCP tools can be made from one register.
+- A tool that writes to the scene directly is a defect. A test compares the scene
+  before a command with the scene after its undo.
+- An action that cannot be undone, such as a build, is a task and has no place in
+  the list.

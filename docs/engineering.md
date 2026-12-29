@@ -34,6 +34,7 @@ flowchart TB
   TASK["wrensmith_task"]
   BL["wrensmith_blender"]
   LINK["wrensmith_link"]
+  LSP["wrensmith_lsp"]
   PRJ["wrensmith_project"]
   APP --> TERM
   APP --> AG
@@ -42,6 +43,8 @@ flowchart TB
   TASK --> CHK
   APP --> BL
   APP --> LINK
+  APP --> LSP
+  LSP --> PRJ
   ENG --> LINK
   MCP --> LINK
   AG --> PRJ

@@ -1,0 +1,49 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Comparison with other engines
+
+What people expect from a game editor, and what Wrensmith plans for it. Unreal Engine,
+Unity and Godot were read on 29 December 2026, mostly at the level of their manuals.
+The [research](research.md#game-editors) has the sources. Nothing in the last column
+is built.
+
+"First release" and "After it" follow the Must and Should levels in the
+[requirements](requirements.md).
+
+| Area | In the other engines | Wrensmith |
+| --- | --- | --- |
+| Scene, 3D view, inspector, assets | All three | First release |
+| Templates that copies follow | Blueprints, prefabs, scenes | After it, format decided now |
+| Undo history as a list | All three | Undo in the first release, the list after it |
+| Code beside the game | Godot has its own editor, the others open another program | First release |
+| Physics and collisions | All three | After it, library chosen |
+| Controls for keyboard and controller | All three | After it, library chosen |
+| Light, sky and fog | All three | After it. The values are in the inspector from the start |
+| Terrain | Unreal and Unity | After it |
+| Animation, effects, sound | All three | After it |
+| Moving to a new engine version | All three convert projects | After it. The app changes known names and shows what is left |
+| Tests and rules for the game | All three have a way to run tests | After it, with rules that play the game |
+| Resources, states and systems | Unity has windows for its own entity system | After it. It follows how Bevy works |
+| Path finding | All three | After it, library chosen |
+| Behaviour of characters | Unreal and Unity | Watching it after the first release. Editing it waits for a library |
+| Cutscenes | Unreal and Unity | After it |
+| Menus of the game | All three | After it |
+| Languages | All three | After it, library chosen |
+| Saved games | A part to build with in each | After it, library chosen |
+| Profiler | All three | After it |
+| Git or other version control | All three | Checkpoints and merging of scenes in the first release, a small view after it |
+| Editing together live | Unreal has it built in for a local network, the others through add-ons | Not before the public release, see [ADR 0026](adr/0026-working-together.md) |
+| Add-ons | A shop in each | Crates from crates.io, no shop |
+| Multiplayer | All three | No tools planned. Bevy libraries can be used in code |
+| Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
+| Phones, web and consoles | All three to some degree | Computers only. The game is a Bevy project, so other targets can be built outside Wrensmith |
+| 2D games | All three | No tools planned. The focus is 3D |
+| Visual scripting | Unreal and Unity | Left out |
+
+## What Wrensmith does differently
+
+- The agent uses the same commands as you do, and proves its work.
+- You choose the AI tool and use your own subscription.
+- Blender is part of the way of working.
+- The project is ordinary Rust, and works without Wrensmith.

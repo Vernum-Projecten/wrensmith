@@ -14,13 +14,18 @@ again for something else.
 - **The solo game maker** has an idea, directs the agent, and tunes the result by
   hand. They can read code or are willing to learn.
 
+Both make their own game. Wrensmith makes none of its own
+([ADR 0019](adr/0019-complete-product.md)). The [comparison](comparison.md) shows what
+other engines offer and what is planned here.
+
 The product is a real Rust project. Someone who never wants to see code can get
 far, and will sometimes need help.
 
 ## Goals
 
-- You describe what you want, and an agent makes it and shows proof.
-- You play, point and tune to say what should be different.
+- You can make a whole game by hand, with the tools a game editor is expected to have.
+- You can hand any part of the work to an agent, which uses the same tools and shows proof.
+- You can select anything and say what should change about it.
 - An AI can complete the whole loop: edit, build, play, look, correct.
 - A person can see and undo everything the AI did.
 - Every project keeps working when Wrensmith is uninstalled.
@@ -28,7 +33,8 @@ far, and will sometimes need help.
 ## Non-goals
 
 - A new game engine or renderer. Bevy does that.
-- A code editor that competes with RustRover, VS Code or Zed.
+- A code editor with everything RustRover, VS Code or Zed can do. The built-in one
+  stays small.
 - A modelling or sculpting tool. Blender does that.
 - Visual scripting.
 - An AI service, AI accounts or resold model access.
@@ -43,7 +49,10 @@ far, and will sometimes need help.
 | PRJ-2 | Must | Open an existing Cargo project that uses a supported Bevy version. |
 | PRJ-3 | Must | Check for the Rust toolchain and system libraries, and say how to install what is missing. |
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
-| PRJ-5 | Must | Open a file and line in the user's own code editor. |
+| PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
+| PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
+| PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
+| PRJ-8 | Should | Move a project to a new Bevy version in a copy: change known names, show add-ons that do not fit yet, and compare before and after. |
 
 ### First use
 
@@ -53,6 +62,7 @@ far, and will sometimes need help.
 | FST-2 | Must | Go from the first start to a running example through at most three decisions. |
 | FST-3 | Must | Show the progress of the first Bevy build, which takes minutes, and let the user look around meanwhile. |
 | FST-4 | Should | Offer a short tour that uses the example project. |
+| FST-5 | Should | Show help for Bevy and for the game's own code beside the work, also without a network. |
 
 ### Desktop
 
@@ -67,6 +77,9 @@ far, and will sometimes need help.
 | DSK-7 | Must | Resize, hide, move and reset panels, and remember the layout per project. |
 | DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
 | DSK-9 | Should | Open more than one project, each in its own window. |
+| DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |
+| DSK-11 | Should | Start from the shortcuts of Blender, Unity, Unreal Engine or Godot, and show conflicts. |
+| DSK-12 | Should | Show several views of the scene at once, and put panels on a second screen. |
 
 ### Saving and recovery
 
@@ -77,10 +90,11 @@ far, and will sometimes need help.
 | SAV-3 | Must | Offer unsaved scene work again after a crash. |
 | SAV-4 | Must | Notice files changed outside the app. Reload them, or ask when there are unsaved edits. |
 | SAV-5 | Must | Never leave a half-written file, also when the computer stops during a save. |
+| SAV-6 | Should | Show the undo steps as a list with their author, and go to any step. |
 
 ### Tasks and proof
 
-These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
+The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
@@ -100,11 +114,12 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| CTL-1 | Must | Click something in the running game, see what it is, and send it to the agent with a remark. |
-| CTL-2 | Must | Change values of the running game with sliders and fields. |
+| CTL-1 | Must | Select one or more things, and write to the agent in a message box beside them, with the selection attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
+| CTL-2 | Must | Change every value of the running game in the inspector. |
 | CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
-| CTL-4 | Must | Open the code behind a thing in the user's own editor. |
+| CTL-4 | Must | Open the code behind a thing. |
 | CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
+| CTL-6 | Must | Mark what the agent changed in the scene tree, the inspector and the files, and keep or undo each change. |
 
 ### Scene and play
 
@@ -116,11 +131,63 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 | SCN-4 | Must | Survive a crash of the game. |
 | SCN-5 | Must | Show compiler errors and game output. |
 | SCN-6 | Must | Show live component values of the running game. |
-| SCN-7 | Should | Place, move, rotate, scale, copy and delete entities, with snapping. |
-| SCN-8 | Should | Add, change and remove components, including the game's own. |
+| SCN-7 | Must | Place, move, rotate, scale, copy and delete entities with handles in the 3D view, in world or local space, with snapping. |
+| SCN-8 | Must | Add, change and remove components, including the game's own. |
 | SCN-9 | Must | Jump from a compiler error to the line in the code editor. |
 | SCN-10 | Should | Shape and paint terrain. |
 | SCN-11 | Should | Reuse a group of entities as a prefab. |
+| SCN-12 | Must | Search, sort into folders, hide and lock entities in the scene tree. |
+| SCN-13 | Must | Fly, orbit and focus the camera of the 3D view, and switch between perspective and straight views. |
+| SCN-14 | Must | Show the view lit, unlit or as wireframe, and show or hide the grid, lights, cameras and collision shapes. |
+| SCN-15 | Should | Edit animation clips on a timeline, with bones, keys and events. |
+| SCN-16 | Should | Show how long each part of a frame takes. |
+| SCN-17 | Should | Edit materials with a live preview. |
+| SCN-18 | Should | Make particle effects, with values that change over the life of a particle. |
+| SCN-19 | Should | Place sounds in the world, and set their levels in a mixer. |
+| SCN-20 | Should | Lay out the menus and displays of the game itself. |
+| SCN-21 | Must | Select several things, see the values they share, and change or line them up together. |
+| SCN-22 | Must | Add shapes, lights, cameras and project assets from one menu with search. |
+| SCN-23 | Must | Offer the actions for a thing in a right-click menu, also from the keyboard. |
+| SCN-24 | Should | Edit collision shapes in the 3D view, and choose which layers collide. |
+| SCN-25 | Should | Set the time of day, sky, fog and camera look together, with ready-made choices. |
+| SCN-26 | Should | Show where characters can walk, and the path one takes. |
+| SCN-27 | Should | Show what a character decides, and why, while the game plays. |
+| SCN-28 | Should | Make cutscenes on a timeline with cameras, movement, sound and texts. |
+| SCN-29 | Must | Show a changed scene, model, image, material or shader in the running game without a restart. |
+| SCN-30 | Should | Replace the code of a system in the running game after a save. |
+| SCN-31 | Must | Say after each change whether it is live or needed a restart. |
+| SCN-32 | Should | Go back to the same place in the game after a restart. |
+| SCN-33 | Should | Show and change the resources and states of the running game, and show its systems with their order. |
+| SCN-34 | Should | Make a new component from a form that writes the Rust code. |
+| SCN-35 | Should | Measure distances, and snap to the corners and surfaces of other things. |
+| SCN-36 | Should | Play as a chosen screen size, and with a controller. |
+
+### Parts of the game
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| GAM-1 | Should | Set keys and controller buttons per action and situation, and try them. |
+| GAM-2 | Should | Keep the texts of the game in a table per language, and show what is missing or too long. |
+| GAM-3 | Should | Choose what a saved game holds, and test older saved games. |
+
+### Git
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| GIT-1 | Should | Show changed files, commit chosen ones, and get and send commits. |
+| GIT-2 | Should | Show a changed scene as pictures and as a list of changed things. |
+| GIT-3 | Must | Merge two versions of a scene thing by thing, and ask only where both changed the same value. |
+
+### Code
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| COD-1 | Must | Open, edit and save the project's code and text files, with colours for Rust, TOML and WGSL. |
+| COD-2 | Must | Search in a file and in the whole project. |
+| COD-3 | Must | Show errors and warnings at the line where they are. |
+| COD-4 | Must | Suggest completions, show help for a name, and go to its definition. |
+| COD-5 | Must | Keep the running game visible beside the code. |
+| COD-6 | Should | Rename a name everywhere, and format a file when it is saved. |
 
 ### Assets
 
@@ -130,6 +197,9 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 | AST-2 | Must | Add files by dragging them in, and copy them into the project. |
 | AST-3 | Must | Report missing and broken assets with the places that use them. |
 | AST-4 | Should | Update the references when an asset is moved or renamed in the app. |
+| AST-5 | Must | Search and filter assets by type and folder. |
+| AST-6 | Must | Drag an asset into the 3D view or onto a field of the inspector. |
+| AST-7 | Should | Set size and compression for images, and quality for sounds, per file or folder. |
 
 ### Shipping a game
 
@@ -148,12 +218,16 @@ These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
 | AI-3 | Must | Leave sign-in to the vendor's own flow. Never read, store or forward credentials. |
 | AI-4 | Must | Offer project tools to every CLI over the Model Context Protocol (MCP). |
 | AI-5 | Must | Let the AI read the scene, change it, play the game, take screenshots and read errors. |
-| AI-6 | Must | Open, play, tune and restore a project with no AI installed. |
+| AI-6 | Must | Work fully with no AI installed. |
 | AI-7 | Should | Let users add another CLI through configuration. |
 | AI-8 | Should | Run more than one AI session, each in its own Git worktree. |
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
 | AI-10 | Must | Ask before writing an MCP file, and show the change. |
 | AI-11 | Should | Give new projects an instruction file that tells an AI the Bevy version and conventions. |
+| AI-12 | Must | Treat all AI tools the same. One panel shows each tool's state and chooses the one for new tasks. No fixed part of the window names a vendor. |
+| AI-13 | Must | Show the state of the MCP server with one button in the status bar. It opens the panel with the connected tools, and offers to start the server again or stop it. |
+| AI-14 | Must | Set what AI tools may do per kind of action: look, change the scene, play. Going back to a checkpoint is always up to the user. |
+| AI-15 | Should | Connect another program to the MCP server. |
 
 ### Blender
 
@@ -205,9 +279,8 @@ Every "Must" requirement has at least one test or a written manual check before
 the first public release. The issue that builds it names the id. A requirement
 that turns out wrong is changed here in the same pull request as the code.
 
-## The proving project
+## The example game
 
-A small evolution game is built alongside Wrensmith: creatures with genes,
-food, mutation and selection on a terrain. It lives in its own repository. It
-tests procedural bodies, thousands of entities, live inspection and long AI
-sessions. A Wrensmith feature that the game never needs gets a lower priority.
+Wrensmith ships one small example game with terrain, characters, plants and sound. It
+is a template and the material for the tour. The tests open it, and the measurements
+above use it. It shows features and is not a product of its own.

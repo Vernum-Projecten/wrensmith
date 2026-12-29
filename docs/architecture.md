@@ -8,14 +8,14 @@ This describes the planned design. Nothing here is built. The
 
 ## Overview
 
-Wrensmith is agent first ([ADR 0016](adr/0016-agent-first.md)). A task goes to an
-agent, the agent works on ordinary files through the tools below, and the app shows
-the running game with proof of what changed.
+Wrensmith is a full game editor with an agent inside
+([ADR 0017](adr/0017-full-editor.md)). You and the agent use the same commands on the
+same files, and the app shows what the agent changed, with proof.
 
 ```mermaid
 flowchart TB
   subgraph App["Wrensmith shell (GPUI)"]
-    UI["Panels<br/>tasks, game, proof, changes"]
+    UI["Panels<br/>scene tree, inspector, code, assets, console, agent"]
     TERM["Agent terminal"]
     CHK["Checkpoints"]
     BLN["Blender bridge"]
@@ -27,7 +27,8 @@ flowchart TB
   GAME["The game<br/>own process"]
   BL["Blender<br/>own process"]
   FILES[("Project folder<br/>Rust, .bsn, .blend, .glb, Git")]
-  IDE["Your code editor"]
+  RA["rust-analyzer<br/>own process"]
+  IDE["Another code editor<br/>if you want one"]
 
   UI <-->|frames, input, scene data| ED
   TERM -->|starts in a pseudo-terminal| CLI
@@ -43,6 +44,8 @@ flowchart TB
   ED --> FILES
   CHK --> FILES
   IDE --> FILES
+  UI -->|language server protocol| RA
+  RA --> FILES
 ```
 
 The project folder is the shared truth. Every tool reads and writes ordinary
@@ -55,6 +58,12 @@ files, so any of them can be replaced.
 The window the user sees is a GPUI app with components from GPUI Kit
 ([ADR 0010](adr/0010-gpui-shell.md)). It draws all panels, holds the terminal
 and starts the engine.
+
+### Code editor
+
+A small editor built on the one in GPUI Kit, with the user's own `rust-analyzer` for
+completion and errors ([ADR 0018](adr/0018-code-editor.md)). It starts
+`rust-analyzer` only in a trusted project.
 
 ### Engine
 
@@ -104,6 +113,35 @@ as the interface, so you can undo them. Planned tools:
 
 Restoring a checkpoint is a user action in the app. The AI can only propose it.
 
+The MCP button in the status bar shows this server, the connected tools and
+what they may do. The app starts it with the project.
+
+### Commands and undo
+
+Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo.md)).
+The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
+palette and the MCP tools come from the same register.
+
+### Changes while the game runs
+
+Values go straight to the running game, changed assets are loaded again, and the code of
+a system can be replaced. Other code changes need a build and a restart
+([ADR 0025](adr/0025-hot-reload.md)). The engine and the game build on Bevy's own handles,
+cameras, picking, reflection and Remote Protocol
+([ADR 0024](adr/0024-bevy-first.md)).
+
+### Background work
+
+Builds, imports, exports, tests and AI tasks are jobs with a name, progress, a result
+and a way to stop. The shell shows them in one list. No job blocks the window.
+
+### Tools per area
+
+Physics, controls, path finding, sound and the other areas each have one chosen
+library behind one boundary ([ADR 0022](adr/0022-game-libraries.md)). Components from
+the game's own code show in the inspector through Bevy's type information
+([ADR 0023](adr/0023-extending.md)).
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -141,7 +179,7 @@ sequenceDiagram
   You->>W: Start an AI session
   W->>W: Record a checkpoint
   W->>CLI: Start in the terminal
-  You->>CLI: "Make fast creatures use more energy"
+  You->>CLI: "Make running cost more energy"
   CLI->>CLI: Edit Rust files
   CLI->>W: Play
   W->>W: cargo build
@@ -185,6 +223,9 @@ The crates without Bevy or GPUI compile fast and are tested without a window. Th
 | `assets/models/*.glb` | Exported models | Yes, Git LFS advised |
 | `wrensmith.toml` | Shared project settings | Yes |
 | `.wrensmith/` | Local state and build output | No |
+
+Assets are referred to by path, as Bevy does, without id files beside them
+([ADR 0021](adr/0021-project-data.md)).
 
 ## Versions
 

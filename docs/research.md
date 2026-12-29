@@ -15,6 +15,26 @@ Checked on 2026-12-29. Recheck a fact before relying on it in code or a release.
 - Bevy 0.20 has no built-in loader for `.bsn` files. Jackdaw brings its own.
   <https://bevy.org/news/bevy-0-20/>
 
+### What Bevy 0.20 already has
+
+Read on 29 December 2026 in the source at tag `v0.20.1`: `Cargo.toml`, the list of
+examples, and the crates named here. Nothing was run.
+
+- For an editor: `transform_gizmo.rs` in `bevy_gizmos`, orbit, pan and free cameras in
+  `bevy_camera_controller`, an infinite grid, frame time graph and schedule data in
+  `bevy_dev_tools`, and mesh picking in `bevy_picking`.
+- `bevy_remote` reads, changes, adds and removes entities and components, can watch
+  them, and describes every registered type. The way to connect is a separate plugin.
+- The `dev` feature turns on the file watcher and the developer tools.
+- The `hotpatching` feature connects to the Dioxus command line tool. Bevy's example
+  says that all systems can be replaced.
+  <https://github.com/bevyengine/bevy/blob/v0.20.1/examples/ecs/hotpatching_systems.rs>
+- Limits of Subsecond 0.7: only the crate with `main.rs`, no changed structs, and
+  thread-locals may reset. <https://docs.rs/subsecond/latest/subsecond/>
+- `bevy_scene` says that Bevy "does not include a `.bsn` asset format" yet.
+- Rendering: atmosphere, volumetric fog, bloom, reflections, decals, lightmaps, and an
+  experimental ray traced light called Solari.
+
 ## Jackdaw
 
 Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
@@ -61,6 +81,99 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 - Jackdaw's game runs without a window and sends frames to the editor over a
   local channel (`jackdaw_pie_protocol`). No such mode was found for the editor
   itself.
+
+## Code editing
+
+Read on 29 December 2026.
+
+- Zed's `editor`, `language`, `project`, `lsp`, `multi_buffer`, `rope` and `text`
+  crates say `GPL-3.0-or-later` in their `Cargo.toml`.
+  <https://github.com/zed-industries/zed/tree/main/crates>
+- GPUI Kit's `gpui-component` 1.2.0 has an `Editor` under Apache-2.0. Its source has
+  providers for completion, hover, definitions, rename, signature help, inlay hints,
+  semantic tokens and code actions. We read the source and did not run it yet.
+  <https://github.com/longbridge/gpui-kit/tree/main/examples/editor>
+- `rust-analyzer` is under MIT or Apache-2.0, and is a component of `rustup`.
+  <https://github.com/rust-lang/rust-analyzer>
+
+## Game editors
+
+Read on 29 December 2026.
+
+- Unreal Editor: toolbar, viewport, Outliner, Details panel, Content Browser and
+  modes such as Landscape and Animation.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-editor-interface>
+- Unity 6: Hierarchy, Scene view, Inspector, Project window, Game view and Console.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/unity-editor/editor-windows-views-reference>
+- Godot 4: Scene, FileSystem and Inspector docks, a viewport toolbar, and a bottom
+  panel for the debugger, animation and audio. Changes made in its Game view are not
+  saved when the game stops.
+  <https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html>
+- Roblox Studio: Explorer, Properties, Output and Toolbox, with the Assistant as a
+  chat panel. It adds scripts to the selected object.
+  <https://create.roblox.com/docs/assistant/guide>
+- Checked for the [comparison](comparison.md), by finding the manual page of each area:
+  Godot's manual has pages on [input](https://docs.godotengine.org/en/stable/tutorials/inputs/index.html),
+  [physics](https://docs.godotengine.org/en/stable/tutorials/physics/index.html),
+  [navigation](https://docs.godotengine.org/en/stable/tutorials/navigation/index.html),
+  [languages](https://docs.godotengine.org/en/stable/tutorials/i18n/index.html),
+  [saved games](https://docs.godotengine.org/en/stable/tutorials/io/saving_games.html),
+  [networking](https://docs.godotengine.org/en/stable/tutorials/networking/index.html) and
+  [version control](https://docs.godotengine.org/en/stable/tutorials/best_practices/version_control_systems.html).
+  Unity 6.7's manual has pages on
+  [input](https://docs.unity3d.com/6000.7/Documentation/Manual/Input.html),
+  [physics](https://docs.unity3d.com/6000.7/Documentation/Manual/PhysicsSection.html),
+  [prefabs](https://docs.unity3d.com/6000.7/Documentation/Manual/Prefabs.html),
+  [undo history](https://docs.unity3d.com/6000.7/Documentation/Manual/UndoWindow.html),
+  [multiplayer](https://docs.unity3d.com/6000.7/Documentation/Manual/multiplayer.html) and
+  [version control](https://docs.unity3d.com/6000.7/Documentation/Manual/VersionControl.html).
+  Unreal has [Enhanced Input](https://dev.epicgames.com/documentation/en-us/unreal-engine/enhanced-input-in-unreal-engine).
+- Godot's [feature list](https://docs.godotengine.org/en/stable/about/list_of_features.html)
+  also names a ruler, snapping to corners, offline help, live scene editing and running
+  several copies of the game. The first three became requirements.
+- The other cells of the comparison come from general knowledge and still need a source.
+- Not read: Unity's AI assistant, and the material, animation and terrain editors of
+  these engines.
+
+## Libraries for games
+
+Read on crates.io on 29 December 2026. None has been run.
+
+| Crate | Version | Licence | Supports Bevy 0.20 |
+| --- | --- | --- | --- |
+| `avian3d` | 0.8.0 | MIT or Apache-2.0 | Yes, 316,000 recent downloads |
+| `bevy_rapier3d` | 0.37.0 | Apache-2.0 | Yes, 86,000 recent downloads |
+| `bevy_enhanced_input` | 0.27.2 | MIT or Apache-2.0 | Yes |
+| `leafwing-input-manager` | 0.22.0 | MIT or Apache-2.0 | Yes |
+| `bevy_rerecast` | 0.6.1 | MIT or Apache-2.0 | Yes |
+| `bevy_landmass` | 0.13.0 | MIT or Apache-2.0 | Yes |
+| `vleue_navigator` | 0.17.0 | MIT or Apache-2.0 | Yes |
+| `bevy_hanabi` | 0.20.0 | MIT or Apache-2.0 | Yes |
+| `bevy_seedling` | 0.9.0 | MIT or Apache-2.0 | Yes |
+| `bevy_kira_audio` | 0.27.1 | MIT or Apache-2.0 | Yes |
+| `moonshine-save` | 0.8.0 | MIT | Yes |
+| `bevy_fluent` | 0.16.0 | MIT or Apache-2.0 | Yes |
+| `big-brain`, `bevy_behave`, `oxidized_navigation` | | | No |
+
+## Working together
+
+Read on 29 December 2026, mostly through search summaries of the pages below.
+
+- Unreal's Multi-User Editing has a server on one computer, for a local or private
+  network. Epic does not support it over the open internet. Changes stay in the session
+  until someone keeps them.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/multi-user-editing-overview-for-unreal-engine>
+- Scene Fusion for Unity has a host and locks what someone selects. Its page lists
+  Unity 2021.3 and 2022.3. <https://assetstore.unity.com/packages/slug/285234>
+- Godot has young add-ons, such as GodotWithU for a local or private network.
+  <https://godotengine.org/asset-library/asset/4870>
+- JetBrains ends Code With Me and turns its public relays off in the first quarter of 2027.
+  It says demand "peaked during the pandemic and has since shifted".
+  <https://blog.jetbrains.com/platform/2026/03/sunsetting-code-with-me/>
+- `iroh` 1.7.0 (MIT or Apache-2.0) connects computers directly over QUIC, and uses a relay
+  when that fails. By default these are relays of the company number 0, and
+  `iroh-relay` is the program to run one yourself. Not run by us.
+  <https://docs.rs/iroh/latest/iroh/>
 
 ## Agent-first apps
 
@@ -126,6 +239,13 @@ This is a reading of public pages by a developer. It is no legal advice.
   <https://antigravity.google/docs/mcp/>
 
 ## Still to verify
+
+- The terms for using the MCP logo. The logo files are in the
+  [MCP repository](https://github.com/modelcontextprotocol/modelcontextprotocol/tree/main/docs/logo),
+  whose licence file covers code and text. No rules for the logo were found. A
+  trademark application for it is
+  [listed in Canada](https://ised-isde.canada.ca/cipo/trademark-search/2415610).
+  Until this is clear the logo is only in the designs.
 
 These come from general knowledge. The official pages could not be read by an
 automated client on the date above.

@@ -1,64 +1,102 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
+<div align="center">
+
+<img src="docs/design/brand/icon.svg" alt="Wrensmith logo: a wren standing on an anvil" width="144">
+
 # Wrensmith
 
-Wrensmith is a planned open source desktop app for making 3D games in Rust with
-[Bevy](https://bevy.org). It is agent first: you say what you want, your own AI
-coding tool makes it, and you see and play the result in the same window. Point at
-something to change it, or tune it by hand. Games stay ordinary Cargo
-projects that build and run without Wrensmith.
+**A game editor for Rust and Bevy, with your own AI tool working inside it.**
 
-**Status: design.** This repository holds the blueprint. There is no code yet.
+[![CI](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml)
+[![Status: design](https://img.shields.io/badge/status-design-d67a38)](docs/roadmap.md)
+[![Bevy 0.20](https://img.shields.io/badge/Bevy-0.20-2a6076)](https://bevy.org)
+[![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-2a6076)](#licence)
 
-## The idea
+[Screens](docs/design/README.md) |
+[Roadmap](docs/roadmap.md) |
+[Compared with other engines](docs/comparison.md) |
+[Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions)
 
-1. Create or open a Bevy project.
-2. Start Claude Code, Codex or Antigravity in the built-in terminal and sign in
-   through that vendor's own login.
-3. Give it a task. The agent edits real Rust code and the scene, builds, plays the
-   game and brings back proof: pictures, test results and the changes.
-4. Play the result. Point at something to ask for a change, or tune it yourself.
-5. Accept it, or go back to the checkpoint before it.
-6. Edit the same code in your own editor and the same models in Blender whenever
-   you like.
+</div>
 
-macOS and Linux come first, Windows after them.
+![Design of the main window: scene tree, 3D view of an island with creatures, inspector, assets, and a message box beside the selected creature](docs/design/scene.jpg)
 
-## The blueprint
+> [!IMPORTANT]
+> Wrensmith is being designed, and there is nothing to download yet. The pictures on
+> this page are drawings of the plan. The [roadmap](docs/roadmap.md) shows what
+> comes first.
+
+## What it will be
+
+Wrensmith is an open source desktop app for people who make their own 3D games in Rust.
+It has the tools you know from other game editors. Claude Code, Codex or Antigravity can
+work beside you in the same project, with your own subscription.
+
+- **A full editor.** Build scenes by hand with handles, an inspector and an asset
+  browser. Everything works without AI.
+- **Select it and say it.** Click anything in the game and write what should change.
+- **Proof, and a way back.** The agent plays the game and shows pictures, tests and
+  changes. You keep the result or go back to the checkpoint before it.
+- **Real Rust.** Your game is an ordinary Cargo project. It builds and runs without
+  Wrensmith.
+- **Blender beside it.** Save a model in Blender and see it in the scene.
+- **Private.** No account, no usage data, and no access to your AI password or keys.
+
+macOS and Linux come first, and Windows follows.
+
+## A look at the design
+
+| | |
+| --- | --- |
+| ![Design of the code editor with the running game beside it](docs/design/code.jpg)<br>**Code** beside the running game | ![Design of the review screen with pictures before and after a change](docs/design/review.jpg)<br>**Review** what an agent changed |
+| ![Design of the drawing screen with marks on a picture of the game](docs/design/draw.jpg)<br>**Draw** what you mean | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
+
+See [all the screens](docs/design/README.md).
+
+## Where it stands
+
+| Step | What | State |
+| --- | --- | --- |
+| Design | Requirements, decisions and screens | Under way |
+| Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Next |
+| Phase 1 | The first working editor with an agent inside | Planned |
+| Phase 2 | Your own models, and more tools for the game | Planned |
+| Phase 3 | The first public release | Planned |
+
+## Read more
 
 | Document | Answers |
 | --- | --- |
-| [Requirements](docs/requirements.md) | What it must do, and for whom |
-| [Architecture](docs/architecture.md) | How the parts fit together |
-| [Interface guide](docs/interface.md) | How it looks and behaves |
-| [Engineering guide](docs/engineering.md) | How the code is written, tested and kept healthy |
-| [Decisions](docs/adr/README.md) | Which choices were made, and why |
-| [Threat model](docs/threat-model.md) | What can go wrong, and the defences |
-| [Roadmap](docs/roadmap.md) | The build order, and what each step proves |
-| [Reuse map](docs/reuse.md) | Existing work to build on, and its licences |
-| [Research](docs/research.md) | The facts behind the choices, with sources |
-
-## Relation to other projects
-
-Wrensmith is its own product, built on [Bevy](https://bevy.org) and
-[GPUI](https://gpui.rs). It reuses proven open source parts where the licence
-allows it, and the [reuse map](docs/reuse.md) credits them. It has no affiliation
-with those projects, Blender or any AI vendor.
+| [Requirements](docs/requirements.md) | What must it do, and for whom? |
+| [Architecture](docs/architecture.md) | How do the parts fit together? |
+| [Decisions](docs/adr/README.md) | Which choices were made, and why? |
+| [Interface guide](docs/interface.md) | How does it look and behave? |
+| [Engineering guide](docs/engineering.md) | How is the code written and tested? |
+| [Threat model](docs/threat-model.md) | What can go wrong, and what protects you? |
+| [Reuse map](docs/reuse.md) and [research](docs/research.md) | What do we build on, and what are the sources? |
 
 ## Taking part
 
-Questions and ideas are welcome in
-[Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions). Read
-[CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+Ideas and questions are welcome in
+[Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions). It helps most
+to hear what you miss when you make games with Bevy today. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request, and
+[SECURITY.md](SECURITY.md) to report a security problem.
 
 ## Made with AI
 
-Much of Wrensmith is written by AI under a person's direction. Every issue and
-pull request names the model that was used. See the [AI policy](AI_POLICY.md).
+AI writes much of Wrensmith under a person's direction, including the logo and the
+drawings on this page. Every issue and pull request names the model that was used. See
+the [AI policy](AI_POLICY.md).
 
 ## Licence
 
-Your choice of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Files that come
-from other projects name their own licence. The planned Blender scripts may need a different licence; see
-[ADR 0006](docs/adr/0006-blender-as-a-separate-process.md).
+Your choice of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Files that come from
+other projects name their own licence. The planned Blender scripts may need a different
+one, see [ADR 0006](docs/adr/0006-blender-as-a-separate-process.md).
+
+Wrensmith builds on [Bevy](https://bevy.org), [GPUI](https://gpui.rs) and
+[GPUI Kit](https://github.com/longbridge/gpui-kit). It has no affiliation with those
+projects, Blender or any AI vendor.

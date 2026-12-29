@@ -1,0 +1,412 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Screen designs
+
+These pictures show how Wrensmith should look and what each screen holds. They are
+drawings, and nothing here is built yet. The island project in them is an example. Numbers, names and file contents are
+examples. The MCP logo
+in them belongs to the Model Context Protocol project. The [interface guide](../interface.md) has the rules, and the
+[requirements](../requirements.md) say what is needed and when.
+
+An AI made the drawings and the game scene in them, see the
+[AI policy](../../AI_POLICY.md).
+
+## Start a project
+
+### Home
+
+Projects, what waits for you, and the state of this computer. Requirements: PRJ-2, FST-1, DSK-5.
+
+![Home screen: projects, what waits for you, and the state of this computer](home.jpg)
+
+### New project
+
+Template, name and folder. Requirements: PRJ-1, FST-2.
+
+![New project screen: template, name and folder](new-project.jpg)
+
+### Setup
+
+What is installed and what is missing. Requirements: PRJ-3, AI-3.
+
+![Setup screen: what is installed and what is missing](setup.jpg)
+
+### Trust
+
+Decide before running someone else's code. Requirements: PRJ-4.
+
+![Trust screen: decide before running someone else's code](trust.jpg)
+
+### First build
+
+Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
+
+![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
+
+## Build the game
+
+### Scene
+
+Scene tree, 3D view, inspector, assets, and the message box on a selection. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
+
+![Scene screen: scene tree, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
+
+### Code
+
+The built-in code editor, with the running game beside it. Requirements: COD-1 to COD-6, CTL-1.
+
+![Code screen: the built-in code editor, with the running game beside it](code.jpg)
+
+### Play
+
+The running game, the console and the agent's changes. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.
+
+![Play screen: the running game, the console and the agent's changes](play.jpg)
+
+### Animation
+
+Skeleton, clips and timeline. Requirements: SCN-15.
+
+![Animation screen: skeleton, clips and timeline](animation.jpg)
+
+### Terrain
+
+Brushes, ground layers and scatter. Requirements: SCN-10.
+
+![Terrain screen: brushes, ground layers and scatter](terrain.jpg)
+
+### Build error
+
+A compiler error, with the last working version still showing. Requirements: SCN-5, SCN-9.
+
+![Build error screen: a compiler error, with the last working version still showing](build-error.jpg)
+
+## Make things for the game
+
+### Material
+
+Material values with a live preview. Requirements: SCN-17.
+
+![Material screen: material values with a live preview](material.jpg)
+
+### Effects
+
+Particle effects and their curves. Requirements: SCN-18.
+
+![Effects screen: particle effects and their curves](effects.jpg)
+
+### Sound
+
+Sounds in the world and a mixer. Requirements: SCN-19.
+
+![Sound screen: sounds in the world and a mixer](sound.jpg)
+
+### Game menus
+
+Menus and displays inside the game. Requirements: SCN-20.
+
+![Game menus screen: menus and displays inside the game](game-menus.jpg)
+
+### Import
+
+A model that changed in Blender. Requirements: BLN-2, BLN-5.
+
+![Import screen: a model that changed in Blender](import.jpg)
+
+## Work with an agent
+
+### Agent
+
+A task under way, with a question. Requirements: TSK-1 to TSK-4, AI-9.
+
+![Agent screen: a task under way, with a question](agent.jpg)
+
+### Review
+
+Before and after, the changes, and what was measured. Requirements: TSK-5 to TSK-8, CTL-6.
+
+![Review screen: before and after, the changes, and what was measured](review.jpg)
+
+### Checkpoints
+
+Earlier states, and going back. Requirements: CHK-1 to CHK-4.
+
+![Checkpoints screen: earlier states, and going back](checkpoints.jpg)
+
+## Everywhere
+
+### Find
+
+Search the scene, assets and commands. Requirements: DSK-6.
+
+![Find screen: search the scene, assets and commands](find.jpg)
+
+### Build game
+
+Make a build to share. Requirements: SHP-1, SHP-2.
+
+![Build game screen: make a build to share](build-game.jpg)
+
+### Settings
+
+Theme, AI tools and privacy. Requirements: DSK-8, Q-7.
+
+![Settings screen: theme, AI tools and privacy](settings.jpg)
+
+### Linux light
+
+The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
+
+![Linux light screen: the light theme, with the menus inside the window](linux-light.jpg)
+
+## Set up the game
+
+### Project settings
+
+Name, window, icon and graphics. Requirements: PRJ-6.
+
+![Project settings screen: name, window, icon and graphics](project-settings.jpg)
+
+### Controls
+
+Actions with their keys and buttons. Requirements: GAM-1.
+
+![Controls screen: actions with their keys and buttons](controls.jpg)
+
+### Languages
+
+The texts of the game in every language. Requirements: GAM-2.
+
+![Languages screen: the texts of the game in every language](languages.jpg)
+
+### Saved games
+
+What is saved, and trying older saved games. Requirements: GAM-3.
+
+![Saved games screen: what is saved, and trying older saved games](saved-games.jpg)
+
+### Add-ons
+
+Crates with their licence and Bevy support. Requirements: PRJ-7.
+
+![Add-ons screen: crates with their licence and Bevy support](add-ons.jpg)
+
+## Shape the world
+
+### Physics
+
+Collision shapes, and what collides with what. Requirements: SCN-24.
+
+![Physics screen: collision shapes, and what collides with what](physics.jpg)
+
+### Light and sky
+
+Time of day, sun, fog and camera look. Requirements: SCN-25.
+
+![Light and sky screen: time of day, sun, fog and camera look](light-and-sky.jpg)
+
+### Paths
+
+Where characters can walk, and one path. Requirements: SCN-26.
+
+![Paths screen: where characters can walk, and one path](paths.jpg)
+
+### Behaviour
+
+What a character decides, and why. Requirements: SCN-27.
+
+![Behaviour screen: what a character decides, and why](behaviour.jpg)
+
+### Cutscene
+
+Shots, movement, light, music and texts on a timeline. Requirements: SCN-28.
+
+![Cutscene screen: shots, movement, light, music and texts on a timeline](cutscene.jpg)
+
+## Work faster
+
+### Add
+
+One menu with everything you can add. Requirements: SCN-22.
+
+![Add screen: one menu with everything you can add](add.jpg)
+
+### Right-click menu
+
+Actions for the thing under the pointer. Requirements: SCN-23.
+
+![Right-click menu screen: actions for the thing under the pointer](right-click.jpg)
+
+### Several things
+
+Four things selected, with their shared values. Requirements: SCN-21, CTL-1.
+
+![Several things screen: four things selected, with their shared values](several-things.jpg)
+
+### Template
+
+Changing a template that copies follow. Requirements: SCN-11.
+
+![Template screen: changing a template that copies follow](template.jpg)
+
+### Undo history
+
+Every step with its author. Requirements: SAV-1, SAV-6.
+
+![Undo history screen: every step with its author](undo-history.jpg)
+
+## Look after the project
+
+### MCP server
+
+The MCP server, every AI tool, and what AI tools may do. Requirements: AI-2, AI-12 to AI-15.
+
+![MCP server screen: the MCP server, every AI tool, and what AI tools may do](ai-tools.jpg)
+
+### Profiler
+
+What makes the game slow. Requirements: SCN-16.
+
+![Profiler screen: what makes the game slow](profiler.jpg)
+
+### Activity
+
+Background work and messages. Requirements: DSK-10, TSK-3.
+
+![Activity screen: background work and messages](activity.jpg)
+
+### Git
+
+Changed files, and a scene change as pictures. Requirements: GIT-1, GIT-2.
+
+![Git screen: changed files, and a scene change as pictures](git.jpg)
+
+## When something is different
+
+### Empty project
+
+An empty world, with four ways to start. Requirements: SCN-22, AST-2.
+
+![Empty project screen: an empty world, with four ways to start](empty-project.jpg)
+
+### Recovery
+
+Getting work back after a crash. Requirements: SAV-3.
+
+![Recovery screen: getting work back after a crash](recovery.jpg)
+
+### Missing files
+
+Files that moved, and how to repair them. Requirements: AST-3.
+
+![Missing files screen: files that moved, and how to repair them](missing-files.jpg)
+
+### Game stopped
+
+The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
+
+![Game stopped screen: the game crashed and the editor is still there](game-stopped.jpg)
+
+### Changed elsewhere
+
+Another program changed a file you are working on. Requirements: SAV-4.
+
+![Changed elsewhere screen: another program changed a file you are working on](changed-elsewhere.jpg)
+
+### Unsaved work
+
+Closing with changes that are not saved. Requirements: SAV-2.
+
+![Unsaved work screen: closing with changes that are not saved](unsaved.jpg)
+
+## Go deeper
+
+### World
+
+Resources, states and systems of the running game. Requirements: SCN-33.
+
+![World screen: resources, states and systems of the running game](world.jpg)
+
+### Add component
+
+Choosing a component, or making one from a form. Requirements: SCN-8, SCN-34.
+
+![Add component screen: choosing a component, or making one from a form](add-component.jpg)
+
+### Checks
+
+Tests in the code, and rules that play the game. Requirements: TSK-6, TSK-10.
+
+![Checks screen: tests in the code, and rules that play the game](checks.jpg)
+
+### New Bevy version
+
+Moving a project step by step. Requirements: PRJ-8, Q-13.
+
+![New Bevy version screen: moving a project step by step](new-bevy-version.jpg)
+
+### Layout
+
+Four views, a loose panel and saved layouts. Requirements: DSK-7, DSK-12.
+
+![Layout screen: four views, a loose panel and saved layouts](layout.jpg)
+
+### Shortcuts
+
+Every shortcut, with a conflict. Requirements: DSK-3, DSK-8, DSK-11.
+
+![Shortcuts screen: every shortcut, with a conflict](shortcuts.jpg)
+
+## Shape an idea together
+
+### Connect an AI tool
+
+The exact change to a file, before it is made. Requirements: AI-4, AI-10.
+
+![Connect an AI tool screen: the exact change to a file, before it is made](connect-ai.jpg)
+
+### Without an AI tool
+
+The editor with no AI tool installed. Requirements: AI-3, AI-6.
+
+![Without an AI tool screen: the editor with no AI tool installed](without-ai.jpg)
+
+### Draw
+
+Marks on a picture of the game. Requirements: CTL-5.
+
+![Draw screen: marks on a picture of the game](draw.jpg)
+
+### Versions
+
+Three results of one idea beside each other. Requirements: TSK-11, AI-8.
+
+![Versions screen: three results of one idea beside each other](versions.jpg)
+
+### Make a model
+
+An agent makes a model in Blender. Requirements: BLN-4, BLN-5.
+
+![Make a model screen: an agent makes a model in Blender](make-model.jpg)
+
+### First steps
+
+A tour in the real editor. Requirements: FST-4.
+
+![First steps screen: a tour in the real editor](first-steps.jpg)
+
+## Logo
+
+A wren on an anvil, for a small bird that builds and a smith who makes things by hand.
+Below 48 pixels the anvil goes and the bird grows. The files are in [brand](brand):
+
+- `icon.svg` and `icon-small.svg` for the app icon
+- `mark.svg` and `mark-light.svg` in one colour, for light and dark backgrounds
+- `social-preview.jpg` for links that people share
+
+The orange belongs to the logo. The interface keeps its neutral colours. Each system
+needs its own icon format, which is made with the first release. The name still needs a
+trademark check (issue #11), and the logo belongs in that check.
+
+![Logo sheet: the icon at several sizes, one colour versions and the ideas that were not chosen](logo.jpg)

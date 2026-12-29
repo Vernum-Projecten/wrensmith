@@ -9,41 +9,57 @@ to this app. The layout is a plan that the first working version tests.
 
 ## Character
 
-Calm, precise and fast. The game and the code are the colourful parts, so the
+A professional game editor: calm, precise and fast. The game and the code are the colourful parts, so the
 interface around them stays neutral. One accent colour marks the main action and
 the current selection.
 
 ## Main window
 
-The game is in the middle, the tasks are on the left, and the conversation is on
-the right.
+The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
+game maker finds things where they expect them. The
+[screen designs](design/README.md) show 60 screens and the logo.
 
 ```text
-+----------------------------------------------------------------+
-| Project        Play  Pause  Stop          Status    Checkpoints |
-+-----------+----------------------------------+-----------------+
-| Tasks     |                                  | Conversation    |
-|           |                                  | with the agent  |
-| + New     |          Running game            |                 |
-|           |                                  |                 |
-| Working   |     Point      Tune      Edit    |                 |
-| Waiting   +----------------------------------+                 |
-| Ready     | Proof | Changes | Output         |                 |
-| Accepted  |                                  | Ask or answer   |
-+-----------+----------------------------------+-----------------+
++------------------------------------------------------------------+
+| Save Undo Redo | Scene Code Terrain ...  | Play Pause Step Stop   |
++-----------+------------------------------------+-----------------+
+| Scene     | island.bsn | Game                  | Inspector|Agent |
+| tree      | Move Rotate Scale  Snap   Lit View | Transform       |
+|           |                                    | Mesh, material  |
+|           |              3D view               | Every component |
+|           |        [selected] + message box    | of the entity   |
++-----------+------------------------------------+                 |
+| Assets | Console | Problems | Profiler         |                 |
+| folders | previews of every asset             | Add component   |
++------------------------------------------------+-----------------+
+| Saved            Errors  Warnings  Git branch  [MCP *]           |
++------------------------------------------------------------------+
 ```
 
-- The game gets the most space and is never covered by a panel.
-- **Point** selects something in the game for the agent. **Tune** opens its values.
-  **Edit** opens the scene tools and grows over time.
-- Selecting a task shows its conversation, proof and changes together.
-- "Ready" tasks ask for attention. "Working" tasks stay quiet.
+- **Modes** change the tools around the same 3D view. Scene and Code come
+  first. Terrain, Animation, Materials, Effects, Sound and Menus follow.
+- **The message box** appears beside a selection and carries it to the agent. It
+  closes with Escape and never hides the selected thing.
+- **The Agent tab** holds the vendor's CLI and the list of changes to check.
+- **The MCP button** at the bottom right is the MCP logo with a status dot: green when the
+  server runs, amber while it starts, and a red cross when it has stopped. Its tooltip and
+  its label for screen readers say the same. It opens a panel with the server, every AI
+  tool on this computer, and what AI tools may do. A question from an agent appears beside
+  the button as text. No vendor's name is in the bar.
+- **After a change** the status bar says whether it went into the running game or needed
+  a restart ([ADR 0025](adr/0025-hot-reload.md)).
+- **Saved** at the bottom left opens the list of background work and messages.
+- **A yellow dot** marks what the agent changed and you have not checked yet. Its
+  tooltip and its label for screen readers say the same.
+- **Playing** gives the 3D view a green border. The app asks whether to keep values
+  that changed while playing.
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
-  project. With all side panels hidden, only the game remains.
+  project.
 
 ## A task from start to end
 
-1. You write what you want, and may point at something in the game first.
+1. You select something and write what should change, or write a wider task in the
+   Agent tab.
 2. The app records a checkpoint and the agent starts.
 3. You watch, play or do something else. The task says what it is doing.
 4. The task becomes ready and shows its proof: pictures, checks and changes.
@@ -60,8 +76,23 @@ look different.
 | New project | Choose a name, place and template | Create |
 | Trust | Decide about someone else's project | Trust, or open as files only |
 | Setup | See what is missing on this computer | Install guide per item |
-| Main window | Direct the work and judge the game | New task |
-| Changes | See what changed since a checkpoint | Keep or restore |
+| Main window | Build and play the game | Play |
+| Code | Change code beside the running game | Save |
+| Changes | Check what the agent did | Keep or undo |
+| Checkpoints | See and return to an earlier state | Go back |
+| MCP server | See the server, and choose an AI tool | Use this |
+| Activity | See background work and messages | Answer or stop |
+| Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
+| Undo history | Go to an earlier step | Click a step |
+| Profiler | Find what makes the game slow | Record |
+| Git | Review and commit changes | Commit |
+| World | See resources, states and systems of the game | Open the code |
+| Checks | Run tests and the rules of the game | Run all |
+| Versions | Compare several results of one idea | Use this one |
+| New Bevy version | Move the project step by step | Use this, or stop |
+| Recovery | Get work back after a crash | Bring my changes back |
+| Missing files | Repair broken references | Fix |
+| Build the game | Make a build to share | Build |
 | Settings | Change a preference | Applies at once |
 
 ## Rules
@@ -95,6 +126,8 @@ look different.
 | Task | One goal given to an agent, with its result |
 | Proof | What shows that a task worked |
 | Scene | A saved arrangement of entities |
+| Template | A thing whose copies follow its changes |
+| Add-on | A Rust crate that adds something to a game |
 | Play | Run the game from the editor |
 | Checkpoint | A saved state of the whole project |
 | AI session | One vendor CLI running in the terminal |

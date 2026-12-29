@@ -3,7 +3,7 @@
 
 # 0016: Agent first, with hands-on control beside it
 
-Status: accepted, 2026-12-29
+Status: replaced by [ADR 0017](0017-full-editor.md), 2026-12-29
 
 ## Context
 

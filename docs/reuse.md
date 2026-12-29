@@ -9,6 +9,9 @@ the documentation and structure were looked at. Nothing has been copied yet.
 
 ## Best starting points
 
+Bevy itself comes first, see the list in [ADR 0024](adr/0024-bevy-first.md). This table
+holds what Bevy does not have.
+
 | Part | Start from | Licence | Why |
 | --- | --- | --- | --- |
 | Terminal panel | [condr](https://github.com/condrdev/condr) `6c9b379`: `condr-gui/src/terminal_element`, `condr-core/src/terminal`, `condr-ghostty-vt` | Apache-2.0 | GPUI Kit 1.2 like us, on macOS, Linux and Windows. Has input methods, images, search and mouse support |
@@ -18,9 +21,10 @@ the documentation and structure were looked at. Nothing has been copied yet.
 | Menus | [sheprd](https://github.com/sheprd-labs/sheprd) `56da49d8`: `sheprd-gpui/src/menus` | Apache-2.0 | System menus and a menu bar inside the window |
 | Bevy without a window, on the GPU of GPUI | [gpui_interop](https://github.com/bite-gpui/gpui_interop) `bb85925`: `examples/interop_bevy` | Apache-2.0 | Shows Bevy 0.20 inside GPUI, with measurements |
 | Installers, signing, notarization | [herdr-app](https://github.com/herdrdev/herdr-app) `51704c8`: `scripts/mac-sign`, `scripts/mac-dmg`, `scripts/install-linux` | Apache-2.0 | A working release route for macOS and Linux |
+| Code editor | [GPUI Kit](https://github.com/longbridge/gpui-kit) `22f7e12`: `examples/editor` | Apache-2.0 | Shows how to connect completion, errors and hover help. `rust-analyzer` runs as its own process |
 | Components, docking, diffs, themes | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Apache-2.0 | The base of the shell |
 | Scene files and undo | Jackdaw crates, see [ADR 0013](adr/0013-own-engine.md) | MIT or Apache-2.0 | Usable without its editor |
-| Gizmos, brushes, prefabs, play mode | [Jackdaw](https://github.com/jbuehler23/jackdaw) `dd278df`: `gizmos.rs`, `brush`, `prefab` and `pie.rs` in `jackdaw_editor_core` | MIT or Apache-2.0 | Editing logic with little or no interface code in it. This commit targets Bevy's main branch, so compare with the 0.20.2 release |
+| Brushes, prefabs, play mode, and handles where Bevy's fall short | [Jackdaw](https://github.com/jbuehler23/jackdaw) `dd278df`: `gizmos.rs`, `brush`, `prefab` and `pie.rs` in `jackdaw_editor_core` | MIT or Apache-2.0 | Editing logic with little or no interface code in it. This commit targets Bevy's main branch, so compare with the 0.20.2 release |
 
 ## Worth reading for ideas
 

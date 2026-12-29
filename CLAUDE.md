@@ -13,8 +13,14 @@ The repository holds the design. There is no code yet.
 - Never add code that reads an AI vendor's credentials (ADR 0004).
 - Wrensmith is its own product with its own engine. Bevy stays in
   `wrensmith_engine` (ADR 0013).
-- Wrensmith is agent first (ADR 0016): tasks, proof and the running game come before
-  scene editing tools.
+- Wrensmith is a full game editor with the agent inside (ADR 0017). A person can do
+  everything by hand, and an agent uses the same commands.
+- Wrensmith is a complete product for people who make their own games. We make no
+  game of our own, only a small example (ADR 0019). `docs/comparison.md` says what is
+  planned and what is left out.
+- Every edit goes through a command that can be undone (ADR 0020). The interface
+  treats all AI vendors the same.
+- Use what Bevy already has before a library or our own code (ADR 0024).
 - Check `docs/reuse.md` before building something from scratch. Copy only under
   the rules of ADR 0014.
 - Check outside facts against official documentation and record the date in

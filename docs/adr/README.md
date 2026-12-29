@@ -26,6 +26,16 @@ not rewritten. A later record replaces it and both link to each other.
 | [0013](0013-own-engine.md) | Our own engine process, with Jackdaw libraries as parts | Accepted |
 | [0014](0014-reuse.md) | Reuse proven open source code, with its origin recorded | Accepted |
 | [0015](0015-dual-licence.md) | MIT or Apache-2.0, at your choice | Accepted |
-| [0016](0016-agent-first.md) | Agent first, with hands-on control beside it | Accepted |
+| [0016](0016-agent-first.md) | Agent first, with hands-on control beside it | Replaced by 0017 |
+| [0017](0017-full-editor.md) | A full game editor with the agent inside | Accepted |
+| [0018](0018-code-editor.md) | A small code editor inside Wrensmith | Accepted |
+| [0019](0019-complete-product.md) | A complete editor for other people's games | Accepted |
+| [0020](0020-commands-and-undo.md) | Every edit is a command | Proposed, phase 1 |
+| [0021](0021-project-data.md) | Plain Bevy files, without hidden ids | Proposed, phase 1 |
+| [0022](0022-game-libraries.md) | Chosen libraries for physics, controls and more | Proposed, one test each |
+| [0023](0023-extending.md) | Extending without foreign code in the app | Proposed, phase 1 |
+| [0024](0024-bevy-first.md) | Use what Bevy already has first | Accepted |
+| [0025](0025-hot-reload.md) | Changes reach the running game as fast as they can | Proposed, S6 |
+| [0026](0026-working-together.md) | Working together through Git first, live sessions later | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.
