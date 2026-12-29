@@ -37,7 +37,8 @@ records, and it does not decide the work is done on your behalf.
    can point at them.
 4. **Design check:** if the work changed how `wrensmith` behaves, confirm
    `docs/architecture.md` says so in the same PR. A doc that describes the old
-   behaviour is an unmet exit criterion.
+   behaviour is an unmet exit criterion. When a person can now use something
+   new, "Where it stands" in `README.md` and the pages in `docs/guide/` say so.
 5. **Gate check:** confirm the gates that apply actually ran and passed: the
    shell and workflow set (`shellcheck --severity=style`, `actionlint`,
    `zizmor --min-severity=low .github/`), every guard under `scripts/checks/`,

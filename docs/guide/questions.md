@@ -5,8 +5,9 @@
 
 ## Can I download it?
 
-No, not yet. The first hard questions are answered with small test programs. The
-[roadmap](../roadmap.md) shows what follows. There are no dates.
+No, not yet. The first parts of the app are built, and you can start them from the source code.
+The [README](../../README.md#where-it-stands) says what works, and the [roadmap](../roadmap.md)
+what follows. There are no dates.
 
 ## What will it cost?
 
@@ -23,8 +24,8 @@ No. The editor is complete without it.
 
 ## Which systems does it run on?
 
-Windows, macOS and Linux, all three from the first public release. The tests so far ran on
-macOS.
+Windows, macOS and Linux, all three from the first public release. Each change is
+checked on all three. The 3D view and the terminal were tried on macOS only so far.
 
 ## Can I make games for phones or consoles?
 
