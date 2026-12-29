@@ -129,7 +129,7 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Keep the changed values, Throw them away | CTL-3 | 1 |
 | Build, Stop the build | SCN-5 | 1 |
 | Go to the next error | SCN-9 | 1 |
-| Checks and tests of the game | TSK-10 | Later |
+| Checks | TSK-10 | Later |
 | Screen size, Controller | SCN-36 | Later |
 | Resources, states and systems | SCN-33 | Later |
 | Keys and buttons… | GAM-1 | 2 |
@@ -146,7 +146,7 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Accept, Ask for a change…, Go back | TSK-5 | 1 |
 | Stop | TSK-4 | 1 |
 | Try several versions… | TSK-11 | 4 |
-| AI tools…, What AI may do… | AI-12, AI-14 | 1 |
+| AI tools… (a page of the settings), What AI may do… (at the MCP server) | AI-12, AI-14 | 1 |
 
 ## Git
 
