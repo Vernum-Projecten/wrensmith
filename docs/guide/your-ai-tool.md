@@ -31,6 +31,13 @@ version = ["--version"]
 A tool that can report what it is doing shows as working, waiting for you, or finished.
 Other tools show as running or ended.
 
+## See what is connected
+
+The planned button at the bottom right of the window shows how many AI tools are connected to
+your project. It opens a list with what each one did last, and lets you end a connection. A tool
+connects by itself when it starts in your project. The same tool opened twice is two
+connections.
+
 ## What an AI tool may do
 
 You decide this for each kind of action: look at the project, change the scene, or play the

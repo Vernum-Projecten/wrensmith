@@ -10,7 +10,7 @@
 **A game editor for Rust and Bevy, with your own AI tool working inside it.**
 
 [![CI](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml)
-[![Status: design](https://img.shields.io/badge/status-design-d67a38)](docs/roadmap.md)
+[![Status: being built](https://img.shields.io/badge/status-being%20built-d67a38)](#where-it-stands)
 [![Platforms: Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2a6076)](docs/adr/0027-three-systems.md)
 [![Bevy 0.20](https://img.shields.io/badge/Bevy-0.20-2a6076)](https://bevy.org)
 [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-2a6076)](#licence)
@@ -27,9 +27,8 @@
 ![Design of the main window: scene tree, 3D view of an island with creatures, inspector, assets, and a message box beside the selected creature](docs/design/scene.jpg)
 
 > [!IMPORTANT]
-> Wrensmith is being designed, and there is nothing to download yet. The pictures on
-> this page are drawings of the plan. The [roadmap](docs/roadmap.md) shows what
-> comes first.
+> Wrensmith is being built, and there is nothing to download yet. The pictures on this
+> page are drawings of the plan. [Where it stands](#where-it-stands) says what works today.
 
 ## What it will be
 
@@ -64,11 +63,24 @@ See [all the screens](docs/design/README.md).
 
 | Step | What | State |
 | --- | --- | --- |
-| Design | Requirements, decisions and screens | Under way |
+| Design | Requirements, decisions and screens | Done for the first version, and kept up to date |
 | Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
 | Phase 1 | The first working editor with an agent inside | Being built |
 | Phase 2 | Your own models, and more tools for the game | Planned |
 | Phase 3 | The first public release | Planned |
+
+What is in the code today:
+
+- A window with the menus of each system, a light, a dark and a strong contrast theme, and one
+  size for the whole interface.
+- The files for settings and window places, logs, reports after a crash, and one running app at
+  a time. The app does not use all of them yet.
+- Checks on Windows, macOS and Linux for every change.
+
+There is no 3D view, no project to open and no AI tool in it yet. The
+[issues of version 0.1.0](https://github.com/Vernum-Projecten/wrensmith/milestone/2) show what is
+being worked on. To see the window for yourself, follow
+[CONTRIBUTING.md](CONTRIBUTING.md) and run `cargo run`.
 
 ## Read more
 
