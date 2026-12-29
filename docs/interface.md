@@ -24,9 +24,9 @@ It offers no other themes. View changes all of it, and every window follows at o
 | Strong contrast | On, off | Off |
 | Size of the interface | 75 to 200 percent. The menu goes through 75, 90, 100, 110, 125, 150, 175 and 200 | 100 percent |
 
-Text has a contrast of at least 4.5 to 1, and 7 to 1 with strong contrast. A test checks each
-text on everything that it stands on. GPUI does not tell which contrast the system asks for,
-so the person turns it on.
+Text has a contrast of at least 4.5 to 1, and 7 to 1 with strong contrast. A test checks
+the pairs of text and background that our screens use, so a new pair belongs in it. GPUI does not
+tell which contrast the system asks for, so the person turns it on.
 
 A view takes a colour by its name in the theme, and never writes one:
 

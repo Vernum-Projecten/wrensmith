@@ -84,10 +84,14 @@ mod tests {
             let (_, family) = text(16).or_else(|| text(1)).unwrap();
             assert_eq!(family, ours);
             for (number, name) in &names {
-                let finds_the_font = [1, 3, 4, 6, 16].contains(number);
+                let finds_the_font = [1, 3, 4, 6, 16, 21].contains(number);
                 let old = name.contains("Inter") || name.contains("JetBrains");
                 assert!(!(finds_the_font && old), "{number}: {name}");
             }
+            // Windows can group the weights by this name.
+            assert!(text(21).is_none_or(|(_, family)| family == ours));
+            let (_, postscript) = text(6).unwrap();
+            assert!(!postscript.contains(' '), "{postscript}");
             // The licence asks that the copyright stays.
             let (_, copyright) = text(0).unwrap();
             assert!(copyright.contains("Project Authors"), "{copyright}");

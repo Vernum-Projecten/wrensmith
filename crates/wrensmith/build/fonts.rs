@@ -38,8 +38,12 @@ const FAMILIES: [(&str, &str, [&str; 4]); 2] = [
 ];
 
 /// The names that a system finds a font by: family, unique name, full name, name for
-/// PostScript and typographic family. The copyright, the licence and the trademark stay.
-const NAMES: [u16; 5] = [1, 3, 4, 6, 16];
+/// PostScript, typographic family, and the family that Windows can group the weights by.
+/// The copyright, the licence and the trademark stay.
+const NAMES: [u16; 6] = [1, 3, 4, POSTSCRIPT, 16, 21];
+
+/// This name has no spaces. <https://learn.microsoft.com/typography/opentype/spec/name#name-ids>
+const POSTSCRIPT: u16 = 6;
 
 /// The size of the start of the file, and of what it says about each table.
 const HEADER: usize = 12;
@@ -125,12 +129,9 @@ fn names(table: &[u8], family: &str, ours: &str) -> Result<Vec<u8>> {
                     name.as_bytes().to_vec()
                 }
             };
-            for (from, to) in [
-                (form(family), form(ours)),
-                (form(&family.replace(' ', "")), form(&ours.replace(' ', ""))),
-            ] {
-                found |= replace(&mut text, &from, &to);
-            }
+            let short = (family.replace(' ', ""), ours.replace(' ', ""));
+            let is_short = name == POSTSCRIPT || !replace(&mut text, &form(family), &form(ours));
+            found |= !is_short || replace(&mut text, &form(&short.0), &form(&short.1));
         }
         put_number(&mut start, record + 8, text.len())?;
         put_number(&mut start, record + 10, all.len())?;

@@ -13,7 +13,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::{AnyWindowHandle, App, AsyncApp, GlyphId, application, assets::Assets, font};
+use gpui_kit::{
+    AnyWindowHandle, App, AsyncApp, Font, FontWeight, GlyphId, application, assets::Assets, font,
+};
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, set_look};
 use wrensmith::{About, CloseWindow, MainWindow};
 
@@ -117,15 +119,52 @@ async fn both_windows_work(cx: &mut AsyncApp) -> bool {
     asked.is_ok() && until(cx, |cx| cx.windows() == [main]).await && draws(cx, main).await
 }
 
-/// Says whether the system took the fonts of the app.
+/// Says whether the system took the fonts of the app, with each weight and style.
 fn fonts_are_there(cx: &App) -> bool {
     let fonts = cx.text_system();
     // What is not there becomes the same font as a name that nobody uses.
     let missing = fonts.resolve_font(&font("a font that is not installed"));
     let theme = cx.theme();
-    [&theme.font_family, &theme.mono_font_family]
-        .into_iter()
-        .all(|name| fonts.resolve_font(&font(name.clone())) != missing)
+    let interface = font(theme.font_family.clone());
+    let code = font(theme.mono_font_family.clone());
+    let named = [&interface, &code];
+    if named.iter().any(|font| fonts.resolve_font(font) == missing) {
+        return false;
+    }
+    // A system that loses a weight draws its text in the normal one, without a message.
+    let families = [
+        [
+            interface.clone(),
+            interface.clone().italic(),
+            with_weight(&interface, FontWeight::MEDIUM),
+            with_weight(&interface, FontWeight::SEMIBOLD),
+        ],
+        [
+            code.clone(),
+            code.clone().italic(),
+            code.clone().bold(),
+            code.bold().italic(),
+        ],
+    ];
+    families.iter().all(|family| {
+        let mut shapes = Vec::new();
+        family.iter().all(|font| {
+            let id = fonts.resolve_font(font);
+            let shape = fonts.typographic_bounds(id, theme.font_size * 100., 'm');
+            shape.is_ok_and(|shape| {
+                let is_new = !shapes.contains(&shape);
+                shapes.push(shape);
+                is_new
+            })
+        })
+    })
+}
+
+fn with_weight(font: &Font, weight: FontWeight) -> Font {
+    Font {
+        weight,
+        ..font.clone()
+    }
 }
 
 /// Says whether each writing has its letters, in the font of the interface and of code.
