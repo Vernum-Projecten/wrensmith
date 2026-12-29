@@ -36,9 +36,10 @@ Comment on an issue before you start, so two people do not do the same work.
 - A change of direction adds or updates a [decision record](docs/adr/README.md)
   in the same pull request.
 - Facts about other products cite their official documentation and a date.
-- Leave AI attribution out of commits and pull requests. You are responsible for
-  what you submit, whichever tools you used.
-- The `conclusion` check has to pass. Pull requests are squashed when merged.
+- Fill in the AI statement, also when you used no AI. The
+  [AI policy](AI_POLICY.md) has the format. You are responsible for what you
+  submit.
+- The `conclusion` and `ai-statement` checks have to pass. Pull requests are squashed when merged.
 
 To run the checks yourself on macOS:
 
@@ -52,6 +53,7 @@ scripts/checks/comment-style.sh --all
 scripts/checks/file-length.sh
 scripts/checks/bash-compat.sh
 scripts/checks/script-modes.sh
+scripts/checks/ai-statement.sh --self-test
 ```
 
 ## Licence

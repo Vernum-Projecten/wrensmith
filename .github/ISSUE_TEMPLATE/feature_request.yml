@@ -40,3 +40,14 @@ body:
         Link the exact page.
     validations:
       required: false
+  - type: textarea
+    id: ai-statement
+    attributes:
+      label: AI statement
+      description: >-
+        If AI helped you write this, name the exact model. Otherwise leave the
+        line as it is. The format is in
+        [AI_POLICY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md).
+      value: No AI was used.
+    validations:
+      required: true

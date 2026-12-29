@@ -4,8 +4,8 @@
 # CI for the design phase: the workflow, shell and guard checks. The Rust lanes
 # join with the first crate.
 #
-# The `conclusion` job is the single required status check on main; it is what
-# makes a pipeline of gated jobs enforceable.
+# `conclusion` is the one required check of this workflow, and it stands for every
+# job here. ai-statement.yml has the other required check.
 name: CI
 
 on:
@@ -140,6 +140,8 @@ jobs:
           set -euo pipefail
           scripts/checks/script-modes.sh --self-test
           scripts/checks/script-modes.sh
+      - name: ai-statement
+        run: bash scripts/checks/ai-statement.sh --self-test
       - name: tracker helpers
         run: |
           set -euo pipefail

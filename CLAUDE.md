@@ -15,8 +15,11 @@ The repository holds the design. There is no code yet.
   `docs/research.md`.
 - Write plain English. No em dashes, no middle dots, no contrast framing for
   effect.
-- Commits are signed and carry no AI attribution, as in the organisation's other
-  repositories.
+- Be open about AI. Every issue and pull request you write has an AI statement
+  with your exact model. Every commit ends with
+  `Assisted-by: Claude Code:<model id>`, in place of any other AI trailer.
+  Commits are signed. See `AI_POLICY.md`.
+- Never post to another project. The owner writes and sends those messages.
 
 ## Working method
 

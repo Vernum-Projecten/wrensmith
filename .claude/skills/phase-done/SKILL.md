@@ -46,7 +46,8 @@ records, and it does not decide the work is done on your behalf.
    never a green you assumed.
 6. **Write the close narrative into the PR description:** what shipped, the key
    decisions with their citations, the gate results, and what was deliberately
-   left out (with follow-up issue numbers). The PR description plus the issue
+   left out (with follow-up issue numbers). Bring its AI statement
+   up to date (`AI_POLICY.md`). The PR description plus the issue
    thread ARE the build record.
 7. **Post the handoff comment on the issue** (`gh issue comment <n>`): where
    things stand at close, what was deliberately left out (with follow-up issue

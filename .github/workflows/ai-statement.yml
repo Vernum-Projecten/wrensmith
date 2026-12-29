@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-License-Identifier: MIT
+
+# Every pull request says which AI made it (AI_POLICY.md). This is a workflow of
+# its own because it also runs when the description is edited, and the other
+# checks need no second run for that.
+name: AI statement
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: ai-statement-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  ai-statement:
+    name: ai-statement
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The description has a complete AI statement
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "Dependabot writes no AI statement."
+            exit 0
+          fi
+          printf '%s\n' "$BODY" | scripts/checks/ai-statement.sh
