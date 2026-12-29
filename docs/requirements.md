@@ -42,6 +42,16 @@ tool.
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
 | PRJ-5 | Must | Open a file and line in the user's own code editor. |
 
+### Desktop
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| DSK-1 | Must | Show the menus in the system bar at the top of the screen on macOS, with the standard app, Edit and Window menus. |
+| DSK-2 | Must | Show the same menus in a menu bar inside the window on Linux. |
+| DSK-3 | Must | Use each system's own shortcuts, and show them in the menus. |
+| DSK-4 | Must | Use the system's file dialogs, and follow its light or dark setting. |
+| DSK-5 | Should | List recent projects in the File menu and the macOS Dock menu. |
+
 ### Scene and play
 
 | Id | Level | Requirement |
