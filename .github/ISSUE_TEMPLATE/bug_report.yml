@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-License-Identifier: MIT
+
+name: Bug report
+description: Report a defect in Wrensmith or its documentation.
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. The type is already Bug, and a maintainer
+        sets the priority during triage, so you do not need to choose one.
+
+        Do not use this form for a security vulnerability. Report those
+        privately through the Security tab, as
+        [SECURITY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/SECURITY.md) describes.
+
+        Never paste a token, a password or private project files into this
+        form.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What goes wrong, in one or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact steps that trigger the bug.
+      placeholder: |
+        1. Open a project
+        2. Press Play
+        3. See the error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Include the error output.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The Wrensmith version, or the commit SHA.
+      placeholder: 0.1.0, or a commit SHA
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: >-
+        Your operating system and version, your graphics card, and the versions
+        of Rust, Blender and the AI CLI if they matter here.
+    validations:
+      required: false

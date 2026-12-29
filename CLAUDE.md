@@ -17,3 +17,13 @@ The repository holds the design. There is no code yet.
   effect.
 - Commits are signed and carry no AI attribution, as in the organisation's other
   repositories.
+
+## Working method
+
+- The tracker is GitHub Issues. Read `.claude/rules/issue-workflow.md` before
+  starting work, and file issues with `scripts/gh/fields.sh new`.
+- Relationships go through `scripts/gh/rel.sh`, and the board through
+  `scripts/gh/project.sh`.
+- Prose follows `.claude/rules/writing-style.md`.
+- Changes reach `main` through a pull request. Only the owner merges past a
+  failing check.
