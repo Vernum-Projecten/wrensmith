@@ -177,6 +177,11 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-42 | Must | Make, open, rename, copy and delete scenes, and have several open at once. |
 | SCN-43 | Must | Cut, copy and paste things within a scene and to another one, and group and ungroup them. |
 | SCN-44 | Should | Save places of the camera in the 3D view, and go back to one. |
+| SCN-45 | Must | Hold 2D and 3D scenes in one project, and open each in a view that fits it. |
+| SCN-46 | Must | Place, move, turn, scale and order pictures in a 2D scene, with snapping to pixels. |
+| SCN-47 | Should | Paint tiles on several layers, with tiles that fit their neighbours. |
+| SCN-48 | Should | Cut a picture into frames or tiles, and make a clip from frames with times and events. |
+| SCN-49 | Should | Give pictures and tiles a collision shape in a 2D scene. |
 
 ### Parts of the game
 

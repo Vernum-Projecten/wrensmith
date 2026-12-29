@@ -3,7 +3,8 @@
 
 # What Wrensmith is
 
-Wrensmith is an open source desktop app for people who make their own 3D games. The games
+Wrensmith is an open source desktop app for people who make their own games, in 3D, in 2D or
+both. The games
 are written in Rust with the [Bevy](https://bevy.org) engine.
 
 It has what you know from other game editors: a 3D view, a list of everything in the scene,

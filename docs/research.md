@@ -155,6 +155,27 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
   little idea of what is inside.
   <https://www.nngroup.com/articles/top-10-application-design-mistakes/>
 
+## 2D and 3D in other engines and in Bevy
+
+Read on 29 December 2026, for [ADR 0034](adr/0034-2d-and-3d.md).
+
+- Unity 6: "When you create a new project, you choose either 2D or 3D mode", and you can swap at
+  any time. The mode sets how pictures are imported, how the Scene view opens and which light
+  starts in a scene.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/get-started/first-time-user/2dor3d> and
+  <https://docs.unity.com/en-us/engine/6000.0/manual/get-started/project-configuration/2dand3dmode-settings>
+- Godot: 2D and 3D are two of the five main screens.
+  <https://docs.godotengine.org/en/stable/getting_started/introduction/first_look_at_the_editor.html>
+  A viewport can show 3D inside a 2D game, and 2D inside a 3D game.
+  <https://docs.godotengine.org/en/stable/tutorials/rendering/viewports.html>
+- Unreal has an add-on for 2D, Paper 2D. Its page could not be read.
+- Bevy 0.20.1, from its source: the default features hold `2d` and `3d`. `Sprite` is queued only
+  in the `Transparent2d` phase of a `Camera2d` (`bevy_sprite_render`, `render/mod.rs`). A camera
+  with a higher `order` draws over the others (`bevy_camera`, `camera.rs`). The transform handles
+  use a `Camera3d` of their own (`bevy_gizmos_render`, `transform_gizmo_render.rs`). There is a
+  `TilemapChunk`, a `TextureAtlas` and a `Text2d`.
+- `avian2d` 0.8.0 supports Bevy 0.20 (crates.io). It was not run.
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.

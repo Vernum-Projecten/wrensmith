@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 67 screens and the logo, and
+[screen designs](design/README.md) show 73 screens and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -44,6 +44,11 @@ game maker finds things where they expect them. The
   inspector does the same.
 - **Terrain** is a tool of the 3D view, beside move, rotate and scale. Its brushes appear at
   the left when you choose it or select the ground.
+- **2D and 3D** use the same window ([ADR 0034](adr/0034-2d-and-3d.md)). A scene is one of
+  them, and a switch in the view shows which. In 2D the view is flat, positions have two axes,
+  and a tool for tiles takes the place of terrain.
+- **The add window** has groups at the left and pictures at the right. It keeps its size,
+  however much there is to add. Typing turns it into one list of matches.
 - **Panels at the bottom** hold what belongs to the whole scene, such as the mixer. A timeline
   appears there with the animation or cutscene that you open.
 - **Create** in the assets makes a new material, effect, animation or game menu, and says in a
