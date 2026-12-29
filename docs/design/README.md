@@ -5,7 +5,8 @@
 
 These pictures show how Wrensmith should look and what each screen holds. They are
 drawings, and nothing here is built yet. The island project in them is an example. Numbers, names and file contents are
-examples. The [interface guide](../interface.md) has the rules, and the
+examples. The MCP logo
+in them belongs to the Model Context Protocol project. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
 
 An AI made the drawings and the game scene in them, see the
@@ -257,11 +258,11 @@ Every step with its author. Requirements: SAV-1, SAV-6.
 
 ## Look after the project
 
-### AI tools
+### MCP server
 
-Every AI tool, the MCP server, and what AI tools may do. Requirements: AI-2, AI-12 to AI-15.
+The MCP server, every AI tool, and what AI tools may do. Requirements: AI-2, AI-12 to AI-15.
 
-![AI tools screen: every AI tool, the MCP server, and what AI tools may do](ai-tools.jpg)
+![MCP server screen: the MCP server, every AI tool, and what AI tools may do](ai-tools.jpg)
 
 ### Profiler
 

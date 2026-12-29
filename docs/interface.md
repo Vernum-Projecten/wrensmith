@@ -32,7 +32,7 @@ game maker finds things where they expect them. The
 | Assets | Console | Problems | Profiler         |                 |
 | folders | previews of every asset             | Add component   |
 +------------------------------------------------+-----------------+
-| Saved            Errors  Warnings  Git branch  [AI tools]        |
+| Saved            Errors  Warnings  Git branch  [MCP *]           |
 +------------------------------------------------------------------+
 ```
 
@@ -41,10 +41,13 @@ game maker finds things where they expect them. The
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
-- **The AI tools button** at the bottom right opens a panel with every AI tool on this
-  computer and the MCP server. You choose the tool for new tasks there and set what AI
-  tools may do. The button is green when the server runs, and says when a tool has a
-  question. It never names one vendor.
+- **The MCP button** at the bottom right is the MCP logo with a status dot: green when the
+  server runs, amber while it starts, and a red cross when it has stopped. Its tooltip and
+  its label for screen readers say the same. It opens a panel with the server, every AI
+  tool on this computer, and what AI tools may do. A question from an agent appears beside
+  the button as text. No vendor's name is in the bar.
+- **After a change** the status bar says whether it went into the running game or needed
+  a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Saved** at the bottom left opens the list of background work and messages.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
@@ -77,7 +80,7 @@ look different.
 | Code | Change code beside the running game | Save |
 | Changes | Check what the agent did | Keep or undo |
 | Checkpoints | See and return to an earlier state | Go back |
-| AI tools | Choose an AI tool and see the MCP server | Use this |
+| MCP server | See the server, and choose an AI tool | Use this |
 | Activity | See background work and messages | Answer or stop |
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |

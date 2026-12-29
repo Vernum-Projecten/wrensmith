@@ -113,7 +113,7 @@ as the interface, so you can undo them. Planned tools:
 
 Restoring a checkpoint is a user action in the app. The AI can only propose it.
 
-The "AI tools" button in the interface shows this server, the connected tools and
+The MCP button in the status bar shows this server, the connected tools and
 what they may do. The app starts it with the project.
 
 ### Commands and undo
@@ -121,6 +121,14 @@ what they may do. The app starts it with the project.
 Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo.md)).
 The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
 palette and the MCP tools come from the same register.
+
+### Changes while the game runs
+
+Values go straight to the running game, changed assets are loaded again, and the code of
+a system can be replaced. Other code changes need a build and a restart
+([ADR 0025](adr/0025-hot-reload.md)). The engine and the game build on Bevy's own handles,
+cameras, picking, reflection and Remote Protocol
+([ADR 0024](adr/0024-bevy-first.md)).
 
 ### Background work
 

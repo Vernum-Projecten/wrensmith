@@ -15,6 +15,26 @@ Checked on 2026-12-29. Recheck a fact before relying on it in code or a release.
 - Bevy 0.20 has no built-in loader for `.bsn` files. Jackdaw brings its own.
   <https://bevy.org/news/bevy-0-20/>
 
+### What Bevy 0.20 already has
+
+Read on 29 December 2026 in the source at tag `v0.20.1`: `Cargo.toml`, the list of
+examples, and the crates named here. Nothing was run.
+
+- For an editor: `transform_gizmo.rs` in `bevy_gizmos`, orbit, pan and free cameras in
+  `bevy_camera_controller`, an infinite grid, frame time graph and schedule data in
+  `bevy_dev_tools`, and mesh picking in `bevy_picking`.
+- `bevy_remote` reads, changes, adds and removes entities and components, can watch
+  them, and describes every registered type. The way to connect is a separate plugin.
+- The `dev` feature turns on the file watcher and the developer tools.
+- The `hotpatching` feature connects to the Dioxus command line tool. Bevy's example
+  says that all systems can be replaced.
+  <https://github.com/bevyengine/bevy/blob/v0.20.1/examples/ecs/hotpatching_systems.rs>
+- Limits of Subsecond 0.7: only the crate with `main.rs`, no changed structs, and
+  thread-locals may reset. <https://docs.rs/subsecond/latest/subsecond/>
+- `bevy_scene` says that Bevy "does not include a `.bsn` asset format" yet.
+- Rendering: atmosphere, volumetric fog, bloom, reflections, decals, lightmaps, and an
+  experimental ray traced light called Solari.
+
 ## Jackdaw
 
 Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
@@ -196,6 +216,13 @@ This is a reading of public pages by a developer. It is no legal advice.
   <https://antigravity.google/docs/mcp/>
 
 ## Still to verify
+
+- The terms for using the MCP logo. The logo files are in the
+  [MCP repository](https://github.com/modelcontextprotocol/modelcontextprotocol/tree/main/docs/logo),
+  whose licence file covers code and text. No rules for the logo were found. A
+  trademark application for it is
+  [listed in Canada](https://ised-isde.canada.ca/cipo/trademark-search/2415610).
+  Until this is clear the logo is only in the designs.
 
 These come from general knowledge. The official pages could not be read by an
 automated client on the date above.

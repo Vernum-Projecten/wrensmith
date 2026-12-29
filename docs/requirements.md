@@ -149,6 +149,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-26 | Should | Show where characters can walk, and the path one takes. |
 | SCN-27 | Should | Show what a character decides, and why, while the game plays. |
 | SCN-28 | Should | Make cutscenes on a timeline with cameras, movement, sound and texts. |
+| SCN-29 | Must | Show a changed scene, model, image, material or shader in the running game without a restart. |
+| SCN-30 | Should | Replace the code of a system in the running game after a save. |
+| SCN-31 | Must | Say after each change whether it is live or needed a restart. |
+| SCN-32 | Should | Go back to the same place in the game after a restart. |
 
 ### Parts of the game
 
@@ -210,8 +214,8 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
 | AI-10 | Must | Ask before writing an MCP file, and show the change. |
 | AI-11 | Should | Give new projects an instruction file that tells an AI the Bevy version and conventions. |
-| AI-12 | Must | Treat all AI tools the same. One "AI tools" button shows each tool's state, chooses the one for new tasks, and names no vendor itself. |
-| AI-13 | Must | Show whether the MCP server runs and which tools are connected, and offer to start it again or stop it. |
+| AI-12 | Must | Treat all AI tools the same. One panel shows each tool's state and chooses the one for new tasks. No fixed part of the window names a vendor. |
+| AI-13 | Must | Show the state of the MCP server with one button in the status bar. It opens the panel with the connected tools, and offers to start the server again or stop it. |
 | AI-14 | Must | Set what AI tools may do per kind of action: look, change the scene, play. Going back to a checkpoint is always up to the user. |
 | AI-15 | Should | Connect another program to the MCP server. |
 

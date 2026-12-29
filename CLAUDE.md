@@ -19,7 +19,8 @@ The repository holds the design. There is no code yet.
   game of our own, only a small example (ADR 0019). `docs/comparison.md` says what is
   planned and what is left out.
 - Every edit goes through a command that can be undone (ADR 0020). The interface
-  never names one AI vendor as if it were the only one.
+  treats all AI vendors the same.
+- Use what Bevy already has before a library or our own code (ADR 0024).
 - Check `docs/reuse.md` before building something from scratch. Copy only under
   the rules of ADR 0014.
 - Check outside facts against official documentation and record the date in

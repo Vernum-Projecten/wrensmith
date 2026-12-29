@@ -32,9 +32,10 @@ transform handles, scene tree, inspector, asset browser, console and the small
 code editor, then the message
 box on a selection, and tasks with proof.
 
-Two smaller spikes belong to later work. S4 checks early in this phase that a
+Three smaller spikes belong to later work. S4 checks early in this phase that a
 notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
-that saving in Blender updates the scene (ADR 0006).
+that saving in Blender updates the scene (ADR 0006). S6 checks early in phase 1 how
+Rust code can change while the game runs, and how long each way takes (ADR 0025).
 
 **Proof:** the example game is built in Wrensmith: terrain, plants and moving
 characters. Part of it is made by hand and part by an agent.
