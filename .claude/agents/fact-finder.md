@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: fact-finder
 description: Looks up facts in official documentation and source code, with address, version and date. Use before a decision, a new dependency or a claim about Bevy, GPUI Kit, Blender, an AI tool or a licence.

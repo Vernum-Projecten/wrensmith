@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: interface-builder
 description: Writes and changes the GPUI side of Wrensmith (crates/wrensmith and crates/wrensmith_terminal). Use for windows, panels, menus, the inspector, the terminal and the code editor.
