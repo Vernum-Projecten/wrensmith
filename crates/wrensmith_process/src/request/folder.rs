@@ -3,9 +3,8 @@
 
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::{PathError, ProjectRoot};
+use wrensmith_project::{PathError, ProjectRoot, readable};
 
-use super::readable::readable;
 use super::word::RequestError;
 
 /// Is the folder that a program runs in.

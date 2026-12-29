@@ -6,13 +6,11 @@
 //! - `word`: one argument or value, and where it may come from
 //! - `program`: which program
 //! - `folder`: where it runs
-//! - `readable`: paths as every tool on Windows understands them
 //! - `start`: all of it together
 //! - `trust`: a command of a project, and the proof that the user agreed to it
 
 mod folder;
 mod program;
-mod readable;
 mod start;
 #[cfg(test)]
 #[expect(

@@ -4,19 +4,23 @@
 use std::borrow::Cow;
 use std::path::Path;
 
-/// Takes the `\\?\` off a path that Windows resolved.
+/// Returns a path as a person writes it, and as every tool understands it.
 ///
-/// `cmd.exe` cannot run in a folder with it, and many tools do not know it. It stays where it
-/// means something: a path that is too long, and a name that Windows would read in another way.
+/// Windows puts `\\?\` before a path that it has resolved. `cmd.exe` cannot run in a folder
+/// with it, and many tools do not know it. It stays where it means something: a path that is
+/// too long, and a name that Windows would read in another way. Other systems have no such sign.
 /// <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>
-pub(super) fn readable(path: &Path) -> Cow<'_, Path> {
+#[must_use]
+pub fn readable(path: &Path) -> Cow<'_, Path> {
     match path.to_str().filter(|_| cfg!(windows)).and_then(without) {
         Some(short) => Cow::Owned(short.into()),
         None => Cow::Borrowed(path),
     }
 }
 
-fn without(path: &str) -> Option<String> {
+// NOTE: the crate `dunce` does this for a drive only. A project on a network share or in WSL
+// resolves to `\\?\UNC\server\share`, which it leaves as it is.
+pub(crate) fn without(path: &str) -> Option<String> {
     /// The longest path without the sign, and the longest folder is a bit shorter.
     const LONGEST: usize = 247;
     let rest = path.strip_prefix(r"\\?\")?;

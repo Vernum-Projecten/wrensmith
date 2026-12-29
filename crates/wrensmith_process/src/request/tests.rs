@@ -13,7 +13,7 @@ fn root() -> ProjectRoot {
 }
 
 fn full() -> PathBuf {
-    readable::readable(root().folder()).into_owned()
+    wrensmith_project::readable(root().folder()).into_owned()
 }
 
 fn command(program: &str) -> ProjectCommand {
@@ -64,6 +64,43 @@ fn a_command_that_changed_after_the_question_does_not_start() -> std::io::Result
             Err(NotTrusted::NotAgreed)
         ));
     }
+    Ok(())
+}
+
+/// The link is only the way to the project, and the commands run in the same folder.
+#[cfg(unix)]
+#[test]
+fn a_project_that_is_opened_through_a_link_does_not_ask_again() -> std::io::Result<()> {
+    let place = tempfile::tempdir()?;
+    let (game, other, link) = (
+        place.path().join("game"),
+        place.path().join("other"),
+        place.path().join("link"),
+    );
+    std::fs::create_dir_all(&game)?;
+    std::fs::create_dir_all(&other)?;
+    std::os::unix::fs::symlink(&game, &link)?;
+    let agent = |folder: &Path| -> std::io::Result<ProjectCommand> {
+        let root = ProjectRoot::open(folder).map_err(std::io::Error::other)?;
+        Ok(ProjectCommand::from_project(
+            &root,
+            "agent".into(),
+            Vec::new(),
+            Vec::new(),
+        ))
+    };
+    let proof = TrustProof::user_agreed_to([agent(&game)?]);
+    assert!(agent(&link)?.trusted(&proof).is_ok());
+    let proof = TrustProof::user_agreed_to([agent(&link)?]);
+    assert!(agent(&game)?.trusted(&proof).is_ok());
+
+    // A link that leads to another folder now is another project.
+    std::fs::remove_file(&link)?;
+    std::os::unix::fs::symlink(&other, &link)?;
+    assert!(matches!(
+        agent(&link)?.trusted(&proof),
+        Err(NotTrusted::NotAgreed)
+    ));
     Ok(())
 }
 

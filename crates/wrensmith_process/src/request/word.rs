@@ -5,9 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::ProjectPath;
-
-use super::readable::readable;
+use wrensmith_project::{ProjectPath, readable};
 
 /// Says why a request cannot be made.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

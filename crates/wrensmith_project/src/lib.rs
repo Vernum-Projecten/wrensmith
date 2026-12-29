@@ -11,6 +11,7 @@
 mod document;
 mod folders;
 mod path;
+mod readable;
 mod save;
 pub mod settings;
 pub mod window_place;
@@ -18,4 +19,5 @@ pub mod window_place;
 pub use document::{BrokenReason, ChangeError, Changed};
 pub use folders::{Build, FolderError, Folders, Surroundings, System};
 pub use path::{PathError, ProjectPath, ProjectRoot};
+pub use readable::readable;
 pub use save::{Access, SaveError, create_private_folder, save};

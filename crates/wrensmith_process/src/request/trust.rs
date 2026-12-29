@@ -4,17 +4,16 @@
 use std::fmt;
 use std::path::{Component, Path};
 
-use wrensmith_project::{PathError, ProjectRoot};
+use wrensmith_project::{PathError, ProjectRoot, readable};
 
 use super::program::Which;
-use super::readable::readable;
 use super::{Folder, Program, Start, Word};
 
 /// Is a command that a file of a project asks for, such as an adapter for an AI tool.
 ///
 /// It cannot be started. Show it to the user, in full, with its [`Display`](fmt::Display)
 /// form. When the user agrees, [`ProjectCommand::trusted`] turns it into a [`Start`].
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct ProjectCommand {
     project: ProjectRoot,
     program: String,
@@ -36,6 +35,21 @@ pub enum NotTrusted {
     #[error("the project asks for a variable with a name that cannot be used")]
     VariableName,
 }
+
+/// Two commands are the same when the same words would run in the same folder.
+impl PartialEq for ProjectCommand {
+    fn eq(&self, other: &Self) -> bool {
+        // NOTE: the resolved folder is where the command runs and where its program is looked up.
+        // The way in, such as a link, changes neither. A link that leads elsewhere later resolves
+        // to another folder, so the user is asked again.
+        self.project.folder() == other.project.folder()
+            && self.program == other.program
+            && self.arguments == other.arguments
+            && self.environment == other.environment
+    }
+}
+
+impl Eq for ProjectCommand {}
 
 impl ProjectCommand {
     /// Takes over what a file in the project says.
