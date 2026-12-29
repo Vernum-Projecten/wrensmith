@@ -145,6 +145,21 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Try several versions… | TSK-11 | 4 |
 | AI tools…, What AI may do… | AI-12, AI-14 | 1 |
 
+## Git
+
+Without Git on the computer, the menu has one item that opens the setup. A project without Git
+has "Start using Git…".
+
+| Item | For | Phase |
+| --- | --- | --- |
+| Commit…, Push…, Pull, Fetch | GIT-1 | 1 |
+| Branches…, New branch…, Merge into this branch… | GIT-5 | 1 |
+| History, History of the selection | GIT-7, GIT-8 | 2 |
+| Who changed each line | GIT-8 | 2 |
+| Stash the changes…, Bring back a stash… | GIT-9 | 2 |
+| Pull requests, New pull request… | GIT-13 | 3 |
+| Open on GitHub, or the server of the project | GIT-10 | 2 |
+
 ## Tools
 
 | Item | For | Phase |
@@ -155,11 +170,6 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Open in Blender | BLN-1 | 2 |
 | Profiler | SCN-16 | 2 |
 | Measure | SCN-35 | Later |
-| Git: Commit…, Fetch, Pull, Push… | GIT-1 | 1 |
-| Git: Branches…, New branch… | GIT-5 | 1 |
-| Git: History, History of the selection | GIT-7, GIT-8 | 2 |
-| Git: Stash the changes, Bring back a stash | GIT-9 | 2 |
-| Git: Pull requests | GIT-13 | 3 |
 | Add-ons… | PRJ-7 | Later |
 | Clean the build files… | PRJ-9 | Later |
 | Open in another code editor | PRJ-5 | Later |

@@ -77,6 +77,11 @@ each point is tried again then. A point leaves this list when the app has it.
 - **History:** a `DataTable` or `VirtualList` with a column that we paint for the lines. A
   person with a screen reader hears the branches and parents of a commit as text.
 - **The colour of a line** says nothing alone. The names of the branches stand in the row.
+- **List of branches:** a `Tree` in a popover that is never higher than the window. The commands
+  at the top stay in place and the branches scroll. "Recent" holds five. The slash in a name
+  makes the folders, and a setting turns them off. A search shows a flat list.
+- **Clean up** shows the merged branches first and deletes what you leave checked. It never
+  offers the current branch or one that you keep at the top.
 - **Commit numbers** are short in the list and whole when you copy them.
 - **Errors of Git** show in full in a window that you can copy from, with our advice above.
 - **Two versions of code:** `Diff` of GPUI Kit knows conflicts and shows two sides. The three

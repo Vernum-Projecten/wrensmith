@@ -32,8 +32,14 @@ to sign in to GitHub and GitLab.
    app makes a checkpoint before them.
 7. **An AI pushes nothing through our tools.** The MCP server gets no command to commit, push or
    merge. An AI tool can still use Git in its own terminal, under its own rules.
-8. **Icons** come from GPUI Kit, which has the Git icons of Lucide. GitHub allows its logo only
-   under its own rules, so we write the names GitHub and GitLab.
+8. **Git has its own menu,** between Task and Tools, and the branch
+   stands in the status bar. The header is for what you use all the time. The list of branches
+   opens there as a tree, with the recent ones first, folders that open and close, and a
+   search. It stays usable with hundreds of branches.
+9. **Icons** come from GPUI Kit, which has the Git icons of Lucide. The
+   screen that gets a project shows the official logos of GitHub and GitLab, from their own
+   packages and unchanged. The owner chose this. GitHub asks for permission to use its logo,
+   so that is settled before the first public release.
 
 The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
 and lists of projects in phase 2. Merging and pull requests in phase 3.

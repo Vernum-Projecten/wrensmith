@@ -24,6 +24,8 @@ menu:
     title: "Game"
   task:
     title: "Task"
+  git:
+    title: "Git"
   tools:
     title: "Tools"
   window:
