@@ -7,6 +7,14 @@
 
 Closes #NNN
 
+## AI statement
+
+<!-- Name the exact model, or replace the three lines with: No AI was used. -->
+
+- Tool and model:
+- Used for:
+- Human review:
+
 ## Checklist
 
 - [ ] Decisions that rest on outside behaviour cite official documentation (Bevy, Jackdaw, GPUI, Blender, a vendor CLI, Apple), not memory.
@@ -16,6 +24,5 @@ Closes #NNN
 - [ ] Docs are updated, if behaviour changed.
 - [ ] No token, credential or personal data in a fixture, test, or example.
 - [ ] Every commit is signed.
-- [ ] No AI or assistant attribution anywhere in the commits or this PR.
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md) for the full contribution guide.

@@ -45,6 +45,11 @@ Questions and ideas are welcome in
 [Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions). Read
 [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
 
+## Made with AI
+
+Much of Wrensmith is written by AI under a person's direction. Every issue and
+pull request names the model that was used. See the [AI policy](AI_POLICY.md).
+
 ## Licence
 
 [MIT](LICENSE). The planned Blender scripts may need a different licence; see

@@ -141,8 +141,24 @@ session-scoped, so the tracker is the durable layer. Record progress (tick
 checkboxes, comment, open issues for new work) and commit before ending a
 session.
 
-## Never add AI or Claude attribution
+## Say which AI did the work
 
-Commit messages, PR text, issue and comment bodies describe only the change
-itself: no `Co-Authored-By: Claude`, no "Generated with", no bot trailer or
-footer, ever. This is an absolute rule with no exceptions.
+`AI_POLICY.md` is the policy. Every issue and pull request body has this
+section, with the model that did the work in this session:
+
+```markdown
+## AI statement
+
+- Tool and model: Claude Code, <model name> (`<model id>`)
+- Used for: <the parts the AI made>
+- Human review: <who checked what, or "none yet">
+```
+
+- Take the model name and id from the session. Never guess one. Name every
+  model when subagents used another.
+- "Human review" records what a person did. Never claim a review that did not
+  happen. Update the line when one does.
+- A commit ends with `Assisted-by: Claude Code:<model id>`. An AI is never a
+  co-author and never signs off.
+- `.claude/hooks/ai_statement_guard.sh` blocks what lacks a statement, and the
+  `ai-statement` check holds pull requests to it.
