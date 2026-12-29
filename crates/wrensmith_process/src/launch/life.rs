@@ -15,12 +15,14 @@ use crate::ending::{Force, Kin};
 
 /// How long the system may take to end a process that it has to end.
 const FORCED: Duration = Duration::from_secs(5);
+/// How long to wait before the system is told again.
+const FORCED_PAUSE: Duration = Duration::from_millis(50);
 /// How often to look whether the children of a program that ended are gone.
 #[cfg(unix)]
 const CALM: Duration = Duration::from_secs(2);
-/// The same, while someone waits for it.
+/// The same, while someone waits for it. The pause grows between the two.
 #[cfg(unix)]
-const IN_A_HURRY: Duration = Duration::from_millis(15);
+const IN_A_HURRY: [Duration; 2] = [Duration::from_millis(10), Duration::from_millis(100)];
 
 /// Says why a program could not be ended.
 #[derive(Debug, thiserror::Error)]
@@ -120,23 +122,35 @@ impl Life {
     ///
     /// It is asked first. What is left after `limit` is ended by the system.
     pub(crate) fn end(&self, limit: Duration) -> Result<Ended, EndError> {
+        self.end_with(limit, || self.ask(), || self.force())
+    }
+
+    fn end_with(
+        &self,
+        limit: Duration,
+        ask: impl FnOnce() -> io::Result<()>,
+        force: impl Fn() -> io::Result<()>,
+    ) -> Result<Ended, EndError> {
         self.lock().hurry = true;
         self.changed.notify_all();
         let waits = |stage| !matches!(stage, Stage::Gone(_));
         if !limit.is_zero() && waits(self.stage()) {
-            self.ask()?;
-            self.wait_while(limit, waits);
+            match ask() {
+                Ok(()) => self.wait_while(limit, waits),
+                // Nobody heard the question, so there is nothing to wait for.
+                Err(error) => tracing::warn!(%error, "a program could not be asked to end"),
+            }
         }
         let begun = Instant::now();
         loop {
             if let Stage::Gone(ended) = self.stage() {
                 return Ok(ended);
             }
-            if begun.elapsed() > FORCED {
-                return Err(EndError::StillRunning);
+            let forced = force();
+            self.wait_while(FORCED_PAUSE, waits);
+            if begun.elapsed() > FORCED && waits(self.stage()) {
+                return Err(forced.map_or_else(EndError::System, |()| EndError::StillRunning));
             }
-            self.force()?;
-            self.wait_while(Duration::from_millis(50), waits);
         }
     }
 
@@ -152,10 +166,10 @@ impl Life {
         );
     }
 
+    /// Tells everyone who waits. `on_change` comes later, because it can take longer.
     fn reached(&self, stage: Stage) {
         self.lock().stage = stage;
         self.changed.notify_all();
-        (self.on_change)();
     }
 }
 
@@ -175,45 +189,73 @@ impl Life {
 
     /// Follows the program until nothing of it is left.
     ///
-    /// Without a `child`, someone else collects the program.
+    /// The program is only collected after everything in its session is gone. Until then its
+    /// number belongs to nobody else, so a process that starts another one and ends right
+    /// away is still found. The system shows it as a program that ended, with no memory.
+    ///
+    /// Without a `child`, someone else collects the program. Then its session is known by its
+    /// processes only, and it is lost when all of them are replaced between two looks.
     pub(super) fn follow(&self, child: Option<Box<dyn ChildWrapper>>) {
-        let seen = wait_for_the_end(self.id);
-        let ended = {
-            // The lock keeps `signal` away until the number of the program is out of `kin`.
-            let mut kin = self.kin();
-            // Its children are found now, while the number of the session cannot be reused.
-            if let Err(error) = kin.look() {
-                tracing::warn!(%error, "the children of a program that ended are unknown");
-            }
-            let ended = match child {
-                Some(mut child) => child.wait().map_or(Ended::Unknown, Ended::from_status),
-                None => seen,
-            };
-            kin.let_go();
-            ended
-        };
+        let mut ended = wait_for_the_end(self.id);
+        self.reached(Stage::ChildrenLeft(ended));
+        let mut told = false;
+        let [mut hurry, slowest] = IN_A_HURRY;
+        // Only a list from after the end shows what the program left.
+        let mut moment = Instant::now();
         loop {
-            let left = self.kin().look();
+            let (left, changed) = {
+                let mut kin = self.kin();
+                let before: Vec<_> = kin.known().collect();
+                let left = kin.look_since(moment);
+                if child.is_none() {
+                    kin.let_go();
+                }
+                (left, !kin.known().eq(before))
+            };
             match left {
-                Ok(false) => return self.reached(Stage::Gone(ended)),
+                Ok(false) => break,
                 Ok(true) => {}
                 Err(error) => tracing::warn!(%error, "the processes cannot be listed"),
             }
-            if self.stage() == Stage::Running {
-                self.reached(Stage::ChildrenLeft(ended));
+            if changed || !told {
+                told = true;
+                (self.on_change)();
             }
-            let state = self.lock();
-            if state.hurry {
-                drop(state);
-                std::thread::sleep(IN_A_HURRY);
-            } else {
-                drop(
-                    self.changed
-                        .wait_timeout_while(state, CALM, |state| !state.hurry)
-                        .unwrap_or_else(PoisonError::into_inner),
-                );
+            if self.pause(hurry) {
+                hurry = (hurry * 2).min(slowest);
             }
+            // Programs that end together share a list that is read about now.
+            let recent = Instant::now().checked_sub(IN_A_HURRY[0]);
+            moment = recent.map_or(moment, |recent| recent.max(moment));
         }
+        {
+            // The lock keeps `signal` away until the number of the program is out of `kin`.
+            let mut kin = self.kin();
+            if let Some(mut child) = child {
+                let status = child.wait().map_or(Ended::Unknown, Ended::from_status);
+                if ended == Ended::Unknown {
+                    ended = status;
+                }
+            }
+            kin.let_go();
+        }
+        self.reached(Stage::Gone(ended));
+        (self.on_change)();
+    }
+
+    /// Waits before the next look, and says whether someone is in a hurry.
+    fn pause(&self, hurry: Duration) -> bool {
+        let state = self.lock();
+        if state.hurry {
+            drop(state);
+            std::thread::sleep(hurry);
+            return true;
+        }
+        self.changed
+            .wait_timeout_while(state, CALM, |state| !state.hurry)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0
+            .hurry
     }
 }
 
@@ -279,7 +321,8 @@ impl Life {
     /// Follows the program until nothing of it is left.
     pub(super) fn follow(&self, child: Option<Box<dyn ChildWrapper>>) {
         let Some(mut child) = child else {
-            return self.reached(Stage::Gone(Ended::Unknown));
+            self.reached(Stage::Gone(Ended::Unknown));
+            return (self.on_change)();
         };
         // The outer child waits for the whole job, the inner one for the program.
         let ended = child
@@ -287,9 +330,43 @@ impl Life {
             .wait()
             .map_or(Ended::Unknown, Ended::from_status);
         self.reached(Stage::ChildrenLeft(ended));
+        (self.on_change)();
         if let Err(error) = child.wait() {
             tracing::warn!(%error, "the job of a program cannot be followed");
         }
         self.reached(Stage::Gone(ended));
+        (self.on_change)();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::super::{Blueprint, Input, Output, spawn};
+    use super::*;
+
+    #[test]
+    fn a_program_that_cannot_be_asked_is_still_ended() {
+        let started = spawn(
+            Blueprint {
+                program: "/bin/sleep".into(),
+                arguments: vec!["1000".into()],
+                environment: crate::Environment::default(),
+                folder: "/".into(),
+                input: Input::Nothing,
+                output: Output::Ignore,
+                errors: Output::Ignore,
+            },
+            Box::new(|| {}),
+        )
+        .expect("a program");
+        let life = &started.life;
+        let ended = life.end_with(
+            Duration::from_secs(60),
+            || Err(io::Error::other("nobody can ask")),
+            || life.force(),
+        );
+        // The system ends what is left over when the assertion fails.
+        life.end(Duration::ZERO).expect("an end");
+        assert!(matches!(ended, Ok(Ended::Signal(9))), "{ended:?}");
     }
 }

@@ -12,18 +12,22 @@ use super::text::Joiner;
 /// Holds the last part of what a program wrote.
 ///
 /// A thread reads the output, so the program never has to wait for the app.
-#[derive(Debug)]
 pub struct Kept {
     shared: Arc<Shared>,
 }
 
-#[derive(Debug)]
+impl std::fmt::Debug for Kept {
+    // What a program writes never reaches a log.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Kept({} bytes)", self.shared.lock().bytes.len())
+    }
+}
+
 struct Shared {
     buffer: Mutex<Buffer>,
     changed: Condvar,
 }
 
-#[derive(Debug)]
 struct Buffer {
     bytes: VecDeque<u8>,
     limit: usize,

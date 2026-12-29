@@ -19,7 +19,6 @@ use super::{Channel, Input, Life, Output, PipeWriter};
 use crate::environment::Environment;
 
 /// Says exactly what the system has to start. Nothing is looked for any more.
-#[derive(Debug)]
 pub(crate) struct Blueprint {
     /// The full path of the program.
     pub(crate) program: PathBuf,

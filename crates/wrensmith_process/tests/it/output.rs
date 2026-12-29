@@ -6,7 +6,7 @@
 use std::io::{Read as _, Write as _};
 use std::time::Duration;
 
-use wrensmith_process::{Ended, Input, Output, Word};
+use wrensmith_process::{Ended, Input, Output, UserChoice, Word};
 
 use crate::support::{Answer, App, HELPER, LONG, all_said};
 
@@ -76,5 +76,34 @@ fn a_program_that_asks_a_question_gets_no_answer() -> Answer {
     let running = programs.start(app.start(HELPER)?.argument(Word::fixed("copy")))?;
     assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
     assert_eq!(all_said(&running), "");
+    Ok(())
+}
+
+/// What a program gets and writes can hold a key, so no text for a log shows it.
+#[test]
+fn nothing_of_a_program_shows_in_a_debug_text() -> Answer {
+    const SECRET: &str = "sk-secret";
+    let mut app = App::new()?;
+    app.set("API_KEY", SECRET);
+    let setup = app.setup();
+    let programs = app.open()?;
+    let secret = || Word::chosen(UserChoice::made_by_the_user(SECRET));
+    let start = app
+        .start(HELPER)?
+        .argument(Word::fixed("arguments"))
+        .argument(secret())
+        .set("OTHER_KEY", secret());
+    let ready = programs.for_terminal(start.clone())?;
+    let running = programs.start(start)?;
+    let output = running.output().ok_or("no output")?;
+    assert!(output.wait_for_the_end(LONG));
+    let before = format!("{setup:?} {programs:?} {ready:?} {running:?} {output:?}");
+    let text = output.take();
+    assert_eq!(text.text, format!("{SECRET}\0"));
+    for shown in [before, format!("{text:?} {running:?}")] {
+        assert!(!shown.contains(SECRET), "{shown}");
+        // The same text as a list of numbers.
+        assert!(!shown.contains("115, 107, 45"), "{shown}");
+    }
     Ok(())
 }

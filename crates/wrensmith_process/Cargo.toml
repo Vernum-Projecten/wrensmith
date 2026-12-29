@@ -23,12 +23,14 @@ doc = false
 [dependencies]
 thiserror.workspace = true
 tracing.workspace = true
+wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 process-wrap = { workspace = true, features = ["process-session"] }
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+signal-hook.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 sysinfo.workspace = true

@@ -27,4 +27,4 @@ pub(crate) use job::{AdoptingJob, Group};
 #[cfg(unix)]
 pub(crate) use kin::{Force, Kin};
 #[cfg(unix)]
-pub(crate) use table::{Mark, boot, one};
+pub(crate) use table::{Mark, boot, one, since};

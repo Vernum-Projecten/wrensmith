@@ -3,11 +3,17 @@
 
 use std::path::{Path, PathBuf};
 
+use wrensmith_project::{PathError, ProjectRoot};
+
 use super::program::Which;
 use super::*;
 
-fn root() -> PathBuf {
-    std::env::temp_dir().join("game")
+fn root() -> ProjectRoot {
+    ProjectRoot::open(std::env::temp_dir()).expect("a folder")
+}
+
+fn full() -> PathBuf {
+    readable::readable(root().folder()).into_owned()
 }
 
 fn command(program: &str) -> ProjectCommand {
@@ -27,7 +33,7 @@ fn a_path_as_an_argument_has_to_be_a_full_one() {
             Err(RequestError::NotAbsolute(option.into()))
         );
     }
-    assert!(Word::path(&root()).is_ok());
+    assert!(Word::path(&full()).is_ok());
 }
 
 #[test]
@@ -40,22 +46,25 @@ fn a_command_of_a_project_starts_after_the_user_agreed_to_it() -> Result<(), Not
 }
 
 #[test]
-fn a_command_that_changed_after_the_question_does_not_start() {
+fn a_command_that_changed_after_the_question_does_not_start() -> std::io::Result<()> {
     let proof = TrustProof::user_agreed_to([command("agent")]);
     let other_argument =
         ProjectCommand::from_project(&root(), "agent".into(), vec!["--slow".into()], Vec::new());
+    let copy = tempfile::tempdir()?;
+    let copy = ProjectRoot::open(copy.path()).map_err(std::io::Error::other)?;
     let other_project = ProjectCommand::from_project(
-        &root().join("copy"),
+        &copy,
         "agent".into(),
         vec!["--fast".into()],
         vec![("MODE".into(), "test".into())],
     );
     for changed in [command("other"), other_argument, other_project] {
-        assert_eq!(
-            changed.trusted(&proof).map(|_| ()),
+        assert!(matches!(
+            changed.trusted(&proof),
             Err(NotTrusted::NotAgreed)
-        );
+        ));
     }
+    Ok(())
 }
 
 #[test]
@@ -66,19 +75,60 @@ fn a_program_of_a_project_is_a_name_or_a_file_inside_it() {
             .trusted(&proof)
             .map(|start| start.program.which().clone())
     };
-    assert_eq!(
-        which("tools/agent"),
-        Ok(Which::At(root().join("tools/agent")))
-    );
-    assert_eq!(which("./agent"), Ok(Which::At(root().join("./agent"))));
-    let absolute = root().join("agent").display().to_string();
-    for outside in ["../agent", "tools/../../agent", "", ".", "..", &absolute] {
-        assert_eq!(
-            which(outside),
-            Err(NotTrusted::OutsideProject(outside.into())),
+    let at = |inside: &str| Which::At(full().join(inside));
+    let tool = Path::new("no-tools").join("agent");
+    let tool = tool.to_str().expect("text");
+    assert!(matches!(which("no-tools/agent"), Ok(found) if found == at(tool)));
+    assert!(matches!(which("./no-agent"), Ok(found) if found == at("no-agent")));
+    let absolute = full().join("agent").display().to_string();
+    for outside in ["../agent", "tools/../../agent", "", "..", &absolute] {
+        assert!(
+            matches!(which(outside), Err(NotTrusted::OutsideProject(_))),
             "{outside}"
         );
     }
+}
+
+/// Threat T-10: a link in a project cannot lead out of it.
+#[cfg(unix)]
+#[test]
+fn a_link_does_not_lead_out_of_the_project() -> std::io::Result<()> {
+    let place = tempfile::tempdir()?;
+    let game = place.path().join("game");
+    std::fs::create_dir_all(game.join("crates"))?;
+    std::os::unix::fs::symlink(place.path(), game.join("out"))?;
+    let root = ProjectRoot::open(&game).map_err(std::io::Error::other)?;
+
+    let folder = Folder::inside_project(&root, Path::new("crates"));
+    assert_eq!(
+        folder.map_err(std::io::Error::other)?.path(),
+        root.folder().join("crates")
+    );
+    for outside in ["out", "out/other", "..", "/usr"] {
+        assert!(
+            matches!(
+                Folder::inside_project(&root, Path::new(outside)),
+                Err(PathError::Outside(_))
+            ),
+            "{outside}"
+        );
+    }
+    let command =
+        || ProjectCommand::from_project(&root, "out/agent".into(), Vec::new(), Vec::new());
+    let proof = TrustProof::user_agreed_to([command()]);
+    assert!(matches!(
+        command().trusted(&proof),
+        Err(NotTrusted::OutsideProject(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_file_of_a_project_is_named_in_full() -> Result<(), PathError> {
+    let file = root().resolve("--no-option.blend")?;
+    let expected = full().join("--no-option.blend");
+    assert_eq!(Word::in_project(&file).as_os_str(), expected.as_os_str());
+    Ok(())
 }
 
 #[test]
@@ -96,33 +146,21 @@ fn the_question_shows_everything_that_would_run() {
     );
 }
 
+/// Everything here can hold a key, so none of it shows in a log.
 #[test]
 fn values_never_show_in_a_debug_text() {
     let secret = UserChoice::made_by_the_user("sk-secret".to_owned());
-    let start = Start::new(
-        Program::named("agent"),
-        Folder::project(&root()).expect("a full path"),
-    )
-    .set("KEY", Word::chosen(secret.clone()))
-    .argument(Word::chosen(secret.clone()));
-    assert!(!format!("{start:?} {secret:?}").contains("sk-secret"));
+    let word = Word::chosen(secret.clone());
+    let start = Start::new(Program::named("agent"), Folder::project(&root()))
+        .set("KEY", word.clone())
+        .argument(word.clone());
     let command = ProjectCommand::from_project(
         &root(),
         "agent".into(),
         vec!["sk-secret".into()],
         vec![("KEY".into(), "sk-secret".into())],
     );
-    assert!(!format!("{command:?}").contains("sk-secret"));
-}
-
-#[test]
-fn a_folder_of_a_project_lies_inside_it() {
-    assert!(Folder::inside_project(&root(), &root().join("crates")).is_ok());
-    assert_eq!(
-        Folder::inside_project(&root(), &std::env::temp_dir()),
-        Err(RequestError::OutsideProject {
-            folder: std::env::temp_dir(),
-            project: root(),
-        })
-    );
+    let proof = TrustProof::user_agreed_to([command.clone()]);
+    let shown = format!("{secret:?} {word:?} {start:?} {command:?} {proof:?}");
+    assert!(!shown.contains("sk-secret"), "{shown}");
 }

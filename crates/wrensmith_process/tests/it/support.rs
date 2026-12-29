@@ -124,6 +124,15 @@ PATH="/from/the/shell:$PATH"; export PATH
 for command; do :; done
 eval "$command""#;
 
+/// A script that hands over to a new process ten times. The last one locks `file`.
+#[cfg(unix)]
+pub(crate) fn relay(file: &Path) -> String {
+    format!(
+        "next() {{ if [ $1 -eq 0 ]; then exec \"{HELPER}\" hold \"{}\"; fi; sleep 0.3; next $(($1 - 1)) & }}\nnext 10 &",
+        file.display()
+    )
+}
+
 /// Returns the next words of a program.
 pub(crate) fn said(output: Option<&Kept>) -> String {
     let Some(output) = output else {

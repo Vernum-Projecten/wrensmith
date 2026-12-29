@@ -7,7 +7,7 @@ use std::str;
 ///
 /// Bytes that are no text become the sign U+FFFD, the same way as in
 /// [`String::from_utf8_lossy`].
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(super) struct Joiner {
     /// The first bytes of a character whose rest has not arrived.
     waiting: Vec<u8>,

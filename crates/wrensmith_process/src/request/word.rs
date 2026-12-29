@@ -5,6 +5,10 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+use wrensmith_project::ProjectPath;
+
+use super::readable::readable;
+
 /// Says why a request cannot be made.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
@@ -12,14 +16,6 @@ pub enum RequestError {
     /// A path has to say where it starts, so that it does not depend on the current folder.
     #[error("{} is not a full path", .0.display())]
     NotAbsolute(PathBuf),
-    /// The folder does not lie inside the project.
-    #[error("{} is not inside the project {}", folder.display(), project.display())]
-    OutsideProject {
-        /// The folder that was asked for.
-        folder: PathBuf,
-        /// The project it should lie in.
-        project: PathBuf,
-    },
 }
 
 /// Holds something that the user chose, in the app or in their own settings.
@@ -47,8 +43,12 @@ impl<T> fmt::Debug for UserChoice<T> {
 
 /// Is one argument of a program, or one value in its environment.
 ///
-/// It comes from our own source code, from the user, or it names a file. There is no way to
-/// make one from other text, so what a project says cannot end up here.
+/// It comes from our own source code, from the user, or it names a file. Text from a project
+/// does not fit by accident, and [`Word::in_project`] is the one way for a file of a project.
+///
+/// The compiler cannot see everything. [`Word::path`] and [`Word::chosen`] believe the caller,
+/// and a text that is stored for as long as the app runs passes as a fixed one. Whoever reviews
+/// a change looks at those calls.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Word(OsString);
 
@@ -59,10 +59,10 @@ impl Word {
         Self(text.into())
     }
 
-    /// Takes the full path of a file or folder.
+    /// Takes the full path of a file or folder that the app or the user chose.
     ///
-    /// A full path never looks like an option, so the name of a file in a project cannot
-    /// change what the program does.
+    /// A full path never looks like an option. For a file of a project, or one that a file of a
+    /// project names, use [`Word::in_project`]: a path to another computer is a full one too.
     ///
     /// # Errors
     ///
@@ -73,6 +73,16 @@ impl Word {
         } else {
             Err(RequestError::NotAbsolute(path.into()))
         }
+    }
+
+    /// Takes the full path of a file or folder in a project, also when a file of the project
+    /// names it.
+    ///
+    /// [`ProjectRoot::resolve`](wrensmith_project::ProjectRoot::resolve) made sure that it
+    /// does not leave the project, also not through a link.
+    #[must_use]
+    pub fn in_project(path: &ProjectPath) -> Self {
+        Self(readable(path.absolute()).into_owned().into())
     }
 
     /// Takes a number, such as a port or a size.

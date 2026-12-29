@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::io;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+/// Brings the newest value somewhere in a thread of its own.
+///
+/// A place that does not answer, such as a pipe that nobody reads or a disk on the network,
+/// only stops this thread. A newer value takes the place of one that still waits.
+#[derive(Debug)]
+pub(super) struct Courier<T> {
+    shared: Arc<Shared<T>>,
+}
+
+#[derive(Debug)]
+struct Shared<T> {
+    state: Mutex<State<T>>,
+    changed: Condvar,
+}
+
+#[derive(Debug)]
+struct State<T> {
+    waiting: Option<T>,
+    given: u64,
+    arrived: u64,
+    /// Someone waited in vain. Nobody waits again until it goes on.
+    stuck: bool,
+    broken: bool,
+    closed: bool,
+}
+
+impl<T: Send + 'static> Courier<T> {
+    /// Starts the thread. It ends after the first error.
+    pub(super) fn new(
+        name: &str,
+        mut carry: impl FnMut(T) -> io::Result<()> + Send + 'static,
+    ) -> io::Result<Self> {
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State {
+                waiting: None,
+                given: 0,
+                arrived: 0,
+                stuck: false,
+                broken: false,
+                closed: false,
+            }),
+            changed: Condvar::new(),
+        });
+        let theirs = Arc::clone(&shared);
+        thread::Builder::new().name(name.into()).spawn(move || {
+            while let Some((value, number)) = theirs.next() {
+                let result = carry(value);
+                let mut state = theirs.lock();
+                match result {
+                    Ok(()) => {
+                        state.arrived = number;
+                        state.stuck = false;
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "the list of programs did not arrive");
+                        state.broken = true;
+                    }
+                }
+                let broken = state.broken;
+                drop(state);
+                theirs.changed.notify_all();
+                if broken {
+                    return;
+                }
+            }
+        })?;
+        Ok(Self { shared })
+    }
+
+    pub(super) fn give(&self, value: T) {
+        let mut state = self.shared.lock();
+        state.waiting = Some(value);
+        state.given = state.given.saturating_add(1);
+        drop(state);
+        self.shared.changed.notify_all();
+    }
+
+    /// Waits until everything that was given has arrived, and says whether it did.
+    ///
+    /// After one wait in vain this does not wait again, so a place that hangs costs `limit`
+    /// once.
+    pub(super) fn wait(&self, limit: Duration) -> bool {
+        let state = self.shared.lock();
+        let wanted = state.given;
+        let mut state = self
+            .shared
+            .changed
+            .wait_timeout_while(state, limit, |state| {
+                state.arrived < wanted && !state.broken && !state.stuck
+            })
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
+        let arrived = state.arrived >= wanted;
+        state.stuck = !arrived;
+        arrived
+    }
+
+    /// Says whether values still arrive.
+    pub(super) fn works(&self) -> bool {
+        let state = self.shared.lock();
+        !state.stuck && !state.broken
+    }
+}
+
+impl<T> Shared<T> {
+    fn lock(&self) -> MutexGuard<'_, State<T>> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits for a value. The last one is still brought after the courier was closed.
+    fn next(&self) -> Option<(T, u64)> {
+        let mut state = self
+            .changed
+            .wait_while(self.lock(), |state| {
+                state.waiting.is_none() && !state.closed
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        let number = state.given;
+        state.waiting.take().map(|value| (value, number))
+    }
+}
+
+impl<T> Drop for Courier<T> {
+    fn drop(&mut self) {
+        self.shared.lock().closed = true;
+        self.shared.changed.notify_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn the_last_value_arrives_also_after_the_end() {
+        let (tell, told) = mpsc::channel();
+        let courier = Courier::new("test", move |value| {
+            tell.send(value).map_err(io::Error::other)
+        })
+        .expect("a thread");
+        courier.give(1);
+        assert!(courier.wait(LONG) && courier.works());
+        courier.give(2);
+        drop(courier);
+        assert_eq!(told.iter().collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
+    fn a_place_that_hangs_costs_the_limit_once_and_can_go_on() {
+        let (go_on, gate) = mpsc::channel::<()>();
+        let courier = Courier::new("test", move |_: u8| gate.recv().map_err(io::Error::other))
+            .expect("a thread");
+        courier.give(1);
+        assert!(!courier.wait(Duration::from_millis(20)));
+        assert!(!courier.works());
+        // This would take a minute if it waited again.
+        let begun = std::time::Instant::now();
+        courier.give(2);
+        assert!(!courier.wait(LONG));
+        assert!(begun.elapsed() < LONG / 2);
+
+        go_on.send(()).expect("a listener");
+        go_on.send(()).expect("a listener");
+        while !courier.works() {
+            thread::yield_now();
+        }
+        assert!(courier.wait(LONG));
+    }
+
+    #[test]
+    fn a_place_that_is_gone_is_known() {
+        let courier =
+            Courier::new("test", |_: u8| Err(io::Error::other("gone"))).expect("a thread");
+        courier.give(1);
+        assert!(!courier.wait(LONG));
+        assert!(!courier.works());
+    }
+}

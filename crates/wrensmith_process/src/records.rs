@@ -70,10 +70,6 @@ impl Record {
         }
     }
 
-    pub(crate) fn programs(&self) -> &[Recorded] {
-        &self.programs
-    }
-
     fn file(&self, folder: &Path) -> PathBuf {
         folder.join(format!("{}-{}.json", self.app.id, self.app.started))
     }

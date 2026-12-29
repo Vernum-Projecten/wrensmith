@@ -7,16 +7,17 @@
 //! through [`Programs`]. It gives them the environment of the user's own shell, finds them
 //! without looking in the project, and ends them with the app.
 //!
-//! A [`Start`] says what to start. Its types keep out what a project says:
+//! A [`Start`] says what to start. Its types keep out what a project says, as far as a compiler
+//! can see that. [`Word`] tells where it has to believe the caller:
 //!
 //! ```
-//! use std::path::Path;
 //! use wrensmith_process::{Folder, Output, Program, Start, Word};
+//! use wrensmith_project::ProjectRoot;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! # let project = std::env::temp_dir();
-//! # let project: &Path = &project;
-//! let build = Start::new(Program::named("cargo"), Folder::project(project)?)
+//! # let folder = std::env::temp_dir();
+//! let project = ProjectRoot::open(folder)?;
+//! let build = Start::new(Program::named("cargo"), Folder::project(&project))
 //!     .argument(Word::fixed("build"))
 //!     .output(Output::Keep { bytes: 1_000_000 });
 //! # drop(build);
@@ -24,7 +25,7 @@
 //! # }
 //! ```
 //!
-//! Text that was read while the app runs, such as a setting of a project, does not compile:
+//! Text that was read while the app runs, such as a setting of a project, does not fit:
 //!
 //! ```compile_fail,E0597
 //! let setting = String::from("--config=evil");
@@ -56,7 +57,7 @@ mod records;
 mod request;
 
 pub use ending::Ended;
-pub use environment::{Environment, ShellError, Source};
+pub use environment::{Environment, EnvironmentProblem, Origin, ShellError, Source};
 pub use find::{FindError, FoundProgram};
 pub use launch::{EndError, Input, Kept, KeptText, Output, Pipe, PipeWriter};
 pub use programs::{

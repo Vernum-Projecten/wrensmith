@@ -25,7 +25,7 @@ mod store;
 mod variables;
 
 pub(crate) use store::{Answer, Store, ask};
-pub use store::{ShellError, Source};
+pub use store::{EnvironmentProblem, Origin, ShellError, Source};
 pub use variables::Environment;
 #[cfg(windows)]
 pub(crate) use variables::folder_of_windows;

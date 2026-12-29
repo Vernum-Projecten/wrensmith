@@ -7,7 +7,7 @@ use std::env;
 use std::error::Error;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, Stdio};
 use std::thread;
 use std::time::Duration;
@@ -38,7 +38,10 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         ("family", [mine, childs]) => family(mine, childs, false)?,
         ("family-apart", [mine, childs]) => family(mine, childs, true)?,
         ("orphan", [childs]) => drop(start_holding(childs, false)?),
-        ("app", [folder, guard]) => app(folder, guard.as_os_str() == "with-guard")?,
+        ("app", [folder, guard]) => app(folder, guard.as_os_str() == "with-guard", None)?,
+        ("app", [folder, guard, program]) => {
+            app(folder, guard.as_os_str() == "with-guard", Some(program))?;
+        }
         _ => return Ok(ExitCode::from(99)),
     }
     Ok(ExitCode::SUCCESS)
@@ -85,8 +88,9 @@ fn flood() -> Answer {
 
 /// Locks a file for as long as this process lives, says so, and never ends by itself.
 fn hold(file: &PathBuf) -> Answer {
-    let file = File::create(file)?;
+    let mut file = File::create(file)?;
     file.lock()?;
+    write!(file, "{}", std::process::id())?;
     say("held")?;
     loop {
         thread::park();
@@ -128,7 +132,7 @@ fn start_holding(file: &PathBuf, apart: bool) -> Result<Child, Box<dyn Error>> {
 }
 
 /// Plays the app: it starts a program that has a child, and then never ends by itself.
-fn app(folder: &std::path::Path, with_guard: bool) -> Answer {
+fn app(folder: &Path, with_guard: bool, program: Option<&PathBuf>) -> Answer {
     let me = env::current_exe()?;
     let app = if with_guard {
         me.clone()
@@ -137,9 +141,10 @@ fn app(folder: &std::path::Path, with_guard: bool) -> Answer {
     };
     let setup = Setup::new(Environment::of_the_app(), app, folder.join("records"));
     let programs = Programs::open(setup)?;
-    let me = me.to_str().ok_or("a path that is text")?.to_owned();
+    let program = program.unwrap_or(&me);
+    let program = program.to_str().ok_or("a path that is text")?.to_owned();
     let start = Start::new(
-        Program::chosen(UserChoice::made_by_the_user(me)),
+        Program::chosen(UserChoice::made_by_the_user(program)),
         Folder::elsewhere(folder)?,
     )
     .argument(Word::fixed("family"))

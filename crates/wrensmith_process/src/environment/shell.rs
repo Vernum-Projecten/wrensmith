@@ -22,19 +22,26 @@ pub(super) type Launch<'a> = &'a dyn Fn(Blueprint) -> std::io::Result<Started>;
 ///
 /// The first try is a shell as in a terminal, because many people set their `PATH` in the
 /// start file of one. When that gives no answer in two thirds of the time, a second try
-/// leaves those files out.
+/// leaves those files out. Then the problem of the first try comes with the answer.
 pub(super) fn ask(
     shell: &Path,
     base: &Environment,
     home: &Path,
     limit: Duration,
     launch: Launch<'_>,
-) -> Result<Environment, ShellError> {
+) -> Result<(Environment, Option<ShellError>), ShellError> {
     let begun = Instant::now();
     let first = ask_once(shell, base, home, limit.saturating_mul(2) / 3, launch, true);
-    let Err(problem) = first else { return first };
+    let problem = match first {
+        Ok(environment) => return Ok((environment, None)),
+        Err(problem) => problem,
+    };
     let left = limit.saturating_sub(begun.elapsed());
-    ask_once(shell, base, home, left, launch, false).map_err(|_second| problem)
+    match ask_once(shell, base, home, left, launch, false) {
+        Ok(environment) => Ok((environment, Some(problem))),
+        // The first problem says more, because the second try had less to do.
+        Err(_second) => Err(problem),
+    }
 }
 
 fn ask_once(
@@ -52,8 +59,7 @@ fn ask_once(
         arguments: options(shell, as_in_a_terminal)
             .iter()
             .map(Into::into)
-            // Every known shell reads this the same way, because there is nothing to quote.
-            .chain([format!("echo {BEGIN}; /usr/bin/env -0; echo {END}").into()])
+            .chain([question(shell).into()])
             .collect(),
         environment,
         folder: home.into(),
@@ -94,10 +100,26 @@ fn ask_once(
     Ok(answer)
 }
 
+/// Returns the command that prints the environment between two marks.
+///
+/// Every known shell reads it the same way, because there is nothing to quote. In Nushell only
+/// the last `echo` of a line prints, and `print` always does.
+/// <https://www.nushell.sh/book/thinking_in_nu.html>
+fn question(shell: &Path) -> String {
+    let say = match name_of(shell) {
+        "nu" => "print",
+        _ => "echo",
+    };
+    format!("{say} {BEGIN}; /usr/bin/env -0; {say} {END}")
+}
+
+fn name_of(shell: &Path) -> &str {
+    shell.file_name().and_then(OsStr::to_str).unwrap_or("")
+}
+
 /// Returns the options in front of the command, which are not the same for every shell.
 fn options(shell: &Path, as_in_a_terminal: bool) -> &'static [&'static str] {
-    let name = shell.file_name().and_then(OsStr::to_str).unwrap_or("");
-    match (name, as_in_a_terminal) {
+    match (name_of(shell), as_in_a_terminal) {
         // `-l` only works as the single option there: https://man.archlinux.org/man/tcsh.1
         ("csh" | "tcsh", true) => &["-i", "-c"],
         ("csh" | "tcsh", false) => &["-c"],
@@ -184,6 +206,12 @@ mod tests {
             of_the_user(&environment, &account),
             Some("/bin/bash".into())
         );
+    }
+
+    #[test]
+    fn nushell_prints_and_the_others_echo() {
+        assert!(question(Path::new("/opt/homebrew/bin/nu")).starts_with("print _"));
+        assert!(question(Path::new("/usr/bin/fish")).starts_with("echo _"));
     }
 
     #[test]

@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 use std::io;
+use std::time::Instant;
 
 use rustix::process::{Pid, Signal, kill_process};
 
-use super::table::{Mark, Row};
+use super::table::{Mark, Row, Table};
 
 /// Says how hard to push.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,15 +21,19 @@ pub(crate) enum Force {
 /// Knows which processes belong to one program that we started.
 ///
 /// The program leads a session of its own. Everything in that session is ours, and so is every
-/// child of ours, also when it made a session for itself. The system does not hand out the
-/// number of a session while one of its processes lives. So the session is still ours as long
-/// as one process is in it that we saw before.
+/// child of ours, also when it made a session for itself.
+///
+/// The system does not hand out the number of a session while one of its processes is there,
+/// also one that ended and was not collected. So as long as nobody collects the program, its
+/// session is ours. After that, it is ours while one process is in it that we saw before.
 #[derive(Clone, Debug)]
 pub(crate) struct Kin {
     session: u32,
     /// The program was not collected when we last heard of it, so nobody else has its number.
     held: bool,
     known: BTreeSet<Mark>,
+    /// When the list was read that `known` comes from.
+    read_at: Option<Instant>,
 }
 
 impl Kin {
@@ -37,6 +42,7 @@ impl Kin {
             session,
             held,
             known: known.into_iter().collect(),
+            read_at: None,
         }
     }
 
@@ -95,9 +101,29 @@ impl Kin {
         self.known = ours;
     }
 
+    /// Finds the living processes of this program in a list that serves more programs.
+    ///
+    /// A list that is older than what is known would lose a process, so it is not used.
+    pub(crate) fn update_from(&mut self, table: &Table) {
+        if self.read_at.is_none_or(|last| last < table.read_at) {
+            self.read_at = Some(table.read_at);
+            self.update(&table.rows);
+        }
+    }
+
     /// Finds the living processes of this program, and says whether there are any.
     pub(crate) fn look(&mut self) -> io::Result<bool> {
-        self.update(&super::table::all()?);
+        self.look_since(Instant::now())
+    }
+
+    /// Does the same with a list of all processes that is not older than a moment.
+    pub(crate) fn look_since(&mut self, moment: Instant) -> io::Result<bool> {
+        self.update_from(&super::table::since(moment)?);
+        if self.known.is_empty() {
+            // The system reads its list one process at a time. One that starts another and
+            // ends in the meantime can hide both, and hardly does it twice.
+            self.update_from(&super::table::since(Instant::now())?);
+        }
         Ok(!self.known.is_empty())
     }
 
@@ -179,6 +205,30 @@ mod tests {
             kin.update(&[row(20, 500, 1, 20), row(21, 501, 20, 20)]);
             assert_eq!(ids(&kin), [0; 0]);
         }
+    }
+
+    #[test]
+    fn a_list_from_before_is_not_used() {
+        let begin = Instant::now();
+        let mut kin = Kin::new(20, true, [PROGRAM]);
+        let later = begin + std::time::Duration::from_secs(1);
+        kin.update_from(&Table {
+            rows: [row(20, 100, APP, 20), row(21, 101, 20, 20)].into(),
+            read_at: later,
+        });
+        kin.update_from(&Table {
+            rows: [].into(),
+            read_at: begin,
+        });
+        assert_eq!(ids(&kin), [20, 21]);
+    }
+
+    #[test]
+    fn a_session_that_is_held_can_hand_over_to_a_process_that_nobody_saw() {
+        let mut kin = Kin::new(20, true, [PROGRAM]);
+        kin.update(&[row(21, 101, 1, 20)]);
+        kin.update(&[row(22, 102, 1, 20)]);
+        assert_eq!(ids(&kin), [22]);
     }
 
     #[test]

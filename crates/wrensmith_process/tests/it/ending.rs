@@ -124,3 +124,59 @@ fn the_way_a_program_ended_is_known() -> Answer {
     assert_eq!(running.wait(LONG), Some(Ended::Code(42)));
     Ok(())
 }
+
+/// Each process starts the next one and ends, so no two looks see the same one.
+#[cfg(unix)]
+#[test]
+fn a_process_that_only_its_session_ties_to_the_program_ends_too() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let last = app.path("last");
+    let script = app.program("relay", &crate::support::relay(&last))?;
+    let mut running = programs.start(app.start(script)?)?;
+    // The program itself is over at once, also while the others go on.
+    assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
+    assert_eq!(crate::support::said(running.output()), "held\n");
+    // Longer than the time between two looks.
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(is_held(&last)?);
+    running.end(Duration::ZERO)?;
+    assert!(!is_held(&last)?);
+    Ok(())
+}
+
+/// A guard that hangs must not stop the app from starting and ending programs.
+#[cfg(unix)]
+#[test]
+fn a_guard_that_does_not_listen_stops_nothing() -> Answer {
+    let app = App::new()?;
+    // It ends with this test, because nobody else ends it.
+    let guard = app.program(
+        "guard",
+        "while kill -0 $PPID 2>/dev/null; do sleep 0.2; done",
+    )?;
+    let mut setup = app.setup();
+    setup.app = guard;
+    let programs = wrensmith_process::Programs::open(setup)?;
+    assert_eq!(programs.protection(), wrensmith_process::Protection::Guard);
+    // A long name fills the pipe to the guard sooner.
+    let tool = app.program(&"long-name".repeat(22), "exec sleep 1000")?;
+    let (tell, told) = std::sync::mpsc::channel();
+    let start = app.start(tool)?;
+    std::thread::spawn(move || {
+        let mut running = Vec::new();
+        for _ in 0..40 {
+            running.push(programs.start(start.clone()));
+        }
+        let protection = programs.protection();
+        let ended = programs.end_all(Duration::ZERO);
+        let all_ended = running
+            .iter()
+            .all(|one| one.as_ref().is_ok_and(|one| one.ended().is_some()));
+        tell.send((protection, ended.is_ok(), all_ended))
+    });
+    let (protection, ended, all_ended) = told.recv_timeout(LONG)?;
+    assert_eq!(protection, wrensmith_process::Protection::NextStart);
+    assert!(ended && all_ended);
+    Ok(())
+}

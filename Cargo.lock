@@ -9047,12 +9047,14 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "signal-hook",
  "sysinfo 0.40.5",
  "tempfile",
  "thiserror 2.0.27",
  "tracing",
  "win32job",
  "windows-registry 0.101.0",
+ "wrensmith_project",
 ]
 
 [[package]]

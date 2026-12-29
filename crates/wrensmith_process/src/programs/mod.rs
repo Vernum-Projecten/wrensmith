@@ -3,15 +3,21 @@
 
 //! Every program that the app started, from the start to the end.
 //!
-//! - `list`: what runs now, and who else knows about it
+//! - `list`: what runs now
+//! - `notebook`: tells the guard and a file about it, on macOS and Linux
+//! - `courier`: brings that there without making anyone wait
 //! - `running`: one program, for the part of the app that started it
 //! - `terminal`: a program that the terminal panel starts
 //! - `batch`: arguments for a batch file of Windows
 //! - `error`: why something did not start
 
 mod batch;
+#[cfg(unix)]
+mod courier;
 mod error;
 mod list;
+#[cfg(unix)]
+mod notebook;
 mod running;
 mod terminal;
 
@@ -27,7 +33,7 @@ pub use list::Protection;
 pub use running::Running;
 pub use terminal::{Adopted, ForTerminal};
 
-use crate::environment::{Answer, Environment, Source, Store};
+use crate::environment::{Answer, Environment, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
 use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
@@ -93,7 +99,7 @@ impl Programs {
         #[cfg(windows)]
         let leftovers = Leftovers::default();
         let inner = Arc::new(Inner {
-            list: List::open(&setup),
+            list: List::open(&setup).map_err(StartError::System)?,
             setup,
             store: Store::asking(),
         });
@@ -108,10 +114,11 @@ impl Programs {
         std::mem::take(&mut self.leftovers)
     }
 
-    /// Says where the environment comes from, or `None` while the first question is open.
+    /// Says where the environment comes from and what went wrong, or `None` while the first
+    /// question is open.
     #[must_use]
-    pub fn source(&self) -> Option<Source> {
-        self.inner.store.known().map(|answer| answer.source.clone())
+    pub fn environment(&self) -> Option<Origin> {
+        self.inner.store.known().map(|answer| answer.origin.clone())
     }
 
     /// Says what ends the programs when the app is killed.
@@ -122,7 +129,8 @@ impl Programs {
 
     /// Asks for the environment again, in the background.
     ///
-    /// Programs that start in the meantime get the last one. Call this when the user installed
+    /// Programs that start in the meantime get the last one. When the new question fails, the last
+    /// good answer stays and [`Programs::environment`] says so. Call this when the user installed
     /// something: from a button such as "Look again", and when the window of the app comes to
     /// the front while a program is missing.
     ///
@@ -145,8 +153,8 @@ impl Programs {
 
     /// Waits for the question that is open now, and says where the environment comes from.
     #[must_use]
-    pub fn wait_for_environment(&self) -> Source {
-        self.inner.store.wait_until_answered().source.clone()
+    pub fn wait_for_environment(&self) -> Origin {
+        self.inner.store.wait_until_answered().origin.clone()
     }
 
     /// Finds a program without starting it. It waits for the first environment.

@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
+use wrensmith_project::{PathError, ProjectRoot};
+
+use super::readable::readable;
 use super::word::RequestError;
 
 /// Is the folder that a program runs in.
@@ -16,37 +19,19 @@ pub struct Folder {
 
 impl Folder {
     /// Runs the program in the root of a project.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`RequestError::NotAbsolute`] when the path is not a full one.
-    pub fn project(root: &Path) -> Result<Self, RequestError> {
-        Self::inside_project(root, root)
+    #[must_use]
+    pub fn project(root: &ProjectRoot) -> Self {
+        Self::of(root, root.folder())
     }
 
     /// Runs the program in a folder inside a project.
     ///
     /// # Errors
     ///
-    /// Returns [`RequestError::NotAbsolute`] when a path is not a full one, and
-    /// [`RequestError::OutsideProject`] when the folder lies somewhere else.
-    pub fn inside_project(root: &Path, folder: &Path) -> Result<Self, RequestError> {
-        for path in [root, folder] {
-            if !path.is_absolute() {
-                return Err(RequestError::NotAbsolute(path.into()));
-            }
-        }
-        let goes_up = folder.components().any(|part| part == Component::ParentDir);
-        if goes_up || !folder.starts_with(root) {
-            return Err(RequestError::OutsideProject {
-                folder: folder.into(),
-                project: root.into(),
-            });
-        }
-        Ok(Self {
-            path: folder.into(),
-            project: Some(root.into()),
-        })
+    /// Returns [`PathError::Outside`] when the folder leaves the project, also through a link,
+    /// and another [`PathError`] when the system cannot tell.
+    pub fn inside_project(root: &ProjectRoot, folder: &Path) -> Result<Self, PathError> {
+        Ok(Self::of(root, root.resolve(folder)?.absolute()))
     }
 
     /// Runs the program in a folder that belongs to no project.
@@ -62,6 +47,13 @@ impl Folder {
             })
         } else {
             Err(RequestError::NotAbsolute(path.into()))
+        }
+    }
+
+    fn of(root: &ProjectRoot, folder: &Path) -> Self {
+        Self {
+            path: readable(folder).into_owned(),
+            project: Some(root.folder().into()),
         }
     }
 

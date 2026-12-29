@@ -7,6 +7,8 @@ use wrensmith_process::{
     FindError, Folder, Program, ProjectCommand, Start, StartError, TrustProof, UserChoice, Word,
 };
 
+use wrensmith_project::ProjectRoot;
+
 use crate::support::{Answer, App, HELPER, LONG, all_said};
 
 /// Arguments that a shell or `cmd.exe` would change.
@@ -55,7 +57,7 @@ fn a_folder_and_a_program_can_have_a_hard_name() -> Answer {
     let programs = app.open()?;
     let start = Start::new(
         Program::chosen(UserChoice::made_by_the_user(copy.display().to_string())),
-        Folder::project(&folder)?,
+        Folder::project(&ProjectRoot::open(&folder)?),
     )
     .argument(Word::fixed("code"))
     .argument(Word::number(7));
@@ -78,7 +80,7 @@ fn a_missing_folder_or_program_is_said() -> Answer {
     let app = App::new()?;
     let programs = app.open()?;
     let nowhere = app.path("nowhere");
-    let start = Start::new(Program::named("cargo"), Folder::project(&nowhere)?);
+    let start = Start::new(Program::named("cargo"), Folder::elsewhere(&nowhere)?);
     assert!(
         matches!(programs.start(start), Err(StartError::NoFolder(folder)) if folder == nowhere)
     );
@@ -95,10 +97,16 @@ fn a_command_of_a_trusted_project_runs() -> Answer {
     let app = App::new()?;
     let game = app.path("game");
     std::fs::create_dir_all(game.join("tools"))?;
+    let project = ProjectRoot::open(&game)?;
     let tool = format!("tools/agent{}", std::env::consts::EXE_SUFFIX);
     std::fs::copy(HELPER, game.join(&tool))?;
     let command = || {
-        ProjectCommand::from_project(&game, tool.clone(), vec!["code".into(), "5".into()], vec![])
+        ProjectCommand::from_project(
+            &project,
+            tool.clone(),
+            vec!["code".into(), "5".into()],
+            vec![],
+        )
     };
     let proof = TrustProof::user_agreed_to([command()]);
     let programs = app.open()?;

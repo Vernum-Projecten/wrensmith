@@ -41,7 +41,10 @@ pub struct ForTerminal {
     pub environment: Vec<(String, String)>,
     /// The folder to run in.
     pub folder: PathBuf,
-    /// Variables that the program misses or gets from the app, because their value is no text.
+    /// Variables that are not as they should be in the terminal, so tell it when one matters.
+    ///
+    /// Their value is no text, or it is Windows and they had to go. The terminal gives a
+    /// program there every variable of the app, and has no way to leave one out.
     pub left_out: Vec<OsString>,
 }
 
@@ -89,7 +92,11 @@ impl Programs {
             .iter()
             .map(|argument| text(argument))
             .collect::<Result<Vec<_>, _>>()?;
-        let difference = Difference::between(&self.inner.setup.environment, &blueprint.environment);
+        let difference = Difference::between(
+            &self.inner.setup.environment,
+            &blueprint.environment,
+            cfg!(unix),
+        );
         let (program, arguments, escape_arguments) = command(
             &program,
             arguments,
@@ -180,16 +187,15 @@ impl Drop for Adopted {
 /// Is what has to change to get from one environment to another.
 struct Difference {
     set: Vec<(String, String)>,
-    #[cfg(unix)]
     removed: Vec<OsString>,
     left_out: Vec<OsString>,
 }
 
 impl Difference {
-    fn between(from: &Environment, to: &Environment) -> Self {
+    /// Without `can_remove`, what has to go is reported as left out.
+    fn between(from: &Environment, to: &Environment, can_remove: bool) -> Self {
         let mut difference = Self {
             set: Vec::new(),
-            #[cfg(unix)]
             removed: Vec::new(),
             left_out: Vec::new(),
         };
@@ -208,14 +214,15 @@ impl Difference {
                 _ => difference.left_out.push(name.into()),
             }
         }
-        #[cfg(unix)]
-        {
-            difference.removed = from
-                .iter()
-                .map(|(name, _)| name)
-                .filter(|name| lookup(to, name).is_none())
-                .map(OsStr::to_os_string)
-                .collect();
+        let gone = from
+            .iter()
+            .map(|(name, _)| name)
+            .filter(|name| lookup(to, name).is_none())
+            .map(OsStr::to_os_string);
+        if can_remove {
+            difference.removed.extend(gone);
+        } else {
+            difference.left_out.extend(gone);
         }
         difference
     }
@@ -270,4 +277,29 @@ fn command(
         options.into_iter().chain([line]).collect(),
         false,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_variable_that_cannot_go_is_reported() {
+        let environment = |list: &[(&str, &str)]| -> Environment {
+            list.iter()
+                .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+                .collect()
+        };
+        let app = environment(&[("KEPT", "1"), ("GOES", "1"), ("CHANGES", "1")]);
+        let program = environment(&[("KEPT", "1"), ("CHANGES", "2")]);
+
+        let difference = Difference::between(&app, &program, true);
+        assert_eq!(difference.removed, ["GOES"]);
+        assert_eq!(difference.left_out, [""; 0]);
+
+        let difference = Difference::between(&app, &program, false);
+        assert_eq!(difference.removed, [""; 0]);
+        assert_eq!(difference.left_out, ["GOES"]);
+        assert_eq!(difference.set, [("CHANGES".into(), "2".into())]);
+    }
 }
