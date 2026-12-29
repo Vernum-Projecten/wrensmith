@@ -14,6 +14,7 @@ first, then the parts, then the code, then the proof.
 ## 1. Read
 
 - The issue, `docs/interface.md`, and the picture of the screen in `docs/design/`.
+- `docs/components.md`, which names the ready component for each part of the designs.
 - `.claude/rules/interface.md`, with the pages that its table names for this part.
 - The nearest screen we already have, its tests, and the source of each GPUI Kit component
   you plan to use. Take signatures from the pinned source, never from React or memory.
