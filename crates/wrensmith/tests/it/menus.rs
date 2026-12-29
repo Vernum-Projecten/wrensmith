@@ -105,6 +105,7 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
     let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all";
+    let view = "Larger|Smaller|Normal size|-|As the system|Light|Dark|-|Strong contrast";
     let window = "Minimise|Maximise|Full screen";
     let mac = [
         (
@@ -113,12 +114,14 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ),
         ("File", "Close window"),
         ("Edit", edit),
+        ("View", view),
         ("Window", "Minimise|Zoom|Full screen"),
         ("Help", "Guide|Report a problem…|Website"),
     ];
     let others = [
         ("File", "Close window|-|Quit Wrensmith"),
         ("Edit", edit),
+        ("View", view),
         ("Window", window),
         ("Help", "Guide|Report a problem…|Website|-|About Wrensmith"),
     ];
@@ -271,8 +274,8 @@ async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppConte
     };
     cx.update(wrensmith::start);
     cx.update(MainWindow::open).await.unwrap();
-    assert_eq!(count(cx), 4);
+    assert_eq!(count(cx), 5);
     cx.update(|cx| add(cx, feature::add_items));
     // The feature brings the menus Git and Tools.
-    assert_eq!(count(cx), 6);
+    assert_eq!(count(cx), 7);
 }

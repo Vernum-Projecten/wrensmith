@@ -253,7 +253,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
             libssl-dev libzstd-dev libasound2-dev \
-            xvfb libvulkan1 mesa-vulkan-drivers
+            xvfb libvulkan1 mesa-vulkan-drivers \
+            fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

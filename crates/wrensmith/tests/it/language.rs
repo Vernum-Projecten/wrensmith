@@ -47,6 +47,7 @@ mod test_language {
         OwnedMenuItem, Pixels, Render, Role, ScrollDelta, ScrollEvent, Size, TestAppContext,
         Tiling, VisualTestContext, Window, WindowOptions, point, px, size,
     };
+    use wrensmith::theme::{InterfaceSize, Look, set_look};
     use wrensmith::{About, MainWindow, set_language};
 
     use crate::drawn::Drawn;
@@ -180,7 +181,7 @@ mod test_language {
         let cx = &mut cx;
         let (main, about) = open(cx);
         // Linux lets the app draw the title bar of About.
-        for (tiling, text) in [(None, px(17.)), (Some(Tiling::default()), px(18.))] {
+        for (tiling, text) in [(None, 110), (Some(Tiling::default()), 125)] {
             if let Some(tiling) = tiling {
                 cx.simulate_window_decorations_change(about, Decorations::Client { tiling });
             }
@@ -202,7 +203,7 @@ mod test_language {
             let same: BTreeSet<_> = facts.chain(NAMES).collect();
 
             // A text that stays the same is only drawn anew at another size.
-            cx.update(|cx| Theme::global_mut(cx).font_size = text);
+            choose_size(text, cx);
             drawn.take();
             change("en-XA", cx);
             for window in [main, about] {
@@ -236,6 +237,18 @@ mod test_language {
         cx.quit();
     }
 
+    /// Chooses the size of the interface and returns its root size.
+    fn choose_size(percent: u16, cx: &mut TestAppContext) -> Pixels {
+        let look = Look {
+            size: InterfaceSize::new(percent),
+            ..Look::default()
+        };
+        cx.update(|cx| {
+            set_look(look, cx);
+            Theme::global(cx).font_size
+        })
+    }
+
     /// Returns the links and the texts of About, without the button that shows an icon only.
     fn parts(about: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<(String, Bounds<Pixels>)> {
         let shown = elements(about, cx).into_iter().filter_map(|element| {
@@ -246,7 +259,8 @@ mod test_language {
             };
             Some((text?.to_owned(), element.bounds()))
         });
-        shown.collect()
+        // A title bar shortens a title that is too long, as the system does.
+        shown.filter(|(text, _)| !text.contains("About")).collect()
     }
 
     /// Fails when a part of About lies outside the window, is too small for its text, or
@@ -306,10 +320,20 @@ mod test_language {
         let cx = &mut cx;
         let (_, about) = open(cx);
         // The smallest size of the window, and the size it opens with.
-        for window in [size(px(360.), px(320.)), size(px(480.), px(440.))] {
+        let sizes = [size(px(360.), px(320.)), size(px(480.), px(440.))];
+        // Windows and some desktops of Linux let the app draw the title bar.
+        for (window, bar) in sizes.map(|size| [(size, false), (size, true)]).concat() {
+            let decorations = if bar {
+                Decorations::Client {
+                    tiling: Tiling::tiled(),
+                }
+            } else {
+                Decorations::Server
+            };
+            cx.simulate_window_decorations_change(about, decorations);
             cx.simulate_window_resize(about, window);
-            for text in [px(16.), px(32.)] {
-                cx.update(|cx| Theme::global_mut(cx).font_size = text);
+            for percent in [100, 200] {
+                let text = choose_size(percent, cx);
                 for language in ["en", "en-XA", "ar-XB"] {
                     drawn.take();
                     change(language, cx);
@@ -319,6 +343,7 @@ mod test_language {
                         .take()
                         .into_iter()
                         .filter(|text| text.contains('…') && !text.contains("problem"))
+                        .filter(|text| !text.contains("About"))
                         .collect();
                     assert!(cut.is_empty(), "{cut:?}");
                 }

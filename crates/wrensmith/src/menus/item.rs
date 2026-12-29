@@ -19,6 +19,16 @@ pub struct Item {
     pub(super) place: Place,
     pub(super) name: Text,
     pub(super) does: Does,
+    pub(super) state: State,
+}
+
+/// What a menu shows about an item, besides its name.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct State {
+    /// The item has a check mark, because it is what the person chose.
+    pub checked: bool,
+    /// The item does nothing now.
+    pub disabled: bool,
 }
 
 #[derive(Debug)]
@@ -76,6 +86,12 @@ impl Item {
         }
     }
 
+    /// Returns whether the item is checked or disabled.
+    #[must_use]
+    pub fn state(&self) -> State {
+        self.state
+    }
+
     pub(super) fn native(&self) -> MenuItem {
         let (action, os_action) = match &self.does {
             Does::Action(action) => (action, None),
@@ -88,8 +104,8 @@ impl Item {
             name: self.name(),
             action: action.boxed_clone(),
             os_action,
-            checked: false,
-            disabled: false,
+            checked: self.state.checked,
+            disabled: self.state.disabled,
         }
     }
 }

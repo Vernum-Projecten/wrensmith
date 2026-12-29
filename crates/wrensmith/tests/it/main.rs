@@ -5,12 +5,14 @@
 
 mod about;
 mod direction;
-#[cfg(debug_assertions)]
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod drawn;
+#[path = "../../examples/pictures/gallery/mod.rs"]
+mod gallery;
 mod language;
 mod main_window;
 mod menus;
+mod theme;
 #[expect(
     clippy::unwrap_used,
     clippy::indexing_slicing,

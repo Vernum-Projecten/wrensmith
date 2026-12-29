@@ -142,6 +142,9 @@ The project is large, so everyone has to find their way without a search.
 | Picture | The main screens look as approved, light and dark | `cargo run -p wrensmith --example pictures -- <folder>` on macOS and Linux, and pictures of the real app on Windows, reviewed by a person |
 | Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on Windows, macOS and Linux |
 
+- Run the tests with `cargo nextest run`. It gives each test its own process. With `cargo test`
+  the tests share one, and the language is one value for a whole process in `rust-i18n`, so
+  tests that change it disturb the others and some fail. `cargo test -- --test-threads=1` works.
 - A bug fix starts with a test that fails.
 - Tests use no network, real account, real home folder or wall clock.
 - A failing test is fixed or left failing. It is never weakened to pass.

@@ -7,6 +7,7 @@ mod about;
 mod app;
 mod language;
 pub mod menus;
+pub mod theme;
 mod window;
 
 pub use about::About;

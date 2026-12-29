@@ -538,6 +538,63 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
 
+## Look and fonts
+
+Read on 2026-12-29 in the source of `gpui` 0.3.0, its `gpui_platform_*` crates and
+`gpui-component` 1.2.0.
+
+- **Light or dark:** GPUI reads it on all three systems. On Linux it comes from the desktop
+  portal, a moment after the start.
+- **Strong contrast:** GPUI reads it on no system. `WindowAppearance` knows light, dark and
+  the two vibrant forms of macOS. On Windows GPUI looks only whether the text colour of the
+  system is light. On Linux it does not ask the portal for `contrast`.
+- **macOS with "Increase contrast":** the system has two more appearances for it. GPUI takes
+  every name that it does not know as light. Whether a dark Mac with this setting shows a light
+  app is not tried.
+- **Text size of the system:** only Linux with Wayland tells it, as `text_scale_factor`. We
+  multiply our size by it, up to 200 percent. X11 puts it in the size of the whole window.
+  Windows has a "Text size" under Accessibility, apart from the size of the screen. GPUI does
+  not report it, so the app does not follow it.
+  <https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.textscalefactor>
+- **Title bars on Windows:** GPUI colours them as the system is, and `set_window_appearance`
+  does something on macOS only. So every window of ours on Windows draws its own title bar.
+- **Sizes in GPUI Kit:** `Theme::font_size` is the root size. `text_sm` is 0.875 of it and
+  `text_xs` is 0.75, and both are fixed. So 13 and 12 pixels cannot come from one number.
+- **A selected row:** `apply_config` makes `list.active.background` at most 20 percent visible.
+  We set it after that. A theme holds every colour twice, in `colors` and in `tokens`, and
+  `Theme::update` copies one to the other, depending on which changed. So we set both.
+- **Text of `Diff`:** its own size is the root size times `mono_font_size` / 16. When both
+  grow, the text grows twice: 12 pixels at 100 percent and 48 at 200. A `Diff` gets
+  `text_normal()`, which replaces it.
+- **Fonts in one file:** GPUI on Linux draws a variable font in one weight only, as
+  `system_font.rs` of GPUI Kit says. We ship a file for each weight.
+- **Missing letters:** without a list of our own, CoreText, DirectWrite and `cosmic-text` each
+  look in the fonts of the system. `cosmic-text` asks for Noto fonts by name first.
+- **Two fonts with one name:** on macOS (`text_system.rs`) and Windows (`direct_write.rs`)
+  GPUI looks in our fonts first. On Linux (`cosmic_text_system.rs`) our fonts join the
+  installed ones in one list, and the first best match wins, which is the installed one. We
+  tried it on 2026-12-29 with that text system: a font of another shape called "Inter", added
+  first, drew the text. So the build gives ours the names Wrensmith Sans and Wrensmith Mono.
+
+| What we ship | Version | Origin | Licence | Size |
+| --- | --- | --- | --- | --- |
+| Inter: regular, medium, semibold, italic | 4.1, 2024-11-16 | <https://github.com/rsms/inter/releases/tag/v4.1> | OFL-1.1 | 1.7 MB |
+| JetBrains Mono: regular, bold, italic, bold italic | 2.304, 2023-01-14 | <https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304> | OFL-1.1 | 1.1 MB |
+
+The files in the repository are unchanged, and `build/fonts.rs` renames the copy in the program.
+OFL-1.1 allows a changed font under another name and asks that it keeps this licence and the
+copyright. Neither font reserves its name. Together they add about 1.3 MB to a compressed
+download. A font for Chinese, Japanese and Korean would add far more, and every system but a small Linux has one.
+OFL-1.1 lets us ship a font inside an app and asks that its licence comes along, so our
+installers have to carry `Inter-LICENSE.txt` and `JetBrainsMono-LICENSE.txt` from
+`crates/wrensmith/fonts/`. These are the files of the makers, with the copyright of 2016 for
+Inter and of 2020 for JetBrains Mono, the same as inside the fonts. `LICENSES/OFL-1.1.txt`
+names the font of the website only. No installer exists yet. <https://openfontlicense.org>
+
+`serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
+a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
+set them. GPUI Kit uses the same crate, so it adds nothing to the build.
+
 ## Still to verify
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0

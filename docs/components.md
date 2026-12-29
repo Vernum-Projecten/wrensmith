@@ -15,8 +15,24 @@ GPUI Kit has three layers:
 | [Base](https://gpui-kit.com/base/) | The behaviour of those parts without a look | For parts that GPUI Kit does not have, so keyboard and focus still work |
 | [Shell](https://gpui-kit.com/shell/) | Panels written in JavaScript that load without a new build. A preview | Not used now, see below |
 
-Our designs were drawn in the default look of GPUI Kit, light and dark. Where a design and a
-component differ in a detail, the component wins.
+GPUI Kit draws with our own theme, in `crates/wrensmith/src/theme/`. The
+[interface guide](interface.md#look) names its colours and sizes. Where a design and a
+component differ in a detail that no theme and no style reaches, the component wins. To see
+every component in our theme, run
+`cargo run -p wrensmith --example pictures -- <folder>` and open the pictures of the gallery.
+
+Six things to know for every component:
+
+- **Fields:** an `Input`, `NumberInput`, `Textarea` or `Select` gets `.bg_field(cx)`. GPUI Kit
+  makes a field lighter than its panel in the dark, and the designs make it darker.
+- **Small labels:** a `StatusBar`, `Kbd` or `Tag` gets `.text_small()`. Without it their
+  text is 11.1 px.
+- **Never `xsmall()` on a part with text.** A `Button` of that size keeps its own 11.1 px.
+- **Tables:** `DataTable` takes `Size::Size(scaled(26., cx))` and the same `header_row_height`.
+  It keeps the widths of its columns, so call `refresh` when `Theme` changes. The width of a
+  dock is the same, with `set_dock_size`.
+- **Differences:** a `Diff` always gets `.text_normal()`. Without it the text is 48 px at 200%.
+- **Dialogs:** a `Dialog` or `AlertDialog` gets `.width(scaled(448., cx))`.
 
 ## Ready to use
 
@@ -26,7 +42,7 @@ component differ in a detail, the component wins.
 | Tabs of scenes and files | The tabs of `Dock` | A middle click closes. The right-click menu is ours |
 | The bar at the top | `TitleBar`, `Toolbar`, `ToolbarGroup`, `DropdownButton` | Nothing moves to a menu by itself when the window is narrow |
 | The bar at the bottom | `StatusBar` | |
-| Menus in the window | `AppMenuBar` | |
+| Menus in the window | `AppMenuBar` | Its words stay in the order from left to right in Arabic and Hebrew |
 | Right-click menus | `NativeMenu` | It shows no shortcuts and no red item |
 | Scene tree, folders of the assets | `Tree` | `set_items` clears the selection, so we put it back by id. Search and dragging are ours |
 | Pages of Home and Settings | `Sidebar` | |
@@ -34,10 +50,10 @@ component differ in a detail, the component wins.
 | Projects, checkpoints, problems, activity | `List` | It has sections, search and rows of different heights |
 | Groups in the inspector | `Collapsible` or `Accordion` | |
 | A number with X, Y, Z or a unit | `NumberInput` with `stepper(false)`, prefix and suffix | It takes only a point for decimals |
-| On or off, one of a few, one of many | `Switch`, `ToggleGroup`, `Select` | A click on the chosen `ToggleGroup` item clears it, which we refuse |
+| On or off, one of a few, one of many | `Switch`, `ToggleGroup`, `Select` | A click on the chosen `ToggleGroup` item clears it, which we refuse. A segmented `TabBar` shows its choice too weakly in the dark |
 | Names with check marks | `Combobox` with several choices | |
 | A value on a scale | `Slider` | It can be logarithmic, and it says when dragging ends |
-| A colour | `ColorSelect` | It holds 0 to 1. Brighter light is a colour with a strength |
+| A colour | `ColorSelect` | It keeps the lighter field of GPUI Kit, also with `bg_field`. It holds 0 to 1. Brighter light is a colour with a strength |
 | Hour of the day | `TimeField` | |
 | Settings and project settings | `Settings` | One column. It can open at one setting. It writes at every letter, so a project needs our own fields |
 | Dialogs with fields | `Form`, `Field` | |
