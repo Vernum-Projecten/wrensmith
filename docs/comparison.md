@@ -32,7 +32,7 @@ is built.
 | Languages | All three | After it, library chosen |
 | Saved games | A part to build with in each | After it, library chosen |
 | Profiler | All three | After it |
-| Git or other version control | All three | A small view after it, checkpoints in the first release |
+| Git or other version control | All three | Checkpoints and merging of scenes in the first release, a small view after it |
 | Editing together live | Unreal has it built in for a local network, the others through add-ons | Not before the public release, see [ADR 0026](adr/0026-working-together.md) |
 | Add-ons | A shop in each | Crates from crates.io, no shop |
 | Multiplayer | All three | No tools planned. Bevy libraries can be used in code |

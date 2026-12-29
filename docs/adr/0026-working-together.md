@@ -3,7 +3,8 @@
 
 # 0026: Working together through Git first, live sessions later
 
-Status: proposed, 2026-12-29. Decided after outside testers have worked in teams.
+Status: accepted, 2026-12-29. Point 4 is a sketch, and gets its own record if testers ask
+for live sessions.
 
 ## Context
 
@@ -23,7 +24,9 @@ Git, and getting it back together, is the more common problem.
 ## Decision
 
 1. Git is the way to work together. A scene is merged thing by thing, so two people can
-   change different things in one scene (GIT-3).
+   change different things in one scene (GIT-3). This is part of the first public release.
+   For that, every thing in a scene file has a name or id that stays the same and that a
+   person can read.
 2. No live sessions are built before the public release.
 3. We run no server and have no accounts. That stays true for live sessions.
 4. If testers show a need, a live session works like this:

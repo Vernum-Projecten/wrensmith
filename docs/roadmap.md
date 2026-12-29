@@ -50,7 +50,7 @@ their own models, and say what they missed.
 
 ## Phase 3: public release
 
-Signed and notarized macOS app, Linux packages, updater, user guide and a
+Signed and notarized macOS app, Linux packages, updater, merging of scenes, user guide and a
 template gallery with one good template.
 
 **Proof:** someone outside the project goes from download to a changed, running
