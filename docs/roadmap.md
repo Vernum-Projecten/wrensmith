@@ -38,9 +38,8 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 5. The agent terminal, the MCP server with its button, checkpoints, the message box on a
    selection, and tasks with proof.
 
-Four smaller spikes belong to later work. S4 checks early in this phase that a
-notarized build opens on a clean Mac (ADR 0008), and S7 the same for a signed installer
-on a clean Windows computer (ADR 0027). S5 checks at the start of phase 2
+Three smaller spikes belong to later work. S4 checks early in this phase that a
+notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
 that saving in Blender updates the scene (ADR 0006). S6 checks early in phase 1 how
 Rust code can change while the game runs, and how long each way takes (ADR 0025).
 
@@ -58,7 +57,8 @@ their own models, and say what they missed.
 ## Phase 3: public release
 
 Signed Windows installer, signed and notarized macOS app, Linux packages, updater,
-merging of scenes, a user guide, and a template gallery with one good template.
+merging of scenes, a user guide, and a template gallery with one good template. Signing
+for Windows is arranged in this phase, with a test on a clean computer (S7).
 
 **Proof:** someone outside the project goes from download to a changed, running
 game in under 30 minutes, excluding the first Bevy compile.

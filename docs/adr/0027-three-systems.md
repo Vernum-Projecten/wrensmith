@@ -27,14 +27,17 @@ without a Linux layer. For Antigravity we found no official page yet.
 4. Windows gets its own conventions: menus inside the window, the window buttons at the
    right, Control shortcuts, a jump list and the notification area.
 5. Windows 11 on x86-64 comes first. Windows on Arm waits for people who ask for it.
-6. The installer is signed. Microsoft's Artifact Signing is the first choice. It is open
-   to organisations in the EU, and not to private persons there.
+6. The installer will be signed, but not yet. The owner decided on 2026-12-29 that this
+   work comes much later, because there is no Windows certificate. How it works is in the
+   [research](../research.md#signing-on-windows). Until then, test builds for Windows are
+   unsigned and say so.
 
 ## Consequences
 
-- Vernum Projecten B.V. has to register for signing. Microsoft may ask for proof of the
-  company, so this starts well before the release.
-- A new program can still show a SmartScreen warning until enough people have used it.
+- Windows shows "Windows protected your PC" for an unsigned test build. The tester has to
+  choose "Run anyway", and a managed company computer may refuse.
+- Signing has to be arranged before the first public release, or the owner decides then
+  to release without it. A signed new program can also show a warning at first.
 - Someone needs a Windows computer with a graphics card for the tests that CI cannot do.
 - The pseudo-terminal, private channel, file locks and long paths need Windows versions
   and tests from the start.

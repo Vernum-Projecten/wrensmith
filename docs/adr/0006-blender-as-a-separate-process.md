@@ -3,7 +3,8 @@
 
 # 0006: Keep Blender a separate program
 
-Status: proposed, 2026-12-29. Spike S5 and a licence check decide.
+Status: proposed, 2026-12-29. Spike S5 decides. The licence was checked the same
+day.
 
 ## Context
 
@@ -21,13 +22,15 @@ Use the Blender the user installed, and exchange files.
    time.
 
 Python that uses Blender's `bpy` module lives in its own folder with its own
-licence, expected to be GPL-3.0-or-later. Confirm this with Blender's licence
-page before any such script is written.
+licence, GPL-3.0-or-later. Blender asks for a GPL compliant licence on every published
+script that uses its Python interface, and its extension site asks for exactly this
+one. Sources are in the [research](../research.md#blender-licence).
 
 ## Consequences
 
 - Wrensmith's Rust code keeps its own licence
   ([ADR 0015](0015-dual-licence.md)), as a separate program.
+- A `.blend` file and everything else a user makes in Blender belongs to that user.
 - glTF carries meshes, materials and animations. Blender-only effects need
   baking.
 - Existing community Blender MCP servers can be used meanwhile, at the user's
