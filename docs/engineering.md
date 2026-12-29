@@ -123,6 +123,8 @@ The full lint set and the reasons are in
 - A bug fix starts with a test that fails.
 - Tests use no network, real account, real home folder or wall clock.
 - A failing test is fixed or left failing. It is never weakened to pass.
+- The checks on a pull request stay under ten minutes
+  ([ADR 0029](adr/0029-fast-checks.md)). Slower ones run at night.
 - Real vendor CLIs are tested by hand before a release, because they need an
   account.
 

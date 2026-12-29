@@ -51,3 +51,4 @@
   - [0026: Working together through Git first, live sessions later](adr/0026-working-together.md)
   - [0027: Windows, macOS and Linux are equal](adr/0027-three-systems.md)
   - [0028: wrensmith.eu, and one app id everywhere](adr/0028-domain-and-app-id.md)
+  - [0029: Checks on a pull request stay under ten minutes](adr/0029-fast-checks.md)
