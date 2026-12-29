@@ -216,7 +216,9 @@ impl Render for AboutWindow {
             .text_color(cx.theme().foreground)
             .text_normal()
             .when(title_bar, |this| {
-                this.child(window::title_bar(cx).child(Label::new(TITLE).min_w_0().truncate()))
+                // Beside the window buttons, large text can leave room for no letter at all.
+                let title = (!narrow).then(|| Label::new(TITLE).min_w_0().truncate());
+                this.child(window::title_bar(cx).children(title))
             })
             .child(
                 v_flex()
