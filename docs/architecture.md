@@ -113,7 +113,8 @@ as the interface, so you can undo them. Planned tools:
 | `play`, `stop`, `screenshot` | Run the game and look at it |
 | `task_update`, `proof_add` | Report progress, and hand in proof |
 | `project_info` | Reports the Bevy version, crates and conventions of the project |
-| `world_read` | Reads resources, states and values of the running game |
+| `world_read` | Reads resources, states and values of the running game with the time in the game, once or for some seconds |
+| `world_measure` | Measures in the running game, such as distances and the height above the ground |
 | `checks_run` | Runs the tests and the rules of the game |
 | `build_errors` | Returns the last compiler errors as structured data |
 | `game_output` | Returns recent output of the running game |
