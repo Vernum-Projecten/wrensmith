@@ -118,7 +118,7 @@ The full lint set and the reasons are in
 | Contract | Shell and engine agree on every message | Recorded messages |
 | Integration | Real Git, files and a stub CLI in a temporary folder | `cargo nextest` |
 | Interface | A view reacts to actions and shows each state | GPUI's test support |
-| Picture | The main screens look as approved, light and dark | Screenshots, reviewed by a person |
+| Picture | The main screens look as approved, light and dark | GPUI's offscreen pictures on macOS and Linux, and pictures of the real app on Windows, reviewed by a person |
 | Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on Windows, macOS and Linux |
 
 - A bug fix starts with a test that fails.

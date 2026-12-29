@@ -14,6 +14,10 @@ push Wrensmith the same way, on three systems.
 On 2026-12-29 the first app code took about 4 minutes on Linux and 5 on Windows, without
 any saved work from earlier runs.
 
+With the libraries saved by `main`, the same day, every job took under two minutes: 42 to 78
+seconds for the tests on macOS, 50 to 70 on Linux and 71 to 103 on Windows. macOS is not the
+slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
+
 ## Decision
 
 1. **The goal is 10 minutes** from push to result. The last check measures it. Above 10
