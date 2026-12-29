@@ -80,8 +80,15 @@ A terminal panel runs the vendor's CLI in a pseudo-terminal with the project as
 its working directory. The starting point is the terminal of condr, listed
 in the [reuse map](reuse.md). Spike S2 chooses the terminal core.
 
-An adapter describes each CLI: how to find it, how to read its version, and how
-to register an MCP server. It contains no login code.
+An adapter describes each CLI: how to find it, how to read its version, how to
+register an MCP server, and how it reports that it is working, waiting or finished.
+An adapter is a small text file. The program itself knows no tool by name, so the
+tools we ship and the ones a user adds work the same way. It contains no login code.
+The app never starts a tool from an adapter file inside a project before the user
+trusts that project, because such a file names a program to run.
+
+A model on the user's own computer comes in the same way. Ollama, for example, starts a
+coding tool with a local model through one command.
 
 | CLI | Command | Project MCP file |
 | --- | --- | --- |

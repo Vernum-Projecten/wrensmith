@@ -15,7 +15,7 @@ then accepted or replaced.
 | Id | Question | Passes when | Decides |
 | --- | --- | --- | --- |
 | S1 | Can a running Bevy game live inside a GPUI window, where you select, move and change things? | On all three systems the game shows at 60 frames per second and takes input. Selecting a character shows its values, moving it with handles works, and changing a value works at once. The delay is measured. | ADR 0010, ADR 0012 |
-| S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work in all three CLIs. | ADR 0003, ADR 0010 |
+| S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work, first in Claude Code and later in Codex and Antigravity. Another tool can be added with a text file. | ADR 0003, ADR 0010 |
 | S3 | Can an agent finish a game task and prove it? | Each CLI works through goals of growing difficulty with our MCP tools. The app's own checks are compared with what the agent claims. | ADR 0005, ADR 0017 |
 
 S1 and S3 test the heart of the idea, so they come first. S1 also decides whether
@@ -35,8 +35,8 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 3. Play, and changed values and assets going into the running game.
 4. The add menu, right-click menus, working on several things at once, and the small code
    editor.
-5. The agent terminal, the MCP server with its button, checkpoints, the message box on a
-   selection, and tasks with proof.
+5. The agent terminal with adapters that a user can add, the MCP server with its button,
+   checkpoints, the message box on a selection, and tasks with proof.
 
 Three smaller spikes belong to later work. S4 checks early in this phase that a
 notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
@@ -66,7 +66,7 @@ game in under 30 minutes, excluding the first Bevy compile.
 ## Phase 4: wider
 
 AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
-worktrees, user-defined CLI adapters, the modes for terrain, animation, effects, sound
+worktrees, the modes for terrain, animation, effects, sound
 and game menus, and release builds of games. Then path finding, behaviour, cutscenes,
 languages, saved games, add-ons and the Git view. The people who use Wrensmith decide
 the order.

@@ -24,7 +24,9 @@ credentials. See the [research](../research.md#ai-vendors).
 
 Option 3. The user installs the CLI from the vendor. Wrensmith finds it and
 starts it without changing, bundling or restricting it. The first three are
-Claude Code, Codex CLI and Antigravity CLI. Gemini CLI is left out because
+Claude Code, Codex CLI and Antigravity CLI. Claude Code comes first in the tests. Users
+can add any other terminal tool with a text file, also one with a model on their own
+computer. The owner decided this on 2026-12-29. Gemini CLI is left out because
 consumer accounts moved to Antigravity CLI.
 
 ## Consequences
