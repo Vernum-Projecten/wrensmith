@@ -317,8 +317,9 @@ proptest! {
         prop_assert_eq!(left, vec![more]);
     }
 
+    // Windows refuses a name that is only spaces, and cuts a space at the end.
     #[test]
-    fn a_request_arrives_as_it_was(names in prop::collection::vec("[a-zA-Z0-9 é]{1,20}", 0..5), token in prop::option::of("[!-~]{0,40}")) {
+    fn a_request_arrives_as_it_was(names in prop::collection::vec("[a-zA-Z0-9 é]{0,19}[a-zA-Z0-9é]", 0..5), token in prop::option::of("[!-~]{0,40}")) {
         let request = Request::open(names.into_iter().map(PathBuf::from))
             .expect("good names")
             .with_activation_token(token);

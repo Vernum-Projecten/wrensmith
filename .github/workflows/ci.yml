@@ -263,7 +263,7 @@ jobs:
         with:
           tool: cargo-nextest@0.9.154
       - name: Tests
-        run: cargo nextest run --locked --workspace
+        run: cargo nextest run --locked --workspace --no-fail-fast
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace
       - name: Open the real window
