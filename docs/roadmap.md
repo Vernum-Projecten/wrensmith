@@ -18,9 +18,14 @@ then accepted or replaced.
 | S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work, first in Claude Code and later in Codex and Antigravity. Another tool can be added with a text file. | ADR 0003, ADR 0010 |
 | S3 | Can an agent finish a game task and prove it? | Each CLI works through goals of growing difficulty with our MCP tools. The app's own checks are compared with what the agent claims. | ADR 0005, ADR 0017 |
 
-S1 and S3 test the heart of the idea, so they come first. S1 also decides whether
-v0.1.0 needs the separate engine process, or only a small plugin inside the game.
-If S1 fails, the fallback is one Bevy app with a Wrensmith
+**Result on 29 December 2026:** all three questions are answered with yes on macOS, with Claude
+Code. The [checks on Windows and Linux](https://github.com/Vernum-Projecten/wrensmith/issues/83) and [with
+the other AI tools](https://github.com/Vernum-Projecten/wrensmith/issues/84) moved to phase 1, because they
+need computers and accounts that were not there. The numbers are in the decision records.
+Version 0.1.0 has the separate engine process
+([ADR 0012](adr/0012-process-protocol.md)).
+
+If S1 fails on another system, the fallback is one Bevy app with a Wrensmith
 theme. If S2
 fails, Wrensmith opens the user's own terminal app with the project prepared.
 

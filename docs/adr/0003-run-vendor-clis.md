@@ -3,7 +3,8 @@
 
 # 0003: Run the vendors' own CLIs in a terminal
 
-Status: proposed, 2026-12-29. Spike S2 decides.
+Status: accepted, 2026-12-29, on the results of spike S2 on macOS. It is decided again if the
+checks on [Windows and Linux](https://github.com/Vernum-Projecten/wrensmith/issues/83) or with [the other tools](https://github.com/Vernum-Projecten/wrensmith/issues/84) fail.
 
 ## Context
 
@@ -32,7 +33,7 @@ consumer accounts moved to Antigravity CLI.
 ## What S2 found on macOS
 
 Tested on 2026-12-29 with Claude Code 2.1.358 in a GPUI window. Codex, Antigravity, a
-local model, Windows and Linux still have to be tested, so this decision stays proposed.
+local model, Windows and Linux still have to be tested.
 
 - Colours, emoji, Japanese, input methods, links, paste, scrolling and a new window size
   work. Two small tasks ran from start to end, with a permission question in between.

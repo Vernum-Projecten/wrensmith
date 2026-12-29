@@ -3,7 +3,8 @@
 
 # 0005: Offer project tools over MCP
 
-Status: proposed, 2026-12-29. Spike S3 decides.
+Status: accepted, 2026-12-29, on the results of spike S3 with Claude Code. It is decided again
+if the test with [the other tools](https://github.com/Vernum-Projecten/wrensmith/issues/84) fails.
 
 ## Context
 
@@ -41,13 +42,12 @@ ran once, in a small game.
 - Missing was a way to measure distance to the ground. Claude Code wrote measuring code in
   the game for it, and removed it afterwards.
 
-Codex, Antigravity and a local model still have to be tested, so this decision stays
-proposed.
+Codex, Antigravity and a local model still have to be tested.
 
 ## Consequences
 
 - One set of tools serves every vendor.
 - The user sees one entry in the CLI's MCP list, and one place to turn it off.
 - Scene tools use the same commands as the interface, so undo covers AI edits.
-- Too many tools cost the AI context. S3 measures this.
+- Too many tools cost the AI context. S3 measured it for ten tools.
 - Restoring a checkpoint stays with the user.
