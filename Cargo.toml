@@ -15,7 +15,9 @@ homepage = "https://wrensmith.eu"
 publish = false
 
 [workspace.dependencies]
+embed-resource = "3.0.12"
 gpui-kit = "=1.2.0"
+image = { version = "0.25.10", default-features = false }
 proptest = "1.12"
 tempfile = "3.27"
 thiserror = "2.0.27"

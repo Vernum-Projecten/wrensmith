@@ -44,7 +44,8 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | Later |
 | Build the game… | | SHP-1 | 4 |
-| Close tab, Close project | `Mod+W` | SAV-2 | 1 |
+| Close tab, Close window | `Mod+W` | SAV-2 | 1 |
+| Close project | | SAV-2 | 1 |
 
 ## Edit
 
@@ -141,7 +142,7 @@ What you add stands where you look, and is selected.
 
 | Item | For | Phase |
 | --- | --- | --- |
-| Minimise, Zoom, Full screen | DSK-1 | 1 |
+| Minimise, Zoom (Maximise on Windows and Linux), Full screen | DSK-1 | 1 |
 | Background work | DSK-10 | 1 |
 | The open windows | DSK-9 | Later |
 
@@ -153,9 +154,9 @@ What you add stands where you look, and is selected.
 | Search the help… | FST-5 | Later |
 | Tour with the example | FST-4 | Later |
 | Shortcuts | DSK-8 | 1 |
-| Report a problem… | DSK-16 | 1 |
-| Show the logs | Q-15 | 1 |
+| Report a problem… (the list of known problems until DSK-16 works) | DSK-16 | 1 |
 | Website | | 1 |
+| Show the logs | Q-15 | 1 |
 | About Wrensmith (Windows and Linux) | Version and system, to copy | 1 |
 
 ## Right-click menus
