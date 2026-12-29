@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 45 screens.
+[screen designs](design/README.md) show 60 screens.
 
 ```text
 +------------------------------------------------------------------+
@@ -86,6 +86,10 @@ look different.
 | Undo history | Go to an earlier step | Click a step |
 | Profiler | Find what makes the game slow | Record |
 | Git | Review and commit changes | Commit |
+| World | See resources, states and systems of the game | Open the code |
+| Checks | Run tests and the rules of the game | Run all |
+| Versions | Compare several results of one idea | Use this one |
+| New Bevy version | Move the project step by step | Use this, or stop |
 | Recovery | Get work back after a crash | Bring my changes back |
 | Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |

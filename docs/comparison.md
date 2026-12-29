@@ -22,6 +22,9 @@ is built.
 | Light, sky and fog | All three | After it. The values are in the inspector from the start |
 | Terrain | Unreal and Unity | After it |
 | Animation, effects, sound | All three | After it |
+| Moving to a new engine version | All three convert projects | After it. The app changes known names and shows what is left |
+| Tests and rules for the game | All three have a way to run tests | After it, with rules that play the game |
+| Resources, states and systems | Unity has windows for its own entity system | After it. It follows how Bevy works |
 | Path finding | All three | After it, library chosen |
 | Behaviour of characters | Unreal and Unity | Watching it after the first release. Editing it waits for a library |
 | Cutscenes | Unreal and Unity | After it |

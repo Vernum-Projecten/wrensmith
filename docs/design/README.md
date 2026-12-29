@@ -301,3 +301,97 @@ Getting work back after a crash. Requirements: SAV-3.
 Files that moved, and how to repair them. Requirements: AST-3.
 
 ![Missing files screen: files that moved, and how to repair them](missing-files.jpg)
+
+### Game stopped
+
+The game crashed and the editor is still there. Requirements: SCN-4, SCN-32.
+
+![Game stopped screen: the game crashed and the editor is still there](game-stopped.jpg)
+
+### Changed elsewhere
+
+Another program changed a file you are working on. Requirements: SAV-4.
+
+![Changed elsewhere screen: another program changed a file you are working on](changed-elsewhere.jpg)
+
+### Unsaved work
+
+Closing with changes that are not saved. Requirements: SAV-2.
+
+![Unsaved work screen: closing with changes that are not saved](unsaved.jpg)
+
+## Go deeper
+
+### World
+
+Resources, states and systems of the running game. Requirements: SCN-33.
+
+![World screen: resources, states and systems of the running game](world.jpg)
+
+### Add component
+
+Choosing a component, or making one from a form. Requirements: SCN-8, SCN-34.
+
+![Add component screen: choosing a component, or making one from a form](add-component.jpg)
+
+### Checks
+
+Tests in the code, and rules that play the game. Requirements: TSK-6, TSK-10.
+
+![Checks screen: tests in the code, and rules that play the game](checks.jpg)
+
+### New Bevy version
+
+Moving a project step by step. Requirements: PRJ-8, Q-13.
+
+![New Bevy version screen: moving a project step by step](new-bevy-version.jpg)
+
+### Layout
+
+Four views, a loose panel and saved layouts. Requirements: DSK-7, DSK-12.
+
+![Layout screen: four views, a loose panel and saved layouts](layout.jpg)
+
+### Shortcuts
+
+Every shortcut, with a conflict. Requirements: DSK-3, DSK-8, DSK-11.
+
+![Shortcuts screen: every shortcut, with a conflict](shortcuts.jpg)
+
+## Shape an idea together
+
+### Connect an AI tool
+
+The exact change to a file, before it is made. Requirements: AI-4, AI-10.
+
+![Connect an AI tool screen: the exact change to a file, before it is made](connect-ai.jpg)
+
+### Without an AI tool
+
+The editor with no AI tool installed. Requirements: AI-3, AI-6.
+
+![Without an AI tool screen: the editor with no AI tool installed](without-ai.jpg)
+
+### Draw
+
+Marks on a picture of the game. Requirements: CTL-5.
+
+![Draw screen: marks on a picture of the game](draw.jpg)
+
+### Versions
+
+Three results of one idea beside each other. Requirements: TSK-11, AI-8.
+
+![Versions screen: three results of one idea beside each other](versions.jpg)
+
+### Make a model
+
+An agent makes a model in Blender. Requirements: BLN-4, BLN-5.
+
+![Make a model screen: an agent makes a model in Blender](make-model.jpg)
+
+### First steps
+
+A tour in the real editor. Requirements: FST-4.
+
+![First steps screen: a tour in the real editor](first-steps.jpg)

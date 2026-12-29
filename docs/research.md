@@ -128,6 +128,9 @@ Read on 29 December 2026.
   [multiplayer](https://docs.unity3d.com/6000.7/Documentation/Manual/multiplayer.html) and
   [version control](https://docs.unity3d.com/6000.7/Documentation/Manual/VersionControl.html).
   Unreal has [Enhanced Input](https://dev.epicgames.com/documentation/en-us/unreal-engine/enhanced-input-in-unreal-engine).
+- Godot's [feature list](https://docs.godotengine.org/en/stable/about/list_of_features.html)
+  also names a ruler, snapping to corners, offline help, live scene editing and running
+  several copies of the game. The first three became requirements.
 - The other cells of the comparison come from general knowledge and still need a source.
 - Not read: Unity's AI assistant, and the material, animation and terrain editors of
   these engines.

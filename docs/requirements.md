@@ -52,6 +52,7 @@ far, and will sometimes need help.
 | PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
 | PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
 | PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
+| PRJ-8 | Should | Move a project to a new Bevy version in a copy: change known names, show add-ons that do not fit yet, and compare before and after. |
 
 ### First use
 
@@ -61,6 +62,7 @@ far, and will sometimes need help.
 | FST-2 | Must | Go from the first start to a running example through at most three decisions. |
 | FST-3 | Must | Show the progress of the first Bevy build, which takes minutes, and let the user look around meanwhile. |
 | FST-4 | Should | Offer a short tour that uses the example project. |
+| FST-5 | Should | Show help for Bevy and for the game's own code beside the work, also without a network. |
 
 ### Desktop
 
@@ -76,6 +78,8 @@ far, and will sometimes need help.
 | DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
 | DSK-9 | Should | Open more than one project, each in its own window. |
 | DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |
+| DSK-11 | Should | Start from the shortcuts of Blender, Unity, Unreal Engine or Godot, and show conflicts. |
+| DSK-12 | Should | Show several views of the scene at once, and put panels on a second screen. |
 
 ### Saving and recovery
 
@@ -153,6 +157,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-30 | Should | Replace the code of a system in the running game after a save. |
 | SCN-31 | Must | Say after each change whether it is live or needed a restart. |
 | SCN-32 | Should | Go back to the same place in the game after a restart. |
+| SCN-33 | Should | Show and change the resources and states of the running game, and show its systems with their order. |
+| SCN-34 | Should | Make a new component from a form that writes the Rust code. |
+| SCN-35 | Should | Measure distances, and snap to the corners and surfaces of other things. |
+| SCN-36 | Should | Play as a chosen screen size, and with a controller. |
 
 ### Parts of the game
 
@@ -190,6 +198,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AST-4 | Should | Update the references when an asset is moved or renamed in the app. |
 | AST-5 | Must | Search and filter assets by type and folder. |
 | AST-6 | Must | Drag an asset into the 3D view or onto a field of the inspector. |
+| AST-7 | Should | Set size and compression for images, and quality for sounds, per file or folder. |
 
 ### Shipping a game
 
