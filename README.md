@@ -1,6 +1,8 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
+<img src="docs/design/brand/icon.svg" alt="A wren standing on an anvil" width="96">
+
 # Wrensmith
 
 Wrensmith is a planned open source desktop app for making 3D games in Rust with

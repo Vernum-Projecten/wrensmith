@@ -176,6 +176,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | --- | --- | --- |
 | GIT-1 | Should | Show changed files, commit chosen ones, and get and send commits. |
 | GIT-2 | Should | Show a changed scene as pictures and as a list of changed things. |
+| GIT-3 | Should | Merge two versions of a scene thing by thing, and ask only where both changed the same value. |
 
 ### Code
 

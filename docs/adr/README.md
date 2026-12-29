@@ -36,5 +36,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0023](0023-extending.md) | Extending without foreign code in the app | Proposed, phase 1 |
 | [0024](0024-bevy-first.md) | Use what Bevy already has first | Accepted |
 | [0025](0025-hot-reload.md) | Changes reach the running game as fast as they can | Proposed, S6 |
+| [0026](0026-working-together.md) | Working together through Git first, live sessions later | Proposed |
 
 A new record copies the headings of an existing one and takes the next number.

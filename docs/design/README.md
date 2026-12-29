@@ -395,3 +395,17 @@ An agent makes a model in Blender. Requirements: BLN-4, BLN-5.
 A tour in the real editor. Requirements: FST-4.
 
 ![First steps screen: a tour in the real editor](first-steps.jpg)
+
+## Logo
+
+A wren on an anvil, for a small bird that builds and a smith who makes things by hand.
+Below 48 pixels the anvil goes and the bird grows. The files are in [brand](brand):
+
+- `icon.svg` and `icon-small.svg` for the app icon
+- `mark.svg` and `mark-light.svg` in one colour, for light and dark backgrounds
+
+The orange belongs to the logo. The interface keeps its neutral colours. Each system
+needs its own icon format, which is made with the first release. The name still needs a
+trademark check (issue #11), and the logo belongs in that check.
+
+![Logo sheet: the icon at several sizes, one colour versions and the ideas that were not chosen](logo.jpg)

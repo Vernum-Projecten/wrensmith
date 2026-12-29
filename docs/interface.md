@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 60 screens.
+[screen designs](design/README.md) show 60 screens and the logo.
 
 ```text
 +------------------------------------------------------------------+

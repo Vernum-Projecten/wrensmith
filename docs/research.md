@@ -155,6 +155,26 @@ Read on crates.io on 29 December 2026. None has been run.
 | `bevy_fluent` | 0.16.0 | MIT or Apache-2.0 | Yes |
 | `big-brain`, `bevy_behave`, `oxidized_navigation` | | | No |
 
+## Working together
+
+Read on 29 December 2026, mostly through search summaries of the pages below.
+
+- Unreal's Multi-User Editing has a server on one computer, for a local or private
+  network. Epic does not support it over the open internet. Changes stay in the session
+  until someone keeps them.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/multi-user-editing-overview-for-unreal-engine>
+- Scene Fusion for Unity has a host and locks what someone selects. Its page lists
+  Unity 2021.3 and 2022.3. <https://assetstore.unity.com/packages/slug/285234>
+- Godot has young add-ons, such as GodotWithU for a local or private network.
+  <https://godotengine.org/asset-library/asset/4870>
+- JetBrains ends Code With Me and turns its public relays off in the first quarter of 2027.
+  It says demand "peaked during the pandemic and has since shifted".
+  <https://blog.jetbrains.com/platform/2026/03/sunsetting-code-with-me/>
+- `iroh` 1.7.0 (MIT or Apache-2.0) connects computers directly over QUIC, and uses a relay
+  when that fails. By default these are relays of the company number 0, and
+  `iroh-relay` is the program to run one yourself. Not run by us.
+  <https://docs.rs/iroh/latest/iroh/>
+
 ## Agent-first apps
 
 - Cursor 3 of 2 April 2026 added an Agents Window that runs many agents at once. The
