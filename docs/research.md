@@ -63,6 +63,40 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 | `alacritty_terminal` | 0.26.0 | Terminal state |
 | `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
 
+### Libraries for files, logs and a second start
+
+Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`toml_edit`](https://docs.rs/toml_edit/0.25.22/toml_edit/) | 0.25.22 | MIT or Apache-2.0 | Changes a TOML file and keeps comments and order. The `toml-rs` project, which also makes the parser of Cargo | One module, `document` |
+| [`tempfile`](https://docs.rs/tempfile/3.27.0/tempfile/) | 3.27.0 | MIT or Apache-2.0 | Makes a new file beside the old one with the right permissions. Steven Allen | Some lines in `save` |
+| [`tracing`](https://docs.rs/tracing/0.1.45/tracing/) | 0.1.45 | MIT | The events for logs. The Tokio project | High, because all code calls it |
+| [`tracing-subscriber`](https://docs.rs/tracing-subscriber/0.3.24/tracing_subscriber/) | 0.3.24 | MIT | Turns events into lines. The Tokio project | One small module |
+| [`interprocess`](https://docs.rs/interprocess/2.4.11/interprocess/) | 2.4.11 | 0BSD or Apache-2.0 | Named pipes on Windows and Unix sockets, without `unsafe` in our code. One person, with six releases since October 2026 | Two files in `start` |
+| [`widestring`](https://docs.rs/widestring/1.2.1/widestring/) | 1.2.1 | MIT or Apache-2.0 | The text type that `interprocess` asks for on Windows | Goes with `interprocess` |
+| [`serde_json`](https://docs.rs/serde_json/1.0.157/serde_json/), [`serde`](https://docs.rs/serde/1.0.230/serde/) | 1.0.157, 1.0.230 | MIT or Apache-2.0 | The messages of a second start. The `serde-rs` project | One file |
+| [`getrandom`](https://docs.rs/getrandom/0.4.4/getrandom/) | 0.4.4 | MIT or Apache-2.0 | A name for the socket that nobody can guess. The `rust-random` project | One line |
+| [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
+
+- `tracing-appender` 0.2.6 starts a new file by time only. Its builder can keep the last
+  files by number, and has no limit in bytes, for one file or for all together. So the
+  limit is our own code.
+  <https://docs.rs/tracing-appender/0.2.6/tracing_appender/rolling/struct.Builder.html>
+- `toml_edit` writes `\n` for `\r\n` and drops a byte order mark, found by a test. We put
+  both back.
+- `interprocess` has no time limits for pipes on Windows, and its reader takes an empty pipe
+  in non-blocking mode for a closed one. So each conversation has its own thread, and the
+  one who waits has the time limit.
+- `interprocess` cannot set the permissions of a socket on macOS. A folder that only the
+  user can open protects it.
+- The path of a Unix socket has room for 104 bytes on macOS and 108 on Linux, which a long
+  home folder can exceed.
+- Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
+  process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
+- Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
+  missing folder with mode 0700. <https://specifications.freedesktop.org/basedir/latest/>
+
 ## Interface frameworks
 
 - GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has

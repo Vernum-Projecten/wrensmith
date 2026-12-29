@@ -9,6 +9,7 @@
 - [How you will work with it](guide/how-you-work.md)
 - [Using your own AI tool](guide/your-ai-tool.md)
 - [Questions and answers](guide/questions.md)
+- [Settings and files](settings.md)
 - [Roadmap](roadmap.md)
 - [Compared with other engines](comparison.md)
 - [All the screens](design/README.md)
