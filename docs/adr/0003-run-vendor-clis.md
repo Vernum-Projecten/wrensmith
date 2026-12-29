@@ -3,7 +3,7 @@
 
 # 0003: Run the vendors' own CLIs in a terminal
 
-Status: proposed, 2026-12-29. Spike S2 and the vendors' answers decide.
+Status: proposed, 2026-12-29. Spike S2 decides.
 
 ## Context
 
@@ -32,6 +32,8 @@ consumer accounts moved to Antigravity CLI.
 - New vendor features work on the day they ship.
 - Wrensmith cannot style the conversation or read it reliably.
 - A good terminal panel is real work.
-- Antigravity's terms cover this use most clearly. Anthropic and OpenAI are
-  asked for confirmation before the public release. A vendor that objects is
-  opened in the user's own terminal app or removed.
+- The owner decided on 2026-12-29 that this use needs no separate permission. It
+  is the same as running the official CLI in the terminal of a code editor.
+- That holds while Wrensmith leaves the CLI unmodified, does not bundle it and
+  never handles its login. A change to any of these takes a new record.
+- If a vendor objects, its CLI opens in the user's own terminal app.

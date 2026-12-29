@@ -71,8 +71,7 @@ This is a reading of public pages by a developer. It is no legal advice.
   unmodified Claude Code binary with their own Claude subscription".
 - "preinstalling or running Claude Code in your products or services" requires
   the Commercial Terms. Whether a desktop app that starts the user's own
-  installation falls under this is unstated. **Ask Anthropic before the public
-  release.**
+  installation falls under this is unstated. See ADR 0003 for the owner's decision.
 - Plain text may say that a product runs Claude Code. Product names and logos
   may not use the brand.
 
@@ -81,8 +80,8 @@ This is a reading of public pages by a developer. It is no legal advice.
 - MCP servers are configured in `~/.codex/config.toml`, or in
   `.codex/config.toml` for trusted projects.
   <https://learn.chatgpt.com/docs/extend/mcp>
-- No statement was found on starting the unmodified CLI from another app. **Ask
-  OpenAI before the public release.**
+- No statement was found on starting the unmodified CLI from another app.
+  See ADR 0003 for the owner's decision.
 - "Sign in with ChatGPT" officially lets open source apps use a user's plan. The
   app then holds the user's tokens, which AI-3 rules out.
   <https://developers.openai.com/siwc/quickstart.md>
