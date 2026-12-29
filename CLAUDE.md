@@ -15,6 +15,11 @@ The repository holds the design. There is no code yet.
   `wrensmith_engine` (ADR 0013).
 - Wrensmith is a full game editor with the agent inside (ADR 0017). A person can do
   everything by hand, and an agent uses the same commands.
+- Wrensmith is a complete product for people who make their own games. We make no
+  game of our own, only a small example (ADR 0019). `docs/comparison.md` says what is
+  planned and what is left out.
+- Every edit goes through a command that can be undone (ADR 0020). The interface
+  never names one AI vendor as if it were the only one.
 - Check `docs/reuse.md` before building something from scratch. Copy only under
   the rules of ADR 0014.
 - Check outside facts against official documentation and record the date in

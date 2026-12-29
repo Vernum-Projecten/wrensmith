@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 23 screens.
+[screen designs](design/README.md) show 45 screens.
 
 ```text
 +------------------------------------------------------------------+
@@ -32,7 +32,7 @@ game maker finds things where they expect them. The
 | Assets | Console | Problems | Profiler         |                 |
 | folders | previews of every asset             | Add component   |
 +------------------------------------------------+-----------------+
-| Saved            Errors  Warnings  Git branch  Agent status      |
+| Saved            Errors  Warnings  Git branch  [AI tools]        |
 +------------------------------------------------------------------+
 ```
 
@@ -41,6 +41,11 @@ game maker finds things where they expect them. The
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
+- **The AI tools button** at the bottom right opens a panel with every AI tool on this
+  computer and the MCP server. You choose the tool for new tasks there and set what AI
+  tools may do. The button is green when the server runs, and says when a tool has a
+  question. It never names one vendor.
+- **Saved** at the bottom left opens the list of background work and messages.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
@@ -72,6 +77,14 @@ look different.
 | Code | Change code beside the running game | Save |
 | Changes | Check what the agent did | Keep or undo |
 | Checkpoints | See and return to an earlier state | Go back |
+| AI tools | Choose an AI tool and see the MCP server | Use this |
+| Activity | See background work and messages | Answer or stop |
+| Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
+| Undo history | Go to an earlier step | Click a step |
+| Profiler | Find what makes the game slow | Record |
+| Git | Review and commit changes | Commit |
+| Recovery | Get work back after a crash | Bring my changes back |
+| Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |
 | Settings | Change a preference | Applies at once |
 
@@ -106,6 +119,8 @@ look different.
 | Task | One goal given to an agent, with its result |
 | Proof | What shows that a task worked |
 | Scene | A saved arrangement of entities |
+| Template | A thing whose copies follow its changes |
+| Add-on | A Rust crate that adds something to a game |
 | Play | Run the game from the editor |
 | Checkpoint | A saved state of the whole project |
 | AI session | One vendor CLI running in the terminal |

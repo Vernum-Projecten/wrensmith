@@ -26,8 +26,8 @@ actions. Sources are in the [research](../research.md#code-editing).
 2. Start the `rust-analyzer` from the user's Rust toolchain as a separate process,
    and connect it to the editor through the Language Server Protocol.
 3. Keep it small: open, edit, save, search, completion, errors in the text, go to
-   definition, rename and formatting. A debugger, extensions and a Git client are
-   left to other editors.
+   definition, rename and formatting. A debugger and editor extensions are left to
+   other editors. Git has its own small view ([ADR 0019](0019-complete-product.md)).
 4. The game keeps running beside the code, and the message box for the agent works on
    selected code.
 5. Any other editor still works on the same files. The user can choose one to open

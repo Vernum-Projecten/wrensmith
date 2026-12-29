@@ -113,6 +113,27 @@ as the interface, so you can undo them. Planned tools:
 
 Restoring a checkpoint is a user action in the app. The AI can only propose it.
 
+The "AI tools" button in the interface shows this server, the connected tools and
+what they may do. The app starts it with the project.
+
+### Commands and undo
+
+Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo.md)).
+The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
+palette and the MCP tools come from the same register.
+
+### Background work
+
+Builds, imports, exports, tests and AI tasks are jobs with a name, progress, a result
+and a way to stop. The shell shows them in one list. No job blocks the window.
+
+### Tools per area
+
+Physics, controls, path finding, sound and the other areas each have one chosen
+library behind one boundary ([ADR 0022](adr/0022-game-libraries.md)). Components from
+the game's own code show in the inspector through Bevy's type information
+([ADR 0023](adr/0023-extending.md)).
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -150,7 +171,7 @@ sequenceDiagram
   You->>W: Start an AI session
   W->>W: Record a checkpoint
   W->>CLI: Start in the terminal
-  You->>CLI: "Make fast creatures use more energy"
+  You->>CLI: "Make running cost more energy"
   CLI->>CLI: Edit Rust files
   CLI->>W: Play
   W->>W: cargo build
@@ -194,6 +215,9 @@ The crates without Bevy or GPUI compile fast and are tested without a window. Th
 | `assets/models/*.glb` | Exported models | Yes, Git LFS advised |
 | `wrensmith.toml` | Shared project settings | Yes |
 | `.wrensmith/` | Local state and build output | No |
+
+Assets are referred to by path, as Bevy does, without id files beside them
+([ADR 0021](adr/0021-project-data.md)).
 
 ## Versions
 

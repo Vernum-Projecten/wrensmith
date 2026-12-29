@@ -92,8 +92,45 @@ Read on 29 December 2026.
 - Roblox Studio: Explorer, Properties, Output and Toolbox, with the Assistant as a
   chat panel. It adds scripts to the selected object.
   <https://create.roblox.com/docs/assistant/guide>
+- Checked for the [comparison](comparison.md), by finding the manual page of each area:
+  Godot's manual has pages on [input](https://docs.godotengine.org/en/stable/tutorials/inputs/index.html),
+  [physics](https://docs.godotengine.org/en/stable/tutorials/physics/index.html),
+  [navigation](https://docs.godotengine.org/en/stable/tutorials/navigation/index.html),
+  [languages](https://docs.godotengine.org/en/stable/tutorials/i18n/index.html),
+  [saved games](https://docs.godotengine.org/en/stable/tutorials/io/saving_games.html),
+  [networking](https://docs.godotengine.org/en/stable/tutorials/networking/index.html) and
+  [version control](https://docs.godotengine.org/en/stable/tutorials/best_practices/version_control_systems.html).
+  Unity 6.7's manual has pages on
+  [input](https://docs.unity3d.com/6000.7/Documentation/Manual/Input.html),
+  [physics](https://docs.unity3d.com/6000.7/Documentation/Manual/PhysicsSection.html),
+  [prefabs](https://docs.unity3d.com/6000.7/Documentation/Manual/Prefabs.html),
+  [undo history](https://docs.unity3d.com/6000.7/Documentation/Manual/UndoWindow.html),
+  [multiplayer](https://docs.unity3d.com/6000.7/Documentation/Manual/multiplayer.html) and
+  [version control](https://docs.unity3d.com/6000.7/Documentation/Manual/VersionControl.html).
+  Unreal has [Enhanced Input](https://dev.epicgames.com/documentation/en-us/unreal-engine/enhanced-input-in-unreal-engine).
+- The other cells of the comparison come from general knowledge and still need a source.
 - Not read: Unity's AI assistant, and the material, animation and terrain editors of
   these engines.
+
+## Libraries for games
+
+Read on crates.io on 29 December 2026. None has been run.
+
+| Crate | Version | Licence | Supports Bevy 0.20 |
+| --- | --- | --- | --- |
+| `avian3d` | 0.8.0 | MIT or Apache-2.0 | Yes, 316,000 recent downloads |
+| `bevy_rapier3d` | 0.37.0 | Apache-2.0 | Yes, 86,000 recent downloads |
+| `bevy_enhanced_input` | 0.27.2 | MIT or Apache-2.0 | Yes |
+| `leafwing-input-manager` | 0.22.0 | MIT or Apache-2.0 | Yes |
+| `bevy_rerecast` | 0.6.1 | MIT or Apache-2.0 | Yes |
+| `bevy_landmass` | 0.13.0 | MIT or Apache-2.0 | Yes |
+| `vleue_navigator` | 0.17.0 | MIT or Apache-2.0 | Yes |
+| `bevy_hanabi` | 0.20.0 | MIT or Apache-2.0 | Yes |
+| `bevy_seedling` | 0.9.0 | MIT or Apache-2.0 | Yes |
+| `bevy_kira_audio` | 0.27.1 | MIT or Apache-2.0 | Yes |
+| `moonshine-save` | 0.8.0 | MIT | Yes |
+| `bevy_fluent` | 0.16.0 | MIT or Apache-2.0 | Yes |
+| `big-brain`, `bevy_behave`, `oxidized_navigation` | | | No |
 
 ## Agent-first apps
 

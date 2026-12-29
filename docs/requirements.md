@@ -14,6 +14,10 @@ again for something else.
 - **The solo game maker** has an idea, directs the agent, and tunes the result by
   hand. They can read code or are willing to learn.
 
+Both make their own game. Wrensmith makes none of its own
+([ADR 0019](adr/0019-complete-product.md)). The [comparison](comparison.md) shows what
+other engines offer and what is planned here.
+
 The product is a real Rust project. Someone who never wants to see code can get
 far, and will sometimes need help.
 
@@ -46,6 +50,8 @@ far, and will sometimes need help.
 | PRJ-3 | Must | Check for the Rust toolchain and system libraries, and say how to install what is missing. |
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
 | PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
+| PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
+| PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
 
 ### First use
 
@@ -69,6 +75,7 @@ far, and will sometimes need help.
 | DSK-7 | Must | Resize, hide, move and reset panels, and remember the layout per project. |
 | DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
 | DSK-9 | Should | Open more than one project, each in its own window. |
+| DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |
 
 ### Saving and recovery
 
@@ -79,6 +86,7 @@ far, and will sometimes need help.
 | SAV-3 | Must | Offer unsaved scene work again after a crash. |
 | SAV-4 | Must | Notice files changed outside the app. Reload them, or ask when there are unsaved edits. |
 | SAV-5 | Must | Never leave a half-written file, also when the computer stops during a save. |
+| SAV-6 | Should | Show the undo steps as a list with their author, and go to any step. |
 
 ### Tasks and proof
 
@@ -133,6 +141,29 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-18 | Should | Make particle effects, with values that change over the life of a particle. |
 | SCN-19 | Should | Place sounds in the world, and set their levels in a mixer. |
 | SCN-20 | Should | Lay out the menus and displays of the game itself. |
+| SCN-21 | Must | Select several things, see the values they share, and change or line them up together. |
+| SCN-22 | Must | Add shapes, lights, cameras and project assets from one menu with search. |
+| SCN-23 | Must | Offer the actions for a thing in a right-click menu, also from the keyboard. |
+| SCN-24 | Should | Edit collision shapes in the 3D view, and choose which layers collide. |
+| SCN-25 | Should | Set the time of day, sky, fog and camera look together, with ready-made choices. |
+| SCN-26 | Should | Show where characters can walk, and the path one takes. |
+| SCN-27 | Should | Show what a character decides, and why, while the game plays. |
+| SCN-28 | Should | Make cutscenes on a timeline with cameras, movement, sound and texts. |
+
+### Parts of the game
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| GAM-1 | Should | Set keys and controller buttons per action and situation, and try them. |
+| GAM-2 | Should | Keep the texts of the game in a table per language, and show what is missing or too long. |
+| GAM-3 | Should | Choose what a saved game holds, and test older saved games. |
+
+### Git
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| GIT-1 | Should | Show changed files, commit chosen ones, and get and send commits. |
+| GIT-2 | Should | Show a changed scene as pictures and as a list of changed things. |
 
 ### Code
 
@@ -179,6 +210,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
 | AI-10 | Must | Ask before writing an MCP file, and show the change. |
 | AI-11 | Should | Give new projects an instruction file that tells an AI the Bevy version and conventions. |
+| AI-12 | Must | Treat all AI tools the same. One "AI tools" button shows each tool's state, chooses the one for new tasks, and names no vendor itself. |
+| AI-13 | Must | Show whether the MCP server runs and which tools are connected, and offer to start it again or stop it. |
+| AI-14 | Must | Set what AI tools may do per kind of action: look, change the scene, play. Going back to a checkpoint is always up to the user. |
+| AI-15 | Should | Connect another program to the MCP server. |
 
 ### Blender
 
@@ -230,9 +265,8 @@ Every "Must" requirement has at least one test or a written manual check before
 the first public release. The issue that builds it names the id. A requirement
 that turns out wrong is changed here in the same pull request as the code.
 
-## The proving project
+## The example game
 
-A small evolution game is built alongside Wrensmith: creatures with genes,
-food, mutation and selection on a terrain. It lives in its own repository. It
-tests procedural bodies, thousands of entities, live inspection and long AI
-sessions. A Wrensmith feature that the game never needs gets a lower priority.
+Wrensmith ships one small example game with terrain, characters, plants and sound. It
+is a template and the material for the tour. The tests open it, and the measurements
+above use it. It shows features and is not a product of its own.

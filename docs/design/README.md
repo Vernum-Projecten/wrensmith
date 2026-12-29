@@ -4,7 +4,7 @@
 # Screen designs
 
 These pictures show how Wrensmith should look and what each screen holds. They are
-drawings, and nothing here is built yet. Numbers, names and file contents are
+drawings, and nothing here is built yet. The island project in them is an example. Numbers, names and file contents are
 examples. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
 
@@ -158,3 +158,145 @@ Theme, AI tools and privacy. Requirements: DSK-8, Q-7.
 The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
 
 ![Linux light screen: the light theme, with the menus inside the window](linux-light.jpg)
+
+## Set up the game
+
+### Project settings
+
+Name, window, icon and graphics. Requirements: PRJ-6.
+
+![Project settings screen: name, window, icon and graphics](project-settings.jpg)
+
+### Controls
+
+Actions with their keys and buttons. Requirements: GAM-1.
+
+![Controls screen: actions with their keys and buttons](controls.jpg)
+
+### Languages
+
+The texts of the game in every language. Requirements: GAM-2.
+
+![Languages screen: the texts of the game in every language](languages.jpg)
+
+### Saved games
+
+What is saved, and trying older saved games. Requirements: GAM-3.
+
+![Saved games screen: what is saved, and trying older saved games](saved-games.jpg)
+
+### Add-ons
+
+Crates with their licence and Bevy support. Requirements: PRJ-7.
+
+![Add-ons screen: crates with their licence and Bevy support](add-ons.jpg)
+
+## Shape the world
+
+### Physics
+
+Collision shapes, and what collides with what. Requirements: SCN-24.
+
+![Physics screen: collision shapes, and what collides with what](physics.jpg)
+
+### Light and sky
+
+Time of day, sun, fog and camera look. Requirements: SCN-25.
+
+![Light and sky screen: time of day, sun, fog and camera look](light-and-sky.jpg)
+
+### Paths
+
+Where characters can walk, and one path. Requirements: SCN-26.
+
+![Paths screen: where characters can walk, and one path](paths.jpg)
+
+### Behaviour
+
+What a character decides, and why. Requirements: SCN-27.
+
+![Behaviour screen: what a character decides, and why](behaviour.jpg)
+
+### Cutscene
+
+Shots, movement, light, music and texts on a timeline. Requirements: SCN-28.
+
+![Cutscene screen: shots, movement, light, music and texts on a timeline](cutscene.jpg)
+
+## Work faster
+
+### Add
+
+One menu with everything you can add. Requirements: SCN-22.
+
+![Add screen: one menu with everything you can add](add.jpg)
+
+### Right-click menu
+
+Actions for the thing under the pointer. Requirements: SCN-23.
+
+![Right-click menu screen: actions for the thing under the pointer](right-click.jpg)
+
+### Several things
+
+Four things selected, with their shared values. Requirements: SCN-21, CTL-1.
+
+![Several things screen: four things selected, with their shared values](several-things.jpg)
+
+### Template
+
+Changing a template that copies follow. Requirements: SCN-11.
+
+![Template screen: changing a template that copies follow](template.jpg)
+
+### Undo history
+
+Every step with its author. Requirements: SAV-1, SAV-6.
+
+![Undo history screen: every step with its author](undo-history.jpg)
+
+## Look after the project
+
+### AI tools
+
+Every AI tool, the MCP server, and what AI tools may do. Requirements: AI-2, AI-12 to AI-15.
+
+![AI tools screen: every AI tool, the MCP server, and what AI tools may do](ai-tools.jpg)
+
+### Profiler
+
+What makes the game slow. Requirements: SCN-16.
+
+![Profiler screen: what makes the game slow](profiler.jpg)
+
+### Activity
+
+Background work and messages. Requirements: DSK-10, TSK-3.
+
+![Activity screen: background work and messages](activity.jpg)
+
+### Git
+
+Changed files, and a scene change as pictures. Requirements: GIT-1, GIT-2.
+
+![Git screen: changed files, and a scene change as pictures](git.jpg)
+
+## When something is different
+
+### Empty project
+
+An empty world, with four ways to start. Requirements: SCN-22, AST-2.
+
+![Empty project screen: an empty world, with four ways to start](empty-project.jpg)
+
+### Recovery
+
+Getting work back after a crash. Requirements: SAV-3.
+
+![Recovery screen: getting work back after a crash](recovery.jpg)
+
+### Missing files
+
+Files that moved, and how to repair them. Requirements: AST-3.
+
+![Missing files screen: files that moved, and how to repair them](missing-files.jpg)
