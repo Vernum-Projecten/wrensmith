@@ -316,6 +316,12 @@ Every group of the window with its things, from lights to menus. Requirements: S
 
 ![Everything you can add screen: every group of the window with its things, from lights to menus](add-everything.jpg)
 
+### Folders in the assets
+
+Folders that fold out, a file dragged to another folder, and the menu of a folder. Requirements: AST-4, AST-5, AST-8.
+
+![Folders in the assets screen: folders that fold out, a file dragged to another folder, and the menu of a folder](asset-folders.jpg)
+
 ### Add while you search
 
 Typing gives one list of matches. Requirements: SCN-22.
