@@ -535,6 +535,20 @@ Read on 2026-12-29 for ADR 0030.
 - GitHub Pages has a soft limit of 100 GB a month.
   <https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits>
 
+## Several windows
+
+Read on 30 December 2026.
+
+- GPUI Kit opens each window with `gpui_kit::open_window`. Every window has its own focus, menus
+  and messages, and the windows can share data. <https://gpui-kit.com/docs/multi-window>
+- GPUI 0.3.0 has `WindowKind::Normal`, `Floating` and `Dialog`. A `Dialog` blocks the window under
+  it. `WindowOptions` has `is_minimizable` (`src/platform.rs`).
+- GPUI Kit has a component for settings with pages, groups and a search.
+  <https://gpui-kit.com/component/settings>
+- Apple: Settings in the app menu opens a settings window, with its buttons to minimize and
+  maximize dimmed.
+  <https://developer.apple.com/design/human-interface-guidelines/settings>
+
 ## Languages
 
 Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
