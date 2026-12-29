@@ -13,7 +13,8 @@ decide() {
   while IFS= read -r file; do
     any=1
     case "$file" in
-      crates/*) echo "rust=true"; return ;;
+      # The app holds the logo.
+      crates/* | docs/design/brand/*) echo "rust=true"; return ;;
       docs/* | site/* | scripts/site/* | scripts/gh/* | .claude/* | LICENSE* | *.md) ;;
       .github/ISSUE_TEMPLATE/* | .github/workflows/pages.yml | .github/workflows/ai-statement.yml) ;;
       *) echo "rust=true"; return ;;
@@ -32,6 +33,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect false docs/roadmap.md site/index.html README.md
   expect true docs/roadmap.md crates/wrensmith/src/lib.rs
   expect true crates/wrensmith/README.md
+  expect true docs/design/brand/icon.svg
   expect true Cargo.lock
   expect true .github/workflows/ci.yml
   expect true something/new.txt

@@ -3,4 +3,9 @@
 
 //! Tests of the app through its windows.
 
+mod about;
+mod direction;
 mod main_window;
+mod menus;
+#[cfg(windows)]
+mod windows_icon;

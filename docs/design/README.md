@@ -409,10 +409,12 @@ Below 48 pixels the anvil goes and the bird grows. The files are in [brand](bran
 
 - `icon.svg` and `icon-small.svg` for the app icon
 - `mark.svg` and `mark-light.svg` in one colour, for light and dark backgrounds
+- `icon.ico` for Windows, made from the two icons above, with `icon-small.svg` below 48
+  pixels
 - `social-preview.jpg` for links that people share
 
 The orange belongs to the logo. The interface keeps its neutral colours. Each system
-needs its own icon format, which is made with the first release. The name still needs a
+needs its own icon format. The one for macOS is made with the first release. The name still needs a
 trademark check (issue #11), and the logo belongs in that check.
 
 ![Logo sheet: the icon at several sizes, one colour versions and the ideas that were not chosen](logo.jpg)

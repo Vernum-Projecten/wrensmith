@@ -1,29 +1,75 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::component::ActiveTheme;
+use std::sync::Arc;
+
+use gpui_kit::component::menu::AppMenuBar;
+use gpui_kit::component::{ActiveTheme, TitleBar, h_flex, v_flex};
 use gpui_kit::{
-    App, AppContext, Bounds, Context, IntoElement, Render, Styled, Task, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, px, size,
+    App, AppContext, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement, IntoElement,
+    OperatingSystem, ParentElement, Render, Styled, Subscription, Task, Window, WindowBounds,
+    WindowOptions, img, px, size,
 };
 
-use crate::{APP_ID, StartError};
+use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
+use crate::window::{closes_window, sizes_window};
+use crate::{StartError, logo, texts, window};
 
-/// The window that holds one project. It is empty for now.
-#[derive(Debug, Default)]
+/// The window that holds one project. It has its menus, and is empty below them for now.
+#[derive(Debug)]
 #[non_exhaustive]
-pub struct MainWindow;
+pub struct MainWindow {
+    /// The menus inside the window. macOS has them at the top of the screen.
+    menu_bar: Option<MenuBar>,
+    /// The menus act on what has the focus, so something always has it.
+    focus: FocusHandle,
+    _subscriptions: [Subscription; 2],
+}
+
+struct MenuBar {
+    logo: Arc<Image>,
+    menus: Entity<AppMenuBar>,
+}
+
+impl std::fmt::Debug for MenuBar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MenuBar").finish_non_exhaustive()
+    }
+}
 
 impl MainWindow {
     /// Opens a main window in the middle of the screen.
     #[must_use = "the window opens later, and only the task knows whether it did"]
     pub fn open(cx: &mut App) -> Task<Result<(), StartError>> {
         let options = Self::options(cx);
-        let opening = gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Self));
+        let opening =
+            gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Self::new(window, cx)));
         cx.spawn(async move |_| match opening.await {
             Ok(_) => Ok(()),
             Err(error) => Err(StartError(error.into())),
         })
+    }
+
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        Self {
+            menu_bar: (SYSTEM != OperatingSystem::Mac).then(|| MenuBar {
+                logo: logo::small(),
+                menus: AppMenuBar::new(cx),
+            }),
+            focus,
+            _subscriptions: [
+                window::follow_appearance(window, cx),
+                cx.observe_global::<Menus>(|this, cx| {
+                    if let Some(bar) = &this.menu_bar {
+                        // The feature that adds the items is still busy with them.
+                        let menus = bar.menus.clone();
+                        cx.defer(move |cx| menus.update(cx, AppMenuBar::reload));
+                    }
+                }),
+            ],
+        }
     }
 
     #[expect(
@@ -32,21 +78,34 @@ impl MainWindow {
     )]
     fn options(cx: &App) -> WindowOptions {
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        let options = if SYSTEM == OperatingSystem::Mac {
+            window::options(texts::APP_NAME, cx)
+        } else {
+            window::options_with_menu_bar(texts::APP_NAME, cx)
+        };
         WindowOptions {
-            app_id: Some(APP_ID.to_owned()),
-            titlebar: Some(TitlebarOptions {
-                title: Some("Wrensmith".into()),
-                ..TitlebarOptions::default()
-            }),
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(800.), px(500.))),
-            ..WindowOptions::default()
+            ..options
         }
     }
 }
 
 impl Render for MainWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().bg(cx.theme().background)
+        sizes_window(closes_window(v_flex()))
+            .key_context(WINDOW_CONTEXT)
+            .track_focus(&self.focus)
+            .size_full()
+            .bg(cx.theme().background)
+            .children(self.menu_bar.as_ref().map(|bar| {
+                TitleBar::new().child(
+                    h_flex()
+                        .h_full()
+                        .gap_2()
+                        .child(img(Arc::clone(&bar.logo)).size_5())
+                        .child(bar.menus.clone()),
+                )
+            }))
     }
 }

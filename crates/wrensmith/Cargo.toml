@@ -14,7 +14,12 @@ publish.workspace = true
 
 [dependencies]
 gpui-kit.workspace = true
+image.workspace = true
 thiserror.workspace = true
+
+# Puts the icon in the .exe. GPUI Kit builds with the same crate on Windows.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
