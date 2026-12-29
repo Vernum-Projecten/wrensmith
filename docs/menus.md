@@ -1,0 +1,173 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Menus
+
+Everything that the menus will hold, with the [requirement](requirements.md) behind it. This
+page is the plan. An item appears in the app when its feature works, and never earlier.
+
+- macOS shows the menus at the top of the screen. Windows and Linux show them inside the
+  window (DSK-1, DSK-2).
+- Each item is one action. The command palette, shortcuts, buttons and right-click menus use
+  the same one (DSK-6).
+- Phase 1 is the first working editor. The [roadmap](roadmap.md) has all phases. "Later"
+  means a "Should" without a phase.
+- `Mod` is Command on macOS and Control on Windows and Linux.
+
+A feature that adds an action adds it here in the same pull request.
+
+## Wrensmith (macOS only)
+
+On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
+
+| Item | Shortcut | For | Phase |
+| --- | --- | --- | --- |
+| About Wrensmith | | Version and system, to copy | 1 |
+| Check for updates… | | Q-3, Q-7 | 1 |
+| Settings… | `Mod+,` | DSK-8 | 1 |
+| Services, Hide, Hide others, Show all | System | DSK-1 | 1 |
+| Quit Wrensmith | `Mod+Q` | SAV-2 | 1 |
+
+## File
+
+| Item | Shortcut | For | Phase |
+| --- | --- | --- | --- |
+| New project… | `Mod+Shift+N` | PRJ-1 | 1 |
+| Open project… | `Mod+O` | PRJ-2 | 1 |
+| Open recent | | DSK-5 | 1 |
+| New scene | `Mod+N` | SCN-42 | 1 |
+| Open scene… | | SCN-42 | 1 |
+| Save, Save as…, Save all | `Mod+S` | SCN-2, SCN-42 | 1 |
+| Import files… | | AST-2 | 1 |
+| Save a checkpoint | | CHK-1 | 1 |
+| Checkpoints… | | CHK-2, CHK-3 | 1 |
+| Project settings… | | PRJ-6 | 2 |
+| Move to a new Bevy version… | | PRJ-8 | Later |
+| Build the game… | | SHP-1 | 4 |
+| Close tab, Close project | `Mod+W` | SAV-2 | 1 |
+
+## Edit
+
+| Item | Shortcut | For | Phase |
+| --- | --- | --- | --- |
+| Undo, Redo | `Mod+Z`, `Mod+Shift+Z` | SAV-1 | 1 |
+| Undo history | | SAV-6 | 2 |
+| Cut, Copy, Paste | System | SCN-43 | 1 |
+| Duplicate, Delete | `Mod+D` | SCN-7 | 1 |
+| Select all, Select none, Invert selection | `Mod+A` | SCN-21 | 1 |
+| Group, Ungroup | `Mod+G` | SCN-43 | 1 |
+| Line up and spread out | | SCN-21 | 1 |
+| Snap, and its steps | | SCN-7 | 1 |
+| Find, Find in the project | `Mod+F`, `Mod+Shift+F` | COD-2 | 1 |
+| Go to definition, Rename name, Format | | COD-4, COD-6 | 1, later |
+
+## Add
+
+What you add stands where you look, and is selected.
+
+| Item | For | Phase |
+| --- | --- | --- |
+| Empty thing, Shape, Light, Camera | SCN-22 | 1 |
+| Asset from the project… | SCN-22, AST-6 | 1 |
+| Component to the selection… | SCN-8 | 1 |
+| Template, New template from the selection | SCN-11 | 2 |
+| Collision shape | SCN-24 | 2 |
+| Sky, fog and time of day | SCN-25 | 2 |
+| New component in Rust… | SCN-34 | Later |
+| Terrain, Particle effect, Sound, Cutscene | SCN-10, SCN-18, SCN-19, SCN-28 | Later |
+| Menu or display of the game | SCN-20 | Later |
+
+## View
+
+| Item | Shortcut | For | Phase |
+| --- | --- | --- | --- |
+| Command palette… | `Mod+Shift+P` | DSK-6 | 1 |
+| Each panel, on or off | | DSK-7 | 1 |
+| Layouts, Save the layout, Reset the layout | | DSK-7 | 1 |
+| Focus on the selection, Show everything | | SCN-13 | 1 |
+| Perspective, Top, Front, Side | | SCN-13 | 1 |
+| Lit, Unlit, Wireframe | | SCN-14 | 1 |
+| Grid, Lights, Cameras, Collision shapes | | SCN-14 | 1 |
+| Hide the selection, Show only the selection | | SCN-12 | 1 |
+| Saved views | | SCN-44 | Later |
+| Second view of the scene | | DSK-12 | Later |
+| Larger, Smaller, Normal size | `Mod++`, `Mod+-`, `Mod+0` | DSK-15 | 1 |
+| Light, Dark, Strong contrast | | DSK-4, Q-18 | 1 |
+
+## Game
+
+| Item | For | Phase |
+| --- | --- | --- |
+| Play, Pause, One step, Stop | SCN-3 | 1 |
+| Play from here | SCN-3 | 1 |
+| Keep the changed values, Throw them away | CTL-3 | 1 |
+| Build, Stop the build | SCN-5 | 1 |
+| Go to the next error | SCN-9 | 1 |
+| Checks and tests of the game | TSK-10 | Later |
+| Screen size, Controller | SCN-36 | Later |
+| Resources, states and systems | SCN-33 | Later |
+| Keys and buttons… | GAM-1 | 2 |
+| Languages…, Saved games… | GAM-2, GAM-3 | Later |
+
+## Task
+
+| Item | For | Phase |
+| --- | --- | --- |
+| New task… | TSK-1 | 1 |
+| Ask about the selection… | CTL-1 | 1 |
+| All tasks | TSK-2 | 1 |
+| Show the proof | TSK-6 | 1 |
+| Accept, Ask for a change…, Go back | TSK-5 | 1 |
+| Stop | TSK-4 | 1 |
+| Try several versions… | TSK-11 | 4 |
+| AI tools…, What AI may do… | AI-12, AI-14 | 1 |
+
+## Tools
+
+| Item | For | Phase |
+| --- | --- | --- |
+| New terminal | AI-1 | 1 |
+| MCP server | AI-13 | 1 |
+| Missing files… | AST-3 | 1 |
+| Open in Blender | BLN-1 | 2 |
+| Profiler | SCN-16 | 2 |
+| Measure | SCN-35 | Later |
+| Git | GIT-1 | Later |
+| Add-ons… | PRJ-7 | Later |
+| Clean the build files… | PRJ-9 | Later |
+| Open in another code editor | PRJ-5 | Later |
+
+## Window
+
+| Item | For | Phase |
+| --- | --- | --- |
+| Minimise, Zoom, Full screen | DSK-1 | 1 |
+| Background work | DSK-10 | 1 |
+| The open windows | DSK-9 | Later |
+
+## Help
+
+| Item | For | Phase |
+| --- | --- | --- |
+| Guide | Q-17 | 1 |
+| Search the help… | FST-5 | Later |
+| Tour with the example | FST-4 | Later |
+| Shortcuts | DSK-8 | 1 |
+| Report a problem… | DSK-16 | 1 |
+| Show the logs | Q-15 | 1 |
+| Website | | 1 |
+| About Wrensmith (Windows and Linux) | Version and system, to copy | 1 |
+
+## Right-click menus
+
+A right-click menu holds what fits the thing under the pointer, and never an action that
+exists nowhere else (SCN-23).
+
+| On | Items |
+| --- | --- |
+| A thing in the scene | Focus, Duplicate, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
+| The empty scene | Paste, Add, Play from here, Reset the view |
+| A value in the inspector | Copy, Paste, Set back to the default, Ask about this |
+| An asset | Open, Place in the scene, Rename, Show where it is used, Show in Finder or the file manager, Delete |
+| A task | Show the proof, Accept, Go back, Stop |
+| A tab | Close, Close the others, Move to a second screen |

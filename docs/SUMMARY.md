@@ -18,6 +18,7 @@
 - [Requirements](requirements.md)
 - [Architecture](architecture.md)
 - [Interface guide](interface.md)
+- [Menus](menus.md)
 - [Engineering guide](engineering.md)
 - [Threat model](threat-model.md)
 - [What we reuse](reuse.md)
@@ -54,3 +55,4 @@
   - [0029: Checks on a pull request stay under ten minutes](adr/0029-fast-checks.md)
   - [0030: Updates through GitHub Releases, checked with our own key](adr/0030-updates.md)
   - [0031: The interface is grouped by capability](adr/0031-interface-by-capability.md)
+  - [0032: Names, folders and formats that are fixed from the first release](adr/0032-fixed-from-the-first-release.md)

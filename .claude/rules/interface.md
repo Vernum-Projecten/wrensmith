@@ -52,10 +52,18 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
 - Every command is one GPUI action with a name. Menus, shortcuts, buttons and the command
   palette use that one action, with the same words and the same rule for when it is
   available.
+- `docs/menus.md` is the plan for all menus. A feature that adds a command adds it there and
+  to the app in the same pull request. An item without a working feature is not in the app.
 - Names of actions, key contexts and panels end up in files of the user. Never rename one
   without keeping the old name (`deprecated_aliases` for actions).
 - Shortcuts are made with `KeyBinding::load`, always with a key context. Shortcuts come
   before `set_menus`, and the menus are set again when shortcuts or the language change.
+- A right-click menu is a `NativeMenu` made from the same `gpui_kit::Menu` items as the menu
+  bar. It is the system's own menu on macOS and Windows, and drawn by GPUI on Linux, where it
+  stays inside the window. A menu that opens from a button is a `DropdownMenu`.
+- Focus the thing that was clicked before a `NativeMenu` opens. Its action goes to the focus.
+- Call `set_window_menu` after every `set_menus`. macOS finds the Window menu by its English
+  name only, so a translation would lose it.
 - An overlay takes the focus and gives it back. Escape closes the top one.
 
 ## Look and words
@@ -84,7 +92,7 @@ the source of the pinned version differ, follow the source.
 |---|---|
 | Any screen | `design-guides`, `coding-guides`, `accessibility` |
 | State and work in the background | `entity`, `context`, `task`, `global` |
-| Menus, shortcuts and commands | `action`, `keybinding`, `focus`, `event` |
+| Menus, shortcuts and commands | `action`, `keybinding`, `focus`, `event`, `native-extension` |
 | Windows and dialogs | `window`, `multi-window` |
 | Texts in the interface | `i18n`, `fonts`, `text-system`, `shared-string` |
 | Icons and pictures | `assets`, `image` |
