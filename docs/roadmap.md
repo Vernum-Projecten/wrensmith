@@ -66,7 +66,7 @@ game in under 30 minutes, excluding the first Bevy compile.
 ## Phase 4: wider
 
 AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
-worktrees, the modes for terrain, animation, effects, sound
+worktrees, the tools for terrain, animation, effects, sound
 and game menus, and release builds of games. Then path finding, behaviour, cutscenes,
 languages, saved games, add-ons and the Git view. The people who use Wrensmith decide
 the order.

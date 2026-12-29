@@ -1,0 +1,101 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# What the pictures do not show
+
+On 2026-12-29 the first designs were held against the 129 component pages of GPUI Kit 1.2.0
+and its design guide. The [pictures](../design/README.md) were drawn again with the result. This page
+holds what a picture cannot show, for the person who builds the screen. Nothing was run, so
+each point is tried again then. A point leaves this list when the app has it.
+
+## For every screen
+
+- `Kbd` writes the shortcuts: `⌘P` on macOS and `Ctrl+P` on Windows and Linux.
+- A button with only an icon has a name and a tooltip.
+- Two columns go below each other in a narrow window and at 200% text. Wide tables keep
+  their first column in place and scroll sideways. Cards wrap.
+- `Dialog` puts the focus on its first control, and its footer does not wrap by itself. We set
+  the focus on the safe button and turn wrapping on. Only the middle part scrolls.
+- `Diff` needs a fixed height and scrolls itself, so it never stands in another scrolling area.
+- The normal text is 13 px and the smallest is 12 px. GPUI Kit uses 14 px for the text of
+  buttons and fields, and icons of 12, 14, 16 and 24 px. The first panel we build settles how
+  the theme gives our sizes.
+
+## The frame
+
+- **Top bar:** nothing moves into a menu by itself when the window is narrow. We choose what
+  does, as in [the smallest window](small-window.jpg).
+- **Assets:** a dock goes under the centre, or under both sides. For our form the tree, the
+  view and the assets are splits in the centre, and only the inspector is a side dock.
+- **The + after the tabs** stands at the far right, where `DockSkin` puts panel buttons.
+- **A dragged tab** shows its title and a plain coloured area where it lands. A panel cannot
+  float or leave its window.
+- **Windows and Linux:** `TitleBar` is 34 px high, and the menu words need more at 200% text.
+  In a narrow window the project name goes first.
+- **Linux:** the window buttons follow the desktop, so they may stand at the left or be
+  missing. When the system draws its own title bar there are two bars.
+
+## Scene and tools
+
+- **Scene tree:** a click on a thing with children also opens or closes it in `Tree`. We want
+  only the arrow to do that.
+- **Message box:** a `Popover` closes when you click outside it. Here you click in the 3D view
+  to add a thing, so only Escape and the cross close it.
+- **Assets:** a double-click opens, and so does Enter. In the drawing on the canvas one click
+  opens, because a drawing has no double-click.
+- **Right-click menus** are `NativeMenu`, without shortcuts and without red items.
+- **Terrain:** the brushes are tiles on the `RadioGroup` of Base. Ground layers change order by
+  dragging and with the keyboard. The eye says "shown" or "hidden" to a screen reader.
+  "Keep away" takes several values.
+- **Physics:** each cell of "What collides" has a name, such as "Ground and Food". "Touches"
+  takes several values.
+- **Light and sky:** the slider of the sun runs over a large range of lux, so it is
+  logarithmic. The hour is a `TimeField`.
+- **Material:** the colour field takes a hex value in its popup. A bright glow is a colour
+  times a strength, because the picker cannot go above 1.
+- **Sound:** the mixer scrolls sideways when it does not fit.
+- **Behaviour:** the list beside the boxes is the way for keyboard and screen reader.
+- **Animation and cutscene** share one timeline, with one ruler and one zoom. Its rows grow
+  with the text.
+- **Game menus:** the arrow keys move the selected box.
+- **First steps:** the card stays inside the window and does not cover the thing it explains.
+
+## Agent, code and messages
+
+- **Agent:** we cannot read the vendor's program reliably (ADR 0003). The steps and the
+  question come from our own MCP tools. Without them you see
+  [that the AI waits](agent-waiting.jpg), with a button to its terminal.
+- **Code:** the editor has no buttons inside a line. "Ask about this" is our own button over
+  the editor.
+- **Build error:** the message stands below the code, and the bar in the 3D view is an `Alert`
+  in that view. A `Notification` would cover the panel below.
+- **MCP server:** the title and the server buttons stay, and the rest scrolls.
+- **Make a model:** the remove button of a picture shows only under the mouse in `Attachment`.
+  We add a visible way.
+- **Draw:** "Add a thing from the scene" is the way without a mouse.
+- **Profiler and systems:** a `Chart` has no clicks and no keyboard. Buttons go to the slow
+  frame before and after, and the same numbers stand in a table.
+- **Languages:** `DataTable` has no key to change a cell. Enter opens it, Enter keeps it and
+  Escape leaves it.
+- **Keys and buttons:** `Kbd::label` writes the keys of the game as words, such as Shift.
+- **Game stopped:** a card in the 3D view takes the focus and is announced. The console and
+  the inspector stay usable.
+
+## Nothing gets lost
+
+| Screen | The focus starts on | Escape and the cross |
+| --- | --- | --- |
+| Unsaved work | Save and close | Cancel |
+| Recovery | Bring my changes back | The choice comes back at the next start |
+| Changed elsewhere | Keep both | Nothing is written |
+| Connect an AI tool | Add and connect | Not now |
+| The game is being built | Hide | Hide, and never Stop |
+
+"Throw away" in Git asks first, because it cannot be undone.
+
+## Not drawn yet
+
+- Setup on Windows, with Visual Studio Build Tools, and on Linux, with a C compiler.
+- The signing row of "Build the game" on Windows. Linux has none.
+- Strong contrast. A choice for other themes comes only when their licences allow it.
+- Missing files with hundreds of rows.

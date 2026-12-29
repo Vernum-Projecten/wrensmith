@@ -12,7 +12,7 @@
 - [Roadmap](roadmap.md)
 - [Compared with other engines](comparison.md)
 - [All the screens](design/README.md)
-- [Changes to the designs](design/changes.md)
+- [What the pictures do not show](design/notes.md)
 
 # How it is made
 
@@ -58,3 +58,4 @@
   - [0030: Updates through GitHub Releases, checked with our own key](adr/0030-updates.md)
   - [0031: The interface is grouped by capability](adr/0031-interface-by-capability.md)
   - [0032: Names, folders and formats that are fixed from the first release](adr/0032-fixed-from-the-first-release.md)
+  - [0033: You open the thing that you want to change](adr/0033-open-what-you-change.md)

@@ -5,7 +5,7 @@
 
 Which ready part of [GPUI Kit](https://gpui-kit.com/component/) each part of our
 [designs](design/README.md) uses, and what we make ourselves. All 129 pages were
-read next to all 61 screens on 2026-12-29, for GPUI Kit 1.2.0. Read the page of a component before you use it.
+read next to the 61 screens of the first design on 2026-12-29, for GPUI Kit 1.2.0. Read the page of a component before you use it.
 
 GPUI Kit has three layers:
 
