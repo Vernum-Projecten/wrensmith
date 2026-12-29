@@ -3,15 +3,20 @@
 
 //! What every window of the app has in common, and the commands that act on a window.
 
+mod main_window;
+
 use gpui_kit::component::{Theme, TitleBar};
 use gpui_kit::{
     App, Context, FocusHandle, InteractiveElement, SharedString, Subscription, TitlebarOptions,
     Window, WindowDecorations, WindowOptions, actions,
 };
 
+use crate::APP_ID;
+use crate::app::logo;
 use crate::language::{LanguageChanged, Text};
 use crate::menus::{MenuName, Menus, Place};
-use crate::{APP_ID, logo};
+
+pub use main_window::MainWindow;
 
 actions!(
     wrensmith,

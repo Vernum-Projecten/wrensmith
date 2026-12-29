@@ -1,0 +1,125 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! One item of a menu, and the keys that do the same.
+
+use std::rc::Rc;
+
+use gpui_kit::{
+    Action, App, KeyBinding, KeyBindingContextPredicate, MenuItem, OsAction, SharedString,
+    SystemMenuType,
+};
+
+use super::Place;
+use crate::language::Text;
+
+/// One item of a menu.
+#[derive(Debug)]
+pub struct Item {
+    pub(super) place: Place,
+    pub(super) name: Text,
+    pub(super) does: Does,
+}
+
+#[derive(Debug)]
+pub(super) enum Does {
+    Action(Box<dyn Action>),
+    /// An action that macOS knows itself.
+    Edit(Box<dyn Action>, Edit),
+    /// The menu that macOS fills with the services of other apps.
+    Services,
+}
+
+/// The actions for editing that every system has.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Edit {
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
+impl Edit {
+    fn os_action(self) -> OsAction {
+        match self {
+            Self::Undo => OsAction::Undo,
+            Self::Redo => OsAction::Redo,
+            Self::Cut => OsAction::Cut,
+            Self::Copy => OsAction::Copy,
+            Self::Paste => OsAction::Paste,
+            Self::SelectAll => OsAction::SelectAll,
+        }
+    }
+}
+
+impl Item {
+    /// Returns the place of the item.
+    #[must_use]
+    pub fn place(&self) -> Place {
+        self.place
+    }
+
+    /// Returns the text of the item in the current language.
+    #[must_use]
+    pub fn name(&self) -> SharedString {
+        self.name.into()
+    }
+
+    /// Returns the action of the item. Only the menu of the services has none.
+    #[must_use]
+    pub fn action(&self) -> Option<&dyn Action> {
+        match &self.does {
+            Does::Action(action) | Does::Edit(action, _) => Some(action.as_ref()),
+            Does::Services => None,
+        }
+    }
+
+    pub(super) fn native(&self) -> MenuItem {
+        let (action, os_action) = match &self.does {
+            Does::Action(action) => (action, None),
+            Does::Edit(action, edit) => (action, Some(edit.os_action())),
+            Does::Services => {
+                return MenuItem::os_submenu(self.name(), SystemMenuType::Services);
+            }
+        };
+        MenuItem::Action {
+            name: self.name(),
+            action: action.boxed_clone(),
+            os_action,
+            checked: false,
+            disabled: false,
+        }
+    }
+}
+
+/// Keys that run an action in a key context.
+#[derive(Debug)]
+pub struct Shortcut {
+    pub(super) keys: String,
+    pub(super) action: Box<dyn Action>,
+    pub(super) context: &'static str,
+}
+
+impl Shortcut {
+    /// Returns the keys in the notation of GPUI, such as `cmd-shift-z`.
+    #[must_use]
+    pub fn keys(&self) -> &str {
+        &self.keys
+    }
+
+    /// Returns the action that the keys run.
+    #[must_use]
+    pub fn action(&self) -> &dyn Action {
+        self.action.as_ref()
+    }
+
+    /// Returns the binding for GPUI, or `None` when the keys or the context are misspelt.
+    #[must_use]
+    pub fn binding(&self, cx: &App) -> Option<KeyBinding> {
+        let context = KeyBindingContextPredicate::parse(self.context).ok()?;
+        let action = self.action.boxed_clone();
+        KeyBinding::load(&self.keys, action, Some(Rc::new(context)), false, None, cx).ok()
+    }
+}

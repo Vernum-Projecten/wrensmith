@@ -6,17 +6,19 @@
 //! Each feature adds its own items with [`add`], and gives every item a fixed place. One
 //! list feeds the bar of macOS and the bar inside the window on Windows and Linux.
 
-use std::rc::Rc;
+mod item;
+mod place;
 
 use gpui_kit::component::GlobalState;
 use gpui_kit::component::menu::set_window_menu;
-use gpui_kit::{
-    Action, App, BorrowAppContext, Global, KeyBinding, KeyBindingContextPredicate, Menu, MenuItem,
-    OperatingSystem, OsAction, SharedString, SystemMenuType,
-};
+use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem};
 
-use crate::APP_NAME;
 use crate::language::Text;
+use item::Does;
+
+pub(crate) use item::Edit;
+pub use item::{Item, Shortcut};
+pub use place::{MenuName, Place};
 
 /// The system that this app is built for.
 pub const SYSTEM: OperatingSystem = if cfg!(target_os = "macos") {
@@ -29,182 +31,6 @@ pub const SYSTEM: OperatingSystem = if cfg!(target_os = "macos") {
 
 /// The key context that every window of the app has.
 pub const WINDOW_CONTEXT: &str = "Wrensmith";
-
-/// A menu of the bar, in the order of the bar.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum MenuName {
-    /// The menu with the name of the app, which only macOS has.
-    App,
-    /// Projects, scenes and files.
-    File,
-    /// Changes to what is selected.
-    Edit,
-    /// New things in the scene.
-    Add,
-    /// What the window shows.
-    View,
-    /// Playing and building the game.
-    Game,
-    /// Work of an agent.
-    Task,
-    /// Commits, branches and the history of the project.
-    Git,
-    /// Other programs and helpers.
-    Tools,
-    /// The windows of the app.
-    Window,
-    /// Help and facts about the app.
-    Help,
-}
-
-impl MenuName {
-    const ALL: [Self; 11] = [
-        Self::App,
-        Self::File,
-        Self::Edit,
-        Self::Add,
-        Self::View,
-        Self::Game,
-        Self::Task,
-        Self::Git,
-        Self::Tools,
-        Self::Window,
-        Self::Help,
-    ];
-
-    fn text(self) -> SharedString {
-        match self {
-            Self::App => APP_NAME.into(),
-            Self::File => Text::new("menu.file.title").into(),
-            Self::Edit => Text::new("menu.edit.title").into(),
-            Self::Add => Text::new("menu.add.title").into(),
-            Self::View => Text::new("menu.view.title").into(),
-            Self::Game => Text::new("menu.game.title").into(),
-            Self::Task => Text::new("menu.task.title").into(),
-            Self::Git => Text::new("menu.git.title").into(),
-            Self::Tools => Text::new("menu.tools.title").into(),
-            Self::Window => Text::new("menu.window.title").into(),
-            Self::Help => Text::new("menu.help.title").into(),
-        }
-    }
-}
-
-/// Where an item stands: its menu, its group and its place in that group.
-///
-/// A line separates two groups. The numbers leave room for items of later features.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Place(pub MenuName, pub u16, pub u16);
-
-/// One item of a menu.
-#[derive(Debug)]
-pub struct Item {
-    place: Place,
-    name: Text,
-    does: Does,
-}
-
-#[derive(Debug)]
-enum Does {
-    Action(Box<dyn Action>),
-    /// An action that macOS knows itself.
-    Edit(Box<dyn Action>, Edit),
-    /// The menu that macOS fills with the services of other apps.
-    Services,
-}
-
-/// The actions for editing that every system has.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Edit {
-    Undo,
-    Redo,
-    Cut,
-    Copy,
-    Paste,
-    SelectAll,
-}
-
-impl Edit {
-    fn os_action(self) -> OsAction {
-        match self {
-            Self::Undo => OsAction::Undo,
-            Self::Redo => OsAction::Redo,
-            Self::Cut => OsAction::Cut,
-            Self::Copy => OsAction::Copy,
-            Self::Paste => OsAction::Paste,
-            Self::SelectAll => OsAction::SelectAll,
-        }
-    }
-}
-
-impl Item {
-    /// Returns the place of the item.
-    #[must_use]
-    pub fn place(&self) -> Place {
-        self.place
-    }
-
-    /// Returns the text of the item in the current language.
-    #[must_use]
-    pub fn name(&self) -> SharedString {
-        self.name.into()
-    }
-
-    /// Returns the action of the item. Only the menu of the services has none.
-    #[must_use]
-    pub fn action(&self) -> Option<&dyn Action> {
-        match &self.does {
-            Does::Action(action) | Does::Edit(action, _) => Some(action.as_ref()),
-            Does::Services => None,
-        }
-    }
-
-    fn native(&self) -> MenuItem {
-        let (action, os_action) = match &self.does {
-            Does::Action(action) => (action, None),
-            Does::Edit(action, edit) => (action, Some(edit.os_action())),
-            Does::Services => {
-                return MenuItem::os_submenu(self.name(), SystemMenuType::Services);
-            }
-        };
-        MenuItem::Action {
-            name: self.name(),
-            action: action.boxed_clone(),
-            os_action,
-            checked: false,
-            disabled: false,
-        }
-    }
-}
-
-/// Keys that run an action in a key context.
-#[derive(Debug)]
-pub struct Shortcut {
-    keys: String,
-    action: Box<dyn Action>,
-    context: &'static str,
-}
-
-impl Shortcut {
-    /// Returns the keys in the notation of GPUI, such as `cmd-shift-z`.
-    #[must_use]
-    pub fn keys(&self) -> &str {
-        &self.keys
-    }
-
-    /// Returns the action that the keys run.
-    #[must_use]
-    pub fn action(&self) -> &dyn Action {
-        self.action.as_ref()
-    }
-
-    /// Returns the binding for GPUI, or `None` when the keys or the context are misspelt.
-    #[must_use]
-    pub fn binding(&self, cx: &App) -> Option<KeyBinding> {
-        let context = KeyBindingContextPredicate::parse(self.context).ok()?;
-        let action = self.action.boxed_clone();
-        KeyBinding::load(&self.keys, action, Some(Rc::new(context)), false, None, cx).ok()
-    }
-}
 
 /// The items of all menus on one system.
 #[derive(Debug)]

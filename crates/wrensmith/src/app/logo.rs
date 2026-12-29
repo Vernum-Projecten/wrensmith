@@ -8,9 +8,9 @@ use std::sync::Arc;
 use gpui_kit::{App, Image, ImageFormat};
 use image::RgbaImage;
 
-const LARGE: &[u8] = include_bytes!("../../../docs/design/brand/icon.svg");
+const LARGE: &[u8] = include_bytes!("../../../../docs/design/brand/icon.svg");
 /// The drawing without the anvil, for below 48 pixels.
-const SMALL: &[u8] = include_bytes!("../../../docs/design/brand/icon-small.svg");
+const SMALL: &[u8] = include_bytes!("../../../../docs/design/brand/icon-small.svg");
 
 /// A quarter of the 512 pixels of the drawing.
 const WINDOW_ICON_SCALE: f32 = 0.25;
