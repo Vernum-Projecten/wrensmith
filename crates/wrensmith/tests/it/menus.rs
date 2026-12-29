@@ -102,16 +102,13 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ("File", "Close window"),
         ("Edit", edit),
         ("Window", window),
-        ("Help", "Guide|-|Report a problem…|-|Website"),
+        ("Help", "Guide|Report a problem…|Website"),
     ];
     let others = [
         ("File", "Close window|-|Quit Wrensmith"),
         ("Edit", edit),
         ("Window", window),
-        (
-            "Help",
-            "Guide|-|Report a problem…|-|Website|-|About Wrensmith",
-        ),
+        ("Help", "Guide|Report a problem…|Website|-|About Wrensmith"),
     ];
     for system in SYSTEMS {
         let expected: &[(&str, &str)] = if system == OperatingSystem::Mac {
@@ -204,7 +201,7 @@ mod feature {
     pub(super) fn add_items(menus: &mut Menus) {
         menus.item_with_keys(Place(MenuName::Tools, 20, 10), "Measure", Measure, "mod-u");
         // Between two groups that the app has already.
-        menus.item(Place(MenuName::Help, 15, 10), "Hush", Hush);
+        menus.item(Place(MenuName::Help, 10, 15), "Hush", Hush);
     }
 }
 
@@ -235,10 +232,7 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
     let mut after = menus(SYSTEM);
     feature::add_items(&mut after);
     let help = texts(after.native()).pop().unwrap().1;
-    assert!(
-        help.join("|")
-            .starts_with("Guide|-|Hush|-|Report a problem…")
-    );
+    assert!(help.join("|").starts_with("Guide|Hush|Report a problem…"));
     assert_eq!(texts(before.native()), texts(after.native()));
 }
 
