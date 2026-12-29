@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # The bash 3.2 guard: every shell program of the repository runs under the

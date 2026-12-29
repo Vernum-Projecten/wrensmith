@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: proof-tester
 description: Runs the program and measures whether the acceptance criteria are really met, apart from what the maker claims. Use after a change that a person can see or use, and before closing an issue.

@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: change-reviewer
 description: Reviews a finished change for bugs, broken rules and missing criteria, without changing anything. Use before every pull request with code. Give it the branch and the issue number, and not your own opinion of the change.
