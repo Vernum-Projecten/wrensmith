@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Checks which crate may use what (docs/engineering.md):
+# Checks which crate may use what. No specification governs this: our own design.
 #   - only the shell and the terminal use GPUI, and only through gpui-kit
 #   - only the engine uses Bevy
 #   - nothing uses the shell or the engine
