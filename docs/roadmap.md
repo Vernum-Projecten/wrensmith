@@ -28,7 +28,8 @@ fails, Wrensmith opens the user's own terminal app with the project prepared.
 The workspace with its lints and CI comes first. Then project creation, trust
 prompt, toolchain check, menus, saving and recovery, the agent terminal, the MCP
 server and checkpoints. The editor grows beside it: the 3D view with its camera and
-transform handles, scene tree, inspector, asset browser and console, then the message
+transform handles, scene tree, inspector, asset browser, console and the small
+code editor, then the message
 box on a selection, and tasks with proof.
 
 Two smaller spikes belong to later work. S4 checks early in this phase that a

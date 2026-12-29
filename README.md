@@ -20,8 +20,8 @@ projects that build and run without Wrensmith.
    game and brings back proof: pictures, test results and the changes.
 4. Play the result. Point at something to ask for a change, or tune it yourself.
 5. Accept it, or go back to the checkpoint before it.
-6. Edit the same code in your own editor and the same models in Blender whenever
-   you like.
+6. Change code in the built-in editor beside the running game, or in any other
+   editor. Models stay editable in Blender.
 
 macOS and Linux come first, Windows after them.
 

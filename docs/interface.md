@@ -17,11 +17,11 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 22 screens.
+[screen designs](design/README.md) show 23 screens.
 
 ```text
 +------------------------------------------------------------------+
-| Save Undo Redo | Scene Terrain Animation | Play Pause Step Stop   |
+| Save Undo Redo | Scene Code Terrain ...  | Play Pause Step Stop   |
 +-----------+------------------------------------+-----------------+
 | Scene     | island.bsn | Game                  | Inspector|Agent |
 | tree      | Move Rotate Scale  Snap   Lit View | Transform       |
@@ -36,8 +36,8 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 ```
 
-- **Modes** change the tools around the same 3D view. Scene comes first. Terrain,
-  Animation, Materials, Effects, Sound and Menus follow.
+- **Modes** change the tools around the same 3D view. Scene and Code come
+  first. Terrain, Animation, Materials, Effects, Sound and Menus follow.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
@@ -69,6 +69,7 @@ look different.
 | Trust | Decide about someone else's project | Trust, or open as files only |
 | Setup | See what is missing on this computer | Install guide per item |
 | Main window | Build and play the game | Play |
+| Code | Change code beside the running game | Save |
 | Changes | Check what the agent did | Keep or undo |
 | Checkpoints | See and return to an earlier state | Go back |
 | Build the game | Make a build to share | Build |

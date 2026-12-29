@@ -25,4 +25,5 @@ that scene editing grows in layers.
 
 - A small team can finish it.
 - Users need a Rust toolchain, and Blender for modelling.
-- Requests for visual scripting or a built-in code editor are declined.
+- Requests for visual scripting are declined. A built-in code editor was declined
+  too, until [ADR 0018](0018-code-editor.md).

@@ -28,5 +28,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0015](0015-dual-licence.md) | MIT or Apache-2.0, at your choice | Accepted |
 | [0016](0016-agent-first.md) | Agent first, with hands-on control beside it | Replaced by 0017 |
 | [0017](0017-full-editor.md) | A full game editor with the agent inside | Accepted |
+| [0018](0018-code-editor.md) | A small code editor inside Wrensmith | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

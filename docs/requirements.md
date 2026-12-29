@@ -29,7 +29,8 @@ far, and will sometimes need help.
 ## Non-goals
 
 - A new game engine or renderer. Bevy does that.
-- A code editor that competes with RustRover, VS Code or Zed.
+- A code editor with everything RustRover, VS Code or Zed can do. The built-in one
+  stays small.
 - A modelling or sculpting tool. Blender does that.
 - Visual scripting.
 - An AI service, AI accounts or resold model access.
@@ -44,7 +45,7 @@ far, and will sometimes need help.
 | PRJ-2 | Must | Open an existing Cargo project that uses a supported Bevy version. |
 | PRJ-3 | Must | Check for the Rust toolchain and system libraries, and say how to install what is missing. |
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
-| PRJ-5 | Must | Open a file and line in the user's own code editor. |
+| PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
 
 ### First use
 
@@ -101,10 +102,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| CTL-1 | Must | Select one or more things, and write to the agent in a message box beside them, with the selection attached. This works in the 3D view, the scene tree, the assets and the inspector, while editing and while playing. |
+| CTL-1 | Must | Select one or more things, and write to the agent in a message box beside them, with the selection attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
 | CTL-2 | Must | Change every value of the running game in the inspector. |
 | CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
-| CTL-4 | Must | Open the code behind a thing in the user's own editor. |
+| CTL-4 | Must | Open the code behind a thing. |
 | CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
 | CTL-6 | Must | Mark what the agent changed in the scene tree, the inspector and the files, and keep or undo each change. |
 
@@ -132,6 +133,17 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-18 | Should | Make particle effects, with values that change over the life of a particle. |
 | SCN-19 | Should | Place sounds in the world, and set their levels in a mixer. |
 | SCN-20 | Should | Lay out the menus and displays of the game itself. |
+
+### Code
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| COD-1 | Must | Open, edit and save the project's code and text files, with colours for Rust, TOML and WGSL. |
+| COD-2 | Must | Search in a file and in the whole project. |
+| COD-3 | Must | Show errors and warnings at the line where they are. |
+| COD-4 | Must | Suggest completions, show help for a name, and go to its definition. |
+| COD-5 | Must | Keep the running game visible beside the code. |
+| COD-6 | Should | Rename a name everywhere, and format a file when it is saved. |
 
 ### Assets
 

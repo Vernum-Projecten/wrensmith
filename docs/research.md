@@ -62,6 +62,20 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
   local channel (`jackdaw_pie_protocol`). No such mode was found for the editor
   itself.
 
+## Code editing
+
+Read on 29 December 2026.
+
+- Zed's `editor`, `language`, `project`, `lsp`, `multi_buffer`, `rope` and `text`
+  crates say `GPL-3.0-or-later` in their `Cargo.toml`.
+  <https://github.com/zed-industries/zed/tree/main/crates>
+- GPUI Kit's `gpui-component` 1.2.0 has an `Editor` under Apache-2.0. Its source has
+  providers for completion, hover, definitions, rename, signature help, inlay hints,
+  semantic tokens and code actions. We read the source and did not run it yet.
+  <https://github.com/longbridge/gpui-kit/tree/main/examples/editor>
+- `rust-analyzer` is under MIT or Apache-2.0, and is a component of `rustup`.
+  <https://github.com/rust-lang/rust-analyzer>
+
 ## Game editors
 
 Read on 29 December 2026.

@@ -51,6 +51,12 @@ Scene tree, 3D view, inspector, assets, and the message box on a selection. Requ
 
 ![Scene screen: scene tree, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
 
+### Code
+
+The built-in code editor, with the running game beside it. Requirements: COD-1 to COD-6, CTL-1.
+
+![Code screen: the built-in code editor, with the running game beside it](code.jpg)
+
 ### Play
 
 The running game, the console and the agent's changes. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.

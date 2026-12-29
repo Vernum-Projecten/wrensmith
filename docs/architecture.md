@@ -15,7 +15,7 @@ same files, and the app shows what the agent changed, with proof.
 ```mermaid
 flowchart TB
   subgraph App["Wrensmith shell (GPUI)"]
-    UI["Panels<br/>scene tree, inspector, assets, console, agent"]
+    UI["Panels<br/>scene tree, inspector, code, assets, console, agent"]
     TERM["Agent terminal"]
     CHK["Checkpoints"]
     BLN["Blender bridge"]
@@ -27,7 +27,8 @@ flowchart TB
   GAME["The game<br/>own process"]
   BL["Blender<br/>own process"]
   FILES[("Project folder<br/>Rust, .bsn, .blend, .glb, Git")]
-  IDE["Your code editor"]
+  RA["rust-analyzer<br/>own process"]
+  IDE["Another code editor<br/>if you want one"]
 
   UI <-->|frames, input, scene data| ED
   TERM -->|starts in a pseudo-terminal| CLI
@@ -43,6 +44,8 @@ flowchart TB
   ED --> FILES
   CHK --> FILES
   IDE --> FILES
+  UI -->|language server protocol| RA
+  RA --> FILES
 ```
 
 The project folder is the shared truth. Every tool reads and writes ordinary
@@ -55,6 +58,12 @@ files, so any of them can be replaced.
 The window the user sees is a GPUI app with components from GPUI Kit
 ([ADR 0010](adr/0010-gpui-shell.md)). It draws all panels, holds the terminal
 and starts the engine.
+
+### Code editor
+
+A small editor built on the one in GPUI Kit, with the user's own `rust-analyzer` for
+completion and errors ([ADR 0018](adr/0018-code-editor.md)). It starts
+`rust-analyzer` only in a trusted project.
 
 ### Engine
 
