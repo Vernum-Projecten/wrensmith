@@ -29,6 +29,25 @@ can add any other terminal tool with a text file, also one with a model on their
 computer. The owner decided this on 2026-12-29. Gemini CLI is left out because
 consumer accounts moved to Antigravity CLI.
 
+## What S2 found on macOS
+
+Tested on 2026-12-29 with Claude Code 2.1.358 in a GPUI window. Codex, Antigravity, a
+local model, Windows and Linux still have to be tested, so this decision stays proposed.
+
+- Colours, emoji, Japanese, input methods, links, paste, scrolling and a new window size
+  work. Two small tasks ran from start to end, with a permission question in between.
+- The terminal core is `alacritty_terminal`. It is plain Rust and runs programs on all
+  three systems by itself. Ghostty's core needs a second compiler. It was not built for
+  this test, and stays the alternative if we need pictures inside the terminal.
+- Claude Code's documented hooks report ready, working, waiting and finished. Wrensmith
+  passes them for one session and leaves the user's own settings alone. A tool without
+  hooks only shows running or ended.
+- Each tool is one text file. No tool's name is needed in the program for this.
+- Claude Code asks once per project whether you trust the folder. That question stays.
+  It protects the user, and turning it off would mean writing in the file where Claude
+  Code also keeps account details ([ADR 0004](0004-no-credentials.md)). Wrensmith says
+  beforehand that the question comes.
+
 ## Consequences
 
 - New vendor features work on the day they ship.

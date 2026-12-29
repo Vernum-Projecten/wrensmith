@@ -47,7 +47,7 @@ holds what Bevy does not have.
 ## What this changes
 
 - **Terminal:** condr uses Ghostty's terminal core, which needs the Zig compiler to
-  build. `alacritty_terminal` is the plain Rust choice. Spike S2 compares them.
+  build. `alacritty_terminal` is the plain Rust choice, and spike S2 chose it.
 - **3D view:** `gpui_interop` shares frames on the graphics card on Linux and
   Windows and has no macOS support yet. It needs a changed GPUI. GPUI itself
   accepts shared frames on macOS. S1 starts with copying through memory, which

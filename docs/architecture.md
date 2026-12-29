@@ -78,7 +78,8 @@ has one place to land.
 
 A terminal panel runs the vendor's CLI in a pseudo-terminal with the project as
 its working directory. The starting point is the terminal of condr, listed
-in the [reuse map](reuse.md). Spike S2 chooses the terminal core.
+in the [reuse map](reuse.md), on the core of Alacritty
+([ADR 0003](adr/0003-run-vendor-clis.md)).
 
 An adapter describes each CLI: how to find it, how to read its version, how to
 register an MCP server, and how it reports that it is working, waiting or finished.
