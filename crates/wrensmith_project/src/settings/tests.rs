@@ -3,8 +3,10 @@
 
 use std::path::PathBuf;
 
+use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
 use toml_edit::{DocumentMut, Item, Value};
 
+use super::projects::file_name;
 use super::setting::{Check, Layer};
 use super::{
     ALL, Kind, Level, ProblemKind, Reach, Setting, Settings, TEXT_SIZE, TextSize, ValueProblem,
@@ -117,5 +119,38 @@ fn a_text_size_stays_inside_its_limits() {
         (201, false),
     ] {
         assert_eq!(TextSize::from_percent(percent).is_some(), fits, "{percent}");
+    }
+}
+
+/// Files of users have these names. Never change them.
+#[test]
+fn the_name_of_the_file_of_a_project_is_permanent() {
+    for (project, name) in [
+        ("/home/ann/My Game", "my-game-d6e09fab3644c562.toml"),
+        (r"C:\Users\ann\My Game", "my-game-01efa4f0f00b76d1.toml"),
+        (
+            "/home/ann/\u{30b2}\u{30fc}\u{30e0}",
+            "project-570acdc3de042b01.toml",
+        ),
+        ("/", "project-8a5edab282632443.toml"),
+    ] {
+        assert_eq!(file_name(project), name, "{project}");
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { failure_persistence: None, ..ProptestConfig::default() })]
+
+    /// The name works on every system, whatever the project is called.
+    #[test]
+    fn the_name_of_a_project_file_is_safe(project in any::<String>(), folder in "(/|\\\\)(CON|nul|a\\.|\\.\\.|[ .:*?<>|]{1,9}|[a-z ]{1,90})") {
+        for path in [project.clone(), format!("{project}{folder}")] {
+            let name = file_name(&path);
+            let stem = name.strip_suffix(".toml").expect("our ending");
+            let (start, hash) = stem.rsplit_once('-').expect("a hash");
+            prop_assert!(hash.len() == 16 && !start.is_empty() && name.len() <= 62);
+            prop_assert!(stem.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_'));
+            prop_assert!(!start.starts_with('-') && !start.ends_with('-'));
+        }
     }
 }

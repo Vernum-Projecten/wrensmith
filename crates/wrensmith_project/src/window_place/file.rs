@@ -2,17 +2,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError};
 
 use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, value};
 
 use super::{Rect, WindowMode, WindowPlace};
-use crate::document::{self, BrokenReason, ChangeError, Changed, Format, Found};
+use crate::document::{self, BrokenReason, ChangeError, Changed, Found, formats};
 use crate::folders::Folders;
 use crate::path::ProjectRoot;
-use crate::save::Access;
-
-const FORMAT: Format = Format::FIRST;
+use crate::save::{Access, ChangeLock, StillHeld};
 
 /// The list of windows in the file, with the one that changed last at the end.
 const WINDOWS: &str = "window";
@@ -34,10 +31,10 @@ impl WindowOwner<'_> {
     fn name(self) -> Option<Name> {
         match self {
             Self::App => Some(Name::App),
-            Self::Project(root) => root
-                .folder()
-                .to_str()
-                .map(|folder| Name::Folder(folder.to_owned())),
+            Self::Project(root) => {
+                root.folder().to_str()?;
+                Some(Name::Folder(root.readable()))
+            }
         }
     }
 }
@@ -99,12 +96,12 @@ pub enum WindowFileError {
 
 /// The file `windows.toml` in the data folder.
 ///
-/// Every call reads or writes it, so make them in a background task. Use one value for all
-/// changes: it lets one change finish before the next starts.
+/// Every call reads or writes it, so make them in a background task. One change waits for the
+/// other, also when that one is made by another process.
 #[derive(Debug)]
 pub struct WindowFile {
     path: PathBuf,
-    one_at_a_time: Mutex<()>,
+    lock: ChangeLock,
 }
 
 impl WindowFile {
@@ -113,7 +110,7 @@ impl WindowFile {
     pub fn new(folders: &Folders) -> Self {
         Self {
             path: folders.data().join("windows.toml"),
-            one_at_a_time: Mutex::new(()),
+            lock: ChangeLock::new(folders, "windows"),
         }
     }
 
@@ -124,7 +121,7 @@ impl WindowFile {
     /// Returns an error when there is a file and nothing in it can be used.
     pub fn read(&self) -> Result<WindowPlaces, WindowFileError> {
         let path = self.path.clone();
-        let document = match document::read(&path, FORMAT) {
+        let document = match document::read(&path, formats::WINDOWS) {
             Found::Missing => return Ok(WindowPlaces::default()),
             Found::Usable(usable) => usable.document,
             Found::Broken { reason, .. } => return Err(WindowFileError::Broken { path, reason }),
@@ -160,14 +157,17 @@ impl WindowFile {
         let Some(name) = owner.name() else {
             return Ok(Changed::default());
         };
-        let _guard = self
-            .one_at_a_time
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        document::change(&self.path, FORMAT, Access::OnlyUser, &|document| {
-            write(document, &name, place);
-            Ok(())
-        })
+        let held = self.lock.hold();
+        let _held = held.map_err(|StillHeld| ChangeError::Busy(self.path.clone()))?;
+        document::change(
+            &self.path,
+            formats::WINDOWS,
+            Access::OnlyUser,
+            &|document| {
+                write(document, &name, place);
+                Ok(())
+            },
+        )
     }
 }
 

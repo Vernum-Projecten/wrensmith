@@ -86,13 +86,24 @@ impl Surroundings {
     /// Reads the surroundings of this process.
     #[must_use]
     pub fn current() -> Self {
+        let (home, temporary) = (env::home_dir(), env::temp_dir());
+        Self::gather(System::current(), home, temporary, |name| env::var_os(name))
+    }
+
+    /// Keeps the variables that the rules need, and asks for no other.
+    fn gather(
+        system: System,
+        home: Option<PathBuf>,
+        temporary: PathBuf,
+        variable: impl Fn(&str) -> Option<OsString>,
+    ) -> Self {
         Self {
-            system: System::current(),
-            home: env::home_dir(),
-            temporary: env::temp_dir(),
+            system,
+            home,
+            temporary,
             variables: rules::VARIABLES
                 .iter()
-                .filter_map(|name| Some(((*name).to_owned(), env::var_os(name)?)))
+                .filter_map(|name| Some(((*name).to_owned(), variable(name)?)))
                 .collect(),
         }
     }

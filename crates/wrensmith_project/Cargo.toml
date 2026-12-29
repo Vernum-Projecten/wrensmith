@@ -14,9 +14,14 @@ publish.workspace = true
 
 [dependencies]
 icu_locale_core = { workspace = true, features = ["alloc"] }
+sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 toml_edit.workspace = true
+
+# Only macOS has two ways to flush a file, and the standard library offers one of them.
+[target.'cfg(target_os = "macos")'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

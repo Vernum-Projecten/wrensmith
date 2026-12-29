@@ -156,7 +156,20 @@ fn an_unknown_home_folder_is_an_error() {
 }
 
 #[test]
-fn the_folders_of_this_computer_are_found() {
-    let folders = Folders::find(Build::Development, &Surroundings::current()).unwrap();
-    assert!(folders.settings().is_absolute());
+fn only_the_variables_of_the_rules_are_kept() {
+    let around = Surroundings::gather(
+        System::Linux,
+        Some("/home/ann".into()),
+        "/tmp".into(),
+        |name| match name {
+            "XDG_DATA_HOME" => Some("/data".into()),
+            "XDG_CACHE_HOME" => None,
+            name if name.starts_with("XDG_") || name.ends_with("APPDATA") => Some("".into()),
+            name => panic!("{name} is nobody's business"),
+        },
+    );
+    assert!(!around.variables.contains_key("XDG_CACHE_HOME"));
+    let folders = Folders::find(Build::Release, &around).unwrap();
+    assert_eq!(folders.data(), Path::new("/data/wrensmith"));
+    assert_eq!(folders.temporary(), Path::new("/tmp"));
 }

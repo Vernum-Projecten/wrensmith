@@ -8,7 +8,7 @@ use toml_edit::{DocumentMut, value};
 
 use super::text::Text;
 use super::{BrokenReason, Format, Found, VERSION, read, read_bytes};
-use crate::save::{Access, SaveError, Saving, copy_aside, save_if};
+use crate::save::{Access, Copied, SaveError, Saving, copy_aside, save_if};
 
 /// How often to start again when someone else saves the file at the same moment.
 const TRIES: usize = 10;
@@ -67,6 +67,9 @@ pub enum ChangeError {
     /// Another program kept saving the file at the same moment.
     #[error("{} is being changed by another program", .0.display())]
     Contested(PathBuf),
+    /// Another Wrensmith did not finish its change in time.
+    #[error("another Wrensmith is changing {}", .0.display())]
+    Busy(PathBuf),
     /// A name that should be a table holds something else.
     #[error("`{name}` in {} is not a table", .path.display())]
     NotATable {
@@ -83,7 +86,22 @@ pub enum ChangeError {
 /// Changes a document. It returns the name that is in the way when that is not a table.
 pub(crate) type Edit<'a> = dyn Fn(&mut DocumentMut) -> Result<(), String> + 'a;
 
-/// Reads the file again, changes one thing in it and saves it.
+/// A file that is about to change.
+pub(super) struct Before {
+    document: DocumentMut,
+    text: Text,
+    /// The bytes on the disk, or nothing for a new file.
+    bytes: Option<Vec<u8>>,
+    /// Why the old bytes have to be kept.
+    keep: Option<Keep>,
+}
+
+enum Keep {
+    Broken,
+    OldVersion(i64),
+}
+
+/// Reads the file again, changes one thing in it and saves it. Hold the lock of the file.
 ///
 /// When someone saves the file in between, it starts again from their version. A broken file
 /// of the user is copied aside first. One of a project (`LikeOtherFiles`) is left alone,
@@ -95,61 +113,116 @@ pub(crate) fn change(
     edit: &Edit<'_>,
 ) -> Result<Changed, ChangeError> {
     for _ in 0..TRIES {
-        let mut changed = Changed::default();
-        let keep_error = |source| ChangeError::Keep {
-            path: path.to_owned(),
-            source,
-        };
-        let (mut document, text, old) = match read(path, format) {
-            Found::Missing => (DocumentMut::new(), Text::default(), None),
-            Found::Usable(usable) => {
-                if usable.version < format.current() {
-                    let label = format!("version-{}", usable.version);
-                    let copy = copy_aside(path, &label, &usable.bytes).map_err(keep_error)?;
-                    changed.backup = Some(copy);
-                }
-                (usable.document, usable.text, Some(usable.bytes))
-            }
-            Found::Broken { reason, bytes } => {
-                if access == Access::LikeOtherFiles {
-                    return Err(ChangeError::Broken {
-                        path: path.to_owned(),
-                        reason,
-                    });
-                }
-                let copy = copy_aside(path, "broken", &bytes).map_err(keep_error)?;
-                changed.set_aside = Some(copy);
-                (DocumentMut::new(), Text::default(), Some(bytes))
-            }
-            Found::Newer { version } => {
-                return Err(ChangeError::Newer {
-                    path: path.to_owned(),
-                    found: version,
-                    known: format.current(),
-                });
-            }
-            Found::Unreadable(source) => {
-                return Err(ChangeError::Unreadable {
-                    path: path.to_owned(),
-                    source,
-                });
-            }
-        };
-        set_version(&mut document, format);
-        edit(&mut document).map_err(|name| ChangeError::NotATable {
+        let mut before = Before::read(path, format, access)?;
+        set_version(&mut before.document, format);
+        edit(&mut before.document).map_err(|name| ChangeError::NotATable {
             path: path.to_owned(),
             name,
         })?;
-        let new = text.write(&document);
-        if old.as_ref() == Some(&new) {
-            return Ok(changed);
+        let new = before.text.write(&before.document);
+        if before.bytes.as_ref() == Some(&new) {
+            return Ok(Changed::default());
         }
-        let unchanged = || read_bytes(path).is_ok_and(|now| now == old);
-        if save_if(path, &new, access, unchanged)? == Saving::Saved {
-            return Ok(changed);
+        let mut copy = None;
+        let saving = save_if(path, &new, access, || {
+            let is_the_same = || read_bytes(path).is_ok_and(|now| now == before.bytes);
+            before.last_look(path, &mut copy, is_the_same)
+        });
+        match saving {
+            Ok(Saving::Saved) => return Ok(before.changed(copy)),
+            Ok(Saving::Stopped) => {}
+            Err(error) => {
+                // The old file is still in its place.
+                if let Some(copy) = copy {
+                    copy.undo();
+                }
+                return Err(error);
+            }
         }
     }
     Err(ChangeError::Contested(path.to_owned()))
+}
+
+impl Before {
+    pub(super) fn read(path: &Path, format: Format, access: Access) -> Result<Self, ChangeError> {
+        let path = path.to_owned();
+        match read(&path, format) {
+            Found::Missing => Ok(Self {
+                document: DocumentMut::new(),
+                text: Text::default(),
+                bytes: None,
+                keep: None,
+            }),
+            Found::Usable(usable) => Ok(Self {
+                document: usable.document,
+                text: usable.text,
+                bytes: Some(usable.bytes),
+                keep: (usable.version < format.current())
+                    .then_some(Keep::OldVersion(usable.version)),
+            }),
+            Found::Broken { reason, .. } if access == Access::LikeOtherFiles => {
+                Err(ChangeError::Broken { path, reason })
+            }
+            Found::Broken { bytes, .. } => Ok(Self {
+                document: DocumentMut::new(),
+                text: Text::default(),
+                bytes: Some(bytes),
+                keep: Some(Keep::Broken),
+            }),
+            Found::Newer { version } => Err(ChangeError::Newer {
+                path,
+                found: version,
+                known: format.current(),
+            }),
+            Found::Unreadable(source) => Err(ChangeError::Unreadable { path, source }),
+        }
+    }
+
+    /// Checks that nobody saved the file since it was read, and keeps the old bytes.
+    ///
+    /// The copy is made this late so that a new try does not leave one more behind.
+    pub(super) fn last_look(
+        &self,
+        path: &Path,
+        copy: &mut Option<Copied>,
+        mut is_the_same: impl FnMut() -> bool,
+    ) -> Result<bool, ChangeError> {
+        if !is_the_same() {
+            return Ok(false);
+        }
+        let label = match &self.keep {
+            None => return Ok(true),
+            Some(Keep::Broken) => "broken".to_owned(),
+            Some(Keep::OldVersion(version)) => format!("version-{version}"),
+        };
+        let bytes = self.bytes.as_deref().unwrap_or_default();
+        let made = copy_aside(path, &label, bytes).map_err(|source| ChangeError::Keep {
+            path: path.to_owned(),
+            source,
+        })?;
+        // Making the copy took time.
+        if is_the_same() {
+            *copy = Some(made);
+            Ok(true)
+        } else {
+            made.undo();
+            Ok(false)
+        }
+    }
+
+    fn changed(self, copy: Option<Copied>) -> Changed {
+        let path = copy.map(|copy| copy.path);
+        match self.keep {
+            Some(Keep::Broken) => Changed {
+                set_aside: path,
+                backup: None,
+            },
+            Some(Keep::OldVersion(_)) | None => Changed {
+                set_aside: None,
+                backup: path,
+            },
+        }
+    }
 }
 
 /// Writes the version, with its comments when it is there already.

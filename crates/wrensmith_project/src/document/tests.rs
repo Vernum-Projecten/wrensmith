@@ -12,6 +12,8 @@ use std::fs;
 
 use toml_edit::{DocumentMut, value};
 
+use super::change::Before;
+use super::formats::{PROJECT, SETTINGS, WINDOWS};
 use super::{BrokenReason, ChangeError, Format, Found, LARGEST, change, read};
 use crate::save::Access;
 
@@ -121,7 +123,7 @@ fn a_change_by_someone_else_at_the_same_moment_stays() -> Outcome {
     let path = folder.path().join("a.toml");
     fs::write(&path, "version = 1\n")?;
     let first = Cell::new(true);
-    change(&path, Format::FIRST, Access::OnlyUser, &|document| {
+    change(&path, SETTINGS, Access::OnlyUser, &|document| {
         // The other program saves after we read the file and before we write it.
         if first.replace(false) {
             fs::write(&path, "version = 1\ntheirs = true\n").map_err(|error| error.to_string())?;
@@ -138,7 +140,7 @@ fn a_file_that_never_stops_changing_is_an_error() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("a.toml");
     let count = Cell::new(0);
-    let result = change(&path, Format::FIRST, Access::OnlyUser, &|document| {
+    let result = change(&path, SETTINGS, Access::OnlyUser, &|document| {
         count.set(count.get() + 1);
         let theirs = format!("count = {}\n", count.get());
         fs::write(&path, theirs).map_err(|error| error.to_string())?;
@@ -154,7 +156,7 @@ fn what_is_broken_names_its_line_and_repeats_nothing() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("a.toml");
     fs::write(&path, "a = 1\n\nsecret = \"hunter2\n")?;
-    let Found::Broken { reason, .. } = read(&path, Format::FIRST) else {
+    let Found::Broken { reason, .. } = read(&path, SETTINGS) else {
         return Err("the file was usable".into());
     };
     assert!(matches!(reason, BrokenReason::Syntax { line: 3, .. }));
@@ -162,7 +164,7 @@ fn what_is_broken_names_its_line_and_repeats_nothing() -> Outcome {
     assert!(!shown.contains("secret") && !shown.contains("hunter2"));
 
     fs::write(&path, [0xff, 0xfe, 0x00])?;
-    let found = read(&path, Format::FIRST);
+    let found = read(&path, SETTINGS);
     let not_text = matches!(
         found,
         Found::Broken {
@@ -173,7 +175,7 @@ fn what_is_broken_names_its_line_and_repeats_nothing() -> Outcome {
     assert!(not_text);
     for version in ["0", "-1", "\"1\"", "1.0", "{}"] {
         fs::write(&path, format!("version = {version}\n"))?;
-        let found = read(&path, Format::FIRST);
+        let found = read(&path, SETTINGS);
         let wrong_version = matches!(
             found,
             Found::Broken {
@@ -191,8 +193,59 @@ fn a_file_that_is_too_large_or_no_file_is_unreadable() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("a.toml");
     fs::File::create(&path)?.set_len(LARGEST + 1)?;
-    assert!(matches!(read(&path, Format::FIRST), Found::Unreadable(_)));
+    assert!(matches!(read(&path, SETTINGS), Found::Unreadable(_)));
     let folder = folder.path();
-    assert!(matches!(read(folder, Format::FIRST), Found::Unreadable(_)));
+    assert!(matches!(read(folder, SETTINGS), Found::Unreadable(_)));
     Ok(())
+}
+
+#[test]
+fn starting_again_leaves_one_copy_of_what_was_replaced() -> Outcome {
+    for (theirs, copy) in [
+        ("version = 1\ncount = ", "a.version-1-1.toml"),
+        ("broken ", "a.broken-1.toml"),
+    ] {
+        let folder = tempfile::tempdir()?;
+        let path = folder.path().join("a.toml");
+        fs::write(&path, format!("{theirs}0"))?;
+        let count = Cell::new(0);
+        let changed = change(&path, THIRD, Access::OnlyUser, &|document| {
+            // Someone else saves three times, each time after we read the file.
+            if count.get() < 3 {
+                count.set(count.get() + 1);
+                let theirs = format!("{theirs}{}", count.get());
+                fs::write(&path, theirs).map_err(|error| error.to_string())?;
+            }
+            add_name(document)
+        })?;
+        assert_eq!(fs::read_dir(folder.path())?.count(), 2);
+        let kept = folder.path().join(copy);
+        assert_eq!(changed.backup.or(changed.set_aside), Some(kept.clone()));
+        assert_eq!(fs::read_to_string(kept)?, format!("{theirs}3"));
+    }
+    Ok(())
+}
+
+/// Someone saves just after the copy was made, so the copy is not of what will be replaced.
+#[test]
+fn a_copy_of_the_wrong_contents_goes_away_again() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("a.toml");
+    fs::write(&path, "broken")?;
+    let before = Before::read(&path, THIRD, Access::OnlyUser)?;
+    let mut copy = None;
+    let mut looks = [true, false].into_iter();
+    let go_on = before.last_look(&path, &mut copy, || looks.next() == Some(true))?;
+    assert!(!go_on && copy.is_none());
+    assert_eq!(looks.next(), None);
+    assert_eq!(fs::read_dir(folder.path())?.count(), 1);
+    Ok(())
+}
+
+/// Each number stands in files of users. It goes up together with a new upgrade.
+#[test]
+fn each_kind_of_file_has_its_own_version() {
+    assert_eq!(SETTINGS.current(), 1);
+    assert_eq!(PROJECT.current(), 1);
+    assert_eq!(WINDOWS.current(), 1);
 }

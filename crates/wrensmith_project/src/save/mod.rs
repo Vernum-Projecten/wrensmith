@@ -4,6 +4,8 @@
 //! Writing a file so that a crash leaves the old one or the new one, never half of one.
 
 mod aside;
+mod flush;
+mod lock;
 mod target;
 #[cfg(test)]
 mod tests;
@@ -16,7 +18,8 @@ use std::time::Duration;
 
 use tempfile::{Builder, NamedTempFile};
 
-pub(crate) use aside::copy_aside;
+pub(crate) use aside::{Copied, copy_aside};
+pub(crate) use lock::{ChangeLock, StillHeld};
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";
@@ -100,7 +103,7 @@ pub(crate) enum Saving {
 /// Returns an error when the file is read-only or the system refuses a step. The old file is
 /// then unchanged.
 pub fn save(path: &Path, contents: &[u8], access: Access) -> Result<(), SaveError> {
-    save_if(path, contents, access, || true).map(|_| ())
+    save_if(path, contents, access, || Ok::<_, SaveError>(true)).map(|_| ())
 }
 
 /// Makes a folder that only the user can open, with the folders above it.
@@ -118,13 +121,14 @@ pub fn create_private_folder(folder: &Path) -> io::Result<()> {
     builder.create(folder)
 }
 
-/// Like [`save`], and asks `still_wanted` at the last moment before the old file goes.
-pub(crate) fn save_if(
+/// Like [`save`], and asks `last_look` just before the old file goes. An error or `false`
+/// leaves the old file.
+pub(crate) fn save_if<E: From<SaveError>>(
     path: &Path,
     contents: &[u8],
     access: Access,
-    still_wanted: impl FnOnce() -> bool,
-) -> Result<Saving, SaveError> {
+    last_look: impl FnOnce() -> Result<bool, E>,
+) -> Result<Saving, E> {
     let target = target::follow(path).map_err(|source| SaveError::Lookup {
         path: path.to_owned(),
         source,
@@ -144,7 +148,7 @@ pub(crate) fn save_if(
     };
     let temporary = temporary_file(&target, folder, access).map_err(write_error)?;
     fill(&temporary, contents, existing).map_err(write_error)?;
-    if !still_wanted() {
+    if !last_look()? {
         return Ok(Saving::Stopped);
     }
     replace(temporary, &target).map_err(|source| SaveError::Replace {
@@ -233,7 +237,7 @@ fn fill(
     {
         file.set_permissions(permissions)?;
     }
-    file.sync_all()
+    flush::flush(file)
 }
 
 fn replace(temporary: NamedTempFile, target: &Path) -> io::Result<()> {

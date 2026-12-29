@@ -8783,6 +8783,8 @@ version = "0.0.0"
 dependencies = [
  "icu_locale_core",
  "proptest",
+ "rustix",
+ "sha2",
  "tempfile",
  "thiserror 2.0.27",
  "toml_edit 0.25.22+spec-1.1.0",

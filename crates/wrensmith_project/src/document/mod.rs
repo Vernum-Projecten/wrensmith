@@ -4,6 +4,7 @@
 //! TOML files with a version, changed so that everything we do not know stays.
 
 mod change;
+pub(crate) mod formats;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -35,9 +36,6 @@ pub(crate) struct Format {
 }
 
 impl Format {
-    /// A kind of file that never changed.
-    pub(crate) const FIRST: Self = Self { upgrades: &[] };
-
     fn current(self) -> i64 {
         i64::try_from(self.upgrades.len())
             .unwrap_or(i64::MAX)

@@ -1,28 +1,30 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::io;
+use std::path::PathBuf;
 
-use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
+use toml_edit::{DocumentMut, Item, Table, TableLike, Value, value};
 
+use super::projects::{self, ProjectFile};
 use super::setting::{Layer, Setting, Settings};
-use super::{ALL, Kind, Level, Problem, ProblemKind, ValueProblem};
-use crate::document::{self, ChangeError, Changed, Format, Found};
+use super::{ALL, Kind, Level, Place, Problem, ProblemKind, ValueProblem};
+use crate::document::{self, ChangeError, Changed, Format, Found, formats};
 use crate::folders::Folders;
 use crate::path::{PathError, ProjectRoot};
-use crate::save::Access;
+use crate::save::{Access, ChangeLock, StillHeld};
 
-const FORMAT: Format = Format::FIRST;
+/// The shared settings of a project stand in this file, which holds more than settings.
+const SHARED: &str = "wrensmith.toml";
 
-/// The table of the settings in `wrensmith.toml`, which holds more than settings.
+/// The table of the settings in that file.
 const TABLE: &str = "settings";
 
 /// A reason why a setting was not changed. The file is still as it was.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum SetError {
-    /// The level may not set this setting.
+    /// The place may not have this setting.
     #[error("`{setting}` cannot be set at this level")]
     NotAllowed {
         /// The name of the setting.
@@ -30,9 +32,6 @@ pub enum SetError {
         /// The level that was asked for.
         level: Level,
     },
-    /// The level belongs to a project, and none is open.
-    #[error("no project is open")]
-    NoProject,
     /// The file is a link that leads out of the project, or cannot be looked up.
     #[error(transparent)]
     Path(#[from] PathError),
@@ -41,54 +40,60 @@ pub enum SetError {
     Change(#[from] ChangeError),
 }
 
-/// The settings files of the user and of one project.
+/// The settings files of the user, for the app and all its projects.
 ///
-/// Every call reads or writes files, so make them in a background task. Use one value for all
-/// changes: it lets one change finish before the next starts.
+/// The app needs one value, which every window shares. A project is an argument, so no
+/// project has an own view of the user's file. Every call reads or writes files, so make them
+/// in a background task. One change waits for the other, also when another process makes it.
 #[derive(Debug)]
 pub struct SettingsFiles {
-    user: PathBuf,
-    project: Option<ProjectRoot>,
-    one_at_a_time: Mutex<()>,
+    folder: PathBuf,
+    lock: ChangeLock,
+}
+
+/// A file and how it is kept.
+struct Target {
+    file: PathBuf,
+    format: Format,
+    access: Access,
 }
 
 impl SettingsFiles {
-    /// Uses the settings of the user, without a project.
+    /// Names the files. This does not read them.
     #[must_use]
     pub fn new(folders: &Folders) -> Self {
         Self {
-            user: folders.settings().join("settings.toml"),
-            project: None,
-            one_at_a_time: Mutex::new(()),
+            folder: folders.settings().to_owned(),
+            lock: ChangeLock::new(folders, "settings"),
         }
     }
 
-    /// Adds the two levels of a project.
-    #[must_use]
-    pub fn with_project(self, project: ProjectRoot) -> Self {
-        Self {
-            project: Some(project),
-            ..self
-        }
-    }
-
-    /// Reads all files once.
+    /// Reads the settings of the user, and those of a project when there is one.
     ///
     /// This always gives settings to work with, and changes no file. What could not be used
     /// is in [`Settings::problems`].
     #[must_use]
-    pub fn read(&self) -> Settings {
+    pub fn read(&self, project: Option<&ProjectRoot>) -> Settings {
+        let mut places = vec![Place::User];
+        if let Some(project) = project {
+            places.extend([Place::SharedProject(project), Place::LocalProject(project)]);
+        }
         let mut layers = Vec::new();
         let mut problems = Vec::new();
-        for level in [Level::User, Level::SharedProject, Level::LocalProject] {
-            match self.file(level) {
-                Ok(Some(file)) => match read_layer(level, &file) {
+        for place in places {
+            let level = place.level();
+            match self.target(place) {
+                Ok(target) => match read_layer(level, &target) {
                     Ok(layer) => layers.extend(layer),
-                    Err(kind) => problems.push(Problem { file, level, kind }),
+                    Err(kind) => problems.push(Problem {
+                        file: target.file,
+                        level,
+                        kind,
+                    }),
                 },
-                Ok(None) => {}
                 Err(error) => problems.push(Problem {
-                    file: PathBuf::from(name_in_project(level)),
+                    // Only the shared file can be a link that leads away.
+                    file: PathBuf::from(SHARED),
                     level,
                     kind: ProblemKind::Path(error),
                 }),
@@ -97,7 +102,7 @@ impl SettingsFiles {
         Settings::new(layers, problems, &ALL)
     }
 
-    /// Writes one setting at one level.
+    /// Writes one setting in one place.
     ///
     /// It reads the file again first and changes only this setting, so a change that a person
     /// made meanwhile stays. Read the settings again afterwards, because a higher level may
@@ -105,87 +110,119 @@ impl SettingsFiles {
     ///
     /// # Errors
     ///
-    /// Returns an error when the level may not have the setting, when the file is from a
+    /// Returns an error when the place may not have the setting, when the file is from a
     /// newer version, or when it cannot be read or saved. The file is then as it was.
     pub fn set<T>(
         &self,
-        level: Level,
+        place: Place<'_>,
         setting: &Setting<T>,
         value: &T,
     ) -> Result<Changed, SetError> {
-        self.change(level, setting, Some(&setting.write(value)))
-    }
-
-    /// Takes one setting out of the file of a level, so that the next lower level counts.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`SettingsFiles::set`]. A setting that is not in the file
-    /// is no error.
-    pub fn reset<T>(&self, level: Level, setting: &Setting<T>) -> Result<Changed, SetError> {
-        self.change(level, setting, None)
-    }
-
-    fn change<T>(
-        &self,
-        level: Level,
-        setting: &Setting<T>,
-        value: Option<&Value>,
-    ) -> Result<Changed, SetError> {
-        // A project may hold a setting that it cannot have. Taking it out is always fine.
-        let allowed = setting.reach().allows(level) || (value.is_none() && level != Level::Default);
-        if !allowed {
+        let level = place.level();
+        if !setting.reach().allows(level) {
             return Err(SetError::NotAllowed {
                 setting: setting.name(),
                 level,
             });
         }
-        let file = self.file(level)?.ok_or(SetError::NoProject)?;
-        let (access, name) = match level {
-            Level::SharedProject => (
-                Access::LikeOtherFiles,
-                format!("{TABLE}.{}", setting.name()),
-            ),
-            Level::Default | Level::User | Level::LocalProject => {
-                (Access::OnlyUser, setting.name().to_owned())
-            }
+        self.change(place, setting, Some(&setting.write(value)))
+    }
+
+    /// Takes one setting out of the file of a place, so that the next lower level counts.
+    ///
+    /// This also works for a setting that the place may not have, to repair a project.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`SettingsFiles::set`]. A setting that is not in the file
+    /// is no error.
+    pub fn reset<T>(&self, place: Place<'_>, setting: &Setting<T>) -> Result<Changed, SetError> {
+        self.change(place, setting, None)
+    }
+
+    /// Lists the settings files of projects on this computer, with the folder of each.
+    ///
+    /// When a project moves, it starts without its settings on this computer, and the old file
+    /// stays. This finds such files, so that the user can decide what happens to them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder is there and cannot be read.
+    pub fn projects(&self) -> io::Result<Vec<ProjectFile>> {
+        projects::list(&self.project_folder())
+    }
+
+    fn project_folder(&self) -> PathBuf {
+        self.folder.join("projects")
+    }
+
+    fn change<T>(
+        &self,
+        place: Place<'_>,
+        setting: &Setting<T>,
+        value: Option<&Value>,
+    ) -> Result<Changed, SetError> {
+        let Target {
+            file,
+            format,
+            access,
+        } = self.target(place)?;
+        let name = match place {
+            Place::SharedProject(_) => format!("{TABLE}.{}", setting.name()),
+            Place::User | Place::LocalProject(_) => setting.name().to_owned(),
         };
-        let _guard = self
-            .one_at_a_time
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let held = self.lock.hold();
+        let _held = held.map_err(|StillHeld| ChangeError::Busy(file.clone()))?;
         if value.is_none() && !file.exists() {
             return Ok(Changed::default());
         }
-        let edit = |document: &mut DocumentMut| match value {
-            Some(value) => put(document.as_table_mut(), &name, value),
-            None => take(document.as_table_mut(), &name),
+        let edit = |document: &mut DocumentMut| {
+            if let Place::LocalProject(project) = place {
+                name_project(document, project);
+            }
+            match value {
+                Some(value) => put(document.as_table_mut(), &name, value),
+                None => take(document.as_table_mut(), &name),
+            }
         };
-        Ok(document::change(&file, FORMAT, access, &edit)?)
+        Ok(document::change(&file, format, access, &edit)?)
     }
 
-    /// Finds the file of a level, or nothing when it needs a project and none is open.
-    ///
-    /// A file of a project never leads out of it.
-    fn file(&self, level: Level) -> Result<Option<PathBuf>, PathError> {
-        if level <= Level::User {
-            return Ok(Some(self.user.clone()));
-        }
-        let project = self.project.as_ref();
-        let path = project.map(|project| project.resolve(name_in_project(level)));
-        Ok(path.transpose()?.map(|path| path.absolute().to_owned()))
+    /// Finds the file of a place. The shared file never leads out of its project.
+    fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
+        Ok(match place {
+            Place::User => Target {
+                file: self.folder.join("settings.toml"),
+                format: formats::SETTINGS,
+                access: Access::OnlyUser,
+            },
+            Place::SharedProject(project) => Target {
+                file: project.resolve(SHARED)?.absolute().to_owned(),
+                format: formats::PROJECT,
+                access: Access::LikeOtherFiles,
+            },
+            Place::LocalProject(project) => Target {
+                file: self
+                    .project_folder()
+                    .join(projects::file_name(&project.readable())),
+                format: formats::SETTINGS,
+                access: Access::OnlyUser,
+            },
+        })
     }
 }
 
-const fn name_in_project(level: Level) -> &'static str {
-    match level {
-        Level::SharedProject => "wrensmith.toml",
-        Level::Default | Level::User | Level::LocalProject => ".wrensmith/settings.toml",
+/// Writes which project a file belongs to, because its name does not say it.
+fn name_project(document: &mut DocumentMut, project: &ProjectRoot) {
+    let folder = project.readable();
+    let known = document.get(projects::PROJECT).and_then(Item::as_str);
+    if known != Some(folder.as_str()) {
+        document.insert(projects::PROJECT, value(folder));
     }
 }
 
-fn read_layer(level: Level, file: &Path) -> Result<Option<Layer>, ProblemKind> {
-    let mut document = match document::read(file, FORMAT) {
+fn read_layer(level: Level, target: &Target) -> Result<Option<Layer>, ProblemKind> {
+    let mut document = match document::read(&target.file, target.format) {
         Found::Usable(usable) => usable.document,
         Found::Missing => return Ok(None),
         Found::Broken { reason, .. } => return Err(ProblemKind::Broken(reason)),
@@ -208,7 +245,7 @@ fn read_layer(level: Level, file: &Path) -> Result<Option<Layer>, ProblemKind> {
     };
     Ok(Some(Layer {
         level,
-        file: file.to_owned(),
+        file: target.file.clone(),
         settings,
     }))
 }

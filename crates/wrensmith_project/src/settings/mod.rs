@@ -14,14 +14,16 @@
 mod files;
 mod level;
 mod problem;
+mod projects;
 mod setting;
 #[cfg(test)]
 mod tests;
 mod value;
 
 pub use files::{SetError, SettingsFiles};
-pub use level::{Level, Reach};
+pub use level::{Level, Place, Reach};
 pub use problem::{Kind, Problem, ProblemKind, ValueProblem};
+pub use projects::{ProjectFile, ProjectFolder};
 use setting::Check;
 pub use setting::{Setting, Settings};
 pub use value::{Language, LanguageTag, TextSize, Theme};

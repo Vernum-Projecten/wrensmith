@@ -11,7 +11,12 @@ use std::fs::{self, File, FileTimes};
 use std::io;
 use std::time::Duration;
 
-use super::{Access, LEFT_BEHIND, PAUSES, Saving, copy_aside, save, save_if, with_patience};
+use super::flush::flush_with;
+use super::{
+    Access, ChangeLock, LEFT_BEHIND, PAUSES, SaveError, Saving, copy_aside, save, save_if,
+    with_patience,
+};
+use crate::folders::{Build, Folders};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
@@ -69,7 +74,9 @@ fn stopping_at_the_last_moment_changes_nothing() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("a.toml");
     fs::write(&path, "old")?;
-    let saving = save_if(&path, b"new", Access::OnlyUser, || false)?;
+    let saving = save_if(&path, b"new", Access::OnlyUser, || {
+        Ok::<_, SaveError>(false)
+    })?;
     assert_eq!(saving, Saving::Stopped);
     assert_eq!(fs::read_to_string(&path)?, "old");
     assert_eq!(fs::read_dir(folder.path())?.count(), 1);
@@ -104,13 +111,69 @@ fn only_old_files_of_an_earlier_crash_are_removed() -> Outcome {
 fn a_copy_never_overwrites_an_earlier_one() -> Outcome {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("settings.toml");
-    let first = copy_aside(&path, "broken", b"one")?;
-    let second = copy_aside(&path, "broken", b"two")?;
-    let again = copy_aside(&path, "broken", b"one")?;
+    let first = copy_aside(&path, "broken", b"one")?.path;
+    let second = copy_aside(&path, "broken", b"two")?.path;
+    let copied = copy_aside(&path, "broken", b"one")?;
+    let again = copied.path.clone();
+    // Undoing a copy that was there already leaves it.
+    copied.undo();
     assert_eq!(first, folder.path().join("settings.broken-1.toml"));
     assert_eq!(second, folder.path().join("settings.broken-2.toml"));
     assert_eq!(again, first);
     assert_eq!(fs::read(first)?, b"one");
     assert_eq!(fs::read(second)?, b"two");
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+const REFUSAL: i32 = 45; // `ENOTSUP`
+
+#[cfg(target_os = "linux")]
+const REFUSAL: i32 = 95; // `EOPNOTSUPP`
+
+/// A network share on macOS can refuse the strong way to flush. This stands in for one.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_place_without_the_strong_flush_gets_the_plain_one() {
+    let mut plain = 0;
+    let flushed = flush_with(
+        || Err(io::Error::from_raw_os_error(REFUSAL)),
+        || {
+            plain += 1;
+            Ok(())
+        },
+    );
+    assert!(flushed.is_ok());
+    assert_eq!(plain, 1);
+}
+
+#[test]
+fn a_flush_that_really_fails_is_an_error() {
+    let full = || Err(io::ErrorKind::StorageFull.into());
+    let flushed = flush_with(full, || panic!("the disk is full in every way"));
+    assert_eq!(
+        flushed.map_err(|error| error.kind()),
+        Err(io::ErrorKind::StorageFull)
+    );
+    let flushed = flush_with(
+        || Err(io::ErrorKind::Unsupported.into()),
+        || Err(io::ErrorKind::StorageFull.into()),
+    );
+    assert!(flushed.is_err());
+    assert!(flush_with(|| Ok(()), || panic!("one flush is enough")).is_ok());
+}
+
+#[test]
+fn waiting_for_another_change_ends() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let one = ChangeLock::new(&folders, "settings");
+    let other = ChangeLock::new(&folders, "settings").with_limit(Duration::from_millis(30));
+    let elsewhere = ChangeLock::new(&folders, "windows").with_limit(Duration::ZERO);
+    let held = one.hold().map_err(|_held| "held")?;
+    assert!(other.hold().is_err());
+    assert!(elsewhere.hold().is_ok());
+    drop(held);
+    assert!(other.hold().is_ok());
     Ok(())
 }

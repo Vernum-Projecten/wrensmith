@@ -11,7 +11,7 @@ use wrensmith_project::window_place::{
 };
 use wrensmith_project::{Build, ChangeError, Folders, ProjectRoot};
 
-use crate::Outcome;
+use crate::{Outcome, waits_for_another_process};
 
 #[expect(clippy::expect_used, reason = "the tests only pass usable numbers")]
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
@@ -82,6 +82,18 @@ fn each_project_has_its_own_place() -> Outcome {
     assert_eq!(x(WindowOwner::Project(&roots[0])), Some(4.0));
     assert_eq!(x(WindowOwner::Project(&roots[1])), Some(3.0));
     assert_eq!(x(WindowOwner::Project(&roots[2])), None);
+    Ok(())
+}
+
+#[test]
+fn a_place_waits_for_the_one_of_another_process() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let file = WindowFile::new(&Folders::inside(around.path(), Build::Release));
+    let place = place(5.0, WindowMode::Normal);
+    waits_for_another_process(around.path(), || {
+        file.save(WindowOwner::App, &place).unwrap();
+    })?;
+    assert_eq!(file.read()?.get(WindowOwner::App), Some(&place));
     Ok(())
 }
 

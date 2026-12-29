@@ -3,15 +3,13 @@
 
 //! Saving never leaves half a file (issue 52, "Data that lasts").
 
-use std::env;
 use std::fs;
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use wrensmith_project::{Access, SaveError, save};
 
-use crate::{Outcome, link};
+use crate::{Outcome, link, other_process};
 
 #[test]
 fn a_new_file_gets_its_folder() -> Outcome {
@@ -123,18 +121,14 @@ fn a_folder_that_refuses_a_new_file_leaves_the_old_one() -> Outcome {
     Ok(())
 }
 
-const VICTIM: &str = "WRENSMITH_TEST_SAVES_TO";
 const LENGTH: usize = 3_000_000;
 
-/// The process that the next test kills. On its own it does nothing.
-#[test]
-#[ignore = "another test starts it"]
-fn saves_for_ever() -> Outcome {
-    let Some(path) = env::var_os(VICTIM) else {
-        return Ok(());
-    };
+/// The process that the next test kills.
+#[expect(clippy::print_stdout, reason = "the other process listens to it")]
+pub(crate) fn saves_for_ever(folder: &Path) -> Outcome {
     for letter in (b'a'..=b'z').cycle() {
-        save(path.as_ref(), &vec![letter; LENGTH], Access::OnlyUser)?;
+        let contents = vec![letter; LENGTH];
+        save(&folder.join("a.toml"), &contents, Access::OnlyUser)?;
         println!("\nsaved");
     }
     Ok(())
@@ -145,12 +139,7 @@ fn a_process_that_dies_while_saving_leaves_a_whole_file() -> Outcome {
     let around = tempfile::tempdir()?;
     let path = around.path().join("a.toml");
     for round in 0..20_u32 {
-        let mut victim = Command::new(env::current_exe()?)
-            .args(["saving::saves_for_ever", "--exact", "--ignored"])
-            .arg("--nocapture")
-            .env(VICTIM, &path)
-            .stdout(Stdio::piped())
-            .spawn()?;
+        let mut victim = other_process("saves_for_ever", around.path())?;
         let output = victim.stdout.take().ok_or("no output")?;
         let mut lines = BufReader::new(output).lines();
         // The first file is there, so from now on every moment has a whole one.
