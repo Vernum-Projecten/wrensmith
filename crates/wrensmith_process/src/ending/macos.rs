@@ -30,9 +30,10 @@ pub(crate) fn one(id: u32) -> Option<Row> {
         .next()
 }
 
-/// Returns nothing, because the moment of a start on macOS is a full date.
-pub(crate) fn boot() -> String {
-    String::new()
+/// Returns the same text always, because the moment of a start on macOS is a full date.
+#[expect(clippy::unnecessary_wraps, reason = "on Linux it can be unknown")]
+pub(crate) fn boot() -> Option<String> {
+    Some(String::new())
 }
 
 fn read(which: ProcessesToUpdate<'_>) -> io::Result<Vec<Row>> {

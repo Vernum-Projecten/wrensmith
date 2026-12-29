@@ -63,7 +63,9 @@ fn a_name_finds_a_batch_file_in_the_path() -> Answer {
     std::fs::write(tools.join("wrensmith-test-tool"), "#!/bin/sh\n")?;
     app.set("PATH", tools.as_os_str());
     let programs = app.open()?;
-    let start = app.start("wrensmith-test-tool")?.argument(Word::fixed("hello"));
+    let start = app
+        .start("wrensmith-test-tool")?
+        .argument(Word::fixed("hello"));
     assert_eq!(all_said(&programs.start(start)?), "hello\0");
     Ok(())
 }

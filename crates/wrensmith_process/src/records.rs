@@ -27,8 +27,8 @@ const VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Record {
     version: u32,
-    /// Another start of the computer has another text here.
-    boot: String,
+    /// Another start of the computer has another text here. `None` means unknown.
+    boot: Option<String>,
     app: Mark,
     programs: Vec<Recorded>,
 }
@@ -101,8 +101,8 @@ impl Record {
 pub struct Leftovers {
     /// Programs that still run. Nothing ends them until someone asks for it.
     pub programs: Vec<Leftover>,
-    /// Files that a newer version of the app wrote, or that are damaged. What they stand for
-    /// is unknown.
+    /// Files that a newer version of the app wrote, or that are damaged or incomplete. What they
+    /// stand for is unknown.
     pub unreadable: Vec<PathBuf>,
 }
 
@@ -160,6 +160,10 @@ pub(crate) fn leftovers(folder: &Path) -> Leftovers {
             found.unreadable.push(path);
             continue;
         };
+        if record.boot.is_none() || now.is_none() {
+            found.unreadable.push(path);
+            continue;
+        }
         let same_run = record.boot == now;
         if same_run && one(record.app.id).is_some_and(|row| row.mark == record.app) {
             // Another window of the app still runs and looks after its own programs.
@@ -283,6 +287,24 @@ mod tests {
         expected.sort();
         assert_eq!(found, expected);
         assert!(newer.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn after_a_new_start_of_the_computer_nothing_is_left() -> io::Result<()> {
+        // This process lives, but the list is of another run of the computer.
+        let folder = tempfile::tempdir()?;
+        let this = one(std::process::id()).expect("this process").mark;
+        let kin = Kin::new(this.id, true, [this]);
+        let mut record = Record::new(GONE, vec![Recorded::new("cargo", &kin)]);
+        record.boot = Some("an earlier run".into());
+        record.save(folder.path())?;
+        let found = leftovers(folder.path());
+        assert!(found.programs.is_empty() && found.unreadable.is_empty());
+
+        record.boot = None;
+        record.save(folder.path())?;
+        assert_eq!(leftovers(folder.path()).unreadable.len(), 1);
         Ok(())
     }
 

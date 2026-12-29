@@ -3,7 +3,8 @@
 
 //! Asking the login shell of the user, also when it does something else.
 
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::thread;
 use std::time::Duration;
 
 use wrensmith_process::{FindError, Program, Programs, ShellError, Source, StartError};
@@ -15,7 +16,16 @@ fn problem(app: &App, limit: Duration) -> Result<(Programs, Arc<ShellError>), St
     let mut setup = app.setup();
     setup.shell_limit = limit;
     let programs = Programs::open(setup).map_err(|error| error.to_string())?;
-    match programs.wait_for_environment() {
+    // In a thread, so that a missing time limit fails the test and does not hang it.
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || {
+        let source = programs.wait_for_environment();
+        tell.send((programs, source))
+    });
+    let (programs, source) = told
+        .recv_timeout(limit + Duration::from_secs(20))
+        .map_err(|_silent| "the question has no time limit".to_owned())?;
+    match source {
         Source::TheApp(problem) => Ok((programs, problem)),
         other => Err(format!("{other:?}")),
     }

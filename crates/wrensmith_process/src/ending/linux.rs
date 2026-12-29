@@ -30,11 +30,14 @@ pub(crate) fn one(id: u32) -> Option<Row> {
     row(&String::from_utf8_lossy(&line))
 }
 
-/// Returns a text that is another one after every start of the computer.
+/// Returns a text that is another one after every start of the computer, or `None` when it
+/// cannot be read.
 #[cfg(target_os = "linux")]
-pub(crate) fn boot() -> String {
-    // NOTE: without it no process of an earlier run is recognized, which is the safe answer.
-    fs::read_to_string("/proc/sys/kernel/random/boot_id").map_or_default(|id| id.trim().to_owned())
+pub(crate) fn boot() -> Option<String> {
+    // NOTE: without it no process of an earlier run is recognized, and the caller reports that.
+    fs::read_to_string("/proc/sys/kernel/random/boot_id")
+        .ok()
+        .map(|id| id.trim().to_owned())
 }
 
 /// Reads the line of one process. The name stands between brackets and can hold brackets.

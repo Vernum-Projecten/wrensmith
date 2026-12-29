@@ -213,15 +213,22 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_taken_from_the_current_folder() {
-        // The tests run in the folder of the crate, and `sh` makes this a real program.
-        let place = Place::new().expect("a folder");
-        for path in ["", ".", "::", "helper"] {
+    fn nothing_is_taken_from_the_current_folder() -> io::Result<()> {
+        // The entry leads from the current folder to a program that can be started.
+        let place = Place::new()?;
+        let tool = place.program("tool")?;
+        let up = "../".repeat(std::env::current_dir()?.components().count());
+        let relative = format!("{up}{}", real(place.0.path()).display());
+        assert!(is_program(&Path::new(&relative).join("tool")));
+        for path in ["", ".", "::", &relative] {
             assert_eq!(
-                place.find(path, "main.rs"),
-                Err(FindError::NotInPath("main.rs".into()))
+                place.find(path, "tool"),
+                Err(FindError::NotInPath("tool".into()))
             );
         }
+        let full = place.0.path().display().to_string();
+        assert_eq!(place.find(&full, "tool"), Ok(tool));
+        Ok(())
     }
 
     #[test]
