@@ -3,7 +3,7 @@
 
 # Architecture
 
-This describes the planned design. Nothing here is built. The
+This describes the planned design. A part that is built says so. The
 [decisions](adr/README.md) hold the reasons.
 
 ## Overview
@@ -153,6 +153,44 @@ library behind one boundary ([ADR 0022](adr/0022-game-libraries.md)). Components
 the game's own code show in the inspector through Bevy's type information
 ([ADR 0023](adr/0023-extending.md)).
 
+### Starting other programs
+
+The crate `wrensmith_process` starts every other program: the AI tools, Cargo,
+`rust-analyzer`, Blender, Git, the engine and what runs in the terminal
+([ADR 0032](adr/0032-fixed-from-the-first-release.md)). It is built. The parts that use it
+are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else.
+
+- **Who decides.** An argument comes from our own source code, from the user, or it is the
+  full path of a file. Text from a project does not fit in the type. A command of a project
+  has its own type and starts only with a proof that holds the exact command the user saw.
+  A value that the code marks as the user's choice is believed, so reviewers look at every
+  `UserChoice::made_by_the_user`.
+- **Environment.** At the start the app asks the login shell once, in the background and with
+  a time limit of 15 seconds. When that fails, programs get the app's own environment with
+  the usual folders for tools, and the app says so. On Windows it reads the present values
+  from the registry. `Programs::refresh` asks again. The app calls it from a "Look again"
+  button, and when its window comes to the front while a program is missing.
+- **Finding.** A program is never taken from the project or the current folder, also not
+  through a link. A batch file on Windows runs with `NoDefaultCurrentDirectoryInExePath`, so
+  that `cmd.exe` does not look there either.
+- **AppImage.** Every entry inside the image leaves the environment, in whichever variable it
+  stands.
+- **Ending.** On Windows a job object holds each program, and the system ends the job with
+  the app. On macOS and Linux each program leads its own session. The app starts itself a
+  second time as a guard, which ends the programs when the app is gone. A list on disk lets
+  the next start find what was left when the guard was gone too. It shows them and ends
+  nothing by itself. A process counts as ours only when its number and its start time match.
+- **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
+  it the same program, arguments and environment, and `Programs::adopt` ends that program
+  with the app.
+
+What the system does not allow: a process that leaves its session and whose parent has ended
+is not found on macOS and Linux, as with a server that puts itself in the background. An app
+that is killed in the moment between a start and writing it down leaves that program running.
+On Windows, a program without a window does not hear that it is asked to end. A program in
+the terminal joins its job just after its start there, so a child from before that moment
+stays outside.
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -212,6 +250,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
+| `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and frames between shell and engine | No |
 | `wrensmith_project` | Project paths, settings and versions | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |

@@ -38,6 +38,7 @@ flowchart TB
   LINK["wrensmith_link"]
   LSP["wrensmith_lsp"]
   PRJ["wrensmith_project"]
+  PROC["wrensmith_process"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -53,12 +54,23 @@ flowchart TB
   CHK --> PRJ
   BL --> PRJ
   APP --> PRJ
+  APP --> PROC
+  TERM --> PROC
+  AG --> PROC
+  LSP --> PROC
+  BL --> PROC
+  CHK --> PROC
+  TASK --> PROC
+  ENG --> PROC
 ```
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
 - `wrensmith_project` holds the shared types: project paths, settings and
   versions.
+- `wrensmith_process` starts every other program. Nothing else may, and a lint in
+  `clippy.toml` checks it. A test, an example or a build script takes an exception with
+  `#[expect(clippy::disallowed_types, reason = "...")]`.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)).
 - A crate starts when it has its own state, lifecycle and public boundary. Until
