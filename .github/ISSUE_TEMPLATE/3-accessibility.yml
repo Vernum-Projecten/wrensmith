@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Accessibility barrier
+description: Something is hard or impossible to use, for example with a screen reader, the keyboard or large text.
+type: Bug
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. You do not have to say anything about yourself or
+        your health, and pictures are not needed.
+
+        What we know already is in
+        [ACCESSIBILITY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/ACCESSIBILITY.md).
+  - type: textarea
+    id: task
+    attributes:
+      label: What did you want to do?
+      description: >-
+        The task, and the window or page where it was.
+    validations:
+      required: true
+  - type: textarea
+    id: barrier
+    attributes:
+      label: What was in the way?
+      description: >-
+        What happened, or what was missing.
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: What do you use?
+      description: >-
+        For example the screen reader with its version, only the keyboard, a text size or a contrast setting.
+    validations:
+      required: false
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Did you find another way?
+      description: >-
+        It helps others until this is repaired.
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        From the About window. Leave it empty for the website.
+      placeholder: 0.1.0
+    validations:
+      required: false
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      description: >-
+        Where you saw it.
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: false
+  - type: textarea
+    id: ai-statement
+    attributes:
+      label: AI statement
+      description: >-
+        If AI helped you write this, name the exact model. Otherwise leave the
+        line as it is. The format is in
+        [AI_POLICY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md).
+      value: No AI was used.
+    validations:
+      required: true

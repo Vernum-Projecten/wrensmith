@@ -107,7 +107,8 @@ Labels carry what the platform has no field for. Bootstrap them once with
   owner removes the label), `security`, `dependencies` (Dependabot), `blocked-upstream`
   (waits on a Bevy, Jackdaw, GPUI or vendor CLI change), `research`
   (an investigation whose deliverable is cited evidence and a
-  recommendation).
+  recommendation), `accessibility` (something that is hard or impossible to use
+  for people with a disability).
 
 ## Milestones = releases
 

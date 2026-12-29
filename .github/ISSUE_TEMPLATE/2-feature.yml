@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Feature
+description: Something new, or something that could work better.
+type: Feature
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do you have a first idea and want to talk about it? Then
+        [Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions) is a better
+        place. The [roadmap](https://github.com/Vernum-Projecten/wrensmith/blob/main/docs/roadmap.md) shows what is planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do, and what is in the way?
+      description: >-
+        The problem, and who has it.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What should Wrensmith do?
+      description: >-
+        How it would work for you.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What else did you think of?
+      description: >-
+        Other ways, and why they are less good. How other engines do it helps too.
+    validations:
+      required: false
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part is it about?
+      description: >-
+        Your best guess is fine.
+      options:
+        - Windows and panels
+        - Scenes, 3D view and inspector
+        - Playing the game
+        - Assets
+        - Code editor
+        - AI tools and tasks
+        - Blender
+        - Checkpoints and Git
+        - Installing and updating
+        - Documentation or website
+        - Something else, or not sure
+    validations:
+      required: false
+  - type: textarea
+    id: reference
+    attributes:
+      label: Links
+      description: >-
+        The exact page in the documentation of Bevy, Blender or another tool, if there is one.
+    validations:
+      required: false
+  - type: upload
+    id: files
+    attributes:
+      label: Pictures and logs
+      description: >-
+        Optional. Look through them first, because everyone can see them.
+    validations:
+      required: false
+  - type: textarea
+    id: ai-statement
+    attributes:
+      label: AI statement
+      description: >-
+        If AI helped you write this, name the exact model. Otherwise leave the
+        line as it is. The format is in
+        [AI_POLICY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md).
+      value: No AI was used.
+    validations:
+      required: true

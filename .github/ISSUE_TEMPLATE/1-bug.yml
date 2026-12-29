@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Bug
+description: Something does not work as it should.
+type: Bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. A maintainer sets the priority.
+
+        Is it a security problem? Then do not write it here, and use the
+        Security tab. Never paste a key, a password or private project files.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What goes wrong?
+      description: >-
+        One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      description: >-
+        Each step, from the start of the app.
+      placeholder: |
+          1. Open a project
+          2. Press Play
+          3. See the error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: >-
+        What should have happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        From the About window, or the commit when you built it yourself.
+      placeholder: 0.1.0, or a commit
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      description: >-
+        Where you saw it.
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: More about your computer
+      description: >-
+        The About window has a button that copies this. Add the version of Rust, Blender or your AI tool when it matters.
+    validations:
+      required: false
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part is it about?
+      description: >-
+        Your best guess is fine.
+      options:
+        - Windows and panels
+        - Scenes, 3D view and inspector
+        - Playing the game
+        - Assets
+        - Code editor
+        - AI tools and tasks
+        - Blender
+        - Checkpoints and Git
+        - Installing and updating
+        - Documentation or website
+        - Something else, or not sure
+    validations:
+      required: false
+  - type: upload
+    id: files
+    attributes:
+      label: Pictures and logs
+      description: >-
+        Optional. Look through them first, because everyone can see them.
+    validations:
+      required: false
+  - type: textarea
+    id: ai-statement
+    attributes:
+      label: AI statement
+      description: >-
+        If AI helped you write this, name the exact model. Otherwise leave the
+        line as it is. The format is in
+        [AI_POLICY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md).
+      value: No AI was used.
+    validations:
+      required: true

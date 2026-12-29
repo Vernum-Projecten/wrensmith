@@ -121,6 +121,13 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 - GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has
   accessibility support through AccessKit. Its `surface` element takes external
   frames on macOS and iOS only. <https://crates.io/crates/gpui>
+- GPUI Kit's accessibility guide says that a test without a window reads only what GPUI offers to
+  the system. What a screen reader says has to be tried on each system.
+  <https://gpui-kit.com/docs/accessibility/>, read on 29 December 2026.
+- `gpui-fps` shows the time of each frame, the slowest 5 percent, processor, graphics card and
+  memory over a window. A rate of 120 is a budget of 8.33 ms for a frame, and says nothing about
+  a window at rest. Its numbers count in a release build only, and leave out what the graphics
+  card and the screen still have to do. <https://gpui-kit.com/docs/fps/>, read on 29 December 2026.
 - The `gpui-kit` 1.2.0 crate is the one apps depend on. It pins GPUI 0.3.0.
   <https://crates.io/crates/gpui-kit>
 - GPUI's source has `set_menus`, `set_dock_menu` and `add_recent_document` for

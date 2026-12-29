@@ -65,8 +65,8 @@ See [all the screens](docs/design/README.md).
 | Step | What | State |
 | --- | --- | --- |
 | Design | Requirements, decisions and screens | Under way |
-| Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Next |
-| Phase 1 | The first working editor with an agent inside | Planned |
+| Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
+| Phase 1 | The first working editor with an agent inside | Being built |
 | Phase 2 | Your own models, and more tools for the game | Planned |
 | Phase 3 | The first public release | Planned |
 
@@ -89,6 +89,8 @@ Ideas and questions are welcome in
 to hear what you miss when you make games with Bevy today. Read
 [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request, and
 [SECURITY.md](SECURITY.md) to report a security problem.
+[ACCESSIBILITY.md](ACCESSIBILITY.md) says what we aim for and how to report something that
+stands in your way.
 
 ## Made with AI
 
