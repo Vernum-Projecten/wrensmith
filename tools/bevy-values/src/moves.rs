@@ -55,7 +55,7 @@ pub struct About {
     /// The new name of the type.
     #[serde(rename = "type")]
     pub ty: String,
-    /// The field or choice, or `brings` for what it brings along. Without it, the whole type.
+    /// The field or choice, or `brings a::B` for what it brings along. Without it, the whole type.
     #[serde(default)]
     pub field: Option<String>,
     /// What a person reads about it.
@@ -257,13 +257,19 @@ pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
     };
     for (ty, was) in &old.types {
         let Some(is) = new.types.get(ty) else {
-            if new.unlisted.contains_key(ty) || new.unlisted.contains_key(&in_crate(ty)) {
+            let now = new.unlisted.get(ty);
+            if let Some(is) = now.or_else(|| new.unlisted.get(&in_crate(ty))) {
                 add(
                     Sort::Changed,
                     ty,
                     None,
                     "Bevy no longer lists it".to_owned(),
                 );
+                // The two ways to know a part write types and start values differently.
+                let is = names(&is.fields, &is.choices);
+                for name in names(&was.fields, &was.choices).difference(&is) {
+                    add(Sort::Gone, ty, Some(name), "gone".to_owned());
+                }
             } else {
                 add(Sort::Gone, ty, None, "gone".to_owned());
             }
@@ -281,12 +287,8 @@ pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
             add(Sort::Changed, ty, None, text);
         }
         for other in was.brings.difference(&is.brings) {
-            add(
-                Sort::Changed,
-                ty,
-                Some("brings"),
-                format!("no longer there, {other}"),
-            );
+            let what = format!("brings {other}");
+            add(Sort::Changed, ty, Some(&what), "no longer there".to_owned());
         }
         if was.start.is_some() && was.start != is.start {
             let (was, is) = (start(was.start.as_ref()), start(is.start.as_ref()));
@@ -318,8 +320,13 @@ pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
     }
     for (ty, was) in old.unlisted.iter().filter(|(_, it)| it.ours) {
         let Some(is) = new.unlisted.get(ty) else {
-            if new.types.keys().any(|it| in_crate(it) == *ty) {
+            let mut now = new.types.iter();
+            if let Some((_, is)) = now.find(|(it, _)| *it == ty || in_crate(it) == *ty) {
                 add(Sort::Changed, ty, None, "Bevy lists it now".to_owned());
+                let is = names(&is.fields, &is.choices);
+                for name in names(&was.fields, &was.choices).difference(&is) {
+                    add(Sort::Gone, ty, Some(name), "gone".to_owned());
+                }
             } else {
                 add(Sort::Gone, ty, None, "gone".to_owned());
             }
@@ -330,12 +337,8 @@ pub fn breaks(old: &Snapshot, new: &Snapshot) -> Vec<Break> {
             add(Sort::Changed, ty, None, text);
         }
         for other in was.brings.difference(&is.brings) {
-            add(
-                Sort::Changed,
-                ty,
-                Some("brings"),
-                format!("no longer there, {other}"),
-            );
+            let what = format!("brings {other}");
+            add(Sort::Changed, ty, Some(&what), "no longer there".to_owned());
         }
         if was.start.is_some() && was.start != is.start {
             let (was, is) = (start(was.start.as_ref()), start(is.start.as_ref()));
@@ -471,7 +474,7 @@ mod tests {
             [
                 "was component enum, is resource enum: a::A",
                 "can change while it is in use, true to false: a::A",
-                "no longer there, a::B: a::A, brings",
+                "no longer there: a::A, brings a::B",
                 "other start value, On to Off: a::A",
                 "other type, f32 to u32: a::A, On.0",
                 "other start value, 1 to 2: a::A, On.0",
@@ -486,7 +489,7 @@ mod tests {
             "",
             r#""a::Air": {"role": "component", "ours": true, "start": "1", "fields": {"size": "f32", "low": "f32"}},
             "a::Sun": {"role": "component", "ours": true}, "a::Own": {"role": "component"},
-            "a::Sky": {"role": "component", "ours": true}"#,
+            "a::Sky": {"role": "component", "ours": true, "fields": {"air": "f32"}}"#,
         );
         let new = bevy(
             r#""a::sky::Sky": {"kind": "struct", "role": "component"}"#,
@@ -499,6 +502,7 @@ mod tests {
                 "value gone: a::Air, low",
                 "other type, f32 to f64: a::Air, size",
                 "Bevy lists it now: a::Sky",
+                "gone: a::Sky, air",
                 "gone: a::Sun",
             ]
         );

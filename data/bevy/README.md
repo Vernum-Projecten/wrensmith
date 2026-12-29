@@ -55,5 +55,5 @@ field = "intensity"
 say = "Lamps start weaker now."
 ```
 
-A `changed` rule with `field = "brings"` is about what a part brings along. A rule that settles
+A `changed` rule with `field = "brings a::B"` is about a part that it brought along. A rule that settles
 nothing is an error, and so is a new name that is not in the new version.

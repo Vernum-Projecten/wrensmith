@@ -53,6 +53,8 @@ found this about Bevy 0.20.1:
 - What Bevy does not list comes from its source: the names, the public fields and the code of the
   start value. A component made by a macro is missed. So is a start value that changes in
   another type or function, which the code only names.
+- Two types of one crate with the same short name are seen as one when Bevy lists neither. A
+  choice with a new name also asks for a rule where it is the start value of another part.
 - A change in what Bevy does with the same value is seen by nobody but a person who reads the
   guides, or by comparing pictures of old scenes.
 - The app needs scenes from old versions as tests, from the first version on.

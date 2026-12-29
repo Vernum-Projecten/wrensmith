@@ -145,14 +145,15 @@ impl Crate {
         if only_in_tests(attributes) {
             return;
         }
-        for attribute in attributes {
-            if attribute.path().is_ident("derive")
-                && let Ok(list) =
-                    attribute.parse_args_with(Punctuated::<syn::Path, Token![,]>::parse_terminated)
-                && let Some(role) = list.iter().find_map(|it| role(&it.segments.last()?.ident))
-            {
+        for derived in attributes.iter().flat_map(|it| derives(&it.meta)) {
+            if let Some(role) = role(&derived) {
                 self.roles.insert(name.clone(), role);
+            } else if derived == "Default" && source.choices.is_empty() {
+                // Each field starts at its own default.
+                self.starts.insert(name.clone(), "derived".to_owned());
             }
+        }
+        for attribute in attributes {
             if attribute.path().is_ident("require")
                 && let Meta::List(list) = &attribute.meta
             {
@@ -182,6 +183,25 @@ impl Crate {
             source.start = starts.remove(&name);
             Some((name, source))
         })
+    }
+}
+
+/// The names in `derive`, also when it stands inside `cfg_attr`.
+fn derives(meta: &Meta) -> Vec<syn::Ident> {
+    let Meta::List(list) = meta else {
+        return Vec::new();
+    };
+    if list.path.is_ident("derive") {
+        let names = list.parse_args_with(Punctuated::<syn::Path, Token![,]>::parse_terminated);
+        let names = names.into_iter().flatten();
+        names
+            .filter_map(|it| Some(it.segments.last()?.ident.clone()))
+            .collect()
+    } else if list.path.is_ident("cfg_attr") {
+        let parts = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated);
+        parts.iter().flatten().skip(1).flat_map(derives).collect()
+    } else {
+        Vec::new()
     }
 }
 
@@ -265,7 +285,7 @@ mod tests {
                 "#[cfg(test)] mod test;
                 #[derive(Clone, ecs::Component)] #[require(Place, Shown(x), a::Name { y: 1, z: 2 }, Last)]
                 pub struct Lamp { pub power: Option<f32>, own: u8 }
-                #[derive(Component)] pub struct OneLine; #[derive(Debug)] pub struct Plain;
+                #[cfg_attr(feature = \"x\", derive(Component, Default), reflect(A))] pub struct OneLine; #[derive(Debug)] pub struct Plain;
                 mod inner { #[derive(Resource)] pub enum Look { Soft(f32), #[default] Hard } }
                 impl Default for Lamp { fn default() -> Self { Self::DIM } } impl Lamp { const DIM: Self = Self { power: Self::LOW }; const LOW: u8 = 1; }
                 pub struct ByHand; impl<T> Component for ByHand {}
@@ -288,6 +308,7 @@ mod tests {
             Some("{ Self :: DIM } DIM = Self { power : Self :: LOW } LOW = 1")
         );
         assert_eq!(parts[2].1.start.as_deref(), Some("Hard"));
+        assert_eq!(parts[3].1.start.as_deref(), Some("derived"));
         assert_eq!(parts[2].1.role, "resource");
         assert_eq!(parts[2].1.choices, ["Soft", "Hard"]);
     }

@@ -43,7 +43,9 @@ jobs:
       - name: Take the Bevy that is being made
         run: |
           set -euo pipefail
-          sed -i 's|^bevy = .*|bevy = { git = "https://github.com/bevyengine/bevy", features = ["reflect_documentation"] }|' Cargo.toml
+          # Only the version changes, so the features stay the ones that the tool needs.
+          sed -i -E 's|^(bevy = [{] )version = "[^"]*"|\1git = "https://github.com/bevyengine/bevy"|' Cargo.toml
+          grep -q '^bevy = .*git = ' Cargo.toml
           cargo update
       - name: Write down what it has
         run: |
