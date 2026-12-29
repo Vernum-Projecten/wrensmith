@@ -21,7 +21,7 @@ component differ in a detail that no theme and no style reaches, the component w
 every component in our theme, run
 `cargo run -p wrensmith --example pictures -- <folder>` and open the pictures of the gallery.
 
-Four things to know for every component:
+Six things to know for every component:
 
 - **Fields:** an `Input`, `NumberInput`, `Textarea` or `Select` gets `.bg_field(cx)`. GPUI Kit
   makes a field lighter than its panel in the dark, and the designs make it darker.
@@ -29,6 +29,10 @@ Four things to know for every component:
   text is 11.1 px.
 - **Never `xsmall()` on a part with text.** A `Button` of that size keeps its own 11.1 px.
 - **Tables:** `DataTable` takes `Size::Size(scaled(26., cx))` and the same `header_row_height`.
+  It keeps the widths of its columns, so call `refresh` when `Theme` changes. The width of a
+  dock is the same, with `set_dock_size`.
+- **Differences:** a `Diff` always gets `.text_normal()`. Without it the text is 48 px at 200%.
+- **Dialogs:** a `Dialog` or `AlertDialog` gets `.width(scaled(448., cx))`.
 
 ## Ready to use
 
@@ -49,7 +53,7 @@ Four things to know for every component:
 | On or off, one of a few, one of many | `Switch`, `ToggleGroup`, `Select` | A click on the chosen `ToggleGroup` item clears it, which we refuse. A segmented `TabBar` shows its choice too weakly in the dark |
 | Names with check marks | `Combobox` with several choices | |
 | A value on a scale | `Slider` | It can be logarithmic, and it says when dragging ends |
-| A colour | `ColorSelect` | It holds 0 to 1. Brighter light is a colour with a strength |
+| A colour | `ColorSelect` | It keeps the lighter field of GPUI Kit, also with `bg_field`. It holds 0 to 1. Brighter light is a colour with a strength |
 | Hour of the day | `TimeField` | |
 | Settings and project settings | `Settings` | One column. It can open at one setting. It writes at every letter, so a project needs our own fields |
 | Dialogs with fields | `Form`, `Field` | |

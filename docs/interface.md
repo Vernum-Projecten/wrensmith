@@ -42,15 +42,26 @@ A view takes a colour by its name in the theme, and never writes one:
 | What is on | `primary` | `#2563eb` | `#2563eb` |
 | Selected row | `list_active` | `#1d3963` | `#d2e2fa` |
 | Link, and words of the selection | `link` | `#93c5fd` | `#1d4ed8` |
-| Wrong, good, take care | `danger`, `success`, `warning` | `#f87171`, `#4ade80`, `#fbbf24` | `#b91c1c`, `#166534`, `#92400e` |
+| Wrong, good, take care | `danger`, `success`, `warning` | `#fa8080`, `#4ade80`, `#fbbf24` | `#a91919`, `#166534`, `#92400e` |
 
 **Sizes.** GPUI Kit has one number for every size, the root size, and draws the text of
 buttons, fields, menus and tables at 0.875 of it. Our root size is 13 / 0.875, which is 14.86
-pixels, so all of that text is 13 pixels. The root size also sets heights and gaps, so
-everything grows together. A view uses `text_normal` and `text_small` of `theme::TextSizes`.
+pixels, so all of that text is 13 pixels. The root size also sets most heights and gaps, so
+they grow with the text. A view uses `text_normal` and `text_small` of `theme::TextSizes`.
+
+Some sizes are pixels in GPUI Kit. The app or the view has to give these for each size:
+
+| What | How it grows |
+| --- | --- |
+| Our title bar, and where messages and sheets start below it | The theme does it |
+| Width of a dialog | `.width(scaled(448., cx))`. The window limits it |
+| Rows and columns of a `DataTable`, width of a dock | `scaled`, and again after every change of `Theme` |
+| Width of a message (382 pixels) and of a sheet (350) | They stay, because together they just fit in the smallest window. Their text wraps |
+| Space at the sides of fields, cells and messages, bars for scrolling, buttons of the window | They stay |
 
 **Fonts.** The interface uses Inter, and code, numbers and the terminal use JetBrains Mono.
-Both come with the app, so it looks the same everywhere. They hold Latin, Greek and Cyrillic.
+In the app they are called Wrensmith Sans and Wrensmith Mono, so an installed font with the old
+name cannot take their place. Both come with the app, so it looks the same everywhere. They hold Latin, Greek and Cyrillic.
 Each system adds its own fonts for Chinese, Japanese, Korean, Arabic, Hebrew and emoji. A Linux
 without such a font shows boxes, so our Linux packages will ask for the Noto fonts.
 
