@@ -10,13 +10,14 @@ This describes the planned design. Nothing here is built. The
 
 ```mermaid
 flowchart TB
-  subgraph App["Wrensmith (one Bevy app)"]
-    ED["Editor plugins from Jackdaw<br/>viewport, inspector, scene, play"]
+  subgraph App["Wrensmith shell (GPUI)"]
+    UI["Panels<br/>scene tree, inspector, diffs"]
     TERM["Agent terminal"]
     CHK["Checkpoints"]
     BLN["Blender bridge"]
     CTL["Local control endpoint"]
   end
+  ED["Wrensmith engine (Bevy, no window)<br/>Jackdaw plugins: scene, 3D view, play"]
   CLI["Vendor CLI<br/>claude, codex or agy"]
   JMCP["Jackdaw MCP server"]
   WMCP["Wrensmith MCP server"]
@@ -25,6 +26,7 @@ flowchart TB
   FILES[("Project folder<br/>Rust, .bsn, .blend, .glb, Git")]
   IDE["Your code editor"]
 
+  UI <-->|frames, input, scene data| ED
   TERM -->|starts in a pseudo-terminal| CLI
   CLI -->|stdio| JMCP
   CLI -->|stdio| WMCP
@@ -48,9 +50,16 @@ files, so any of them can be replaced.
 
 ### Shell
 
-One Bevy app built from Jackdaw's `JackdawEditorPlugins` plus Wrensmith's own
-plugins ([ADR 0002](adr/0002-build-on-jackdaw.md)). Wrensmith's code depends on
-Jackdaw through one crate, `wrensmith_editor`, so an upstream change or a later
+The window the user sees is a GPUI app with components from GPUI Kit
+([ADR 0010](adr/0010-gpui-shell.md)). It draws all panels, holds the terminal
+and starts the engine.
+
+### Engine
+
+A Bevy process without a window, built from Jackdaw's `JackdawEditorPlugins`
+([ADR 0002](adr/0002-build-on-jackdaw.md)). It owns the open scene and draws the
+3D view. The shell sends it input and shows its frames. Wrensmith depends on
+Jackdaw through one crate, `wrensmith_engine`, so an upstream change or a later
 move to the official Bevy editor has one place to land.
 
 ### Agent terminal
@@ -141,9 +150,10 @@ sequenceDiagram
 
 | Crate | Holds | Depends on Bevy |
 | --- | --- | --- |
-| `wrensmith` | The app: start-up and plugin list | Yes |
-| `wrensmith_editor` | The only code that touches Jackdaw | Yes |
-| `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | Yes |
+| `wrensmith` | The GPUI shell: window, panels and theme | No |
+| `wrensmith_engine` | The engine process, and the only code that touches Jackdaw | Yes |
+| `wrensmith_link` | Messages and frames between shell and engine | No |
+| `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_checkpoint` | Checkpoints in Git | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |

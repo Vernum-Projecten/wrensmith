@@ -13,14 +13,14 @@ decision, which then becomes accepted or is replaced.
 
 | Id | Question | Passes when | Decides |
 | --- | --- | --- | --- |
-| S1 | Can Wrensmith be its own app on Jackdaw's published crates? | A signed window with one extra panel opens a project and plays it on both systems. | ADR 0002 |
-| S2 | Can a terminal panel in Bevy run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work in all three CLIs. | ADR 0003 |
+| S1 | Can Jackdaw's editor run without a window and show its 3D view inside a GPUI app? | On both systems a GPUI window shows the view at 60 frames per second, orbits, selects an entity and reads its components. The delay is measured. | ADR 0002, ADR 0010 |
+| S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work in all three CLIs. | ADR 0003, ADR 0010 |
 | S3 | Can the AI finish the loop? | Each CLI changes a scene and a system, plays, and reports from a screenshot, using MCP. | ADR 0005 |
 | S4 | Does the app pass notarization? | A notarized build opens on a clean Mac and still builds, plays and loads what it needs. | ADR 0008 |
 | S5 | Does saving in Blender update the scene? | A saved model appears without a restart, and a failed export leaves the old model in place. | ADR 0006 |
 
-S1 and S2 come first. If S1 fails, the fallback is a companion window beside an
-unmodified Jackdaw. If S2 fails, Wrensmith opens the user's own terminal app
+S1 and S2 come first. If S1 fails, the fallback is one Bevy app with a Wrensmith
+theme, and after that a companion window beside an unmodified Jackdaw. If S2 fails, Wrensmith opens the user's own terminal app
 with the project prepared.
 
 ## Phase 1: the loop

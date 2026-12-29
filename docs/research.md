@@ -43,6 +43,20 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 | `alacritty_terminal` | 0.26.0 | Terminal state |
 | `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
 
+## Interface frameworks
+
+- GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has
+  accessibility support through AccessKit. Its `surface` element takes external
+  frames on macOS and iOS only. <https://crates.io/crates/gpui>
+- GPUI Kit's `gpui-component` 1.2.0 is under Apache-2.0 and has docking, trees,
+  tables, diffs and a command palette. <https://github.com/longbridge/gpui-kit>
+- Small experiments show Bevy inside GPUI by copying frames through main memory
+  or by using a changed GPUI. None is widely used.
+  <https://github.com/r4ai/bevy-gpui>, <https://crates.io/crates/gpui_interop>
+- Jackdaw's game runs without a window and sends frames to the editor over a
+  local channel (`jackdaw_pie_protocol`). No such mode was found for the editor
+  itself.
+
 ## AI vendors
 
 This is a reading of public pages by a developer. It is no legal advice.
@@ -57,8 +71,7 @@ This is a reading of public pages by a developer. It is no legal advice.
   unmodified Claude Code binary with their own Claude subscription".
 - "preinstalling or running Claude Code in your products or services" requires
   the Commercial Terms. Whether a desktop app that starts the user's own
-  installation falls under this is unstated. **Ask Anthropic before the public
-  release.**
+  installation falls under this is unstated. See ADR 0003 for the owner's decision.
 - Plain text may say that a product runs Claude Code. Product names and logos
   may not use the brand.
 
@@ -67,8 +80,8 @@ This is a reading of public pages by a developer. It is no legal advice.
 - MCP servers are configured in `~/.codex/config.toml`, or in
   `.codex/config.toml` for trusted projects.
   <https://learn.chatgpt.com/docs/extend/mcp>
-- No statement was found on starting the unmodified CLI from another app. **Ask
-  OpenAI before the public release.**
+- No statement was found on starting the unmodified CLI from another app.
+  See ADR 0003 for the owner's decision.
 - "Sign in with ChatGPT" officially lets open source apps use a user's plan. The
   app then holds the user's tokens, which AI-3 rules out.
   <https://developers.openai.com/siwc/quickstart.md>
