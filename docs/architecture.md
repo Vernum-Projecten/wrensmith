@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Architecture
 
@@ -8,18 +8,21 @@ This describes the planned design. Nothing here is built. The
 
 ## Overview
 
+Wrensmith is agent first ([ADR 0016](adr/0016-agent-first.md)). A task goes to an
+agent, the agent works on ordinary files through the tools below, and the app shows
+the running game with proof of what changed.
+
 ```mermaid
 flowchart TB
   subgraph App["Wrensmith shell (GPUI)"]
-    UI["Panels<br/>scene tree, inspector, diffs"]
+    UI["Panels<br/>tasks, game, proof, changes"]
     TERM["Agent terminal"]
     CHK["Checkpoints"]
     BLN["Blender bridge"]
     CTL["Local control endpoint"]
   end
-  ED["Wrensmith engine (Bevy, no window)<br/>Jackdaw plugins: scene, 3D view, play"]
+  ED["Wrensmith engine (Bevy, no window)<br/>scene, 3D view, build and play"]
   CLI["Vendor CLI<br/>claude, codex or agy"]
-  JMCP["Jackdaw MCP server"]
   WMCP["Wrensmith MCP server"]
   GAME["The game<br/>own process"]
   BL["Blender<br/>own process"]
@@ -28,10 +31,9 @@ flowchart TB
 
   UI <-->|frames, input, scene data| ED
   TERM -->|starts in a pseudo-terminal| CLI
-  CLI -->|stdio| JMCP
   CLI -->|stdio| WMCP
-  JMCP -->|loopback| ED
   WMCP -->|private socket| CTL
+  CTL --> ED
   CTL --> CHK
   CTL --> BLN
   ED -->|builds, starts, streams| GAME
@@ -56,17 +58,18 @@ and starts the engine.
 
 ### Engine
 
-A Bevy process without a window, built from Jackdaw's `JackdawEditorPlugins`
-([ADR 0002](adr/0002-build-on-jackdaw.md)). It owns the open scene and draws the
-3D view. The shell sends it input and shows its frames. Wrensmith depends on
-Jackdaw through one crate, `wrensmith_engine`, so an upstream change or a later
-move to the official Bevy editor has one place to land.
+The shell talks to it through a versioned protocol
+([ADR 0012](adr/0012-process-protocol.md)). It is our own Bevy
+process without a window ([ADR 0013](adr/0013-own-engine.md)). It owns the open
+scene, draws the 3D view, and handles selection, editing and undo. The shell sends
+it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
+has one place to land.
 
 ### Agent terminal
 
 A terminal panel runs the vendor's CLI in a pseudo-terminal with the project as
-its working directory. The planned parts are `portable-pty` for the process and
-`alacritty_terminal` for the terminal state; Wrensmith draws the cells itself.
+its working directory. The starting point is the terminal of condr, listed
+in the [reuse map](reuse.md). Spike S2 chooses the terminal core.
 
 An adapter describes each CLI: how to find it, how to read its version, and how
 to register an MCP server. It contains no login code.
@@ -81,16 +84,17 @@ Wrensmith shows the change to an MCP file before writing it, and keeps the
 entries that are already there. Each vendor's own trust and approval prompts
 stay in place.
 
-### MCP servers
+### MCP server
 
-Two servers run side by side ([ADR 0005](adr/0005-mcp-for-project-tools.md)):
-
-- **Jackdaw's server** covers the scene, operators, play and screenshots.
-  Scene edits land on the editor's undo stack.
-- **Wrensmith's server** covers what Jackdaw lacks. Planned tools:
+One server, `wrensmith`, gives every CLI the same tools
+([ADR 0005](adr/0005-mcp-for-project-tools.md)). Scene edits use the same commands
+as the interface, so you can undo them. Planned tools:
 
 | Tool | Does |
 | --- | --- |
+| `scene_read`, `scene_edit` | Read the scene, and change it with undo |
+| `play`, `stop`, `screenshot` | Run the game and look at it |
+| `task_update`, `proof_add` | Report progress, and hand in proof |
 | `project_info` | Reports the Bevy version, crates and conventions of the project |
 | `build_errors` | Returns the last compiler errors as structured data |
 | `game_output` | Returns recent output of the running game |
@@ -103,8 +107,8 @@ Restoring a checkpoint is a user action in the app. The AI can only propose it.
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
-crash ends the game and leaves the editor running. Jackdaw provides the build,
-the launch, the frame stream and the live values.
+crash ends the game and leaves the editor running. The engine builds and
+starts it, shows its frames and reads its live values.
 
 ### Blender bridge
 
@@ -113,11 +117,18 @@ background mode. The export goes to a temporary file that replaces the old
 `.glb` when it is complete. AI-driven modelling comes later through a separate
 Blender add-on ([ADR 0006](adr/0006-blender-as-a-separate-process.md)).
 
+### Tasks and proof
+
+A task joins a goal, an AI session, the checkpoint before it and the proof after it.
+The app gathers proof itself where it can: it runs the build and tests, takes the
+pictures and lists the changes. A statement by the agent is kept apart from what the
+app measured. Tasks are stored under `.wrensmith/`.
+
 ### Checkpoints
 
-A checkpoint is a Git commit under `refs/wrensmith/checkpoints/`, written with a
-temporary index ([ADR 0007](adr/0007-git-checkpoints.md)). The user's branch,
-index and history do not change.
+A checkpoint is a commit in a separate Git store that Wrensmith keeps outside the
+project ([ADR 0007](adr/0007-git-checkpoints.md)). The project's own repository is
+never written to.
 
 ## The main loop
 
@@ -151,15 +162,18 @@ sequenceDiagram
 | Crate | Holds | Depends on Bevy |
 | --- | --- | --- |
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
-| `wrensmith_engine` | The engine process, and the only code that touches Jackdaw | Yes |
+| `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_link` | Messages and frames between shell and engine | No |
+| `wrensmith_project` | Project paths, settings and versions | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
+| `wrensmith_task` | Tasks, their states and their proof | No |
 | `wrensmith_checkpoint` | Checkpoints in Git | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |
 | `wrensmith_mcp` | The MCP server and its tools | No |
 
-The crates without Bevy compile fast and are tested without a window.
+The crates without Bevy or GPUI compile fast and are tested without a window. The
+[engineering guide](engineering.md) shows which crate may use which.
 
 ## Files in a project
 
@@ -170,11 +184,11 @@ The crates without Bevy compile fast and are tested without a window.
 | `art/*.blend` | Blender sources | Yes, Git LFS advised |
 | `assets/models/*.glb` | Exported models | Yes, Git LFS advised |
 | `wrensmith.toml` | Shared project settings | Yes |
-| `.wrensmith/`, `.jackdaw/` | Local state and build output | No |
+| `.wrensmith/` | Local state and build output | No |
 
 ## Versions
 
 One Wrensmith release line supports one Bevy minor version. The first line
-targets Bevy 0.20 and Jackdaw's `release-0.20` branch. A project records its
+targets Bevy 0.20. A project records its
 version in `wrensmith.toml`, and Wrensmith refuses to open a mismatch without
 explaining it.

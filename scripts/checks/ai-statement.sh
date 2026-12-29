@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # scripts/checks/ai-statement.sh: is the AI statement of an issue or a pull
 # request present and filled in?

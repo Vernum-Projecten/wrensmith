@@ -1,23 +1,26 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Requirements
 
 "Must" marks what the first public release needs. "Should" marks what follows
-it. Each requirement has an id that issues and tests refer to.
+it. Each requirement has an id that issues and tests refer to. An id is never used
+again for something else.
 
 ## Who it is for
 
-- **The developer with an AI subscription** writes or reads Rust and wants the
-  AI to see the running game.
-- **The solo game maker** wants to go from an idea to a playable prototype and
-  is willing to work with real code.
+- **The developer with an AI subscription** gives tasks to agents and wants to see
+  the result in the running game.
+- **The solo game maker** has an idea, directs the agent, and tunes the result by
+  hand. They can read code or are willing to learn.
 
-Someone who wants to make games without any code is better served by another
-tool.
+The product is a real Rust project. Someone who never wants to see code can get
+far, and will sometimes need help.
 
 ## Goals
 
+- You describe what you want, and an agent makes it and shows proof.
+- You play, point and tune to say what should be different.
 - An AI can complete the whole loop: edit, build, play, look, correct.
 - A person can see and undo everything the AI did.
 - Every project keeps working when Wrensmith is uninstalled.
@@ -42,6 +45,15 @@ tool.
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
 | PRJ-5 | Must | Open a file and line in the user's own code editor. |
 
+### First use
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| FST-1 | Must | Start without an account, sign-in or network connection. |
+| FST-2 | Must | Go from the first start to a running example through at most three decisions. |
+| FST-3 | Must | Show the progress of the first Bevy build, which takes minutes, and let the user look around meanwhile. |
+| FST-4 | Should | Offer a short tour that uses the example project. |
+
 ### Desktop
 
 | Id | Level | Requirement |
@@ -51,6 +63,48 @@ tool.
 | DSK-3 | Must | Use each system's own shortcuts, and show them in the menus. |
 | DSK-4 | Must | Use the system's file dialogs, and follow its light or dark setting. |
 | DSK-5 | Should | List recent projects in the File menu and the macOS Dock menu. |
+| DSK-6 | Must | Reach every action through a command palette. |
+| DSK-7 | Must | Resize, hide, move and reset panels, and remember the layout per project. |
+| DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
+| DSK-9 | Should | Open more than one project, each in its own window. |
+
+### Saving and recovery
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| SAV-1 | Must | Undo and redo every scene edit, whoever made it. |
+| SAV-2 | Must | Show unsaved changes, and ask before closing them. |
+| SAV-3 | Must | Offer unsaved scene work again after a crash. |
+| SAV-4 | Must | Notice files changed outside the app. Reload them, or ask when there are unsaved edits. |
+| SAV-5 | Must | Never leave a half-written file, also when the computer stops during a save. |
+
+### Tasks and proof
+
+These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| TSK-1 | Must | Start a task from a written goal, with the project, scene and selection as context. |
+| TSK-2 | Must | Show each task as working, waiting for you, ready to check, accepted or failed. |
+| TSK-3 | Must | Tell the user when a task needs an answer or is ready. |
+| TSK-4 | Must | Stop a task at any moment. |
+| TSK-5 | Must | Accept a result, ask for a change, or go back to the checkpoint before it. |
+| TSK-6 | Must | Collect the proof of a task: pictures of the game, build and test results, changed files and scene changes. |
+| TSK-7 | Must | Mark proof that the app measured itself apart from what the agent claims. |
+| TSK-8 | Should | Compare before and after, as pictures and by playing both. |
+| TSK-9 | Should | Record a short clip of the game as proof. |
+| TSK-10 | Should | Let an agent play with scripted input and check rules, such as "no creature falls through the ground". |
+| TSK-11 | Should | Try several versions of an idea and choose one. |
+
+### Hands-on control
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| CTL-1 | Must | Click something in the running game, see what it is, and send it to the agent with a remark. |
+| CTL-2 | Must | Change values of the running game with sliders and fields. |
+| CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
+| CTL-4 | Must | Open the code behind a thing in the user's own editor. |
+| CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
 
 ### Scene and play
 
@@ -61,7 +115,29 @@ tool.
 | SCN-3 | Must | Play, pause, step and stop the game in its own process. |
 | SCN-4 | Must | Survive a crash of the game. |
 | SCN-5 | Must | Show compiler errors and game output. |
-| SCN-6 | Should | Show live component values of the running game. |
+| SCN-6 | Must | Show live component values of the running game. |
+| SCN-7 | Should | Place, move, rotate, scale, copy and delete entities, with snapping. |
+| SCN-8 | Should | Add, change and remove components, including the game's own. |
+| SCN-9 | Must | Jump from a compiler error to the line in the code editor. |
+| SCN-10 | Should | Shape and paint terrain. |
+| SCN-11 | Should | Reuse a group of entities as a prefab. |
+
+### Assets
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| AST-1 | Must | Browse the project's models, images, sounds and scenes, with previews. |
+| AST-2 | Must | Add files by dragging them in, and copy them into the project. |
+| AST-3 | Must | Report missing and broken assets with the places that use them. |
+| AST-4 | Should | Update the references when an asset is moved or renamed in the app. |
+
+### Shipping a game
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| SHP-1 | Should | Make a release build with its assets in one folder for the current system. |
+| SHP-2 | Should | Leave all editor and AI parts out of that build. |
+| SHP-3 | Should | Explain how to sign and publish the result. |
 
 ### AI tools
 
@@ -72,9 +148,12 @@ tool.
 | AI-3 | Must | Leave sign-in to the vendor's own flow. Never read, store or forward credentials. |
 | AI-4 | Must | Offer project tools to every CLI over the Model Context Protocol (MCP). |
 | AI-5 | Must | Let the AI read the scene, change it, play the game, take screenshots and read errors. |
-| AI-6 | Must | Work fully with no AI installed. |
+| AI-6 | Must | Open, play, tune and restore a project with no AI installed. |
 | AI-7 | Should | Let users add another CLI through configuration. |
 | AI-8 | Should | Run more than one AI session, each in its own Git worktree. |
+| AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
+| AI-10 | Must | Ask before writing an MCP file, and show the change. |
+| AI-11 | Should | Give new projects an instruction file that tells an AI the Bevy version and conventions. |
 
 ### Blender
 
@@ -111,6 +190,20 @@ proves wrong is changed here with the measurement.
 | Q-7 | The app sends no telemetry. The only request it makes on its own is an update check, which can be turned off. |
 | Q-8 | Every action has a keyboard route, and text size is adjustable. |
 | Q-9 | The interface text is English and kept in translation files. |
+| Q-10 | A click or key press shows a response within 100 milliseconds, also during a build. |
+| Q-11 | The shell uses less than 500 MB of memory with the template project open. The engine and game are measured apart. |
+| Q-12 | A crash of the engine, game, Blender or an AI CLI leaves the shell running, and the engine restarts with the scene. |
+| Q-13 | A project made with an older release opens in a newer one, after a backup when its format changes. |
+| Q-14 | Everything except the update check and the user's own AI CLI works offline once the crates are downloaded. |
+| Q-15 | Logs stay on the computer and hold no file contents, terminal contents or credentials. |
+| Q-16 | Labels and roles are available to VoiceOver on macOS and Orca on Linux. |
+| Q-17 | A user guide covers every "Must" requirement. |
+
+## Checking the requirements
+
+Every "Must" requirement has at least one test or a written manual check before
+the first public release. The issue that builds it names the id. A requirement
+that turns out wrong is changed here in the same pull request as the code.
 
 ## The proving project
 

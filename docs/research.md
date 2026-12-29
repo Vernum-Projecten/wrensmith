@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Research
 
@@ -48,6 +48,8 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 - GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has
   accessibility support through AccessKit. Its `surface` element takes external
   frames on macOS and iOS only. <https://crates.io/crates/gpui>
+- The `gpui-kit` 1.2.0 crate is the one apps depend on. It pins GPUI 0.3.0.
+  <https://crates.io/crates/gpui-kit>
 - GPUI's source has `set_menus`, `set_dock_menu` and `add_recent_document` for
   system menus. GPUI Kit has `app_menu_bar` for a menu bar inside the window.
   Neither has been tested on Linux yet.
@@ -59,6 +61,28 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 - Jackdaw's game runs without a window and sends frames to the editor over a
   local channel (`jackdaw_pie_protocol`). No such mode was found for the editor
   itself.
+
+## Agent-first apps
+
+- Cursor 3 of 2 April 2026 added an Agents Window that runs many agents at once. The
+  editor stays available beside it. <https://cursor.com/changelog/3-0>. Some users
+  object to losing the editor as the centre.
+  <https://infoq.com/news/2026/04/cursor-3-agent-first-interface/>
+- Antigravity 2.0 of 19 May 2026 is a desktop app apart from the Antigravity IDE.
+  <https://antigravity.google/blog/introducing-google-antigravity-2>
+- Unity, Unreal and Roblox each have some form of agent support, and several
+  research benchmarks test agents on running games. This comes from one search and
+  was not looked at closely.
+- Claude Code has hooks for prompts, tool use, permission requests and the end of a
+  turn. A hook can watch without deciding.
+  <https://code.claude.com/docs/en/hooks>
+- All three CLIs document an interface for other programs: Claude Code with
+  `--output-format stream-json`, Codex with `app-server`, and Antigravity with
+  `agy acp`. Anthropic files its one under the Agent SDK, and its legal page points
+  product developers who use that to API keys. Look at this again before drawing the
+  conversation in Wrensmith itself.
+  <https://code.claude.com/docs/en/headless>
+- bunshn and condr already draw such conversations in GPUI, under Apache-2.0.
 
 ## AI vendors
 

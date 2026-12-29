@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # 0002: Build the engine process on Jackdaw
 
-Status: proposed, 2026-12-29. Spike S1 decides.
+Status: replaced by [ADR 0013](0013-own-engine.md), 2026-12-29.
 
 ## Context
 

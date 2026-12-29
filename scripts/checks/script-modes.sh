@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # The script mode guard: every shell program the repository runs is committed
 # executable (no specification governs this: our own design). A program

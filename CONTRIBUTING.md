@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Contributing to Wrensmith
 
@@ -30,6 +30,8 @@ Comment on an issue before you start, so two people do not do the same work.
 
 - Branch from `main` as `feat/`, `fix/`, `docs/`, `chore/`, `refactor/`,
   `perf/`, `test/` or `ci/` with a short name.
+- Follow the [engineering guide](docs/engineering.md), and the
+  [interface guide](docs/interface.md) for screens.
 - Sign your commits. GitHub explains
   [how](https://docs.github.com/en/authentication/managing-commit-signature-verification).
 - Write `Closes #<n>` for the issue it answers.
@@ -58,4 +60,6 @@ scripts/checks/ai-statement.sh --self-test
 
 ## Licence
 
-Contributions are licensed under [MIT](LICENSE).
+Wrensmith is licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at
+the user's choice. Unless you say otherwise, a contribution you submit is licensed
+under both, without extra terms.

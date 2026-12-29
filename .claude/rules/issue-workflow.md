@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Issue workflow (the tracker loop)
 
@@ -99,8 +99,8 @@ Labels carry what the platform has no field for. Bootstrap them once with
 - **Work kind, on a `Task` only, exactly ONE:** `documentation`, `chore`,
   `refactor`, `perf`, `test`, `ci`. A `Bug` and a `Feature` carry none,
   because the type already names the commit type.
-- **Area:** `shell` (the GPUI app and its panels), `engine` (the Bevy process
-  and Jackdaw), `agents` (the terminal, vendor CLIs and MCP), `blender`,
+- **Area:** `shell` (the GPUI app and its panels), `engine` (the Bevy
+  process), `agents` (the terminal, vendor CLIs and MCP), `blender`,
   `checkpoints` and `packaging` (signing, installers and updates). Keep the set
   small and meaningful.
 - **Workflow:** `security`, `dependencies` (Dependabot), `blocked-upstream`

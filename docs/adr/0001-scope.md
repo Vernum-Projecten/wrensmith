@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # 0001: A workspace around Bevy, with no new engine
 
@@ -17,6 +17,9 @@ Wrensmith connects those parts and builds only what is missing: the AI loop,
 the Blender round trip, checkpoints, project setup and one signed installer.
 Rust code is the way to write game logic. The viewport and inspector are there
 to look, place and adjust.
+
+[ADR 0016](0016-agent-first.md) adds that the app is built around agent tasks, and
+that scene editing grows in layers.
 
 ## Consequences
 

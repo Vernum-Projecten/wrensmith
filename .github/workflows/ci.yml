@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # CI for the design phase: the workflow, shell and guard checks. The Rust lanes
 # join with the first crate.

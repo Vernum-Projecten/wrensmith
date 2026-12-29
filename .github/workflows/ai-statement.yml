@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Every pull request says which AI made it (AI_POLICY.md). This is a workflow of
 # its own because it also runs when the description is edited, and the other

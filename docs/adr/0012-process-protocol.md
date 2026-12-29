@@ -1,0 +1,34 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0012: A versioned protocol between processes
+
+Status: proposed, 2026-12-29. Spike S1 decides.
+
+## Context
+
+The shell, the engine and the MCP server are separate programs. ADR 0010 lets one
+shell work with engines for different Bevy versions, so both sides need a stable
+agreement.
+
+## Decision
+
+- All messages are Rust types in `wrensmith_link`, which depends on neither GPUI
+  nor Bevy.
+- A connection opens with a handshake that carries the protocol version, the
+  engine's Bevy version and its abilities. A mismatch is explained to the user.
+- Requests carry an id and get exactly one answer: a result, a typed error or a
+  time limit. Events go one way.
+- Commands and events use one channel. Frames use another, where only the newest
+  frame waits.
+- The channel is a Unix socket, or a named pipe on Windows, which only the user
+  can open. A one-time token is passed when the process starts.
+- Every message is checked on arrival: size, version, ids and paths.
+- Recorded messages from each released version are tests.
+
+## Consequences
+
+- The engine can crash, restart or be replaced while the shell keeps running.
+- Scene data is copied between processes, so large scenes load in parts.
+- Jackdaw has its own protocol for the game. S1 decides whether Wrensmith uses it,
+  wraps it or adds to it. The encoding is chosen there too, by measurement.
