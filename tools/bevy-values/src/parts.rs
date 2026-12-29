@@ -35,6 +35,9 @@ pub struct Part {
     /// How we read it. Without this, Bevy lists it.
     #[serde(default)]
     pub read: Read,
+    /// What adds it, when no other part in Bevy brings it along.
+    #[serde(default)]
+    pub by: Option<String>,
     /// The values that show first: path, our name and the unit.
     #[serde(default)]
     pub first: Vec<Vec<String>>,
@@ -46,7 +49,7 @@ pub struct Part {
 pub enum Place {
     /// In the window "Add component".
     Add,
-    /// Beside another part that brings it along.
+    /// Beside another part, which brings it along or has a switch for it.
     With,
     /// In the settings of the scene.
     Scene,
@@ -78,7 +81,7 @@ impl Parts {
             .iter()
             .filter(|(_, kind)| shown(&kind.role))
             .map(|(name, _)| name)
-            .chain(&bevy.unlisted);
+            .chain(bevy.unlisted.keys());
         let known: BTreeSet<&String> = in_bevy.collect();
         let ours: BTreeSet<&String> = self.part.keys().chain(&self.inside_bevy).collect();
         for name in known.difference(&ours) {
@@ -103,6 +106,16 @@ impl Parts {
             if listed != (part.read == Read::Listed) {
                 out.push(format!("`read` is wrong: {ty}"));
             }
+            let role = bevy.types.get(ty).map(|it| &it.role);
+            let role = role.or_else(|| bevy.unlisted.get(ty).map(|it| &it.role));
+            if role.is_some_and(|it| (it == "resource") != (part.place == Place::Scene)) {
+                out.push(format!("only a resource belongs to the scene: {ty}"));
+            }
+            if part.place == Place::With && part.by.is_none() && !bevy.is_brought(ty) {
+                out.push(format!(
+                    "nothing brings it along, say `by` what adds it: {ty}"
+                ));
+            }
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(
@@ -111,7 +124,7 @@ impl Parts {
                     continue;
                 };
                 let opaque = bevy.types.get(ty).is_some_and(|it| it.kind == "opaque");
-                if listed && !opaque && !bevy.has_path(ty, path) {
+                if known.contains(ty) && !opaque && !bevy.has_path(ty, path) {
                     out.push(format!("no value {path}: {ty}"));
                 }
             }

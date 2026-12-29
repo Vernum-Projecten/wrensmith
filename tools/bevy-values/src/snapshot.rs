@@ -8,18 +8,40 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 /// Everything we keep about one version of Bevy.
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct Snapshot {
     /// The version, such as `0.20.1`.
     pub bevy: String,
     /// The types that programs can read, by their full name.
     pub types: BTreeMap<String, Kind>,
-    /// Components in the source that Bevy does not list, as `crate::Name`.
-    pub unlisted: BTreeSet<String>,
+    /// Components and resources that Bevy does not list, as `crate::Name`.
+    pub unlisted: BTreeMap<String, Source>,
+}
+
+/// What the source says about a part that Bevy does not list.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct Source {
+    /// `component` or `resource`.
+    pub role: String,
+    /// Whether our own list shows it to people, so a change matters to a project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ours: bool,
+    /// The public fields with their type as it is written.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, String>,
+    /// The choices of an enum.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    /// The code that makes the start value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    /// The short names of what it brings along.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub brings: BTreeSet<String>,
 }
 
 /// One type.
-#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Kind {
     /// `struct`, `enum`, `list` and so on.
     pub kind: String,
@@ -32,6 +54,9 @@ pub struct Kind {
     /// The choices of an enum.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// The start value as a whole, for a type without fields of its own to say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
     /// The components that this one brings along.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub brings: BTreeSet<String>,
@@ -41,7 +66,7 @@ pub struct Kind {
 }
 
 /// One field.
-#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub struct Field {
     /// The full name of its type.
     #[serde(rename = "type")]
@@ -51,10 +76,28 @@ pub struct Field {
     pub start: Option<String>,
 }
 
+/// `a::b::Name<c::D>` becomes `Name`.
+#[must_use]
+pub fn short(path: &str) -> &str {
+    let path = path.split('<').next().unwrap_or(path);
+    path.rsplit("::").next().unwrap_or(path)
+}
+
+/// `a::b::Name<c::D>` becomes `a::Name`.
+#[must_use]
+pub fn in_crate(path: &str) -> String {
+    let package = path.split("::").next().unwrap_or(path);
+    format!("{package}::{}", short(path))
+}
+
 impl Snapshot {
     /// Follows a path such as `Perspective.0.fov` from a type to a field.
     #[must_use]
     pub fn has_path(&self, ty: &str, path: &str) -> bool {
+        if let Some(source) = self.unlisted.get(ty) {
+            let whole = path == "0" && !source.choices.is_empty();
+            return whole || source.fields.contains_key(path);
+        }
         let Some(kind) = self.types.get(ty) else {
             return false;
         };
@@ -68,5 +111,13 @@ impl Snapshot {
                     .and_then(|rest| rest.strip_prefix('.'))
                     .is_some_and(|rest| self.has_path(&field.ty, rest))
         })
+    }
+
+    /// Whether another part brings this one along.
+    #[must_use]
+    pub fn is_brought(&self, ty: &str) -> bool {
+        let listed = self.types.values().any(|it| it.brings.contains(ty));
+        let brings = |it: &Source| it.brings.contains(short(ty));
+        listed || self.unlisted.values().any(brings)
     }
 }

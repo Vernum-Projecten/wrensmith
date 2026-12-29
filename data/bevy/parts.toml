@@ -7,7 +7,9 @@
 #      with   beside another part that brings it along
 #      scene  in the settings of the scene
 #      play   while the game plays
-# read: we-list  Bevy can read it, and we add it to the list of types
+# by:  what adds a part with `with` when no other part in Bevy brings it along
+# read: we-list  Bevy can read it, and we add it to the list of types. A part with a type of
+#                the game in it, such as MaterialNode, is added for each of those types
 #       own      Bevy cannot read it, so we write its fields ourselves
 # first: the path of a value, our name for it, and its unit. The other values show after
 #        "more", with the name from Bevy.
@@ -35,36 +37,56 @@ groups = [
     ["playing", "While it plays"],
 ]
 
-# Bevy keeps these for itself. A person finds them in one closed line at the end.
+# Bevy keeps these for itself, or switches them off in a normal build. A person finds the
+# components among them in one closed line at the end.
 inside_bevy = [
     "bevy_a11y::AccessibilityRequested",
     "bevy_a11y::ManageAccessibilityUpdates",
     "bevy_animation::AnimatedBy",
     "bevy_animation::AnimationTargetId",
+    "bevy_animation::ThreadedAnimationGraphs",
     "bevy_anti_alias::CameraFxaaPipeline",
+    "bevy_anti_alias::CasPipeline",
     "bevy_anti_alias::CasUniform",
     "bevy_anti_alias::Dlss",
+    "bevy_anti_alias::DlssProjectId",
+    "bevy_anti_alias::DlssRayReconstructionSupported",
     "bevy_anti_alias::DlssRenderContext",
+    "bevy_anti_alias::DlssSuperResolutionSupported",
+    "bevy_anti_alias::FxaaPipeline",
     "bevy_anti_alias::SmaaBindGroups",
+    "bevy_anti_alias::SmaaInfoUniformBuffer",
     "bevy_anti_alias::SmaaInfoUniformOffset",
+    "bevy_anti_alias::SmaaPipelines",
+    "bevy_anti_alias::SmaaSpecializedRenderPipelines",
     "bevy_anti_alias::SmaaTextures",
+    "bevy_anti_alias::TaaPipeline",
     "bevy_anti_alias::TemporalAntiAliasHistoryTextures",
     "bevy_anti_alias::TemporalAntiAliasPipelineId",
     "bevy_anti_alias::ViewCasPipeline",
     "bevy_anti_alias::ViewDlssRayReconstructionTextures",
     "bevy_anti_alias::ViewSmaaPipelines",
     "bevy_anti_alias::contrast_adaptive_sharpening::DenoiseCas",
+    "bevy_app::FixedMainScheduleOrder",
     "bevy_app::Inherited",
+    "bevy_app::MainScheduleOrder",
     "bevy_app::Propagate",
     "bevy_app::PropagateOver",
     "bevy_app::PropagateStop",
+    "bevy_asset::AssetProcessor",
+    "bevy_asset::AssetServer",
+    "bevy_asset::AssetSourceBuilders",
+    "bevy_asset::Assets",
     "bevy_asset::DependencyLoadState",
+    "bevy_asset::EmbeddedAssetRegistry",
     "bevy_asset::LoadState",
     "bevy_asset::RecursiveDependencyLoadState",
     "bevy_audio::PlaybackDespawnMarker",
     "bevy_audio::PlaybackRemoveMarker",
     "bevy_camera::NoCpuCulling",
+    "bevy_camera::VisibleEntityRanges",
     "bevy_camera::camera::CameraMainTextureUsages",
+    "bevy_camera::camera::MainPassResolutionOverride",
     "bevy_camera::camera::ManualTextureViewHandle",
     "bevy_camera::primitives::Aabb",
     "bevy_camera::primitives::CascadesFrusta",
@@ -78,18 +100,36 @@ inside_bevy = [
     "bevy_camera::visibility::VisibilityClass",
     "bevy_camera::visibility::VisibleEntities",
     "bevy_camera::visibility::VisibleMeshEntities",
+    "bevy_clipboard::Clipboard",
     "bevy_core_pipeline::BackgroundMotionVectorsBindGroup",
     "bevy_core_pipeline::BackgroundMotionVectorsPipelineId",
+    "bevy_core_pipeline::BlitPipeline",
+    "bevy_core_pipeline::CopyDeferredLightingIdPipeline",
     "bevy_core_pipeline::DeferredLightingIdDepthTexture",
+    "bevy_core_pipeline::DepthPyramidDummyTexture",
+    "bevy_core_pipeline::DownsampleDepthPipeline",
+    "bevy_core_pipeline::DownsampleDepthPipelines",
+    "bevy_core_pipeline::DownsamplePipeline",
+    "bevy_core_pipeline::DownsampleShaders",
     "bevy_core_pipeline::FullscreenMaterialBindGroup",
+    "bevy_core_pipeline::FullscreenMaterialPipeline",
     "bevy_core_pipeline::FullscreenMaterialPipelineId",
+    "bevy_core_pipeline::FullscreenShader",
+    "bevy_core_pipeline::MipGenerationJobs",
+    "bevy_core_pipeline::MipGenerationPipelines",
+    "bevy_core_pipeline::OitBuffers",
+    "bevy_core_pipeline::OitResolveBindGroup",
+    "bevy_core_pipeline::OitResolvePipeline",
     "bevy_core_pipeline::OitResolvePipelineId",
     "bevy_core_pipeline::OrderIndependentTransparencySettingsOffset",
     "bevy_core_pipeline::PreviousViewData",
     "bevy_core_pipeline::PreviousViewUniformOffset",
+    "bevy_core_pipeline::PreviousViewUniforms",
     "bevy_core_pipeline::SkyboxBindGroup",
     "bevy_core_pipeline::SkyboxPipelineId",
     "bevy_core_pipeline::SkyboxUniforms",
+    "bevy_core_pipeline::TonemappingLuts",
+    "bevy_core_pipeline::TonemappingPipeline",
     "bevy_core_pipeline::ViewDepthPyramid",
     "bevy_core_pipeline::ViewDownsampleDepthBindGroup",
     "bevy_core_pipeline::ViewPrepassTextures",
@@ -99,28 +139,53 @@ inside_bevy = [
     "bevy_core_pipeline::prepass::DepthPrepassDoubleBuffer",
     "bevy_core_pipeline::schedule::RootNonCameraView",
     "bevy_dev_tools::CameraMovement",
+    "bevy_dev_tools::CiTestingConfig",
+    "bevy_dev_tools::DebugPickingMode",
     "bevy_dev_tools::DiagnosticsOverlay",
     "bevy_dev_tools::DiagnosticsOverlayPlane",
+    "bevy_dev_tools::DiagnosticsOverlayStyle",
+    "bevy_dev_tools::FpsOverlayConfig",
+    "bevy_dev_tools::GlobalRenderDebugOverlay",
     "bevy_dev_tools::InfiniteGrid",
     "bevy_dev_tools::InfiniteGridSettings",
+    "bevy_dev_tools::LabelResolutionRegistry",
     "bevy_dev_tools::PointerDebug",
     "bevy_dev_tools::PointerDebugOverlay",
     "bevy_dev_tools::PointerDebugOverlayOf",
     "bevy_dev_tools::RenderDebugOverlay",
+    "bevy_dev_tools::RenderDebugOverlayKeybindings",
+    "bevy_dev_tools::SerializeSchedulesFilePath",
+    "bevy_diagnostic::DiagnosticsStore",
+    "bevy_diagnostic::FrameCount",
+    "bevy_diagnostic::LogDiagnosticsState",
+    "bevy_diagnostic::SystemInfo",
+    "bevy_ecs::AppFunctionRegistry",
+    "bevy_ecs::AppTypeRegistry",
+    "bevy_ecs::CachedSystemId",
+    "bevy_ecs::FallbackErrorHandler",
+    "bevy_ecs::HotPatchChanges",
+    "bevy_ecs::MainThreadExecutor",
+    "bevy_ecs::MessageRegistry",
+    "bevy_ecs::Messages",
+    "bevy_ecs::Observer",
     "bevy_ecs::RegisteredSystem",
-    "bevy_ecs::SparseA",
-    "bevy_ecs::SparseV",
+    "bevy_ecs::RegisteredSystemDespawner",
+    "bevy_ecs::Schedules",
+    "bevy_ecs::Stepping",
     "bevy_ecs::SystemIdMarker",
     "bevy_ecs::entity_disabling::DefaultQueryFilters",
     "bevy_ecs::hierarchy::Children",
     "bevy_ecs::observer::distributed_storage::ObservedBy",
     "bevy_ecs::resource::IsResource",
+    "bevy_extract::ExtractedInstances",
+    "bevy_extract::MainWorld",
     "bevy_extract::SubEntity",
     "bevy_extract::SyncToSubWorld",
     "bevy_extract::TemporaryEntity",
     "bevy_extract::sync_world::MainEntity",
     "bevy_feathers::ButtonVariant",
     "bevy_feathers::ColorChannel",
+    "bevy_feathers::ColorInputSettings",
     "bevy_feathers::ColorInputValue",
     "bevy_feathers::ColorPlaneValue",
     "bevy_feathers::ColorSlider",
@@ -147,7 +212,11 @@ inside_bevy = [
     "bevy_feathers::ThemeTextColor",
     "bevy_feathers::ThemedIcon",
     "bevy_feathers::ThemedText",
+    "bevy_feathers::UiTheme",
+    "bevy_feathers::UnitsRegistry",
+    "bevy_gizmos::GizmoHandles",
     "bevy_gizmos::GizmoMeshConfig",
+    "bevy_gizmos::GizmoStorage",
     "bevy_gizmos::TransformGizmoMeshMarker",
     "bevy_gizmos::TransformGizmoRoot",
     "bevy_gizmos::config::GizmoConfigStore",
@@ -156,6 +225,11 @@ inside_bevy = [
     "bevy_gizmos::transform_gizmo::TransformGizmoSettings",
     "bevy_gizmos::transform_gizmo::TransformGizmoState",
     "bevy_gizmos_render::LineGizmoEntities",
+    "bevy_gltf::GltfExtensionHandlers",
+    "bevy_image::CompressedImageFormatSupport",
+    "bevy_input::Axis",
+    "bevy_input::MouseScrollPixelsPerLine",
+    "bevy_input::Touches",
     "bevy_input::button_input::ButtonInput<bevy_input::gamepad::GamepadButton>",
     "bevy_input::mouse::AccumulatedMouseMotion",
     "bevy_input::mouse::AccumulatedMouseScroll",
@@ -163,51 +237,117 @@ inside_bevy = [
     "bevy_input_focus::InputFocus",
     "bevy_input_focus::InputFocusVisible",
     "bevy_input_focus::directional_navigation::DirectionalNavigationMap",
+    "bevy_light::Clusters",
+    "bevy_light::GlobalClusterSettings",
     "bevy_light::cascade::Cascades",
     "bevy_light::cluster::ClusterConfig",
+    "bevy_mesh::MeshVertexBufferLayouts",
+    "bevy_pbr::AreaLightLuts",
     "bevy_pbr::AtmosphereBuffer",
     "bevy_pbr::AtmosphereEnvironmentMap",
     "bevy_pbr::AtmosphereProbeBindGroups",
+    "bevy_pbr::AtmosphereProbeLayouts",
+    "bevy_pbr::AtmosphereProbePipeline",
     "bevy_pbr::AtmosphereProbeTextures",
+    "bevy_pbr::AtmosphereSampler",
     "bevy_pbr::AtmosphereTextures",
+    "bevy_pbr::AtmosphereTransforms",
     "bevy_pbr::AtmosphereTransformsOffset",
+    "bevy_pbr::BinUnpackingBindGroups",
+    "bevy_pbr::Bluenoise",
+    "bevy_pbr::BuildIndirectParametersBindGroups",
+    "bevy_pbr::ClusteringAllocationPipeline",
+    "bevy_pbr::ClusteringRasterPipeline",
+    "bevy_pbr::ClusteringZSlicingPipeline",
+    "bevy_pbr::ContactShadowsBuffer",
+    "bevy_pbr::DecalsBuffer",
+    "bevy_pbr::DeferredLightingLayout",
     "bevy_pbr::DeferredLightingPipeline",
+    "bevy_pbr::DfgLut",
     "bevy_pbr::DirectionalLightViewEntities",
+    "bevy_pbr::DownsamplingConfig",
+    "bevy_pbr::EntitiesNeedingSpecialization",
     "bevy_pbr::ExtractedAtmosphere",
     "bevy_pbr::ExtractedClusterConfig",
     "bevy_pbr::ExtractedClusterableObjects",
     "bevy_pbr::ExtractedDirectionalLight",
     "bevy_pbr::ExtractedPointLight",
     "bevy_pbr::ExtractedRectLight",
+    "bevy_pbr::FogAssets",
+    "bevy_pbr::FogMeta",
+    "bevy_pbr::GeneratorBindGroupLayouts",
     "bevy_pbr::GeneratorBindGroups",
+    "bevy_pbr::GeneratorPipelines",
+    "bevy_pbr::GeneratorSamplers",
+    "bevy_pbr::GlobalClusterableObjectMeta",
     "bevy_pbr::GpuAtmosphere",
     "bevy_pbr::GpuAtmosphereSettings",
+    "bevy_pbr::InstanceManager",
     "bevy_pbr::IntermediateTextures",
     "bevy_pbr::LightEntity",
+    "bevy_pbr::LightKeyCache",
+    "bevy_pbr::LightMeta",
+    "bevy_pbr::LightProbesBuffer",
+    "bevy_pbr::MaterialPipeline",
+    "bevy_pbr::MaterialShaders",
+    "bevy_pbr::MeshBindGroups",
+    "bevy_pbr::MeshCullingDataBuffer",
+    "bevy_pbr::MeshPipeline",
+    "bevy_pbr::MeshPipelineViewLayouts",
     "bevy_pbr::MeshTransforms",
     "bevy_pbr::MeshViewBindGroup",
+    "bevy_pbr::MeshesToReextractNextFrame",
     "bevy_pbr::MeshletMesh3d",
+    "bevy_pbr::MeshletMeshManager",
+    "bevy_pbr::MeshletPipelines",
     "bevy_pbr::MeshletViewBindGroups",
     "bevy_pbr::MeshletViewMaterialsDeferredGBufferPrepass",
     "bevy_pbr::MeshletViewMaterialsMainOpaquePass",
     "bevy_pbr::MeshletViewMaterialsPrepass",
     "bevy_pbr::MeshletViewResources",
     "bevy_pbr::MorphIndex",
+    "bevy_pbr::MorphIndices",
+    "bevy_pbr::MorphUniforms",
     "bevy_pbr::PbrDeferredLightingDepthId",
+    "bevy_pbr::PendingMeshMaterialQueues",
+    "bevy_pbr::PendingPrepassMeshMaterialQueues",
+    "bevy_pbr::PendingShadowQueues",
+    "bevy_pbr::PendingWireframeQueues",
     "bevy_pbr::PointAndSpotLightViewEntities",
+    "bevy_pbr::PrepassPipeline",
+    "bevy_pbr::PrepassViewBindGroup",
     "bevy_pbr::PreprocessBindGroups",
+    "bevy_pbr::PreprocessPipelines",
     "bevy_pbr::PreviousGlobalTransform",
     "bevy_pbr::PreviousTemporalJitter",
+    "bevy_pbr::RenderClusteredDecals",
     "bevy_pbr::RenderEnvironmentMap",
+    "bevy_pbr::RenderGpuCulledEntities",
+    "bevy_pbr::RenderLightmaps",
+    "bevy_pbr::RenderMaterialInstances",
+    "bevy_pbr::RenderMeshInstanceGpuQueues",
+    "bevy_pbr::RenderMeshInstances",
     "bevy_pbr::RenderViewLightProbes",
+    "bevy_pbr::RenderWireframeInstances",
+    "bevy_pbr::ResourceManager",
+    "bevy_pbr::ScatteringMediumSampler",
     "bevy_pbr::ScreenSpaceAmbientOcclusionResources",
+    "bevy_pbr::ScreenSpaceReflectionsBuffer",
+    "bevy_pbr::ScreenSpaceReflectionsPipeline",
     "bevy_pbr::ScreenSpaceReflectionsPipelineId",
     "bevy_pbr::ScreenSpaceReflectionsUniform",
+    "bevy_pbr::ShadowSamplers",
     "bevy_pbr::ShadowView",
+    "bevy_pbr::SkinUniforms",
     "bevy_pbr::SkipDeferredLighting",
     "bevy_pbr::SkipGpuPreprocess",
+    "bevy_pbr::SpecializedMaterialPipelineCache",
+    "bevy_pbr::SpecializedPrepassMaterialPipelineCache",
+    "bevy_pbr::SpecializedShadowMaterialPipelineCache",
+    "bevy_pbr::SpecializedWireframePipelineCache",
     "bevy_pbr::SsaoBindGroups",
     "bevy_pbr::SsaoPipelineId",
+    "bevy_pbr::UniformAllocationBindGroups",
     "bevy_pbr::ViewClusterBindings",
     "bevy_pbr::ViewClusteringBindGroups",
     "bevy_pbr::ViewClusteringDummyTexture",
@@ -215,6 +355,8 @@ inside_bevy = [
     "bevy_pbr::ViewFogUniformOffset",
     "bevy_pbr::ViewGpuClusteringBuffers",
     "bevy_pbr::ViewGpuClusteringPipelineIds",
+    "bevy_pbr::ViewKeyCache",
+    "bevy_pbr::ViewKeyPrepassCache",
     "bevy_pbr::ViewLightEntities",
     "bevy_pbr::ViewLightProbesUniformOffset",
     "bevy_pbr::ViewLightsUniformOffset",
@@ -223,62 +365,170 @@ inside_bevy = [
     "bevy_pbr::ViewTransmissionTexture",
     "bevy_pbr::ViewVolumetricFog",
     "bevy_pbr::ViewVolumetricFogPipelines",
+    "bevy_pbr::VolumetricFogPipeline",
+    "bevy_pbr::VolumetricFogUniformBuffer",
+    "bevy_pbr::Wireframe3dPipeline",
+    "bevy_pbr::WireframeEntitiesNeedingSpecialization",
+    "bevy_pbr::WireframeWideBindGroups",
     "bevy_pbr::wireframe::Mesh3dWireframe",
+    "bevy_picking::PointerCaptureMap",
     "bevy_picking::backend::ray::RayMap",
     "bevy_picking::cursor::OverrideCursor",
     "bevy_picking::events::PointerState",
     "bevy_picking::hover::HoverMap",
     "bevy_picking::hover::PreviousHoverMap",
     "bevy_picking::pointer::PointerMap",
+    "bevy_post_process::AutoExposurePipeline",
     "bevy_post_process::AuxiliaryDepthOfFieldTexture",
     "bevy_post_process::BloomBindGroups",
+    "bevy_post_process::BloomDownsamplingPipeline",
     "bevy_post_process::BloomDownsamplingPipelineIds",
     "bevy_post_process::BloomTexture",
     "bevy_post_process::BloomUniforms",
+    "bevy_post_process::BloomUpsamplingPipeline",
+    "bevy_post_process::DepthOfFieldGlobalBindGroup",
+    "bevy_post_process::DepthOfFieldGlobalBindGroupLayout",
     "bevy_post_process::DepthOfFieldPipelines",
     "bevy_post_process::DepthOfFieldUniform",
+    "bevy_post_process::MotionBlurPipeline",
     "bevy_post_process::MotionBlurPipelineId",
     "bevy_post_process::MotionBlurUniform",
     "bevy_post_process::MsaaWritebackBlitPipeline",
+    "bevy_post_process::PostProcessingPipeline",
     "bevy_post_process::PostProcessingPipelineId",
     "bevy_post_process::PostProcessingUniformBufferOffsets",
+    "bevy_post_process::PostProcessingUniformBuffers",
     "bevy_post_process::UpsamplingPipelineIds",
     "bevy_post_process::ViewAutoExposurePipeline",
     "bevy_post_process::ViewDepthOfFieldBindGroupLayouts",
+    "bevy_render::AdditionalVulkanFeatures",
+    "bevy_render::BatchedInstanceBuffer",
+    "bevy_render::BatchedInstanceBuffers",
+    "bevy_render::BuildIndirectParametersMetadata",
+    "bevy_render::CameraMainPassTextureFormats",
     "bevy_render::Captured",
+    "bevy_render::CapturedScreenshots",
     "bevy_render::Capturing",
+    "bevy_render::ComponentUniforms",
+    "bevy_render::CurrentView",
+    "bevy_render::DefaultImageSampler",
+    "bevy_render::DefaultImageSamplerDescriptor",
+    "bevy_render::DiagnosticsRecorder",
+    "bevy_render::DirtySpecializations",
+    "bevy_render::DirtyWireframeSpecializations",
+    "bevy_render::DrawFunctions",
     "bevy_render::DynamicUniformIndex",
+    "bevy_render::ErasedRenderAssets",
+    "bevy_render::ExtractedAssets",
     "bevy_render::ExtractedCamera",
     "bevy_render::ExtractedView",
     "bevy_render::ExtractedWindow",
+    "bevy_render::FallbackBindlessResources",
+    "bevy_render::FallbackBuffer",
+    "bevy_render::FallbackImage",
+    "bevy_render::FallbackImageCubemap",
+    "bevy_render::FallbackImageFormatMsaaCache",
+    "bevy_render::FallbackImageZero",
+    "bevy_render::GlobalsBuffer",
+    "bevy_render::GpuArrayBuffer",
     "bevy_render::GpuArrayBufferIndex",
+    "bevy_render::GpuComponentArray",
+    "bevy_render::GpuPreprocessingSupport",
+    "bevy_render::IndirectParametersBuffers",
+    "bevy_render::IndirectParametersBuffersSettings",
+    "bevy_render::IndirectParametersBuildJobs",
+    "bevy_render::ManualTextureViews",
+    "bevy_render::MaterialBindGroupAllocators",
+    "bevy_render::MeshAllocator",
+    "bevy_render::MeshAllocatorSettings",
+    "bevy_render::MeshMetadataFallbackBuffer",
+    "bevy_render::MeshMetadataFallbackMesh",
     "bevy_render::NoAutomaticBatching",
     "bevy_render::NoIndirectDrawing",
     "bevy_render::OcclusionCullingSubview",
     "bevy_render::OcclusionCullingSubviewEntities",
+    "bevy_render::PendingCommandBuffers",
+    "bevy_render::PhaseBatchedInstanceBuffers",
+    "bevy_render::PhaseIndirectParametersBuffers",
+    "bevy_render::PipelineCache",
+    "bevy_render::PrepareNextFrameAssets",
+    "bevy_render::RawVulkanInitSettings",
     "bevy_render::Readback",
     "bevy_render::ReadbackOnce",
+    "bevy_render::RenderAppChannels",
+    "bevy_render::RenderAssetBytesPerFrame",
+    "bevy_render::RenderAssetBytesPerFrameLimiter",
+    "bevy_render::RenderAssets",
+    "bevy_render::RenderChangedShaderBuffers",
+    "bevy_render::RenderDevice",
+    "bevy_render::RenderDiagnostic",
+    "bevy_render::RenderDiagnostics",
+    "bevy_render::RenderDiagnosticsMutex",
+    "bevy_render::RenderErrorHandler",
     "bevy_render::RenderExtractedShadowMapVisibleEntities",
     "bevy_render::RenderExtractedVisibleEntities",
+    "bevy_render::RenderMaterialBindings",
+    "bevy_render::RenderMorphTargetAllocator",
+    "bevy_render::RenderScheduleOrder",
+    "bevy_render::RenderShadowLodOrigin",
+    "bevy_render::RenderVisibilityRanges",
     "bevy_render::RenderVisibleEntities",
     "bevy_render::ResolvedCompositingSpace",
+    "bevy_render::SceneUnpackingBuffers",
+    "bevy_render::ScreenshotToScreenPipeline",
+    "bevy_render::SortedCameras",
+    "bevy_render::SparseBufferUpdateBindGroups",
+    "bevy_render::SparseBufferUpdateJobs",
+    "bevy_render::SparseBufferUpdatePipelines",
+    "bevy_render::SpecializedComputePipelines",
+    "bevy_render::SpecializedMeshPipelines",
+    "bevy_render::SpecializedRenderPipelines",
     "bevy_render::SurfaceData",
+    "bevy_render::TextureCache",
+    "bevy_render::ViewBinnedRenderPhases",
     "bevy_render::ViewDepthStencilTexture",
+    "bevy_render::ViewSortedRenderPhases",
     "bevy_render::ViewTarget",
+    "bevy_render::ViewTargetAttachments",
     "bevy_render::ViewUniformOffset",
+    "bevy_render::ViewUniforms",
     "bevy_render::camera::CameraRenderGraph",
     "bevy_render::camera::TemporalJitter",
     "bevy_render::globals::GlobalsUniform",
     "bevy_render::view::visibility::RenderShadowMapVisibleEntities",
+    "bevy_scene::QueuedScenes",
     "bevy_scene::ScenePatchInstance",
+    "bevy_scene::WaitingScenes",
     "bevy_scene::scene_component::SceneComponentInfo",
+    "bevy_sprite_render::EntitiesNeedingSpecialization",
+    "bevy_sprite_render::ExtractedSlices",
+    "bevy_sprite_render::ExtractedSprites",
     "bevy_sprite_render::ExtractedWireframeColor",
+    "bevy_sprite_render::ImageBindGroups",
     "bevy_sprite_render::Material2dBindGroupId",
+    "bevy_sprite_render::Material2dPipeline",
+    "bevy_sprite_render::Material2dShaders",
+    "bevy_sprite_render::Mesh2dBindGroup",
     "bevy_sprite_render::Mesh2dMarker",
+    "bevy_sprite_render::Mesh2dPipeline",
     "bevy_sprite_render::Mesh2dTransforms",
     "bevy_sprite_render::Mesh2dViewBindGroup",
+    "bevy_sprite_render::PendingMeshMaterial2dQueues",
+    "bevy_sprite_render::PendingWireframe2dQueues",
+    "bevy_sprite_render::RenderMaterial2dInstances",
+    "bevy_sprite_render::RenderMesh2dInstances",
+    "bevy_sprite_render::RenderWireframeInstances",
+    "bevy_sprite_render::SpecializedMaterial2dPipelineCache",
+    "bevy_sprite_render::SpecializedWireframePipelineCache",
+    "bevy_sprite_render::SpriteAssetEvents",
+    "bevy_sprite_render::SpriteBatches",
     "bevy_sprite_render::SpriteMaterial",
+    "bevy_sprite_render::SpriteMeta",
+    "bevy_sprite_render::SpritePipeline",
     "bevy_sprite_render::SpriteViewBindGroup",
+    "bevy_sprite_render::ViewKeyCache",
+    "bevy_sprite_render::Wireframe2dPipeline",
+    "bevy_sprite_render::WireframeEntitiesNeedingSpecialization",
     "bevy_sprite_render::mesh2d::material::MeshMaterial2d<bevy_sprite_render::sprite_mesh::sprite_mesh_material::SpriteMeshMaterial>",
     "bevy_sprite_render::mesh2d::material::MeshMaterial2d<bevy_sprite_render::tilemap_chunk::tilemap_chunk_material::TilemapChunkMaterial>",
     "bevy_sprite_render::mesh2d::wireframe2d::Mesh2dWireframe",
@@ -286,18 +536,33 @@ inside_bevy = [
     "bevy_state::DespawnWhen",
     "bevy_state::DisableWhen",
     "bevy_state::EnableWhen",
+    "bevy_state::NextState",
+    "bevy_state::PreviousState",
+    "bevy_state::State",
     "bevy_text::EditableTextFilter",
     "bevy_text::EditableTextGeneration",
+    "bevy_text::FontAtlasSet",
+    "bevy_text::FontCx",
     "bevy_text::FontSize",
     "bevy_text::InlineBox",
+    "bevy_text::LayoutCx",
+    "bevy_text::ScaleCx",
+    "bevy_text::TextIterScratch",
+    "bevy_text::TextPipeline",
     "bevy_text::pipeline::TextLayoutInfo",
     "bevy_text::text::ComputedTextBlock",
     "bevy_text::text::EmSize",
+    "bevy_time::TimeReceiver",
+    "bevy_time::TimeSender",
+    "bevy_time::TimeUpdateStrategy",
     "bevy_time::time::Time<()>",
     "bevy_time::time::Time<bevy_time::real::Real>",
+    "bevy_transform::StaticTransformOptimizations",
     "bevy_transform::components::global_transform::GlobalTransform",
     "bevy_transform::components::transform::TransformTreeChanged",
     "bevy_ui::EditableTextContentSizeState",
+    "bevy_ui::GhostNode",
+    "bevy_ui::UiSurface",
     "bevy_ui::focus::DeprecatedInteraction",
     "bevy_ui::measurement::ContentSize",
     "bevy_ui::stack::ComputedStackIndex",
@@ -310,22 +575,47 @@ inside_bevy = [
     "bevy_ui::widget::button::DeprecatedButton",
     "bevy_ui::widget::image::ImageNodeSize",
     "bevy_ui::widget::text::TextNodeFlags",
+    "bevy_ui_render::BoxShadowMeta",
+    "bevy_ui_render::BoxShadowPipeline",
+    "bevy_ui_render::ExtractedBoxShadows",
+    "bevy_ui_render::ExtractedGradients",
+    "bevy_ui_render::ExtractedUiMaterialNodes",
+    "bevy_ui_render::ExtractedUiNodes",
+    "bevy_ui_render::ExtractedUiTextureSlices",
     "bevy_ui_render::GradientBatch",
+    "bevy_ui_render::GradientMeta",
+    "bevy_ui_render::GradientPipeline",
+    "bevy_ui_render::ImageNodeBindGroups",
     "bevy_ui_render::UiBatch",
     "bevy_ui_render::UiCameraView",
     "bevy_ui_render::UiMaterialBatch",
+    "bevy_ui_render::UiMaterialMeta",
+    "bevy_ui_render::UiMaterialPipeline",
+    "bevy_ui_render::UiMeta",
+    "bevy_ui_render::UiPipeline",
     "bevy_ui_render::UiShadowsBatch",
+    "bevy_ui_render::UiTextureSliceImageBindGroups",
+    "bevy_ui_render::UiTextureSliceMeta",
+    "bevy_ui_render::UiTextureSlicePipeline",
     "bevy_ui_render::UiTextureSlicerBatch",
     "bevy_ui_render::UiViewTarget",
     "bevy_ui_render::image::ImageNodeTextureAtlasLayout",
+    "bevy_ui_widgets::DialogStack",
     "bevy_ui_widgets::text_input::QueuedSelectAll",
     "bevy_window::ClosingWindow",
     "bevy_window::HasWindows",
+    "bevy_window::OnMonitor",
     "bevy_window::RawHandleWrapper",
     "bevy_window::RawHandleWrapperHolder",
+    "bevy_winit::DisplayHandleWrapper",
+    "bevy_winit::EventLoopProxyWrapper",
     "bevy_winit::PendingCursor",
+    "bevy_winit::WinitActionRequestHandlers",
+    "bevy_winit::WinitCustomCursorCache",
+    "bevy_winit::WinitMonitors",
     "bevy_winit::WinitWindowPressedKeys",
     "bevy_world_serialization::WorldInstance",
+    "bevy_world_serialization::WorldInstanceSpawner",
 ]
 
 [part."bevy_transform::components::transform::Transform"]
@@ -350,6 +640,7 @@ first = [
 name = "Name"
 group = "place"
 use = "with"
+by = "the field with the name of a thing"
 first = [
     ["0", "Name"],
 ]
@@ -358,6 +649,7 @@ first = [
 name = "Inside"
 group = "place"
 use = "with"
+by = "the tree of the scene"
 first = [
     ["0", "Inside"],
 ]
@@ -383,6 +675,7 @@ first = [
 name = "Switched off"
 group = "place"
 use = "with"
+by = "the switch beside the name of a thing"
 
 [part."bevy_mesh::components::Mesh3d"]
 name = "Shape"
@@ -451,6 +744,7 @@ first = [
 name = "Which tile where"
 group = "look"
 use = "with"
+by = "painting tiles"
 first = [
     ["0", "Tiles"],
 ]
@@ -459,6 +753,7 @@ first = [
 name = "Decal material"
 group = "look"
 use = "with"
+by = "adding a sticker"
 first = [
     ["0", "Material"],
 ]
@@ -467,6 +762,7 @@ first = [
 name = "Face shapes in use"
 group = "look"
 use = "with"
+by = "the model"
 
 [part."bevy_mesh::morph::MorphWeights"]
 name = "Face shapes"
@@ -480,6 +776,7 @@ first = [
 name = "Skin on bones"
 group = "look"
 use = "with"
+by = "the model"
 first = [
     ["joints", "Bones"],
 ]
@@ -648,7 +945,7 @@ name = "Area with its own light"
 group = "light"
 use = "add"
 first = [
-    ["falloff", "Fades out", "m"],
+    ["falloff", "Fades out"],
 ]
 
 [part."bevy_light::probe::IrradianceVolume"]
@@ -663,7 +960,7 @@ first = [
 [part."bevy_light::probe::ParallaxCorrection"]
 name = "Reflections fit the room"
 group = "light"
-use = "with"
+use = "add"
 first = [
     ["0", "Fit"],
 ]
@@ -760,7 +1057,7 @@ first = [
 [part."bevy_light::SunDisk"]
 name = "The sun in the sky"
 group = "light"
-use = "with"
+use = "add"
 read = "own"
 first = [
     ["angular_size", "Size", "deg"],
@@ -860,14 +1157,6 @@ group = "camera"
 use = "add"
 first = [
     ["0", "Mixes as"],
-]
-
-[part."bevy_camera::camera::MainPassResolutionOverride"]
-name = "Own sharpness"
-group = "camera"
-use = "add"
-first = [
-    ["0", "Size", "px"],
 ]
 
 [part."bevy_audio::audio::SpatialListener"]
@@ -1003,7 +1292,7 @@ first = [
 [part."bevy_pbr::transmission::ScreenSpaceTransmission"]
 name = "Glass shows what is behind it"
 group = "effects"
-use = "with"
+use = "add"
 first = [
     ["steps", "Layers"],
     ["quality", "Quality"],
@@ -1109,7 +1398,7 @@ first = [
 [part."bevy_pbr::AtmosphereSettings"]
 name = "Quality of the real sky"
 group = "effects"
-use = "with"
+use = "add"
 read = "we-list"
 first = [
     ["rendering_method", "Way"],
@@ -1178,6 +1467,7 @@ first = [
 name = "Clips"
 group = "animation"
 use = "with"
+by = "the choice of an animation"
 first = [
     ["0", "Clips"],
 ]
@@ -1475,7 +1765,7 @@ group = "menus"
 use = "add"
 
 [part."bevy_ui::focus::FocusPolicy"]
-name = "Lets clicks through"
+name = "Clicks stop here or go through"
 group = "menus"
 use = "with"
 first = [
@@ -1511,7 +1801,7 @@ use = "add"
 [part."bevy_ui::ui_node::LayoutConfig"]
 name = "Whole pixels"
 group = "menus"
-use = "with"
+use = "add"
 first = [
     ["use_rounding", "Round to pixels"],
 ]
@@ -1552,12 +1842,6 @@ use = "scene"
 first = [
     ["0", "Size", "%"],
 ]
-
-[part."bevy_ui::GhostNode"]
-name = "Group without a box"
-group = "menus"
-use = "add"
-read = "we-list"
 
 [part."bevy_ui_render::MaterialNode"]
 name = "Own shader in a menu"
@@ -1757,6 +2041,7 @@ use = "with"
 name = "Is checked"
 group = "controls"
 use = "with"
+by = "the switch of a check box"
 
 [part."bevy_ui::interaction_states::InteractionDisabled"]
 name = "Cannot be used now"
@@ -1820,6 +2105,7 @@ first = [
 name = "Typing in a text field"
 group = "controls"
 use = "with"
+by = "adding a text field"
 read = "own"
 first = [
     ["max_characters", "Letters at most"],
@@ -1832,7 +2118,7 @@ first = [
 [part."bevy_text::TextCursorStyle"]
 name = "Cursor and selection in a text field"
 group = "controls"
-use = "with"
+use = "add"
 read = "own"
 first = [
     ["color", "Cursor"],
@@ -1870,6 +2156,7 @@ read = "own"
 name = "Is chosen"
 group = "controls"
 use = "with"
+by = "choosing something in a list"
 read = "own"
 
 [part."bevy_picking::Pickable"]
@@ -1903,17 +2190,17 @@ group = "input"
 use = "add"
 
 [part."bevy_picking::mesh_picking::MeshPickingCamera"]
-name = "Clicks find shapes"
+name = "Only here clicks find shapes"
 group = "input"
 use = "add"
 
 [part."bevy_sprite::picking_backend::SpritePickingCamera"]
-name = "Clicks find pictures"
+name = "Only here clicks find pictures"
 group = "input"
 use = "add"
 
 [part."bevy_ui::picking_backend::UiPickingCamera"]
-name = "Clicks find menus"
+name = "Only here clicks find menus"
 group = "input"
 use = "add"
 
@@ -2062,6 +2349,7 @@ first = [
 name = "Window of the game"
 group = "window"
 use = "with"
+by = "the settings of the window"
 first = [
     ["title", "Title"],
     ["mode", "Full screen"],
@@ -2100,6 +2388,7 @@ first = [
 name = "Notes from the model"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["value", "Notes"],
 ]
@@ -2108,6 +2397,7 @@ first = [
 name = "Notes from the material"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["value", "Notes"],
 ]
@@ -2116,6 +2406,7 @@ first = [
 name = "Name of the material in the model"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["0", "Name"],
 ]
@@ -2124,6 +2415,7 @@ first = [
 name = "Notes from the shape"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["value", "Notes"],
 ]
@@ -2132,6 +2424,7 @@ first = [
 name = "Name of the shape in the model"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["0", "Name"],
 ]
@@ -2140,6 +2433,7 @@ first = [
 name = "Notes from the scene of the model"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["value", "Notes"],
 ]
@@ -2148,6 +2442,7 @@ first = [
 name = "Name of the scene in the model"
 group = "model"
 use = "with"
+by = "the model"
 first = [
     ["0", "Name"],
 ]
@@ -2359,7 +2654,7 @@ group = "playing"
 use = "play"
 
 [part."bevy_ui_widgets::menu::MenuFocusState"]
-name = "Menu is open"
+name = "Where a menu is"
 group = "playing"
 use = "play"
 
@@ -2398,4 +2693,29 @@ read = "own"
 name = "Sound with a place that plays now"
 group = "playing"
 use = "play"
+read = "own"
+
+[part."bevy_text::RemSize"]
+name = "Base size of text"
+group = "text"
+use = "scene"
+read = "we-list"
+first = [
+    ["0", "Size", "px"],
+]
+
+[part."bevy_winit::WinitSettings"]
+name = "How often the game draws"
+group = "window"
+use = "scene"
+read = "own"
+first = [
+    ["focused_mode", "While you play"],
+    ["unfocused_mode", "In the background"],
+]
+
+[part."bevy_gltf::DefaultGltfImageSampler"]
+name = "Sharpness of pictures in models"
+group = "look"
+use = "scene"
 read = "own"

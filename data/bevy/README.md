@@ -8,21 +8,22 @@
 | File | Holds | Written by |
 | --- | --- | --- |
 | `parts.toml` | The plain name, group and first values of every part that a person sees, and the list of what Bevy keeps for itself | A person |
-| `<version>.json` | Every component, resource and asset of that version, with values and start values | `save` |
+| `<version>.json` | Every public component, resource and asset of that version, with values and start values. `unlisted` holds what we read from the source | `save` |
 | `moves/<version>.toml` | How a project comes along to that version | A person |
 
 ```sh
 cd tools/bevy-values
-cargo run --locked -- check                    # Bevy, the file and our list agree
+cargo run --locked -- check                    # everything agrees, and each change has a rule
 cargo run --locked -- save                     # write the file of a new version
 cargo run --locked -- compare 0.20.1 0.21.0    # what changed, and what has no rule yet
 ```
 
 ## When a new Bevy comes out
 
-1. Raise the version in `tools/bevy-values/Cargo.toml` and run `save`. Keep the old file.
+1. Raise the version in `tools/bevy-values/Cargo.toml` and run `save`. Keep the old file, because
+   the check compares each version with the one before.
 2. Run `check`. Give every new part a name and a group in `parts.toml`, or put it in
-   `inside_bevy`.
+   `inside_bevy`. Run `save` again, because the file marks the parts of our list.
 3. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
    change means. They are in the `bevy` package, in `_release-content/migration-guides`.
 4. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
@@ -53,3 +54,6 @@ type = "a::Lamp"
 field = "intensity"
 say = "Lamps start weaker now."
 ```
+
+A `changed` rule with `field = "brings"` is about what a part brings along. A rule that settles
+nothing is an error, and so is a new name that is not in the new version.

@@ -17,7 +17,9 @@ decide() {
       # Our list of what Bevy has stands apart from the app.
       tools/bevy-values/* | data/bevy/*) bevy=1 ;;
       # The app holds the logo.
-      crates/* | docs/design/brand/* | Cargo.toml | Cargo.lock) rust=1 ;;
+      crates/* | docs/design/brand/*) rust=1 ;;
+      # The app and our list have to use the same Bevy.
+      Cargo.toml | Cargo.lock) rust=1 bevy=1 ;;
       docs/* | site/* | scripts/site/* | scripts/gh/* | .claude/* | LICENSE* | *.md) ;;
       .github/ISSUE_TEMPLATE/* | .github/dependabot.yml) ;;
       .github/workflows/pages.yml | .github/workflows/ai-statement.yml) ;;
@@ -42,7 +44,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true false docs/roadmap.md crates/wrensmith/src/lib.rs
   expect true false crates/wrensmith/README.md
   expect true false docs/design/brand/icon.svg
-  expect true false Cargo.lock
+  expect true true Cargo.lock
   expect false true docs/research.md data/bevy/parts.toml
   expect true true tools/bevy-values/src/main.rs crates/wrensmith/src/lib.rs
   expect true true .github/workflows/ci.yml

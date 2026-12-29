@@ -131,7 +131,7 @@ These rules hold for every component:
   closed line at the end.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
-- **Not listed by Bevy:** Bevy leaves 240 of its components out of its own list. The useful ones
+- **Not listed by Bevy:** Bevy leaves 241 of its components out of its own list. The useful ones
   are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
 - **Not offered:** a component that does not offer its values to other programs shows as a
   name with the line of code that would change that. In Bevy itself this holds for the sky of

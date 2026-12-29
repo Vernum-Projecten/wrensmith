@@ -276,7 +276,7 @@ jobs:
           fi
 
   # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
-  # until every new, moved and missing part has its place.
+  # until every part has its place and every change that can break a project has a rule.
   bevy:
     name: bevy
     needs: changes

@@ -4,13 +4,15 @@
 //! Keeps our knowledge of Bevy true.
 //!
 //! - `save` writes down what this version of Bevy has.
-//! - `check` fails when Bevy, that file and our own list do not agree.
+//! - `check` fails when Bevy, that file and our own list do not agree, or when a change between
+//!   two saved versions has no rule.
 //! - `compare <old> <new>` lists what changed, and fails when a change has no rule.
 
 mod ask;
 mod moves;
 mod parts;
 mod snapshot;
+mod source;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -32,14 +34,36 @@ fn load(version: &str) -> Result<Snapshot, String> {
     serde_json::from_str(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))
 }
 
+fn list() -> Result<Parts, String> {
+    let path = data().join("parts.toml");
+    toml::from_str(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn rules(version: &str) -> Result<Moves, String> {
+    let path = data().join(format!("moves/{version}.toml"));
+    if !path.exists() {
+        return Ok(Moves::default());
+    }
+    toml::from_str(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))
+}
+
 fn written(snapshot: &Snapshot) -> Result<String, String> {
     serde_json::to_string_pretty(snapshot)
         .map(|text| text + "\n")
         .map_err(|error| error.to_string())
 }
 
+/// What Bevy has now, with a mark on the parts that only our list knows.
+fn ask(parts: &Parts) -> Result<Snapshot, String> {
+    let mut snapshot = ask::ask()?;
+    for (name, source) in &mut snapshot.unlisted {
+        source.ours = parts.part.contains_key(name);
+    }
+    Ok(snapshot)
+}
+
 fn save() -> Result<Vec<String>, String> {
-    let snapshot = ask::ask()?;
+    let snapshot = ask(&list()?)?;
     let path = data().join(format!("{}.json", snapshot.bevy));
     std::fs::write(&path, written(&snapshot)?)
         .map_err(|error| format!("{}: {error}", path.display()))?;
@@ -47,37 +71,91 @@ fn save() -> Result<Vec<String>, String> {
     Ok(Vec::new())
 }
 
+/// `0.21.0-rc.1` comes before `0.21.0`.
+fn order(version: &str) -> (Vec<u32>, bool, Vec<u32>) {
+    let numbers = |it: &str| it.split('.').filter_map(|it| it.parse().ok()).collect();
+    let (main, early) = version.split_once('-').unwrap_or((version, ""));
+    (numbers(main), early.is_empty(), numbers(early))
+}
+
+fn names_in(folder: &Path, ending: &str) -> Result<Vec<String>, String> {
+    if !folder.exists() {
+        return Ok(Vec::new());
+    }
+    let wrong = |error: std::io::Error| format!("{}: {error}", folder.display());
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(folder).map_err(wrong)? {
+        let name = entry.map_err(wrong)?.file_name();
+        out.extend(
+            name.to_string_lossy()
+                .strip_suffix(ending)
+                .map(str::to_owned),
+        );
+    }
+    out.sort_by_key(|it| order(it));
+    Ok(out)
+}
+
+/// The version of Bevy that the app itself is built with.
+fn version_of_the_app() -> Result<Option<String>, String> {
+    let lock = read(&data().join("../../Cargo.lock"))?;
+    let lock: toml::Table = toml::from_str(&lock).map_err(|error| error.to_string())?;
+    let packages = lock.get("package").and_then(toml::Value::as_array);
+    let bevy = packages
+        .into_iter()
+        .flatten()
+        .find(|it| it.get("name").and_then(toml::Value::as_str) == Some("bevy"));
+    let version = bevy.and_then(|it| it.get("version")?.as_str());
+    Ok(version.map(str::to_owned))
+}
+
 fn check() -> Result<Vec<String>, String> {
-    let snapshot = ask::ask()?;
-    let path = data().join("parts.toml");
-    let parts: Parts =
-        toml::from_str(&read(&path)?).map_err(|error| format!("{}: {error}", path.display()))?;
+    let parts = list()?;
+    let snapshot = ask(&parts)?;
     let mut problems = parts.problems(&snapshot);
-    let file = data().join(format!("{}.json", snapshot.bevy));
-    match std::fs::read_to_string(file) {
-        Ok(saved) if saved == written(&snapshot)? => {}
-        Ok(_) => problems.push("the saved file differs from Bevy, run `save`".to_owned()),
-        Err(_) => problems.push(format!("no file for Bevy {}, run `save`", snapshot.bevy)),
+    let versions = names_in(&data(), ".json")?;
+    if versions.contains(&snapshot.bevy) {
+        if read(&data().join(format!("{}.json", snapshot.bevy)))? != written(&snapshot)? {
+            problems.push("the saved file differs from Bevy, run `save`".to_owned());
+        }
+    } else {
+        problems.push(format!("no file for Bevy {}, run `save`", snapshot.bevy));
+    }
+    if let Some(app) = version_of_the_app()?.filter(|it| *it != snapshot.bevy) {
+        problems.push(format!(
+            "the app uses Bevy {app}, this is {}",
+            snapshot.bevy
+        ));
+    }
+    for pair in versions.windows(2) {
+        if let [old, new] = pair {
+            let left = rules(new)?.left(load(old)?, &load(new)?);
+            problems.extend(left.into_iter().map(|it| format!("{old} to {new}: {it}")));
+        }
+    }
+    for version in names_in(&data().join("moves"), ".toml")? {
+        if !versions.iter().skip(1).any(|it| *it == version) {
+            problems.push(format!(
+                "rules without an older and a newer file: {version}"
+            ));
+        }
     }
     println!("Bevy {}: {} parts", snapshot.bevy, parts.part.len());
     Ok(problems)
 }
 
 fn compare(old: &str, new: &str) -> Result<Vec<String>, String> {
-    let (mut old, new) = (load(old)?, load(new)?);
-    let path = data().join(format!("moves/{}.toml", new.bevy));
-    if path.exists() {
-        let moves: Moves = toml::from_str(&read(&path)?)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        moves.apply(&mut old, &new);
-        for about in moves.gone.iter().chain(&moves.changed).chain(&moves.start) {
-            println!("{}: {}", about.ty, about.say);
-        }
-    }
-    for line in moves::news(&old, &new) {
+    let (old, new) = (load(old)?, load(new)?);
+    let rules = rules(&new.bevy)?;
+    let mut moved = old.clone();
+    let _ = rules.rename(&mut moved, &new);
+    for line in moves::news(&moved, &new) {
         println!("{line}");
     }
-    Ok(moves::breaks(&old, &new))
+    for about in rules.gone.iter().chain(&rules.changed).chain(&rules.start) {
+        println!("{}: {}", about.ty, about.say);
+    }
+    Ok(rules.left(old, &new))
 }
 
 fn main() -> ExitCode {
@@ -102,5 +180,20 @@ fn main() -> ExitCode {
             eprintln!("{error}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::order;
+
+    #[test]
+    fn versions_stand_in_order() {
+        let mut found = ["0.21.0", "0.9.2", "0.21.0-rc.2", "0.21.0-rc.10", "0.20.1"];
+        found.sort_by_key(|it| order(it));
+        assert_eq!(
+            found,
+            ["0.9.2", "0.20.1", "0.21.0-rc.2", "0.21.0-rc.10", "0.21.0"]
+        );
     }
 }

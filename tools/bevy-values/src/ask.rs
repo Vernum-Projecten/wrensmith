@@ -4,6 +4,7 @@
 //! Asks a running Bevy for its types.
 
 use std::collections::BTreeSet;
+use std::ops::{Range, RangeInclusive};
 use std::path::Path;
 use std::process::Command;
 
@@ -14,12 +15,59 @@ use bevy::reflect::{ReflectRef, TypeInfo};
 use bevy::winit::WinitPlugin;
 use serde_json::Value;
 
-use crate::snapshot::{Field, Kind, Snapshot};
+use crate::snapshot::{Field, Kind, Snapshot, in_crate};
+use crate::source::Crate;
 
-const LONGEST_START: usize = 120;
-
+/// Writes a value out. Bevy itself writes only the type for some values, such as a range.
 fn text(value: &dyn PartialReflect) -> String {
-    format!("{value:?}").chars().take(LONGEST_START).collect()
+    let list = |them: &mut dyn Iterator<Item = &dyn PartialReflect>| {
+        them.map(text).collect::<Vec<_>>().join(", ")
+    };
+    match value.reflect_ref() {
+        ReflectRef::Struct(it) => {
+            let fields: Vec<String> = (0..it.field_len())
+                .filter_map(|at| Some(format!("{}: {}", it.name_at(at)?, text(it.field_at(at)?))))
+                .collect();
+            format!("{{{}}}", fields.join(", "))
+        }
+        ReflectRef::TupleStruct(it) => format!("({})", list(&mut it.iter_fields())),
+        ReflectRef::Tuple(it) => format!("({})", list(&mut it.iter_fields())),
+        ReflectRef::List(it) => format!("[{}]", list(&mut it.iter())),
+        ReflectRef::Array(it) => format!("[{}]", list(&mut it.iter())),
+        ReflectRef::Enum(it) => {
+            let fields: Vec<String> = it
+                .iter_fields()
+                .map(|field| match field.name() {
+                    Some(name) => format!("{name}: {}", text(field.value())),
+                    None => text(field.value()),
+                })
+                .collect();
+            if fields.is_empty() {
+                it.variant_name().to_owned()
+            } else {
+                format!("{}({})", it.variant_name(), fields.join(", "))
+            }
+        }
+        _ => range::<f32>(value)
+            .or_else(|| range::<f64>(value))
+            .or_else(|| range::<u32>(value))
+            .or_else(|| range::<usize>(value))
+            .unwrap_or_else(|| format!("{value:?}")),
+    }
+}
+
+fn range<T: std::fmt::Debug + 'static>(value: &dyn PartialReflect) -> Option<String> {
+    let value = value.try_as_reflect()?.as_any();
+    let open = value.downcast_ref::<Range<T>>().map(|it| format!("{it:?}"));
+    open.or_else(|| {
+        let closed = value.downcast_ref::<RangeInclusive<T>>()?;
+        Some(format!("{closed:?}"))
+    })
+}
+
+/// A moment of now is another one on every run.
+fn lasting(text: String) -> Option<String> {
+    (!text.contains("Instant {")).then_some(text)
 }
 
 fn start(value: Option<&dyn PartialReflect>, name: &str, at: usize) -> Option<String> {
@@ -28,8 +76,7 @@ fn start(value: Option<&dyn PartialReflect>, name: &str, at: usize) -> Option<St
         ReflectRef::TupleStruct(it) => it.field(at),
         _ => None,
     };
-    // A moment of now is another one on every run.
-    field.map(text).filter(|text| !text.contains("Instant {"))
+    field.map(text).and_then(lasting)
 }
 
 fn field(ty: &str, start: Option<String>) -> Field {
@@ -109,6 +156,9 @@ fn shape(info: &TypeInfo, value: Option<&dyn PartialReflect>) -> Kind {
         TypeInfo::Opaque(_) => "opaque",
     };
     name.clone_into(&mut kind.kind);
+    if !name.ends_with("struct") {
+        kind.start = value.map(text).and_then(lasting);
+    }
     kind
 }
 
@@ -130,8 +180,7 @@ pub fn ask() -> Result<Snapshot, String> {
         let value = default.as_deref().map(PartialReflect::as_partial_reflect);
         let mut kind = shape(info, value);
         if let Some(component) = it.data::<ReflectComponent>() {
-            listed.insert(short(info.type_path()).to_owned());
-            kind.role = "component".to_owned();
+            "component".clone_into(&mut kind.role);
             let id = component.register_component(app.world_mut());
             let components = app.world().components();
             if let Some(about) = components.get_info(id) {
@@ -139,21 +188,34 @@ pub fn ask() -> Result<Snapshot, String> {
                 kind.brings = about
                     .required_components()
                     .iter_ids()
-                    .filter_map(|id| registry.get(components.get_info(id)?.type_id()?))
-                    .map(|known| known.type_info().type_path().to_owned())
+                    .filter_map(|id| components.get_info(id))
+                    .map(|it| match it.type_id().and_then(|id| registry.get(id)) {
+                        Some(known) => known.type_info().type_path().to_owned(),
+                        None => in_crate(&it.name().to_string()),
+                    })
                     .collect();
             }
         }
         if it.data::<ReflectResource>().is_some() {
-            kind.role = "resource".to_owned();
+            "resource".clone_into(&mut kind.role);
         } else if it.data::<bevy::asset::ReflectAsset>().is_some() {
-            kind.role = "asset".to_owned();
+            "asset".clone_into(&mut kind.role);
+        }
+        if !kind.role.is_empty() {
+            listed.insert(in_crate(info.type_path()));
         }
         snapshot.types.insert(info.type_path().to_owned(), kind);
     }
     keep_what_is_used(&mut snapshot);
     read_sources(&mut snapshot, &listed)?;
     Ok(snapshot)
+}
+
+/// Whether the running Bevy could say the start value.
+fn has_start(kind: &Kind) -> bool {
+    let fields = kind.fields.values().map(|it| &it.start);
+    let mut all = fields.chain([&kind.start]).flatten();
+    all.any(|it| !it.contains("Reflect("))
 }
 
 /// Leaves out types that no component, resource or asset holds.
@@ -175,13 +237,7 @@ fn keep_what_is_used(snapshot: &mut Snapshot) {
     snapshot.types.retain(|name, _| used.contains(name));
 }
 
-/// `a::b::Name<c::D>` becomes `Name`.
-fn short(path: &str) -> &str {
-    let path = path.split('<').next().unwrap_or(path);
-    path.rsplit("::").next().unwrap_or(path)
-}
-
-/// Finds components in the source of Bevy that the registry does not have.
+/// Finds components and resources in the source of Bevy that the registry does not have.
 fn read_sources(snapshot: &mut Snapshot, listed: &BTreeSet<String>) -> Result<(), String> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let out = Command::new(cargo)
@@ -189,6 +245,12 @@ fn read_sources(snapshot: &mut Snapshot, listed: &BTreeSet<String>) -> Result<()
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .map_err(|error| format!("cargo metadata: {error}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
     let all: Value =
         serde_json::from_slice(&out.stdout).map_err(|error| format!("cargo metadata: {error}"))?;
     for package in all["packages"].as_array().into_iter().flatten() {
@@ -206,84 +268,25 @@ fn read_sources(snapshot: &mut Snapshot, listed: &BTreeSet<String>) -> Result<()
         if name.starts_with("bevy_")
             && let Some(folder) = Path::new(manifest).parent()
         {
-            read_folder(&folder.join("src"), name, listed, &mut snapshot.unlisted)?;
-        }
-    }
-    Ok(())
-}
-
-fn read_folder(
-    folder: &Path,
-    package: &str,
-    listed: &BTreeSet<String>,
-    out: &mut BTreeSet<String>,
-) -> Result<(), String> {
-    let wrong = |error: std::io::Error| format!("{}: {error}", folder.display());
-    for entry in std::fs::read_dir(folder).map_err(wrong)? {
-        let path = entry.map_err(wrong)?.path();
-        if path.is_dir() {
-            read_folder(&path, package, listed, out)?;
-        } else if path.extension().is_some_and(|it| it == "rs") {
-            let source = std::fs::read_to_string(&path).map_err(wrong)?;
-            for name in components_in(&source) {
-                if !listed.contains(name) {
-                    out.insert(format!("{package}::{name}"));
+            let mut found = Crate::default();
+            found.read_folder(&folder.join("src"))?;
+            found.follow_names();
+            for (part, start) in &found.starts {
+                let part = format!("{name}::{part}");
+                let mut same = snapshot.types.iter_mut();
+                if let Some((_, kind)) = same.find(|(ty, _)| in_crate(ty) == part)
+                    && !kind.role.is_empty()
+                    && !has_start(kind)
+                {
+                    kind.start = Some(start.clone());
                 }
             }
+            let parts = found
+                .parts()
+                .map(|(part, source)| (format!("{name}::{part}"), source));
+            let missing = parts.filter(|(name, _)| !listed.contains(name));
+            snapshot.unlisted.extend(missing);
         }
     }
     Ok(())
-}
-
-/// The names of public types with `derive(Component)`, up to the tests of a file.
-fn components_in(source: &str) -> Vec<&str> {
-    let mut found = Vec::new();
-    let mut attributes = String::new();
-    let mut open = false;
-    for line in source.lines().map(str::trim) {
-        if line.starts_with("mod test") {
-            break;
-        }
-        if open || line.starts_with("#[") {
-            attributes.push_str(line);
-            open = !line.ends_with(']');
-        } else if !line.is_empty() && !line.starts_with("//") {
-            let rest = line
-                .strip_prefix("pub struct ")
-                .or_else(|| line.strip_prefix("pub enum "));
-            if let Some(rest) = rest
-                && derives_component(&attributes)
-            {
-                let end = rest
-                    .find(|it: char| !it.is_alphanumeric() && it != '_')
-                    .unwrap_or(rest.len());
-                found.extend(rest.get(..end));
-            }
-            attributes.clear();
-        }
-    }
-    found
-}
-
-fn derives_component(attributes: &str) -> bool {
-    attributes.split("derive(").skip(1).any(|list| {
-        list.split(')')
-            .next()
-            .is_some_and(|list| list.split(',').any(|it| it.trim() == "Component"))
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::components_in;
-
-    #[test]
-    fn finds_only_public_components() {
-        let source = "#[derive(Clone, Component)]\npub struct Lamp(f32);\n\
-            #[derive(\n    Component,\n    Debug\n)]\n#[reflect(Component)]\n/// Text.\npub enum Look { A }\n\
-            #[derive(Clone)]\npub struct Plain;\n#[derive(Component)]\nstruct Own;\n\
-            #[reflect(Component)]\npub struct NotOne;\n\
-            mod tests {\n#[derive(Component)]\npub struct InTest;\n}";
-        assert_eq!(components_in(source), ["Lamp", "Look"]);
-    }
 }

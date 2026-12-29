@@ -191,11 +191,14 @@ Read on 29 December 2026, for [ADR 0036](adr/0036-follow-bevy.md). The compariso
 - `registry.schema` of the Bevy Remote Protocol lists types and values, without start values and
   texts. The version being made adds start values.
 - `#[reflect(@...)]` can carry a unit or a name. No component of Bevy uses it.
-- 240 public components are not in the list of Bevy: 29 of them are in ours, read as they are or with own
-  fields, such as `AudioPlayer`, `LensDistortion`, `Atmosphere` and `ListBox`.
-- From 0.19.1 to 0.20.1: 68 changes that can break a project (23 types gone or renamed, 13
-  choices gone, 22 values of another type, 6 other start values and 4 other), 29 new components
-  and resources, and 26 new values.
+- 241 public components and 287 public resources are not in the list of Bevy. 31 of them are in
+  ours, such as `AudioPlayer`, `LensDistortion`, `Atmosphere` and `ListBox`. We read some as they
+  are and write the fields of the others.
+- From 0.19.1 to 0.20.1: 143 changes that can break a project. 22 types and 13 choices are gone or
+  have a new name, 22 values have another type, 21 start values are different, and 59 times a part
+  no longer brings another one along. The other 6 are of rarer kinds. There are 29 new listed
+  components and resources, and 26 new values. To repeat this, set the version in
+  `tools/bevy-values/Cargo.toml` to 0.19.1, run `save`, set it back and run `compare`.
 - Unity keeps old names of values with
   [`FormerlySerializedAs`](https://docs.unity.com/en-us/engine/current/script-reference/unityengine/serialization/formerlyserializedasattribute).
   Unreal has [Core Redirects](https://dev.epicgames.com/documentation/en-us/unreal-engine/core-redirects-in-unreal-engine)
