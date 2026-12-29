@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The settings of the user and of a project.
+//!
+//! A setting has up to four [levels](Level), and the last one that has a good value wins.
+//! [`SettingsFiles::read`] reads the files once and gives [`Settings`], which answers from
+//! memory. [`SettingsFiles::set`] changes one setting in one file and keeps everything else
+//! in it, comments included.
+//!
+//! The names below stand in files of users and projects, so they never change. A new name
+//! needs a new version of the format, with an upgrade that keeps the old one working.
+
+mod files;
+mod level;
+mod problem;
+mod projects;
+mod setting;
+#[cfg(test)]
+mod tests;
+mod value;
+
+pub use files::{SetError, SettingsFiles};
+pub use level::{Level, Place, Reach};
+pub use problem::{Kind, Problem, ProblemKind, ValueProblem};
+pub use projects::{ProjectFile, ProjectFolder};
+use setting::Check;
+pub use setting::{Setting, Settings};
+pub use value::{Language, LanguageTag, TextSize, Theme};
+
+/// Light or dark, or as the system is.
+pub const THEME: Setting<Theme> = Setting::new(
+    "interface.theme",
+    Reach::EveryLevel,
+    || Theme::System,
+    value::read_theme,
+    |theme| theme.name().into(),
+);
+
+/// The size of the whole interface, code and terminal included.
+pub const TEXT_SIZE: Setting<TextSize> = Setting::new(
+    "interface.text_size",
+    Reach::EveryLevel,
+    || TextSize::NORMAL,
+    value::read_text_size,
+    |size| i64::from(size.percent()).into(),
+);
+
+/// The language of the interface.
+///
+/// The app has one language before it opens a project, so a project cannot set it.
+pub const LANGUAGE: Setting<Language> = Setting::new(
+    "interface.language",
+    Reach::UserOnly,
+    || Language::System,
+    value::read_language,
+    |language| language.name().into(),
+);
+
+/// Whether the app looks for a new version of itself.
+///
+/// A project cannot turn this off, because updates also repair unsafe versions.
+pub const CHECK_FOR_UPDATES: Setting<bool> = Setting::new(
+    "updates.check",
+    Reach::UserOnly,
+    || true,
+    value::read_switch,
+    |check| (*check).into(),
+);
+
+/// Every setting, to look through a file for problems.
+const ALL: [&dyn Check; 4] = [&THEME, &TEXT_SIZE, &LANGUAGE, &CHECK_FOR_UPDATES];

@@ -1,11 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Project folders and safe paths inside them.
+//! Safe paths, and the files that Wrensmith keeps for a person and a project.
 //!
-//! Everything that reads or writes a file of the user's project starts here. A
-//! [`ProjectPath`] cannot point outside its project.
+//! Everything that reads or writes a file of the user starts here. A [`ProjectPath`]
+//! cannot point outside its project, [`save`] never leaves half a file, and [`settings`]
+//! and [`window_place`] hold what the app remembers. All of it works with files, so call it
+//! from a background task and not from the interface thread.
 
+mod document;
+mod folders;
 mod path;
+mod save;
+pub mod settings;
+pub mod window_place;
 
+pub use document::{BrokenReason, ChangeError, Changed};
+pub use folders::{Build, FolderError, Folders, Surroundings, System};
 pub use path::{PathError, ProjectPath, ProjectRoot};
+pub use save::{Access, SaveError, create_private_folder, save};
