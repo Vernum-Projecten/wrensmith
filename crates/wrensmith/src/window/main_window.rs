@@ -86,7 +86,7 @@ impl MainWindow {
         let options = if SYSTEM == OperatingSystem::Mac {
             window::options(APP_NAME, cx)
         } else {
-            window::options_with_menu_bar(APP_NAME, cx)
+            window::options_with_title_bar(APP_NAME, cx)
         };
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),

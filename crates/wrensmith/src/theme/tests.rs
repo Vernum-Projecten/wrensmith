@@ -5,13 +5,13 @@
 
 use std::collections::BTreeSet;
 
-use gpui_kit::component::{ActiveTheme, ThemeMode};
-use gpui_kit::component::{Theme, ThemeConfig};
+use gpui_kit::component::{ActiveTheme, Theme, ThemeConfig, ThemeMode, ThemeTokens};
 use gpui_kit::{Hsla, Rgba, TestAppContext};
 
 use super::palette::Palette;
 use super::{
-    Brightness, Contrast, InterfaceSize, Look, ROOT, SMALL, colours, scale, set_look, system_has,
+    Brightness, Contrast, Current, InterfaceSize, Look, ROOT, SMALL, colours, scale, set_look,
+    system_has,
 };
 
 /// Returns how bright a colour is, from 0 to 1.
@@ -40,10 +40,49 @@ fn contrast(front: Hsla, back: Hsla) -> f32 {
     (front.max(back) + 0.05) / (front.min(back) + 0.05)
 }
 
-fn theme(palette: &Palette) -> Theme {
-    let mut theme = Theme::default();
-    colours::apply(palette, &mut theme);
-    theme
+/// Returns the theme of the app after the person changed its size a few times.
+fn theme(palette: &Palette, cx: &mut TestAppContext) -> Theme {
+    cx.update(|cx| {
+        if !cx.has_global::<Current>() {
+            crate::start(cx);
+        }
+        for size in [100, 110, 100, 100] {
+            set_look(look_of(palette, InterfaceSize::new(size)), cx);
+        }
+        cx.theme().clone()
+    })
+}
+
+fn look_of(palette: &Palette, size: InterfaceSize) -> Look {
+    Look {
+        brightness: if palette.dark {
+            Brightness::Dark
+        } else {
+            Brightness::Light
+        },
+        contrast: palette.contrast,
+        size,
+    }
+}
+
+/// GPUI Kit holds every colour twice, and the two have to stay the same.
+#[gpui_kit::test]
+fn the_colours_stay_the_same_however_often_the_look_changes(cx: &mut TestAppContext) {
+    cx.update(crate::start);
+    cx.update(|cx| {
+        for palette in Palette::ALL {
+            set_look(look_of(palette, InterfaceSize::NORMAL), cx);
+            let first = cx.theme().clone();
+            assert_eq!(first.list_active, colours::colour(palette.selection));
+            for size in [100, 110, 110, 125, 100] {
+                set_look(look_of(palette, InterfaceSize::new(size)), cx);
+                let now = cx.theme();
+                assert_eq!(now.colors, first.colors, "{} at {size}", palette.name);
+                assert_eq!(now.tokens, first.tokens, "{} at {size}", palette.name);
+                assert_eq!(now.tokens, ThemeTokens::from(&now.colors));
+            }
+        }
+    });
 }
 
 /// Every text with everything that it stands on, as the components and our views use them.
@@ -77,6 +116,11 @@ fn texts(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
         ("content", t.background),
         ("panel", t.sidebar),
         ("popover", t.popover),
+        ("status bar", t.status_bar),
+        ("row under the mouse", t.list_hover),
+        ("menu item under the mouse", t.accent),
+        ("selected row", t.list_active),
+        ("selected table row", t.table_active),
     ] {
         for status in [t.danger, t.success, t.warning, t.info] {
             pairs.push((name, status, back));
@@ -117,6 +161,8 @@ fn texts(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
         ("menu item", t.accent_foreground, t.accent),
         ("found letters", t.list_highlight_foreground, t.colors.list),
         ("selected text", t.foreground, t.selection),
+        ("selected small text", t.muted_foreground, t.selection),
+        ("selected link", t.link, t.selection),
     ]);
     // GPUI Kit lays a thin layer of the same colour under the text of these buttons.
     for (name, front, back) in [
@@ -126,8 +172,15 @@ fn texts(t: &Theme) -> Vec<(&'static str, Hsla, Hsla)> {
             t.button_danger_foreground,
             t.button_danger_hover,
         ),
+        (
+            "delete button, pressed",
+            t.button_danger_foreground,
+            t.button_danger_active,
+        ),
     ] {
-        pairs.push((name, front, t.popover.blend(back)));
+        for behind in [t.popover, t.sidebar, t.tab_bar] {
+            pairs.push((name, front, behind.blend(back)));
+        }
     }
     pairs
 }
@@ -155,14 +208,14 @@ fn assert_contrast(theme: &str, pairs: Vec<(&'static str, Hsla, Hsla)>, least: f
     assert!(weak.is_empty(), "{theme}, below {least}: {weak:#?}");
 }
 
-#[test]
-fn every_text_is_readable_on_everything_behind_it() {
+#[gpui_kit::test]
+fn every_text_is_readable_on_everything_behind_it(cx: &mut TestAppContext) {
     for palette in Palette::ALL {
         let least = match palette.contrast {
             Contrast::Normal => 4.5,
             Contrast::Strong => 7.,
         };
-        let theme = theme(palette);
+        let theme = theme(palette, cx);
         let field = colours::colour(palette.field);
         let mut pairs = texts(&theme);
         pairs.push(("field of the designs", theme.foreground, field));
@@ -171,18 +224,23 @@ fn every_text_is_readable_on_everything_behind_it() {
     }
 }
 
-#[test]
-fn code_is_readable_on_the_editor_and_on_the_line_with_the_cursor() {
+#[gpui_kit::test]
+fn code_is_readable_on_the_editor_on_the_line_with_the_cursor_and_when_selected(
+    cx: &mut TestAppContext,
+) {
     for palette in Palette::ALL {
         let least = match palette.contrast {
             Contrast::Normal => 4.5,
             Contrast::Strong => 7.,
         };
-        let theme = theme(palette);
+        let theme = theme(palette, cx);
         let style = &theme.highlight_theme.style;
         let mut pairs = Vec::new();
-        for back in [style.editor_background, style.editor_active_line] {
-            let back = back.unwrap();
+        for back in [
+            style.editor_background.unwrap(),
+            style.editor_active_line.unwrap(),
+            theme.selection,
+        ] {
             for name in [
                 "attribute",
                 "comment",
@@ -208,22 +266,22 @@ fn code_is_readable_on_the_editor_and_on_the_line_with_the_cursor() {
     }
 }
 
-#[test]
-fn shapes_that_say_something_are_visible() {
+#[gpui_kit::test]
+fn shapes_that_say_something_are_visible(cx: &mut TestAppContext) {
     for palette in Palette::ALL {
         let least = match palette.contrast {
             Contrast::Normal => 3.,
             Contrast::Strong => 4.5,
         };
-        assert_contrast(palette.name, shapes(&theme(palette)), least);
+        assert_contrast(palette.name, shapes(&theme(palette, cx)), least);
     }
 }
 
-#[test]
-fn a_strong_theme_shows_every_edge() {
+#[gpui_kit::test]
+fn a_strong_theme_shows_every_edge(cx: &mut TestAppContext) {
     for palette in Palette::ALL {
         if palette.contrast == Contrast::Strong {
-            let theme = theme(palette);
+            let theme = theme(palette, cx);
             let edges = [
                 theme.background,
                 theme.sidebar,

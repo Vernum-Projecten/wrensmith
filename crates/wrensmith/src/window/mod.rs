@@ -5,16 +5,17 @@
 
 mod main_window;
 
-use gpui_kit::component::{ActiveTheme, TITLE_BAR_HEIGHT, TitleBar};
+use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::{
-    App, Context, FocusHandle, InteractiveElement, SharedString, Styled, Subscription,
-    TitlebarOptions, Window, WindowDecorations, WindowOptions, actions, rems,
+    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, SharedString,
+    Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions, actions,
 };
 
 use crate::APP_ID;
 use crate::app::logo;
 use crate::language::{LanguageChanged, Text};
 use crate::menus::{MenuName, Menus, Place};
+use crate::theme::title_bar_height;
 
 pub use main_window::MainWindow;
 
@@ -97,8 +98,8 @@ pub(crate) fn options(title: impl Into<SharedString>, cx: &App) -> WindowOptions
     }
 }
 
-/// Returns the options of a window that puts the menus in its title bar.
-pub(crate) fn options_with_menu_bar(title: impl Into<SharedString>, cx: &App) -> WindowOptions {
+/// Returns the options of a window that draws its own title bar.
+pub(crate) fn options_with_title_bar(title: impl Into<SharedString>, cx: &App) -> WindowOptions {
     let title = title.into();
     WindowOptions {
         titlebar: Some(TitlebarOptions {
@@ -115,9 +116,17 @@ pub(crate) fn options_with_menu_bar(title: impl Into<SharedString>, cx: &App) ->
 /// GPUI Kit gives it one height for every text size, and the menus in it grow with the text.
 pub(crate) fn title_bar(cx: &App) -> TitleBar {
     TitleBar::new()
-        .h(rems(2.29))
-        .min_h(TITLE_BAR_HEIGHT)
+        .h(title_bar_height(cx))
         .bg(cx.theme().title_bar)
+}
+
+/// Whether a window without menus still draws its title bar itself.
+///
+/// Windows colours its own title bars as the whole system, also when the person chose the
+/// other brightness for the app. Linux leaves the title bar to most windows.
+pub(crate) fn draws_title_bar(system: OperatingSystem, window: &Window) -> bool {
+    system == OperatingSystem::Windows
+        || matches!(window.window_decorations(), Decorations::Client { .. })
 }
 
 /// Keeps the title of the window in the language of the app.

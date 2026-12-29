@@ -259,7 +259,8 @@ mod test_language {
             };
             Some((text?.to_owned(), element.bounds()))
         });
-        shown.collect()
+        // A title bar shortens a title that is too long, as the system does.
+        shown.filter(|(text, _)| !text.contains("About")).collect()
     }
 
     /// Fails when a part of About lies outside the window, is too small for its text, or
@@ -319,7 +320,17 @@ mod test_language {
         let cx = &mut cx;
         let (_, about) = open(cx);
         // The smallest size of the window, and the size it opens with.
-        for window in [size(px(360.), px(320.)), size(px(480.), px(440.))] {
+        let sizes = [size(px(360.), px(320.)), size(px(480.), px(440.))];
+        // Windows and some desktops of Linux let the app draw the title bar.
+        for (window, bar) in sizes.map(|size| [(size, false), (size, true)]).concat() {
+            let decorations = if bar {
+                Decorations::Client {
+                    tiling: Tiling::tiled(),
+                }
+            } else {
+                Decorations::Server
+            };
+            cx.simulate_window_decorations_change(about, decorations);
             cx.simulate_window_resize(about, window);
             for percent in [100, 200] {
                 let text = choose_size(percent, cx);
@@ -332,6 +343,7 @@ mod test_language {
                         .take()
                         .into_iter()
                         .filter(|text| text.contains('…') && !text.contains("problem"))
+                        .filter(|text| !text.contains("About"))
                         .collect();
                     assert!(cut.is_empty(), "{cut:?}");
                 }

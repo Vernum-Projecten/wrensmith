@@ -6,6 +6,8 @@
 
 mod content;
 mod controls;
+mod panels;
+mod work;
 
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::input::{InputState, TextareaState};
@@ -15,13 +17,15 @@ use gpui_kit::component::select::SelectState;
 use gpui_kit::component::slider::SliderState;
 use gpui_kit::component::table::TableState;
 use gpui_kit::component::tree::{TreeItem, TreeState};
-use gpui_kit::component::{ActiveTheme, IndexPath, StyledExt, TitleBar, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme, IndexPath, StyledExt, Theme, TitleBar, WindowExt, h_flex, v_flex,
+};
 use gpui_kit::{
     App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement, IntoElement,
-    KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window,
-    actions, div, rems,
+    KeyBinding, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Window, actions, div, rems,
 };
-use wrensmith::theme::TextSizes;
+use wrensmith::theme::{TextSizes, scaled, title_bar_height};
 
 use content::Assets;
 
@@ -41,6 +45,11 @@ pub(crate) struct Gallery {
     table: Entity<TableState<Assets>>,
     menu: Entity<PopupMenu>,
     bar: Entity<AppMenuBar>,
+    panels: panels::Panels,
+    work: work::Work,
+    /// Whether the small window below its button is open.
+    pub(crate) popover: bool,
+    _follows_size: Subscription,
 }
 
 impl Gallery {
@@ -102,6 +111,14 @@ impl Gallery {
                     .menu("Delete", Box::new(Delete))
             }),
             bar: AppMenuBar::new(cx),
+            panels: panels::Panels::new(window, cx),
+            work: work::Work::new(window, cx),
+            popover: true,
+            // These keep widths in pixels, so they ask again when the size changes.
+            _follows_size: cx.observe_global_in::<Theme>(window, |this, window, cx| {
+                this.table.update(cx, TableState::refresh);
+                this.panels.follow_size(window, cx);
+            }),
             focus,
         }
     }
@@ -109,7 +126,7 @@ impl Gallery {
 
 /// Opens a question over the page.
 pub(crate) fn ask(window: &mut Window, cx: &mut App) {
-    window.open_alert_dialog(cx, |dialog, _, _| {
+    window.open_alert_dialog(cx, |dialog, _, cx| {
         let buttons = DialogButtonProps::default()
             .ok_text("Delete")
             .show_cancel(true);
@@ -117,6 +134,7 @@ pub(crate) fn ask(window: &mut Window, cx: &mut App) {
             .title("Delete “Kestrel 41”?")
             .description("The entity and its 3 children leave the scene. You can undo this.")
             .button_props(buttons)
+            .width(scaled(448., cx))
     });
 }
 
@@ -156,7 +174,7 @@ impl Render for Gallery {
             .text_normal()
             .child(
                 TitleBar::new()
-                    .h(rems(2.29))
+                    .h(title_bar_height(cx))
                     .bg(cx.theme().title_bar)
                     .child(self.bar.clone()),
             )
@@ -182,7 +200,16 @@ impl Render for Gallery {
                             .child(content::messages(cx))
                             .child(content::facts(cx))
                             .child(content::code(cx))
-                            .child(content::languages(cx)),
+                            .child(content::languages(cx))
+                            .child(self.work.code(cx))
+                            .child(self.work.difference(cx))
+                            .child(self.work.commands(cx))
+                            .child(self.work.popups(self.popover, cx))
+                            .child(self.panels.dock(cx))
+                            .child(self.panels.list(cx))
+                            .child(panels::toolbar(cx))
+                            .child(panels::sidebar(cx))
+                            .child(panels::settings(cx)),
                     ),
             )
             .child(content::status(cx))

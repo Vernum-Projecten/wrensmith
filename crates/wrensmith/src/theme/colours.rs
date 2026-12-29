@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use gpui_kit::Hsla;
-use gpui_kit::component::{Colorize, Theme, ThemeConfig};
+use gpui_kit::component::{Colorize, Theme, ThemeConfig, ThemeTokens};
 use serde_json::{Value, json};
 
 use super::Contrast;
@@ -27,6 +27,9 @@ pub(super) fn apply(palette: &Palette, theme: &mut Theme) {
     };
     theme.list_active_border = outline;
     theme.table_active_border = outline;
+    // A theme holds every colour twice. When a colour stays the same and its copy does not,
+    // `Theme::update` takes the copy, which here is still the faint one.
+    theme.tokens = ThemeTokens::from(&theme.colors);
 }
 
 #[expect(

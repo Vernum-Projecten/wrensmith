@@ -19,7 +19,7 @@ mod palette;
 #[cfg(test)]
 mod tests;
 
-use gpui_kit::component::{ActiveTheme, Theme, ThemeMode};
+use gpui_kit::component::{ActiveTheme, Edges, TITLE_BAR_HEIGHT, Theme, ThemeMode};
 use gpui_kit::{
     App, Global, Hsla, Pixels, Rems, Styled, Subscription, Window, WindowAppearance, px, rems,
 };
@@ -42,6 +42,11 @@ const ROOT: f32 = NORMAL_TEXT / TEXT_SM;
 /// The corners of buttons and fields, and those of dialogs, in pixels at 100 percent.
 const RADIUS: f32 = 5.;
 const LARGE_RADIUS: f32 = 8.;
+
+/// The title bar that we draw, in root sizes. It is 34 pixels at 100 percent.
+const TITLE_BAR: f32 = 2.29;
+/// Between a message and the edge of the window, in pixels at 100 percent.
+const MESSAGE_MARGIN: f32 = 16.;
 
 /// The smallest and the largest scale, whatever the system adds to the choice.
 const SCALES: (f32, f32) = (0.75, 2.);
@@ -133,8 +138,9 @@ fn apply(cx: &mut App) {
 
 /// Returns how much larger than the designs the interface is.
 ///
-/// `system` is the text size of the desktop, which GPUI reads on Linux with Wayland.
-/// Elsewhere it is 1, because the system enlarges the whole window by itself.
+/// `system` is the text size of the desktop, which GPUI reads on Linux with Wayland only.
+/// Elsewhere it is 1. X11 puts it in the size of the whole window. Windows has a "Text size"
+/// of its own under Accessibility, which GPUI does not report, so the app does not follow it.
 fn scale(size: InterfaceSize, system: f32) -> f32 {
     let (smallest, largest) = SCALES;
     (f32::from(size.percent()) / 100. * system).clamp(smallest, largest)
@@ -149,11 +155,32 @@ fn sizes(scale: f32, theme: &mut Theme) {
     theme.mono_font_size = px(NORMAL_TEXT * scale);
     theme.radius = px(RADIUS * scale);
     theme.radius_lg = px(LARGE_RADIUS * scale);
+
+    // GPUI Kit places these below a title bar of one height, and ours grows. The width of a
+    // message stays, because a wider one leaves the smallest window when a sheet is open.
+    let bar = title_bar(theme);
+    let margin = px(MESSAGE_MARGIN * scale);
+    theme.sheet.margin_top = bar;
+    theme.notification.margins = Edges {
+        top: bar + margin,
+        ..Edges::all(margin)
+    };
+}
+
+fn title_bar(theme: &Theme) -> Pixels {
+    (theme.font_size * TITLE_BAR).max(TITLE_BAR_HEIGHT)
+}
+
+/// Returns the height of the title bar that we draw. The menus in it grow with the text.
+#[must_use]
+pub fn title_bar_height(cx: &App) -> Pixels {
+    title_bar(cx.theme())
 }
 
 /// Returns a size of the designs at the size that the person chose.
 ///
-/// It is for the few parts of GPUI Kit that take pixels only, such as the rows of a table.
+/// It is for the few parts of GPUI Kit that take pixels only, such as the rows of
+/// a table and the width of a dialog.
 /// Everything else uses the helpers in root sizes, such as `p_4` and `w_64`.
 #[must_use]
 pub fn scaled(pixels: f32, cx: &App) -> Pixels {

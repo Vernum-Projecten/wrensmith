@@ -11,13 +11,18 @@
     reason = "sizes in a test are pixels, and a helper of a test may fail the test"
 )]
 
+use std::time::Duration;
+
 use gpui_kit::component::{ActiveTheme, WindowExt};
-use gpui_kit::test::{TestQueryExt, TestWindowExt};
+use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Keystroke, OwnedMenuItem, TestAppContext, WindowOptions, px, size,
+    AnyWindowHandle, AppContext, Keystroke, OwnedMenuItem, Role, TestAppContext, WindowOptions, px,
+    size,
 };
 use wrensmith::MainWindow;
-use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, look, set_look};
+use wrensmith::theme::{
+    Brightness, Contrast, InterfaceSize, Look, look, set_look, title_bar_height,
+};
 
 use crate::drawn::Drawn;
 use crate::gallery::{self, Gallery};
@@ -156,9 +161,18 @@ fn a_strong_contrast_works_in_light_and_dark(cx: &mut TestAppContext) {
     }
 }
 
-/// The keys beside an item of a menu that GPUI Kit draws. They are 11.1 pixels at 100
-/// percent, and no theme and no style reaches them.
-const OUT_OF_REACH: [&str; 2] = ["⌘D", "Ctrl+D"];
+/// What GPUI Kit draws at 11.1 pixels at 100 percent, where no theme and no style reaches:
+/// the keys beside an item of a menu, the names of groups in `Sidebar` and `Command`, and
+/// what `Diff` says about a file and a part of it.
+const OUT_OF_REACH: [&str; 7] = [
+    "⌘D",
+    "Ctrl+D",
+    "Project",
+    "Scene",
+    "+1 \u{2212}1",
+    "@@ -1,4 +1,4 @@",
+    "M",
+];
 
 #[test]
 fn every_component_draws_our_fonts_in_our_sizes_and_grows_with_the_choice() {
@@ -196,7 +210,7 @@ fn every_component_draws_our_fonts_in_our_sizes_and_grows_with_the_choice() {
                 "{text:?} is {at_normal} pixels"
             );
             assert!(
-                font == "Inter" || font == "JetBrains Mono",
+                font == "Wrensmith Sans" || font == "Wrensmith Mono",
                 "{text:?} uses {font:?}"
             );
         }
@@ -208,6 +222,8 @@ fn every_component_draws_our_fonts_in_our_sizes_and_grows_with_the_choice() {
             "island.bsn",
             "Duplicate",
             "Cancel",
+            "Projects",
+            "Faster creatures",
         ] {
             let found: Vec<_> = texts.iter().filter(|(drawn, ..)| drawn == text).collect();
             assert!(!found.is_empty(), "{text} is not drawn");
@@ -217,6 +233,16 @@ fn every_component_draws_our_fonts_in_our_sizes_and_grows_with_the_choice() {
                     "{text} is {pixels} pixels at {scale}"
                 );
             }
+        }
+        // One line of the editor, and one of the difference.
+        for line in ["pay(cost)", "spend(cost)"] {
+            let found = texts.iter().find(|(text, ..)| text.contains(line));
+            let (_, pixels, font) = found.unwrap();
+            assert_eq!(font, "Wrensmith Mono");
+            assert!(
+                (pixels / scale - NORMAL).abs() < 0.01,
+                "{line} is {pixels} pixels at {scale}"
+            );
         }
     }
     cx.quit();
@@ -239,10 +265,12 @@ fn the_smallest_window_shows_every_menu_at_the_largest_size() {
     let menus: Vec<_> = cx
         .update_window(page, |_, window, cx| {
             window.render_frame(cx);
-            let shown = window.find_all("menu");
+            let shown = window.find_all_by_role(Role::MenuItem);
+            let names = ["File", "Edit", "View", "Window", "Help"].map(Some);
             shown
                 .iter()
-                .map(gpui_kit::test::ElementSnapshot::bounds)
+                .filter(|menu| names.contains(&menu.label()))
+                .map(ElementSnapshot::bounds)
                 .collect()
         })
         .unwrap();
@@ -253,6 +281,46 @@ fn the_smallest_window_shows_every_menu_at_the_largest_size() {
         assert!(menu.bottom() <= px(69.), "{menu:?}");
     }
     cx.quit();
+}
+
+/// The buttons of the window stand in the title bar on Windows and Linux.
+#[gpui_kit::test]
+fn nothing_that_opens_covers_the_title_bar(cx: &mut TestAppContext) {
+    let page = open_page(cx);
+    cx.simulate_window_resize(page, size(px(800.), px(500.)));
+    for percent in [100, 200] {
+        let look = Look {
+            size: InterfaceSize::new(percent),
+            ..Look::default()
+        };
+        cx.update(|cx| set_look(look, cx));
+        cx.update_window(page, |_, window, cx| {
+            gallery::notify(window, cx);
+            window.open_sheet(cx, |sheet, _, _| sheet.title("History"));
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(page, |_, window, cx| {
+            window.render_frame(cx);
+            let bar = title_bar_height(cx);
+            let sheet = window.find_by_label("History").bounds();
+            assert!(sheet.top() >= bar.floor(), "{sheet:?} at {percent}");
+            let messages = window.find_all_by_role(Role::Alert);
+            let message = messages
+                .iter()
+                .map(ElementSnapshot::bounds)
+                .find(|message| message.left() < sheet.left() && message.top() < bar * 2.)
+                .unwrap();
+            assert!(message.top() >= bar.floor(), "{message:?} at {percent}");
+            assert!(message.left() >= px(0.), "{message:?} at {percent}");
+            window.close_sheet(cx);
+            window.clear_notifications(cx);
+        })
+        .unwrap();
+        // The message leaves with a movement.
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+    }
 }
 
 #[cfg(debug_assertions)]

@@ -15,15 +15,15 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, Decorations, FocusHandle,
-    Global, Image, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role,
+    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, FocusHandle, Global, Image,
+    InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowId,
     WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
 };
 
 use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
-use crate::menus::{MenuName, Menus, Place};
+use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::theme::{self, TextSizes};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, window};
@@ -86,7 +86,7 @@ fn open(cx: &mut App) {
         Shown::No => {}
     }
     cx.set_global(Shown::Opening);
-    let options = options(cx);
+    let options = options(SYSTEM, cx);
     let opening = gpui_kit::open_window(options, cx, |window, cx| {
         cx.set_global(Shown::Yes(window.window_handle()));
         cx.new(|cx| AboutWindow::new(window, cx))
@@ -125,13 +125,20 @@ fn failed(cx: &mut App) {
     clippy::disallowed_methods,
     reason = "the system places and limits windows in pixels"
 )]
-fn options(cx: &App) -> WindowOptions {
+fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(480.), px(440.)), cx);
+    let windows = system == OperatingSystem::Windows;
+    let options = if windows {
+        window::options_with_title_bar(TITLE, cx)
+    } else {
+        window::options(TITLE, cx)
+    };
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(360.), px(320.))),
-        is_minimizable: false,
-        ..window::options(TITLE, cx)
+        // The title bar that we draw on Windows has a button for it, which has to work.
+        is_minimizable: windows,
+        ..options
     }
 }
 
@@ -168,7 +175,7 @@ impl AboutWindow {
 
 impl Render for AboutWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        let title_bar = window::draws_title_bar(SYSTEM, window);
         // Large text in a small window leaves no room for two things beside each other.
         let narrow = window.viewport_size().width < NARROW.to_pixels(window.rem_size());
         let layout = if narrow {
@@ -208,7 +215,7 @@ impl Render for AboutWindow {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .text_normal()
-            .when(client, |this| {
+            .when(title_bar, |this| {
                 this.child(window::title_bar(cx).child(Label::new(TITLE).min_w_0().truncate()))
             })
             .child(
@@ -281,4 +288,27 @@ fn link(id: &'static str, text: Text, action: impl Action) -> Button {
                 .child(SharedString::from(text)),
         )
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{OperatingSystem, TestAppContext};
+
+    use super::options;
+
+    #[gpui_kit::test]
+    fn windows_leaves_the_title_bar_to_the_app(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        for (system, ours) in [
+            (OperatingSystem::Windows, true),
+            (OperatingSystem::Mac, false),
+            (OperatingSystem::Linux, false),
+        ] {
+            let options = cx.update(|cx| options(system, cx));
+            let bar = options.titlebar.unwrap();
+            assert_eq!(bar.appears_transparent, ours, "{system:?}");
+            assert_eq!(options.is_minimizable, ours, "{system:?}");
+            assert!(bar.title.is_some(), "the taskbar shows the title");
+        }
+    }
 }

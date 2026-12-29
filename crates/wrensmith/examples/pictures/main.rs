@@ -10,14 +10,16 @@
 
 mod gallery;
 
+use std::cell::RefCell;
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::{
-    AnyWindowHandle, AppContext, HeadlessAppContext, Pixels, Size, WindowOptions, assets::Assets,
-    platform, px, size,
+    AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Pixels, Size, WindowOptions,
+    assets::Assets, platform, px, size,
 };
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, set_look};
 use wrensmith::{About, MainWindow};
@@ -55,7 +57,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let main = newest(&mut cx, 1)?;
     cx.update(|cx| cx.dispatch_action(&About));
     let about = newest(&mut cx, 2)?;
-    let page = open_gallery(&mut cx)?;
+    let (page, gallery) = open_gallery(&mut cx)?;
 
     let windows = [
         (main, "main", size(px(800.), px(500.))),
@@ -64,14 +66,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     ];
     for (window, name, smallest) in windows {
         for (brightness, contrast, percent, look) in LOOKS {
-            let size = InterfaceSize::new(percent);
-            cx.update(|cx| {
+            // The person changed the size before, and the look has to survive that.
+            for percent in [110, percent, percent] {
                 let look = Look {
                     brightness,
                     contrast,
-                    size,
+                    size: InterfaceSize::new(percent),
                 };
-                set_look(look, cx);
+                cx.update(|cx| set_look(look, cx));
+            }
+            // With large text its button is outside the picture.
+            cx.update(|cx| {
+                gallery.update(cx, |page, cx| {
+                    page.popover = percent == 100;
+                    cx.notify();
+                });
             });
             picture(&mut cx, window, &folder.join(format!("{name}-{look}.png")))?;
         }
@@ -102,16 +111,23 @@ fn main() -> Result<(), Box<dyn Error>> {
 }
 
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
-fn open_gallery(cx: &mut HeadlessAppContext) -> Result<AnyWindowHandle, Box<dyn Error>> {
+fn open_gallery(
+    cx: &mut HeadlessAppContext,
+) -> Result<(AnyWindowHandle, Entity<Gallery>), Box<dyn Error>> {
+    let gallery = Rc::new(RefCell::new(None));
+    let made = Rc::clone(&gallery);
     cx.update(|cx| {
-        let opening = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| Gallery::new(window, cx))
+        let opening = gpui_kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            let page = cx.new(|cx| Gallery::new(window, cx));
+            *made.borrow_mut() = Some(page.clone());
+            page
         });
         opening.detach();
     });
     let page = newest(cx, 3)?;
-    resize(cx, page, size(px(1690.), px(1130.)))?;
-    Ok(page)
+    resize(cx, page, size(px(1690.), px(1950.)))?;
+    let gallery = gallery.take().ok_or("the page did not open")?;
+    Ok((page, gallery))
 }
 
 /// Waits until there are so many windows, and returns the last one.
