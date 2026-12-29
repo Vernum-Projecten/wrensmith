@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Documentation
+description: A text is wrong, unclear or missing, in the guide, on the website or in the app.
+type: Task
+labels: ["documentation"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Which page or text?
+      description: >-
+        A link, or the name of the page.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing?
+      description: >-
+        What you were looking for, and what you found.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What would be better?
+      description: >-
+        Your own words are welcome.
+    validations:
+      required: false
+  - type: textarea
+    id: ai-statement
+    attributes:
+      label: AI statement
+      description: >-
+        If AI helped you write this, name the exact model. Otherwise leave the
+        line as it is. The format is in
+        [AI_POLICY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md).
+      value: No AI was used.
+    validations:
+      required: true

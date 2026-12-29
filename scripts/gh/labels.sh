@@ -247,6 +247,7 @@ label research         c5def5 "An investigation whose deliverable is cited evide
 label dependencies     0366d6 "Dependency updates (used by Dependabot)."
 label security         ee0701 "Security fix or hardening."
 label blocked-upstream 6f42c1 "Waiting on an upstream change (Bevy, GPUI, a crate or a vendor CLI)."
+label accessibility f143ab "Something that is hard or impossible to use for people with a disability."
 label on-hold c5def5 "Waits for a decision of the owner. Nobody starts on it"
 
 echo "== area labels =="

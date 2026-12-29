@@ -13,6 +13,7 @@ well-founded objection is worth as much as code. Please follow the
 | --- | --- |
 | Ask a question or share an idea | [Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions) |
 | Report a bug or propose a feature | [Issues](https://github.com/Vernum-Projecten/wrensmith/issues/new/choose) |
+| Report something you cannot use, for example with a screen reader | [ACCESSIBILITY.md](ACCESSIBILITY.md) |
 | Report a security problem | [SECURITY.md](SECURITY.md) |
 | Find something to work on | Issues labelled `good first issue` or `help wanted` |
 

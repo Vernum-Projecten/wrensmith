@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+name: Task
+description: Work on the project itself, such as research, tests or tools. Mostly for people who work on Wrensmith.
+type: Task
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A maintainer adds the priority, the effort and the label for the kind of work.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What has to be done, and why?
+      description: >-
+        With links to the decisions and sources it rests on.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: When is it done?
+      description: >-
+        Things that someone else can check.
+      value: |
+        - [ ] 
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of work
+      description: >-
+        The label follows from this.
+      options:
+        - Documentation
+        - Tests
+        - Checks and releases (CI)
+        - Speed
+        - Better code without other behaviour
+        - Research
+        - Other upkeep
+    validations:
+      required: true
+  - type: textarea
+    id: ai-statement
+    attributes:
+      label: AI statement
+      description: >-
+        If AI helped you write this, name the exact model. Otherwise leave the
+        line as it is. The format is in
+        [AI_POLICY.md](https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md).
+      value: No AI was used.
+    validations:
+      required: true
