@@ -24,7 +24,7 @@ that is a separate step the caller takes after seeing the plan.
    priority. **Respect relationships**
    (`.claude/rules/issue-relationships.md`): do NOT pick an issue shown
    `BLOCKED-by` an open issue (surface its blocker as the real next task
-   instead); for a parent issue, point at its next open child rather than the
+   instead), and never one with the label `on-hold`; for a parent issue, point at its next open child rather than the
    parent itself. An issue shown `<?/?>` has no type or priority yet: set the
    type, the priority, the effort and the milestone with
    `scripts/gh/fields.sh` before planning it. Then

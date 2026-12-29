@@ -103,7 +103,8 @@ Labels carry what the platform has no field for. Bootstrap them once with
   process), `agents` (the terminal, vendor CLIs and MCP), `blender`,
   `checkpoints` and `packaging` (signing, installers and updates). Keep the set
   small and meaningful.
-- **Workflow:** `security`, `dependencies` (Dependabot), `blocked-upstream`
+- **Workflow:** `on-hold` (the owner decided to wait, so nobody starts on it until the
+  owner removes the label), `security`, `dependencies` (Dependabot), `blocked-upstream`
   (waits on a Bevy, Jackdaw, GPUI or vendor CLI change), `research`
   (an investigation whose deliverable is cited evidence and a
   recommendation).
