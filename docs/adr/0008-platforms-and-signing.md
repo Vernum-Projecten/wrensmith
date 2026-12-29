@@ -29,7 +29,10 @@ environment. The updater verifies a signature made with a separate key.
 - Jackdaw's runtime extensions are native libraries signed by others. Loading
   them in a hardened macOS app may need an entitlement that weakens library
   checks. The preferred start is to leave runtime extensions off.
-- Vernum Projecten B.V. publishes the app, so macOS shows that name. The owner
-  confirmed the certificate on 2026-12-29.
+- The app is to be published by Vernum Projecten B.V. The Developer ID
+  certificate available on 2026-12-29 is in a person's name, and macOS would show
+  that name. Before the first signed release, the company needs its own Apple
+  Developer Program membership as an organisation, or the owner accepts the
+  personal name.
 - Signing proves who published a build. It does not promise that Windows shows
   no warning for a new program.
