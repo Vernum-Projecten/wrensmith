@@ -198,9 +198,19 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| GIT-1 | Should | Show changed files, commit chosen ones, and get and send commits. |
+| GIT-1 | Must | Show changed files, commit chosen files or parts of them, and fetch, pull and push. |
 | GIT-2 | Should | Show a changed scene as pictures and as a list of changed things. |
 | GIT-3 | Must | Merge two versions of a scene thing by thing, and ask only where both changed the same value. |
+| GIT-4 | Must | Get a project from a link, with the sign-in or SSH key that the computer already has. |
+| GIT-5 | Must | Make, switch, rename, compare, merge and delete branches, without losing changes. |
+| GIT-6 | Must | Run no Git command in an opened folder before the project is trusted. |
+| GIT-7 | Should | Show the history with the lines of its branches, and filter it by branch, person, day, file or thing. |
+| GIT-8 | Should | Show who changed a line of code or a thing in the scene, when, and with which AI tool. |
+| GIT-9 | Should | Stash changes, undo a commit with a new one, and copy a commit to another branch. |
+| GIT-10 | Should | Choose a project from GitHub or GitLab after signing in through their own programs. |
+| GIT-11 | Should | Warn about large files before a commit, and set up Git LFS. |
+| GIT-12 | Must | Solve a conflict in code with both versions and the result beside each other. |
+| GIT-13 | Should | Show pull requests with their checks and changes, play one, and answer it. |
 
 ### Code
 

@@ -342,12 +342,6 @@ Background work and messages. Requirements: DSK-10, TSK-3.
 
 ![Activity screen: background work and messages](activity.jpg)
 
-### Git
-
-Changed files, one of them open, and the history. Requirements: GIT-1, GIT-2.
-
-![Git screen: changed files, one of them open, and the history](git.jpg)
-
 ## When something is different
 
 ### Empty project
@@ -510,3 +504,65 @@ needs its own icon format. The one for macOS is made with the first release. The
 trademark check (issue #11), and the logo belongs in that check.
 
 ![Logo sheet: the icon at several sizes, one colour versions and the ideas that were not chosen](logo.jpg)
+
+## Work with Git
+
+### Changes in Git
+
+Changed files, the parts of one file, and a commit message. Requirements: GIT-1, GIT-2, GIT-9, GIT-11.
+
+![Changes in Git screen: changed files, the parts of one file, and a commit message](git.jpg)
+
+### History
+
+Commits with the lines of their branches, and one commit with pictures of the scene. Requirements: GIT-2, GIT-7.
+
+![History screen: commits with the lines of their branches, and one commit with pictures of the scene](git-history.jpg)
+
+### Branches
+
+The list of branches above the status bar, with what you can do with one. Requirements: GIT-5.
+
+![Branches screen: the list of branches above the status bar, with what you can do with one](git-branches.jpg)
+
+### Get a project from Git
+
+A link, a folder, and a check that Git can reach it. Requirements: GIT-4, GIT-6.
+
+![Get a project from Git screen: a link, a folder, and a check that Git can reach it](git-get.jpg)
+
+### Choose from GitHub
+
+Your projects and those of your teams. Requirements: GIT-10.
+
+![Choose from GitHub screen: your projects and those of your teams](git-get-github.jpg)
+
+### Both changed the same scene
+
+Two versions of a scene, and a choice for each value that both changed. Requirements: GIT-3.
+
+![Both changed the same scene screen: two versions of a scene, and a choice for each value that both changed](git-merge.jpg)
+
+### Both changed the same code
+
+Both versions of the code with the result between them. Requirements: GIT-12.
+
+![Both changed the same code screen: both versions of the code with the result between them](git-merge-code.jpg)
+
+### Pull requests
+
+A pull request with its pictures, checks and answers. Requirements: GIT-13.
+
+![Pull requests screen: a pull request with its pictures, checks and answers](git-pull-requests.jpg)
+
+### History of one thing
+
+What changed in one creature, when, and by whom. Requirements: GIT-8.
+
+![History of one thing screen: what changed in one creature, when, and by whom](git-thing.jpg)
+
+### Who changed each line
+
+Each line of code with its person and day. Requirements: GIT-8.
+
+![Who changed each line screen: each line of code with its person and day](git-lines.jpg)
