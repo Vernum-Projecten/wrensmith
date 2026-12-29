@@ -3,7 +3,8 @@
 
 # 0014: Reuse proven open source code, with its origin recorded
 
-Status: accepted, 2026-12-29
+Status: accepted, 2026-12-29. [ADR 0024](0024-bevy-first.md) puts Bevy itself before
+step 1.
 
 ## Context
 

@@ -43,7 +43,8 @@ Comment on an issue before you start, so two people do not do the same work.
   submit.
 - The `conclusion` and `ai-statement` checks have to pass. Pull requests are squashed when merged.
 
-To run the checks yourself on macOS:
+To run the checks yourself on macOS or Linux with Homebrew. On Windows, use them inside
+WSL:
 
 ```sh
 brew install shellcheck actionlint zizmor reuse

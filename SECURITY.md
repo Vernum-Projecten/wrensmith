@@ -4,8 +4,8 @@
 # Security
 
 There is no released software yet. Report a problem in the design or the
-repository through GitHub's private vulnerability reporting on this repository,
-if it is available. Otherwise open an issue that asks for a private contact,
-without the details.
+repository through GitHub's
+[private vulnerability reporting](https://github.com/Vernum-Projecten/wrensmith/security/advisories/new).
+Please do not put the details in a public issue.
 
 The [threat model](docs/threat-model.md) lists the known risks.

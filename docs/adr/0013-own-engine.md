@@ -4,6 +4,8 @@
 # 0013: Our own engine process, with Jackdaw libraries as parts
 
 Status: accepted, 2026-12-29. Replaces [ADR 0002](0002-build-on-jackdaw.md).
+[ADR 0024](0024-bevy-first.md) adds that Bevy's own parts come first, such as its
+handles, cameras and picking.
 
 ## Context
 
