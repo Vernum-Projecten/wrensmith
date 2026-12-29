@@ -13,13 +13,13 @@ decision, which then becomes accepted or is replaced.
 
 | Id | Question | Passes when | Decides |
 | --- | --- | --- | --- |
-| S1 | Can our own Bevy process run without a window and show its 3D view inside a GPUI app? | On both systems a GPUI window shows the view at 60 frames per second, orbits, selects an entity and reads its components. The delay is measured. | ADR 0010, ADR 0012 |
+| S1 | Can a running Bevy game live inside a GPUI window, where you click and tune it? | On both systems the game shows at 60 frames per second and takes input. Clicking a creature shows its values, and changing one works at once. The delay is measured. | ADR 0010, ADR 0012 |
 | S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work in all three CLIs. | ADR 0003, ADR 0010 |
-| S3 | Can the AI finish the loop? | Each CLI gets one goal, changes a scene and a system, plays, and hands in proof through MCP. The app's own checks agree with it. | ADR 0005 |
-| S4 | Does the app pass notarization? | A notarized build opens on a clean Mac and still builds, plays and loads what it needs. | ADR 0008 |
-| S5 | Does saving in Blender update the scene? | A saved model appears without a restart, and a failed export leaves the old model in place. | ADR 0006 |
+| S3 | Can an agent finish a game task and prove it? | Each CLI works through goals of growing difficulty with our MCP tools. The app's own checks are compared with what the agent claims. | ADR 0005, ADR 0016 |
 
-S1 and S2 come first. If S1 fails, the fallback is one Bevy app with a Wrensmith
+S1 and S3 test the heart of the idea, so they come first. S1 also decides whether
+v0.1.0 needs the separate engine process, or only a small plugin inside the game.
+If S1 fails, the fallback is one Bevy app with a Wrensmith
 theme. If S2
 fails, Wrensmith opens the user's own terminal app with the project prepared.
 
@@ -28,6 +28,10 @@ fails, Wrensmith opens the user's own terminal app with the project prepared.
 The workspace with its lints and CI comes first. Then project creation, trust
 prompt, toolchain check, menus, saving and recovery, the agent terminal, the MCP
 server, checkpoints, tasks with proof, and pointing and tuning in the running game.
+
+Two smaller spikes belong to later work. S4 checks early in this phase that a
+notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
+that saving in Blender updates the scene (ADR 0006).
 
 **Proof:** the evolution game gets terrain, food and moving creatures, built
 through Wrensmith.
