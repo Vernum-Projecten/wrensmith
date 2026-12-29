@@ -26,13 +26,16 @@ WCAG, so we do not claim that it meets one.
 
 The app has a main window without panels, its menus and an About window. For these parts:
 
-- automatic tests check the shortcuts, the contrast of the colours that we use, and that the text
+- the app tells the system the role and name of its controls, through GPUI and
+  [AccessKit](https://accesskit.dev);
+- automatic tests check these roles and names, the shortcuts, the contrast of the colours that we use, and that the text
   fits at 200 percent;
 - you choose light, dark or strong contrast, and the size, in the View menu.
 
 ## What does not work yet
 
-- **Screen readers:** no person has tried the app with one yet.
+- **Screen readers:** no person has tried the app with one yet. Our tests read what the app offers
+  to the system, and cannot prove what Narrator, VoiceOver or Orca says.
 - **Settings of your system:** the app does not follow the contrast setting of Windows, macOS or
   Linux, or the text size of Windows. Choose them in the View menu until
   [this is built](https://github.com/Vernum-Projecten/wrensmith/issues/110).
@@ -59,7 +62,9 @@ Do you want to talk about it first, or improve this page? Use
 
 People and AI tools follow the same rules:
 
-- Follow the [interface guide](docs/interface.md). Give each control a keyboard route and a name.
+- Follow the [interface guide](docs/interface.md) and the
+  [accessibility guide of GPUI Kit](https://gpui-kit.com/docs/accessibility/). Give each control a
+  keyboard route and a name, and let a test read its role and name.
 - Take colours and sizes from the theme. A new pair of text and background goes in the contrast
   test.
 - Look at your change at 200 percent and with strong contrast, and say in the pull request what
