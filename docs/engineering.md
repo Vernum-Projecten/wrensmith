@@ -160,6 +160,27 @@ The budgets are Q-4, Q-5, Q-6, Q-10 and Q-11 in the
 history. A pull request that makes one clearly worse explains why. Measure before
 adding a cache.
 
+## Official first
+
+Do this before you build, test, measure or package something, and not only for a component.
+
+1. Look at the complete list of the source, so you also find what you did not know to look for:
+
+   | Source | Complete list |
+   | --- | --- |
+   | GPUI Kit | [`data/gpui-kit/pages.txt`](../data/gpui-kit/pages.txt), with our choice for each page, and <https://gpui-kit.com/llms.txt> |
+   | Bevy | [`data/bevy/parts.toml`](../data/bevy/parts.toml), and the examples and release notes of the version we use |
+   | Rust | The standard library, Cargo, rustc and Clippy in <https://doc.rust-lang.org> |
+   | GitHub | <https://docs.github.com> |
+   | A system | The documentation of Microsoft, Apple, freedesktop.org or GNOME |
+
+2. Read the pages that fit, for the pinned version. Its source decides when the two differ.
+3. Use what is there. When it does not fit, write the reason where the choice is made.
+4. Name the pages in the pull request. The reviewer looks for something official that you missed.
+
+Once a week, a run compares our list with that of GPUI Kit, and another looks at the next Bevy.
+A new page gets a decision in `pages.txt` before the version of GPUI Kit goes up.
+
 ## Dependencies
 
 - Look in Bevy first ([ADR 0024](adr/0024-bevy-first.md)), and then in the

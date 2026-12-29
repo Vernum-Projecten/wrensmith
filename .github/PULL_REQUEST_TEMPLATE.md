@@ -17,6 +17,7 @@ Closes #NNN
 
 ## Checklist
 
+- [ ] I looked for what Bevy, GPUI Kit, Rust, GitHub or the system already has for this. The pages, and why something official is not used, are named above.
 - [ ] Decisions that rest on outside behaviour cite official documentation (Bevy, Jackdaw, GPUI, Blender, a vendor CLI, Apple), not memory.
 - [ ] Shell and workflow files are clean: `shellcheck --severity=style`, `actionlint`, `zizmor --min-severity=low .github/`.
 - [ ] The committed guards pass: `scripts/checks/comment-style.sh --all`, `scripts/checks/file-length.sh`, `scripts/checks/bash-compat.sh`, `scripts/checks/script-modes.sh`, and the `--self-test` of every `scripts/` program the change touched.

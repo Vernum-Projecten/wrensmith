@@ -30,5 +30,7 @@ Read `docs/engineering.md`, `.claude/rules/rust-style.md` and
 - Commit on your worktree branch, signed, with the `Assisted-by` line from
   `AI_POLICY.md`. Do not push, open a pull request or change an issue. The main session
   does that.
+- Name the official pages you read before you built, what you used from them, and each official
+  thing you did not use, with the reason ("Official first" in `docs/engineering.md`).
 - Report what you changed, which checks ran with their result, what you did not test, and
   the branch and the commit. A failing check is reported as failing.

@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Looks every week whether GPUI Kit has a page that we never decided about, so nothing that it
+# offers is missed. It blocks nothing. The run fails when there is one, and GitHub sends a mail.
+name: GPUI Kit pages
+
+on:
+  schedule:
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: gpui-kit-pages
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  compare:
+    name: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare
+        run: |
+          set -euo pipefail
+          scripts/checks/gpui-kit-pages.sh | tee -a "$GITHUB_STEP_SUMMARY"
