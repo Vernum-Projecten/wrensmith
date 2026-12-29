@@ -81,7 +81,9 @@ pub(super) fn file_name(project: &str, unreadable: Option<&[u8]>) -> String {
 /// Lists the files in the folder, by name.
 pub(super) fn list(folder: &Path) -> io::Result<Vec<ProjectFile>> {
     let entries = match folder.read_dir() {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return document::nothing_is_there(folder).map(|()| Vec::new());
+        }
         entries => entries?,
     };
     let mut files = Vec::new();

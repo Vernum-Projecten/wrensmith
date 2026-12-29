@@ -8,7 +8,7 @@ use toml_edit::{DocumentMut, Item, Table, TableLike, Value, value};
 
 use super::projects::{self, ProjectFile};
 use super::setting::{Layer, Setting, Settings};
-use super::{ALL, Kind, Level, Place, Problem, ProblemKind, ValueProblem};
+use super::{ALL, Kind, Level, Place, Problem, ProblemKind, ValueMark, ValueProblem};
 use crate::document::{self, ChangeError, Changed, Format, Found, formats};
 use crate::folders::Folders;
 use crate::path::{PathError, ProjectRoot};
@@ -234,10 +234,11 @@ fn read_layer(level: Level, target: &Target) -> Result<Option<Layer>, ProblemKin
         match document.remove(TABLE) {
             None => return Ok(None),
             Some(item) if item.is_table_like() => item,
-            Some(_) => {
+            Some(item) => {
                 return Err(ProblemKind::Value {
                     setting: TABLE,
                     reason: ValueProblem::WrongKind(Kind::Table),
+                    mark: ValueMark::of(&item),
                 });
             }
         }

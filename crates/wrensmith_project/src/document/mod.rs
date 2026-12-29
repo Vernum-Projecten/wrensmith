@@ -97,14 +97,38 @@ pub(crate) fn read(path: &Path, format: Format) -> Found {
     }
 }
 
+/// Says whether a path that the system did not find can still come into being.
+///
+/// Windows also answers "not found" when a file stands where a folder has to be. macOS and
+/// Linux call that an error themselves.
+///
+/// # Errors
+///
+/// Returns an error when a file is in the way.
+pub(crate) fn nothing_is_there(path: &Path) -> io::Result<()> {
+    let nearest = path
+        .ancestors()
+        .skip(1)
+        .find_map(|place| place.metadata().ok());
+    if nearest.is_some_and(|found| !found.is_dir()) {
+        return Err(io::ErrorKind::NotADirectory.into());
+    }
+    Ok(())
+}
+
 /// Reads a file of a limited size, or finds none.
 fn read_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
     let metadata = match path.metadata() {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return nothing_is_there(path).map(|()| None);
+        }
         Err(error) => return Err(error),
     };
     // Opening a pipe or a device could wait for ever.
+    if metadata.is_dir() {
+        return Err(io::ErrorKind::IsADirectory.into());
+    }
     if !metadata.is_file() {
         return Err(io::Error::other("it is not a file"));
     }

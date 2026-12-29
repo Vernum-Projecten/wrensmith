@@ -254,6 +254,7 @@ fn one_wrong_value_leaves_the_others_and_falls_back() -> Outcome {
         ProblemKind::Value {
             setting: "interface.text_size",
             reason: ValueProblem::WrongKind(Kind::WholeNumber),
+            ..
         }
     );
     assert!(reported, "{problem:?}");
@@ -664,4 +665,25 @@ proptest! {
         setup.files.set(Place::User, &TEXT_SIZE, &size).expect("saved");
         prop_assert_eq!(setup.read().get(&TEXT_SIZE), size);
     }
+}
+
+#[test]
+fn another_wrong_value_is_another_problem() -> Outcome {
+    let setup = Setup::new()?;
+    let mark = |text: &str| -> Result<_, Box<dyn std::error::Error>> {
+        setup.write(Level::User, text)?;
+        let settings = setup.read();
+        match settings.problems().first().map(|problem| &problem.kind) {
+            Some(ProblemKind::Value { mark, .. }) => Ok(*mark),
+            other => Err(format!("{other:?}").into()),
+        }
+    };
+    let purple = mark("interface.theme = \"purple\"")?;
+    assert_eq!(
+        purple,
+        mark("[interface]\ntheme =  \"purple\" # mine\nother = 1\n")?
+    );
+    assert_ne!(purple, mark("interface.theme = \"pink\"")?);
+    assert_ne!(mark("interface = 1")?, mark("interface = 2")?);
+    Ok(())
 }

@@ -22,7 +22,7 @@ mod value;
 
 pub use files::{SetError, SettingsFiles};
 pub use level::{Level, Place, Reach};
-pub use problem::{Kind, Problem, ProblemKind, ValueProblem};
+pub use problem::{Kind, Problem, ProblemKind, ValueMark, ValueProblem};
 pub use projects::{ProjectFile, ProjectFolder};
 use setting::Check;
 pub use setting::{Setting, Settings};

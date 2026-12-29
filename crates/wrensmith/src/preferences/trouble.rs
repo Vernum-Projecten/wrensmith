@@ -68,7 +68,7 @@ pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
 
 fn trouble(problem: &Problem) -> Trouble {
     match &problem.kind {
-        ProblemKind::Value { setting, reason } => Trouble::Value(setting, *reason),
+        ProblemKind::Value { setting, reason, .. } => Trouble::Value(setting, *reason),
         ProblemKind::NotAllowed { setting } => Trouble::NotAllowed(setting),
         ProblemKind::Broken(BrokenReason::Syntax { line, .. }) => Trouble::Line(*line),
         ProblemKind::Newer(_) => Trouble::Newer,
