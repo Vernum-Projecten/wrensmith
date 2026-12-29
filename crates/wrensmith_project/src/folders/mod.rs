@@ -76,6 +76,8 @@ pub struct Surroundings {
     pub system: System,
     /// The home folder of the user, when it is known.
     pub home: Option<PathBuf>,
+    /// The folder of the system for temporary files.
+    pub temporary: PathBuf,
     /// The environment variables that name folders.
     pub variables: BTreeMap<String, OsString>,
 }
@@ -87,6 +89,7 @@ impl Surroundings {
         Self {
             system: System::current(),
             home: env::home_dir(),
+            temporary: env::temp_dir(),
             variables: rules::VARIABLES
                 .iter()
                 .filter_map(|name| Some(((*name).to_owned(), env::var_os(name)?)))
@@ -110,6 +113,7 @@ pub struct Folders {
     cache: PathBuf,
     logs: PathBuf,
     runtime: Option<PathBuf>,
+    temporary: PathBuf,
 }
 
 impl Folders {
@@ -133,6 +137,7 @@ impl Folders {
             cache: folder.join("cache"),
             logs: folder.join("logs"),
             runtime: None,
+            temporary: folder.to_owned(),
         }
     }
 
@@ -176,5 +181,11 @@ impl Folders {
     #[must_use]
     pub fn runtime(&self) -> Option<&Path> {
         self.runtime.as_deref()
+    }
+
+    /// Returns the folder of the system for temporary files, which others may use too.
+    #[must_use]
+    pub fn temporary(&self) -> &Path {
+        &self.temporary
     }
 }

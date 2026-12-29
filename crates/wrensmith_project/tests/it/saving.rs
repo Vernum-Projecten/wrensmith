@@ -54,7 +54,10 @@ fn a_link_stays_a_link() -> Outcome {
     fs::create_dir_all(&config)?;
     fs::write(dotfiles.join("settings.toml"), "old")?;
     let path = config.join("settings.toml");
-    link(&Path::new("..").join("dotfiles/settings.toml"), &path)?;
+    link(
+        &Path::new("..").join("dotfiles").join("settings.toml"),
+        &path,
+    )?;
     save(&path, b"new", Access::OnlyUser)?;
     assert!(fs::symlink_metadata(&path)?.is_symlink());
     assert_eq!(fs::read(dotfiles.join("settings.toml"))?, b"new");

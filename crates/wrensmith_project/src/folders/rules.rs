@@ -43,6 +43,7 @@ fn windows(build: Build, surroundings: &Surroundings) -> Option<Folders> {
         cache: local.join("cache"),
         logs: local.join("logs"),
         runtime: None,
+        temporary: surroundings.temporary.clone(),
     })
 }
 
@@ -61,6 +62,7 @@ fn macos(build: Build, surroundings: &Surroundings) -> Option<Folders> {
             Build::Development => "Wrensmith Dev",
         }),
         runtime: None,
+        temporary: surroundings.temporary.clone(),
     })
 }
 
@@ -84,6 +86,7 @@ fn linux(build: Build, surroundings: &Surroundings) -> Option<Folders> {
         cache: base("XDG_CACHE_HOME", ".cache")?,
         logs: base("XDG_STATE_HOME", ".local/state")?.join("logs"),
         runtime: surroundings.folder("XDG_RUNTIME_DIR"),
+        temporary: surroundings.temporary.clone(),
     })
 }
 

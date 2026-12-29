@@ -9,6 +9,7 @@ fn surroundings(system: System, home: Option<&str>, variables: &[(&str, &str)]) 
     Surroundings {
         system,
         home: home.map(PathBuf::from),
+        temporary: PathBuf::from("/tmp"),
         variables: variables
             .iter()
             .map(|(name, value)| ((*name).to_owned(), (*value).into()))
