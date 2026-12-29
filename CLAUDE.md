@@ -40,6 +40,12 @@ The repository holds the design. There is no code yet.
   starting work, and file issues with `scripts/gh/fields.sh new`.
 - Relationships go through `scripts/gh/rel.sh`, and the board through
   `scripts/gh/project.sh`.
+- Agents are in `.claude/agents/`. An agent that writes works in its own Claude worktree
+  under `.claude/worktrees/`. Two agents never change the same crate at once.
+- Code goes past `change-reviewer`, and visible behaviour past `proof-tester`, before a
+  pull request.
+- The main session works in the project folder itself, also for a spike, so the owner can
+  see it.
 - Prose follows `.claude/rules/writing-style.md`.
 - Changes reach `main` through a pull request. Only the owner merges past a
   failing check.
