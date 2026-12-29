@@ -170,7 +170,8 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   a time limit of 15 seconds. When the shell only answers without the start files for a
   terminal, such as `.zshrc`, or not at all, `Programs::environment` says so and the app tells
   the user. Without an answer, programs get the app's own environment with the usual folders
-  for tools. On Windows the app reads the present values from the registry.
+  for tools. That also holds when the shell is on a disk that does not answer: after one second
+  more, programs go on without it, and an answer that comes later still counts. On Windows the app reads the present values from the registry.
   `Programs::refresh` asks again, and a worse answer never takes the place of a better one.
   The app calls it from a "Look again" button, and when its window comes to the front while a
   program is missing.
@@ -190,19 +191,37 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   asked to end, as at a log out, it waits up to 5 seconds for the app to end too, and then
   gives the programs one second.
 - **No waiting for each other.** A start, the guard and the disk each work without holding up
-  other programs. A start waits at most one second for the guard and one for the disk, and
-  after that `Programs::protection` says that only the next start will find the programs.
+  other programs. A start waits at most one second for the guard and one for the disk. The
+  guard answers each list, and it is asked again every 5 seconds while programs run. Without an
+  answer within a second, `Programs::protection` says that only the next start will find the
+  programs. The interface can ask that while it draws. The documentation of `Programs` names
+  every call that never waits.
 - **Cost.** While programs run, one list of all processes is read every 5 seconds, and it
-  serves them all. It takes about 7 ms on a Mac with 490 processes. Nothing is read while
-  nothing runs.
+  serves them all. A program that ended and left a child behind needs a look every 2 seconds.
+  Such programs share a list of at most one second old, so together they read at most one each
+  second. A list takes about 7 ms on a Mac with 490 processes. While someone waits for programs
+  to end, lists are read more often. Nothing is read while nothing runs.
 - **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
   it the same program, arguments and environment, and `Programs::adopt` ends that program
   with the app.
 
-What the system does not allow:
+What it does not do:
 
 - On macOS and Linux, a process that makes its own session is only known when it is seen
-  while its parent lives. A server that puts itself in the background is not found.
+  while its parent lives. A server that puts itself in the background is not found. We know of
+  nothing for this on macOS. Linux has two ways, and we chose to use neither:
+  - A subreaper (`PR_SET_CHILD_SUBREAPER`) becomes the parent of what its descendants leave
+    behind. The guard cannot do it for our programs, because they are children of the app. The
+    app itself would then get every such process, also the browser that a tool opened, and could
+    not tell which program it came from. It would have to collect them all, beside GPUI Kit and
+    the terminal, which collect their own. And when the app is killed they go to the next
+    parent, so the guard still does not know them.
+  - A control group holds everything that a program starts. An app of a user may only make one
+    through `systemd`, which not every Linux has. It would also end what a tool leaves running
+    on purpose for other programs, such as a browser or a build server.
+
+  So all systems with a guard keep the same promise. A program that needs more gets its own
+  decision.
 - The terminal collects its own program. After that program ended, its session is lost when
   all processes in it were replaced by new ones within 2 seconds.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when

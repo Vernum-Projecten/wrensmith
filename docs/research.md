@@ -464,6 +464,25 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   a form of our own would need its own rules for quoting. Replacing them is one file.
 - `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
   the other crates. No event holds an argument, a variable or output of a program.
+- `nix` 0.32.0 (MIT, by the `nix` project) is already part of `process-wrap`. Its
+  `User::from_uid` calls `getpwuid_r`, which also knows users that are not in `/etc/passwd`,
+  such as those of a company network. It can wait for a server there, so our time limit covers
+  it. `HOME` and `SHELL` still come first, as the manual advises for `HOME`.
+  <https://docs.rs/nix/0.31.3/nix/unistd/struct.User.html> (docs.rs could not build 0.32.0, so
+  we read that version in its source), <https://man7.org/linux/man-pages/man3/getpwnam.3.html>
+- `dunce` 1.0.5 takes `\\?\` off a path on a drive. Its source leaves `\\?\UNC\server\share` as
+  it is, and a project on a network share or in WSL has such a path. So `wrensmith_project` has
+  one function of its own for both. <https://docs.rs/dunce/1.0.5/dunce/>
+- A child subreaper gets the orphans of its descendants, and only of those. Children do not
+  inherit the setting. macOS has no such setting.
+  <https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html>
+- A process starts in the control group of its parent. `cgroup.kill` ends a group with
+  everything in it. A user who is not root needs a group that was handed over, and may only
+  move processes inside it. <https://docs.kernel.org/admin-guide/cgroup-v2.html> Each group has
+  one writer. Where `systemd` runs, others ask it for a group, which it calls a scope.
+  <https://systemd.io/CGROUP_DELEGATION/>
+- `notify` 9.0.1 is already part of GPUI Kit, and only the tests use it here. On a Mac under
+  load it told of a change up to 48 seconds late, so they also look once a second.
 - `win32job` 2.1.0 (2026-11-10, MIT or Apache-2.0, by Ohad Ravid) puts a program that the
   terminal started into a job. It is small, and we could replace it with one call of
   `unsafe` code. <https://docs.rs/win32job/2.1.0/win32job/>
