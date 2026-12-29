@@ -6,7 +6,7 @@
 These pictures show how Wrensmith should look and what each screen holds. They are
 drawings of the plan. [What the pictures do not show](notes.md) is for the people who build them. The island project in them is an example. Numbers, names and file contents are
 examples. The MCP logo
-in them belongs to the Model Context Protocol project. The [interface guide](../interface.md) has the rules, and the
+in them belongs to the Model Context Protocol project. The logos of GitHub and GitLab belong to those companies. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
 
 An AI made the drawings and the game scene in them, see the
@@ -521,9 +521,15 @@ Commits with the lines of their branches, and one commit with pictures of the sc
 
 ### Branches
 
-The list of branches above the status bar, with what you can do with one. Requirements: GIT-5.
+The branches as a tree above the status bar, with what you can do with one. Requirements: GIT-5.
 
-![Branches screen: the list of branches above the status bar, with what you can do with one](git-branches.jpg)
+![Branches screen: the branches as a tree above the status bar, with what you can do with one](git-branches.jpg)
+
+### Find a branch
+
+A search through all branches, commits and tags. Requirements: GIT-5.
+
+![Find a branch screen: a search through all branches, commits and tags](git-find.jpg)
 
 ### Get a project from Git
 
@@ -566,3 +572,15 @@ What changed in one creature, when, and by whom. Requirements: GIT-8.
 Each line of code with its person and day. Requirements: GIT-8.
 
 ![Who changed each line screen: each line of code with its person and day](git-lines.jpg)
+
+### The Git menu on macOS
+
+macOS draws the menu, with our items as text. Requirements: DSK-1, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
+
+![The Git menu on macOS screen: macOS draws the menu, with our items as text](git-menu.jpg)
+
+### The Git menu on Windows and Linux
+
+Our own menu inside the window, with icons and counts. Requirements: DSK-2, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
+
+![The Git menu on Windows and Linux screen: our own menu inside the window, with icons and counts](git-menu-windows.jpg)

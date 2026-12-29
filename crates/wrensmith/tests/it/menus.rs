@@ -208,7 +208,7 @@ fn every_shortcut_is_bound_and_a_menu_shows_the_keys_of_its_item(cx: &mut TestAp
 mod feature {
     use super::{MenuName, Menus, Place, Text, actions};
 
-    actions!(test_feature, [Measure, Hush]);
+    actions!(test_feature, [Measure, Hush, Fetch]);
 
     // A text without a translation shows its key.
     pub(super) fn add_items(menus: &mut Menus) {
@@ -218,6 +218,7 @@ mod feature {
             Measure,
             "mod-u",
         );
+        menus.item(Place(MenuName::Git, 10, 10), Text::new("Fetch"), Fetch);
         // Between two groups that the app has already.
         menus.item(Place(MenuName::Help, 10, 15), Text::new("Hush"), Hush);
     }
@@ -231,7 +232,7 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
     let shown = cx.update(|cx| cx.get_menus()).unwrap();
     let names: Vec<_> = shown.iter().map(|menu| menu.name.to_string()).collect();
     let window = names.iter().position(|name| name == "Window").unwrap();
-    assert_eq!(names[window - 1], "Tools");
+    assert_eq!(names[window - 2..window], ["Git", "Tools"]);
     cx.update(|cx| {
         let keymap = cx.key_bindings();
         assert_eq!(
@@ -272,5 +273,6 @@ async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppConte
     cx.update(MainWindow::open).await.unwrap();
     assert_eq!(count(cx), 4);
     cx.update(|cx| add(cx, feature::add_items));
-    assert_eq!(count(cx), 5);
+    // The feature brings the menus Git and Tools.
+    assert_eq!(count(cx), 6);
 }

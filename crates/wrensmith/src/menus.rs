@@ -47,6 +47,8 @@ pub enum MenuName {
     Game,
     /// Work of an agent.
     Task,
+    /// Commits, branches and the history of the project.
+    Git,
     /// Other programs and helpers.
     Tools,
     /// The windows of the app.
@@ -56,7 +58,7 @@ pub enum MenuName {
 }
 
 impl MenuName {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::App,
         Self::File,
         Self::Edit,
@@ -64,6 +66,7 @@ impl MenuName {
         Self::View,
         Self::Game,
         Self::Task,
+        Self::Git,
         Self::Tools,
         Self::Window,
         Self::Help,
@@ -78,6 +81,7 @@ impl MenuName {
             Self::View => Text::new("menu.view.title").into(),
             Self::Game => Text::new("menu.game.title").into(),
             Self::Task => Text::new("menu.task.title").into(),
+            Self::Git => Text::new("menu.git.title").into(),
             Self::Tools => Text::new("menu.tools.title").into(),
             Self::Window => Text::new("menu.window.title").into(),
             Self::Help => Text::new("menu.help.title").into(),

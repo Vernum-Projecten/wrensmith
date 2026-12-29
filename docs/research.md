@@ -449,6 +449,10 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
 
 ## Still to verify
 
+- The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
+  and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes
+  that its logos need permission. <https://brand.github.com/foundations/logo> Until this is
+  clear they are only in the designs.
 - The terms for using the MCP logo. The logo files are in the
   [MCP repository](https://github.com/modelcontextprotocol/modelcontextprotocol/tree/main/docs/logo),
   whose licence file covers code and text. No rules for the logo were found. A
