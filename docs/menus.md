@@ -115,8 +115,9 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Hide the selection, Show only the selection | | SCN-12 | 1 |
 | Saved views | | SCN-44 | Later |
 | Second view of the scene | | DSK-12 | Later |
-| Larger, Smaller, Normal size | `Mod++`, `Mod+-`, `Mod+0` | DSK-15 | 1 |
-| Light, Dark, Strong contrast | | DSK-4, Q-18 | 1 |
+| Larger, Smaller, Normal size | `Mod++`, `Mod+-`, `Mod+0` | DSK-15 | 1, in the app |
+| As the system, Light, Dark | | DSK-4 | 1, in the app |
+| Strong contrast, on or off | | Q-18 | 1, in the app |
 
 ## Game
 

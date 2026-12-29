@@ -478,6 +478,44 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
 
+## Look and fonts
+
+Read on 2026-12-29 in the source of `gpui` 0.3.0, its `gpui_platform_*` crates and
+`gpui-component` 1.2.0.
+
+- **Light or dark:** GPUI reads it on all three systems. On Linux it comes from the desktop
+  portal, a moment after the start.
+- **Strong contrast:** GPUI reads it on no system. `WindowAppearance` knows light, dark and
+  the two vibrant forms of macOS. On Windows GPUI looks only whether the text colour of the
+  system is light. On Linux it does not ask the portal for `contrast`.
+- **macOS with "Increase contrast":** the system has two more appearances for it. GPUI takes
+  every name that it does not know as light. Whether a dark Mac with this setting shows a light
+  app is not tried.
+- **Text size of the system:** only Linux with Wayland tells it, as `text_scale_factor`. We
+  multiply our size by it, up to 200 percent. Windows and X11 enlarge the whole window.
+- **Sizes in GPUI Kit:** `Theme::font_size` is the root size. `text_sm` is 0.875 of it and
+  `text_xs` is 0.75, and both are fixed. So 13 and 12 pixels cannot come from one number.
+- **A selected row:** `apply_config` makes `list.active.background` at most 20 percent visible.
+  We set it after that.
+- **Fonts in one file:** GPUI on Linux draws a variable font in one weight only, as
+  `system_font.rs` of GPUI Kit says. We ship a file for each weight.
+- **Missing letters:** without a list of our own, CoreText, DirectWrite and `cosmic-text` each
+  look in the fonts of the system. `cosmic-text` asks for Noto fonts by name first.
+
+| What we ship | Version | Origin | Licence | Size |
+| --- | --- | --- | --- | --- |
+| Inter: regular, medium, semibold, italic | 4.1, 2024-11-16 | <https://github.com/rsms/inter/releases/tag/v4.1> | OFL-1.1 | 1.7 MB |
+| JetBrains Mono: regular, bold, italic, bold italic | 2.304, 2023-01-14 | <https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304> | OFL-1.1 | 1.1 MB |
+
+The files are unchanged. Together they add about 1.3 MB to a compressed download. A font for
+Chinese, Japanese and Korean would add far more, and every system but a small Linux has one.
+OFL-1.1 lets us ship a font inside an app and asks that its licence comes along, so our
+installers have to carry `LICENSES/OFL-1.1.txt`. No installer exists yet. <https://openfontlicense.org>
+
+`serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
+a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
+set them. GPUI Kit uses the same crate, so it adds nothing to the build.
+
 ## Still to verify
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
