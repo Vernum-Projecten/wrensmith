@@ -37,7 +37,7 @@ is built.
 | Add-ons | A shop in each | Crates from crates.io, no shop |
 | Multiplayer | All three | No tools planned. Bevy libraries can be used in code |
 | Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
-| Phones, web and consoles | All three to some degree | Computers only. The game is a Bevy project, so other targets can be built outside Wrensmith |
+| Phones, web and consoles | All three to some degree | Windows, macOS and Linux only. The game is a Bevy project, so other targets can be built outside Wrensmith |
 | 2D games | All three | No tools planned. The focus is 3D |
 | Visual scripting | Unreal and Unity | Left out |
 

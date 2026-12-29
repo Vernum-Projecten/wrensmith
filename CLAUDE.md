@@ -18,6 +18,7 @@ The repository holds the design. There is no code yet.
 - Wrensmith is a complete product for people who make their own games. We make no
   game of our own, only a small example (ADR 0019). `docs/comparison.md` says what is
   planned and what is left out.
+- Windows, macOS and Linux are equal. Name and test all three (ADR 0027).
 - Every edit goes through a command that can be undone (ADR 0020). The interface
   treats all AI vendors the same.
 - Use what Bevy already has before a library or our own code (ADR 0024).

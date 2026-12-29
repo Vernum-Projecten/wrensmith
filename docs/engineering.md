@@ -116,7 +116,7 @@ The full lint set and the reasons are in
 | Integration | Real Git, files and a stub CLI in a temporary folder | `cargo nextest` |
 | Interface | A view reacts to actions and shows each state | GPUI's test support |
 | Picture | The main screens look as approved, light and dark | Screenshots, reviewed by a person |
-| Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on macOS and Linux |
+| Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on Windows, macOS and Linux |
 
 - A bug fix starts with a test that fails.
 - Tests use no network, real account, real home folder or wall clock.
@@ -180,7 +180,8 @@ Read on 2026-12-29. Go to the source when a rule is unclear.
 
 - It meets the acceptance criteria of its issue.
 - Tests cover the new behaviour and its failure cases.
-- It was run on macOS, and on Linux when it touches the system or the interface.
+- It was run on one system by hand, and on Windows, macOS and Linux when it touches the
+  system or the interface.
 - Empty, loading, failed and unknown states are designed.
 - It works with the keyboard and in light and dark.
 - Documents and decision records match it.

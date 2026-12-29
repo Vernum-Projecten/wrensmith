@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 60 screens and the logo.
+[screen designs](design/README.md) show 61 screens and the logo.
 
 ```text
 +------------------------------------------------------------------+
@@ -135,7 +135,7 @@ look different.
 ## Before a screen is finished
 
 - Try it at the smallest window size and at 200% text size.
-- Use it without a mouse, and with VoiceOver on macOS.
-- Look at it in light and dark, on macOS and Linux.
+- Use it without a mouse, and with Narrator on Windows and VoiceOver on macOS.
+- Look at it in light and dark, on Windows, macOS and Linux.
 - Fill it with nothing, with one item and with ten thousand.
 - Ask whether the main action is obvious within a few seconds.

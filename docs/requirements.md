@@ -69,10 +69,10 @@ far, and will sometimes need help.
 | Id | Level | Requirement |
 | --- | --- | --- |
 | DSK-1 | Must | Show the menus in the system bar at the top of the screen on macOS, with the standard app, Edit and Window menus. |
-| DSK-2 | Must | Show the same menus in a menu bar inside the window on Linux. |
+| DSK-2 | Must | Show the same menus in a menu bar inside the window on Windows and Linux. |
 | DSK-3 | Must | Use each system's own shortcuts, and show them in the menus. |
 | DSK-4 | Must | Use the system's file dialogs, and follow its light or dark setting. |
-| DSK-5 | Should | List recent projects in the File menu and the macOS Dock menu. |
+| DSK-5 | Should | List recent projects in the File menu, the macOS Dock menu and the Windows jump list. |
 | DSK-6 | Must | Reach every action through a command palette. |
 | DSK-7 | Must | Resize, hide, move and reset panels, and remember the layout per project. |
 | DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
@@ -255,8 +255,8 @@ proves wrong is changed here with the measurement.
 
 | Id | Requirement |
 | --- | --- |
-| Q-1 | macOS on Apple Silicon and Linux on x86-64 are supported from the first public release. Windows on x86-64 follows. |
-| Q-2 | The macOS app is signed with a Developer ID and notarized, so it opens without an unidentified developer warning. |
+| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first public release. |
+| Q-2 | The macOS app is signed with a Developer ID and notarized, so it opens without an unidentified developer warning. The Windows installer is signed with the publisher's name. |
 | Q-3 | Every download has a published checksum and a signature that the updater verifies. |
 | Q-4 | The app opens to the project list within 3 seconds on an M1 Mac. |
 | Q-5 | A small Rust change in the template project is playable again within 5 seconds, after the first build. |
@@ -270,7 +270,7 @@ proves wrong is changed here with the measurement.
 | Q-13 | A project made with an older release opens in a newer one, after a backup when its format changes. |
 | Q-14 | Everything except the update check and the user's own AI CLI works offline once the crates are downloaded. |
 | Q-15 | Logs stay on the computer and hold no file contents, terminal contents or credentials. |
-| Q-16 | Labels and roles are available to VoiceOver on macOS and Orca on Linux. |
+| Q-16 | Labels and roles are available to Narrator on Windows, VoiceOver on macOS and Orca on Linux. |
 | Q-17 | A user guide covers every "Must" requirement. |
 
 ## Checking the requirements

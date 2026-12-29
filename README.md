@@ -11,6 +11,7 @@
 
 [![CI](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml)
 [![Status: design](https://img.shields.io/badge/status-design-d67a38)](docs/roadmap.md)
+[![Platforms: Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2a6076)](docs/adr/0027-three-systems.md)
 [![Bevy 0.20](https://img.shields.io/badge/Bevy-0.20-2a6076)](https://bevy.org)
 [![Licence: MIT or Apache-2.0](https://img.shields.io/badge/licence-MIT%20or%20Apache--2.0-2a6076)](#licence)
 
@@ -44,7 +45,7 @@ work beside you in the same project, with your own subscription.
 - **Blender beside it.** Save a model in Blender and see it in the scene.
 - **Private.** No account, no usage data, and no access to your AI password or keys.
 
-macOS and Linux come first, and Windows follows.
+It runs on Windows, macOS and Linux, all three from the first public release.
 
 ## A look at the design
 

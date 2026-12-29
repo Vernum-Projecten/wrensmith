@@ -238,6 +238,21 @@ This is a reading of public pages by a developer. It is no legal advice.
 - MCP servers for one project go in `.agents/mcp_config.json`.
   <https://antigravity.google/docs/mcp/>
 
+## Windows
+
+Read on 29 December 2026, mostly through search summaries. Nothing was run on Windows.
+
+- Microsoft's Artifact Signing is open to organisations in the EU. Private persons can
+  use it only in the USA and Canada. It costs about 10 dollars a month. New programs can
+  still show a warning until they are known.
+  <https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options>
+- Codex runs on Windows with its own sandbox.
+  <https://developers.openai.com/codex/app/windows>
+- Claude Code runs on Windows with PowerShell, according to guides by others. Its own
+  installation page still has to be read, and so does Google's page for Antigravity.
+- `gpui_interop` shares frames on Windows through Direct3D.
+  <https://github.com/bite-gpui/gpui_interop>
+
 ## Still to verify
 
 - The terms for using the MCP logo. The logo files are in the

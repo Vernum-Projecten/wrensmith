@@ -154,6 +154,12 @@ Theme, AI tools and privacy. Requirements: DSK-8, Q-7.
 
 ![Settings screen: theme, AI tools and privacy](settings.jpg)
 
+### Windows
+
+The menus inside the window and the window buttons at the right. Requirements: DSK-2, DSK-3, Q-1.
+
+![Windows screen: the menus inside the window and the window buttons at the right](windows.jpg)
+
 ### Linux light
 
 The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.

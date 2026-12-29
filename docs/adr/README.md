@@ -18,7 +18,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0005](0005-mcp-for-project-tools.md) | Offer project tools over MCP | Proposed, S3 |
 | [0006](0006-blender-as-a-separate-process.md) | Keep Blender a separate program | Proposed, S5 |
 | [0007](0007-git-checkpoints.md) | Store checkpoints in Git | Proposed |
-| [0008](0008-platforms-and-signing.md) | macOS and Linux first, signed releases | Proposed, S4 |
+| [0008](0008-platforms-and-signing.md) | Signed releases. The order of systems is replaced by 0027 | Proposed, S4 |
 | [0009](0009-licence.md) | MIT licence | Replaced by 0015 |
 | [0010](0010-gpui-shell.md) | GPUI interface, with Bevy in its own process | Proposed, S1 and S2 |
 | [0011](0011-engineering-standards.md) | Strict engineering standards from the first line | Accepted |
@@ -37,5 +37,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0024](0024-bevy-first.md) | Use what Bevy already has first | Accepted |
 | [0025](0025-hot-reload.md) | Changes reach the running game as fast as they can | Proposed, S6 |
 | [0026](0026-working-together.md) | Working together through Git first, live sessions later | Accepted |
+| [0027](0027-three-systems.md) | Windows, macOS and Linux are equal | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.
