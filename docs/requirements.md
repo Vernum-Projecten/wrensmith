@@ -182,6 +182,9 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-47 | Should | Paint tiles on several layers, with tiles that fit their neighbours. |
 | SCN-48 | Should | Cut a picture into frames or tiles, and make a clip from frames with times and events. |
 | SCN-49 | Should | Give pictures and tiles a collision shape in a 2D scene. |
+| SCN-50 | Should | Show what a selected camera sees in a small picture in the view. |
+| SCN-51 | Must | Set the values that belong to the whole scene, such as the background and the light from everywhere. |
+| SCN-52 | Must | Show which components a component brings along, and set their values. |
 
 ### Parts of the game
 

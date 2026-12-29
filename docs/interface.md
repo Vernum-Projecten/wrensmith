@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 73 screens and the logo, and
+[screen designs](design/README.md) show 76 screens and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -78,23 +78,31 @@ game maker finds things where they expect them. The
 
 ## Values in the inspector
 
-A scan of Bevy 0.20.1 on 2026-12-29 found 272 components that programs can read, and
-these kinds of values in them. The field follows from the type, so the components of a
-game work the same way.
+A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
+found 271 components and 45 resources, with these kinds of values in them. The field follows
+from the type, so the components of a game work the same way. The design has
+[every kind of value](design/README.md#every-kind-of-value) on one screen.
 
 | Kind of value | How the inspector shows it |
 | --- | --- |
-| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A switch shows the four numbers. What you typed stays as typed, because several sets of degrees mean the same rotation |
+| Rotation | Bevy stores x, y, z and w. The normal view is degrees around X, Y and Z. A click on the unit shows the four numbers. Together they make 1, and we correct them when you press Enter. What you typed stays as typed, because several sets of degrees mean the same rotation |
 | Other angles | Bevy stores radians, for example for the camera's field of view. We show degrees |
 | Position | Relative to the parent, as Bevy stores it. The place in the world is shown too |
 | Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
-| Light | With its unit: lumen for a lamp, lux for the sun |
+| Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
+| Loudness | Decibels, or 0 to 1 after a click on the unit |
 | Colour | A picker with transparency. Values above 1 are allowed, because glow uses them |
+| Colours that flow | A bar with points that move, and a row for each point |
 | On or off | A switch |
 | Choice | A menu. A choice with values of its own shows them below it |
 | Optional value | A switch between "not set" and a value |
 | Lists, and pairs of name and value | Rows you can add, move and remove |
 | Range | Two fields, from and to |
+| Part of a picture | Place and size as numbers, and a button to draw it on the picture |
+| Four sides or corners | One field when they are equal, four when they differ |
+| Text | A field of more lines |
+| Long data, such as the tiles of a map | How much there is, and a button that opens its own tool |
+| Link to a file that is gone | The old name in red, to choose another |
 | Time | Seconds |
 | Sizes of game menus | A number with its unit, such as pixels or percent |
 | Layers | A list of names with check marks |
@@ -104,8 +112,22 @@ game work the same way.
 | Worked out by Bevy | Shown, and locked |
 | Not readable, such as a function | Its name, and why it cannot be changed |
 
-A component that does not offer its values to other programs shows as a name with the
-line of code that would change that.
+These rules hold for every component:
+
+- **Changed values:** a value that differs from its start value has a bold name and a button
+  to set it back.
+- **What it does:** point at a name to read what it does, the start value and the name in Bevy.
+  Bevy has its own text for 414 of the 508 fields. Our plain names come first.
+- **Seldom needed:** the values you use most are open. The others stand behind "6 more".
+- **Brought along:** a component can bring others with it. A camera brings 17 or more. Those
+  with values for you stand in groups below it. Those that Bevy keeps for itself share one
+  closed line at the end.
+- **Whole scene:** values that belong to the whole scene, such as the background colour, show
+  when you select the scene in the tree. Bevy calls them resources.
+- **Not offered:** a component that does not offer its values to other programs shows as a
+  name with the line of code that would change that. In Bevy itself this holds for the sky of
+  real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are
+  readable as a whole, without their parts. We write fields for the ones people need.
 
 ## A task from start to end
 

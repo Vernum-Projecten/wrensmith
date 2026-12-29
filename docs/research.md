@@ -155,6 +155,25 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
   little idea of what is inside.
   <https://www.nngroup.com/articles/top-10-application-design-mistakes/>
 
+## Values that Bevy offers
+
+Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
+window and prints every registered type. It is on the branch
+[`test/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/test/bevy-values/spikes/bevy-values).
+
+- 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
+  components.
+- The 271 others have 508 fields. 414 have a text that says what they do, and 446 have a start
+  value.
+- 10 of the 271 cannot be changed in place, such as `ChildOf`. A change replaces them.
+- `Camera3d` brings 20 components along and `Camera2d` 17. Two of the 20 and one of the 17 are not readable.
+- `StandardMaterial` has 41 values and is no component. It is an asset.
+- `Exposure`, `CameraRenderGraph` and `CameraMainTextureUsages` are marked `opaque`, so
+  their parts cannot be read by reflection.
+- From the source: `Atmosphere`, `SunDisk` and `EditableText` have no reflection.
+- `DynamicWorld` can hold resources (`bevy_world_serialization`, `dynamic_world.rs`). Whether a
+  `.bsn` file can was not checked.
+
 ## 2D and 3D in other engines and in Bevy
 
 Read on 29 December 2026, for [ADR 0034](adr/0034-2d-and-3d.md).

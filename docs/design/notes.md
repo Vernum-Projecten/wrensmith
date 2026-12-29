@@ -62,6 +62,16 @@ each point is tried again then. A point leaves this list when the app has it.
 - **Game menus:** the arrow keys move the selected box.
 - **First steps:** the card stays inside the window and does not cover the thing it explains.
 
+## Inspector
+
+- **Units:** the small button beside a name changes the unit of that one field. The app
+  remembers it for that field. The file always holds what Bevy stores.
+- **Four sides:** the chain button joins or splits them. Splitting gives all four the same value.
+- **Groups:** a group such as "Picture quality" shows several components of Bevy as one. A
+  search for the name in Bevy finds it too.
+- **What the camera sees** draws the scene a second time. It is off by default on a slow
+  computer, and its cost is measured first.
+
 ## Agent, code and messages
 
 - **Agent:** we cannot read the vendor's program reliably (ADR 0003). The steps and the
