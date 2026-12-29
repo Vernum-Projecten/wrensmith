@@ -18,6 +18,7 @@
 - [Requirements](requirements.md)
 - [Architecture](architecture.md)
 - [Interface guide](interface.md)
+- [Menus](menus.md)
 - [Engineering guide](engineering.md)
 - [Threat model](threat-model.md)
 - [What we reuse](reuse.md)

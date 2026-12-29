@@ -52,6 +52,8 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
 - Every command is one GPUI action with a name. Menus, shortcuts, buttons and the command
   palette use that one action, with the same words and the same rule for when it is
   available.
+- `docs/menus.md` is the plan for all menus. A feature that adds a command adds it there and
+  to the app in the same pull request. An item without a working feature is not in the app.
 - Names of actions, key contexts and panels end up in files of the user. Never rename one
   without keeping the old name (`deprecated_aliases` for actions).
 - Shortcuts are made with `KeyBinding::load`, always with a key context. Shortcuts come

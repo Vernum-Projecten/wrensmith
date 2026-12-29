@@ -53,6 +53,7 @@ far, and will sometimes need help.
 | PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
 | PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
 | PRJ-8 | Should | Move a project to a new Bevy version in a copy: change known names, show add-ons that do not fit yet, and compare before and after. |
+| PRJ-9 | Should | Show how much space the build files of a project take, and clean them. |
 
 ### First use
 
@@ -83,6 +84,7 @@ far, and will sometimes need help.
 | DSK-13 | Must | Keep settings for the user, for the shared project and for the project on this computer. A setting of a project never decides which program starts. |
 | DSK-14 | Should | Open a project from the file manager, also when the app already runs. |
 | DSK-15 | Must | Change the size of the whole interface with one setting, including code, differences and the terminal. |
+| DSK-16 | Must | Prepare a problem report with version, system and log, show all of it, and send nothing by itself. |
 
 ### Saving and recovery
 
@@ -172,6 +174,9 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-39 | Must | Show which values differ from their default, and set one back. |
 | SCN-40 | Must | Keep values of an unknown type when a scene is opened, edited and saved, and show that they are unknown. |
 | SCN-41 | Should | Repair a scene after a component got a new name in the code. |
+| SCN-42 | Must | Make, open, rename, copy and delete scenes, and have several open at once. |
+| SCN-43 | Must | Cut, copy and paste things within a scene and to another one, and group and ungroup them. |
+| SCN-44 | Should | Save places of the camera in the 3D view, and go back to one. |
 
 ### Parts of the game
 
