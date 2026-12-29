@@ -19,7 +19,7 @@ actions!(
         CloseWindow,
         /// Puts the window in the Dock or the taskbar.
         Minimise,
-        /// Makes the window as large as is useful, or puts it back.
+        /// Makes the window as large as is useful. macOS and Linux also put it back.
         Zoom,
         /// Fills the screen with the window, or puts it back.
         FullScreen,
@@ -36,7 +36,13 @@ pub(crate) fn add_items(menus: &mut Menus) {
     } else {
         menus.item(place(10), texts::MINIMISE, Minimise);
     }
-    menus.item(place(20), texts::ZOOM, Zoom);
+    // Only macOS says Zoom.
+    let zoom = if menus.is_mac() {
+        texts::ZOOM
+    } else {
+        texts::MAXIMISE
+    };
+    menus.item(place(20), zoom, Zoom);
     let keys = if menus.is_mac() { "ctrl-mod-f" } else { "f11" };
     menus.item_with_keys(place(30), texts::FULL_SCREEN, FullScreen, keys);
 }

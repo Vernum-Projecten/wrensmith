@@ -142,7 +142,7 @@ What you add stands where you look, and is selected.
 
 | Item | For | Phase |
 | --- | --- | --- |
-| Minimise, Zoom, Full screen | DSK-1 | 1 |
+| Minimise, Zoom (Maximise on Windows and Linux), Full screen | DSK-1 | 1 |
 | Background work | DSK-10 | 1 |
 | The open windows | DSK-9 | Later |
 

@@ -40,7 +40,8 @@ const CONTEXTS: &str = "Wrensmith AboutWindow";
 const CONTEXT: &str = "AboutWindow";
 
 pub(crate) fn connect(cx: &mut App) {
-    cx.on_action(|_: &About, cx| open(cx));
+    // A menu acts while the window in front is busy, and that can be About itself.
+    cx.on_action(|_: &About, cx| cx.defer(open));
 }
 
 pub(crate) fn add_items(menus: &mut Menus) {

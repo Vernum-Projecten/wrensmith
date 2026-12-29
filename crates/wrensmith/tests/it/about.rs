@@ -30,9 +30,12 @@ fn show(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn opening_about_twice_shows_the_same_window(cx: &mut TestAppContext) {
     let (_, about) = open(cx).await.unwrap();
-    show(cx);
-    assert_eq!(cx.windows().len(), 2);
-    assert!(cx.windows().contains(&about));
+    // The first time puts About in front. After that, the menu acts on About itself.
+    for time in 1..=3 {
+        show(cx);
+        assert_eq!(cx.windows().len(), 2, "time {time}");
+        assert!(cx.windows().contains(&about), "time {time}");
+    }
 }
 
 #[gpui_kit::test]

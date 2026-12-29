@@ -3,6 +3,11 @@
 
 //! The program carries its icon.
 
+#![expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+
 use std::{error::Error, fs};
 
 const ICON: &[u8] = include_bytes!("../../../../docs/design/brand/icon.ico");

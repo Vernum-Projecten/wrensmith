@@ -87,13 +87,25 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
     let (window, _) = opening.await.unwrap();
     // This window has no commands for its size, and has all of Edit.
     let dead = unhandled(window, cx).unwrap();
-    assert_eq!(dead, ["Close window", "Minimise", "Zoom", "Full screen"]);
+    assert_eq!(
+        dead,
+        [
+            "Close window",
+            "Minimise",
+            if SYSTEM == OperatingSystem::Mac {
+                "Zoom"
+            } else {
+                "Maximise"
+            },
+            "Full screen"
+        ]
+    );
 }
 
 #[test]
 fn each_system_has_its_menus_in_the_planned_order() {
     let edit = "Undo|Redo|-|Cut|Copy|Paste|-|Select all";
-    let window = "Minimise|Zoom|Full screen";
+    let window = "Minimise|Maximise|Full screen";
     let mac = [
         (
             "Wrensmith",
@@ -101,7 +113,7 @@ fn each_system_has_its_menus_in_the_planned_order() {
         ),
         ("File", "Close window"),
         ("Edit", edit),
-        ("Window", window),
+        ("Window", "Minimise|Zoom|Full screen"),
         ("Help", "Guide|Report a problem…|Website"),
     ];
     let others = [

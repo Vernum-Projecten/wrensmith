@@ -36,6 +36,7 @@ pub(crate) const SELECT_ALL: &str = "Select all";
 pub(crate) const FULL_SCREEN: &str = "Full screen";
 pub(crate) const MINIMISE: &str = "Minimise";
 pub(crate) const ZOOM: &str = "Zoom";
+pub(crate) const MAXIMISE: &str = "Maximise";
 pub(crate) const WEBSITE: &str = "Website";
 pub(crate) const GUIDE: &str = "Guide";
 pub(crate) const REPORT_PROBLEM: &str = "Report a problem…";
