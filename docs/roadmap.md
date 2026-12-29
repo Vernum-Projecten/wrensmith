@@ -29,7 +29,7 @@ fails, Wrensmith opens the user's own terminal app with the project prepared.
 The workspace with its lints and CI on three systems comes first. Then, in this order:
 
 1. Project creation, trust prompt, toolchain check, menus, movable panels, settings, and
-   the list of background work.
+   the list of background work. Getting a project from Git, commits, branches, pull and push.
 2. The view with its camera and handles, for 3D scenes and for 2D scenes with pictures, scene tree, inspector, asset browser and
    console. Commands with undo, saving and recovery come with the first edit.
 3. Play, and changed values and assets going into the running game.
@@ -50,7 +50,7 @@ characters. Part of it is made by hand and part by an agent.
 ## Phase 2: your own models, and more tools
 
 Blender export on save, model preview, a material editor, templates, collision shapes,
-controls, light and sky, the undo list and a profiler. For 2D games: tiles, animation with pictures
+controls, light and sky, the undo list, a profiler, and the history of Git. For 2D games: tiles, animation with pictures
 and collision shapes.
 
 **Proof:** two people outside the project each start a small game of their own, with
@@ -59,7 +59,7 @@ their own models, and say what they missed.
 ## Phase 3: public release
 
 Signed Windows installer, signed and notarized macOS app, Linux packages, updater,
-merging of scenes, a user guide, and a template gallery with one good template. Signing
+merging of scenes and code, pull requests, a user guide, and a template gallery with one good template. Signing
 for Windows is arranged in this phase, with a test on a clean computer (S7).
 
 **Proof:** someone outside the project goes from download to a changed, running
@@ -70,7 +70,7 @@ game in under 30 minutes, excluding the first Bevy compile.
 AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
 worktrees, the tools for terrain, animation, effects, sound
 and game menus, and release builds of games. Then path finding, behaviour, cutscenes,
-languages, saved games, add-ons and the Git view. The people who use Wrensmith decide
+languages, saved games and add-ons. The people who use Wrensmith decide
 the order.
 
 ## Largest risks

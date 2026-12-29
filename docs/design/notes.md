@@ -72,6 +72,20 @@ each point is tried again then. A point leaves this list when the app has it.
 - **What the camera sees** draws the scene a second time. It is off by default on a slow
   computer, and its cost is measured first.
 
+## Git
+
+- **History:** a `DataTable` or `VirtualList` with a column that we paint for the lines. A
+  person with a screen reader hears the branches and parents of a commit as text.
+- **The colour of a line** says nothing alone. The names of the branches stand in the row.
+- **Commit numbers** are short in the list and whole when you copy them.
+- **Errors of Git** show in full in a window that you can copy from, with our advice above.
+- **Two versions of code:** `Diff` of GPUI Kit knows conflicts and shows two sides. The three
+  columns are ours. In a narrow window the result stands below.
+- **Every AI tool:** the button names the tool that you chose, such as "Ask Codex to propose".
+  It is not there without one.
+- **Counts:** the numbers behind Pull and Push come from the last fetch, and the
+  tooltip says when that was.
+
 ## Agent, code and messages
 
 - **Agent:** we cannot read the vendor's program reliably (ADR 0003). The steps and the

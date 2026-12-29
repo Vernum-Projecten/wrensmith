@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 76 screens and the logo, and
+[screen designs](design/README.md) show 85 screens and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -158,7 +158,9 @@ look different.
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |
 | Profiler | Find what makes the game slow | Record |
-| Git | Review and commit changes | Commit |
+| Git | Commit changes, see the history, answer pull requests | Commit |
+| Branches | Switch, make or merge a branch, from the status bar | Switch |
+| Get a project from Git | Copy a project to this computer | Get |
 | Resources, states and systems | See what the running game holds | Open the code |
 | Checks | Run tests and the rules of the game | Run all |
 | Versions | Compare several results of one idea | Use this one |

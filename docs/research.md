@@ -195,6 +195,44 @@ Read on 29 December 2026, for [ADR 0034](adr/0034-2d-and-3d.md).
   `TilemapChunk`, a `TextureAtlas` and a `Text2d`.
 - `avian2d` 0.8.0 supports Bevy 0.20 (crates.io). It was not run.
 
+## Git in the app
+
+Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing was run.
+
+- RustRover and IntelliJ have a list of commits with lines and filters, getting a project from
+  GitHub, commits of parts of a file, stash, who changed a line, three columns for a conflict,
+  worktrees and pull requests. <https://www.jetbrains.com/help/idea/log-tab.html> and
+  <https://www.jetbrains.com/help/rust/set-up-a-git-repository.html>
+- Unity 6 names its own version control and Perforce.
+  <https://docs.unity.com/en-us/engine/6000.0/manual/get-started/project-configuration/version-control>
+  Godot has an official add-on for Git. <https://github.com/godotengine/godot-git-plugin>
+  Unreal has Perforce and SVN by default.
+  <https://dev.epicgames.com/documentation/en-us/unreal-engine/source-control-in-unreal-engine>
+- `gix` 0.91.0 lists push as missing.
+  <https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md> `git2` 0.22.0 can push.
+  It holds libgit2, which is GPL-2.0 with a linking exception.
+  <https://github.com/libgit2/libgit2/blob/main/COPYING>
+- Git 2.98.0 has output for programs: `git log` with `%H`, `%P` and `%D`
+  (<https://git-scm.com/docs/git-log>), `git status --porcelain=v2 -z`
+  (<https://git-scm.com/docs/git-status>), `git blame --porcelain`
+  (<https://git-scm.com/docs/git-blame>), and `git merge-tree --write-tree`, which touches no
+  files (<https://git-scm.com/docs/git-merge-tree>).
+- Git says that it is not safe to run it inside a project you do not trust, because its settings
+  and hooks can start programs. <https://git-scm.com/docs/git#_security>
+- `gh` 2.108.0 and `glab` 1.141.0 are MIT and run on the three systems. Both sign in through
+  the browser and can hand the sign-in to Git.
+  <https://cli.github.com/manual/gh_auth_login> and <https://docs.gitlab.com/cli/auth/login/>
+  All projects a person can reach come from `GET /user/repos`.
+  <https://docs.github.com/en/rest/repos/repos>
+- GitHub warns about files above 50 MiB and refuses files above 100 MiB.
+  <https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github>
+- Git LFS 3.8.1 is MIT and can lock files. Whether GitHub supports the locks was not found.
+- GPUI Kit 1.2.0 has `Diff` with conflicts, `Tree`, `DataTable` and `VirtualList`, and the Git
+  icons of Lucide in `gpui-kit-assets`. It has no list of commits with lines.
+- GitHub's own icons, Octicons, are MIT, but its logo has separate rules, with permission and no
+  change of colour. <https://brand.github.com/foundations/logo> The rules of GitLab could not be
+  read.
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.

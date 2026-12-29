@@ -60,3 +60,4 @@
   - [0032: Names, folders and formats that are fixed from the first release](adr/0032-fixed-from-the-first-release.md)
   - [0033: You open the thing that you want to change](adr/0033-open-what-you-change.md)
   - [0034: One project can hold 2D and 3D](adr/0034-2d-and-3d.md)
+  - [0035: Git is a full part of the app](adr/0035-git-in-the-app.md)

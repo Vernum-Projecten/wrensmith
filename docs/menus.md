@@ -34,6 +34,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | --- | --- | --- | --- |
 | New project… | `Mod+Shift+N` | PRJ-1 | 1 |
 | Open project… | `Mod+O` | PRJ-2 | 1 |
+| Get from Git… | | GIT-4, GIT-10 | 1, lists in 2 |
 | Open recent | | DSK-5 | 1 |
 | New scene | `Mod+N` | SCN-42 | 1 |
 | Open scene… | | SCN-42 | 1 |
@@ -154,7 +155,11 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Open in Blender | BLN-1 | 2 |
 | Profiler | SCN-16 | 2 |
 | Measure | SCN-35 | Later |
-| Git | GIT-1 | Later |
+| Git: Commit…, Fetch, Pull, Push… | GIT-1 | 1 |
+| Git: Branches…, New branch… | GIT-5 | 1 |
+| Git: History, History of the selection | GIT-7, GIT-8 | 2 |
+| Git: Stash the changes, Bring back a stash | GIT-9 | 2 |
+| Git: Pull requests | GIT-13 | 3 |
 | Add-ons… | PRJ-7 | Later |
 | Clean the build files… | PRJ-9 | Later |
 | Open in another code editor | PRJ-5 | Later |

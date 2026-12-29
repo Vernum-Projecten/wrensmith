@@ -1,0 +1,48 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0035: Git is a full part of the app, and runs the Git of the computer
+
+Status: accepted, 2026-12-29.
+
+## Context
+
+The plan had one small Git view at the very end. The owner asked for full support, with a
+real history and a way to get a project from GitHub, like RustRover has, because most
+projects of this kind are in Git.
+
+The [research](../research.md#git-in-the-app) compared three ways to talk to Git and two ways
+to sign in to GitHub and GitLab.
+
+## Decision
+
+1. **The app runs the installed `git`.** It has the sign-in, SSH keys, signing, hooks and LFS
+   that you already set up. `gix` cannot push yet. `git2` brings a GPL library with an
+   exception and its own SSH.
+2. **GitHub and GitLab go through their own programs,** `gh` and `glab`. You sign in there, in
+   the browser. The app stores no token. Without them you can still use every Git server
+   with a link.
+3. **The app asks for trust before the first Git command** in a folder that you open. The
+   settings and hooks inside a project can start programs.
+4. **The words are those of Git:** commit, push, pull, fetch, branch, merge, stash. Every guide
+   and every error uses them. A tooltip explains each one.
+5. **A scene shows as a scene.** The history, a merge and a pull request show pictures and a
+   list of changed things. You can ask for the history of one thing.
+6. **Nothing is lost by accident.** Throwing away, going back and rebasing ask first, and the
+   app makes a checkpoint before them.
+7. **An AI pushes nothing through our tools.** The MCP server gets no command to commit, push or
+   merge. An AI tool can still use Git in its own terminal, under its own rules.
+8. **Icons** come from GPUI Kit, which has the Git icons of Lucide. GitHub allows its logo only
+   under its own rules, so we write the names GitHub and GitLab.
+
+The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
+and lists of projects in phase 2. Merging and pull requests in phase 3.
+
+## Consequences
+
+- Git must be installed. The setup screen checks it and says how, on all three systems.
+- We read the output that Git makes for programs, with the language of Git set to English.
+- GPUI Kit has no part that draws the lines of branches. We draw that column ourselves.
+- Pull requests need `gh` or `glab`, and other servers have none in the app.
+- Checkpoints stay as they are ([ADR 0007](0007-git-checkpoints.md)). They never touch the
+  project's own Git.
