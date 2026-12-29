@@ -39,6 +39,9 @@ use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
 use crate::request::{Program, Start};
 
+/// How long a shell that took too long may take to end.
+const ENDING_THE_SHELL: Duration = Duration::from_secs(1);
+
 /// Says what [`Programs`] needs to know about the app.
 #[derive(Clone, Debug)]
 pub struct Setup {
@@ -51,6 +54,9 @@ pub struct Setup {
     /// A folder of the app for the list of what runs. It is made when it is needed.
     pub records: PathBuf,
     /// How long the login shell may take to tell its environment, both tries together.
+    ///
+    /// Programs wait at most a second longer for it, also when the shell does not even start.
+    /// Then they get the environment of the app. An answer that comes later still counts.
     pub shell_limit: Duration,
 }
 
@@ -71,6 +77,11 @@ impl Setup {
 ///
 /// The app has one of these. Dropping it ends every program at once, without asking.
 /// Use [`Programs::end_all`] to ask them first.
+///
+/// The interface may call these at any moment, also while it draws, because they wait for
+/// nothing: [`Programs::protection`], [`Programs::environment`], [`Programs::refresh`] and
+/// [`Programs::take_leftovers`]. Every other method can wait for the shell, the disk, the guard
+/// or a program, and so does dropping this. Those belong in a background task.
 #[derive(Debug)]
 pub struct Programs {
     inner: Arc<Inner>,
@@ -80,7 +91,7 @@ pub struct Programs {
 #[derive(Debug)]
 struct Inner {
     setup: Setup,
-    store: Store,
+    store: Arc<Store>,
     list: Arc<List>,
 }
 
@@ -101,7 +112,7 @@ impl Programs {
         let inner = Arc::new(Inner {
             list: List::open(&setup).map_err(StartError::System)?,
             setup,
-            store: Store::asking(),
+            store: Arc::new(Store::asking()),
         });
         Inner::ask_in_the_background(&inner)?;
         Ok(Self { inner, leftovers })
@@ -121,7 +132,7 @@ impl Programs {
         self.inner.store.known().map(|answer| answer.origin.clone())
     }
 
-    /// Says what ends the programs when the app is killed.
+    /// Says what ends the programs when the app is killed. It never waits.
     #[must_use]
     pub fn protection(&self) -> Protection {
         self.inner.list.protection()
@@ -130,7 +141,8 @@ impl Programs {
     /// Asks for the environment again, in the background.
     ///
     /// Programs that start in the meantime get the last one. When the new question fails, the last
-    /// good answer stays and [`Programs::environment`] says so. Call this when the user installed
+    /// good answer stays and [`Programs::environment`] says so. While an earlier question hangs,
+    /// for example on a disk that does not answer, no new one starts. Call this when the user installed
     /// something: from a button such as "Look again", and when the window of the app comes to
     /// the front while a program is missing.
     ///
@@ -151,7 +163,8 @@ impl Programs {
         Ok(())
     }
 
-    /// Waits for the question that is open now, and says where the environment comes from.
+    /// Waits for the question that is open now, at most a second longer than
+    /// [`Setup::shell_limit`], and says where the environment comes from.
     #[must_use]
     pub fn wait_for_environment(&self) -> Origin {
         self.inner.store.wait_until_answered().origin.clone()
@@ -269,8 +282,13 @@ impl Inner {
         thread::Builder::new()
             .name("environment".into())
             .spawn(move || {
-                let answer = inner.ask();
-                inner.store.answered(answer);
+                let limit = inner.setup.shell_limit;
+                let asks = Arc::clone(&inner);
+                inner.store.ask_within(
+                    limit.saturating_add(ENDING_THE_SHELL),
+                    || crate::environment::too_late(&inner.setup.environment, limit),
+                    move || asks.ask(),
+                );
             })
             .map(drop)
             .map_err(StartError::System)

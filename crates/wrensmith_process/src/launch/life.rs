@@ -20,6 +20,9 @@ const FORCED_PAUSE: Duration = Duration::from_millis(50);
 /// How often to look whether the children of a program that ended are gone.
 #[cfg(unix)]
 const CALM: Duration = Duration::from_secs(2);
+/// How old a list may be for such a look. Programs that wait together share one this way.
+#[cfg(unix)]
+const CALM_AGE: Duration = Duration::from_secs(1);
 /// The same, while someone waits for it. The pause grows between the two.
 #[cfg(unix)]
 const IN_A_HURRY: [Duration; 2] = [Duration::from_millis(10), Duration::from_millis(100)];
@@ -221,11 +224,14 @@ impl Life {
                 told = true;
                 (self.on_change)();
             }
-            if self.pause(hurry) {
+            let age = if self.pause(hurry) {
                 hurry = (hurry * 2).min(slowest);
-            }
-            // Programs that end together share a list that is read about now.
-            let recent = Instant::now().checked_sub(IN_A_HURRY[0]);
+                IN_A_HURRY[0]
+            } else {
+                CALM_AGE
+            };
+            // Programs that wait or end together share a list that was read a moment ago.
+            let recent = Instant::now().checked_sub(age);
             moment = recent.map_or(moment, |recent| recent.max(moment));
         }
         {

@@ -9,7 +9,9 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use notify::Watcher as _;
 
 use wrensmith_process::{
     Environment, Folder, Kept, Output, Program, Programs, RequestError, Running, Setup, Start,
@@ -163,6 +165,27 @@ pub(crate) fn all_said(running: &Running) -> String {
 /// Says whether a living process holds this file.
 pub(crate) fn is_held(file: &Path) -> std::io::Result<bool> {
     Ok(File::open(file)?.try_lock().is_err())
+}
+
+/// Waits until something is true, and asks again when the folder changes.
+///
+/// A busy macOS can tell of a change much later, so it also asks once a second.
+pub(crate) fn becomes_true(
+    folder: &Path,
+    mut is_true: impl FnMut() -> std::io::Result<bool>,
+) -> Result<bool, Box<dyn Error>> {
+    let (tell, changed) = mpsc::channel();
+    let mut watcher = notify::recommended_watcher(tell)?;
+    watcher.watch(folder, notify::RecursiveMode::Recursive)?;
+    let begun = Instant::now();
+    while !is_true()? {
+        if begun.elapsed() > LONG {
+            return Ok(false);
+        }
+        // What changed does not matter, and neither does it when nothing did.
+        drop(changed.recv_timeout(Duration::from_secs(1)));
+    }
+    Ok(true)
 }
 
 /// Waits until the process that holds this file is gone.

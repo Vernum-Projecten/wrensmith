@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::io::{BufRead, Read};
+use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -10,6 +10,7 @@ use rustix::process::getppid;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 
+use super::ANSWER;
 use crate::ending::Kin;
 use crate::records::{Recorded, end_all};
 
@@ -35,14 +36,21 @@ enum Heard {
 }
 
 /// Reads one list after another, and ends what the last one names when the app is gone.
-pub(super) fn stand(app: impl BufRead) {
+///
+/// It answers each list, so that the app knows that someone listens.
+pub(super) fn stand(app: impl BufRead, mut answers: impl Write + Send) {
     let parent = getppid();
     let (tell, heard) = sync_channel(16);
     listen_for_signals(tell.clone());
     // Reading happens here and waiting in a thread, because the input stays with `main`.
     thread::scope(|scope| {
         scope.spawn(move || {
-            if let Some((programs, limit)) = watch(&heard, || getppid() == parent, TOGETHER) {
+            let answer = || {
+                // NOTE: an app that is gone hears nothing, and the pipe of the lists says so too.
+                drop(answers.write_all(&[ANSWER]).and_then(|()| answers.flush()));
+            };
+            let app_lives = || getppid() == parent;
+            if let Some((programs, limit)) = watch(&heard, answer, app_lives, TOGETHER) {
                 let mut programs: Vec<Kin> = programs.iter().map(Recorded::kin).collect();
                 // Nobody listens to the guard. What stays is in the file for the next start.
                 if let Err(error) = end_all(&mut programs, limit) {
@@ -61,6 +69,7 @@ pub(super) fn stand(app: impl BufRead) {
 /// Returns `None` when the guard was asked to end and the app goes on without it.
 fn watch(
     heard: &Receiver<Heard>,
+    mut answer: impl FnMut(),
     app_lives: impl Fn() -> bool,
     together: Duration,
 ) -> Option<(Vec<Recorded>, Duration)> {
@@ -71,6 +80,7 @@ fn watch(
         let gone = match heard.recv_timeout(look) {
             Ok(Heard::List(programs)) => {
                 last = programs;
+                answer();
                 false
             }
             Ok(Heard::AskedToEnd) => {
@@ -150,7 +160,7 @@ mod tests {
         for message in [Heard::List(programs()), Heard::AskedToEnd, Heard::AppIsGone] {
             tell.send(message).expect("a listener");
         }
-        let result = watch(&heard, || true, TOGETHER);
+        let result = watch(&heard, || {}, || true, TOGETHER);
         assert_eq!(result, Some((programs(), HASTY)));
     }
 
@@ -159,14 +169,30 @@ mod tests {
         let (tell, heard) = sync_channel(8);
         tell.send(Heard::List(programs())).expect("a listener");
         tell.send(Heard::AskedToEnd).expect("a listener");
-        assert_eq!(watch(&heard, || true, Duration::ZERO), None);
+        assert_eq!(watch(&heard, || {}, || true, Duration::ZERO), None);
     }
 
     #[test]
     fn the_guard_sees_that_the_app_is_gone_while_the_pipe_stays_open() {
         let (tell, heard) = sync_channel(8);
         tell.send(Heard::List(programs())).expect("a listener");
-        let result = watch(&heard, || false, TOGETHER);
+        let result = watch(&heard, || {}, || false, TOGETHER);
         assert_eq!(result, Some((programs(), POLITE)));
+    }
+
+    #[test]
+    fn the_guard_answers_each_list() {
+        let (tell, heard) = sync_channel(8);
+        for message in [
+            Heard::List(programs()),
+            Heard::AskedToEnd,
+            Heard::List(programs()),
+            Heard::AppIsGone,
+        ] {
+            tell.send(message).expect("a listener");
+        }
+        let mut answers = 0;
+        assert!(watch(&heard, || answers += 1, || true, TOGETHER).is_some());
+        assert_eq!(answers, 2);
     }
 }

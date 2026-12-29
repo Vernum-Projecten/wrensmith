@@ -104,8 +104,9 @@ fn the_next_start_finds_a_process_that_came_later() -> Answer {
     let script = app.program("relay", &crate::support::relay(&last))?;
     let (mut other, _) = other_app(&app, "without-guard", Some(&script))?;
     let id = std::fs::read_to_string(&last)?;
+    let records = app.path("records");
     let written = || -> std::io::Result<bool> {
-        for entry in std::fs::read_dir(app.path("records"))? {
+        for entry in std::fs::read_dir(&records)? {
             let path = entry?.path();
             if path.extension().is_some_and(|ending| ending == "json") {
                 let text = std::fs::read_to_string(path)?;
@@ -114,11 +115,10 @@ fn the_next_start_finds_a_process_that_came_later() -> Answer {
         }
         Ok(false)
     };
-    let begun = std::time::Instant::now();
-    while !written()? {
-        assert!(begun.elapsed() < LONG, "the list on the disk stays old");
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    assert!(
+        crate::support::becomes_true(&records, written)?,
+        "the list on the disk stays old"
+    );
     other.kill()?;
     let mut left = app.open()?.take_leftovers().programs;
     let program = left.pop().ok_or("one program")?;
@@ -136,8 +136,8 @@ fn programs_end_when_the_app_and_its_guard_are_asked_to_end() -> Answer {
     let app = App::new()?;
     let (mut other, _) = other_app(&app, "with-guard", None)?;
     let guard = guard_of(&other)?;
-    ask_to_end(&guard)?;
-    ask_to_end(&other.0.id().to_string())?;
+    signal("-TERM", &guard)?;
+    signal("-TERM", &other.0.id().to_string())?;
     other.0.wait()?;
     assert!(is_freed(&app.path("program"))? && is_freed(&app.path("child"))?);
     Ok(())
@@ -170,9 +170,9 @@ fn guard_of(other: &OtherApp) -> Result<String, Box<dyn std::error::Error>> {
     clippy::disallowed_types,
     reason = "this plays a person who ends the app"
 )]
-fn ask_to_end(id: &str) -> Answer {
+pub(crate) fn signal(name: &str, id: &str) -> Answer {
     let status = std::process::Command::new("/bin/kill")
-        .args(["-TERM", id])
+        .args([name, id])
         .status()?;
     if status.success() {
         Ok(())

@@ -26,6 +26,7 @@ tracing.workspace = true
 wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
+nix.workspace = true
 process-wrap = { workspace = true, features = ["process-session"] }
 rustix.workspace = true
 serde.workspace = true
@@ -42,6 +43,7 @@ windows-registry.workspace = true
 
 [dev-dependencies]
 alacritty_terminal.workspace = true
+notify.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

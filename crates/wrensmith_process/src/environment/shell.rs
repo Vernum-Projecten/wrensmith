@@ -5,6 +5,8 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use nix::unistd::{Uid, User};
+
 use super::answer::{self, BEGIN, END};
 use super::{Environment, ShellError};
 use crate::launch::{Blueprint, Input, Output, Started};
@@ -23,6 +25,9 @@ pub(super) type Launch<'a> = &'a dyn Fn(Blueprint) -> std::io::Result<Started>;
 /// The first try is a shell as in a terminal, because many people set their `PATH` in the
 /// start file of one. When that gives no answer in two thirds of the time, a second try
 /// leaves those files out. Then the problem of the first try comes with the answer.
+///
+/// The limit counts from the moment that the shell runs. The system can hold up the start
+/// itself, and the caller has a limit for that.
 pub(super) fn ask(
     shell: &Path,
     base: &Environment,
@@ -75,7 +80,7 @@ fn ask_once(
     let answer = started
         .output
         .kept()
-        .and_then(|kept| kept.wait_for(limit, answer::read));
+        .and_then(|kept| kept.wait_for(limit.saturating_sub(begun.elapsed()), answer::read));
     // The output of a shell that fails can end a moment before the shell itself.
     let ended = if answer.is_none() {
         started.life.wait(limit.saturating_sub(begun.elapsed()))
@@ -129,32 +134,31 @@ fn options(shell: &Path, as_in_a_terminal: bool) -> &'static [&'static str] {
     }
 }
 
-/// Is what the system knows about the user, from the lines of `/etc/passwd`.
-#[derive(Default, Debug, PartialEq, Eq)]
+/// Is what the system knows about the user.
+#[derive(Default, Debug)]
 pub(super) struct Account {
     pub(super) home: Option<PathBuf>,
     pub(super) shell: Option<PathBuf>,
 }
 
 impl Account {
-    /// Reads the account of the user who runs the app.
+    /// Asks the system, which also knows the users of macOS and of a company network.
+    ///
+    /// That can wait for a server on the network.
+    /// <https://man7.org/linux/man-pages/man3/getpwnam.3.html>
     pub(super) fn of_the_user() -> Self {
-        // NOTE: macOS and some networks keep users elsewhere. The variables `SHELL` and `HOME`
-        // come first, so an unknown account only matters when those are missing.
-        let lines = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
-        Self::in_lines(&lines, rustix::process::getuid().as_raw())
-    }
-
-    fn in_lines(lines: &str, user: u32) -> Self {
-        let full = |path: Option<&str>| path.map(PathBuf::from).filter(|path| path.is_absolute());
-        lines
-            .lines()
-            .map(|line| line.split(':').collect::<Vec<_>>())
-            .find(|fields| fields.get(2).and_then(|id| id.parse().ok()) == Some(user))
-            .map_or_default(|fields| Self {
-                home: full(fields.get(5).copied()),
-                shell: full(fields.get(6).copied()),
-            })
+        let full = |path: PathBuf| Some(path).filter(|path| path.is_absolute());
+        match User::from_uid(Uid::current()) {
+            Ok(Some(user)) => Self {
+                home: full(user.dir),
+                shell: full(user.shell),
+            },
+            Ok(None) => Self::default(),
+            Err(error) => {
+                tracing::warn!(%error, "the system did not tell the account of the user");
+                Self::default()
+            }
+        }
     }
 }
 
@@ -171,18 +175,11 @@ pub(super) fn of_the_user(environment: &Environment, account: &Account) -> Optio
 mod tests {
     use super::*;
 
+    /// Reads nothing in the home folder. A user of macOS is not in `/etc/passwd`.
     #[test]
-    fn the_account_of_the_user_is_found_by_its_number() {
-        let lines =
-            "root:x:0:0:root:/root:/bin/bash\nbroken\nme:x:1000:1000:Me,,,:/home/me:/usr/bin/zsh\n";
-        assert_eq!(
-            Account::in_lines(lines, 1000),
-            Account {
-                home: Some("/home/me".into()),
-                shell: Some("/usr/bin/zsh".into()),
-            }
-        );
-        assert_eq!(Account::in_lines(lines, 7), Account::default());
+    fn the_system_knows_the_user_who_runs_this() {
+        let account = Account::of_the_user();
+        assert!(account.home.is_some() && account.shell.is_some());
     }
 
     #[test]

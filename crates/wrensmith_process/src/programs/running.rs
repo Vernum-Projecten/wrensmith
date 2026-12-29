@@ -10,7 +10,8 @@ use crate::launch::{EndError, Kept, Life, Pipe, PipeWriter, Stage, Started};
 
 /// Is a program that was started. Dropping it ends the program at once.
 ///
-/// Every method that waits has a time limit. Call those outside the interface thread.
+/// [`Running::wait`] and [`Running::end`] wait, so call them outside the interface thread. The
+/// other methods and dropping this never wait.
 #[derive(Debug)]
 #[must_use = "dropping it ends the program"]
 pub struct Running {

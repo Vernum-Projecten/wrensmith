@@ -26,9 +26,14 @@ use std::ffi::OsString;
 /// The argument that makes the app a guard.
 pub(crate) const ARGUMENT: &str = "--wrensmith-guards-programs";
 
+/// What the guard says after each list that it has taken.
+#[cfg(unix)]
+pub(crate) const ANSWER: u8 = b'.';
+
 /// Stands guard when the arguments ask for it, and returns `true` when the guard is done.
 ///
-/// Call it first in `main`, before a window or a log is opened.
+/// Call it first in `main`, before a window or a log is opened and before anything is printed.
+/// The guard answers the app through its output.
 #[must_use = "the program has to end when this was a guard"]
 pub fn stand_when_asked(arguments: impl IntoIterator<Item = OsString>) -> bool {
     let asked = arguments
@@ -37,7 +42,7 @@ pub fn stand_when_asked(arguments: impl IntoIterator<Item = OsString>) -> bool {
         .is_some_and(|argument| argument == ARGUMENT);
     #[cfg(unix)]
     if asked {
-        stand::stand(std::io::stdin().lock());
+        stand::stand(std::io::stdin().lock(), std::io::stdout());
     }
     asked
 }

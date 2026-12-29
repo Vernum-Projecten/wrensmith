@@ -24,6 +24,8 @@ icu_plurals = "2.4"
 image = { version = "0.25.10", default-features = false }
 interprocess = "2.4.11"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+nix = { version = "0.32", default-features = false, features = ["user"] }
+notify = "9.0"
 process-wrap = { version = "11.1", default-features = false, features = ["std"] }
 proptest = "1.12"
 # language.rs and the tests use parts that its macro makes and does not promise to keep.

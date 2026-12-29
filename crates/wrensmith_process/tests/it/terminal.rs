@@ -7,7 +7,7 @@ use alacritty_terminal::event::WindowSize;
 use alacritty_terminal::tty::{self, Options, Pty, Shell};
 use wrensmith_process::{ForTerminal, Word};
 
-use crate::support::{Answer, App, HELPER, is_freed};
+use crate::support::{Answer, App, HELPER, becomes_true, is_freed, is_held};
 
 #[expect(clippy::disallowed_methods, reason = "this plays the terminal")]
 fn open(ready: ForTerminal) -> std::io::Result<Pty> {
@@ -28,16 +28,9 @@ fn open(ready: ForTerminal) -> std::io::Result<Pty> {
     tty::new(&options, size, 0)
 }
 
-/// Waits until a file is there, because the terminal itself says nothing.
-fn appears(file: &std::path::Path) -> bool {
-    let begun = std::time::Instant::now();
-    while begun.elapsed() < crate::support::LONG {
-        if crate::support::is_held(file).unwrap_or(false) {
-            return true;
-        }
-        std::thread::yield_now();
-    }
-    false
+/// Waits until the helper has locked a file, because the terminal itself says nothing.
+fn becomes_held(app: &App, file: &std::path::Path) -> Result<bool, Box<dyn std::error::Error>> {
+    becomes_true(app.folder.path(), || Ok(is_held(file).unwrap_or(false)))
 }
 
 #[test]
@@ -54,7 +47,7 @@ fn a_program_in_the_terminal_ends_with_the_app() -> Answer {
     let adopted = programs.adopt("helper", pty.child().id())?;
     #[cfg(windows)]
     let adopted = programs.adopt(pty.child_watcher().raw_handle())?;
-    assert!(appears(&app.path("mine")));
+    assert!(becomes_held(&app, &app.path("mine"))?);
     programs.end_all(std::time::Duration::ZERO)?;
     assert!(is_freed(&app.path("mine"))? && is_freed(&app.path("child"))?);
     drop((adopted, pty));
@@ -88,10 +81,7 @@ fn a_program_in_the_terminal_gets_the_same_environment() -> Answer {
     assert_eq!(ready.program, "/usr/bin/env");
     let pty = open(ready)?;
     let adopted = programs.adopt("print", pty.child().id())?;
-    let begun = std::time::Instant::now();
-    while !file.exists() && begun.elapsed() < crate::support::LONG {
-        std::thread::yield_now();
-    }
+    assert!(becomes_true(app.folder.path(), || Ok(file.exists()))?);
     let answer = std::fs::read_to_string(&file)?;
     let lines: Vec<&str> = answer.lines().collect();
     assert!(lines.contains(&"ADDED=a b"));
@@ -118,7 +108,7 @@ fn a_batch_file_runs_in_the_terminal() -> Answer {
     let start = app.start(&file)?.argument(Word::path(&held)?);
     let pty = open(programs.for_terminal(start)?)?;
     let adopted = programs.adopt(pty.child_watcher().raw_handle())?;
-    assert!(appears(&held));
+    assert!(becomes_held(&app, &held)?);
     adopted.end();
     assert!(is_freed(&held)?);
     drop(pty);

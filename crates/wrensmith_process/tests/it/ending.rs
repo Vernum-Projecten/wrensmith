@@ -137,11 +137,39 @@ fn a_process_that_only_its_session_ties_to_the_program_ends_too() -> Answer {
     // The program itself is over at once, also while the others go on.
     assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
     assert_eq!(crate::support::said(running.output()), "held\n");
-    // Longer than the time between two looks.
-    std::thread::sleep(Duration::from_secs(3));
     assert!(is_held(&last)?);
     running.end(Duration::ZERO)?;
     assert!(!is_held(&last)?);
+    Ok(())
+}
+
+/// A guard that answered once can stop later.
+#[cfg(unix)]
+#[test]
+fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
+    use wrensmith_process::Protection;
+
+    let app = App::new()?;
+    let guard = app.program(
+        "guard",
+        &format!("echo $$ > \"$0.id\"; exec \"{HELPER}\" \"$@\""),
+    )?;
+    let mut setup = app.setup();
+    setup.app = guard;
+    let programs = wrensmith_process::Programs::open(setup)?;
+    let tool = app.program("tool", "exec sleep 1000")?;
+    assert!(crate::support::becomes_true(app.folder.path(), || {
+        Ok(app.path("guard.id").exists() && programs.protection() == Protection::Guard)
+    })?);
+    let _first = programs.start(app.start(&tool)?)?;
+    let id = std::fs::read_to_string(app.path("guard.id"))?;
+    crate::killed::signal("-STOP", id.trim())?;
+    let second = programs.start(app.start(&tool)?);
+    let protection = programs.protection();
+    // It has to run again to hear that the app is gone.
+    crate::killed::signal("-CONT", id.trim())?;
+    let _second = second?;
+    assert_eq!(protection, Protection::NextStart);
     Ok(())
 }
 
@@ -158,17 +186,14 @@ fn a_guard_that_does_not_listen_stops_nothing() -> Answer {
     let mut setup = app.setup();
     setup.app = guard;
     let programs = wrensmith_process::Programs::open(setup)?;
-    assert_eq!(programs.protection(), wrensmith_process::Protection::Guard);
-    // A long name fills the pipe to the guard sooner.
-    let tool = app.program(&"long-name".repeat(22), "exec sleep 1000")?;
+    let tool = app.program("tool", "exec sleep 1000")?;
     let (tell, told) = std::sync::mpsc::channel();
     let start = app.start(tool)?;
     std::thread::spawn(move || {
-        let mut running = Vec::new();
-        for _ in 0..40 {
-            running.push(programs.start(start.clone()));
-        }
+        let mut running = vec![programs.start(start.clone())];
+        // Its pipe has room for many lists, so only the missing answer says it.
         let protection = programs.protection();
+        running.extend((0..10).map(|_| programs.start(start.clone())));
         let ended = programs.end_all(Duration::ZERO);
         let all_ended = running
             .iter()

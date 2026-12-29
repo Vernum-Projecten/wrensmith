@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::Duration;
 
 use super::Environment;
@@ -113,8 +116,45 @@ impl Answer {
 enum State {
     /// The first question has no answer yet.
     Asking,
-    /// This is the last answer. A new question can be open.
-    Known { answer: Arc<Answer>, asking: bool },
+    /// This is the last answer, and how far the newest question is.
+    Known {
+        answer: Arc<Answer>,
+        question: Question,
+    },
+}
+
+/// Says how far a question for the environment is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Question {
+    Open,
+    /// Its time is up and nobody waits for it any more. It can still answer.
+    Late,
+    Answered,
+}
+
+impl State {
+    fn is_open(&self) -> bool {
+        matches!(
+            self,
+            Self::Asking
+                | Self::Known {
+                    question: Question::Open,
+                    ..
+                }
+        )
+    }
+
+    /// Takes a new answer, unless an earlier one is better.
+    fn take(&mut self, answer: Answer, question: Question) {
+        let earlier = match &*self {
+            Self::Asking => None,
+            Self::Known { answer, .. } => Some(Arc::clone(answer)),
+        };
+        *self = Self::Known {
+            answer: Arc::new(answer.after(earlier.as_deref())),
+            question,
+        };
+    }
 }
 
 /// Keeps the environment of the user.
@@ -133,44 +173,70 @@ impl Store {
         }
     }
 
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Says whether a new question may start, and notes that it does.
+    ///
+    /// Only one runs at a time. A late one counts, because whatever holds it would hold the
+    /// next one too.
     pub(crate) fn begin_again(&self) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        match &mut *state {
-            State::Asking | State::Known { asking: true, .. } => false,
-            State::Known { asking, .. } => {
-                *asking = true;
+        match &mut *self.lock() {
+            State::Known { question, .. } if *question == Question::Answered => {
+                *question = Question::Open;
                 true
             }
+            State::Asking | State::Known { .. } => false,
         }
     }
 
     /// Takes a new answer, unless an earlier one is better.
     pub(crate) fn answered(&self, answer: Answer) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let earlier = match &*state {
-            State::Asking => None,
-            State::Known { answer, .. } => Some(Arc::clone(answer)),
-        };
-        *state = State::Known {
-            answer: Arc::new(answer.after(earlier.as_deref())),
-            asking: false,
-        };
-        drop(state);
+        self.lock().take(answer, Question::Answered);
         self.changed.notify_all();
+    }
+
+    /// Asks in a thread of its own, and takes `instead` when that needs longer than `limit`.
+    ///
+    /// So every question has an answer in time, also when the system itself does not return,
+    /// as with a shell on a disk that does not answer. An answer that comes later still counts.
+    pub(crate) fn ask_within(
+        self: &Arc<Self>,
+        limit: Duration,
+        instead: impl FnOnce() -> Answer,
+        ask: impl FnOnce() -> Answer + Send + 'static,
+    ) {
+        let store = Arc::clone(self);
+        let asking = thread::Builder::new()
+            .name("login shell".into())
+            .spawn(move || store.answered(ask()));
+        if let Err(error) = asking {
+            tracing::warn!(%error, "nobody asks for the environment");
+            return self.answered(instead());
+        }
+        let (mut state, waited) = self
+            .changed
+            .wait_timeout_while(self.lock(), limit, |state| state.is_open())
+            .unwrap_or_else(PoisonError::into_inner);
+        if waited.timed_out() {
+            state.take(instead(), Question::Late);
+            drop(state);
+            self.changed.notify_all();
+        }
     }
 
     /// Returns the last answer, or `None` when there is none yet.
     pub(crate) fn known(&self) -> Option<Arc<Answer>> {
-        match &*self.state.lock().unwrap_or_else(PoisonError::into_inner) {
+        match &*self.lock() {
             State::Asking => None,
             State::Known { answer, .. } => Some(Arc::clone(answer)),
         }
     }
 
-    /// Waits for the first answer. The question has a time limit, so this has one too.
+    /// Waits for the first answer, which [`Store::ask_within`] gives in time.
     pub(crate) fn wait(&self) -> Arc<Answer> {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.lock();
         loop {
             if let State::Known { answer, .. } = &*state {
                 return Arc::clone(answer);
@@ -182,13 +248,13 @@ impl Store {
         }
     }
 
-    /// Waits until no question is open. The question has a time limit, so this has one too.
+    /// Waits until no question is open. [`Store::ask_within`] sees to that in time.
     pub(crate) fn wait_until_answered(&self) -> Arc<Answer> {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.lock();
         loop {
             if let State::Known {
                 answer,
-                asking: false,
+                question: Question::Late | Question::Answered,
             } = &*state
             {
                 return Arc::clone(answer);
@@ -205,26 +271,11 @@ impl Store {
 #[cfg(unix)]
 pub(crate) fn ask(of_the_app: &Environment, limit: Duration, launch: shell::Launch<'_>) -> Answer {
     let account = shell::Account::of_the_user();
-    let mut base = of_the_app.clone();
-    appimage::clean(&mut base, account.home.as_deref());
-    // A window manager hands these to the app for its own first window only.
-    for once in [
-        "DESKTOP_STARTUP_ID",
-        "XDG_ACTIVATION_TOKEN",
-        "PWD",
-        "OLDPWD",
-    ] {
-        base.remove(once);
-    }
-    let home = base
-        .get("HOME")
-        .map(std::path::PathBuf::from)
-        .filter(|home| home.is_absolute())
-        .or_else(|| account.home.clone());
+    let (base, home) = without_the_app(of_the_app, account.home.as_deref());
     let answer = shell::of_the_user(&base, &account)
         .ok_or(ShellError::NoShell)
         .and_then(|shell| {
-            let folder = home.as_deref().unwrap_or(std::path::Path::new("/"));
+            let folder = home.as_deref().unwrap_or(Path::new("/"));
             shell::ask(&shell, &base, folder, limit, launch)
         });
     match answer {
@@ -237,11 +288,58 @@ pub(crate) fn ask(of_the_app: &Environment, limit: Duration, launch: shell::Laun
         }
         Err(problem) => {
             tracing::warn!(%problem, "the login shell did not tell its environment");
-            add_usual_folders(&mut base, home.as_deref());
-            let problem = EnvironmentProblem::NoAnswer(Arc::new(problem));
-            Answer::new(base, Source::TheApp, Some(problem))
+            of_the_app_instead(base, home.as_deref(), problem)
         }
     }
+}
+
+/// Returns what programs get when the question took too long. It asks the system nothing,
+/// because that could be what takes long.
+#[cfg(unix)]
+pub(crate) fn too_late(of_the_app: &Environment, limit: Duration) -> Answer {
+    let (base, home) = without_the_app(of_the_app, None);
+    of_the_app_instead(base, home.as_deref(), ShellError::TooSlow(limit))
+}
+
+/// Returns what programs get when the question took too long.
+#[cfg(windows)]
+pub(crate) fn too_late(of_the_app: &Environment, _limit: Duration) -> Answer {
+    let problem = ShellError::Registry(std::io::ErrorKind::TimedOut.into());
+    let problem = EnvironmentProblem::NoAnswer(Arc::new(problem));
+    Answer::new(of_the_app.clone(), Source::TheApp, Some(problem))
+}
+
+/// Returns the environment of the app without what is only meant for the app, and the home
+/// folder. `home` is the one that the system knows.
+#[cfg(unix)]
+fn without_the_app(
+    of_the_app: &Environment,
+    home: Option<&Path>,
+) -> (Environment, Option<PathBuf>) {
+    let mut base = of_the_app.clone();
+    appimage::clean(&mut base, home);
+    // A window manager hands these to the app for its own first window only.
+    for once in [
+        "DESKTOP_STARTUP_ID",
+        "XDG_ACTIVATION_TOKEN",
+        "PWD",
+        "OLDPWD",
+    ] {
+        base.remove(once);
+    }
+    let home = base
+        .get("HOME")
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+        .or_else(|| home.map(Path::to_path_buf));
+    (base, home)
+}
+
+#[cfg(unix)]
+fn of_the_app_instead(mut base: Environment, home: Option<&Path>, problem: ShellError) -> Answer {
+    add_usual_folders(&mut base, home);
+    let problem = EnvironmentProblem::NoAnswer(Arc::new(problem));
+    Answer::new(base, Source::TheApp, Some(problem))
 }
 
 /// Finds out which environment the user's own programs get.
@@ -261,8 +359,11 @@ pub(crate) fn ask(of_the_app: &Environment) -> Answer {
 }
 
 /// Adds the folders where tools usually are, behind the ones that `PATH` has.
+///
+/// It does not look whether they exist. A missing one does no harm in `PATH`, and a look at a
+/// disk that does not answer would hold everything up.
 #[cfg(unix)]
-fn add_usual_folders(environment: &mut Environment, home: Option<&std::path::Path>) {
+fn add_usual_folders(environment: &mut Environment, home: Option<&Path>) {
     let mut folders = environment.path_folders();
     let of_the_user = [".cargo/bin", ".local/bin"];
     let of_the_computer = [
@@ -276,9 +377,9 @@ fn add_usual_folders(environment: &mut Environment, home: Option<&std::path::Pat
     let usual = of_the_user
         .iter()
         .filter_map(|folder| Some(home?.join(folder)))
-        .chain(of_the_computer.iter().map(std::path::PathBuf::from));
+        .chain(of_the_computer.iter().map(PathBuf::from));
     for folder in usual {
-        if folder.is_dir() && !folders.contains(&folder) {
+        if !folders.contains(&folder) {
             folders.push(folder);
         }
     }
@@ -292,6 +393,8 @@ fn add_usual_folders(environment: &mut Environment, home: Option<&std::path::Pat
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
     use super::*;
 
     fn answer(tool: &str, source: Source) -> Answer {
@@ -304,6 +407,53 @@ mod tests {
             Source::LoginShell | Source::Registry => None,
         };
         Answer::new(environment, source, problem)
+    }
+
+    /// As with a shell on a disk that does not answer: even its start does not return.
+    #[test]
+    fn a_question_that_hangs_holds_nobody_up_and_can_still_answer() {
+        const LONG: Duration = Duration::from_secs(60);
+        let (go_on, gate) = mpsc::channel::<()>();
+        let store = Arc::new(Store::asking());
+        let asked = Arc::clone(&store);
+        let (tell, told) = mpsc::channel();
+        thread::spawn(move || {
+            asked.ask_within(
+                Duration::from_millis(20),
+                || answer("instead", Source::TheApp),
+                move || {
+                    gate.recv().expect("a test that goes on");
+                    answer("late", Source::LoginShell)
+                },
+            );
+            tell.send((asked.wait(), asked.wait_until_answered()))
+        });
+        let (first, second) = told.recv_timeout(LONG).expect("an answer in time");
+        for now in [first, second] {
+            assert_eq!(now.environment.get("PATH"), Some("instead".as_ref()));
+            assert_eq!(now.origin.source, Source::TheApp);
+        }
+        // The next question would hang as well, so it does not start.
+        assert!(!store.begin_again());
+
+        go_on.send(()).expect("a question that hangs");
+        let (late, waited) = store
+            .changed
+            .wait_timeout_while(store.lock(), LONG, |state| {
+                !matches!(
+                    state,
+                    State::Known {
+                        question: Question::Answered,
+                        ..
+                    }
+                )
+            })
+            .expect("no panic");
+        assert!(!waited.timed_out());
+        drop(late);
+        let now = store.wait();
+        assert_eq!(now.environment.get("PATH"), Some("late".as_ref()));
+        assert!(store.begin_again());
     }
 
     #[test]

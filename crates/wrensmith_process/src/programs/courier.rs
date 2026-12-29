@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::VecDeque;
 use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Brings the newest value somewhere in a thread of its own.
 ///
@@ -25,7 +26,11 @@ struct Shared<T> {
 struct State<T> {
     waiting: Option<T>,
     given: u64,
+    /// The numbers of the values that were sent and have not arrived.
+    underway: VecDeque<u64>,
     arrived: u64,
+    /// When the oldest value was given that has not arrived, or was overtaken.
+    since: Option<Instant>,
     /// Someone waited in vain. Nobody waits again until it goes on.
     stuck: bool,
     broken: bool,
@@ -38,36 +43,11 @@ impl<T: Send + 'static> Courier<T> {
         name: &str,
         mut carry: impl FnMut(T) -> io::Result<()> + Send + 'static,
     ) -> io::Result<Self> {
-        let shared = Arc::new(Shared {
-            state: Mutex::new(State {
-                waiting: None,
-                given: 0,
-                arrived: 0,
-                stuck: false,
-                broken: false,
-                closed: false,
-            }),
-            changed: Condvar::new(),
-        });
+        let shared = Arc::new(Shared::new());
         let theirs = Arc::clone(&shared);
         thread::Builder::new().name(name.into()).spawn(move || {
-            while let Some((value, number)) = theirs.next() {
-                let result = carry(value);
-                let mut state = theirs.lock();
-                match result {
-                    Ok(()) => {
-                        state.arrived = number;
-                        state.stuck = false;
-                    }
-                    Err(error) => {
-                        tracing::warn!(%error, "the list of programs did not arrive");
-                        state.broken = true;
-                    }
-                }
-                let broken = state.broken;
-                drop(state);
-                theirs.changed.notify_all();
-                if broken {
+            while let Some(value) = theirs.next() {
+                if !theirs.heard(carry(value)) {
                     return;
                 }
             }
@@ -75,10 +55,37 @@ impl<T: Send + 'static> Courier<T> {
         Ok(Self { shared })
     }
 
+    /// The same for a place that says when it has a value. `answer` waits for that.
+    ///
+    /// A newer value does not wait for the answer to an older one, so the place finds the
+    /// newest value when it listens again, also when this process is gone by then.
+    pub(super) fn with_answers(
+        name: &str,
+        mut carry: impl FnMut(T) -> io::Result<()> + Send + 'static,
+        mut answer: impl FnMut() -> io::Result<()> + Send + 'static,
+    ) -> io::Result<Self> {
+        let shared = Arc::new(Shared::new());
+        let theirs = Arc::clone(&shared);
+        thread::Builder::new()
+            .name(format!("{name} answers"))
+            .spawn(move || while theirs.heard(answer()) {})?;
+        let theirs = Arc::clone(&shared);
+        let carrying = thread::Builder::new().name(name.into()).spawn(move || {
+            while let Some(value) = theirs.next() {
+                if let Err(error) = carry(value) {
+                    theirs.heard(Err(error));
+                    return;
+                }
+            }
+        });
+        carrying.map(|_thread| Self { shared })
+    }
+
     pub(super) fn give(&self, value: T) {
         let mut state = self.shared.lock();
         state.waiting = Some(value);
         state.given = state.given.saturating_add(1);
+        state.since.get_or_insert_with(Instant::now);
         drop(state);
         self.shared.changed.notify_all();
     }
@@ -103,28 +110,73 @@ impl<T: Send + 'static> Courier<T> {
         arrived
     }
 
-    /// Says whether values still arrive.
-    pub(super) fn works(&self) -> bool {
+    /// Says whether values still arrive, each within `limit`. It never waits.
+    pub(super) fn works(&self, limit: Duration) -> bool {
         let state = self.shared.lock();
-        !state.stuck && !state.broken
+        let late = state.since.is_some_and(|since| since.elapsed() > limit);
+        !late && !state.stuck && !state.broken
     }
 }
 
 impl<T> Shared<T> {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(State {
+                waiting: None,
+                given: 0,
+                underway: VecDeque::new(),
+                arrived: 0,
+                since: None,
+                stuck: false,
+                broken: false,
+                closed: false,
+            }),
+            changed: Condvar::new(),
+        }
+    }
+
+    /// Notes what became of the oldest value on its way, and says whether to go on.
+    fn heard(&self, result: io::Result<()>) -> bool {
+        let mut state = self.lock();
+        match result {
+            Ok(()) => {
+                // An answer without a value says nothing.
+                if let Some(number) = state.underway.pop_front() {
+                    state.arrived = number;
+                    state.stuck = false;
+                    state.since = (state.given > number).then(Instant::now);
+                }
+            }
+            Err(error) => {
+                if !state.closed {
+                    tracing::warn!(%error, "the list of programs did not arrive");
+                }
+                state.broken = true;
+            }
+        }
+        let goes_on = !state.broken;
+        drop(state);
+        self.changed.notify_all();
+        goes_on
+    }
+
     fn lock(&self) -> MutexGuard<'_, State<T>> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Waits for a value. The last one is still brought after the courier was closed.
-    fn next(&self) -> Option<(T, u64)> {
+    fn next(&self) -> Option<T> {
         let mut state = self
             .changed
             .wait_while(self.lock(), |state| {
-                state.waiting.is_none() && !state.closed
+                state.waiting.is_none() && !state.closed && !state.broken
             })
             .unwrap_or_else(PoisonError::into_inner);
         let number = state.given;
-        state.waiting.take().map(|value| (value, number))
+        let value = state.waiting.take()?;
+        // An answer can come before the value is sent in full.
+        state.underway.push_back(number);
+        Some(value)
     }
 }
 
@@ -151,7 +203,7 @@ mod tests {
         })
         .expect("a thread");
         courier.give(1);
-        assert!(courier.wait(LONG) && courier.works());
+        assert!(courier.wait(LONG) && courier.works(LONG));
         courier.give(2);
         drop(courier);
         assert_eq!(told.iter().collect::<Vec<_>>(), [1, 2]);
@@ -164,7 +216,7 @@ mod tests {
             .expect("a thread");
         courier.give(1);
         assert!(!courier.wait(Duration::from_millis(20)));
-        assert!(!courier.works());
+        assert!(!courier.works(LONG));
         // This would take a minute if it waited again.
         let begun = std::time::Instant::now();
         courier.give(2);
@@ -173,10 +225,38 @@ mod tests {
 
         go_on.send(()).expect("a listener");
         go_on.send(()).expect("a listener");
-        while !courier.works() {
+        while !courier.works(LONG) {
             thread::yield_now();
         }
         assert!(courier.wait(LONG));
+    }
+
+    /// The place can wake up after this process is gone, and then only what was sent counts.
+    #[test]
+    fn a_newer_value_is_sent_before_the_answer_to_an_older_one() {
+        let (tell, told) = mpsc::channel();
+        let (answers, answered) = mpsc::channel::<()>();
+        let courier = Courier::with_answers(
+            "test",
+            move |value| tell.send(value).map_err(io::Error::other),
+            move || answered.recv().map_err(io::Error::other),
+        )
+        .expect("threads");
+        courier.give(1);
+        assert_eq!(told.recv_timeout(LONG), Ok(1));
+        courier.give(2);
+        assert_eq!(told.recv_timeout(LONG), Ok(2));
+        assert!(!courier.works(Duration::ZERO));
+        answers.send(()).expect("a listener");
+        assert!(!courier.wait(Duration::from_millis(20)));
+        answers.send(()).expect("a listener");
+        while !courier.works(Duration::ZERO) {
+            thread::yield_now();
+        }
+        assert!(courier.wait(LONG));
+        drop(answers);
+        courier.give(3);
+        assert!(!courier.wait(LONG));
     }
 
     #[test]
@@ -185,6 +265,23 @@ mod tests {
             Courier::new("test", |_: u8| Err(io::Error::other("gone"))).expect("a thread");
         courier.give(1);
         assert!(!courier.wait(LONG));
-        assert!(!courier.works());
+        assert!(!courier.works(LONG));
+    }
+
+    #[test]
+    fn a_place_that_hangs_is_known_also_when_nobody_waits_for_it() {
+        let (go_on, gate) = mpsc::channel::<()>();
+        let (tell, told) = mpsc::channel();
+        let courier = Courier::new("test", move |_: u8| {
+            tell.send(()).map_err(io::Error::other)?;
+            gate.recv().map_err(io::Error::other)
+        })
+        .expect("a thread");
+        assert!(courier.works(Duration::ZERO));
+        courier.give(1);
+        told.recv_timeout(LONG).expect("a value on its way");
+        assert!(courier.works(LONG) && !courier.works(Duration::ZERO));
+        go_on.send(()).expect("a listener");
+        assert!(courier.wait(LONG) && courier.works(Duration::ZERO));
     }
 }

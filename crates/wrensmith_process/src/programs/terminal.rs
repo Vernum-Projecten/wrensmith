@@ -119,6 +119,8 @@ impl Programs {
 
     /// Makes a program that the terminal started end with the app. Call it right after the start.
     ///
+    /// This can wait two seconds for the guard and the disk, so call it in the background.
+    ///
     /// The program has to lead a session of its own, as `alacritty_terminal` does it. The
     /// terminal stays the one that collects it.
     ///
