@@ -305,6 +305,24 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 - What someone makes with Blender is their own property, including `.blend` files, also in
   commercial games. <https://www.blender.org/about/license/#artwork>
 
+## Updates
+
+Read on 2026-12-29 for ADR 0030.
+
+- `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
+  takes the version from a JSON file without a signature.
+  [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)
+- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files.
+  <https://github.com/crabnebula-dev/cargo-packager>
+- Velopack 1.2.161 (2026-09-29) checks the size and hash of a download.
+  [Source](https://raw.githubusercontent.com/velopack/velopack/1.2.161/src/lib-rust/src/manager.rs)
+- GitHub's API allows 60 requests an hour for one address without a login.
+  <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
+- A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.
+  <https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases>
+- GitHub Pages has a soft limit of 100 GB a month.
+  <https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits>
+
 ## Still to verify
 
 - The terms for using the MCP logo. The logo files are in the
