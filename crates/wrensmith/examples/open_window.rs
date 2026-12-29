@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Opens the real main window, waits until it has drawn, and closes it.

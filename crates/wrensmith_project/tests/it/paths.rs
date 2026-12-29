@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A path of a project never leads out of it (threat T-10).
