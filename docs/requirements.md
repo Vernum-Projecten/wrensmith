@@ -233,10 +233,11 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AST-1 | Must | Browse the project's models, images, sounds and scenes, with previews. |
 | AST-2 | Must | Add files by dragging them in, and copy them into the project. |
 | AST-3 | Must | Report missing and broken assets with the places that use them. |
-| AST-4 | Should | Update the references when an asset is moved or renamed in the app. |
+| AST-4 | Must | Update the references when an asset is moved or renamed in the app. |
 | AST-5 | Must | Search and filter assets by type and folder. |
 | AST-6 | Must | Drag an asset into the 3D view or onto a field of the inspector. |
 | AST-7 | Should | Set size and compression for images, and quality for sounds, per file or folder. |
+| AST-8 | Must | Show the folders as a tree that folds out, and make, rename, move and delete folders and files in it. |
 
 ### Shipping a game
 
