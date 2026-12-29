@@ -7,6 +7,7 @@ use toml_edit::Item;
 use super::{Kind, ValueProblem};
 
 const THEMES: [&str; 3] = ["system", "light", "dark"];
+const CONTRASTS: [&str; 2] = ["normal", "strong"];
 const SYSTEM: &str = "system";
 
 /// Which of the two looks the app has.
@@ -28,6 +29,29 @@ impl Theme {
             Self::System => "system",
             Self::Light => "light",
             Self::Dark => "dark",
+        }
+    }
+}
+
+/// How far text and edges stand out from what is behind them.
+///
+/// It is a name and no switch, so that a later value can follow the system.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Contrast {
+    /// The usual colours.
+    Normal,
+    /// The colours with the strongest contrast.
+    Strong,
+}
+
+impl Contrast {
+    /// Returns the name in the settings file.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Strong => "strong",
         }
     }
 }
@@ -106,6 +130,14 @@ pub(super) fn read_theme(item: &Item) -> Result<Theme, ValueProblem> {
         "light" => Ok(Theme::Light),
         "dark" => Ok(Theme::Dark),
         _ => Err(ValueProblem::NotOneOf(&THEMES)),
+    }
+}
+
+pub(super) fn read_contrast(item: &Item) -> Result<Contrast, ValueProblem> {
+    match read_text(item)? {
+        "normal" => Ok(Contrast::Normal),
+        "strong" => Ok(Contrast::Strong),
+        _ => Err(ValueProblem::NotOneOf(&CONTRASTS)),
     }
 }
 

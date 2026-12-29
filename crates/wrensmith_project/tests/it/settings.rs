@@ -11,9 +11,9 @@ use std::thread;
 use proptest::prelude::{ProptestConfig, any, prop, prop_assert, prop_assert_eq, proptest};
 use tempfile::TempDir;
 use wrensmith_project::settings::{
-    CHECK_FOR_UPDATES, Kind, LANGUAGE, Language, LanguageTag, Level, Place, Problem, ProblemKind,
-    ProjectFolder, SetError, Settings, SettingsFiles, TEXT_SIZE, THEME, TextSize, Theme,
-    ValueProblem,
+    CHECK_FOR_UPDATES, CONTRAST, Contrast, Kind, LANGUAGE, Language, LanguageTag, Level, Place,
+    Problem, ProblemKind, ProjectFolder, SetError, Settings, SettingsFiles, TEXT_SIZE, THEME,
+    TextSize, Theme, ValueProblem,
 };
 use wrensmith_project::{BrokenReason, Build, ChangeError, Folders, ProjectRoot};
 
@@ -269,6 +269,8 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
             "one of: system, light, dark",
         ),
         ("interface.theme = 1", "a text between quotes"),
+        ("interface.contrast = \"hunter2\"", "one of: normal, strong"),
+        ("interface.contrast = true", "a text between quotes"),
         ("interface.text_size = 74", "from 75 to 200"),
         ("interface.text_size = 1.5", "a whole number"),
         ("interface.language = \"hunter 2\"", "a language tag"),
@@ -284,6 +286,24 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
         assert!(found.to_string().contains(reason), "{text}: {found}");
         assert!(!format!("{problem:?}").contains("hunter"), "{text}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_person_and_a_project_can_ask_for_a_strong_contrast() -> Outcome {
+    let setup = Setup::new()?;
+    assert_eq!(setup.read().get(&CONTRAST), Contrast::Normal);
+    for level in [Level::User, Level::SharedProject, Level::LocalProject] {
+        let contrast = match level {
+            Level::SharedProject => Contrast::Normal,
+            Level::Default | Level::User | Level::LocalProject => Contrast::Strong,
+        };
+        setup.files.set(setup.place(level), &CONTRAST, &contrast)?;
+        let settings = setup.read();
+        assert_eq!(settings.get(&CONTRAST), contrast, "{level:?}");
+        assert_eq!(settings.level(&CONTRAST), level);
+    }
+    assert!(setup.text(Level::User)?.contains("contrast = \"strong\""));
     Ok(())
 }
 

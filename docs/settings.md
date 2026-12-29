@@ -45,6 +45,7 @@ project that tries is reported, and the value does not count.
 | Name | Values | Default | A project may set it |
 | --- | --- | --- | --- |
 | `interface.theme` | `"system"`, `"light"`, `"dark"` | `"system"` | Yes |
+| `interface.contrast` | `"normal"`, `"strong"` | `"normal"` | Yes |
 | `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Yes |
 | `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | No |
 | `updates.check` | `true`, `false` | `true` | No |
