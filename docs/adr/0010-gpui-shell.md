@@ -3,7 +3,8 @@
 
 # 0010: Build the interface with GPUI, and run Bevy beside it
 
-Status: proposed, 2026-12-29. Spikes S1 and S2 decide.
+Status: accepted, 2026-12-29, on the results of spikes S1 and S2 on macOS. It is decided again
+if the [checks on Windows and Linux](https://github.com/Vernum-Projecten/wrensmith/issues/83) fail.
 
 ## Context
 
@@ -54,8 +55,7 @@ Sharing them on the graphics card comes later if measurements ask for it. GPUI
 ## What S1 measured on macOS
 
 Measured on 2026-12-29 on an Apple M5 Pro with 48 GB, a development build and a scene
-with 12 simple creatures. Windows and Linux still have to be measured, so this decision
-stays proposed.
+with 12 simple creatures. Windows, Linux and a large scene still have to be measured.
 
 | Picture | Game makes | Window draws | Input to picture, middle | Slowest 5% take more than |
 | --- | --- | --- | --- | --- |

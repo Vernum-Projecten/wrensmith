@@ -3,7 +3,8 @@
 
 # 0012: A versioned protocol between processes
 
-Status: proposed, 2026-12-29. Spike S1 decides.
+Status: accepted, 2026-12-29, on the results of spike S1 on macOS. It is decided again if the
+[checks on Windows and Linux](https://github.com/Vernum-Projecten/wrensmith/issues/83) fail.
 
 ## Context
 
@@ -34,5 +35,7 @@ agreement.
   frames. Selecting, moving, changing values and keys all worked over it. The test used a
   local network port with a token and plain JSON. The private socket and the final
   encoding still have to be built and measured.
-- Jackdaw has its own protocol for the game. S1 decides whether Wrensmith uses it,
-  wraps it or adds to it. The encoding is chosen there too, by measurement.
+- Version 0.1.0 has the separate engine process. People edit a scene by hand in it, also when
+  the game does not run or does not compile, so a small plugin inside the game is not enough.
+- Jackdaw has its own protocol for the game. S1 worked with messages of our own, so Wrensmith
+  uses those. The encoding is chosen by measurement when `wrensmith_link` is built.
