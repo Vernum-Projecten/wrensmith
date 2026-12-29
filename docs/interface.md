@@ -82,10 +82,10 @@ game maker finds things where they expect them. The
 |           |              3D view               | Every component |
 |           |        [selected] + message box    | of the entity   |
 +-----------+------------------------------------+                 |
-| Assets | Console | Problems | Profiler         |                 |
+| Assets | Console | Problems                    |                 |
 | folders | previews of every asset             | Add component   |
 +------------------------------------------------+-----------------+
-| Saved            Errors  Warnings  Git branch  [MCP *]           |
+| [Work] Saved     Errors  Warnings  Git branch  [MCP 1 *]         |
 +------------------------------------------------------------------+
 ```
 
@@ -114,6 +114,9 @@ game maker finds things where they expect them. The
   settings belong to that project, so they stay a tab in its window.
 - **Each open project has its own window.** A question that needs an answer first is a dialog
   inside the window that it is about.
+- **One place and one name.** A thing stands in one panel or page, and its tab, title and menu
+  item have the same name. The profiler and Git are pages, so they are not in the list of
+  panels. What an agent does is in the Agent tab.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
@@ -128,7 +131,8 @@ game maker finds things where they expect them. The
   page in the settings.
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
-- **Saved** at the bottom left opens the list of background work and messages.
+- **Background work** has a button at the bottom left. It says how much is running, and opens
+  the list of work and messages. Beside it stands if your work is saved.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values

@@ -121,8 +121,6 @@ line when it has the focus. With strong contrast every field has an edge of more
   in that view. A `Notification` would cover the panel below.
 - **MCP server:** the title and the server buttons stay, and the rest scrolls. Without
   connections it says that a tool connects by itself when it starts in the project.
-- **The number beside the MCP button** is new. The pictures of the MCP server and of the editor
-  without an AI tool are renewed. The other pictures show the button without a number.
 - **Make a model:** the remove button of a picture shows only under the mouse in `Attachment`.
   We add a visible way.
 - **Draw:** "Add a thing from the scene" is the way without a mouse.

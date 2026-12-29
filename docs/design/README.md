@@ -16,9 +16,9 @@ An AI made the drawings and the game scene in them, see the
 
 ### Home
 
-Projects, what waits for you, and the state of this computer. Requirements: PRJ-2, FST-1, DSK-5.
+Projects, what waits for you, and first steps. When this computer misses something that a build needs, a card at the top says what. Requirements: PRJ-2, FST-1, DSK-5.
 
-![Home screen: projects, what waits for you, and the state of this computer](home.jpg)
+![Home screen: projects, what waits for you, and first steps](home.jpg)
 
 ### New project
 
