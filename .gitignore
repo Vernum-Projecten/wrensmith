@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-License-Identifier: MIT
+
+target/
+.DS_Store
+.idea/
+.claude/worktrees/
+.claude/settings.local.json
+*.p12
+*.p8
+.env*

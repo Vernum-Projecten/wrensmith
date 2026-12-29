@@ -1,0 +1,105 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT -->
+
+# Research
+
+Checked on 2026-12-29. Recheck a fact before relying on it in code or a release.
+
+## Bevy
+
+- Bevy 0.20 was released on 8 October 2026, and crates.io lists 0.20.1.
+  <https://bevy.org/news/bevy-0-20/>
+- An official editor is the project's next priority and has no date. It is
+  planned as "a normal Bevy app built on top of Bevy UI + BSN".
+  <https://bevy.org/news/bevys-sixth-birthday/>
+- Bevy 0.20 has no built-in loader for `.bsn` files. Jackdaw brings its own.
+  <https://bevy.org/news/bevy-0-20/>
+
+## Jackdaw
+
+Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
+
+- Licensed MIT or Apache-2.0. Release 0.20.2 is on crates.io, and the
+  `release-0.20` branch targets Bevy 0.20.
+- Offers two ways to extend it: `JackdawEditorPlugins` for a custom standalone
+  editor, and signed runtime extensions.
+- Has a viewport, inspector, terrain, brushes, `.bsn` scenes, and play in the
+  editor with the game in its own process.
+- Has an MCP server whose document edits can be undone.
+- Builds for Linux x86-64, macOS Apple Silicon and Windows x86-64. No Apple
+  signing or notarization step was found in its workflows.
+- Calls itself "Very early in dev, expect bugs and changes!"
+- No built-in agent terminal, Blender integration or project checkpoints were
+  found. These are where Wrensmith adds something.
+
+## Related crates
+
+| Crate | Version | Use |
+| --- | --- | --- |
+| `bevy_brp_mcp` | 0.24.1 | MCP for a running Bevy game, supports 0.20. An alternative for live game access |
+| `avian3d` | 0.8.0 | Physics, supports 0.20 |
+| `bevy_skein` | 0.7.0 | Bevy components set in Blender, supports 0.20 |
+| `rmcp` | 3.17.1 | Rust MCP SDK |
+| `alacritty_terminal` | 0.26.0 | Terminal state |
+| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
+
+## AI vendors
+
+This is a reading of public pages by a developer. It is no legal advice.
+
+### Anthropic: Claude Code
+
+<https://code.claude.com/docs/en/legal-and-compliance>
+
+- Third-party developers may not "offer Claude.ai login into their own
+  applications" or route requests through a user's plan credentials.
+- The page says its rules do not prevent "an end user from signing in to the
+  unmodified Claude Code binary with their own Claude subscription".
+- "preinstalling or running Claude Code in your products or services" requires
+  the Commercial Terms. Whether a desktop app that starts the user's own
+  installation falls under this is unstated. **Ask Anthropic before the public
+  release.**
+- Plain text may say that a product runs Claude Code. Product names and logos
+  may not use the brand.
+
+### OpenAI: Codex CLI
+
+- MCP servers are configured in `~/.codex/config.toml`, or in
+  `.codex/config.toml` for trusted projects.
+  <https://learn.chatgpt.com/docs/extend/mcp>
+- No statement was found on starting the unmodified CLI from another app. **Ask
+  OpenAI before the public release.**
+- "Sign in with ChatGPT" officially lets open source apps use a user's plan. The
+  app then holds the user's tokens, which AI-3 rules out.
+  <https://developers.openai.com/siwc/quickstart.md>
+
+### Google: Antigravity CLI
+
+- Free and Google AI Pro and Ultra access moved from Gemini CLI to Antigravity
+  CLI (`agy`) on 18 June 2026. Gemini CLI remains for enterprise use.
+  <https://github.com/google-gemini/gemini-cli>
+- The terms permit running the unmodified program "through its supported
+  interfaces", including "wrapping it with a third-party user interface".
+  <https://antigravity.google/terms/>
+- They forbid using its credentials directly in third-party software.
+- MCP servers for one project go in `.agents/mcp_config.json`.
+  <https://antigravity.google/docs/mcp/>
+
+## Still to verify
+
+These come from general knowledge. The official pages could not be read by an
+automated client on the date above.
+
+- The licence that Python code using Blender's `bpy` module needs when it is
+  distributed. <https://docs.blender.org/manual/en/latest/advanced/extensions/licenses.html>
+- Blender's flags for background mode and for disabling embedded scripts.
+  <https://docs.blender.org/manual/en/latest/advanced/command_line/arguments.html>
+- Which hardened runtime entitlements the macOS app needs.
+  <https://developer.apple.com/documentation/security/hardened-runtime>
+
+## Name
+
+On the date above, `wrensmith` was unused on crates.io, and a GitHub repository
+search found nothing. A user account with that name exists on GitHub, and
+`wrensmith.com` is registered. A web search found no product with the name. A
+trademark register search is still needed before the public release.

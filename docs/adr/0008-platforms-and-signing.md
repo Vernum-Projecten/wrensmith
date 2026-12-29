@@ -1,0 +1,35 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT -->
+
+# 0008: macOS and Linux first, signed releases
+
+Status: proposed, 2026-12-29. Spike S4 decides.
+
+## Context
+
+macOS warns about apps from unidentified developers. A Developer ID certificate
+is available. Linux has no single equivalent. Windows shows its own warnings for
+unsigned or little-known programs.
+
+## Decision
+
+| System | Package | Trust |
+| --- | --- | --- |
+| macOS, Apple Silicon | `.dmg` | Developer ID signature and notarization |
+| Linux, x86-64 | AppImage and `.deb` | Signed checksums |
+| Windows, x86-64, later | Installer | Code signing certificate, chosen when that work starts |
+
+Releases are built in CI. Signing secrets live in a protected GitHub
+environment. The updater verifies a signature made with a separate key.
+
+## Consequences
+
+- Flatpak is left out at first, because its sandbox gets in the way of starting
+  Cargo, Blender and AI CLIs.
+- Jackdaw's runtime extensions are native libraries signed by others. Loading
+  them in a hardened macOS app may need an entitlement that weakens library
+  checks. The preferred start is to leave runtime extensions off.
+- The certificate must belong to the party that publishes the app. Confirm
+  whether that is Vernum Projecten B.V. before the first signed build.
+- Signing proves who published a build. It does not promise that Windows shows
+  no warning for a new program.
