@@ -34,6 +34,7 @@ cannot make untrusted code safe.
 | T-14 | An AI tool does more than the user wants. | Rights per kind of action, for all tools. Going back to a checkpoint stays with the user. |
 | T-15 | Our Git setting for merging scenes runs a program in someone else's project. | It is set only after asking, and starts only our own installed program. |
 | T-16 | An adapter file in a downloaded project starts a harmful program. | Adapters come with the app or from the user's own settings folder. One in a project counts only after the trust prompt, which shows its command. |
+| T-17 | A text from an agent, an add-on or a project shows a picture from the internet, and so tells a server who reads it. | `TextView` fetches such pictures by itself, so the app gives it a loader that only opens files of the project. |
 
 ## Accepted risk
 

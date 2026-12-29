@@ -58,12 +58,22 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
   without keeping the old name (`deprecated_aliases` for actions).
 - Shortcuts are made with `KeyBinding::load`, always with a key context. Shortcuts come
   before `set_menus`, and the menus are set again when shortcuts or the language change.
+  `clear_key_bindings` also removes the keys of GPUI Kit, so a reload adds those again.
 - A right-click menu is a `NativeMenu` made from the same `gpui_kit::Menu` items as the menu
   bar. It is the system's own menu on macOS and Windows, and drawn by GPUI on Linux, where it
   stays inside the window. A menu that opens from a button is a `DropdownMenu`.
 - Focus the thing that was clicked before a `NativeMenu` opens. Its action goes to the focus.
 - Call `set_window_menu` after every `set_menus`. macOS finds the Window menu by its English
   name only, so a translation would lose it.
+- When the focused part disappears, the shortcuts of its window stop working. Each window
+  watches `on_focus_lost` and gives the focus to `focus_lost_restore_target`.
+- `remove_window()` closes without a question. Anything that closes a window with work in it
+  asks first, and `on_window_should_close` asks for the close button of the system.
+- A dialog with its own buttons gives the focus to the first one, and Enter presses it. Set
+  the focus on the safe button and test it.
+- `Tree::set_items` clears the selection. Put it back by id.
+- A field that changes the project sends its command when the person is done (Enter, leaving
+  the field, letting go of a slider), so that one change is one step to undo.
 - An overlay takes the focus and gives it back. Escape closes the top one.
 
 ## Look and words
@@ -77,6 +87,12 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
   `Link` only opens something outside the app.
 - Show what is selected with the fill of the item itself, never with a bar at its side.
 - No action is only visible while the mouse is over it.
+- Every button with only an icon has an `accessibility_label`, and every field has its own
+  name. A tooltip or a label beside it is no name.
+- A result that appears without moving the focus is a `LiveRegion`, so that a screen reader
+  says it.
+- `readonly` on an input does not stop a screen reader from changing it. The model refuses
+  the change too.
 - User-facing text comes from the translation files, one whole sentence per key. The key
   names the purpose, such as `dialog.delete_project.title`.
 - Sentence case. `…` when a command needs another step first. "Cancel" leaves without a

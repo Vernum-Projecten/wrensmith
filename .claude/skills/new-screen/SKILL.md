@@ -14,6 +14,8 @@ first, then the parts, then the code, then the proof.
 ## 1. Read
 
 - The issue, `docs/interface.md`, and the picture of the screen in `docs/design/`.
+- `docs/design/changes.md`, for what has to be different from the picture. Remove a point there
+  when the screen has it.
 - `docs/components.md`, which names the ready component for each part of the designs.
 - `.claude/rules/interface.md`, with the pages that its table names for this part.
 - The nearest screen we already have, its tests, and the source of each GPUI Kit component
