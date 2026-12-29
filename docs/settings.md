@@ -101,8 +101,9 @@ project on a disk that is not connected looks the same, so nothing is removed by
   file or the new one, whole.
 - If `settings.toml` is a symbolic link, it stays one.
 - A read-only file is not changed.
-- When you save the file in a text editor, the app shows the change within a second. If your
-  system does not report changes, the app looks again when you return to its window.
+- When you save the file in a text editor, the app shows the change as soon as your
+  system reports it, which is mostly within a second. The app also looks again when you return
+  to its window.
 
 **A choice cannot be saved.** The app says why and what you can do, and offers to try again. What
 you chose counts until you quit, or until the file gets another value for that setting.

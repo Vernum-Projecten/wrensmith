@@ -124,6 +124,9 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
     function runs. So a thread of ours listens for SIGHUP, SIGINT and SIGTERM.
   - All three give that function 200 milliseconds for work in the background, so we save
     before it returns.
+- A change of a settings file, measured on 2026-12-29 on macOS 27 with a development build: the
+  app needs 0.11 seconds after the system reports it. The system itself took 0.02 to 0.8 seconds,
+  and once 3.9, while other programs kept its `fseventsd` busy.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
   start cannot pass its token on, and the system may only mark the window.
