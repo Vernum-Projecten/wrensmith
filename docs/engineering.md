@@ -37,6 +37,7 @@ flowchart TB
   BL["wrensmith_blender"]
   LINK["wrensmith_link"]
   LSP["wrensmith_lsp"]
+  DESK["wrensmith_desktop"]
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
   APP --> TERM
@@ -47,6 +48,8 @@ flowchart TB
   APP --> BL
   APP --> LINK
   APP --> LSP
+  APP --> DESK
+  DESK --> PRJ
   LSP --> PRJ
   ENG --> LINK
   MCP --> LINK
@@ -67,7 +70,9 @@ flowchart TB
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
 - `wrensmith_project` holds the shared types: project paths, settings and
-  versions.
+  versions. Every file of the user is saved through its one safe function.
+- `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
+  hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
   `#[expect(clippy::disallowed_types, reason = "...")]`.

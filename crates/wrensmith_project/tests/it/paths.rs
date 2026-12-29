@@ -11,7 +11,7 @@ use proptest::prelude::{ProptestConfig, any, prop, prop_assert, proptest};
 use tempfile::TempDir;
 use wrensmith_project::{PathError, ProjectRoot};
 
-type Outcome = Result<(), Box<dyn Error>>;
+use crate::{Outcome, link};
 
 /// A project folder with a secret file beside it.
 fn project() -> Result<(TempDir, ProjectRoot), Box<dyn Error>> {
@@ -21,20 +21,6 @@ fn project() -> Result<(TempDir, ProjectRoot), Box<dyn Error>> {
     fs::write(around.path().join("secret.txt"), "not yours")?;
     let root = ProjectRoot::open(around.path().join("game"))?;
     Ok((around, root))
-}
-
-#[cfg(unix)]
-fn link(to: &Path, at: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(to, at)
-}
-
-#[cfg(windows)]
-fn link(to: &Path, at: &Path) -> std::io::Result<()> {
-    if to.is_dir() {
-        std::os::windows::fs::symlink_dir(to, at)
-    } else {
-        std::os::windows::fs::symlink_file(to, at)
-    }
 }
 
 #[test]
