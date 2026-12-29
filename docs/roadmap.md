@@ -50,7 +50,8 @@ characters. Part of it is made by hand and part by an agent.
 ## Phase 2: your own models, and more tools
 
 Blender export on save, model preview, a material editor, templates, collision shapes,
-controls, light and sky, the undo list, a profiler, and the history of Git. For 2D games: tiles, animation with pictures
+controls, light and sky, the undo list, a profiler, the history of Git, and moving a project to
+a new Bevy version. For 2D games: tiles, animation with pictures
 and collision shapes.
 
 **Proof:** two people outside the project each start a small game of their own, with

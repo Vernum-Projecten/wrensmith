@@ -17,7 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 88 screens and the logo, and
+[screen designs](design/README.md) show 94 screens and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -81,7 +81,9 @@ game maker finds things where they expect them. The
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
 found 271 components and 45 resources, with these kinds of values in them. The field follows
 from the type, so the components of a game work the same way. The design has
-[every kind of value](design/README.md#every-kind-of-value) on one screen.
+[every kind of value](design/README.md#every-kind-of-value) on one screen, and the
+[rare kinds](design/README.md#rare-kinds-of-value) on another. Our names and groups are in
+[`data/bevy/parts.toml`](https://github.com/Vernum-Projecten/wrensmith/blob/main/data/bevy/parts.toml).
 
 | Kind of value | How the inspector shows it |
 | --- | --- |
@@ -92,6 +94,11 @@ from the type, so the components of a game work the same way. The design has
 | Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
 | Loudness | Decibels, or 0 to 1 after a click on the unit |
 | Colour | A picker with transparency. Values above 1 are allowed, because glow uses them |
+| Curve | A line with points that you drag, and the numbers of the chosen point |
+| Columns and rows of a grid | Rows you can add and move, each with a size: fixed, a share, or as needed |
+| Yes or no per direction | A check box for each direction |
+| Table of numbers that moves a picture | Moved, repeat and turned |
+| Special signs of a font | Switches for the common ones, and rows with a code for the others |
 | Colours that flow | A bar with points that move, and a row for each point |
 | On or off | A switch |
 | Choice | A menu. A choice with values of its own shows them below it |
@@ -124,6 +131,8 @@ These rules hold for every component:
   closed line at the end.
 - **Whole scene:** values that belong to the whole scene, such as the background colour, show
   when you select the scene in the tree. Bevy calls them resources.
+- **Not listed by Bevy:** Bevy leaves 240 of its components out of its own list. The useful ones
+  are in ours, such as the sound file, the bent picture of a lens and a list to choose from.
 - **Not offered:** a component that does not offer its values to other programs shows as a
   name with the line of code that would change that. In Bevy itself this holds for the sky of
   real air (`Atmosphere`) and typed text (`EditableText`). `Exposure` and a few others are

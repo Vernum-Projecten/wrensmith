@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Looks every week at the Bevy that is being made, so a change is known months before its
+# release (ADR 0036). The result stands in the summary of the run. It blocks nothing.
+name: Bevy ahead
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: bevy-ahead
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  compare:
+    name: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tools/bevy-values
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries of Bevy on Linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Take the Bevy that is being made
+        run: |
+          set -euo pipefail
+          sed -i 's|^bevy = .*|bevy = { git = "https://github.com/bevyengine/bevy", features = ["reflect_documentation"] }|' Cargo.toml
+          cargo update
+      - name: Compare it with the Bevy that we use
+        run: |
+          set -euo pipefail
+          now="$(find ../../data/bevy -name '*.json' -exec basename {} .json \; | sort -V | tail -1)"
+          {
+            echo "## What changes after Bevy ${now}"
+            echo
+            if cargo run --locked -- save 2> build.txt; then
+              next="$(cd ../../data/bevy && git ls-files --others -- '*.json' | sed 's/\.json$//')"
+              echo '```text'
+              cargo run --locked -- compare "$now" "$next" 2>&1 | grep -vE 'Compiling|Finished|Running' || true
+              echo '```'
+            else
+              echo "The tool does not build or run with it, so reflection itself changed."
+              echo '```text'
+              grep -A7 -E '^error' build.txt | head -80 || tail -20 build.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

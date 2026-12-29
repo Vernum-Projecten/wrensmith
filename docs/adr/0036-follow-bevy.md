@@ -1,0 +1,52 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0036: Keep a list of what Bevy has, and move projects along with rules
+
+Status: accepted, 2026-12-29. The part inside the app is decided again when the first real move
+works.
+
+## Context
+
+Bevy brings a new version with breaking changes every 3.5 to 5.3 months, and the owner asked how
+we notice a change and how a project comes along. The [research](../research.md#how-bevy-changes)
+found this about Bevy 0.20.1:
+
+- A saved scene has no version. One type or value with an unknown name makes Bevy refuse the
+  whole file. Bevy has no place for old names.
+- Nothing in Bevy says what a value is called for people, or its unit.
+- Bevy does not list 240 of its components, and a few of those matter to people, such as the one
+  that plays a sound file.
+- Between Bevy 0.19.1 and 0.20.1 our tool found 68 changes that can break a project.
+
+## Decision
+
+1. **We keep our own list,** [`data/bevy/parts.toml`](https://github.com/Vernum-Projecten/wrensmith/tree/main/data/bevy). It gives each
+   part that a person sees a plain name, a group, a place and the values that show first. What
+   Bevy keeps for itself is in the list too, so nothing is left out by accident.
+2. **We keep a file for each version** with everything that Bevy has in it. A tool writes it.
+3. **A check holds the three together.** It fails on a part without a place, a name that is gone
+   and a value that is not there. It runs on each pull request that touches Bevy or the list.
+4. **We look ahead every week** at the Bevy that is being made. This blocks nothing.
+5. **Every change that breaks something gets a rule** in `data/bevy/moves/<version>.toml`: a new
+   name, a value that is gone, another meaning, another start value. A version is ready for
+   people when no change is without a rule.
+6. **The app uses the same rules** to move a project. It works in a copy and changes the scenes
+   before Bevy reads them. A new name is done by itself. When a start value changed, you choose
+   between the old look and the new one. Values without a successor stay in the scene.
+7. **Parts that Bevy does not list** are added to the list by us when Bevy can read them. For the
+   others, such as `Atmosphere`, we write the fields ourselves.
+8. **Code gets help, no promise.** The app shows the text of Bevy's guide beside each place, and
+   the names it can change safely. The agent can do the rest, and the build and the pictures
+   show the result.
+
+## Consequences
+
+- A new Bevy costs us work before we can offer it: names, rules and a look at old scenes.
+- The tool builds Bevy, which takes minutes, so it stands outside the workspace of the app and
+  runs only when it has to.
+- A part of another library, such as Avian, is not in the list. It gets fields by its type, like
+  a component of the game. A list for a library can follow the same form.
+- Reading the source finds components by their `derive` line. One that is made by a macro would
+  be missed.
+- The app needs scenes from old versions as tests, from the first version on.

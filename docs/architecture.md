@@ -244,4 +244,5 @@ Assets are referred to by path, as Bevy does, without id files beside them
 One Wrensmith release line supports one Bevy minor version. The first line
 targets Bevy 0.20. A project records its
 version in `wrensmith.toml`, and Wrensmith refuses to open a mismatch without
-explaining it.
+explaining it. A check compares our list of parts with each new Bevy, and rules move a project
+along ([ADR 0036](adr/0036-follow-bevy.md)).

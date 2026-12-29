@@ -1,0 +1,55 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# What we know about Bevy
+
+[ADR 0036](../../docs/adr/0036-follow-bevy.md) says why this exists.
+
+| File | Holds | Written by |
+| --- | --- | --- |
+| `parts.toml` | The plain name, group and first values of every part that a person sees, and the list of what Bevy keeps for itself | A person |
+| `<version>.json` | Every component, resource and asset of that version, with values and start values | `save` |
+| `moves/<version>.toml` | How a project comes along to that version | A person |
+
+```sh
+cd tools/bevy-values
+cargo run --locked -- check                    # Bevy, the file and our list agree
+cargo run --locked -- save                     # write the file of a new version
+cargo run --locked -- compare 0.20.1 0.21.0    # what changed, and what has no rule yet
+```
+
+## When a new Bevy comes out
+
+1. Raise the version in `tools/bevy-values/Cargo.toml` and run `save`. Keep the old file.
+2. Run `check`. Give every new part a name and a group in `parts.toml`, or put it in
+   `inside_bevy`.
+3. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
+   change means. They are in the `bevy` package, in `_release-content/migration-guides`.
+4. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
+
+## Rules in `moves`
+
+```toml
+[[renamed]]          # a type with a new name
+old = "bevy_render::sync_world::MainEntity"
+new = "bevy_extract::sync_world::MainEntity"
+
+[[field]]            # a value or a choice with a new name
+type = "a::Lamp"
+old = "power"
+new = "intensity"
+
+[[gone]]             # not there any more
+type = "a::Old"
+say = "What a person reads about it."
+
+[[changed]]          # another type or meaning
+type = "a::Lamp"
+field = "colour"
+say = "What a person reads about it."
+
+[[start]]            # another start value
+type = "a::Lamp"
+field = "intensity"
+say = "Lamps start weaker now."
+```

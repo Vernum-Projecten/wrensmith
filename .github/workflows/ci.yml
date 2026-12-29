@@ -158,6 +158,7 @@ jobs:
       contents: read
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
+      bevy: ${{ steps.decide.outputs.bevy }}
     steps:
       # The commit of a pull request joins it with its base, so two commits are enough.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           scripts/checks/changed.sh --self-test
-          answer="rust=true"
+          answer="$(printf 'rust=true\nbevy=true')"
           if [ "$EVENT" = pull_request ]; then
             answer="$(scripts/checks/changed.sh HEAD^1 HEAD)"
           fi
@@ -274,6 +275,45 @@ jobs:
             cargo run --locked -p wrensmith --example open_window
           fi
 
+  # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
+  # until every new, moved and missing part has its place.
+  bevy:
+    name: bevy
+    needs: changes
+    if: needs.changes.outputs.bevy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        working-directory: tools/bevy-values
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries of Bevy on Linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/bevy-values
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Format
+        run: cargo fmt --check
+      - name: Tests
+        run: cargo test --locked
+      - name: Our list against Bevy
+        run: cargo run --locked -- check
+
   # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:
     name: dependencies
@@ -329,6 +369,7 @@ jobs:
       - changes
       - lint
       - test
+      - bevy
       - dependencies
     if: always()
     runs-on: ubuntu-latest

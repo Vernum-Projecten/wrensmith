@@ -174,6 +174,34 @@ window and prints every registered type. It is on the branch
 - `DynamicWorld` can hold resources (`bevy_world_serialization`, `dynamic_world.rs`). Whether a
   `.bsn` file can was not checked.
 
+## How Bevy changes
+
+Read on 29 December 2026, for [ADR 0036](adr/0036-follow-bevy.md). The comparison of 0.19.1 with
+0.20.1 was run with our tool.
+
+- Releases: 0.17 on 30 September 2025, 0.18 on 13 January, 0.19 on 19 June and 0.20 on
+  8 October 2026. The first test version came 18 to 37 days before.
+  <https://crates.io/api/v1/crates/bevy/versions> and
+  <https://bevy.org/learn/contribute/project-information/release-process/>
+- A guide for each breaking change is written in `_release-content/migration-guides` before the
+  release. The `bevy` package on crates.io holds them: 75 files for 0.20.1.
+- `.bsn` files cannot be loaded in 0.20.1 (`bevy_scene`, `lib.rs`, line 852). A `DynamicWorld`
+  file has no version. An unknown type or value is an error for the whole file
+  (`bevy_reflect`, `serde/de/registrations.rs` and `struct_utils.rs`).
+- `registry.schema` of the Bevy Remote Protocol lists types and values, without start values and
+  texts. The version being made adds start values.
+- `#[reflect(@...)]` can carry a unit or a name. No component of Bevy uses it.
+- 240 public components are not in the list of Bevy: 29 of them are in ours, read as they are or with own
+  fields, such as `AudioPlayer`, `LensDistortion`, `Atmosphere` and `ListBox`.
+- From 0.19.1 to 0.20.1: 68 changes that can break a project (23 types gone or renamed, 13
+  choices gone, 22 values of another type, 6 other start values and 4 other), 29 new components
+  and resources, and 26 new values.
+- Unity keeps old names of values with
+  [`FormerlySerializedAs`](https://docs.unity.com/en-us/engine/current/script-reference/unityengine/serialization/formerlyserializedasattribute).
+  Unreal has [Core Redirects](https://dev.epicgames.com/documentation/en-us/unreal-engine/core-redirects-in-unreal-engine)
+  and advises to
+  [open a copy](https://dev.epicgames.com/documentation/unreal-engine/updating-projects-to-newer-versions-of-unreal-engine).
+
 ## 2D and 3D in other engines and in Bevy
 
 Read on 29 December 2026, for [ADR 0034](adr/0034-2d-and-3d.md).

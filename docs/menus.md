@@ -45,7 +45,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Save a checkpoint | | CHK-1 | 1 |
 | Checkpoints… | | CHK-2, CHK-3 | 1 |
 | Project settings… | | PRJ-6 | 2 |
-| Move to a new Bevy version… | | PRJ-8 | Later |
+| Move to a new Bevy version… | | PRJ-8 | 2 |
 | Build the game… | | SHP-1 | 4 |
 | Close tab, Close window | `Mod+W` | SAV-2 | 1 |
 | Close project | | SAV-2 | 1 |
