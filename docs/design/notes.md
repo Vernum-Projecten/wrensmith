@@ -17,9 +17,29 @@ each point is tried again then. A point leaves this list when the app has it.
 - `Dialog` puts the focus on its first control, and its footer does not wrap by itself. We set
   the focus on the safe button and turn wrapping on. Only the middle part scrolls.
 - `Diff` needs a fixed height and scrolls itself, so it never stands in another scrolling area.
-- The normal text is 13 px and the smallest is 12 px. GPUI Kit uses 14 px for the text of
-  buttons and fields, and icons of 12, 14, 16 and 24 px. The first panel we build settles how
-  the theme gives our sizes.
+
+## Where GPUI Kit differs from the pictures
+
+Found on 2026-12-29 with every component in our theme. No theme and no style changes these.
+
+- The keys beside an item in a menu inside the window, and in a tooltip, are 11.1 px at 100%.
+  So are the names of groups in `Sidebar` and `Command`, and the head of a file in `Diff`.
+- The bar of a `Slider` is thinner than in the pictures, and the empty part is a pale form of
+  its colour.
+- The chosen part of a segmented `TabBar` is only a little lighter than its bar in the dark.
+  `ToggleGroup` comes closer to the switch between Scene and Code.
+- A `NumberInput` puts its number in the middle.
+- A menu or a list that opens has a thin and pale edge, also with strong contrast.
+
+A few colours differ a little from the pictures, so that text stays readable on a selected row,
+in selected code and on a button to delete. These are red, the grey of comments, and what is
+behind selected text.
+
+**The edge of a field is pale on purpose.** Its contrast with the panel is 1.32 in the dark and
+1.38 in the light, as in the pictures, because an inspector has dozens of fields and strong lines
+around each make it hard to read. A field is still recognised without its edge: it has a name
+beside it, a value or a hint inside it that is readable, a fill of its own, and a clear blue
+line when it has the focus. With strong contrast every field has an edge of more than 4.5.
 
 ## The frame
 
@@ -30,8 +50,7 @@ each point is tried again then. A point leaves this list when the app has it.
 - **The + after the tabs** stands at the far right, where `DockSkin` puts panel buttons.
 - **A dragged tab** shows its title and a plain coloured area where it lands. A panel cannot
   float or leave its window.
-- **Windows and Linux:** `TitleBar` is 34 px high, and the menu words need more at 200% text.
-  In a narrow window the project name goes first.
+- **Windows and Linux:** in a narrow window the project name goes first.
 - **Linux:** the window buttons follow the desktop, so they may stand at the left or be
   missing. When the system draws its own title bar there are two bars.
 
@@ -142,5 +161,6 @@ each point is tried again then. A point leaves this list when the app has it.
 
 - Setup on Windows, with Visual Studio Build Tools, and on Linux, with a C compiler.
 - The signing row of "Build the game" on Windows. Linux has none.
-- Strong contrast. A choice for other themes comes only when their licences allow it.
+- Strong contrast in a whole window. The colours are in the app, and the settings screen shows
+  the dark one.
 - Missing files with hundreds of rows.

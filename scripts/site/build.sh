@@ -27,6 +27,7 @@ while IFS= read -r file; do
   # mdBook names the page of a README index.html, and leaves links in the text alone.
   sed -E \
     -e "s#\]\((\.\./)+([A-Z][A-Za-z_-]*(\.md)?)(\#[^)]*)?\)#](${repo}/\2\4)#g" \
+    -e "s#\]\((\.\./)+(data/[^)]*)\)#](${repo}/\2)#g" \
     -e "s#\]\(brand\)#](${repo}/docs/design/brand)#g" \
     -e "s#/README\.md(\#[^)]*)?\)#/index.html\1)#g" "$file" > "$file.new"
   mv "$file.new" "$file"

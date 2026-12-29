@@ -13,6 +13,58 @@ A professional game editor: calm, precise and fast. The game and the code are th
 interface around them stays neutral. One accent colour marks the main action and
 the current selection.
 
+## Look
+
+The app has four themes of its own: light and dark, each with a normal and a strong contrast.
+It offers no other themes. View changes all of it, and every window follows at once.
+
+| Choice | Values | From the start |
+| --- | --- | --- |
+| Light or dark | As the system, light, dark | As the system |
+| Strong contrast | On, off | Off |
+| Size of the interface | 75 to 200 percent. The menu goes through 75, 90, 100, 110, 125, 150, 175 and 200 | 100 percent |
+
+Text has a contrast of at least 4.5 to 1, and 7 to 1 with strong contrast. A test checks
+the pairs of text and background that our screens use, so a new pair belongs in it. GPUI does not
+tell which contrast the system asks for, so the person turns it on.
+
+A view takes a colour by its name in the theme, and never writes one:
+
+| In the design | In `cx.theme()` | Dark | Light |
+| --- | --- | --- | --- |
+| Window, behind panels and whole pages | `tab_bar` | `#0a0a0a` | `#e8e8e8` |
+| Panel, dialog, menu | `background`, `sidebar`, `popover` | `#171717` | `#ffffff` |
+| Bars at the top and bottom | `title_bar`, `status_bar` | `#202020` | `#f3f3f3` |
+| Field | `.bg_field(cx)` | `#0f0f0f` | `#f6f6f6` |
+| Edge | `border` | `#2e2e2e` | `#dbdbdb` |
+| Text, and text beside it | `foreground`, `muted_foreground` | `#f5f5f5`, `#a3a3a3` | `#171717`, `#525252` |
+| Main action | `button_primary` | `#1d4ed8` | `#1d4ed8` |
+| What is on | `primary` | `#2563eb` | `#2563eb` |
+| Selected row | `list_active` | `#1d3963` | `#d2e2fa` |
+| Link, and words of the selection | `link` | `#93c5fd` | `#1d4ed8` |
+| Wrong, good, take care | `danger`, `success`, `warning` | `#fa8080`, `#4ade80`, `#fbbf24` | `#a91919`, `#166534`, `#92400e` |
+
+**Sizes.** GPUI Kit has one number for every size, the root size, and draws the text of
+buttons, fields, menus and tables at 0.875 of it. Our root size is 13 / 0.875, which is 14.86
+pixels, so all of that text is 13 pixels. The root size also sets most heights and gaps, so
+they grow with the text. A view uses `text_normal` and `text_small` of `theme::TextSizes`.
+
+Some sizes are pixels in GPUI Kit. The app or the view has to give these for each size:
+
+| What | How it grows |
+| --- | --- |
+| Our title bar, and where messages and sheets start below it | The theme does it |
+| Width of a dialog | `.width(scaled(448., cx))`. The window limits it |
+| Rows and columns of a `DataTable`, width of a dock | `scaled`, and again after every change of `Theme` |
+| Width of a message (382 pixels) and of a sheet (350) | They stay, because together they just fit in the smallest window. Their text wraps |
+| Space at the sides of fields, cells and messages, bars for scrolling, buttons of the window | They stay |
+
+**Fonts.** The interface uses Inter, and code, numbers and the terminal use JetBrains Mono.
+In the app they are called Wrensmith Sans and Wrensmith Mono, so an installed font with the old
+name cannot take their place. Both come with the app, so it looks the same everywhere. They hold Latin, Greek and Cyrillic.
+Each system adds its own fonts for Chinese, Japanese, Korean, Arabic, Hebrew and emoji. A Linux
+without such a font shows boxes, so our Linux packages will ask for the Noto fonts.
+
 ## Main window
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
@@ -196,7 +248,8 @@ look different.
 - **Colours come from the theme, and sizes follow the text size.** A fixed colour or size in
   a view is a defect, and the compiler check refuses it.
 - **Sizes at 100%:** the text is 13 px, and small text beside it is 12 px. A button with only
-  an icon has an icon of 20 px. Nothing that you read or click is smaller.
+  an icon has an icon of 20 px. Nothing that you read or click is smaller, except the keys
+  beside an item in a menu that GPUI Kit draws, which are 11.1 px.
 - **Movement explains a change of place or state.** It is short, and follows the
   system's setting for reduced motion.
 - **AI actions are visible.** The app shows when an AI changes the scene or starts

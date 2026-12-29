@@ -15,6 +15,9 @@ use gpui_kit::{
 
 pub(crate) struct Drawn {
     texts: Mutex<BTreeSet<String>>,
+    /// Each text with its size in pixels and its font.
+    sizes: Mutex<Vec<(String, f32, String)>>,
+    fonts: Mutex<Vec<String>>,
     /// Makes each letter 0.6 times as wide as the text size, which is wider than most fonts.
     system: NoopTextSystem,
 }
@@ -24,6 +27,8 @@ impl Drawn {
     pub(crate) fn context() -> (TestAppContext, Arc<Self>) {
         let drawn = Arc::new(Self {
             texts: Mutex::default(),
+            sizes: Mutex::default(),
+            fonts: Mutex::default(),
             system: NoopTextSystem::new(),
         });
         let dispatcher = TestDispatcher::new(0);
@@ -35,11 +40,23 @@ impl Drawn {
     pub(crate) fn take(&self) -> BTreeSet<String> {
         std::mem::take(&mut self.texts.lock().unwrap())
     }
+
+    /// Returns the texts since the last call, with the size in pixels and the font of each.
+    pub(crate) fn take_sizes(&self) -> Vec<(String, f32, String)> {
+        std::mem::take(&mut self.sizes.lock().unwrap())
+    }
 }
 
 impl PlatformTextSystem for Drawn {
     fn layout_line(&self, text: &str, size: Pixels, runs: &[FontRun]) -> LineLayout {
         self.texts.lock().unwrap().insert(text.to_owned());
+        let fonts = self.fonts.lock().unwrap();
+        for run in runs {
+            let font = fonts.get(run.font_id.0).cloned().unwrap_or_default();
+            let mut sizes = self.sizes.lock().unwrap();
+            sizes.push((text.to_owned(), size.into(), font));
+        }
+        drop(fonts);
         self.system.layout_line(text, size, runs)
     }
 
@@ -52,7 +69,15 @@ impl PlatformTextSystem for Drawn {
     }
 
     fn font_id(&self, font: &Font) -> Result<FontId> {
-        self.system.font_id(font)
+        // Each family gets its own number, which the text system for tests does not do.
+        let mut fonts = self.fonts.lock().unwrap();
+        let known = fonts
+            .iter()
+            .position(|known| *known == font.family.as_ref());
+        Ok(FontId(known.unwrap_or_else(|| {
+            fonts.push(font.family.to_string());
+            fonts.len() - 1
+        })))
     }
 
     fn font_metrics(&self, font: FontId) -> FontMetrics {

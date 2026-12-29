@@ -20,6 +20,15 @@ menu:
     title: "Add"
   view:
     title: "View"
+    # These three change the size of the whole interface.
+    larger: "Larger"
+    smaller: "Smaller"
+    normal_size: "Normal size"
+    # The app is light or dark when the system is.
+    follow_system: "As the system"
+    light: "Light"
+    dark: "Dark"
+    strong_contrast: "Strong contrast"
   game:
     title: "Game"
   task:
