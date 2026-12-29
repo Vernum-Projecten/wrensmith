@@ -79,8 +79,13 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`getrandom`](https://docs.rs/getrandom/0.4.4/getrandom/) | 0.4.4 | MIT or Apache-2.0 | A name for the socket that nobody can guess. The `rust-random` project | One line |
 | [`rustix`](https://docs.rs/rustix/1.1.7/rustix/) | 1.1.7 | Apache-2.0 or MIT | The plain `fsync` on macOS, without `unsafe` in our code. The Bytecode Alliance | One line |
 | [`sha2`](https://docs.rs/sha2/0.11.3/sha2/) | 0.11.3 | MIT or Apache-2.0 | The code in the name of a settings file, which has to stay the same for ever. The `RustCrypto` project | One line |
-| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe. Guillaume Gomez | One small file |
+| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
+| [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
+| [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Tells that a settings file changed. The `notify-rs` project | One file, `preferences/watch.rs` |
+| [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
+| [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
+| [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` without `unsafe` in our code. One person | One line |
 
 - `tracing-appender` 0.2.6 starts a new file by time only. Its builder can keep the last
   files by number, and has no limit in bytes, for one file or for all together. So the
@@ -111,6 +116,18 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   administrator, start it again as usual, and look whether the first one takes the project.
 - [`AllowSetForegroundWindow`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-allowsetforegroundwindow)
   has to be called by the second process, and before the first one tries to come to the front.
+- What GPUI 0.3.0 tells an app about its end, read in its source on 2026-12-29:
+  - **macOS:** quitting, logging out and shutting down all come through
+    `applicationWillTerminate`, and the process ends right after our last function.
+  - **Windows:** `WM_ENDSESSION` runs the same function and then ends the process.
+  - **Linux:** GPUI hears no signal. When the display server goes away, its loop ends and the
+    function runs. So a thread of ours listens for SIGHUP, SIGINT and SIGTERM.
+  - All three give that function 200 milliseconds for work in the background, so we save
+    before it returns.
+- A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
+  uses one only for the first window of a process, and `activate` takes none. So a second
+  start cannot pass its token on, and the system may only mark the window.
+  <https://wayland.app/protocols/xdg-activation-v1>
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
@@ -537,6 +554,33 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
   <https://github.com/longbridge/rust-i18n>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
+
+## Places of windows
+
+Read on 2026-12-29 in the source of GPUI 0.3.0 and on the pages of GPUI Kit about
+[one window](https://gpui-kit.com/docs/window/) and
+[more windows](https://gpui-kit.com/docs/multi-window/).
+
+- `window_bounds()` is what an app saves. `inner_window_bounds()` leaves out the shadow that an
+  app draws on Linux, and opening does not add it again, so a window would shrink at every start.
+- On macOS the place counts the title bar and opening does not. We save the size of the content.
+- macOS reports a zoomed window as a normal one. Places count from the corner of each screen.
+- X11 reports full screen as a normal window, so we ask `is_fullscreen()`. A maximised window has
+  the size of the screen, so we keep the size that it had before.
+- X11 gives every screen the same id, and Wayland gives some none. We then compare their sizes.
+- Wayland tells no app where its windows are, and takes no place for them.
+- `native_window_state()` keeps the Space of a window on macOS. We do not use it: the other two
+  systems have nothing like it, and it is a block of bytes in a file that people can read.
+
+## Messages and screen readers
+
+Tried on 2026-12-29 with GPUI Kit 1.2.0, and read on its page about
+[accessibility](https://gpui-kit.com/docs/accessibility/).
+
+- A `Notification` has the role of an alert, and nothing in it is marked as live. The page says
+  that a role alone does not make a system speak. So the words of our messages are in a
+  `LiveRegion`. **No screen reader was tried yet.**
+- The close button of a `Notification` only shows under the mouse. Ours is always visible.
 
 ## Look and fonts
 

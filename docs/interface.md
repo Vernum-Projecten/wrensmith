@@ -16,7 +16,8 @@ the current selection.
 ## Look
 
 The app has four themes of its own: light and dark, each with a normal and a strong contrast.
-It offers no other themes. View changes all of it, and every window follows at once.
+It offers no other themes. View changes all of it, every window follows at once, and the choice
+stands in the [settings](settings.md) for the next start.
 
 | Choice | Values | From the start |
 | --- | --- | --- |
@@ -64,6 +65,23 @@ In the app they are called Wrensmith Sans and Wrensmith Mono, so an installed fo
 name cannot take their place. Both come with the app, so it looks the same everywhere. They hold Latin, Greek and Cyrillic.
 Each system adds its own fonts for Chinese, Japanese, Korean, Arabic, Hebrew and emoji. A Linux
 without such a font shows boxes, so our Linux packages will ask for the Noto fonts.
+
+## Messages of the app
+
+What the app itself has to say stands in one card at the top right of the main window. It never
+takes the focus and never goes away by itself.
+
+- **One at a time.** The most important one comes first: a choice that was not saved, then the
+  settings file, then the start, then a crash. The card says how many follow.
+- **It says what to do,** and offers it as a button where the app can help: try again, show the
+  file, show the report. Close is always there. Tab reaches each button, and Escape closes.
+  When large text does not fit, the arrow and page keys scroll it, and the buttons stay.
+  Closing gives the focus back to where it was.
+- **It goes when it is no longer true,** such as after you repair the file.
+- **A closed message does not come back** for the same problem.
+- A screen reader says the words when the card appears.
+
+A view gives a message with `messages::show`, and takes it back with `messages::withdraw`.
 
 ## Main window
 
