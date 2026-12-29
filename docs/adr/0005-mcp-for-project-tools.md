@@ -19,7 +19,7 @@ build errors, game output, checkpoints and Blender. Tools have narrow, typed
 inputs. The server reaches the app through a private socket or named pipe.
 
 The user sets what AI tools may do per kind of action, for all vendors at once (AI-14).
-The status bar shows the server's state (AI-13).
+The status bar shows the server's state and the number of connections (AI-13).
 
 ## What S3 found
 
