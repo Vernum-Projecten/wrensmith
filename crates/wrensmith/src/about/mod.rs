@@ -15,8 +15,8 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, FocusHandle, Global, Image,
-    InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems, Render, Role,
+    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, Entity, FocusHandle, Global,
+    Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems, Render, Role,
     SharedString, StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowId,
     WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
 };
@@ -25,8 +25,9 @@ use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::theme::{self, TextSizes};
+use crate::window::places::{self, Remembered, Which};
 use crate::window::{CloseWindow, closes_window};
-use crate::{APP_NAME, window};
+use crate::{APP_NAME, preferences, window};
 use facts::Facts;
 
 actions!(
@@ -86,7 +87,7 @@ fn open(cx: &mut App) {
         Shown::No => {}
     }
     cx.set_global(Shown::Opening);
-    let options = options(SYSTEM, cx);
+    let options = places::restore(Which::About, options(SYSTEM, cx), cx);
     let opening = gpui_kit::open_window(options, cx, |window, cx| {
         cx.set_global(Shown::Yes(window.window_handle()));
         cx.new(|cx| AboutWindow::new(window, cx))
@@ -146,7 +147,8 @@ struct AboutWindow {
     facts: Facts,
     logo: Arc<Image>,
     focus: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    _place: Option<Entity<Remembered>>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl AboutWindow {
@@ -165,8 +167,10 @@ impl AboutWindow {
             facts: Facts::read(window, cx),
             logo: logo::large(),
             focus,
+            _place: Remembered::new(Which::About, window, cx),
             _subscriptions: [
                 theme::follow_system(window, cx),
+                preferences::look_again_with(window, cx),
                 window::follow_language(TITLE, window, cx),
             ],
         }

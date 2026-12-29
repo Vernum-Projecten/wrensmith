@@ -8,13 +8,19 @@ mod edit;
 mod help;
 pub(crate) mod logo;
 
+use std::env;
 use std::error::Error;
-use std::process;
+use std::time::Instant;
 
-use gpui_kit::{App, application, assets::Assets};
+use gpui_kit::{App, Task, application, assets::Assets};
+use wrensmith_project::{Build, Folders, Surroundings};
 
 use crate::menus::{self, Menus};
-use crate::{APP_ID, APP_NAME, MainWindow, about, language, theme, window};
+use crate::process::{self, AlreadyOpen, Beginning};
+use crate::{
+    APP_ID, APP_NAME, MainWindow, about, already_open, language, messages, preferences, theme,
+    window,
+};
 
 pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
 
@@ -23,35 +29,92 @@ pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
 #[error("the main window could not be opened")]
 pub struct StartError(#[source] pub(crate) Box<dyn Error + Send + Sync>);
 
-/// Starts the app.
+/// Starts the app, or hands over to the one that runs already.
 ///
 /// On macOS the system ends the process when the app quits, so nothing after this call can
 /// be relied on. An app whose first window cannot be opened would keep running unseen, so
 /// it stops the process with an error.
 pub fn run() {
-    application().with_assets(Assets).run(|cx| {
+    let started = Instant::now();
+    // NOTE: no specification governs this: our own design. Without a home folder nothing can
+    // be kept, and a message says so.
+    let folders = Folders::find(Build::current(), &Surroundings::current()).ok();
+    match process::begin(folders.as_ref(), env::args_os().skip(1)) {
+        Beginning::HandedOver => {}
+        Beginning::AlreadyOpen(why) => explain(why, folders),
+        Beginning::First(mut begun) => {
+            begun.install();
+            tracing::debug!(milliseconds = milliseconds(started), "the files are read");
+            application().with_assets(Assets).run(move |cx| {
+                start(cx);
+                begun.hear_signals(cx);
+                begun.connect(cx);
+                let opening = MainWindow::open(cx);
+                or_stop(opening, started, cx);
+            });
+        }
+    }
+}
+
+/// Opens the first window with the files in the given folders, inside a GPUI app that has
+/// called [`start`].
+///
+/// It leaves out what belongs to the whole process, which is the log and the signals. Pictures
+/// and checks use it with a temporary folder.
+pub fn open_in(folders: &Folders, cx: &mut App) {
+    match process::begin(Some(folders), []) {
+        Beginning::HandedOver => {}
+        Beginning::AlreadyOpen(why) => already_open::open(why, cx).detach(),
+        Beginning::First(begun) => {
+            begun.connect(cx);
+            MainWindow::open(cx).detach();
+        }
+    }
+}
+
+/// Says that the app is open already, in the look that the person chose.
+fn explain(why: AlreadyOpen, folders: Option<Folders>) {
+    let started = Instant::now();
+    let before = folders.map(|folders| preferences::Before::read(&folders));
+    application().with_assets(Assets).run(move |cx| {
         start(cx);
-        let opening = MainWindow::open(cx);
-        cx.spawn(async move |_| {
-            if let Err(error) = opening.await {
-                stop(&error);
-            }
-        })
-        .detach();
+        if let Some(before) = before {
+            preferences::show(&before, cx);
+        }
+        let opening = already_open::open(why, cx);
+        or_stop(opening, started, cx);
     });
 }
 
+/// Stops the process when its first window does not open.
+fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &App) {
+    cx.spawn(async move |cx| match opening.await {
+        Ok(()) => {
+            tracing::info!(
+                milliseconds = milliseconds(started),
+                "the first window is open"
+            );
+        }
+        Err(error) => cx.update(|cx| stop(&error, cx)),
+    })
+    .detach();
+}
+
+fn milliseconds(since: Instant) -> u64 {
+    u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 #[expect(
-    clippy::exit,
     clippy::print_stderr,
-    reason = "there is no window to show the error in, and quitting would report success on macOS"
+    reason = "there is no window to show the error in"
 )]
-fn stop(error: &StartError) -> ! {
+fn stop(error: &StartError, cx: &mut App) -> ! {
     match error.source() {
         Some(cause) => eprintln!("{error}: {cause}"),
         None => eprintln!("{error}"),
     }
-    process::exit(1)
+    tracing::error!(%error, "the app stops");
+    process::quit_with(1, cx)
 }
 
 /// Prepares everything that a window needs, and shows the menus.
@@ -83,4 +146,6 @@ pub fn add_items(menus: &mut Menus) {
     window::add_items(menus);
     help::add_items(menus);
     about::add_items(menus);
+    messages::add_items(menus);
+    already_open::add_items(menus);
 }

@@ -28,6 +28,8 @@ use crate::menus;
 use palette::Palette;
 
 pub(crate) use commands::add_items;
+#[cfg(test)]
+pub(crate) use commands::{Dark, Larger, Light, NormalSize, StrongContrast};
 pub use look::{Brightness, Contrast, InterfaceSize, Look};
 
 /// The normal text of the designs, in pixels at 100 percent.

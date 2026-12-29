@@ -131,6 +131,12 @@ impl Shortcut {
         self.action.as_ref()
     }
 
+    /// Returns the key context in which the keys count.
+    #[must_use]
+    pub fn context(&self) -> &'static str {
+        self.context
+    }
+
     /// Returns the binding for GPUI, or `None` when the keys or the context are misspelt.
     #[must_use]
     pub fn binding(&self, cx: &App) -> Option<KeyBinding> {

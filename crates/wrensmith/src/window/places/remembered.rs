@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Notices where a window goes.
+
+use std::time::Duration;
+
+use gpui_kit::{
+    App, AppContext, Bounds, Context, Entity, OperatingSystem, Subscription, Task, Window,
+    WindowBounds,
+};
+use wrensmith_project::window_place::{Rect, WindowMode, WindowPlace};
+
+use super::{Places, Which, known, save, screens};
+use crate::menus::SYSTEM;
+
+/// How long a window stands still before its place is saved.
+pub(super) const QUIET: Duration = Duration::from_millis(500);
+
+/// Remembers the place of one window. Its window keeps it.
+#[derive(Debug)]
+pub(crate) struct Remembered {
+    which: Which,
+    /// Position and size of the window when it last filled no screen.
+    normal: Option<Rect>,
+    latest: Option<WindowPlace>,
+    /// What the file has, or gets.
+    saved: Option<WindowPlace>,
+    /// Waits until the window stands still.
+    quiet: Option<Task<()>>,
+    _moves: Subscription,
+}
+
+impl Remembered {
+    /// Follows a window that just opened, when the app keeps places.
+    pub(crate) fn new(which: Which, window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
+        if !cx.has_global::<Places>() {
+            return None;
+        }
+        // It opened here, also when its screen is gone. So the old place stays in the file
+        // until a person moves the window.
+        let opened = known(which, gpui_kit::Size::default(), cx);
+        let this = cx.new(|cx| {
+            cx.on_release(Self::save_now).detach();
+            Self {
+                which,
+                normal: opened.as_ref().map(|place| place.bounds),
+                latest: opened.clone(),
+                saved: opened,
+                quiet: None,
+                _moves: cx.observe_window_bounds(window, Self::moved),
+            }
+        });
+        let open = &mut cx.global_mut::<Places>().open;
+        open.retain(|window| window.upgrade().is_some());
+        open.push(this.downgrade());
+        Some(this)
+    }
+
+    /// Runs for every small step of a move, so it writes nothing.
+    fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.latest = self.measure(window, cx).or(self.latest.take());
+        self.quiet = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(QUIET).await;
+            // Fails when the window closed, and that saved the place already.
+            drop(this.update_in(cx, Self::settled));
+        }));
+    }
+
+    /// Only now it is sure whether the system finished making the window large.
+    fn settled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.measure(window, cx) {
+            if place.mode == WindowMode::Normal {
+                self.normal = Some(place.bounds);
+            }
+            self.latest = Some(place);
+        }
+        self.save_now(cx);
+    }
+
+    /// Saves the last place when the file does not have it.
+    pub(super) fn save_now(&mut self, cx: &mut App) {
+        if self.latest == self.saved {
+            return;
+        }
+        if let Some(place) = self.latest.clone() {
+            self.saved = Some(place.clone());
+            if let Some(saving) = save(self.which, place, cx) {
+                saving.detach();
+            }
+        }
+    }
+
+    fn measure(&self, window: &Window, cx: &App) -> Option<WindowPlace> {
+        // Windows calls a window in the taskbar an ordinary one, also when it was maximised.
+        if SYSTEM == OperatingSystem::Windows && !window.is_visible() {
+            return None;
+        }
+        let display = window.display(cx).or_else(|| cx.primary_display())?;
+        let screen = screens::screen(&display)?;
+        // With the shadow on Linux, because opening a window counts it too.
+        let reported = window.window_bounds();
+        let mode = match reported {
+            // X11 does not report this one in the bounds.
+            _ if window.is_fullscreen() => WindowMode::FullScreen,
+            WindowBounds::Fullscreen(_) => WindowMode::FullScreen,
+            WindowBounds::Maximized(_) => WindowMode::Maximized,
+            WindowBounds::Windowed(_) => WindowMode::Normal,
+        };
+        let reported = reported.get_bounds();
+        let bounds = if mode == WindowMode::Normal {
+            screens::rect(outside_to_inside(reported, window))?
+        } else {
+            // X11 reports the screen here, so our own measure is better.
+            self.normal.or_else(|| screens::rect(reported))?
+        };
+        Some(WindowPlace {
+            bounds,
+            mode,
+            screen_id: screen.id,
+            screen_bounds: screen.bounds,
+        })
+    }
+}
+
+/// Returns the size that makes the same window again.
+///
+/// On macOS, GPUI measures a window with its title bar and opens one without. The window
+/// would grow by its title bar at each start.
+fn outside_to_inside(
+    bounds: Bounds<gpui_kit::Pixels>,
+    window: &Window,
+) -> Bounds<gpui_kit::Pixels> {
+    if SYSTEM == OperatingSystem::Mac {
+        Bounds::new(bounds.origin, window.viewport_size())
+    } else {
+        bounds
+    }
+}

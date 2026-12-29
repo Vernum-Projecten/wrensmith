@@ -1,0 +1,294 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! One message at a time, for the mouse, the keyboard and a screen reader.
+
+#![expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui_kit::component::notification::NotificationType;
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, px, size};
+
+use super::{Board, FileManager, Message, Offer, Topic, show, withdraw, words};
+use crate::MainWindow;
+use crate::language::Text;
+use crate::theme::{InterfaceSize, Look, look, set_look};
+
+/// Returns what the messages are about that nobody closed yet, the shown one first.
+pub(crate) fn open_topics(cx: &mut TestAppContext) -> Vec<Topic> {
+    cx.update(|cx| cx.default_global::<Board>().open.keys().copied().collect())
+}
+
+/// Returns what a screen reader says by itself, in the order of the window.
+///
+/// The tree does not show which node is live. Only a `LiveRegion` gives its words as the name
+/// and as the value, so that is how this knows one.
+pub(crate) fn words_of(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    settle(cx);
+    let mut visual = VisualTestContext::from_window(window, cx);
+    visual.simulate_accessibility_activation();
+    visual.run_until_parked();
+    let tree = visual.update(|window, cx| {
+        window.render_frame(cx);
+        window.debug_a11y_tree_json().unwrap()
+    });
+    let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+    let nodes = tree["nodes"].as_object().unwrap();
+    let alert = nodes.values().find(|node| node["aria"]["role"] == "Alert");
+    let Some(children) = alert.and_then(|alert| alert["children"].as_array()) else {
+        return Vec::new();
+    };
+    children
+        .iter()
+        .map(|id| &nodes[id.as_str().unwrap()]["aria"])
+        .filter(|aria| aria["role"] == "Status" && aria["label"] == aria["value"])
+        .map(|aria| aria["label"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Lets a message finish coming or going.
+pub(crate) fn settle(cx: &mut TestAppContext) {
+    for _ in 0..4 {
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(500));
+    }
+    cx.run_until_parked();
+}
+
+/// Clicks a button of the message.
+pub(crate) fn click(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    settle(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(id, cx);
+    })
+    .unwrap();
+    settle(cx);
+}
+
+pub(crate) fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    settle(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.try_find(id).is_some()
+    })
+    .unwrap()
+}
+
+/// Records what the file manager is asked to show.
+pub(crate) fn watch_file_manager(cx: &mut TestAppContext) -> Rc<RefCell<Vec<PathBuf>>> {
+    let shown = Rc::new(RefCell::new(Vec::new()));
+    let seen = Rc::clone(&shown);
+    cx.set_global(FileManager(Rc::new(move |path: &Path, _: &mut _| {
+        seen.borrow_mut().push(path.to_owned());
+    })));
+    shown
+}
+
+fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
+    cx.update(crate::start);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    cx.windows()[0]
+}
+
+fn message(topic: Topic, title: Text) -> Message {
+    Message {
+        topic,
+        kind: NotificationType::Info,
+        title: words(title),
+        lines: vec![words(Text::new("stopped.report"))],
+        offers: Vec::new(),
+        on_close: None,
+    }
+}
+
+#[gpui_kit::test]
+fn the_most_important_message_stands_alone_and_the_next_one_follows(cx: &mut TestAppContext) {
+    cx.update(crate::start);
+    // They come before there is a window.
+    cx.update(|cx| {
+        show(message(Topic::Stopped, Text::new("stopped.show_log")), cx);
+        show(message(Topic::Start, Text::new("start.trouble.title")), cx);
+        show(message(Topic::Settings, Text::new("menu.view.light")), cx);
+    });
+    let window = {
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        cx.windows()[0]
+    };
+    for (title, waiting) in [
+        ("Light", Some("2 more messages after this one")),
+        (
+            "Not everything works",
+            Some("1 more message after this one"),
+        ),
+        ("Show the log", None),
+    ] {
+        let told = words_of(window, cx);
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert_eq!(told[0], title);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            assert_eq!(window.find_all("close-message").len(), 1);
+            let shown = window.try_find("waiting");
+            assert_eq!(shown.as_ref().and_then(|text| text.value()), waiting);
+        })
+        .unwrap();
+        click("close-message", window, cx);
+    }
+    assert!(!has("close-message", window, cx));
+}
+
+#[gpui_kit::test]
+fn a_message_that_is_no_longer_true_goes_without_being_closed(cx: &mut TestAppContext) {
+    let window = open(cx);
+    let closed = Rc::new(Cell::new(0));
+    let mut message = message(Topic::Settings, Text::new("menu.view.light"));
+    let count = Rc::clone(&closed);
+    message.on_close = Some(Rc::new(move |_| count.set(count.get() + 1)));
+    cx.update(|cx| show(message, cx));
+    assert!(has("close-message", window, cx));
+    cx.update(|cx| withdraw(Topic::Settings, cx));
+    assert!(!has("close-message", window, cx));
+    assert_eq!(closed.get(), 0);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) {
+    let window = open(cx);
+    let acted = Rc::new(Cell::new(0));
+    let mut message = message(Topic::Settings, Text::new("menu.view.light"));
+    let count = Rc::clone(&acted);
+    message.offers.push(Offer {
+        id: "show-file",
+        name: Text::new("message.show_file"),
+        act: Rc::new(move |_| count.set(count.get() + 1)),
+    });
+    cx.update(|cx| show(message, cx));
+    settle(cx);
+    let focused = |id: &'static str, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find(id).focused() == Some(true)
+        })
+        .unwrap()
+    };
+    let press = |key: &'static str, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.press(key, cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+    };
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-+"
+    } else {
+        "ctrl-+"
+    };
+    let percent = |cx: &mut TestAppContext| cx.update(|cx| look(cx).size.percent());
+    press(keys, cx);
+    assert_eq!(percent(cx), 110);
+    // It does not take the focus from what a person is doing.
+    assert!(!focused("show-file", cx) && !focused("close-message", cx));
+    let mut steps = 0;
+    while !focused("show-file", cx) {
+        press("tab", cx);
+        steps += 1;
+        assert!(steps < 30, "the first button is out of reach");
+    }
+    press("enter", cx);
+    assert_eq!(acted.get(), 1);
+    press("tab", cx);
+    assert!(focused("close-message", cx));
+    // They work inside it too.
+    press(keys, cx);
+    assert_eq!(percent(cx), 125);
+    press("escape", cx);
+    assert!(!has("close-message", window, cx));
+    // The shortcuts of the window still work after the focused button went away.
+    press(keys, cx);
+    assert_eq!(percent(cx), 150);
+}
+
+/// The longest message that there is, in the smallest window with the largest text.
+#[gpui_kit::test]
+fn every_button_is_there_and_every_word_can_be_read_at_every_size(cx: &mut TestAppContext) {
+    let window = open(cx);
+    let room = size(px(800.), px(500.));
+    cx.simulate_window_resize(window, room);
+    let languages: &[&str] = if cfg!(debug_assertions) {
+        &["en", "en-XA", "ar-XB"]
+    } else {
+        &["en"]
+    };
+    for percent in [75, 100, 200] {
+        for language in languages {
+            cx.update(|cx| {
+                crate::set_language(language, cx).unwrap();
+                let size = InterfaceSize::new(percent);
+                set_look(
+                    Look {
+                        size,
+                        ..Look::default()
+                    },
+                    cx,
+                );
+                let mut message = message(Topic::Start, Text::new("start.trouble.title"));
+                message.lines = [
+                    Text::new("start.trouble.second_start"),
+                    Text::new("start.trouble.not_noticed"),
+                    Text::new("start.trouble.places"),
+                    Text::new("start.trouble.logs"),
+                    Text::new("start.trouble.what_to_do"),
+                ]
+                .map(words)
+                .to_vec();
+                show(message, cx);
+                show(self::message(Topic::Stopped, Text::new("stopped.log")), cx);
+            });
+            settle(cx);
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let card = window.find("message").bounds();
+                assert!(card.top() >= px(0.) && card.left() >= px(0.), "{card:?}");
+                assert!(
+                    card.bottom() <= room.height && card.right() <= room.width,
+                    "{percent} {language}: {card:?}"
+                );
+                let button = window.find("close-message").bounds();
+                assert!(
+                    button.top() >= card.top() && button.bottom() <= card.bottom() + px(1.),
+                    "{percent} {language}: {button:?} in {card:?}"
+                );
+                assert!(button.right() <= card.right() + px(1.), "{button:?}");
+                // The keys bring the last words, however much there is to read.
+                let read = |window: &gpui_kit::Window| window.find("waiting").visible();
+                // The test language makes every text longer.
+                if percent == 200 || *language == "en" {
+                    assert_eq!(read(window), percent < 200, "{percent} {language}");
+                }
+                while window.find("close-message").focused() != Some(true) {
+                    window.press("tab", cx);
+                }
+                for _ in 0..12 {
+                    window.press("pagedown", cx);
+                }
+                assert!(read(window), "{percent} {language}");
+                window.press("pageup", cx);
+                window.press("up", cx);
+            })
+            .unwrap();
+        }
+    }
+}

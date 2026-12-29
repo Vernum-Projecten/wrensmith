@@ -4,19 +4,25 @@
 //! The Wrensmith app: its windows, panels and menus.
 
 mod about;
+mod already_open;
 mod app;
 mod language;
 pub mod menus;
+mod messages;
+mod preferences;
+mod process;
+mod recovery;
+mod saving;
 pub mod theme;
 mod window;
 
 pub use about::About;
-pub use app::{StartError, add_items, run, start};
+pub use app::{StartError, add_items, open_in, run, start};
 pub use language::{Text, UnknownLanguage, set_language};
 pub use window::{CloseWindow, MainWindow};
 
-/// The permanent id of the app on every system (ADR 0028).
-pub const APP_ID: &str = "eu.wrensmith.Wrensmith";
+/// The permanent id of the app on every system (ADR 0028). A development build has its own.
+pub const APP_ID: &str = wrensmith_project::Build::current().app_id();
 
 /// The name of the app, which is the same in every language.
 pub(crate) const APP_NAME: &str = "Wrensmith";

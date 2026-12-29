@@ -77,3 +77,84 @@ about:
   copy: "Copy this information"
   # One line of the copied information, such as "Version: 1.2.0".
   copied_line: "%{name}: %{value}"
+
+# A message in the main window. At most one is shown at a time.
+message:
+  close: "Close"
+  try_again: "Try again"
+  # Opens the file manager of the system with the file selected.
+  show_file: "Show the file"
+  # Stands below a message while others wait behind it.
+  waiting:
+    one: "%{count} more message after this one"
+    other: "%{count} more messages after this one"
+
+# After the app crashed or was ended by force.
+stopped:
+  title:
+    one: "Wrensmith stopped unexpectedly"
+    other: "Wrensmith stopped unexpectedly %{count} times"
+  report: "A report was saved on this computer. Nothing was sent."
+  log: "A log was saved on this computer. Nothing was sent."
+  nothing: "There is no report about it. Nothing was sent."
+  show_report: "Show the report"
+  show_log: "Show the log"
+
+settings:
+  problem:
+    # %{file} is the name of a file, such as settings.toml.
+    some_settings: "Some settings in %{file} do not count"
+    whole_file: "%{file} cannot be used"
+    more:
+      one: "%{count} more problem is in the file."
+      other: "%{count} more problems are in the file."
+    line: "Line %{line} has a mistake. The usual settings count until you repair it."
+    broken: "It is no settings file any more. The usual settings count until you repair it."
+    newer: "A newer Wrensmith made it. This one leaves it as it is and uses the usual settings."
+    unreadable: "It cannot be read. The usual settings count until you have access to it."
+    # %{setting} is a name in the file, such as interface.theme.
+    not_allowed: "%{setting} can only stand in your own settings."
+    no_texts: "There are no texts in the language %{language} yet, so the app is in English."
+  # What a value in the file has to be.
+  needs:
+    one_of: "%{setting} needs one of these: %{names}."
+    range: "%{setting} needs a number from %{lowest} to %{highest}."
+    language: "%{setting} needs system, or a language such as en or pt-BR."
+    switch: "%{setting} needs true or false."
+    whole_number: "%{setting} needs a whole number."
+    text: "%{setting} needs a text between quotes."
+    table: "%{setting} stands in something that is no table."
+    something_else: "%{setting} has a value that does not work."
+  set_aside:
+    title: "%{file} is new"
+    text: "The old one had a mistake. It is kept as %{copy} in the same folder."
+  not_saved:
+    title: "Your choice was not saved"
+    busy: "Another program is changing %{file}. Try again in a moment."
+    read_only: "%{file} is read-only. Allow changes to it, and try again."
+    newer: "A newer Wrensmith made %{file}, so this one does not change it."
+    disk_full: "The disk is full. Make room, and try again."
+    not_permitted: "You have no permission to change %{file}. Get it, and try again."
+    broken: "%{file} has a mistake. Repair it, and try again."
+    not_written: "%{file} could not be written. Look at the disk, and try again."
+    until_the_end: "It counts until you quit Wrensmith."
+
+start:
+  # One line for each part that failed, and then what to do.
+  trouble:
+    title: "Not everything works"
+    no_home: "Your home folder is not known, so settings, window places and logs are not kept."
+    second_start: "Starting Wrensmith a second time opens a second app."
+    not_noticed: "The next start will not notice a crash of this one."
+    places: "Windows do not open where they were."
+    logs: "No log is written."
+    what_to_do: "Look whether the disk is full, and whether you can write in your own folders."
+
+# The window of a second start when the first app does not take over.
+already_open:
+  title: "Wrensmith is already open"
+  other_version: "It is another version, as after an update. Quit it, and start Wrensmith again."
+  # Each system has its own program to end an app that hangs.
+  no_answer_macos: "It does not answer. Wait a moment and start it again. If that does not help, end it in Activity Monitor."
+  no_answer_windows: "It does not answer. Wait a moment and start it again. If that does not help, end it in Task Manager."
+  no_answer_linux: "It does not answer. Wait a moment and start it again. If that does not help, end it in the system monitor."
