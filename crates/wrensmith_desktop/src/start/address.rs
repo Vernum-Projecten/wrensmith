@@ -82,12 +82,11 @@ pub(super) fn listen(_: &Path, folders: &Folders) -> io::Result<(Listener, Strin
 
     let id = folders.build().app_id();
     let name = format!(r"\\.\pipe\{id}-{}{}", random_name()?, random_name()?);
-    // NOTE: Microsoft, "Security Descriptor String Format"; the owner of the pipe has full
-    // access, and nobody else has any. The usual rights let every user read.
-    let only_owner = U16CString::from_str("D:P(A;;GA;;;OW)").map_err(io::Error::other)?;
+    let rule = super::windows_access::only_this_user();
+    let rule = U16CString::from_str(rule).map_err(io::Error::other)?;
     let listener = ListenerOptions::new()
         .name(name.as_str().to_fs_name::<GenericFilePath>()?)
-        .security_descriptor(SecurityDescriptor::deserialize(&only_owner)?)
+        .security_descriptor(SecurityDescriptor::deserialize(&rule)?)
         .create_sync()?;
     Ok((listener, name))
 }

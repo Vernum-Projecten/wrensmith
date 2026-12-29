@@ -89,9 +89,12 @@ impl LogFiles {
         }
     }
 
-    /// Removes the oldest logs and reports until a full new file fits in the limit.
+    /// Removes the oldest logs and reports until a full new file fits in the limit. Those of
+    /// this run go last.
     fn make_room(&self) -> io::Result<()> {
-        let files = files_of_runs(&self.folder)?;
+        let mut files = files_of_runs(&self.folder)?;
+        // The clock may have been wrong, so the names alone do not tell what is old.
+        files.sort_by_key(|file| file.run == self.run);
         let mut total: u64 = files.iter().map(|file| file.size).sum();
         for file in files {
             if total.saturating_add(self.largest_file) <= self.largest_total {

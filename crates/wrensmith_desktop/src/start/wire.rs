@@ -3,7 +3,9 @@
 
 use std::io::{self, Read, Write};
 
-/// The most bytes in one message: 64 long paths on Windows, written as numbers, fit.
+/// The most bytes in one message. A path is written as numbers, which takes up to four bytes for
+/// one, and up to six for each letter on Windows. So 64 paths of 4,000 bytes fit, or five of the
+/// longest that Windows has. [`super::Request`] refuses more when it is made.
 pub(super) const LARGEST: u32 = 1024 * 1024;
 
 /// Writes the length in four bytes, and then the message.

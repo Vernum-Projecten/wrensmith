@@ -21,13 +21,23 @@ use wrensmith_project::{Build, FolderError, Folders, Surroundings, System};
 
 use super::address::Address;
 use super::message::{self, Answer, read_answer, read_request, write_request};
-use super::{First, Incoming, Request, Start, start, wire};
+use super::{First, Incoming, Request, RequestError, Start, StartError, wire};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
 /// Much longer than anything here takes, so a slow computer does not fail the tests.
 const LONG: Duration = Duration::from_secs(20);
 const SHORT: Duration = Duration::from_millis(300);
+
+/// Starts as an app does that needs no permission to come to the front.
+fn start(
+    folders: &Folders,
+    request: &Request,
+    limit: Duration,
+    on_request: impl Fn(Incoming) + Send + Sync + 'static,
+) -> Result<Start, StartError> {
+    super::start(folders, request, limit, |_| {}, on_request)
+}
 
 /// Starts the first app, which takes every request at once.
 fn first(folders: &Folders) -> Result<(First, Receiver<Request>), Box<dyn Error>> {
@@ -123,6 +133,69 @@ fn an_app_that_does_not_take_the_request_is_no_answer() -> Outcome {
     assert!(matches!(second, Start::NoAnswer { process: found } if found == process));
     // The user already heard that it failed, so the app must not open it later.
     assert_eq!(kept.recv_timeout(LONG)?.take(), None);
+    Ok(())
+}
+
+/// The first app ends while the second start waits for it, and somebody has to open the project.
+#[test]
+fn a_start_while_the_first_app_ends_becomes_the_first() -> Outcome {
+    for drops_the_request in [true, false] {
+        let around = tempfile::tempdir()?;
+        let folders = Folders::inside(around.path(), Build::Release);
+        let (keep, kept) = channel();
+        let first = start(&folders, &Request::default(), LONG, move |incoming| {
+            drop(keep.send(incoming));
+        })?;
+        assert!(matches!(first, Start::First(_)));
+        let second = {
+            let folders = folders.clone();
+            std::thread::spawn(move || {
+                // Nobody keeps the later requests, so the thread returns the start itself.
+                start(&folders, &Request::default(), LONG, refuse).map(|start| {
+                    let is_first = matches!(start, Start::First(_));
+                    (is_first, format!("{start:?}"))
+                })
+            })
+        };
+        let incoming = kept.recv_timeout(LONG)?;
+        if drops_the_request {
+            // The interface is gone before the rest of the app.
+            drop(incoming);
+            drop(kept);
+            drop(first);
+        } else {
+            drop(first);
+            assert_eq!(incoming.take(), None);
+        }
+        let second = second
+            .join()
+            .map_err(|_panic| "the second start panicked")?;
+        let (is_first, second) = second?;
+        assert!(is_first, "{second}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_caller_hears_of_the_first_process_before_it_hears_of_us() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let (send, order) = channel();
+    let arrived = send.clone();
+    let first = start(&folders, &Request::default(), LONG, move |incoming| {
+        arrived.send(None).unwrap();
+        drop(incoming.take());
+    })?;
+    assert!(matches!(first, Start::First(_)));
+    let allow = |process| {
+        // Long enough for a request that was sent too early to arrive.
+        assert!(order.recv_timeout(Duration::from_millis(100)).is_err());
+        send.send(Some(process)).unwrap();
+    };
+    let second = super::start(&folders, &Request::default(), LONG, allow, refuse)?;
+    assert!(matches!(second, Start::HandedOver { .. }));
+    assert_eq!(order.recv_timeout(LONG)?, Some(std::process::id()));
+    assert_eq!(order.recv_timeout(LONG)?, None);
     Ok(())
 }
 
@@ -275,6 +348,40 @@ fn a_request_has_limits() -> Outcome {
         );
     }
     Ok(())
+}
+
+/// Folders that are deeper than most people have them, and one that no message can hold.
+#[test]
+fn a_request_that_is_too_large_is_refused_when_it_is_made() -> Outcome {
+    let deep = |folders: usize| {
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        PathBuf::from(format!("{root}{}", "d/".repeat(folders)))
+    };
+    // What the documentation promises for 64 paths.
+    let many = Request::open((0..64).map(|_| deep(if cfg!(windows) { 1300 } else { 1995 })))?
+        .with_activation_token(Some("\u{1}".repeat(1024)));
+    let mut wire = Vec::new();
+    wire::send(&mut wire, &write_request(&many, Duration::MAX)?)?;
+    let much = Request::open((0..64).map(|_| deep(4000)));
+    assert!(matches!(much, Err(RequestError::TooLong)));
+    Ok(())
+}
+
+/// A later version can add answers, and this one has to stay right about them.
+#[test]
+fn an_answer_of_a_later_version_never_means_success() {
+    let message = b"{\"version\":1,\"answer\":\"asks_first\",\"process\":7,\"new\":[1]}";
+    assert_eq!(read_answer(message), Some((Answer::Unknown, 7)));
+    for (name, answer) in [
+        ("taken", Answer::Taken),
+        ("not_taken", Answer::NotTaken),
+        ("ending", Answer::Ending),
+        ("other_version", Answer::OtherVersion),
+        ("not_understood", Answer::NotUnderstood),
+    ] {
+        let message = format!("{{\"version\":1,\"answer\":\"{name}\",\"process\":7}}");
+        assert_eq!(read_answer(message.as_bytes()), Some((answer, 7)));
+    }
 }
 
 /// What an app of version 1 sends and understands. Never change these texts.

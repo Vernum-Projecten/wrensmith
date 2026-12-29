@@ -166,6 +166,48 @@ fn files_stay_inside_both_limits_and_the_oldest_go() -> Outcome {
     Ok(())
 }
 
+/// The clock can jump back, and then files of earlier runs look newer than this one.
+#[test]
+fn files_of_this_run_go_last_after_a_wrong_clock() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    fs::create_dir_all(folders.logs())?;
+    let later = RunId::new(clock() + Duration::from_hours(100_000), 9);
+    for number in 1..=3 {
+        fs::write(
+            folders.logs().join(log_name(&later, number)),
+            vec![b'x'; 1000],
+        )?;
+        fs::write(
+            folders.logs().join(report_name(&later, number)),
+            vec![b'x'; 1000],
+        )?;
+    }
+    let options = LogOptions {
+        largest_file: 1000,
+        largest_total: 7000,
+        ..options()
+    };
+    let (logs, events) = Logs::open(&folders, &run(1), &about(), options);
+    let count = |of: &RunId| -> io::Result<usize> {
+        let files = files_of_runs(folders.logs())?;
+        Ok(files.iter().filter(|file| file.run == *of).count())
+    };
+    let mut most = 0;
+    tracing::subscriber::with_default(events, || {
+        for number in 0..200 {
+            tracing::info!(number, "a line of the log");
+            logs.flusher().flush(PATIENCE);
+            let own = count(&run(1)).unwrap();
+            assert!(own >= most || count(&later).unwrap() == 0);
+            most = own;
+        }
+    });
+    assert_eq!(count(&later)?, 0);
+    assert!(written(&folders)?.contains("number=199"));
+    Ok(())
+}
+
 #[test]
 fn a_folder_that_cannot_be_written_does_not_stop_the_app() -> Outcome {
     let around = tempfile::tempdir()?;
@@ -201,7 +243,7 @@ fn a_full_disk_does_not_stop_the_app_and_makes_one_file() -> Outcome {
     let (logs, events) = Logs::open(&folders, &run(1), &about(), options());
     std::os::unix::fs::symlink("/dev/full", folders.logs().join(log_name(&run(1), 1)))?;
     tracing::subscriber::with_default(events, || {
-        for number in 0..50 {
+        for number in 0..200 {
             tracing::info!(number, "line");
         }
     });

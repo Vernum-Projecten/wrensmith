@@ -15,6 +15,8 @@ mod message;
 mod second;
 #[cfg(test)]
 mod tests;
+#[cfg(windows)]
+mod windows_access;
 mod wire;
 
 use std::fs::{File, OpenOptions, TryLockError};
@@ -45,8 +47,7 @@ pub enum Start {
     First(First),
     /// The app runs already and took the request. End this process.
     HandedOver {
-        /// The number of the first process. On Windows this process has to allow that one to
-        /// come to the front.
+        /// The number of the first process.
         process: u32,
     },
     /// The app runs already, and did not take the request in time. Tell the user.
@@ -85,7 +86,14 @@ pub enum StartError {
 
 /// Finds out whether the app runs already, and hands over `request` when it does.
 ///
-/// Call it before anything else. `on_request` gets what later starts ask, on a thread of its
+/// Call it before anything else.
+///
+/// `before_handing_over` gets the number of the first process just before that one hears of
+/// the request. On Windows, call `AllowSetForegroundWindow` with it there: the first app can
+/// only come to the front when this process, which the user just started, allows it. It can be
+/// called more than once, when the first process ends and another one takes its place.
+///
+/// `on_request` gets what later starts ask, on a thread of its
 /// own, so it must be able to wait there until the interface is ready. It takes a request
 /// with [`Incoming::take`], from the interface thread: only then does the second process
 /// know that the app is alive and end.
@@ -97,6 +105,7 @@ pub fn start(
     folders: &Folders,
     request: &Request,
     limit: Duration,
+    mut before_handing_over: impl FnMut(u32),
     on_request: impl Fn(Incoming) + Send + Sync + 'static,
 ) -> Result<Start, StartError> {
     let folder = folders.data().join("start");
@@ -110,16 +119,17 @@ pub fn start(
         // No address, or nobody at it: the first process is just starting or just ending.
         if let Some(address) = Address::read(&folder) {
             process = Some(address.process);
-            match second::ask(&address, request, left) {
-                Asked::Answered { answer, process } => {
-                    return Ok(match answer {
-                        Answer::Taken => Start::HandedOver { process },
-                        Answer::OtherVersion => Start::OtherVersion { process },
-                        Answer::NotTaken | Answer::NotUnderstood => Start::NoAnswer {
-                            process: Some(process),
-                        },
-                    });
-                }
+            match second::ask(&address, request, left, &mut before_handing_over) {
+                Asked::Answered { answer, process } => match answer {
+                    Answer::Taken => return Ok(Start::HandedOver { process }),
+                    Answer::OtherVersion => return Ok(Start::OtherVersion { process }),
+                    Answer::NotTaken | Answer::NotUnderstood | Answer::Unknown => {
+                        let process = Some(process);
+                        return Ok(Start::NoAnswer { process });
+                    }
+                    // The place comes free in a moment.
+                    Answer::Ending => {}
+                },
                 Asked::TooLate => return Ok(Start::NoAnswer { process }),
                 Asked::NobodyThere => {}
             }

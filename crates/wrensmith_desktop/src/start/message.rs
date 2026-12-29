@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::wire;
+
 /// The version of the messages. An app of another version is asked to end first.
 pub(super) const VERSION: u32 = 1;
 
@@ -16,6 +18,9 @@ const MOST_PATHS: usize = 64;
 
 /// The longest activation token that is passed on.
 const LONGEST_TOKEN: usize = 1024;
+
+/// What a message holds beside the paths. JSON writes a strange letter of a token in six bytes.
+const ROOM_FOR_THE_REST: usize = 6 * LONGEST_TOKEN + 1024;
 
 /// The longest that a second process can ask the first one to wait.
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
@@ -40,6 +45,9 @@ pub enum RequestError {
         #[source]
         source: io::Error,
     },
+    /// The paths are too long to hand over together. Open fewer files at once.
+    #[error("the paths are too long to open them all at once")]
+    TooLong,
     /// There are too many paths.
     #[error("at most {MOST_PATHS} files can be opened at once")]
     TooMany,
@@ -53,7 +61,8 @@ impl Request {
     ///
     /// # Errors
     ///
-    /// Returns an error for an empty path and for more than 64 paths.
+    /// Returns an error for an empty path, for more than 64 paths, and for paths that do not
+    /// fit in one message together. 64 paths of 4,000 bytes fit.
     pub fn open(paths: impl IntoIterator<Item = PathBuf>) -> Result<Self, RequestError> {
         let mut open = Vec::new();
         for path in paths {
@@ -65,10 +74,16 @@ impl Request {
                 Err(source) => return Err(RequestError::Path { path, source }),
             }
         }
-        Ok(Self {
+        let request = Self {
             open,
             activation_token: None,
-        })
+        };
+        // The number of the wait and the token have no place yet, and need far less than this.
+        let room = usize::try_from(wire::LARGEST).unwrap_or(usize::MAX) - ROOM_FOR_THE_REST;
+        match write_request(&request, Duration::ZERO) {
+            Ok(message) if message.len() <= room => Ok(request),
+            Ok(_) | Err(_) => Err(RequestError::TooLong),
+        }
     }
 
     /// Adds the token that lets the first process come to the front on Wayland.
@@ -113,15 +128,31 @@ struct RequestMessage {
 }
 
 /// What the first process says to a request.
+///
+/// Every version of the app has to read the answers of every other one, so these rules hold
+/// for ever:
+///
+/// - An answer message is an object with `version`, `answer` and `process`. A later version
+///   may add names, and a reader leaves out names that it does not know.
+/// - `taken` is the only answer that means success.
+/// - A reader takes an answer that it does not know for `not_taken`, and tells the user. So a
+///   later version may add an answer only when that is right for an older reader.
+/// - An answer that an older reader would have to act on in another way needs a new version of
+///   the request, and only a request of that version gets it.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Answer {
     Taken,
     /// The interface did not take it in time.
     NotTaken,
+    /// The app is ending, or refused the request. The next one to start becomes the first.
+    Ending,
     /// The message has another version.
     OtherVersion,
     NotUnderstood,
+    /// An answer of a later version.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Deserialize, Serialize)]

@@ -101,7 +101,7 @@ impl Logs {
             flusher: LogFlusher(sender.clone()),
             shared: Arc::clone(&shared),
         };
-        let hider = HomeHider::new(folders.home());
+        let hider = HomeHider::new(folders);
         let lines = worker::Lines::new(sender, shared, hider);
         (logs, events::collect(lines, &options))
     }

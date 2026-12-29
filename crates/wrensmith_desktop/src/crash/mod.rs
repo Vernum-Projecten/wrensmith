@@ -53,7 +53,7 @@ impl CrashReports {
             folder: folders.logs().to_owned(),
             run: run.clone(),
             about,
-            hider: HomeHider::new(folders.home()),
+            hider: HomeHider::new(folders),
             clock,
             logs: None,
             written: AtomicU32::new(0),
@@ -115,7 +115,9 @@ impl CrashReports {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let mut file = options.open(&path)?;
         file.write_all(text.as_bytes())?;
-        file.sync_all()?;
+        // NOTE: our own design; the report is there, and a disk that cannot flush is no reason
+        // to say that it is not.
+        drop(file.sync_all());
         Ok(Some(path))
     }
 }

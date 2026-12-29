@@ -6,7 +6,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -24,14 +24,15 @@ const AT_ONCE: usize = 16;
 /// How long a connection may take to send its request, where the system can limit that.
 const SLOWEST: Duration = Duration::from_secs(5);
 
-/// How long to wait when the system cannot accept a connection now.
-const PAUSE: Duration = Duration::from_millis(200);
+/// How long to wait when a connection cannot be accepted. The other side may just be gone.
+const PAUSE: Duration = Duration::from_millis(20);
 
 /// The only running app. It listens for later starts until this value is dropped.
 pub struct First {
     folder: PathBuf,
     address: Address,
     stop: Arc<AtomicBool>,
+    waiting: Arc<Waiting>,
     listening: Option<JoinHandle<()>>,
     /// Released last, so nobody becomes the first while this one still cleans up.
     _lock: File,
@@ -48,17 +49,19 @@ impl First {
         let (listener, name) = address::listen(folder, folders).map_err(StartError::Listen)?;
         let address = Address::save(name, folder).map_err(StartError::Address)?;
         let stop = Arc::new(AtomicBool::new(false));
+        let waiting = Arc::new(Waiting::default());
         let listening = {
-            let stop = Arc::clone(&stop);
+            let (stop, waiting) = (Arc::clone(&stop), Arc::clone(&waiting));
             thread::Builder::new()
                 .name("later starts".to_owned())
-                .spawn(move || accept_all(&listener, &stop, &Arc::new(on_request)))
+                .spawn(move || accept_all(&listener, &stop, &waiting, &Arc::new(on_request)))
                 .map_err(StartError::Listen)?
         };
         Ok(Self {
             folder: folder.to_owned(),
             address,
             stop,
+            waiting,
             listening: Some(listening),
             _lock: lock,
         })
@@ -68,6 +71,7 @@ impl First {
 impl Drop for First {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
+        self.waiting.end();
         // Accepting waits for a connection, so make one. Without it the thread stays until
         // the process ends, which is soon.
         let woken = self.address.socket().and_then(Stream::connect);
@@ -85,8 +89,12 @@ impl fmt::Debug for First {
     }
 }
 
-fn accept_all<F>(listener: &Listener, stop: &AtomicBool, on_request: &Arc<F>)
-where
+fn accept_all<F>(
+    listener: &Listener,
+    stop: &AtomicBool,
+    waiting: &Arc<Waiting>,
+    on_request: &Arc<F>,
+) where
     F: Fn(Incoming) + Send + Sync + 'static,
 {
     let busy = Arc::new(AtomicUsize::new(0));
@@ -100,12 +108,12 @@ where
             continue;
         };
         let place = Place::take(&busy);
-        let on_request = Arc::clone(on_request);
+        let (waiting, on_request) = (Arc::clone(waiting), Arc::clone(on_request));
         // Without a place or a thread the connection closes, and the other side tries again.
         if let Some(place) = place {
             let handler = thread::Builder::new().name("later start".to_owned());
             drop(handler.spawn(move || {
-                answer_one(stream, &*on_request);
+                answer_one(stream, &waiting, &*on_request);
                 drop(place);
             }));
         }
@@ -129,7 +137,7 @@ impl Drop for Place {
 }
 
 /// Reads one request and answers it. A connection that breaks needs no answer.
-fn answer_one(mut stream: Stream, on_request: &impl Fn(Incoming)) {
+fn answer_one(mut stream: Stream, waiting: &Waiting, on_request: &impl Fn(Incoming)) {
     // NOTE: interprocess, `local_socket::traits::Stream`; pipes of Windows have no time
     // limits, so there a silent program keeps its place until it ends.
     drop(stream.set_recv_timeout(Some(SLOWEST)));
@@ -138,7 +146,7 @@ fn answer_one(mut stream: Stream, on_request: &impl Fn(Incoming)) {
         return;
     };
     let answer = match read_request(&message) {
-        Ok((request, wait)) => offer(request, wait, on_request),
+        Ok((request, wait)) => waiting.offer(request, wait, on_request),
         Err(answer) => answer,
     };
     if let Ok(message) = write_answer(answer, process::id()) {
@@ -146,14 +154,45 @@ fn answer_one(mut stream: Stream, on_request: &impl Fn(Incoming)) {
     }
 }
 
-/// Offers a request to the app, and waits until it takes it.
-fn offer(request: Request, wait: Duration, on_request: &impl Fn(Incoming)) -> Answer {
-    let decision = Arc::new(Decision::default());
-    on_request(Incoming {
-        request,
-        decision: Arc::clone(&decision),
-    });
-    decision.wait(wait)
+/// The requests that the app did not take yet.
+#[derive(Debug, Default)]
+struct Waiting(Mutex<State>);
+
+#[derive(Debug, Default)]
+struct State {
+    ending: bool,
+    decisions: Vec<Weak<Decision>>,
+}
+
+impl Waiting {
+    /// Offers a request to the app, and waits until it takes it.
+    fn offer(&self, request: Request, wait: Duration, on_request: &impl Fn(Incoming)) -> Answer {
+        let decision = Arc::new(Decision::default());
+        {
+            let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.ending {
+                return Answer::Ending;
+            }
+            state.decisions.retain(|other| other.strong_count() > 0);
+            state.decisions.push(Arc::downgrade(&decision));
+        }
+        on_request(Incoming {
+            request,
+            decision: Arc::clone(&decision),
+        });
+        decision.wait(wait)
+    }
+
+    /// Tells everyone who waits, and everyone who comes, that the app is ending.
+    fn end(&self) {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state.ending = true;
+        for decision in state.decisions.drain(..) {
+            if let Some(decision) = decision.upgrade() {
+                decision.make(Answer::Ending);
+            }
+        }
+    }
 }
 
 /// What happened to a request, which the app and the one who waits for it both decide.
@@ -195,7 +234,10 @@ impl Incoming {
     ///
     /// Call it on the interface thread, just before opening what it asks for, so that an app
     /// that hangs does not take it. Returns nothing when the second process stopped waiting
-    /// and told the user so. Dropping an `Incoming` refuses it.
+    /// and told the user so, or when this app is ending.
+    ///
+    /// Dropping an `Incoming` without this says that the app is ending. The second process
+    /// then tries to become the first one, until its time is over.
     #[must_use]
     pub fn take(mut self) -> Option<Request> {
         let taken = self.decision.make(Answer::Taken) == Answer::Taken;
@@ -205,6 +247,6 @@ impl Incoming {
 
 impl Drop for Incoming {
     fn drop(&mut self) {
-        self.decision.make(Answer::NotTaken);
+        self.decision.make(Answer::Ending);
     }
 }

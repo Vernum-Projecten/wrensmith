@@ -7,11 +7,21 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use wrensmith_desktop::start::{Request, Start, start};
+use wrensmith_desktop::start::{Incoming, Request, Start, StartError};
 use wrensmith_project::{Build, Folders};
 
 use crate::other_process::{Other, tell, wait};
 use crate::{LONG, Outcome};
+
+/// Starts as an app does that needs no permission to come to the front.
+fn start(
+    folders: &Folders,
+    request: &Request,
+    limit: Duration,
+    on_request: impl Fn(Incoming) + Send + Sync + 'static,
+) -> Result<Start, StartError> {
+    wrensmith_desktop::start::start(folders, request, limit, |_| {}, on_request)
+}
 
 pub(crate) fn is_the_first(folders: &Folders) -> Outcome {
     let started = start(folders, &Request::default(), LONG, |incoming| {
