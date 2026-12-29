@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[book]
+title = "Wrensmith documentation"
+description = "How Wrensmith will work, what is decided and what comes when."
+language = "en"
+src = "docs"
+
+[build]
+create-missing = false
+
+[output.html]
+site-url = "/docs/"
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/Vernum-Projecten/wrensmith"
+edit-url-template = "https://github.com/Vernum-Projecten/wrensmith/edit/main/{path}"
+additional-css = ["wrensmith.css"]
+input-404 = ""
+
+[output.html.fold]
+enable = true
+level = 0

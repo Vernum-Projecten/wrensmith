@@ -59,6 +59,16 @@ scripts/checks/script-modes.sh
 scripts/checks/ai-statement.sh --self-test
 ```
 
+The website is in `site/`, and its documentation is made from `docs/` with
+[mdBook](https://rust-lang.github.io/mdBook/). To look at it:
+
+```sh
+scripts/site/build.sh
+python3 -m http.server --directory site/dist
+```
+
+A new document also goes into `docs/SUMMARY.md`.
+
 ## Licence
 
 Wrensmith is licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at

@@ -149,6 +149,27 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
 
+  # The website of wrensmith.eu. pages.yml publishes the same build from main.
+  site:
+    name: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: mdbook@0.5.4
+      - name: Build, and check every link inside it
+        run: |
+          set -euo pipefail
+          scripts/site/links.sh --self-test
+          scripts/site/build.sh
+          scripts/site/links.sh site/dist
+
   conclusion:
     name: conclusion
     needs:
@@ -156,6 +177,7 @@ jobs:
       - workflow-lint
       - shellcheck
       - guards
+      - site
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

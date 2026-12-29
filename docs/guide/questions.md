@@ -1,0 +1,57 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Questions and answers
+
+## Can I download it?
+
+No, not yet. The first hard questions are answered with small test programs. The
+[roadmap](../roadmap.md) shows what follows. There are no dates.
+
+## What will it cost?
+
+Nothing. Wrensmith is open source under MIT or Apache-2.0, at your choice. An AI tool can cost
+money. You pay its maker directly.
+
+## Who owns the game I make?
+
+You do. Your game is a normal Rust project, and it builds without Wrensmith.
+
+## Do I need AI?
+
+No. The editor is complete without it.
+
+## Which systems does it run on?
+
+Windows, macOS and Linux, all three from the first public release. The tests so far ran on
+macOS.
+
+## Can I make games for phones or consoles?
+
+Wrensmith itself builds for Windows, macOS and Linux. Your game is a Bevy project, so you can
+build it for other systems outside Wrensmith.
+
+## Can I program without writing code?
+
+You can build scenes without code. The rules of a game are Rust code, written by you or by an
+AI tool. A visual programming language is not planned.
+
+## How is it different from Unreal Engine, Unity or Godot?
+
+The [comparison](../comparison.md) puts them side by side, including what Wrensmith will not
+have.
+
+## Is Wrensmith part of Bevy?
+
+No. It is a separate project that uses Bevy.
+
+## Was this written by AI?
+
+Much of it, under a person's direction. Each change names the model that was used. See the
+[AI policy](../../AI_POLICY.md).
+
+## How can I help?
+
+Tell us in the [discussions](https://github.com/Vernum-Projecten/wrensmith/discussions) what
+you miss when you make games with Bevy. [Contributing](../../CONTRIBUTING.md) explains the
+rest.

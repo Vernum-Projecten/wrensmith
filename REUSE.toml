@@ -17,3 +17,8 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Vernum Projecten B.V."
 SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
+path = "site/fonts/inter.woff2"
+SPDX-FileCopyrightText = "2020 The Inter Project Authors (https://github.com/rsms/inter)"
+SPDX-License-Identifier = "OFL-1.1"
