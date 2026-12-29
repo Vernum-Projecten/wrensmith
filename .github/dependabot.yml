@@ -4,7 +4,7 @@
 # .github/dependabot.yml: automated dependency updates.
 #
 # `github-actions` bumps the SHA-pinned actions the workflows in this directory
-# use. The `cargo` entry joins with the first crate.
+# use. `cargo` bumps the libraries of the app, and `rust-toolchain` the compiler.
 #
 # COOLDOWN is the delay between a release being published and this bot
 # proposing it, so a compromised or yanked release has a window to be caught
@@ -36,3 +36,30 @@ updates:
         update-types: ["minor", "patch"]
     commit-message:
       prefix: "ci"
+  - package-ecosystem: "cargo"
+    directory: "/"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      semver-major-days: 21
+    # GPUI Kit and Bevy are raised in their own pull requests, one at a time.
+    groups:
+      cargo-minor-patch:
+        patterns: ["*"]
+        exclude-patterns: ["gpui*", "bevy*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "chore"
+  - package-ecosystem: "rust-toolchain"
+    directory: "/"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: "chore"

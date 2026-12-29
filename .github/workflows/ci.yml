@@ -1,8 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# CI for the design phase: the workflow, shell and guard checks. The Rust lanes
-# join with the first crate.
+# The workflow, shell and guard checks, and the Rust code on three systems.
 #
 # `conclusion` is the one required check of this workflow, and it stands for every
 # job here. ai-statement.yml has the other required check.
@@ -149,6 +148,84 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
 
+  # The app on the three systems, which count the same (ADR 0027). The toolchain
+  # comes from rust-toolchain.toml.
+  rust:
+    name: rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries for windows on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
+            libssl-dev libzstd-dev libasound2-dev \
+            xvfb libvulkan1 mesa-vulkan-drivers
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo nextest run --locked --workspace
+      - name: Examples in the documentation
+        run: cargo test --doc --locked --workspace
+      - name: Documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --no-deps
+      - name: Open the real window
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum cargo run --locked -p wrensmith --example open_window
+          else
+            cargo run --locked -p wrensmith --example open_window
+          fi
+
+  # Licences, security notices, and the borders between the crates (deny.toml).
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-deny@0.22.3
+      - run: cargo deny --locked check
+
   # The website of wrensmith.eu. pages.yml publishes the same build from main.
   site:
     name: site
@@ -178,6 +255,8 @@ jobs:
       - shellcheck
       - guards
       - site
+      - rust
+      - dependencies
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

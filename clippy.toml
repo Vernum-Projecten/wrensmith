@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Panicking stays denied in the app and is relaxed inside tests only.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-dbg-in-tests = true
+allow-print-in-tests = true
+
+# Names of products are words, not code, in documentation.
+doc-valid-idents = ["macOS", "GitHub", "GPUI", "OpenAI", ".."]
