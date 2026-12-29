@@ -137,7 +137,7 @@ impl Folders {
         rules::find(build, surroundings).ok_or(FolderError)
     }
 
-    /// Puts all folders inside one other folder, for tests and for a portable copy.
+    /// Puts all folders inside one other folder, for tests.
     #[must_use]
     pub fn inside(folder: &Path, build: Build) -> Self {
         Self {

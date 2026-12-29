@@ -88,6 +88,12 @@ impl ProjectRoot {
         readable(&self.folder.to_string_lossy())
     }
 
+    /// Returns the exact name when [`ProjectRoot::readable`] loses a part of it.
+    pub(crate) fn unreadable(&self) -> Option<&[u8]> {
+        let name = self.folder.as_os_str();
+        name.to_str().is_none().then_some(name.as_encoded_bytes())
+    }
+
     /// Finds a place inside the project.
     ///
     /// `path` is relative to the project, or starts with the project folder as it was

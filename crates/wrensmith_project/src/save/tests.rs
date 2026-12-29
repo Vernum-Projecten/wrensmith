@@ -177,3 +177,17 @@ fn waiting_for_another_change_ends() -> Outcome {
     assert!(other.hold().is_ok());
     Ok(())
 }
+
+#[test]
+fn the_time_limit_counts_for_everyone_who_waits_here() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let folders = Folders::inside(folder.path(), Build::Release);
+    let lock = ChangeLock::new(&folders, "settings").with_limit(Duration::from_millis(30));
+    let _held = lock.hold().map_err(|_held| "held already")?;
+    let waits = std::thread::scope(|scope| {
+        let waits = [(); 3].map(|()| scope.spawn(|| lock.hold().is_err()));
+        waits.map(|wait| wait.join().is_ok_and(|gave_up| gave_up))
+    });
+    assert_eq!(waits, [true; 3]);
+    Ok(())
+}

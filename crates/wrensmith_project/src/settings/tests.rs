@@ -134,8 +134,15 @@ fn the_name_of_the_file_of_a_project_is_permanent() {
         ),
         ("/", "project-8a5edab282632443.toml"),
     ] {
-        assert_eq!(file_name(project), name, "{project}");
+        assert_eq!(file_name(project, None), name, "{project}");
     }
+}
+
+#[test]
+fn folders_that_no_text_can_tell_apart_have_their_own_files() {
+    let one = file_name("/g/\u{fffd}", Some(b"/g/\xff"));
+    let other = file_name("/g/\u{fffd}", Some(b"/g/\xfe"));
+    assert_ne!(one, other);
 }
 
 proptest! {
@@ -145,7 +152,7 @@ proptest! {
     #[test]
     fn the_name_of_a_project_file_is_safe(project in any::<String>(), folder in "(/|\\\\)(CON|nul|a\\.|\\.\\.|[ .:*?<>|]{1,9}|[a-z ]{1,90})") {
         for path in [project.clone(), format!("{project}{folder}")] {
-            let name = file_name(&path);
+            let name = file_name(&path, None);
             let stem = name.strip_suffix(".toml").expect("our ending");
             let (start, hash) = stem.rsplit_once('-').expect("a hash");
             prop_assert!(hash.len() == 16 && !start.is_empty() && name.len() <= 62);

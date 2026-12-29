@@ -49,7 +49,9 @@ pub enum ProjectFolder {
 ///
 /// The name is safe on every system. Two projects with the same name differ in the hash of
 /// the full path. Files of users have these names, so the rule never changes.
-pub(super) fn file_name(project: &str) -> String {
+///
+/// `unreadable` has the exact name of a folder that no text can hold.
+pub(super) fn file_name(project: &str, unreadable: Option<&[u8]>) -> String {
     let folder = project
         .rsplit(['/', '\\'])
         .find(|part| !part.is_empty())
@@ -66,7 +68,10 @@ pub(super) fn file_name(project: &str) -> String {
         "" => "project",
         name => name,
     };
-    let hash = Sha256::digest(project.as_bytes())
+    let hash = Sha256::new()
+        .chain_update(project)
+        .chain_update(unreadable.unwrap_or_default())
+        .finalize()
         .iter()
         .take(HASH)
         .fold(0_u64, |hash, byte| (hash << 8) | u64::from(*byte));

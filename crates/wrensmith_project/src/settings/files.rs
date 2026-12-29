@@ -202,9 +202,10 @@ impl SettingsFiles {
                 access: Access::LikeOtherFiles,
             },
             Place::LocalProject(project) => Target {
-                file: self
-                    .project_folder()
-                    .join(projects::file_name(&project.readable())),
+                file: self.project_folder().join(projects::file_name(
+                    &project.readable(),
+                    project.unreadable(),
+                )),
                 format: formats::SETTINGS,
                 access: Access::OnlyUser,
             },

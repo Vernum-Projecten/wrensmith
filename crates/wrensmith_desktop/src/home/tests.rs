@@ -131,3 +131,17 @@ fn what_windows_writes_before_a_resolved_path_goes_too() {
     let shared = HomeHider::with_names(&[PathBuf::from(r"\\?\UNC\server\homes\Ann")]);
     assert_eq!(shared.hide(r"\\?\UNC\server\homes\Ann\game"), r"~\game");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_another_depth_of_the_home_hides_nothing_else() -> Result<(), Box<dyn Error>> {
+    let around = tempfile::tempdir()?;
+    let around = around.path().canonicalize()?;
+    let home = around.join("people/ann");
+    fs::create_dir_all(home.join("dotfiles/config"))?;
+    std::os::unix::fs::symlink("dotfiles/config", home.join(".config"))?;
+    let real = home.canonicalize()?;
+    assert_eq!(super::other_name(&home.join(".config"), &real), None);
+    assert_eq!(super::other_name(&home.join("game"), &real), Some(home));
+    Ok(())
+}

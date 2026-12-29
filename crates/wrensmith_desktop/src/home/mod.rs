@@ -88,7 +88,10 @@ fn other_name(folder: &Path, real_home: &Path) -> Option<PathBuf> {
     folder.ancestors().find_map(|place| {
         let real = place.canonicalize().ok()?;
         let steps = real.strip_prefix(real_home).ok()?.components().count();
-        place.ancestors().nth(steps).map(Path::to_owned)
+        // A link inside the home can lead to another depth, and then this is another folder.
+        let home = place.ancestors().nth(steps)?;
+        let is_home = home.canonicalize().is_ok_and(|real| real == real_home);
+        is_home.then(|| home.to_owned())
     })
 }
 

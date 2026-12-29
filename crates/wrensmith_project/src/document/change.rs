@@ -132,8 +132,11 @@ pub(crate) fn change(
             Ok(Saving::Saved) => return Ok(before.changed(copy)),
             Ok(Saving::Stopped) => {}
             Err(error) => {
-                // The old file is still in its place.
-                if let Some(copy) = copy {
+                // A network drive can report an error for a replacement that did happen, and
+                // then the copy is all that is left of the old file.
+                if let Some(copy) = copy
+                    && read_bytes(path).is_ok_and(|now| now == before.bytes)
+                {
                     copy.undo();
                 }
                 return Err(error);

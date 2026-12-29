@@ -4,7 +4,7 @@
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{self, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -28,7 +28,7 @@ pub(crate) struct ChangeLock {
     here: Mutex<()>,
 }
 
-/// Another process did not finish its change in time.
+/// Another change did not finish in time.
 #[derive(Debug)]
 pub(crate) struct StillHeld;
 
@@ -54,8 +54,16 @@ impl ChangeLock {
     }
 
     pub(crate) fn hold(&self) -> Result<Held<'_>, StillHeld> {
-        let here = self.here.lock().unwrap_or_else(PoisonError::into_inner);
         let end = Instant::now().checked_add(self.limit);
+        let is_late = || end.is_none_or(|end| Instant::now() >= end);
+        let here = loop {
+            match self.here.try_lock() {
+                Ok(here) => break here,
+                Err(sync::TryLockError::Poisoned(here)) => break here.into_inner(),
+                Err(sync::TryLockError::WouldBlock) if is_late() => return Err(StillHeld),
+                Err(sync::TryLockError::WouldBlock) => thread::sleep(PAUSE),
+            }
+        };
         // NOTE: our own design; some network drives have no locks. A setting is still saved
         // there, and the last look before a file is replaced finds nearly every other change.
         let Ok(file) = self.open() else {
@@ -80,7 +88,7 @@ impl ChangeLock {
                     });
                 }
             }
-            if end.is_none_or(|end| Instant::now() >= end) {
+            if is_late() {
                 return Err(StillHeld);
             }
             thread::sleep(PAUSE);
