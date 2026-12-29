@@ -222,7 +222,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AI-4 | Must | Offer project tools to every CLI over the Model Context Protocol (MCP). |
 | AI-5 | Must | Let the AI read the scene, change it, play the game, take screenshots and read errors. |
 | AI-6 | Must | Work fully with no AI installed. |
-| AI-7 | Should | Let users add another CLI through configuration. |
+| AI-7 | Must | Let users add any AI tool that runs in a terminal, with a small text file and without a new version of the app. |
 | AI-8 | Should | Run more than one AI session, each in its own Git worktree. |
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
 | AI-10 | Must | Ask before writing an MCP file, and show the change. |
@@ -231,6 +231,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AI-13 | Must | Show the state of the MCP server with one button in the status bar. It opens the panel with the connected tools, and offers to start the server again or stop it. |
 | AI-14 | Must | Set what AI tools may do per kind of action: look, change the scene, play. Going back to a checkpoint is always up to the user. |
 | AI-15 | Should | Connect another program to the MCP server. |
+| AI-16 | Must | Work with an AI model on the user's own computer, through a tool that supports one. |
 
 ### Blender
 

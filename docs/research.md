@@ -249,6 +249,17 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 - `gpui_interop` shares frames on Windows through Direct3D.
   <https://github.com/bite-gpui/gpui_interop>
 
+## AI models on the user's own computer
+
+Read on 29 December 2026 in Ollama's documentation. Nothing was run.
+
+- `ollama launch` starts a coding tool with an Ollama model. Claude Code and OpenCode are
+  on its list. <https://docs.ollama.com/integrations>
+- Ollama asks for a context of 64,000 tokens or more for this kind of work.
+  <https://docs.ollama.com/integrations/opencode>
+- Ollama also offers models in the cloud. A project does not stay on the computer with
+  those, so the choice of the model matters.
+
 ## Signing on Windows
 
 Read on 29 December 2026 on Microsoft's own pages, except where noted. This is for later.
