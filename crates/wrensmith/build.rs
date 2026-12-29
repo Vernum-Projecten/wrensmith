@@ -16,6 +16,8 @@ const LOCK_FILE: &str = "../../Cargo.lock";
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed={LOCK_FILE}");
+    // The macro that puts the texts in the app does not tell Cargo which files it read.
+    println!("cargo::rerun-if-changed=locales");
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
     tell("WRENSMITH_COMMIT", commit());
     tell("WRENSMITH_BUILD_TIME", build_time());

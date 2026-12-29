@@ -5,16 +5,52 @@
 
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 
+use crate::language::Text;
 use crate::menus::{Edit, MenuName, Menus, Place};
-use crate::texts;
 
 pub(crate) fn add_items(menus: &mut Menus) {
     let place = |group, order| Place(MenuName::Edit, group, order);
-    menus.edit(place(10, 10), texts::UNDO, Undo, Edit::Undo, "mod-z");
-    menus.edit(place(10, 20), texts::REDO, Redo, Edit::Redo, "mod-shift-z");
-    menus.edit(place(20, 10), texts::CUT, Cut, Edit::Cut, "mod-x");
-    menus.edit(place(20, 20), texts::COPY, Copy, Edit::Copy, "mod-c");
-    menus.edit(place(20, 30), texts::PASTE, Paste, Edit::Paste, "mod-v");
+    menus.edit(
+        place(10, 10),
+        Text::new("menu.edit.undo"),
+        Undo,
+        Edit::Undo,
+        "mod-z",
+    );
+    menus.edit(
+        place(10, 20),
+        Text::new("menu.edit.redo"),
+        Redo,
+        Edit::Redo,
+        "mod-shift-z",
+    );
+    menus.edit(
+        place(20, 10),
+        Text::new("menu.edit.cut"),
+        Cut,
+        Edit::Cut,
+        "mod-x",
+    );
+    menus.edit(
+        place(20, 20),
+        Text::new("menu.edit.copy"),
+        Copy,
+        Edit::Copy,
+        "mod-c",
+    );
+    menus.edit(
+        place(20, 30),
+        Text::new("menu.edit.paste"),
+        Paste,
+        Edit::Paste,
+        "mod-v",
+    );
     let all = place(30, 10);
-    menus.edit(all, texts::SELECT_ALL, SelectAll, Edit::SelectAll, "mod-a");
+    menus.edit(
+        all,
+        Text::new("menu.edit.select_all"),
+        SelectAll,
+        Edit::SelectAll,
+        "mod-a",
+    );
 }

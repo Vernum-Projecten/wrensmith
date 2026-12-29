@@ -15,7 +15,8 @@ use gpui_kit::{
     OperatingSystem, OsAction, SharedString, SystemMenuType,
 };
 
-use crate::texts;
+use crate::APP_NAME;
+use crate::language::Text;
 
 /// The system that this app is built for.
 pub const SYSTEM: OperatingSystem = if cfg!(target_os = "macos") {
@@ -68,18 +69,18 @@ impl MenuName {
         Self::Help,
     ];
 
-    fn text(self) -> &'static str {
+    fn text(self) -> SharedString {
         match self {
-            Self::App => texts::MENU_APP,
-            Self::File => texts::MENU_FILE,
-            Self::Edit => texts::MENU_EDIT,
-            Self::Add => texts::MENU_ADD,
-            Self::View => texts::MENU_VIEW,
-            Self::Game => texts::MENU_GAME,
-            Self::Task => texts::MENU_TASK,
-            Self::Tools => texts::MENU_TOOLS,
-            Self::Window => texts::MENU_WINDOW,
-            Self::Help => texts::MENU_HELP,
+            Self::App => APP_NAME.into(),
+            Self::File => Text::new("menu.file.title").into(),
+            Self::Edit => Text::new("menu.edit.title").into(),
+            Self::Add => Text::new("menu.add.title").into(),
+            Self::View => Text::new("menu.view.title").into(),
+            Self::Game => Text::new("menu.game.title").into(),
+            Self::Task => Text::new("menu.task.title").into(),
+            Self::Tools => Text::new("menu.tools.title").into(),
+            Self::Window => Text::new("menu.window.title").into(),
+            Self::Help => Text::new("menu.help.title").into(),
         }
     }
 }
@@ -94,7 +95,7 @@ pub struct Place(pub MenuName, pub u16, pub u16);
 #[derive(Debug)]
 pub struct Item {
     place: Place,
-    name: SharedString,
+    name: Text,
     does: Does,
 }
 
@@ -138,10 +139,10 @@ impl Item {
         self.place
     }
 
-    /// Returns the text of the item.
+    /// Returns the text of the item in the current language.
     #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
+    pub fn name(&self) -> SharedString {
+        self.name.into()
     }
 
     /// Returns the action of the item. Only the menu of the services has none.
@@ -158,11 +159,11 @@ impl Item {
             Does::Action(action) => (action, None),
             Does::Edit(action, edit) => (action, Some(edit.os_action())),
             Does::Services => {
-                return MenuItem::os_submenu(self.name.clone(), SystemMenuType::Services);
+                return MenuItem::os_submenu(self.name(), SystemMenuType::Services);
             }
         };
         MenuItem::Action {
-            name: self.name.clone(),
+            name: self.name(),
             action: action.boxed_clone(),
             os_action,
             checked: false,
@@ -229,20 +230,14 @@ impl Menus {
     }
 
     /// Adds an item that runs an action.
-    pub fn item(&mut self, place: Place, name: impl Into<SharedString>, action: impl Action) {
-        self.push(place, name.into(), Does::Action(Box::new(action)));
+    pub fn item(&mut self, place: Place, name: Text, action: impl Action) {
+        self.push(place, name, Does::Action(Box::new(action)));
     }
 
     /// Adds an item with a shortcut that works in every window.
     ///
     /// `mod-` stands for Command on macOS and for Control on Windows and Linux.
-    pub fn item_with_keys(
-        &mut self,
-        place: Place,
-        name: impl Into<SharedString>,
-        action: impl Action,
-        keys: &str,
-    ) {
+    pub fn item_with_keys(&mut self, place: Place, name: Text, action: impl Action, keys: &str) {
         self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
         self.item(place, name, action);
     }
@@ -250,17 +245,17 @@ impl Menus {
     pub(crate) fn edit(
         &mut self,
         place: Place,
-        name: &'static str,
+        name: Text,
         action: impl Action,
         edit: Edit,
         keys: &str,
     ) {
         self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
-        self.push(place, name.into(), Does::Edit(Box::new(action), edit));
+        self.push(place, name, Does::Edit(Box::new(action), edit));
     }
 
     pub(crate) fn services(&mut self, place: Place) {
-        self.push(place, texts::SERVICES.into(), Does::Services);
+        self.push(place, Text::new("menu.app.services"), Does::Services);
     }
 
     /// Adds keys to an action in one key context.
@@ -275,7 +270,7 @@ impl Menus {
         });
     }
 
-    fn push(&mut self, place: Place, name: SharedString, does: Does) {
+    fn push(&mut self, place: Place, name: Text, does: Does) {
         self.items.push(Item { place, name, does });
         self.items.sort_by_key(|item| item.place);
     }
@@ -343,6 +338,6 @@ pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
     // The menus of macOS copy the shortcuts at the moment they are set.
     cx.bind_keys(bindings);
     cx.set_menus(native);
-    set_window_menu(MenuName::Window.text(), cx);
+    set_window_menu(&MenuName::Window.text(), cx);
     GlobalState::global_mut(cx).set_app_menus(inside);
 }

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Opens the real main window and the About window, waits until both have drawn, and closes
-//! the About window.
+//! Opens the real main window and the About window, waits until both have drawn, changes the
+//! language, and closes the About window.
 //!
 //! CI runs this on Windows, macOS and Linux. It fails when a step takes longer than thirty
 //! seconds, or when closing the About window ends the app.
@@ -56,6 +56,16 @@ async fn both_windows_work(cx: &mut AsyncApp) -> bool {
         return false;
     };
     if !draws(cx, about).await {
+        return false;
+    }
+    // A release has no test language, and changes to the one it has.
+    let language = if cfg!(debug_assertions) {
+        "en-XA"
+    } else {
+        "en"
+    };
+    let changed = cx.update(|cx| wrensmith::set_language(language, cx));
+    if changed.is_err() || !draws(cx, main).await || !draws(cx, about).await {
         return false;
     }
     let asked = about.update(cx, |_, window, cx| {

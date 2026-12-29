@@ -5,8 +5,11 @@ use std::env::consts::{ARCH, OS};
 
 use gpui_kit::{App, SharedString, Window};
 
-use crate::texts;
+use crate::APP_NAME;
+use crate::language::Text;
 
+/// The name is the same in every language.
+const GPUI_KIT: &str = "GPUI Kit";
 const SECONDS_PER_DAY: i64 = 86_400;
 
 /// What a report of a problem needs to say about the app and the computer.
@@ -37,28 +40,39 @@ impl Facts {
     }
 
     /// Returns each name with its value, in the order of the window.
-    pub(super) fn rows(&self) -> [(&'static str, SharedString); 7] {
-        let known =
-            |value: &Option<SharedString>| value.clone().unwrap_or_else(|| texts::NOT_KNOWN.into());
+    pub(super) fn rows(&self) -> [(SharedString, SharedString); 7] {
+        let known = |value: &Option<SharedString>| {
+            value
+                .clone()
+                .unwrap_or_else(|| Text::new("about.not_known").into())
+        };
         [
-            (texts::VERSION, self.version.clone()),
-            (texts::COMMIT, known(&self.commit)),
-            (texts::BUILD_DATE, known(&self.build_date)),
-            (texts::SYSTEM, self.system.clone()),
-            (texts::ARCHITECTURE, self.architecture.clone()),
-            (texts::GRAPHICS_CARD, known(&self.graphics_card)),
-            (texts::GPUI_KIT, known(&self.gpui_kit)),
+            (Text::new("about.version").into(), self.version.clone()),
+            (Text::new("about.commit").into(), known(&self.commit)),
+            (
+                Text::new("about.build_date").into(),
+                known(&self.build_date),
+            ),
+            (Text::new("about.system").into(), self.system.clone()),
+            (
+                Text::new("about.architecture").into(),
+                self.architecture.clone(),
+            ),
+            (
+                Text::new("about.graphics_card").into(),
+                known(&self.graphics_card),
+            ),
+            (GPUI_KIT.into(), known(&self.gpui_kit)),
         ]
     }
 
     /// Returns the facts as text for a report.
     pub(super) fn text(&self) -> String {
-        let mut text = texts::APP_NAME.to_owned();
+        let mut text = APP_NAME.to_owned();
         for (name, value) in self.rows() {
+            let line = [("name", name.as_str()), ("value", value.as_str())];
             text.push('\n');
-            text.push_str(name);
-            text.push_str(": ");
-            text.push_str(&value);
+            text.push_str(&Text::new("about.copied_line").with(&line));
         }
         text
     }

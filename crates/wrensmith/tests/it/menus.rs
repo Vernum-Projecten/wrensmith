@@ -12,7 +12,7 @@ use gpui_kit::{
     actions, div,
 };
 use wrensmith::menus::{Item, MenuName, Menus, Place, SYSTEM, WINDOW_CONTEXT, add};
-use wrensmith::{CloseWindow, MainWindow, add_items};
+use wrensmith::{CloseWindow, MainWindow, Text, add_items};
 
 const SYSTEMS: [OperatingSystem; 3] = [
     OperatingSystem::Mac,
@@ -53,7 +53,7 @@ fn unhandled(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Resu
             item.action()
                 .is_some_and(|action| !window.is_action_available(action, cx))
         });
-        dead.map(|item| item.name().to_owned()).collect()
+        dead.map(|item| item.name().to_string()).collect()
     })
 }
 
@@ -206,14 +206,20 @@ fn every_shortcut_is_bound_and_a_menu_shows_the_keys_of_its_item(cx: &mut TestAp
 
 /// A feature that comes later, with its own items.
 mod feature {
-    use super::{MenuName, Menus, Place, actions};
+    use super::{MenuName, Menus, Place, Text, actions};
 
     actions!(test_feature, [Measure, Hush]);
 
+    // A text without a translation shows its key.
     pub(super) fn add_items(menus: &mut Menus) {
-        menus.item_with_keys(Place(MenuName::Tools, 20, 10), "Measure", Measure, "mod-u");
+        menus.item_with_keys(
+            Place(MenuName::Tools, 20, 10),
+            Text::new("Measure"),
+            Measure,
+            "mod-u",
+        );
         // Between two groups that the app has already.
-        menus.item(Place(MenuName::Help, 10, 15), "Hush", Hush);
+        menus.item(Place(MenuName::Help, 10, 15), Text::new("Hush"), Hush);
     }
 }
 

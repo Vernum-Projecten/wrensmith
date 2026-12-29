@@ -79,6 +79,11 @@ Use the skill `/new-screen` for a new screen or panel, and for a large change of
 - No action is only visible while the mouse is over it.
 - User-facing text comes from the translation files, one whole sentence per key. The key
   names the purpose, such as `dialog.delete_project.title`.
+- A text in code is `Text::new("the.key")`, with `with` for names in it and `count` for a
+  number. Keep the `Text` and make the words while drawing, so a change of language shows at
+  once. A window with a translated title uses `follow_language`.
+- A GPUI Kit button keeps its label on one line and cuts it off. Try each screen in the test
+  language `en-XA` at the smallest window and 200% text.
 - Sentence case. `…` when a command needs another step first. "Cancel" leaves without a
   change. A dialog names the thing and the result: "Delete “Roadmap”?" with "Delete".
 - Copying or adapting code from Zed itself is not allowed. Much of it is GPL.
