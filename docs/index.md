@@ -39,4 +39,5 @@ If your game crashes, the app stays open.
 - [How you will work with it](guide/how-you-work.md)
 - [Using your own AI tool](guide/your-ai-tool.md)
 - [Questions and answers](guide/questions.md)
+- [Settings, and where the app keeps its files](settings.md)
 - [What comes when](roadmap.md)

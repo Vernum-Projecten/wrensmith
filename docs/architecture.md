@@ -213,7 +213,8 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_link` | Messages and frames between shell and engine | No |
-| `wrensmith_project` | Project paths, settings and versions | No |
+| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md) and window places | No |
+| `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |

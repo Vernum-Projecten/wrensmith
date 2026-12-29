@@ -43,6 +43,13 @@ deleted at any time.
    exception is an adapter for an AI tool, which counts only after the trust prompt has shown
    its command (threat T-16).
 
+The settings of a project on this computer stand in the settings folder of the user, as
+`projects/<name of the folder>-<hash of the full path>.toml`, with the path inside. They do not
+stand in `.wrensmith/`. A person wrote them, and that folder can be deleted without a loss
+([ADR 0021](0021-project-data.md)). A downloaded project could also bring such a file along.
+When a project moves to another folder, it starts without them, as with trust (point 2). The old
+file stays, and the app can list the files whose project is gone.
+
 ### Scenes and assets
 
 5. **What the engine does not understand stays in the file.** A value of an unknown type is

@@ -9,3 +9,98 @@
 )]
 
 mod paths;
+mod saving;
+mod settings;
+mod windows;
+
+use std::env;
+use std::fs::{self, File};
+use std::io::{BufRead as _, BufReader};
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::thread;
+use std::time::Duration;
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+#[cfg(unix)]
+fn link(to: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(to, at)
+}
+
+#[cfg(windows)]
+fn link(to: &Path, at: &Path) -> std::io::Result<()> {
+    if to.is_dir() {
+        std::os::windows::fs::symlink_dir(to, at)
+    } else {
+        std::os::windows::fs::symlink_file(to, at)
+    }
+}
+
+const STEP: &str = "WRENSMITH_TEST_STEP";
+const FOLDER: &str = "WRENSMITH_TEST_FOLDER";
+
+/// The process that other tests start. On its own it does nothing.
+#[test]
+#[ignore = "other tests start it"]
+fn runs_one_step() -> Outcome {
+    let (Ok(step), Some(folder)) = (env::var(STEP), env::var_os(FOLDER)) else {
+        return Ok(());
+    };
+    match step.as_str() {
+        "saves_for_ever" => saving::saves_for_ever(Path::new(&folder)),
+        "holds_the_locks" => holds_the_locks(Path::new(&folder)),
+        other => Err(format!("no such step: {other}").into()),
+    }
+}
+
+/// Starts one step in another process.
+fn other_process(step: &str, folder: &Path) -> std::io::Result<Child> {
+    Command::new(env::current_exe()?)
+        .args(["runs_one_step", "--exact", "--ignored", "--nocapture"])
+        .env(STEP, step)
+        .env(FOLDER, folder)
+        .stdout(Stdio::piped())
+        .spawn()
+}
+
+/// Stands for another app that is in the middle of a change.
+#[expect(clippy::print_stdout, reason = "the other process listens to it")]
+fn holds_the_locks(folder: &Path) -> Outcome {
+    let locks = folder.join("data/locks");
+    fs::create_dir_all(&locks)?;
+    let settings = File::create(locks.join("settings.lock"))?;
+    let windows = File::create(locks.join("windows.lock"))?;
+    settings.try_lock()?;
+    windows.try_lock()?;
+    println!("\nheld");
+    loop {
+        thread::park();
+    }
+}
+
+/// Checks that a change only finishes when another process is done with its own.
+fn waits_for_another_process(folder: &Path, change: impl FnOnce() + Send) -> Outcome {
+    let mut other = other_process("holds_the_locks", folder)?;
+    let output = other.stdout.take().ok_or("no output")?;
+    let mut lines = BufReader::new(output).lines();
+    let held = lines.find(|line| line.as_ref().is_ok_and(|line| line == "held"));
+    held.ok_or("the locks are not held")??;
+    // Nothing is sent. The end that the thread drops says that the change is done.
+    let (send, changed) = channel::<()>();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            change();
+            drop(send);
+        });
+        let early = changed.recv_timeout(Duration::from_millis(200));
+        // The other app crashes, and its locks go with it.
+        other.kill()?;
+        other.wait()?;
+        assert_eq!(early, Err(RecvTimeoutError::Timeout), "it did not wait");
+        let late = changed.recv_timeout(Duration::from_secs(20));
+        assert_eq!(late, Err(RecvTimeoutError::Disconnected));
+        Ok(())
+    })
+}

@@ -80,6 +80,20 @@ impl ProjectRoot {
         &self.folder
     }
 
+    /// Returns the folder as a person writes it, to store it in a file.
+    ///
+    /// Windows puts `\\?\` before a path that it has resolved. A name that is no Unicode
+    /// loses the parts that no text can hold.
+    pub(crate) fn readable(&self) -> String {
+        readable(&self.folder.to_string_lossy())
+    }
+
+    /// Returns the exact name when [`ProjectRoot::readable`] loses a part of it.
+    pub(crate) fn unreadable(&self) -> Option<&[u8]> {
+        let name = self.folder.as_os_str();
+        name.to_str().is_none().then_some(name.as_encoded_bytes())
+    }
+
     /// Finds a place inside the project.
     ///
     /// `path` is relative to the project, or starts with the project folder as it was
@@ -114,6 +128,16 @@ impl ProjectRoot {
             // NOTE: the error only repeats that the prefix differs.
             Err(_) => Err(outside()),
         }
+    }
+}
+
+fn readable(path: &str) -> String {
+    match path.strip_prefix(r"\\?\") {
+        None => path.to_owned(),
+        Some(rest) => match rest.strip_prefix(r"UNC\") {
+            Some(share) => format!(r"\\{share}"),
+            None => rest.to_owned(),
+        },
     }
 }
 
@@ -188,6 +212,22 @@ fn resolve_links(path: &Path) -> Result<PathBuf, Link> {
                 }
             }
             Err(error) => return Err(Link::System(error)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::readable;
+
+    #[test]
+    fn a_path_is_stored_as_a_person_writes_it() {
+        for (path, written) in [
+            ("/home/ann/game", "/home/ann/game"),
+            (r"\\?\C:\Users\ann\game", r"C:\Users\ann\game"),
+            (r"\\?\UNC\server\share\game", r"\\server\share\game"),
+        ] {
+            assert_eq!(readable(path), written);
         }
     }
 }

@@ -1,0 +1,19 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The versions of every kind of file that is ours.
+//!
+//! Each kind has its own, so one can change without the others. Add an upgrade to the end of
+//! a list to make a new version, and never change an upgrade that was released.
+
+use super::Format;
+
+/// `settings.toml` of the user, and the settings of a project on this computer.
+pub(crate) const SETTINGS: Format = Format { upgrades: &[] };
+
+/// `wrensmith.toml`. The version belongs to the whole file and not only to its settings, so
+/// everything that reads or writes this file uses this format.
+pub(crate) const PROJECT: Format = Format { upgrades: &[] };
+
+/// `windows.toml`, the places of windows.
+pub(crate) const WINDOWS: Format = Format { upgrades: &[] };

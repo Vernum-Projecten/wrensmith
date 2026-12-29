@@ -37,6 +37,7 @@ flowchart TB
   BL["wrensmith_blender"]
   LINK["wrensmith_link"]
   LSP["wrensmith_lsp"]
+  DESK["wrensmith_desktop"]
   PRJ["wrensmith_project"]
   APP --> TERM
   APP --> AG
@@ -46,6 +47,8 @@ flowchart TB
   APP --> BL
   APP --> LINK
   APP --> LSP
+  APP --> DESK
+  DESK --> PRJ
   LSP --> PRJ
   ENG --> LINK
   MCP --> LINK
@@ -58,7 +61,9 @@ flowchart TB
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
 - `wrensmith_project` holds the shared types: project paths, settings and
-  versions.
+  versions. Every file of the user is saved through its one safe function.
+- `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
+  hand-over from a second start.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)).
 - A crate starts when it has its own state, lifecycle and public boundary. Until
