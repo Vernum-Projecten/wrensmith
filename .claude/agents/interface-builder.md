@@ -24,10 +24,10 @@ the screen in `docs/design/`.
 
 ## Before you hand back
 
-- Run the checks for what you changed, and read their output. With code that is format,
-  clippy, tests and documentation, as `.claude/rules/ci-cd.md` lists them.
+- Run the checks for what you changed, and read their output. With code that is
+  the whole list in `.claude/rules/ci-cd.md`, with `cargo deny check`.
 - Commit on your worktree branch, signed, with the `Assisted-by` line from
   `AI_POLICY.md`. Do not push, open a pull request or change an issue. The main session
   does that.
 - Report what you changed, which checks ran with their result, what you did not test, and
-  the branch name. A failing check is reported as failing.
+  the branch and the commit. A failing check is reported as failing.
