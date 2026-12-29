@@ -25,6 +25,7 @@ proptest = "1.12"
 rust-i18n = "=4.2.4"
 tempfile = "3.27"
 thiserror = "2.0.27"
+toml_edit = "0.25.22"
 
 # ADR 0011 has the reasons. `all` and `pedantic` warn here, and CI turns every
 # warning into a failure.

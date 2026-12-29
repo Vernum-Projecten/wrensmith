@@ -9,3 +9,24 @@
 )]
 
 mod paths;
+mod saving;
+mod settings;
+mod windows;
+
+use std::path::Path;
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+#[cfg(unix)]
+fn link(to: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(to, at)
+}
+
+#[cfg(windows)]
+fn link(to: &Path, at: &Path) -> std::io::Result<()> {
+    if to.is_dir() {
+        std::os::windows::fs::symlink_dir(to, at)
+    } else {
+        std::os::windows::fs::symlink_file(to, at)
+    }
+}

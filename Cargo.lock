@@ -7326,6 +7326,7 @@ dependencies = [
  "indexmap",
  "toml_datetime 1.1.3+spec-1.1.0",
  "toml_parser",
+ "toml_writer",
  "winnow 1.0.5",
 ]
 
@@ -8702,9 +8703,11 @@ dependencies = [
 name = "wrensmith_project"
 version = "0.0.0"
 dependencies = [
+ "icu_locale_core",
  "proptest",
  "tempfile",
  "thiserror 2.0.27",
+ "toml_edit 0.25.22+spec-1.1.0",
 ]
 
 [[package]]
