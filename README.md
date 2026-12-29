@@ -4,8 +4,9 @@
 # Wrensmith
 
 Wrensmith is a planned open source desktop app for making 3D games in Rust with
-[Bevy](https://bevy.org). It puts the game, the scene editor, Blender models and
-the AI coding tool you already use in one window. Games stay ordinary Cargo
+[Bevy](https://bevy.org). It is agent first: you say what you want, your own AI
+coding tool makes it, and you see and play the result in the same window. Point at
+something to change it, or tune it by hand. Games stay ordinary Cargo
 projects that build and run without Wrensmith.
 
 **Status: design.** This repository holds the blueprint. There is no code yet.
@@ -15,10 +16,12 @@ projects that build and run without Wrensmith.
 1. Create or open a Bevy project.
 2. Start Claude Code, Codex or Antigravity in the built-in terminal and sign in
    through that vendor's own login.
-3. Ask for a change. The AI edits real Rust code and the scene, builds, plays
-   the game, takes a screenshot and reads the errors.
-4. Edit the same code in your own editor and the same models in Blender.
-5. Go back to an earlier checkpoint when a change was wrong.
+3. Give it a task. The agent edits real Rust code and the scene, builds, plays the
+   game and brings back proof: pictures, test results and the changes.
+4. Play the result. Point at something to ask for a change, or tune it yourself.
+5. Accept it, or go back to the checkpoint before it.
+6. Edit the same code in your own editor and the same models in Blender whenever
+   you like.
 
 macOS and Linux come first, Windows after them.
 

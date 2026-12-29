@@ -15,25 +15,42 @@ the current selection.
 
 ## Main window
 
+The game is in the middle, the tasks are on the left, and the conversation is on
+the right.
+
 ```text
 +----------------------------------------------------------------+
-| Project     Play  Pause  Step  Stop      Status      Checkpoint |
-+------------+-------------------------------------+-------------+
-| Scene      |                                     | Inspector   |
-|            |            3D view / Game           |             |
-|            |                                     |             |
-+------------+                                     |             |
-| Files      |                                     |             |
-|            +-------------------------------------+-------------+
-|            | AI terminal | Errors | Output | Changes           |
-+------------+---------------------------------------------------+
+| Project        Play  Pause  Stop          Status    Checkpoints |
++-----------+----------------------------------+-----------------+
+| Tasks     |                                  | Conversation    |
+|           |                                  | with the agent  |
+| + New     |          Running game            |                 |
+|           |                                  |                 |
+| Working   |     Point      Tune      Edit    |                 |
+| Waiting   +----------------------------------+                 |
+| Ready     | Proof | Changes | Output         |                 |
+| Accepted  |                                  | Ask or answer   |
++-----------+----------------------------------+-----------------+
 ```
 
-- The 3D view gets the most space and is never covered by a panel.
+- The game gets the most space and is never covered by a panel.
+- **Point** selects something in the game for the agent. **Tune** opens its values.
+  **Edit** opens the scene tools and grows over time.
+- Selecting a task shows its conversation, proof and changes together.
+- "Ready" tasks ask for attention. "Working" tasks stay quiet.
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
-  project.
-- "AI beside the scene" is a second layout with the terminal on the right at full
-  height.
+  project. With all side panels hidden, only the game remains.
+
+## A task from start to end
+
+1. You write what you want, and may point at something in the game first.
+2. The app records a checkpoint and the agent starts.
+3. You watch, play or do something else. The task says what it is doing.
+4. The task becomes ready and shows its proof: pictures, checks and changes.
+5. You play it. Then you accept, ask for a change, or go back.
+
+Proof says who measured it. "The app ran 24 tests" and "the agent says it works"
+look different.
 
 ## Screens
 
@@ -43,7 +60,7 @@ the current selection.
 | New project | Choose a name, place and template | Create |
 | Trust | Decide about someone else's project | Trust, or open as files only |
 | Setup | See what is missing on this computer | Install guide per item |
-| Main window | Build the game | Play |
+| Main window | Direct the work and judge the game | New task |
 | Changes | See what changed since a checkpoint | Keep or restore |
 | Settings | Change a preference | Applies at once |
 
@@ -75,6 +92,8 @@ the current selection.
 | Name | Meaning |
 | --- | --- |
 | Project | A folder with a Cargo game |
+| Task | One goal given to an agent, with its result |
+| Proof | What shows that a task worked |
 | Scene | A saved arrangement of entities |
 | Play | Run the game from the editor |
 | Checkpoint | A saved state of the whole project |

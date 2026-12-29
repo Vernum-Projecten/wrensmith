@@ -31,12 +31,15 @@ flowchart TB
   MCP["wrensmith_mcp"]
   AG["wrensmith_agents"]
   CHK["wrensmith_checkpoint"]
+  TASK["wrensmith_task"]
   BL["wrensmith_blender"]
   LINK["wrensmith_link"]
   PRJ["wrensmith_project"]
   APP --> TERM
   APP --> AG
   APP --> CHK
+  APP --> TASK
+  TASK --> CHK
   APP --> BL
   APP --> LINK
   ENG --> LINK
@@ -132,6 +135,8 @@ adding a cache.
 - Each new dependency states what it does, who maintains it, its licence and what
   replacing it would cost.
 - Versions are locked. `cargo deny` checks advisories, licences and sources.
+- The shell uses GPUI Kit 1.2.0, pinned in `Cargo.toml`. A newer version comes in
+  through its own pull request.
 - Releases use published crates only. A Git dependency is allowed in a spike.
 - Bevy and GPUI Kit are upgraded in their own pull requests, one at a
   time.

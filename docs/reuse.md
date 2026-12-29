@@ -13,6 +13,7 @@ the documentation and structure were looked at. Nothing has been copied yet.
 | --- | --- | --- | --- |
 | Terminal panel | [condr](https://github.com/condrdev/condr) `6c9b379`: `condr-gui/src/terminal_element`, `condr-core/src/terminal`, `condr-ghostty-vt` | Apache-2.0 | GPUI Kit 1.2 like us, on macOS, Linux and Windows. Has input methods, images, search and mouse support |
 | Finding AI CLIs and their status | condr: `condr-core/src/agent` | Apache-2.0 | One file per CLI, with Claude Code and Codex. Finds them without running them |
+| Tasks, proof and changes | bunshn and [hutan](https://github.com/robertt3kuk/hutan) `e0648e9` | Apache-2.0 | Threads with approvals, changes per turn and recorded evidence |
 | Checkpoints | [bunshn](https://github.com/Bunshn/bunshn) `acccc83`: `bunshn-server/src/checkpoint.rs` | Apache-2.0 | Keeps snapshots in a separate Git store, with time limits and differences |
 | Menus | [sheprd](https://github.com/sheprd-labs/sheprd) `56da49d8`: `sheprd-gpui/src/menus` | Apache-2.0 | System menus and a menu bar inside the window |
 | Bevy without a window, on the GPU of GPUI | [gpui_interop](https://github.com/bite-gpui/gpui_interop) `bb85925`: `examples/interop_bevy` | Apache-2.0 | Shows Bevy 0.20 inside GPUI, with measurements |

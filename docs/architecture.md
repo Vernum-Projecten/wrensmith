@@ -8,10 +8,14 @@ This describes the planned design. Nothing here is built. The
 
 ## Overview
 
+Wrensmith is agent first ([ADR 0016](adr/0016-agent-first.md)). A task goes to an
+agent, the agent works on ordinary files through the tools below, and the app shows
+the running game with proof of what changed.
+
 ```mermaid
 flowchart TB
   subgraph App["Wrensmith shell (GPUI)"]
-    UI["Panels<br/>scene tree, inspector, diffs"]
+    UI["Panels<br/>tasks, game, proof, changes"]
     TERM["Agent terminal"]
     CHK["Checkpoints"]
     BLN["Blender bridge"]
@@ -90,6 +94,7 @@ as the interface, so you can undo them. Planned tools:
 | --- | --- |
 | `scene_read`, `scene_edit` | Read the scene, and change it with undo |
 | `play`, `stop`, `screenshot` | Run the game and look at it |
+| `task_update`, `proof_add` | Report progress, and hand in proof |
 | `project_info` | Reports the Bevy version, crates and conventions of the project |
 | `build_errors` | Returns the last compiler errors as structured data |
 | `game_output` | Returns recent output of the running game |
@@ -111,6 +116,13 @@ The first form watches saved `.blend` files and exports them with Blender in
 background mode. The export goes to a temporary file that replaces the old
 `.glb` when it is complete. AI-driven modelling comes later through a separate
 Blender add-on ([ADR 0006](adr/0006-blender-as-a-separate-process.md)).
+
+### Tasks and proof
+
+A task joins a goal, an AI session, the checkpoint before it and the proof after it.
+The app gathers proof itself where it can: it runs the build and tests, takes the
+pictures and lists the changes. A statement by the agent is kept apart from what the
+app measured. Tasks are stored under `.wrensmith/`.
 
 ### Checkpoints
 
@@ -155,6 +167,7 @@ sequenceDiagram
 | `wrensmith_project` | Project paths, settings and versions | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
+| `wrensmith_task` | Tasks, their states and their proof | No |
 | `wrensmith_checkpoint` | Checkpoints in Git | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |
 | `wrensmith_mcp` | The MCP server and its tools | No |

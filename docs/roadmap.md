@@ -15,7 +15,7 @@ decision, which then becomes accepted or is replaced.
 | --- | --- | --- | --- |
 | S1 | Can our own Bevy process run without a window and show its 3D view inside a GPUI app? | On both systems a GPUI window shows the view at 60 frames per second, orbits, selects an entity and reads its components. The delay is measured. | ADR 0010, ADR 0012 |
 | S2 | Can a terminal panel in GPUI run the vendor CLIs well? | Colours, resize, paste, Unicode, input methods and links work in all three CLIs. | ADR 0003, ADR 0010 |
-| S3 | Can the AI finish the loop? | Each CLI changes a scene and a system, plays, and reports from a screenshot, using MCP. | ADR 0005 |
+| S3 | Can the AI finish the loop? | Each CLI gets one goal, changes a scene and a system, plays, and hands in proof through MCP. The app's own checks agree with it. | ADR 0005 |
 | S4 | Does the app pass notarization? | A notarized build opens on a clean Mac and still builds, plays and loads what it needs. | ADR 0008 |
 | S5 | Does saving in Blender update the scene? | A saved model appears without a restart, and a failed export leaves the old model in place. | ADR 0006 |
 
@@ -26,15 +26,15 @@ fails, Wrensmith opens the user's own terminal app with the project prepared.
 ## Phase 1: the loop
 
 The workspace with its lints and CI comes first. Then project creation, trust
-prompt, toolchain check, menus, saving and recovery, agent terminal, the MCP
-server and checkpoints.
+prompt, toolchain check, menus, saving and recovery, the agent terminal, the MCP
+server, checkpoints, tasks with proof, and pointing and tuning in the running game.
 
 **Proof:** the evolution game gets terrain, food and moving creatures, built
 through Wrensmith.
 
-## Phase 2: models
+## Phase 2: models and placing
 
-Blender export on save, the asset browser, model preview, and output and error
+Moving, copying and deleting things in the scene. Blender export on save, the asset browser, model preview, and output and error
 tools.
 
 **Proof:** the evolution game uses Blender models for plants and rocks, and
@@ -50,7 +50,7 @@ game in under 30 minutes, excluding the first Bevy compile.
 
 ## Phase 4: wider
 
-Windows with signing, AI-driven modelling in Blender, parallel AI sessions in
+Windows with signing, AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
 worktrees, user-defined CLI adapters, terrain tools, prefabs and release builds of
 games.
 
@@ -62,4 +62,6 @@ games.
 | Building our own engine side takes longer than expected. | Reuse small libraries, and build only what the evolution game needs next. |
 | Bevy releases break code. | One release line per Bevy minor version. |
 | A vendor changes its CLI or terms. | Small adapters, three vendors, and a documented review before each release. |
+| Agents claim success for work that is wrong. | The app measures proof itself, and a person plays before accepting. |
+| Agent apps change fast. | Keep the vendor side behind small adapters. Put the effort into what is special about games. |
 | The project grows into an engine. | The non-goals, and the evolution game as the test of need. |

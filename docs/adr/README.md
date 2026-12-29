@@ -26,5 +26,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0013](0013-own-engine.md) | Our own engine process, with Jackdaw libraries as parts | Accepted |
 | [0014](0014-reuse.md) | Reuse proven open source code, with its origin recorded | Accepted |
 | [0015](0015-dual-licence.md) | MIT or Apache-2.0, at your choice | Accepted |
+| [0016](0016-agent-first.md) | Agent first, with hands-on control beside it | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

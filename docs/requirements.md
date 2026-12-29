@@ -9,16 +9,18 @@ again for something else.
 
 ## Who it is for
 
-- **The developer with an AI subscription** writes or reads Rust and wants the
-  AI to see the running game.
-- **The solo game maker** wants to go from an idea to a playable prototype and
-  is willing to work with real code.
+- **The developer with an AI subscription** gives tasks to agents and wants to see
+  the result in the running game.
+- **The solo game maker** has an idea, directs the agent, and tunes the result by
+  hand. They can read code or are willing to learn.
 
-Someone who wants to make games without any code is better served by another
-tool.
+The product is a real Rust project. Someone who never wants to see code can get
+far, and will sometimes need help.
 
 ## Goals
 
+- You describe what you want, and an agent makes it and shows proof.
+- You play, point and tune to say what should be different.
 - An AI can complete the whole loop: edit, build, play, look, correct.
 - A person can see and undo everything the AI did.
 - Every project keeps working when Wrensmith is uninstalled.
@@ -76,6 +78,34 @@ tool.
 | SAV-4 | Must | Notice files changed outside the app. Reload them, or ask when there are unsaved edits. |
 | SAV-5 | Must | Never leave a half-written file, also when the computer stops during a save. |
 
+### Tasks and proof
+
+These are the centre of the app ([ADR 0016](adr/0016-agent-first.md)).
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| TSK-1 | Must | Start a task from a written goal, with the project, scene and selection as context. |
+| TSK-2 | Must | Show each task as working, waiting for you, ready to check, accepted or failed. |
+| TSK-3 | Must | Tell the user when a task needs an answer or is ready. |
+| TSK-4 | Must | Stop a task at any moment. |
+| TSK-5 | Must | Accept a result, ask for a change, or go back to the checkpoint before it. |
+| TSK-6 | Must | Collect the proof of a task: pictures of the game, build and test results, changed files and scene changes. |
+| TSK-7 | Must | Mark proof that the app measured itself apart from what the agent claims. |
+| TSK-8 | Should | Compare before and after, as pictures and by playing both. |
+| TSK-9 | Should | Record a short clip of the game as proof. |
+| TSK-10 | Should | Let an agent play with scripted input and check rules, such as "no creature falls through the ground". |
+| TSK-11 | Should | Try several versions of an idea and choose one. |
+
+### Hands-on control
+
+| Id | Level | Requirement |
+| --- | --- | --- |
+| CTL-1 | Must | Click something in the running game, see what it is, and send it to the agent with a remark. |
+| CTL-2 | Must | Change values of the running game with sliders and fields. |
+| CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
+| CTL-4 | Must | Open the code behind a thing in the user's own editor. |
+| CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
+
 ### Scene and play
 
 | Id | Level | Requirement |
@@ -85,9 +115,9 @@ tool.
 | SCN-3 | Must | Play, pause, step and stop the game in its own process. |
 | SCN-4 | Must | Survive a crash of the game. |
 | SCN-5 | Must | Show compiler errors and game output. |
-| SCN-6 | Should | Show live component values of the running game. |
-| SCN-7 | Must | Place, move, rotate, scale, copy and delete entities, with snapping. |
-| SCN-8 | Must | Add, change and remove components, including the game's own. |
+| SCN-6 | Must | Show live component values of the running game. |
+| SCN-7 | Should | Place, move, rotate, scale, copy and delete entities, with snapping. |
+| SCN-8 | Should | Add, change and remove components, including the game's own. |
 | SCN-9 | Must | Jump from a compiler error to the line in the code editor. |
 | SCN-10 | Should | Shape and paint terrain. |
 | SCN-11 | Should | Reuse a group of entities as a prefab. |
@@ -118,7 +148,7 @@ tool.
 | AI-3 | Must | Leave sign-in to the vendor's own flow. Never read, store or forward credentials. |
 | AI-4 | Must | Offer project tools to every CLI over the Model Context Protocol (MCP). |
 | AI-5 | Must | Let the AI read the scene, change it, play the game, take screenshots and read errors. |
-| AI-6 | Must | Work fully with no AI installed. |
+| AI-6 | Must | Open, play, tune and restore a project with no AI installed. |
 | AI-7 | Should | Let users add another CLI through configuration. |
 | AI-8 | Should | Run more than one AI session, each in its own Git worktree. |
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
