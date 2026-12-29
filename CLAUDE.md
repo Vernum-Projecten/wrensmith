@@ -10,7 +10,7 @@ The repository holds the design. There is no code yet.
 - Follow the build order in `docs/roadmap.md`. The spikes come first.
 - A decision that changes gets a decision record in the same pull request.
 - Never add code that reads an AI vendor's credentials (ADR 0004).
-- All use of Jackdaw stays in `wrensmith_editor` (ADR 0002).
+- All use of Jackdaw stays in `wrensmith_engine` (ADR 0002).
 - Check outside facts against official documentation and record the date in
   `docs/research.md`.
 - Write plain English. No em dashes, no middle dots, no contrast framing for

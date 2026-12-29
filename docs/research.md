@@ -43,6 +43,20 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 | `alacritty_terminal` | 0.26.0 | Terminal state |
 | `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
 
+## Interface frameworks
+
+- GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has
+  accessibility support through AccessKit. Its `surface` element takes external
+  frames on macOS and iOS only. <https://crates.io/crates/gpui>
+- GPUI Kit's `gpui-component` 1.2.0 is under Apache-2.0 and has docking, trees,
+  tables, diffs and a command palette. <https://github.com/longbridge/gpui-kit>
+- Small experiments show Bevy inside GPUI by copying frames through main memory
+  or by using a changed GPUI. None is widely used.
+  <https://github.com/r4ai/bevy-gpui>, <https://crates.io/crates/gpui_interop>
+- Jackdaw's game runs without a window and sends frames to the editor over a
+  local channel (`jackdaw_pie_protocol`). No such mode was found for the editor
+  itself.
+
 ## AI vendors
 
 This is a reading of public pages by a developer. It is no legal advice.
