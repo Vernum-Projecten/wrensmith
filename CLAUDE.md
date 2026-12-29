@@ -1,16 +1,20 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # CLAUDE.md
 
 Wrensmith is a planned desktop app for making Bevy games with AI and Blender.
 The repository holds the design. There is no code yet.
 
-- Read `docs/architecture.md` and `docs/adr/` before proposing structure.
+- Read `docs/architecture.md` and `docs/adr/` before proposing structure, and
+  `docs/engineering.md` before writing code. `docs/interface.md` covers screens.
 - Follow the build order in `docs/roadmap.md`. The spikes come first.
 - A decision that changes gets a decision record in the same pull request.
 - Never add code that reads an AI vendor's credentials (ADR 0004).
-- All use of Jackdaw stays in `wrensmith_engine` (ADR 0002).
+- Wrensmith is its own product with its own engine. Bevy stays in
+  `wrensmith_engine` (ADR 0013).
+- Check `docs/reuse.md` before building something from scratch. Copy only under
+  the rules of ADR 0014.
 - Check outside facts against official documentation and record the date in
   `docs/research.md`.
 - Write plain English. No em dashes, no middle dots, no contrast framing for

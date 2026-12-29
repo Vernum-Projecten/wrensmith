@@ -1,0 +1,180 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Engineering guide
+
+How Wrensmith is built so that it stays correct and easy to change for years.
+This page explains the choices. The rules under `.claude/rules/` hold the detail
+that people and AI follow while coding.
+
+## Principles
+
+1. **The user's work comes first.** No crash, update or AI session may lose it.
+2. **Files are the truth.** A project is ordinary Rust, text scenes and Git. The
+   app keeps no hidden state that a project needs.
+3. **Parts fail alone.** The shell, engine, game, Blender and AI CLIs are separate
+   processes. Each one can stop without taking the others down.
+4. **Dependencies point one way.** Domain code knows nothing about GPUI or Bevy.
+5. **Unknown is a state.** A value that could not be read is shown as unknown. It
+   never becomes a zero, an empty list or a success.
+6. **A rule has a check.** A lint, test or script enforces it wherever a tool can.
+7. **Small and finished beats large and started.** Each change compiles, is
+   tested and is usable.
+
+## Structure
+
+```mermaid
+flowchart TB
+  APP["wrensmith<br/>GPUI shell"]
+  TERM["wrensmith_terminal"]
+  ENG["wrensmith_engine<br/>Bevy"]
+  MCP["wrensmith_mcp"]
+  AG["wrensmith_agents"]
+  CHK["wrensmith_checkpoint"]
+  BL["wrensmith_blender"]
+  LINK["wrensmith_link"]
+  PRJ["wrensmith_project"]
+  APP --> TERM
+  APP --> AG
+  APP --> CHK
+  APP --> BL
+  APP --> LINK
+  ENG --> LINK
+  MCP --> LINK
+  AG --> PRJ
+  CHK --> PRJ
+  BL --> PRJ
+  APP --> PRJ
+```
+
+- Only `wrensmith` and `wrensmith_terminal` use GPUI. Only `wrensmith_engine`
+  uses Bevy. The two never depend on each other.
+- `wrensmith_project` holds the shared types: project paths, settings and
+  versions.
+- `wrensmith_link` holds the messages between processes
+  ([ADR 0012](adr/0012-process-protocol.md)).
+- A crate starts when it has its own state, lifecycle and public boundary. Until
+  then the code is a module.
+- Inside the shell, code is grouped by feature. A feature keeps its model,
+  commands and views together. There are no global `models` or `views` folders.
+
+CI checks the direction of these dependencies.
+
+## Code
+
+The full lint set and the reasons are in
+[ADR 0011](adr/0011-engineering-standards.md). The main habits:
+
+- **Errors are types.** Libraries use `thiserror`, keep the cause, and let the
+  caller branch on a variant. The shell turns an error into a message that says
+  what happened and what to do next.
+- **No panics in application code.** `unwrap`, `expect`, `panic!` and unchecked
+  indexing are denied outside tests.
+- **Ids and paths are types.** A path inside a project is a `ProjectPath`, made by
+  one function that rejects anything outside the project root.
+- **States are enums.** The engine is starting, ready, building, playing or
+  failed. Impossible combinations cannot be written.
+- **Public items are documented.** Private items need a comment only for a reason
+  the code cannot show.
+- **Files stay below 1,000 lines**, and are split from 750.
+
+## Threads and processes
+
+- The interface thread never reads files, waits for a process or runs Git. That
+  work runs as a background task whose result comes back as a message.
+- A task belongs to the view or service that started it, and stops with its
+  owner. Work that must finish, such as a save, belongs to a service.
+- Every queue has a limit. Frames use a single slot where a newer frame replaces
+  an older one.
+- Every wait on another process has a time limit and a cancel route.
+- Child processes are stopped when the app closes. The next start finds and
+  reports any that survived a crash.
+
+## Data that lasts
+
+- Files are written to a temporary file in the same folder, flushed, and then
+  renamed over the old one.
+- Every format Wrensmith owns has a version number. A newer version is refused
+  with an explanation. An older one is upgraded after a backup.
+- Unknown fields in a settings file are kept when it is written again.
+- Real files from every released version stay in the tests, so an upgrade path
+  cannot break unnoticed.
+
+## Tests
+
+| Layer | Proves | Tool |
+| --- | --- | --- |
+| Unit | One rule or calculation | `cargo nextest` |
+| Property | Rules that hold for any input: paths, settings, protocol, checkpoints | `proptest` |
+| Contract | Shell and engine agree on every message | Recorded messages |
+| Integration | Real Git, files and a stub CLI in a temporary folder | `cargo nextest` |
+| Interface | A view reacts to actions and shows each state | GPUI's test support |
+| Picture | The main screens look as approved, light and dark | Screenshots, reviewed by a person |
+| Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on macOS and Linux |
+
+- A bug fix starts with a test that fails.
+- Tests use no network, real account, real home folder or wall clock.
+- A failing test is fixed or left failing. It is never weakened to pass.
+- Real vendor CLIs are tested by hand before a release, because they need an
+  account.
+
+## Performance
+
+The budgets are Q-4, Q-5, Q-6, Q-10 and Q-11 in the
+[requirements](requirements.md). A scheduled run measures them and keeps the
+history. A pull request that makes one clearly worse explains why. Measure before
+adding a cache.
+
+## Dependencies
+
+- Look in the [reuse map](reuse.md) before writing something that others have
+  solved.
+- Each new dependency states what it does, who maintains it, its licence and what
+  replacing it would cost.
+- Versions are locked. `cargo deny` checks advisories, licences and sources.
+- Releases use published crates only. A Git dependency is allowed in a spike.
+- Bevy and GPUI Kit are upgraded in their own pull requests, one at a
+  time.
+- A fix to a dependency goes to its project first, following that project's
+  [AI rules](../AI_POLICY.md#work-for-other-projects).
+
+## Logs and errors
+
+- Logs use `tracing` with fields, stay on the user's computer and are limited in
+  size.
+- Terminal contents, file contents, environment variables and credentials are
+  never logged.
+- A crash leaves a report on disk. The user reads it and chooses whether to share
+  it.
+
+## The books behind this
+
+Read on 2026-12-29. Go to the source when a rule is unclear.
+
+| Rule here | Source |
+| --- | --- |
+| Return a `Result` for failures you can expect. Panic only when an assumption is broken. | [The Rust Book, 9.3](https://doc.rust-lang.org/book/ch09-03-to-panic-or-not-to-panic.html) |
+| Encode states as types, so a wrong transition does not compile. | [The Rust Book, 18.3](https://doc.rust-lang.org/book/ch18-03-oo-design-patterns.html) |
+| Share by sending messages. | [The Rust Book, 16.2](https://doc.rust-lang.org/book/ch16-02-message-passing.html) |
+| Keep `main.rs` thin over a tested library. | [The Rust Book, 11.3](https://doc.rust-lang.org/book/ch11-03-test-organization.html) |
+| Names, conversions, newtypes, private fields, `Debug` and useful errors for every public type. | [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html) |
+| Small crates, and newtypes for ids. No `clone` just to satisfy the borrow checker. | [Rust Design Patterns](https://rust-unofficial.github.io/patterns/) |
+| One integration test program per crate, because each one is linked separately. | [The Cargo Book, targets](https://doc.rust-lang.org/cargo/reference/cargo-targets.html) |
+| Shared versions and lints in the workspace. `Cargo.lock` in Git. | [The Cargo Book, workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html) |
+| Unsafe code stays behind a private module boundary. | [The Rustonomicon](https://doc.rust-lang.org/nomicon/working-with-unsafe.html) |
+| Values in an `if let` condition are dropped before `else`. | [Edition Guide, 2024](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html) |
+| Formatting is what `cargo fmt` makes. | [Rust Style Guide](https://doc.rust-lang.org/style-guide/) |
+| Measure with a real workload before tuning. | [The Rust Performance Book](https://nnethercote.github.io/perf-book/benchmarking.html) |
+| What each lint group is for. | [Clippy documentation](https://doc.rust-lang.org/clippy/lints.html) |
+| How to structure GPUI state, views and features. | [GPUI Kit coding guide](https://gpui-kit.com/docs/coding-guides/) |
+
+## When is a change done
+
+- It meets the acceptance criteria of its issue.
+- Tests cover the new behaviour and its failure cases.
+- It was run on macOS, and on Linux when it touches the system or the interface.
+- Empty, loading, failed and unknown states are designed.
+- It works with the keyboard and in light and dark.
+- Documents and decision records match it.
+- The checks pass without a new exception, or the exception gives its reason.
+- The AI statement is true.

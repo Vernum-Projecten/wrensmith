@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Wrensmith
 
@@ -28,16 +28,20 @@ macOS and Linux come first, Windows after them.
 | --- | --- |
 | [Requirements](docs/requirements.md) | What it must do, and for whom |
 | [Architecture](docs/architecture.md) | How the parts fit together |
+| [Interface guide](docs/interface.md) | How it looks and behaves |
+| [Engineering guide](docs/engineering.md) | How the code is written, tested and kept healthy |
 | [Decisions](docs/adr/README.md) | Which choices were made, and why |
 | [Threat model](docs/threat-model.md) | What can go wrong, and the defences |
 | [Roadmap](docs/roadmap.md) | The build order, and what each step proves |
+| [Reuse map](docs/reuse.md) | Existing work to build on, and its licences |
 | [Research](docs/research.md) | The facts behind the choices, with sources |
 
 ## Relation to other projects
 
-Wrensmith plans to build on [Jackdaw](https://github.com/jbuehler23/jackdaw), a
-Bevy editor licensed MIT or Apache-2.0. It is an independent project, with no
-affiliation to Bevy, Jackdaw, Blender or any AI vendor.
+Wrensmith is its own product, built on [Bevy](https://bevy.org) and
+[GPUI](https://gpui.rs). It reuses proven open source parts where the licence
+allows it, and the [reuse map](docs/reuse.md) credits them. It has no affiliation
+with those projects, Blender or any AI vendor.
 
 ## Taking part
 
@@ -52,5 +56,6 @@ pull request names the model that was used. See the [AI policy](AI_POLICY.md).
 
 ## Licence
 
-[MIT](LICENSE). The planned Blender scripts may need a different licence; see
+Your choice of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). Files that come
+from other projects name their own licence. The planned Blender scripts may need a different licence; see
 [ADR 0006](docs/adr/0006-blender-as-a-separate-process.md).

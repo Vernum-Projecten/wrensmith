@@ -1,0 +1,51 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Reuse map
+
+What already exists for each part of Wrensmith, checked on 2026-12-29.
+[ADR 0014](adr/0014-reuse.md) has the rules for copying. "Read" means that only
+the documentation and structure were looked at. Nothing has been copied yet.
+
+## Best starting points
+
+| Part | Start from | Licence | Why |
+| --- | --- | --- | --- |
+| Terminal panel | [condr](https://github.com/condrdev/condr) `6c9b379`: `condr-gui/src/terminal_element`, `condr-core/src/terminal`, `condr-ghostty-vt` | Apache-2.0 | GPUI Kit 1.2 like us, on macOS, Linux and Windows. Has input methods, images, search and mouse support |
+| Finding AI CLIs and their status | condr: `condr-core/src/agent` | Apache-2.0 | One file per CLI, with Claude Code and Codex. Finds them without running them |
+| Checkpoints | [bunshn](https://github.com/Bunshn/bunshn) `acccc83`: `bunshn-server/src/checkpoint.rs` | Apache-2.0 | Keeps snapshots in a separate Git store, with time limits and differences |
+| Menus | [sheprd](https://github.com/sheprd-labs/sheprd) `56da49d8`: `sheprd-gpui/src/menus` | Apache-2.0 | System menus and a menu bar inside the window |
+| Bevy without a window, on the GPU of GPUI | [gpui_interop](https://github.com/bite-gpui/gpui_interop) `bb85925`: `examples/interop_bevy` | Apache-2.0 | Shows Bevy 0.20 inside GPUI, with measurements |
+| Installers, signing, notarization | [herdr-app](https://github.com/herdrdev/herdr-app) `51704c8`: `scripts/mac-sign`, `scripts/mac-dmg`, `scripts/install-linux` | Apache-2.0 | A working release route for macOS and Linux |
+| Components, docking, diffs, themes | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Apache-2.0 | The base of the shell |
+| Scene files and undo | Jackdaw crates, see [ADR 0013](adr/0013-own-engine.md) | MIT or Apache-2.0 | Usable without its editor |
+| Gizmos, brushes, prefabs, play mode | [Jackdaw](https://github.com/jbuehler23/jackdaw) `dd278df`: `gizmos.rs`, `brush`, `prefab` and `pie.rs` in `jackdaw_editor_core` | MIT or Apache-2.0 | Editing logic with little or no interface code in it. This commit targets Bevy's main branch, so compare with the 0.20.2 release |
+
+## Worth reading for ideas
+
+| Project | Licence | For |
+| --- | --- | --- |
+| [hutan](https://github.com/robertt3kuk/hutan) | Apache-2.0 | Showing what an AI did, and approvals. macOS only |
+| [gentle-shell-gpui](https://github.com/Gentleman-Programming/gentle-shell-gpui) | MIT | A workspace with agents, files, Git and previews |
+| [Pomelo](https://github.com/HaiwenZhang/Pomelo-Desktop) | Apache-2.0 | A 3D view with orbit, picking and display settings in GPUI Kit. It uses a changed GPUI |
+| [GPUI Kit showcase](https://gpui-kit.com/apps/) | Varies | More apps to look at |
+
+## Not to copy
+
+| Project | Licence |
+| --- | --- |
+| Zed's own crates outside GPUI | Mostly GPL-3.0 |
+| [FundaCAD](https://github.com/Paraxdev/FundaCAD), a CAD app in GPUI | AGPL-3.0 |
+| [farcaster](https://github.com/behzade/farcaster), an agent workspace | GPL-3.0 |
+| [bevy-gpui](https://github.com/r4ai/bevy-gpui), Bevy in GPUI | No licence found |
+
+## What this changes
+
+- **Terminal:** condr uses Ghostty's terminal core, which needs the Zig compiler to
+  build. `alacritty_terminal` is the plain Rust choice. Spike S2 compares them.
+- **3D view:** `gpui_interop` shares frames on the graphics card on Linux and
+  Windows and has no macOS support yet. It needs a changed GPUI. GPUI itself
+  accepts shared frames on macOS. S1 starts with copying through memory, which
+  works everywhere, and measures whether more is needed.
+- **AI status:** condr adds a small hook to a CLI so that it reports what it does.
+  Wrensmith asks first, as for MCP files (AI-10).

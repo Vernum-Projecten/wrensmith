@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # .claude/hooks/block_dangerous.sh
 #
@@ -51,8 +51,8 @@ if printf '%s' "$cmd" | grep -qE 'git[[:space:]]+push[^;|&]*(--force([^-]|$)|--f
 fi
 
 # Never delete the licence or the working discipline.
-if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(git[[:space:]]+rm|rm)[^;|&]*(LICENSE|CLAUDE\.md)([[:space:]]|$|["'"'"';&|])'; then
-  echo "BLOCKED: LICENSE (the project licence) and CLAUDE.md (the working discipline) must not be deleted." >&2
+if printf '%s' "$cmd" | grep -qE '(^|[;&|[:space:]])(git[[:space:]]+rm|rm)[^;|&]*(LICENSE(-MIT|-APACHE)?|CLAUDE\.md)([[:space:]]|$|["'"'"';&|])'; then
+  echo "BLOCKED: the LICENSE files (the project licence) and CLAUDE.md (the working discipline) must not be deleted." >&2
   exit 2
 fi
 

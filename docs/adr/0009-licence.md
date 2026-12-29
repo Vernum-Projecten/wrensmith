@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # 0009: MIT licence
 
-Status: accepted, 2026-12-29
+Status: replaced by [ADR 0015](0015-dual-licence.md), 2026-12-29.
 
 ## Context
 

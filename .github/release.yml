@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Configuration for GitHub's auto-generated release notes. Every category maps
 # onto a label the tracker already uses (bootstrapped by scripts/gh/labels.sh);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 # SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: MIT OR Apache-2.0
 
 # scripts/gh/project.sh: the deterministic GitHub Projects (v2) board helper.
 #

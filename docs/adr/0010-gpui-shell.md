@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # 0010: Build the interface with GPUI, and run Bevy beside it
 
@@ -26,12 +26,13 @@ needs a live 3D view drawn by Bevy.
 Two programs that look like one app:
 
 - **The shell** is a GPUI app. It draws every panel, menu and the terminal.
-- **The engine** is a Bevy process built on Jackdaw's plugins. It has no window.
+- **The engine** is a Bevy process of our own
+  ([ADR 0013](0013-own-engine.md)). It has no window.
   It draws the 3D view, sends the frames to the shell and receives input.
 
 The game already works this way in Jackdaw: it runs without a window and sends
-frames over a local channel. S1 tests whether the editor's viewport can do the
-same.
+frames over a local channel. S1 tests this for the
+editor's 3D view.
 
 Frames first travel through main memory, which works the same on every system.
 Sharing them on the graphics card comes later if measurements ask for it. GPUI
@@ -51,4 +52,4 @@ Sharing them on the graphics card comes later if measurements ask for it. GPUI
   terminal code is GPL and is not copied.
 
 If the engine cannot run without a window or the delay is too high, the fallback
-is one Bevy app with a Wrensmith theme, with theming offered to Jackdaw.
+is one Bevy app with a Wrensmith theme.
