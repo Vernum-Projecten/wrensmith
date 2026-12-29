@@ -18,7 +18,7 @@ cannot make untrusted code safe.
 
 | Id | Threat | Planned defence |
 | --- | --- | --- |
-| T-1 | Opening a downloaded project runs its `build.rs` or macros. | Trust prompt before the first build. An untrusted project opens as files only. |
+| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. |
 | T-2 | A project ships an MCP file or AI instructions that attack the user. | The trust prompt lists these files. Vendor approval prompts stay on. |
 | T-3 | Text in an asset, log or web page steers the AI. | Tool results are marked as data. Risky actions keep the vendor's approval step. |
 | T-4 | A web page or other local program calls the control endpoint. | Wrensmith's endpoint is a socket or named pipe that only the user can open. |
@@ -28,6 +28,11 @@ cannot make untrusted code safe.
 | T-8 | Wrensmith leaks a vendor credential. | No code reads vendor credential files or keychain items. Terminal contents are never logged. |
 | T-9 | A tampered update is installed. | Signed releases, verified before installation. The key stays out of the repository. |
 | T-10 | A path given to a tool leaves the project. | Paths are resolved, including symbolic links, and checked against the project root. |
+| T-11 | Bevy's Remote Protocol lets another program or a web page control the game. | Its web server is left out. It runs over our private channel, and is not in a released game (ADR 0024). |
+| T-12 | An add-on from crates.io is harmful, or its name imitates a known one. | The app shows its maker, licence, age and downloads first, and adds nothing by itself. Its code runs in the game process and never in the shell (ADR 0023). |
+| T-13 | Another user of the computer reads the pictures of the game from shared memory. | The memory gets a random name and only the user can open it. |
+| T-14 | An AI tool does more than the user wants. | Rights per kind of action, for all tools. Going back to a checkpoint stays with the user. |
+| T-15 | Our Git setting for merging scenes runs a program in someone else's project. | It is set only after asking, and starts only our own installed program. |
 
 ## Accepted risk
 

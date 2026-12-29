@@ -15,10 +15,12 @@ that people and AI follow while coding.
 3. **Parts fail alone.** The shell, engine, game, Blender and AI CLIs are separate
    processes. Each one can stop without taking the others down.
 4. **Dependencies point one way.** Domain code knows nothing about GPUI or Bevy.
-5. **Unknown is a state.** A value that could not be read is shown as unknown. It
+5. **Every edit is a command.** The mouse, a menu and an agent use the same one, and
+   each can be undone ([ADR 0020](adr/0020-commands-and-undo.md)).
+6. **Unknown is a state.** A value that could not be read is shown as unknown. It
    never becomes a zero, an empty list or a success.
-6. **A rule has a check.** A lint, test or script enforces it wherever a tool can.
-7. **Small and finished beats large and started.** Each change compiles, is
+7. **A rule has a check.** A lint, test or script enforces it wherever a tool can.
+8. **Small and finished beats large and started.** Each change compiles, is
    tested and is usable.
 
 ## Structure
@@ -111,7 +113,7 @@ The full lint set and the reasons are in
 | Layer | Proves | Tool |
 | --- | --- | --- |
 | Unit | One rule or calculation | `cargo nextest` |
-| Property | Rules that hold for any input: paths, settings, protocol, checkpoints | `proptest` |
+| Property | Rules that hold for any input: paths, settings, protocol, checkpoints, undo and merging of scenes | `proptest` |
 | Contract | Shell and engine agree on every message | Recorded messages |
 | Integration | Real Git, files and a stub CLI in a temporary folder | `cargo nextest` |
 | Interface | A view reacts to actions and shows each state | GPUI's test support |
@@ -133,7 +135,8 @@ adding a cache.
 
 ## Dependencies
 
-- Look in the [reuse map](reuse.md) before writing something that others have
+- Look in Bevy first ([ADR 0024](adr/0024-bevy-first.md)), and then in the
+  [reuse map](reuse.md), before writing something that others have
   solved.
 - Each new dependency states what it does, who maintains it, its licence and what
   replacing it would cost.

@@ -105,6 +105,8 @@ as the interface, so you can undo them. Planned tools:
 | `play`, `stop`, `screenshot` | Run the game and look at it |
 | `task_update`, `proof_add` | Report progress, and hand in proof |
 | `project_info` | Reports the Bevy version, crates and conventions of the project |
+| `world_read` | Reads resources, states and values of the running game |
+| `checks_run` | Runs the tests and the rules of the game |
 | `build_errors` | Returns the last compiler errors as structured data |
 | `game_output` | Returns recent output of the running game |
 | `checkpoint_create`, `checkpoint_list`, `checkpoint_diff` | Work with checkpoints |
@@ -205,6 +207,7 @@ sequenceDiagram
 | `wrensmith_project` | Project paths, settings and versions | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
+| `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |
 | `wrensmith_checkpoint` | Checkpoints in Git | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |

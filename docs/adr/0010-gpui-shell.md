@@ -15,7 +15,7 @@ needs a live 3D view drawn by Bevy.
 
 | Option | Strong at | Weak at |
 | --- | --- | --- |
-| GPUI with GPUI Kit | Text, speed and polish. Proven by the Zed editor on macOS and Linux. More than 60 ready components, with docking, trees and diffs | The 3D view has to be brought in from Bevy. Young public API |
+| GPUI with GPUI Kit | Text, speed and polish. Proven by the Zed editor. More than 75 ready components, with docking, trees and diffs | The 3D view has to be brought in from Bevy. Young public API |
 | Bevy UI with Jackdaw's panels | The 3D view is already there, and so are the panels | Jackdaw's colours are constants in its source, its source notes that `bevy_ui` cannot blur a backdrop, and a terminal has to be drawn from scratch |
 | Tauri | Web design tools and ready terminal widgets | A web view per system, and the 3D view is hard to place inside it |
 | egui | Quick tools, easy with Bevy | A polished, distinct look takes much custom work |

@@ -26,7 +26,8 @@ page before any such script is written.
 
 ## Consequences
 
-- Wrensmith's Rust code stays MIT, as a separate program.
+- Wrensmith's Rust code keeps its own licence
+  ([ADR 0015](0015-dual-licence.md)), as a separate program.
 - glTF carries meshes, materials and animations. Blender-only effects need
   baking.
 - Existing community Blender MCP servers can be used meanwhile, at the user's

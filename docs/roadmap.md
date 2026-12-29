@@ -8,8 +8,9 @@ demonstrated on Windows, macOS and Linux.
 
 ## Phase 0: spikes
 
-Throwaway code that answers one question each. The results go into the related
-decision, which then becomes accepted or is replaced.
+A spike is a small test program that answers one hard question before we build on the
+answer. Its code is thrown away. What we learn goes into the related decision, which is
+then accepted or replaced.
 
 | Id | Question | Passes when | Decides |
 | --- | --- | --- | --- |
@@ -23,14 +24,19 @@ If S1 fails, the fallback is one Bevy app with a Wrensmith
 theme. If S2
 fails, Wrensmith opens the user's own terminal app with the project prepared.
 
-## Phase 1: the loop
+## Phase 1: the first working editor
 
-The workspace with its lints and CI comes first. Then project creation, trust
-prompt, toolchain check, menus, saving and recovery, the agent terminal, the MCP
-server and checkpoints. The editor grows beside it: the 3D view with its camera and
-transform handles, scene tree, inspector, asset browser, console and the small
-code editor, then the message
-box on a selection, and tasks with proof.
+The workspace with its lints and CI on three systems comes first. Then, in this order:
+
+1. Project creation, trust prompt, toolchain check, menus, movable panels, settings, and
+   the list of background work.
+2. The 3D view with its camera and handles, scene tree, inspector, asset browser and
+   console. Commands with undo, saving and recovery come with the first edit.
+3. Play, and changed values and assets going into the running game.
+4. The add menu, right-click menus, working on several things at once, and the small code
+   editor.
+5. The agent terminal, the MCP server with its button, checkpoints, the message box on a
+   selection, and tasks with proof.
 
 Four smaller spikes belong to later work. S4 checks early in this phase that a
 notarized build opens on a clean Mac (ADR 0008), and S7 the same for a signed installer
@@ -41,7 +47,7 @@ Rust code can change while the game runs, and how long each way takes (ADR 0025)
 **Proof:** the example game is built in Wrensmith: terrain, plants and moving
 characters. Part of it is made by hand and part by an agent.
 
-## Phase 2: models and materials
+## Phase 2: your own models, and more tools
 
 Blender export on save, model preview, a material editor, templates, collision shapes,
 controls, light and sky, the undo list and a profiler.
@@ -51,8 +57,8 @@ their own models, and say what they missed.
 
 ## Phase 3: public release
 
-Signed Windows installer, signed and notarized macOS app, Linux packages, updater, merging of scenes, user guide and a
-template gallery with one good template.
+Signed Windows installer, signed and notarized macOS app, Linux packages, updater,
+merging of scenes, a user guide, and a template gallery with one good template.
 
 **Proof:** someone outside the project goes from download to a changed, running
 game in under 30 minutes, excluding the first Bevy compile.

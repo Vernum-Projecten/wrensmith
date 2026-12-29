@@ -53,6 +53,8 @@ game maker finds things where they expect them. The
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
   that changed while playing.
+- You drag a tab to another place, next to another tab or to an edge to split that area.
+  The top bar, the status bar and the 3D view always stay in the window.
 - Panels can be resized, hidden, moved and reset. The layout is remembered per
   project.
 

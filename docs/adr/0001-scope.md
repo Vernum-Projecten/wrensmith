@@ -3,7 +3,10 @@
 
 # 0001: A workspace around Bevy, with no new engine
 
-Status: accepted, 2026-12-29
+Status: accepted, 2026-12-29. [ADR 0017](0017-full-editor.md) and
+[ADR 0019](0019-complete-product.md) widen what we build: Wrensmith is a complete
+editor. The rest stands: Bevy is the engine, Blender models, and Rust is the game's
+language.
 
 ## Context
 
@@ -18,12 +21,8 @@ the Blender round trip, checkpoints, project setup and one signed installer.
 Rust code is the way to write game logic. The viewport and inspector are there
 to look, place and adjust.
 
-[ADR 0016](0016-agent-first.md) adds that the app is built around agent tasks, and
-that scene editing grows in layers.
-
 ## Consequences
 
-- A small team can finish it.
 - Users need a Rust toolchain, and Blender for modelling.
 - Requests for visual scripting are declined. A built-in code editor was declined
   too, until [ADR 0018](0018-code-editor.md).
