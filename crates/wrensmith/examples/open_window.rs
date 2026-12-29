@@ -7,7 +7,7 @@
 //! thirty seconds.
 
 use std::cell::Cell;
-use std::process::ExitCode;
+use std::process;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -17,9 +17,8 @@ use wrensmith::MainWindow;
 const LIMIT: Duration = Duration::from_secs(30);
 const FRAMES: u32 = 3;
 
-fn main() -> ExitCode {
-    let drawn = Rc::new(Cell::new(0));
-    let count = Rc::clone(&drawn);
+fn main() {
+    let count = Rc::new(Cell::new(0));
     application().with_assets(Assets).run(move |cx| {
         wrensmith::start(cx);
         MainWindow::open(cx).detach();
@@ -41,13 +40,9 @@ fn main() -> ExitCode {
                     }
                 });
             }
-            cx.update(|cx| cx.quit());
+            // Quitting would end the process with success on macOS, whatever was drawn.
+            process::exit(i32::from(count.get() < FRAMES));
         })
         .detach();
     });
-    if drawn.get() >= FRAMES {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
 }

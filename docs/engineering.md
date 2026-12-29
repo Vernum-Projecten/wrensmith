@@ -66,7 +66,7 @@ flowchart TB
 - Inside the shell, code is grouped by feature. A feature keeps its model,
   commands and views together. There are no global `models` or `views` folders.
 
-`cargo deny` checks in CI that only these crates use GPUI Kit or Bevy.
+`scripts/checks/crate-borders.sh` checks the direction of these dependencies in CI.
 
 ## Code
 

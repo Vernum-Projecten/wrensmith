@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
@@ -9,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ProjectRoot {
     folder: PathBuf,
+    opened: PathBuf,
 }
 
 /// A place inside a project, which may not exist yet.
@@ -64,7 +65,10 @@ impl ProjectRoot {
             source,
         })?;
         if folder.is_dir() {
-            Ok(Self { folder })
+            Ok(Self {
+                folder,
+                opened: asked.to_owned(),
+            })
         } else {
             Err(PathError::NotAFolder(asked.to_owned()))
         }
@@ -78,8 +82,10 @@ impl ProjectRoot {
 
     /// Finds a place inside the project.
     ///
-    /// `path` is relative to the project, or absolute and inside it. Symbolic links are
-    /// followed before the check, so a link cannot lead out unnoticed.
+    /// `path` is relative to the project, or starts with the project folder as it was
+    /// opened or as [`ProjectRoot::folder`] gives it. Any other absolute path is refused
+    /// without touching it, because opening one can already contact another computer.
+    /// Symbolic links are followed before the check, so a link cannot lead out unnoticed.
     ///
     /// # Errors
     ///
@@ -88,10 +94,12 @@ impl ProjectRoot {
     pub fn resolve(&self, path: impl AsRef<Path>) -> Result<ProjectPath, PathError> {
         let asked = path.as_ref();
         let outside = || PathError::Outside(asked.to_owned());
-        if asked.components().any(|part| part == Component::ParentDir) {
-            return Err(outside());
-        }
-        let absolute = resolve_links(&self.folder.join(asked)).map_err(|error| match error {
+        let inside = asked
+            .strip_prefix(&self.folder)
+            .or_else(|_| asked.strip_prefix(&self.opened))
+            .unwrap_or(asked);
+        let plain = plain_names(inside).ok_or_else(outside)?;
+        let absolute = resolve_links(&self.folder.join(plain)).map_err(|error| match error {
             Link::Dangling => outside(),
             Link::System(source) => PathError::Lookup {
                 path: asked.to_owned(),
@@ -109,6 +117,32 @@ impl ProjectRoot {
     }
 }
 
+/// Builds the path again from its names, or returns nothing when it holds more than names.
+///
+/// This drops a slash at the end, which would hide a link from the check behind it.
+fn plain_names(path: &Path) -> Option<PathBuf> {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::Normal(name) if is_one_name(name) => plain.push(name),
+            Component::Normal(_)
+            | Component::ParentDir
+            | Component::RootDir
+            | Component::Prefix(_) => return None,
+        }
+    }
+    Some(plain)
+}
+
+/// Whether the system also sees one name.
+///
+/// On Windows a path that starts with `\\?\` can hold `/` inside a name, and `:` names a
+/// drive or a hidden stream of a file.
+fn is_one_name(name: &OsStr) -> bool {
+    !cfg!(windows) || !name.to_string_lossy().contains(['/', ':'])
+}
+
 impl ProjectPath {
     /// Returns the full path, for the file system.
     #[must_use]
@@ -116,7 +150,9 @@ impl ProjectPath {
         &self.absolute
     }
 
-    /// Returns the path from the project folder, for people and for files that last.
+    /// Returns the path from the project folder, as this system writes it.
+    ///
+    /// Windows uses `\` between the names, so this is not for files that people share.
     #[must_use]
     pub fn relative(&self) -> &Path {
         &self.relative

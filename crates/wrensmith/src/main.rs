@@ -6,6 +6,6 @@
 // A console window would open beside the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() -> Result<(), wrensmith::StartError> {
-    wrensmith::run()
+fn main() {
+    wrensmith::run();
 }

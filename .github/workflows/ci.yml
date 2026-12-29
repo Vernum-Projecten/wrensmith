@@ -208,7 +208,7 @@ jobs:
             cargo run --locked -p wrensmith --example open_window
           fi
 
-  # Licences, security notices, and the borders between the crates (deny.toml).
+  # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:
     name: dependencies
     runs-on: ubuntu-latest
@@ -225,6 +225,11 @@ jobs:
         with:
           tool: cargo-deny@0.22.3
       - run: cargo deny --locked check
+      - name: Borders between the crates
+        run: |
+          set -euo pipefail
+          scripts/checks/crate-borders.sh --self-test
+          scripts/checks/crate-borders.sh
 
   # The website of wrensmith.eu. pages.yml publishes the same build from main.
   site:

@@ -122,7 +122,12 @@ fn refuses_a_link_to_nothing() -> Outcome {
         &around.path().join("later.txt"),
         &root.folder().join("later"),
     )?;
-    assert!(matches!(root.resolve("later"), Err(PathError::Outside(_))));
+    for path in ["later", "later/", "later/.", "./later//", "later/new.txt"] {
+        assert!(
+            matches!(root.resolve(path), Err(PathError::Outside(_))),
+            "{path}"
+        );
+    }
     Ok(())
 }
 
@@ -132,6 +137,41 @@ fn follows_a_link_inside_the_project() -> Outcome {
     link(&root.folder().join("src"), &root.folder().join("code"))?;
     let path = root.resolve("code/main.rs")?;
     assert_eq!(path.relative(), Path::new("src").join("main.rs"));
+    Ok(())
+}
+
+/// The folder is often opened through a link, such as `/tmp` on macOS.
+#[test]
+fn accepts_the_folder_as_it_was_opened() -> Outcome {
+    let (around, _root) = project()?;
+    let alias = around.path().join("alias");
+    link(&around.path().join("game"), &alias)?;
+    let root = ProjectRoot::open(&alias)?;
+    let path = root.resolve(alias.join("src/main.rs"))?;
+    assert_eq!(path.relative(), Path::new("src").join("main.rs"));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn refuses_what_only_windows_understands() -> Outcome {
+    let (_around, root) = project()?;
+    let hidden = format!(r"{}\missing\a/../../up/new.txt", root.folder().display());
+    for path in [
+        hidden.as_str(),
+        r"\\host.invalid\share\x",
+        "//host.invalid/share/x",
+        r"\\.\pipe\x",
+        r"\\?\UNC\host.invalid\share\x",
+        "C:x",
+        "D:",
+        "src/main.rs:hidden",
+    ] {
+        assert!(
+            matches!(root.resolve(path), Err(PathError::Outside(_))),
+            "{path}"
+        );
+    }
     Ok(())
 }
 
@@ -150,13 +190,16 @@ proptest! {
 
     /// Whatever the text is, the answer is a refusal or a place inside the project.
     #[test]
-    fn no_text_leads_out(parts in prop::collection::vec(prop::sample::select(vec!["..", ".", "src", "a b", "", "/", "\\", "é", "C:"]), 0..8), tail in any::<String>()) {
-        let (_around, root) = project().expect("a temporary folder");
+    fn no_text_leads_out(parts in prop::collection::vec(prop::sample::select(vec!["..", ".", "src", "up", "later", "a b", "", "/", "\\", "é", "C:"]), 0..8), tail in any::<String>()) {
+        let (around, root) = project().expect("a temporary folder");
+        link(around.path(), &root.folder().join("up")).expect("a link out");
+        link(&around.path().join("gone"), &root.folder().join("later")).expect("a link to nothing");
         let mut path = PathBuf::from(parts.join("/"));
         path.push(tail);
         if let Ok(found) = root.resolve(&path) {
             prop_assert!(found.absolute().starts_with(root.folder()));
             prop_assert!(found.relative().is_relative());
+            prop_assert!(found.absolute() != root.folder().join("later"));
         }
     }
 }

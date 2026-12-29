@@ -41,12 +41,6 @@ exceptions = [
 multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
-# The borders of docs/engineering.md: only the shell and the terminal use GPUI,
-# through GPUI Kit, and only the engine uses Bevy.
-deny = [
-  { crate = "gpui-kit", wrappers = ["wrensmith", "wrensmith_terminal"] },
-  { crate = "bevy", wrappers = ["wrensmith_engine"] },
-]
 
 [sources]
 unknown-registry = "deny"
