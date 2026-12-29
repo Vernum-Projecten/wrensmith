@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-License-Identifier: MIT
+
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/Vernum-Projecten/wrensmith/security/advisories/new
+    about: >-
+      Report a vulnerability privately through GitHub, as SECURITY.md
+      describes. Do not open an issue for a security problem.
+  - name: Ask a question or share an idea
+    url: https://github.com/Vernum-Projecten/wrensmith/discussions
+    about: >-
+      Discussions is the place for questions, early ideas and showing what you
+      made.
