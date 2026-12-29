@@ -3,7 +3,8 @@
 
 # 0008: macOS and Linux first, signed releases
 
-Status: proposed, 2026-12-29. Spike S4 decides.
+Status: proposed, 2026-12-29. Spike S4 decides. [ADR 0027](0027-three-systems.md)
+replaces the order of systems: Windows is in the first public release.
 
 ## Context
 

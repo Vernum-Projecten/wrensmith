@@ -20,7 +20,7 @@ paths: [".github/**", "scripts/**"]
 - Every new file starts with the copyright and licence lines the other files have
   (`MIT OR Apache-2.0`). A copied file keeps its own.
 
-When the first crate lands, CI runs these on macOS and Linux:
+When the first crate lands, CI runs these on Windows, macOS and Linux:
 
 ```sh
 cargo fmt --all --check
