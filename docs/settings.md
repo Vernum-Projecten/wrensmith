@@ -33,8 +33,8 @@ A setting can stand in more than one place. The last one in this list that has i
 2. **You:** `settings.toml` in your settings folder.
 3. **The project, for everyone:** the table `[settings]` in `wrensmith.toml`, which you share
    through Git.
-4. **The project, on this computer:** `.wrensmith/settings.toml` in the project, which stays
-   out of Git.
+4. **The project, on this computer:** a file for the project in `projects` in your settings
+   folder, such as `projects/my-game-d6e09fab3644c562.toml`.
 
 Some settings count only in your own file. A project can never choose a program to start, its
 arguments or its environment, because a project that you download could then run anything. A
@@ -71,11 +71,30 @@ version = 1
 theme = "light"
 ```
 
+A file for a project on this computer also says which project it belongs to:
+
+```toml
+version = 1
+project = "/home/ann/My Game"
+
+[interface]
+text_size = 110
+```
+
+Its name has the name of the folder in simple letters, and a short code that follows from the
+full path. It does not stand in the project, so nobody can send you such a file with a project,
+and you can delete the `.wrensmith` folder of a project without losing a setting.
+
+**When you move or rename the folder of a project,** the project starts without these settings.
+The old file stays where it is, and the app can show you the files whose project is gone. A
+project on a disk that is not connected looks the same, so nothing is removed by itself.
+
 ## What the app does with your files
 
 - It changes only the setting that you change. Your comments, the order and settings that it
   does not know stay.
 - It reads the file again before each change, so what you just saved in a text editor stays.
+- Two windows, or two apps at the same time, wait for each other before they change a file.
 - It writes a new file beside the old one and then swaps them. After a crash you have the old
   file or the new one, whole.
 - If `settings.toml` is a symbolic link, it stays one.
@@ -94,14 +113,16 @@ The app never changes a broken `wrensmith.toml`, because Git may be in the middl
 **The file is from an older Wrensmith.** It is copied to a name such as
 `settings.version-1-1.toml` before it is written in the new form.
 
-A file without `version` counts as version 1.
+A file without `version` counts as version 1. The version in `wrensmith.toml` belongs to the
+whole file, and not only to the settings in it.
 
 ## Logs and crash reports
 
 They stay on your computer, and nothing sends them. All of them together take at most 50 MiB,
-one file at most 5 MiB, and the oldest are removed first. Only Wrensmith's own messages are
+one file at most 5 MiB. The oldest are removed first, and those of the running app last. Only Wrensmith's own messages are
 written, not those of its libraries. They never hold keys, prompts, the contents of your files
-or terminal, or environment variables. Your home folder is written as `~`.
+or terminal, or environment variables. Your home folder is written as `~`, also when it is a
+link or is written with other capitals.
 
 A crash report has the version, the system, the place in the code and how the program came
 there. It leaves out the text of the error, because that can hold a part of your work.
