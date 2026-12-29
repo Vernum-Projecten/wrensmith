@@ -40,5 +40,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0027](0027-three-systems.md) | Windows, macOS and Linux are equal | Accepted |
 | [0028](0028-domain-and-app-id.md) | wrensmith.eu, and one app id everywhere | Accepted |
 | [0029](0029-fast-checks.md) | Checks on a pull request stay under ten minutes | Accepted |
+| [0030](0030-updates.md) | Updates through GitHub Releases, checked with our own key | Proposed |
 
 A new record copies the headings of an existing one and takes the next number.
