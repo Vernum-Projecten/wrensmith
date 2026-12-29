@@ -147,9 +147,16 @@ fn fonts_are_there(cx: &App) -> bool {
         ],
     ];
     families.iter().all(|family| {
-        let mut shapes = Vec::new();
+        let (mut ids, mut shapes) = (Vec::new(), Vec::new());
         family.iter().all(|font| {
             let id = fonts.resolve_font(font);
+            if cfg!(target_os = "linux") {
+                // GPUI knows only the width of a letter there, which is the same in all of a
+                // code font. It gives each file one id.
+                let is_new = !ids.contains(&id);
+                ids.push(id);
+                return is_new;
+            }
             let shape = fonts.typographic_bounds(id, theme.font_size * 100., 'm');
             shape.is_ok_and(|shape| {
                 let is_new = !shapes.contains(&shape);
