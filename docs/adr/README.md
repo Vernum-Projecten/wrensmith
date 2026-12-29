@@ -46,5 +46,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0033](0033-open-what-you-change.md) | You open the thing that you want to change | Accepted |
 | [0034](0034-2d-and-3d.md) | One project can hold 2D and 3D, and each scene is one of them | Proposed, S8 |
 | [0035](0035-git-in-the-app.md) | Git is a full part of the app, and runs the Git of the computer | Accepted |
+| [0036](0036-follow-bevy.md) | Keep a list of what Bevy has, and move projects along with rules | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

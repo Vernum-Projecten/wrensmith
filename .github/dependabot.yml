@@ -53,6 +53,24 @@ updates:
         update-types: ["minor", "patch"]
     commit-message:
       prefix: "chore"
+  # The tool that knows what Bevy has. Its check fails on a new Bevy until our list is
+  # settled (ADR 0036), so this pull request is the first sign of the work.
+  - package-ecosystem: "cargo"
+    directory: "/tools/bevy-values"
+    labels:
+      - "dependencies"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      semver-major-days: 21
+    groups:
+      bevy-values-other:
+        patterns: ["*"]
+        exclude-patterns: ["bevy*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "chore"
   - package-ecosystem: "rust-toolchain"
     directory: "/"
     labels:

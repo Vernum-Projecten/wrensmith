@@ -70,6 +70,30 @@ Background, light from everywhere, sound, time and values of the game that belon
 
 ![Settings of the scene screen: background, light from everywhere, sound, time and values of the game that belong to the whole scene](scene-settings.jpg)
 
+### Add a component
+
+All 174 parts you can add to a thing, in groups, with the name in Bevy beside ours. Requirements: SCN-8, SCN-53.
+
+![Add a component screen: all 174 parts you can add to a thing, in groups, with the name in Bevy beside ours](add-a-component.jpg)
+
+### Find a component
+
+One list while you type, also with your project and the values that the thing has. Requirements: SCN-53.
+
+![Find a component screen: one list while you type, also with your project and the values that the thing has](find-a-component.jpg)
+
+### The sun and a sky of real air
+
+The sun with its shadows, and the sky that Bevy cannot show by itself. Requirements: SCN-54.
+
+![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
+
+### Rare kinds of value
+
+Grids, fonts, curves, layers and pairs. Requirements: SCN-37.
+
+![Rare kinds of value screen: grids, fonts, curves, layers and pairs](rare-values.jpg)
+
 ### Code
 
 The built-in code editor, with the running game beside it. Requirements: COD-1 to COD-6, CTL-1.
@@ -286,6 +310,12 @@ Groups at the left, and pictures of what you can add. Requirements: SCN-22.
 
 ![Add screen: groups at the left, and pictures of what you can add](add.jpg)
 
+### Everything you can add
+
+Every group of the window with its things, from lights to menus. Requirements: SCN-22.
+
+![Everything you can add screen: every group of the window with its things, from lights to menus](add-everything.jpg)
+
 ### Add while you search
 
 Typing gives one list of matches. Requirements: SCN-22.
@@ -405,6 +435,12 @@ Tests in the code, and rules that play the game. Requirements: TSK-6, TSK-10.
 Moving a project step by step. Requirements: PRJ-8, Q-13.
 
 ![New Bevy version screen: moving a project step by step](new-bevy-version.jpg)
+
+### Choices for a new Bevy version
+
+What needs a choice, with the old and the new look beside each other. Requirements: PRJ-8, SCN-55.
+
+![Choices for a new Bevy version screen: what needs a choice, with the old and the new look beside each other](bevy-choices.jpg)
 
 ### Layout
 

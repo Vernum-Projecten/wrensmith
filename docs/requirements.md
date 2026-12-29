@@ -52,7 +52,7 @@ far, and will sometimes need help.
 | PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
 | PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
 | PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
-| PRJ-8 | Should | Move a project to a new Bevy version in a copy: change known names, show add-ons that do not fit yet, and compare before and after. |
+| PRJ-8 | Must | Move a project to a new Bevy version in a copy: change known names in scenes and code, ask where a choice is needed, show add-ons that do not fit yet, and compare before and after. |
 | PRJ-9 | Should | Show how much space the build files of a project take, and clean them. |
 
 ### First use
@@ -185,6 +185,9 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-50 | Should | Show what a selected camera sees in a small picture in the view. |
 | SCN-51 | Must | Set the values that belong to the whole scene, such as the background and the light from everywhere. |
 | SCN-52 | Must | Show which components a component brings along, and set their values. |
+| SCN-53 | Must | Add a component from one window with groups and search, by our name or the name in Bevy. |
+| SCN-54 | Must | Show the parts that Bevy does not list, such as a sound file and the sky of real air. |
+| SCN-55 | Must | Say when a new start value of Bevy would change the look of a scene, and offer to keep the old look. |
 
 ### Parts of the game
 

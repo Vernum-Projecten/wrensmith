@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Looks every week at the Bevy that is being made, so a change is known months before its
+# release (ADR 0036). The result stands in the summary of the run. It blocks nothing.
+# The run fails when the tool cannot be built or run, and GitHub then sends a mail.
+name: Bevy ahead
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: bevy-ahead
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  compare:
+    name: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: tools/bevy-values
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries of Bevy on Linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
+            libvulkan1 mesa-vulkan-drivers
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Take the Bevy that is being made
+        run: |
+          set -euo pipefail
+          # Only the version changes, so the features stay the ones that the tool needs.
+          sed -i -E 's|^(bevy = [{] )version = "[^"]*"|\1git = "https://github.com/bevyengine/bevy"|' Cargo.toml
+          grep -q '^bevy = .*git = ' Cargo.toml
+          cargo update
+      - name: Write down what it has
+        run: |
+          set -euo pipefail
+          if ! cargo run --locked -- save 2> build.txt; then
+            {
+              echo "## The tool does not work with the next Bevy"
+              echo '```text'
+              grep -A7 -E '^error' build.txt | head -80 || tail -20 build.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            tail -40 build.txt
+            exit 1
+          fi
+      - name: Compare it with the Bevy that we use
+        run: |
+          set -euo pipefail
+          now="$(git ls-files ../../data/bevy | grep -oE '[0-9][^/]*[.]json$' | sed 's/[.]json$//' | sort -V | tail -1)"
+          next="$(git ls-files --others ../../data/bevy | grep -oE '[0-9][^/]*[.]json$' | sed 's/[.]json$//')"
+          # 1 says that there are changes, which is what we want to read. More is an error.
+          code=0
+          cargo run --locked --quiet -- compare "$now" "$next" > changes.txt 2>&1 || code=$?
+          {
+            echo "## What changes after Bevy ${now}"
+            echo '```text'
+            cat changes.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$code" -le 1 ]
