@@ -5,10 +5,10 @@
 
 mod main_window;
 
-use gpui_kit::component::{Theme, TitleBar};
+use gpui_kit::component::{ActiveTheme, TITLE_BAR_HEIGHT, TitleBar};
 use gpui_kit::{
-    App, Context, FocusHandle, InteractiveElement, SharedString, Subscription, TitlebarOptions,
-    Window, WindowDecorations, WindowOptions, actions,
+    App, Context, FocusHandle, InteractiveElement, SharedString, Styled, Subscription,
+    TitlebarOptions, Window, WindowDecorations, WindowOptions, actions, rems,
 };
 
 use crate::APP_ID;
@@ -110,10 +110,14 @@ pub(crate) fn options_with_menu_bar(title: impl Into<SharedString>, cx: &App) ->
     }
 }
 
-/// Keeps the colours light or dark, as the system has them.
-pub(crate) fn follow_appearance(window: &mut Window, cx: &mut App) -> Subscription {
-    Theme::sync_system_appearance(Some(window), cx);
-    window.observe_window_appearance(|window, cx| Theme::sync_system_appearance(Some(window), cx))
+/// Returns the title bar that we draw, in the colour of the designs.
+///
+/// GPUI Kit gives it one height for every text size, and the menus in it grow with the text.
+pub(crate) fn title_bar(cx: &App) -> TitleBar {
+    TitleBar::new()
+        .h(rems(2.29))
+        .min_h(TITLE_BAR_HEIGHT)
+        .bg(cx.theme().title_bar)
 }
 
 /// Keeps the title of the window in the language of the app.

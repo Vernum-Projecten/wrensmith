@@ -8695,6 +8695,7 @@ dependencies = [
  "icu_plurals",
  "image",
  "rust-i18n",
+ "serde_json",
  "thiserror 2.0.27",
 ]
 

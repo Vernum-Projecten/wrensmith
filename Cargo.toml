@@ -23,6 +23,7 @@ image = { version = "0.25.10", default-features = false }
 proptest = "1.12"
 # language.rs and the tests use parts that its macro makes and does not promise to keep.
 rust-i18n = "=4.2.4"
+serde_json = "1.0.157"
 tempfile = "3.27"
 thiserror = "2.0.27"
 

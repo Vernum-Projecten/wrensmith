@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
+use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::menu::AppMenuBar;
-use gpui_kit::component::{ActiveTheme, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     App, AppContext, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement, IntoElement,
     OperatingSystem, ParentElement, Render, Styled, Subscription, Task, Window, WindowBounds,
@@ -13,6 +14,7 @@ use gpui_kit::{
 
 use crate::app::logo;
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
+use crate::theme::{self, TextSizes};
 use crate::window::{closes_window, sizes_window};
 use crate::{APP_NAME, StartError, window};
 
@@ -63,7 +65,7 @@ impl MainWindow {
             focus,
             _subscriptions: [
                 keeps_focus,
-                window::follow_appearance(window, cx),
+                theme::follow_system(window, cx),
                 cx.observe_global::<Menus>(|this, cx| {
                     if let Some(bar) = &this.menu_bar {
                         // The feature that adds the items is still busy with them.
@@ -100,10 +102,12 @@ impl Render for MainWindow {
             .key_context(WINDOW_CONTEXT)
             .track_focus(&self.focus)
             .size_full()
-            .bg(cx.theme().background)
+            .bg(cx.theme().tab_bar)
+            .text_normal()
             .children(self.menu_bar.as_ref().map(|bar| {
-                TitleBar::new().child(
+                window::title_bar(cx).child(
                     h_flex()
+                        .flex_row_dir(cx)
                         .h_full()
                         .gap_2()
                         .child(img(Arc::clone(&bar.logo)).size_5())

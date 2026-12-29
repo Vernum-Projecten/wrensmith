@@ -14,7 +14,7 @@ use std::process;
 use gpui_kit::{App, application, assets::Assets};
 
 use crate::menus::{self, Menus};
-use crate::{APP_ID, APP_NAME, MainWindow, about, language, window};
+use crate::{APP_ID, APP_NAME, MainWindow, about, language, theme, window};
 
 pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
 
@@ -59,6 +59,7 @@ pub fn start(cx: &mut App) {
     cx.set_app_identity(APP_ID, APP_NAME);
     language::connect(cx);
     gpui_kit::init(cx);
+    theme::connect(cx);
     about::connect(cx);
     commands::connect(cx);
     help::connect(cx);
@@ -78,6 +79,7 @@ pub fn start(cx: &mut App) {
 pub fn add_items(menus: &mut Menus) {
     commands::add_items(menus);
     edit::add_items(menus);
+    theme::add_items(menus);
     window::add_items(menus);
     help::add_items(menus);
     about::add_items(menus);

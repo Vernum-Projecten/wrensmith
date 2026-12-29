@@ -13,7 +13,7 @@ use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::description_list::DescriptionList;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, TitleBar, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, Decorations, FocusHandle,
     Global, Image, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role,
@@ -24,6 +24,7 @@ use gpui_kit::{
 use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
+use crate::theme::{self, TextSizes};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, window};
 use facts::Facts;
@@ -158,7 +159,7 @@ impl AboutWindow {
             logo: logo::large(),
             focus,
             _subscriptions: [
-                window::follow_appearance(window, cx),
+                theme::follow_system(window, cx),
                 window::follow_language(TITLE, window, cx),
             ],
         }
@@ -196,7 +197,7 @@ impl Render for AboutWindow {
                 .flex_row_dir(cx)
                 .gap_1()
                 .child(copy.accessibility_label(copy_text))
-                .child(Label::new(copy_text).flex_1().min_w_0().text_sm())
+                .child(Label::new(copy_text).flex_1().min_w_0())
         } else {
             h_flex().child(copy.label(copy_text))
         };
@@ -206,8 +207,9 @@ impl Render for AboutWindow {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
+            .text_normal()
             .when(client, |this| {
-                this.child(TitleBar::new().child(Label::new(TITLE).min_w_0().truncate()))
+                this.child(window::title_bar(cx).child(Label::new(TITLE).min_w_0().truncate()))
             })
             .child(
                 v_flex()
@@ -242,8 +244,7 @@ impl Render for AboutWindow {
                                     .child(Label::new(Text::new("about.tagline"))),
                             ),
                     )
-                    // The list draws its names small, so the values are small too and stand on one line.
-                    .child(div().flex_shrink_0().text_sm().child(facts))
+                    .child(div().flex_shrink_0().child(facts))
                     .child(
                         h_flex()
                             .flex_row_dir(cx)

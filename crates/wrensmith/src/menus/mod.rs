@@ -17,7 +17,7 @@ use crate::language::Text;
 use item::Does;
 
 pub(crate) use item::Edit;
-pub use item::{Item, Shortcut};
+pub use item::{Item, Shortcut, State};
 pub use place::{MenuName, Place};
 
 /// The system that this app is built for.
@@ -101,8 +101,22 @@ impl Menus {
     }
 
     fn push(&mut self, place: Place, name: Text, does: Does) {
-        self.items.push(Item { place, name, does });
+        self.items.push(Item {
+            place,
+            name,
+            does,
+            state: State::default(),
+        });
         self.items.sort_by_key(|item| item.place);
+    }
+
+    /// Checks or disables the item of an action. [`add`] shows it in the menus.
+    pub(crate) fn mark(&mut self, action: &dyn Action, state: State) {
+        for item in &mut self.items {
+            if item.action().is_some_and(|own| own.partial_eq(action)) {
+                item.state = state;
+            }
+        }
     }
 
     /// Returns the items in the order of the menus.
@@ -143,7 +157,7 @@ impl Menus {
     }
 }
 
-/// Lets a feature add its items, and shows the menus with them.
+/// Lets a feature add or mark its items, and shows the menus with them.
 ///
 /// The feature connects its actions itself.
 pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {

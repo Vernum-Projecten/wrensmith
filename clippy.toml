@@ -20,5 +20,13 @@ disallowed-methods = [
   { path = "gpui::rgb", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui::rgba", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui::hsla", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::black", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::white", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::red", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::green", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::blue", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::yellow", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui_component::theme::Colorize::parse_hex", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::Styled::text_xs", reason = "it is 11 pixels, so use `text_small` of `theme::TextSizes`", allow-invalid = true },
   { path = "gpui::KeyBinding::new", reason = "it panics on a typing mistake, so use `KeyBinding::load`", allow-invalid = true },
 ]
