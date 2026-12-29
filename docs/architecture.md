@@ -124,7 +124,14 @@ as the interface, so you can undo them. Planned tools:
 
 Restoring a checkpoint is a user action in the app. The AI can only propose it.
 
-The MCP button in the status bar shows this server, the connected tools and
+Each AI tool starts a small program of ours, `wrensmith-mcp`, as its own MCP server over
+standard input and output. That program connects to the app through the private socket. So a
+tool that is open twice has two connections. The app shows each one with the name that the tool
+gives in its requests, the folder it was started in and its last request. The protocol keeps
+nothing between requests, and one connection can hold several conversations, so the app never
+takes a connection for a task.
+
+The MCP button in the status bar shows this server, the connections and
 what they may do. The app starts it with the project.
 
 ### Commands and undo

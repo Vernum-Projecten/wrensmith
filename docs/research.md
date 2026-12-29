@@ -427,6 +427,22 @@ This is a reading of public pages by a developer. It is no legal advice.
 - MCP servers for one project go in `.agents/mcp_config.json`.
   <https://antigravity.google/docs/mcp/>
 
+## Connections to an MCP server
+
+Read on 30 December 2026, for version 2026-07-28 of the Model Context Protocol.
+
+- With standard input and output, the client starts the server as a program of its own.
+  <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>
+- A local server like that typically serves one client.
+  <https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture>
+- The protocol keeps nothing between requests, and a server must not take a connection or a
+  process for one conversation.
+  <https://modelcontextprotocol.io/specification/2026-07-28/basic/index>
+- Clients should give their name and version in `io.modelcontextprotocol/clientInfo` of each request.
+  It is meant for showing and for logs, so it is a name to show and no proof of who it is.
+- Older clients begin with `initialize`. The specification says how a client finds out which of
+  the two a server speaks. Which one each AI tool uses has to be tested.
+
 ## Windows
 
 Read on 29 December 2026, mostly through search summaries. Nothing was run on Windows.

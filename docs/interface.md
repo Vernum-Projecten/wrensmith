@@ -69,7 +69,7 @@ without such a font shows boxes, so our Linux packages will ask for the Noto fon
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 95 screens and the logo, and
+[screen designs](design/README.md) show 96 screens and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -110,12 +110,15 @@ game maker finds things where they expect them. The
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
-- **The MCP button** at the bottom right is the MCP logo with a status dot: green when the
-  server runs, amber while it starts, a red cross when it has stopped, and an empty circle when no AI tool is
-  installed. Its tooltip and
-  its label for screen readers say the same. It opens a panel with the server, every AI
-  tool on this computer, and what AI tools may do. A question from an agent appears beside
-  the button as text. No vendor's name is in the bar.
+- **The MCP button** at the bottom right is the MCP logo with the number of connections and a
+  status dot: green when the server runs, amber while it starts, a red cross when it has
+  stopped. Without connections there is no number. Its tooltip and its label for screen readers
+  say the same. A question from an agent appears beside the button as text. No vendor's name is
+  in the bar.
+- **The MCP panel** shows what is connected now. The same tool open twice is two connections. Each
+  one has its name, where it was started, what it did last and a way to end it. Below them stands
+  what connections may do. Which AI tools are on this computer, and which one gets new tasks, is a
+  page in the settings.
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
 - **Saved** at the bottom left opens the list of background work and messages.
@@ -214,7 +217,8 @@ look different.
 | Code | Change code beside the running game | Save |
 | Check the changes | Check what the agent did | Accept or go back |
 | Checkpoints | See and return to an earlier state | Go back |
-| MCP server | See the server, and choose an AI tool | Use this |
+| MCP server | See what is connected and what it did | End a connection |
+| AI tools, in the settings | Choose the AI tool for new tasks | Choose one |
 | Background work | See background work and messages | Answer or stop |
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |
