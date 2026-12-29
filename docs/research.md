@@ -481,8 +481,12 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   move processes inside it. <https://docs.kernel.org/admin-guide/cgroup-v2.html> Each group has
   one writer. Where `systemd` runs, others ask it for a group, which it calls a scope.
   <https://systemd.io/CGROUP_DELEGATION/>
-- `notify` 9.0.1 is already part of GPUI Kit, and only the tests use it here. On a Mac under
-  load it told of a change up to 48 seconds late, so they also look once a second.
+- `waitid` with `WEXITED` only selects children that ended. Linux needs `WSTOPPED` for a stopped
+  one. On macOS 27.2 it also returns for a stopped child, which we measured. `kqueue` with
+  `EVFILT_PROC` and `NOTE_EXIT` tells of the end there, and says `ESRCH` for a process that is
+  gone. `nix` offers it without `unsafe`.
+  <https://man7.org/linux/man-pages/man2/waitid.2.html>,
+  <https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html>
 - `win32job` 2.1.0 (2026-11-10, MIT or Apache-2.0, by Ohad Ravid) puts a program that the
   terminal started into a job. It is small, and we could replace it with one call of
   `unsafe` code. <https://docs.rs/win32job/2.1.0/win32job/>

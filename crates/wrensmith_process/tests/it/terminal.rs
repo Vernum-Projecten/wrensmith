@@ -7,7 +7,9 @@ use alacritty_terminal::event::WindowSize;
 use alacritty_terminal::tty::{self, Options, Pty, Shell};
 use wrensmith_process::{ForTerminal, Word};
 
-use crate::support::{Answer, App, HELPER, becomes_true, is_freed, is_held};
+use crate::support::{Answer, App, Bell, HELPER, is_freed};
+#[cfg(unix)]
+use crate::support::{in_time, named_pipe};
 
 #[expect(clippy::disallowed_methods, reason = "this plays the terminal")]
 fn open(ready: ForTerminal) -> std::io::Result<Pty> {
@@ -28,26 +30,23 @@ fn open(ready: ForTerminal) -> std::io::Result<Pty> {
     tty::new(&options, size, 0)
 }
 
-/// Waits until the helper has locked a file, because the terminal itself says nothing.
-fn becomes_held(app: &App, file: &std::path::Path) -> Result<bool, Box<dyn std::error::Error>> {
-    becomes_true(app.folder.path(), || Ok(is_held(file).unwrap_or(false)))
-}
-
 #[test]
 fn a_program_in_the_terminal_ends_with_the_app() -> Answer {
     let app = App::new()?;
     let programs = app.open()?;
+    let bell = Bell::new()?;
     let start = app
         .start(HELPER)?
         .argument(Word::fixed("family"))
         .argument(Word::path(&app.path("mine"))?)
-        .argument(Word::path(&app.path("child"))?);
+        .argument(Word::path(&app.path("child"))?)
+        .argument(bell.port()?);
     let pty = open(programs.for_terminal(start)?)?;
     #[cfg(unix)]
     let adopted = programs.adopt("helper", pty.child().id())?;
     #[cfg(windows)]
     let adopted = programs.adopt(pty.child_watcher().raw_handle())?;
-    assert!(becomes_held(&app, &app.path("mine"))?);
+    assert!(bell.rings());
     programs.end_all(std::time::Duration::ZERO)?;
     assert!(is_freed(&app.path("mine"))? && is_freed(&app.path("child"))?);
     drop((adopted, pty));
@@ -67,11 +66,8 @@ fn a_program_in_the_terminal_gets_the_same_environment() -> Answer {
     app.variables.extend(own);
     let name = "CARGO_PKG_NAME";
     let programs = app.open()?;
-    let file = app.path("answer");
-    let print = app.program(
-        "print",
-        "/usr/bin/env > \"$1.new\"; mv \"$1.new\" \"$1\"; exec sleep 1000",
-    )?;
+    let file = named_pipe(&app, &programs, "answer")?;
+    let print = app.program("print", "/usr/bin/env > \"$1\"; exec sleep 1000")?;
     let start = app
         .start(print)?
         .argument(Word::path(&file)?)
@@ -81,8 +77,7 @@ fn a_program_in_the_terminal_gets_the_same_environment() -> Answer {
     assert_eq!(ready.program, "/usr/bin/env");
     let pty = open(ready)?;
     let adopted = programs.adopt("print", pty.child().id())?;
-    assert!(becomes_true(app.folder.path(), || Ok(file.exists()))?);
-    let answer = std::fs::read_to_string(&file)?;
+    let answer = in_time(move || std::fs::read_to_string(file)).ok_or("no answer")??;
     let lines: Vec<&str> = answer.lines().collect();
     assert!(lines.contains(&"ADDED=a b"));
     assert!(
@@ -102,13 +97,17 @@ fn a_program_in_the_terminal_gets_the_same_environment() -> Answer {
 fn a_batch_file_runs_in_the_terminal() -> Answer {
     let app = App::new()?;
     let file = app.path("my tool.cmd");
-    std::fs::write(&file, format!("@\"{HELPER}\" hold %1\r\n"))?;
+    std::fs::write(&file, format!("@\"{HELPER}\" hold %1 %2\r\n"))?;
     let held = app.path("a & b");
     let programs = app.open()?;
-    let start = app.start(&file)?.argument(Word::path(&held)?);
+    let bell = Bell::new()?;
+    let start = app
+        .start(&file)?
+        .argument(Word::path(&held)?)
+        .argument(bell.port()?);
     let pty = open(programs.for_terminal(start)?)?;
     let adopted = programs.adopt(pty.child_watcher().raw_handle())?;
-    assert!(becomes_held(&app, &held)?);
+    assert!(bell.rings());
     adopted.end();
     assert!(is_freed(&held)?);
     drop(pty);

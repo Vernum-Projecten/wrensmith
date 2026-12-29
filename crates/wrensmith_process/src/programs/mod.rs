@@ -33,7 +33,7 @@ pub use list::Protection;
 pub use running::Running;
 pub use terminal::{Adopted, ForTerminal};
 
-use crate::environment::{Answer, Environment, Origin, Store};
+use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
 use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
@@ -114,7 +114,7 @@ impl Programs {
             setup,
             store: Arc::new(Store::asking()),
         });
-        Inner::ask_in_the_background(&inner)?;
+        Inner::ask_in_the_background(&inner, FIRST)?;
         Ok(Self { inner, leftovers })
     }
 
@@ -150,9 +150,9 @@ impl Programs {
     ///
     /// Returns [`StartError::System`] when the system gives no thread for the question.
     pub fn refresh(&self) -> Result<(), StartError> {
-        if self.inner.store.begin_again() {
+        if let Some(number) = self.inner.store.begin_again() {
             let last = self.inner.store.known();
-            if let Err(error) = Inner::ask_in_the_background(&self.inner) {
+            if let Err(error) = Inner::ask_in_the_background(&self.inner, number) {
                 // The question is not open any more, so the last answer counts again.
                 if let Some(last) = last {
                     self.inner.store.answered(Answer::clone(&last));
@@ -277,7 +277,7 @@ impl Drop for Programs {
 }
 
 impl Inner {
-    fn ask_in_the_background(inner: &Arc<Self>) -> Result<(), StartError> {
+    fn ask_in_the_background(inner: &Arc<Self>, number: u64) -> Result<(), StartError> {
         let inner = Arc::clone(inner);
         thread::Builder::new()
             .name("environment".into())
@@ -285,6 +285,7 @@ impl Inner {
                 let limit = inner.setup.shell_limit;
                 let asks = Arc::clone(&inner);
                 inner.store.ask_within(
+                    number,
                     limit.saturating_add(ENDING_THE_SHELL),
                     || crate::environment::too_late(&inner.setup.environment, limit),
                     move || asks.ask(),

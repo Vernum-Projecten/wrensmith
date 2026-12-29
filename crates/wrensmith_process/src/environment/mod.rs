@@ -24,7 +24,7 @@ mod shell;
 mod store;
 mod variables;
 
-pub(crate) use store::{Answer, Store, ask, too_late};
+pub(crate) use store::{Answer, FIRST, Store, ask, too_late};
 pub use store::{EnvironmentProblem, Origin, ShellError, Source};
 pub use variables::Environment;
 #[cfg(windows)]

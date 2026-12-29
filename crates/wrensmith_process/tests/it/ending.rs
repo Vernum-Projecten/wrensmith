@@ -143,7 +143,7 @@ fn a_process_that_only_its_session_ties_to_the_program_ends_too() -> Answer {
     Ok(())
 }
 
-/// A guard that answered once can stop later.
+/// A guard can stop, and it counts again when it goes on.
 #[cfg(unix)]
 #[test]
 fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
@@ -154,15 +154,13 @@ fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
         "guard",
         &format!("echo $$ > \"$0.id\"; exec \"{HELPER}\" \"$@\""),
     )?;
+    let id = crate::support::named_pipe(&app, &app.open()?, "guard.id")?;
     let mut setup = app.setup();
     setup.app = guard;
     let programs = wrensmith_process::Programs::open(setup)?;
+    let id = crate::support::in_time(move || std::fs::read_to_string(id)).ok_or("no guard")??;
     let tool = app.program("tool", "exec sleep 1000")?;
-    assert!(crate::support::becomes_true(app.folder.path(), || {
-        Ok(app.path("guard.id").exists() && programs.protection() == Protection::Guard)
-    })?);
     let _first = programs.start(app.start(&tool)?)?;
-    let id = std::fs::read_to_string(app.path("guard.id"))?;
     crate::killed::signal("-STOP", id.trim())?;
     let second = programs.start(app.start(&tool)?);
     let protection = programs.protection();
@@ -170,6 +168,11 @@ fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
     crate::killed::signal("-CONT", id.trim())?;
     let _second = second?;
     assert_eq!(protection, Protection::NextStart);
+    let begun = std::time::Instant::now();
+    while programs.protection() != Protection::Guard && begun.elapsed() < LONG {
+        std::thread::yield_now();
+    }
+    assert_eq!(programs.protection(), Protection::Guard);
     Ok(())
 }
 

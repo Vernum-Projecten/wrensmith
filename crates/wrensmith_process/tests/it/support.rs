@@ -6,12 +6,11 @@
 use std::error::Error;
 use std::ffi::OsString;
 use std::fs::File;
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
-
-use notify::Watcher as _;
+use std::time::Duration;
 
 use wrensmith_process::{
     Environment, Folder, Kept, Output, Program, Programs, RequestError, Running, Setup, Start,
@@ -167,31 +166,48 @@ pub(crate) fn is_held(file: &Path) -> std::io::Result<bool> {
     Ok(File::open(file)?.try_lock().is_err())
 }
 
-/// Waits until something is true, and asks again when the folder changes.
-///
-/// A busy macOS can tell of a change much later, so it also asks once a second.
-pub(crate) fn becomes_true(
-    folder: &Path,
-    mut is_true: impl FnMut() -> std::io::Result<bool>,
-) -> Result<bool, Box<dyn Error>> {
-    let (tell, changed) = mpsc::channel();
-    let mut watcher = notify::recommended_watcher(tell)?;
-    watcher.watch(folder, notify::RecursiveMode::Recursive)?;
-    let begun = Instant::now();
-    while !is_true()? {
-        if begun.elapsed() > LONG {
-            return Ok(false);
-        }
-        // What changed does not matter, and neither does it when nothing did.
-        drop(changed.recv_timeout(Duration::from_secs(1)));
+/// Is a place where the helper calls when it holds its file.
+pub(crate) struct Bell(TcpListener);
+
+impl Bell {
+    pub(crate) fn new() -> std::io::Result<Self> {
+        TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map(Self)
     }
-    Ok(true)
+
+    /// Returns the port, as an argument for the helper.
+    pub(crate) fn port(&self) -> std::io::Result<Word> {
+        Ok(Word::number(self.0.local_addr()?.port().into()))
+    }
+
+    /// Waits until the helper has called.
+    pub(crate) fn rings(self) -> bool {
+        in_time(move || self.0.accept().is_ok()).unwrap_or(false)
+    }
+}
+
+/// Does something that waits, and gives up after some time.
+pub(crate) fn in_time<T: Send + 'static>(wait: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tell, told) = mpsc::channel();
+    thread::spawn(move || tell.send(wait()));
+    told.recv_timeout(LONG).ok()
+}
+
+/// Makes a file that is a pipe, so that reading it waits for whoever writes there.
+#[cfg(unix)]
+pub(crate) fn named_pipe(
+    app: &App,
+    programs: &Programs,
+    name: &str,
+) -> Result<PathBuf, Box<dyn Error>> {
+    let pipe = app.path(name);
+    let start = app.start("mkfifo")?.argument(Word::path(&pipe)?);
+    let ended = programs.start(start)?.wait(LONG);
+    assert_eq!(ended, Some(wrensmith_process::Ended::Code(0)));
+    Ok(pipe)
 }
 
 /// Waits until the process that holds this file is gone.
 pub(crate) fn is_freed(file: &Path) -> std::io::Result<bool> {
     let file = File::open(file)?;
-    let (tell, freed) = mpsc::channel();
-    thread::spawn(move || tell.send(file.lock().is_ok()));
-    Ok(freed.recv_timeout(LONG).unwrap_or(false))
+    Ok(in_time(move || file.lock().is_ok()).unwrap_or(false))
 }

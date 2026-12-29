@@ -266,6 +266,10 @@ impl Life {
 }
 
 /// Waits until a child of the app has ended, and leaves it to be collected.
+///
+/// macOS also answers when the child is only stopped, as with Ctrl+Z, and does so again at
+/// once for as long as it is. Linux does not answer without `WSTOPPED`.
+/// <https://man7.org/linux/man-pages/man2/waitid.2.html>
 #[cfg(unix)]
 fn wait_for_the_end(id: u32) -> Ended {
     use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
@@ -277,21 +281,66 @@ fn wait_for_the_end(id: u32) -> Ended {
             WaitId::Pid(pid),
             WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
         ) {
+            Ok(Some(status)) if status.stopped() => wait_while_stopped(pid),
             Ok(status) => {
-                return match status {
-                    Some(status) => status
+                return status.map_or(Ended::Unknown, |status| {
+                    status
                         .exit_status()
                         .map(Ended::Code)
                         .or_else(|| status.terminating_signal().map(Ended::Signal))
-                        .unwrap_or(Ended::Unknown),
-                    None => Ended::Unknown,
-                };
+                        .unwrap_or(Ended::Unknown)
+                });
             }
             Err(rustix::io::Errno::INTR) => {}
             // Someone else collected it already.
             Err(_gone) => return Ended::Unknown,
         }
     }
+}
+
+/// Waits until a stopped child of the app has ended, also when it goes on and stops again.
+///
+/// A child that ended before this asks is unknown to the queue, so this returns at once.
+/// <https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html>
+#[cfg(target_os = "macos")]
+fn wait_while_stopped(pid: rustix::process::Pid) {
+    use nix::errno::Errno;
+    use nix::sys::event::{EvFlags, EventFilter, FilterFlag, KEvent, Kqueue};
+    let wait = || -> nix::Result<()> {
+        let number = usize::try_from(pid.as_raw_nonzero().get()).map_err(|_low| Errno::EINVAL)?;
+        let queue = Kqueue::new()?;
+        let end = KEvent::new(
+            number,
+            EventFilter::EVFILT_PROC,
+            EvFlags::EV_ADD | EvFlags::EV_ONESHOT,
+            FilterFlag::NOTE_EXIT,
+            0,
+            0,
+        );
+        // Without a place for answers, an error of the request comes back as the result.
+        queue.kevent(&[end], &mut [], None)?;
+        let mut told = [end];
+        loop {
+            match queue.kevent(&[], &mut told, None) {
+                Err(Errno::EINTR) => {}
+                result => return result.map(drop),
+            }
+        }
+    };
+    match wait() {
+        Ok(()) | Err(Errno::ESRCH) => {}
+        Err(error) => {
+            tracing::warn!(%error, "a stopped program is looked at again and again");
+            std::thread::sleep(CALM);
+        }
+    }
+}
+
+/// Waits a moment. Linux does not tell of a stopped child, so this is only for a system that
+/// does something else than its manual says.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn wait_while_stopped(_pid: rustix::process::Pid) {
+    std::thread::sleep(CALM);
 }
 
 #[cfg(windows)]
@@ -349,6 +398,70 @@ impl Life {
 mod tests {
     use super::super::{Blueprint, Input, Output, spawn};
     use super::*;
+
+    /// A program that a person stopped, as with Ctrl+Z, has not ended.
+    #[test]
+    fn a_stopped_program_goes_on_and_its_end_is_known() {
+        use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process, waitid};
+        use rustix::time::{ClockId, clock_gettime};
+
+        const LONG: Duration = Duration::from_secs(60);
+        const STOPPED: Duration = Duration::from_millis(500);
+        let started = spawn(
+            Blueprint {
+                program: "/bin/sh".into(),
+                arguments: vec!["-c".into(), "kill -STOP $$; exit 7".into()],
+                environment: crate::Environment::default(),
+                folder: "/".into(),
+                input: Input::Nothing,
+                output: Output::Ignore,
+                errors: Output::Ignore,
+            },
+            Box::new(|| {}),
+        )
+        .expect("a program");
+        let id = started.life.id();
+        let pid = Pid::from_raw(i32::try_from(id).expect("a number")).expect("a number");
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ended = wait_for_the_end(id);
+            tell.send((ended, clock_gettime(ClockId::ThreadCPUTime)))
+        });
+        // The message of the stop stays, as it does when nobody else asks for it.
+        let stop = WaitIdOptions::STOPPED | WaitIdOptions::NOWAIT;
+        waitid(WaitId::Pid(pid), stop).expect("a stopped program");
+        assert!(told.recv_timeout(STOPPED).is_err());
+        assert_eq!(started.life.ended(), None);
+        kill_process(pid, Signal::CONT).expect("a program that goes on");
+        let (ended, used) = told.recv_timeout(LONG).expect("an end");
+        assert_eq!(ended, Ended::Code(7));
+        assert_eq!(started.life.wait(LONG), Some(Ended::Code(7)));
+        // Asking again and again would take a large part of the time that it was stopped.
+        assert!(used.tv_sec == 0 && used.tv_nsec < 50_000_000, "{used:?}");
+    }
+
+    /// The program can end between the two questions.
+    #[cfg(target_os = "macos")]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "nobody else may collect this child"
+    )]
+    #[test]
+    fn waiting_for_a_program_that_ended_already_returns() {
+        let mut child = std::process::Command::new("/usr/bin/true")
+            .spawn()
+            .expect("a program");
+        assert_eq!(wait_for_the_end(child.id()), Ended::Code(0));
+        let pid = i32::try_from(child.id()).expect("a number");
+        let pid = rustix::process::Pid::from_raw(pid).expect("a number");
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            wait_while_stopped(pid);
+            tell.send(())
+        });
+        assert!(told.recv_timeout(Duration::from_secs(1)).is_ok());
+        child.wait().expect("an end");
+    }
 
     #[test]
     fn a_program_that_cannot_be_asked_is_still_ended() {

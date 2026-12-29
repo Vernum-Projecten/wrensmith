@@ -220,10 +220,15 @@ What it does not do:
     through `systemd`, which not every Linux has. It would also end what a tool leaves running
     on purpose for other programs, such as a browser or a build server.
 
+  - A small subreaper of our own above each program would find them, also when the app is killed.
+    It would cost one process more for each program, stand between a terminal and its program,
+    and have to pass on every signal and the way the program ended. macOS would still have none.
+
   So all systems with a guard keep the same promise. A program that needs more gets its own
   decision.
 - The terminal collects its own program. After that program ended, its session is lost when
-  all processes in it were replaced by new ones within 2 seconds.
+  all processes in it were replaced by new ones within 3 seconds, because a look comes every 2
+  seconds and may use a list that is 1 second old.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when
   the app and its guard are both killed.
 - An app that is killed in the moment between a start and writing it down leaves that program

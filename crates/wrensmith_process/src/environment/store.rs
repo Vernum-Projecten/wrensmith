@@ -112,6 +112,9 @@ impl Answer {
     }
 }
 
+/// The number of the question that a new [`Store`] waits for.
+pub(crate) const FIRST: u64 = 0;
+
 #[derive(Debug)]
 enum State {
     /// The first question has no answer yet.
@@ -119,6 +122,8 @@ enum State {
     /// This is the last answer, and how far the newest question is.
     Known {
         answer: Arc<Answer>,
+        /// The first question has the number 0.
+        number: u64,
         question: Question,
     },
 }
@@ -133,25 +138,24 @@ enum Question {
 }
 
 impl State {
-    fn is_open(&self) -> bool {
-        matches!(
-            self,
-            Self::Asking
-                | Self::Known {
-                    question: Question::Open,
-                    ..
-                }
-        )
+    fn is_open(&self, asked: u64) -> bool {
+        match self {
+            Self::Asking => asked == FIRST,
+            Self::Known {
+                number, question, ..
+            } => *number == asked && *question == Question::Open,
+        }
     }
 
     /// Takes a new answer, unless an earlier one is better.
     fn take(&mut self, answer: Answer, question: Question) {
-        let earlier = match &*self {
-            Self::Asking => None,
-            Self::Known { answer, .. } => Some(Arc::clone(answer)),
+        let (earlier, number) = match &*self {
+            Self::Asking => (None, FIRST),
+            Self::Known { answer, number, .. } => (Some(Arc::clone(answer)), *number),
         };
         *self = Self::Known {
             answer: Arc::new(answer.after(earlier.as_deref())),
+            number,
             question,
         };
     }
@@ -177,17 +181,20 @@ impl Store {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Says whether a new question may start, and notes that it does.
+    /// Notes that a new question starts and returns its number, or `None` when it may not.
     ///
     /// Only one runs at a time. A late one counts, because whatever holds it would hold the
     /// next one too.
-    pub(crate) fn begin_again(&self) -> bool {
+    pub(crate) fn begin_again(&self) -> Option<u64> {
         match &mut *self.lock() {
-            State::Known { question, .. } if *question == Question::Answered => {
+            State::Known {
+                question, number, ..
+            } if *question == Question::Answered => {
                 *question = Question::Open;
-                true
+                *number = number.saturating_add(1);
+                Some(*number)
             }
-            State::Asking | State::Known { .. } => false,
+            State::Asking | State::Known { .. } => None,
         }
     }
 
@@ -203,6 +210,7 @@ impl Store {
     /// as with a shell on a disk that does not answer. An answer that comes later still counts.
     pub(crate) fn ask_within(
         self: &Arc<Self>,
+        number: u64,
         limit: Duration,
         instead: impl FnOnce() -> Answer,
         ask: impl FnOnce() -> Answer + Send + 'static,
@@ -217,7 +225,7 @@ impl Store {
         }
         let (mut state, waited) = self
             .changed
-            .wait_timeout_while(self.lock(), limit, |state| state.is_open())
+            .wait_timeout_while(self.lock(), limit, |state| state.is_open(number))
             .unwrap_or_else(PoisonError::into_inner);
         if waited.timed_out() {
             state.take(instead(), Question::Late);
@@ -255,6 +263,7 @@ impl Store {
             if let State::Known {
                 answer,
                 question: Question::Late | Question::Answered,
+                ..
             } = &*state
             {
                 return Arc::clone(answer);
@@ -419,6 +428,7 @@ mod tests {
         let (tell, told) = mpsc::channel();
         thread::spawn(move || {
             asked.ask_within(
+                FIRST,
                 Duration::from_millis(20),
                 || answer("instead", Source::TheApp),
                 move || {
@@ -434,7 +444,7 @@ mod tests {
             assert_eq!(now.origin.source, Source::TheApp);
         }
         // The next question would hang as well, so it does not start.
-        assert!(!store.begin_again());
+        assert_eq!(store.begin_again(), None);
 
         go_on.send(()).expect("a question that hangs");
         let (late, waited) = store
@@ -453,7 +463,31 @@ mod tests {
         drop(late);
         let now = store.wait();
         assert_eq!(now.environment.get("PATH"), Some("late".as_ref()));
-        assert!(store.begin_again());
+        assert_eq!(store.begin_again(), Some(FIRST + 1));
+    }
+
+    /// Whoever waited for one question can wake up when the next one is already open.
+    #[test]
+    fn the_time_of_a_question_does_not_end_the_next_one() {
+        let store = Arc::new(Store::asking());
+        store.answered(answer("first", Source::TheApp));
+        let second = store.begin_again().expect("a second question");
+        let (go_on, gate) = mpsc::channel::<()>();
+        store.ask_within(
+            FIRST,
+            Duration::from_millis(20),
+            || answer("instead", Source::TheApp),
+            move || {
+                gate.recv().expect("a test that goes on");
+                answer("second", Source::LoginShell)
+            },
+        );
+        assert!(store.lock().is_open(second));
+        let now = store.wait();
+        assert_eq!(now.environment.get("PATH"), Some("first".as_ref()));
+        go_on.send(()).expect("a question that hangs");
+        let now = store.wait_until_answered();
+        assert_eq!(now.environment.get("PATH"), Some("second".as_ref()));
     }
 
     #[test]
@@ -471,7 +505,7 @@ mod tests {
         ] {
             let store = Store::asking();
             store.answered(answer("first", first));
-            assert!(store.begin_again());
+            assert!(store.begin_again().is_some());
             store.answered(answer("second", second));
             let now = store.wait_until_answered();
             let (tool, source) = if stays {

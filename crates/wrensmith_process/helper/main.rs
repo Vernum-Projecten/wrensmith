@@ -7,6 +7,7 @@ use std::env;
 use std::error::Error;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitCode, Stdio};
 use std::thread;
@@ -34,14 +35,17 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         }
         ("pieces", _) => print_in_pieces()?,
         ("flood", _) => flood()?,
-        ("hold", [file]) => hold(file)?,
-        ("family", [mine, childs]) => family(mine, childs, false)?,
-        ("family-apart", [mine, childs]) => family(mine, childs, true)?,
-        ("orphan", [childs]) => drop(start_holding(childs, false)?),
-        ("app", [folder, guard]) => app(folder, guard.as_os_str() == "with-guard", None)?,
-        ("app", [folder, guard, program]) => {
-            app(folder, guard.as_os_str() == "with-guard", Some(program))?;
+        ("hold", [file]) => hold(file, None)?,
+        ("hold", [file, port]) => hold(file, Some(port))?,
+        ("family", [mine, childs]) => family(mine, childs, None)?,
+        ("family", [mine, childs, port]) => family(mine, childs, Some(port))?,
+        ("family-apart", [mine, childs]) => {
+            let _child = start_holding(childs, true)?;
+            hold(mine, None)?;
         }
+        ("orphan", [childs]) => drop(start_holding(childs, false)?),
+        ("app", [folder, guard]) => app(folder, guard, None)?,
+        ("app", [folder, guard, program]) => app(folder, guard, Some(program))?,
         _ => return Ok(ExitCode::from(99)),
     }
     Ok(ExitCode::SUCCESS)
@@ -87,10 +91,16 @@ fn flood() -> Answer {
 }
 
 /// Locks a file for as long as this process lives, says so, and never ends by itself.
-fn hold(file: &PathBuf) -> Answer {
+///
+/// With a port, it also calls whoever listens there. A test cannot read what a terminal shows.
+fn hold(file: &PathBuf, port: Option<&PathBuf>) -> Answer {
     let mut file = File::create(file)?;
     file.lock()?;
     write!(file, "{}", std::process::id())?;
+    if let Some(port) = port {
+        let port: u16 = port.to_str().unwrap_or_default().parse()?;
+        drop(TcpStream::connect((Ipv4Addr::LOCALHOST, port))?);
+    }
     say("held")?;
     loop {
         thread::park();
@@ -103,9 +113,9 @@ fn say(word: &str) -> io::Result<()> {
     out.flush()
 }
 
-fn family(mine: &PathBuf, childs: &PathBuf, apart: bool) -> Answer {
-    let _child = start_holding(childs, apart)?;
-    hold(mine)
+fn family(mine: &PathBuf, childs: &PathBuf, port: Option<&PathBuf>) -> Answer {
+    let _child = start_holding(childs, false)?;
+    hold(mine, port)
 }
 
 /// Starts a process that holds a file, and waits until it does.
@@ -132,12 +142,15 @@ fn start_holding(file: &PathBuf, apart: bool) -> Result<Child, Box<dyn Error>> {
 }
 
 /// Plays the app: it starts a program that has a child, and then never ends by itself.
-fn app(folder: &Path, with_guard: bool, program: Option<&PathBuf>) -> Answer {
+///
+/// The guard is this helper, or a file in the folder that a test can put there. For each line
+/// of its input it starts one more program, and says when the list on the disk is up to date.
+fn app(folder: &Path, guard: &Path, program: Option<&PathBuf>) -> Answer {
     let me = env::current_exe()?;
-    let app = if with_guard {
+    let app = if guard == Path::new("with-guard") {
         me.clone()
     } else {
-        folder.join("no-guard")
+        folder.join(guard)
     };
     let setup = Setup::new(Environment::of_the_app(), app, folder.join("records"));
     let programs = Programs::open(setup)?;
@@ -159,6 +172,16 @@ fn app(folder: &Path, with_guard: bool, program: Option<&PathBuf>) -> Answer {
         return Err("the program said nothing".into());
     }
     say(&format!("{:?}", programs.protection()))?;
+    for line in io::stdin().lines() {
+        line?;
+        let me = me.to_str().ok_or("a path that is text")?.to_owned();
+        let quick = Start::new(
+            Program::chosen(UserChoice::made_by_the_user(me)),
+            Folder::elsewhere(folder)?,
+        );
+        drop(programs.start(quick.argument(Word::fixed("arguments")))?);
+        say("written")?;
+    }
     loop {
         thread::park();
     }

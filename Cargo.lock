@@ -9051,7 +9051,6 @@ version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
  "nix",
- "notify",
  "process-wrap",
  "proptest",
  "rustix",

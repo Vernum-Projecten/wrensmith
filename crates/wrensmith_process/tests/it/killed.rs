@@ -3,16 +3,24 @@
 
 //! An app that is killed leaves nothing behind.
 
+#[cfg(unix)]
+use std::io::Write as _;
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 
 use crate::support::{Answer, App, HELPER, is_freed, is_held};
 
 /// Is the second app, which also ends when a test fails.
-struct OtherApp(Child);
+struct OtherApp(Child, BufReader<ChildStdout>);
 
 impl OtherApp {
+    fn next_line(&mut self) -> std::io::Result<String> {
+        let mut line = String::new();
+        self.1.read_line(&mut line)?;
+        Ok(line.trim().to_owned())
+    }
+
     fn kill(&mut self) -> std::io::Result<()> {
         self.0.kill()?;
         self.0.wait().map(drop)
@@ -43,12 +51,13 @@ fn other_app(
         .args(program)
         .env_clear()
         .envs(app.variables.iter().cloned())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    let mut line = String::new();
     let out = child.stdout.take().ok_or("no output")?;
-    BufReader::new(out).read_line(&mut line)?;
-    Ok((OtherApp(child), line.trim().to_owned()))
+    let mut other = OtherApp(child, BufReader::new(out));
+    let protection = other.next_line()?;
+    Ok((other, protection))
 }
 
 #[test]
@@ -102,23 +111,23 @@ fn the_next_start_finds_a_process_that_came_later() -> Answer {
     let app = App::new()?;
     let last = app.path("last");
     let script = app.program("relay", &crate::support::relay(&last))?;
-    let (mut other, _) = other_app(&app, "without-guard", Some(&script))?;
-    let id = std::fs::read_to_string(&last)?;
-    let records = app.path("records");
-    let written = || -> std::io::Result<bool> {
-        for entry in std::fs::read_dir(&records)? {
-            let path = entry?.path();
-            if path.extension().is_some_and(|ending| ending == "json") {
-                let text = std::fs::read_to_string(path)?;
-                return Ok(text.contains(&format!("\"id\":{id},")));
-            }
+    // This guard only passes on what it hears, and ends nothing. It keeps its own output open.
+    let guard = app.program("guard", "cat > \"$0.lists\"")?;
+    let lists = crate::support::named_pipe(&app, &app.open()?, "guard.lists")?;
+    let (tell, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || -> std::io::Result<()> {
+        for list in BufReader::new(std::fs::File::open(lists)?).lines() {
+            tell.send(list?).map_err(std::io::Error::other)?;
         }
-        Ok(false)
-    };
-    assert!(
-        crate::support::becomes_true(&records, written)?,
-        "the list on the disk stays old"
-    );
+        Ok(())
+    });
+    let guard = guard.to_string_lossy();
+    let (mut other, _) = other_app(&app, &guard, Some(&script))?;
+    let wanted = format!("\"id\":{},", std::fs::read_to_string(&last)?);
+    while !heard.recv_timeout(LONG)?.contains(&wanted) {}
+    // The guard and the disk get the same lists, and a start waits until the disk has it.
+    writeln!(other.0.stdin.as_mut().ok_or("no input")?)?;
+    assert_eq!(other.next_line()?, "written");
     other.kill()?;
     let mut left = app.open()?.take_leftovers().programs;
     let program = left.pop().ok_or("one program")?;
