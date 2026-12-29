@@ -8,7 +8,7 @@ use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
     AnyElement, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, ScrollHandle,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, point, rems,
+    StatefulInteractiveElement, Styled, TestSupportExt, div, point,
 };
 
 /// The part of the visible text that one press of an arrow key moves.
@@ -33,6 +33,8 @@ pub(crate) fn text(
                 .min_h_0()
                 .overflow_y_scroll()
                 .track_scroll(scroll)
+                // Room for the bar, so that it covers no letter.
+                .pr_3()
                 .gap_2()
                 .children(parts),
         )
@@ -40,8 +42,6 @@ pub(crate) fn text(
             div()
                 .absolute()
                 .inset_0()
-                // In the space beside the text, so that it covers no letter.
-                .right(rems(-0.75))
                 .child(Scrollbar::vertical(scroll).mode(ScrollbarMode::Always)),
         )
 }
