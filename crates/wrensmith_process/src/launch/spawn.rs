@@ -2,19 +2,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::ffi::OsString;
-use std::io::{self, Read};
-use std::path::PathBuf;
-use std::process::Stdio;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
-#[cfg(unix)]
-use process_wrap::std::ProcessSession;
-use process_wrap::std::{ChildWrapper, CommandWrap};
 #[cfg(windows)]
-use process_wrap::std::{CreationFlags, JobObject, JobObjectChild, KillOnDrop};
+use process_wrap::std::{ChildWrapper, JobObjectChild};
 
+use super::start::start;
 use super::{Channel, Input, Life, Output, PipeWriter};
 use crate::environment::Environment;
 
@@ -42,9 +39,13 @@ pub(crate) struct Started {
 
 /// Starts a program that can be ended with everything that it starts.
 ///
+/// `app` is the program file of the app, which macOS needs for a start: see
+/// [`guard::stand_when_asked`](crate::guard::stand_when_asked).
+///
 /// `on_change` runs in another thread each time the program gets further.
 pub(crate) fn spawn(
-    blueprint: Blueprint,
+    blueprint: &Blueprint,
+    app: &Path,
     on_change: Box<dyn Fn() + Send + Sync>,
 ) -> io::Result<Started> {
     if !blueprint.program.is_absolute() {
@@ -54,10 +55,18 @@ pub(crate) fn spawn(
         ));
     }
     // The thread comes first. Without it nobody would wait for the program.
+    #[cfg(unix)]
+    let (to_thread, from_here) = mpsc::sync_channel::<Arc<Life>>(1);
+    #[cfg(windows)]
     let (to_thread, from_here) = mpsc::sync_channel::<(Arc<Life>, Box<dyn ChildWrapper>)>(1);
     thread::Builder::new()
         .name("program".into())
         .spawn(move || {
+            #[cfg(unix)]
+            if let Ok(life) = from_here.recv() {
+                life.follow(true);
+            }
+            #[cfg(windows)]
             if let Ok((life, child)) = from_here.recv() {
                 life.follow(Some(child));
             }
@@ -67,39 +76,48 @@ pub(crate) fn spawn(
     let taskkill = crate::environment::folder_of_windows(&blueprint.environment)
         .join(r"System32\taskkill.exe");
     let (output, errors) = (blueprint.output, blueprint.errors);
-    let mut child = command(blueprint).spawn()?;
-    let input = child.stdin().take().map(PipeWriter);
-    let output_pipe = child.stdout().take().map(boxed);
-    let errors_pipe = child.stderr().take().map(boxed);
-    let id = child.id();
+    let process = start(blueprint, app)?;
 
     #[cfg(unix)]
     let life = {
-        let mark = crate::ending::one(id).map(|row| row.mark);
-        Life::new(id, crate::ending::Kin::new(id, true, mark), on_change)
+        let mark = crate::ending::one(process.id).map(|row| row.mark);
+        let kin = crate::ending::Kin::new(process.id, true, mark);
+        Arc::new(Life::new(process.id, kin, on_change))
     };
     #[cfg(windows)]
-    let life = {
+    let (life, child) = {
+        let mut child = process.child;
         let outer: &dyn std::any::Any = child.as_ref();
         let Some(job) = outer.downcast_ref::<JobObjectChild>() else {
             child.start_kill()?;
             return Err(io::Error::other("the program has no job object"));
         };
         let job = job.job_handle().clone();
-        Life::new(id, crate::ending::Group { job, taskkill }, on_change)
+        let group = crate::ending::Group { job, taskkill };
+        (Arc::new(Life::new(process.id, group, on_change)), child)
     };
 
-    let life = Arc::new(life);
-    if let Err(mpsc::SendError((_, mut child))) = to_thread.send((Arc::clone(&life), child)) {
-        child.start_kill()?;
+    #[cfg(unix)]
+    let followed = to_thread.send(Arc::clone(&life)).is_ok();
+    #[cfg(windows)]
+    let followed = match to_thread.send((Arc::clone(&life), child)) {
+        Ok(()) => true,
+        Err(mpsc::SendError((_, mut child))) => {
+            child.start_kill()?;
+            false
+        }
+    };
+    if !followed {
+        #[cfg(unix)]
+        life.end(Duration::ZERO).map_err(io::Error::other)?;
         return Err(io::Error::other("the thread for the program is gone"));
     }
-    let channels = Channel::new(output, output_pipe)
-        .and_then(|output| Ok((output, Channel::new(errors, errors_pipe)?)));
+    let channels = Channel::new(output, process.output)
+        .and_then(|output| Ok((output, Channel::new(errors, process.errors)?)));
     match channels {
         Ok((output, errors)) => Ok(Started {
             life,
-            input,
+            input: process.input,
             output,
             errors,
         }),
@@ -108,47 +126,6 @@ pub(crate) fn spawn(
             Err(error)
         }
     }
-}
-
-fn boxed(pipe: impl Read + Send + 'static) -> Box<dyn Read + Send> {
-    Box::new(pipe)
-}
-
-#[expect(
-    clippy::disallowed_types,
-    reason = "this is the one place that starts programs"
-)]
-fn command(blueprint: Blueprint) -> CommandWrap {
-    let mut command = std::process::Command::new(blueprint.program);
-    let pipe = |wanted: Output| match wanted {
-        Output::Ignore => Stdio::null(),
-        Output::Keep { .. } | Output::Direct => Stdio::piped(),
-    };
-    command
-        .args(blueprint.arguments)
-        .env_clear()
-        .envs(blueprint.environment.iter())
-        .current_dir(blueprint.folder)
-        .stdin(match blueprint.input {
-            Input::Nothing => Stdio::null(),
-            Input::Open => Stdio::piped(),
-        })
-        .stdout(pipe(blueprint.output))
-        .stderr(pipe(blueprint.errors));
-    let mut command = CommandWrap::from(command);
-    #[cfg(unix)]
-    command.wrap(ProcessSession);
-    #[cfg(windows)]
-    {
-        // https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // `KillOnDrop` also tells the job to end when the app is gone.
-        command
-            .wrap(CreationFlags(CREATE_NO_WINDOW))
-            .wrap(KillOnDrop)
-            .wrap(JobObject);
-    }
-    command
 }
 
 /// Follows a program that something else started as a child of the app.
@@ -165,6 +142,20 @@ pub(crate) fn adopt(id: u32, on_change: Box<dyn Fn() + Send + Sync>) -> io::Resu
     let followed = Arc::clone(&life);
     thread::Builder::new()
         .name("program".into())
-        .spawn(move || followed.follow(None))?;
+        .spawn(move || followed.follow(false))?;
     Ok(life)
+}
+
+/// Returns something that starts a program as the app does it.
+///
+/// A unit test has no program file of the app, and only macOS asks for one.
+#[cfg(all(test, unix))]
+pub(crate) fn app_for_tests() -> io::Result<tempfile::TempPath> {
+    use std::io::Write as _;
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut file = tempfile::NamedTempFile::new()?;
+    file.write_all(b"#!/bin/sh\ncd \"$2\" || exit; shift 2; exec 3>&-; exec \"$@\"\n")?;
+    let path = file.into_temp_path();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
+    Ok(path)
 }

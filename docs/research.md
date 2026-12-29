@@ -443,7 +443,7 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
 
 - `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
-  program in its own session on macOS and Linux and in a job object on Windows. Without it we
+  program in its own session on Linux and in a job object on Windows. Without it we
   would need `unsafe` code for both. Its source shows that the job gets
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
   added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
@@ -481,6 +481,23 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   move processes inside it. <https://docs.kernel.org/admin-guide/cgroup-v2.html> Each group has
   one writer. Where `systemd` runs, others ask it for a group, which it calls a scope.
   <https://systemd.io/CGROUP_DELEGATION/>
+- On macOS a program can die between `fork` and `exec`. The crash report says "crashed on child
+  side of fork pre-exec", in `_notify_fork_child` of Apple's `libsystem_notify`, because another
+  thread was setting that library up for `FSEvents`. We measured it on macOS 27.2, with 8 starts
+  in each new process while `notify` 9.0.1 began to watch a folder: in 18 of 40 processes one
+  start died. After the call that begins the watch had returned, 0 of 100 processes lost one.
+  With `posix_spawn` none did.
+- The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
+  `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
+  session, and on macOS for its own `setsid`, which is not stable either.
+  <https://github.com/rust-lang/rust/blob/1.101.0/library/std/src/sys/process/unix/unix.rs>,
+  <https://doc.rust-lang.org/stable/std/os/unix/process/trait.CommandExt.html>
+- `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
+  has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
+  as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- `/usr/bin/env -C` could go to the folder, but it came with FreeBSD 14.2, so an older macOS
+  does not have it. It would also hide why a program did not start.
+  <https://github.com/apple-oss-distributions/shell_cmds/blob/main/env/env.1>
 - `waitid` with `WEXITED` only selects children that ended. Linux needs `WSTOPPED` for a stopped
   one. On macOS 27.2 it also returns for a stopped child, which we measured. `kqueue` with
   `EVFILT_PROC` and `NOTE_EXIT` tells of the end there, and says `ESRCH` for a process that is

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::PathBuf;
 #[cfg(unix)]
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
@@ -48,6 +49,8 @@ type OnChange = Box<dyn Fn() + Send + Sync>;
 /// Nobody waits for a process, a disk or a pipe while holding `state`.
 #[derive(Debug)]
 pub(super) struct List {
+    /// The program file of the app.
+    app: PathBuf,
     state: Mutex<State>,
     /// A start is over, and a program that came too late is ended.
     started: Condvar,
@@ -101,13 +104,12 @@ impl List {
         expect(clippy::unnecessary_wraps, reason = "macOS and Linux start a thread")
     )]
     pub(super) fn open(setup: &Setup) -> io::Result<Arc<Self>> {
-        #[cfg(windows)]
-        let _: &Setup = setup;
         #[cfg(unix)]
         let (wake, woken) = sync_channel(1);
         #[cfg(unix)]
         let notebook = Notebook::open(setup);
         let list = Arc::new(Self {
+            app: setup.app.clone(),
             state: Mutex::new(State {
                 closing: false,
                 next: 0,
@@ -160,9 +162,9 @@ impl List {
     pub(super) fn launch(
         self: &Arc<Self>,
         name: &str,
-        blueprint: Blueprint,
+        blueprint: &Blueprint,
     ) -> io::Result<Option<Started>> {
-        self.launch_with(name, |on_change| spawn(blueprint, on_change))
+        self.launch_with(name, |on_change| spawn(blueprint, &self.app, on_change))
     }
 
     fn starting(&self, state: &mut State) -> Starting<'_> {
@@ -438,7 +440,7 @@ mod tests {
 
     use super::*;
     use crate::Environment;
-    use crate::launch::{Input, Output};
+    use crate::launch::{Input, Output, app_for_tests};
 
     fn sleeps() -> Blueprint {
         Blueprint {
@@ -457,11 +459,10 @@ mod tests {
     /// Makes a list without a guard, in a folder that has to live as long.
     fn list() -> io::Result<(Arc<List>, tempfile::TempDir)> {
         let folder = tempfile::tempdir()?;
-        let setup = Setup::new(
-            Environment::default(),
-            "/no/such/guard".into(),
-            folder.path().join("records"),
-        );
+        // It starts programs, and cannot be a guard.
+        let app = folder.path().join("app");
+        app_for_tests()?.persist(&app)?;
+        let setup = Setup::new(Environment::default(), app, folder.path().join("records"));
         Ok((List::open(&setup)?, folder))
     }
 
@@ -512,7 +513,7 @@ mod tests {
     #[test]
     fn the_protection_is_known_while_the_processes_are_out_of_reach() {
         let (list, _folder) = list().expect("a list");
-        let started = list.launch("tool", sleeps()).expect("a start");
+        let started = list.launch("tool", &sleeps()).expect("a start");
         let life = started.expect("a program").life;
         let (begins, begun) = mpsc::channel();
         let out_of_reach = life.kin();
@@ -548,7 +549,7 @@ mod tests {
             theirs.launch_with("slow", |on_change| {
                 begins.send(()).map_err(io::Error::other)?;
                 gate.recv_timeout(LONG).map_err(io::Error::other)?;
-                let started = spawn(sleeps(), on_change)?;
+                let started = spawn(&sleeps(), &theirs.app, on_change)?;
                 tell.send(Arc::clone(&started.life))
                     .map_err(io::Error::other)?;
                 Ok(started)
@@ -580,7 +581,7 @@ mod tests {
             theirs.launch_with("slow", |on_change| {
                 begins.send(()).map_err(io::Error::other)?;
                 gate.recv_timeout(LONG).map_err(io::Error::other)?;
-                spawn(sleeps(), on_change)
+                spawn(&sleeps(), &theirs.app, on_change)
             })
         });
         begun.recv_timeout(LONG).expect("a start that hangs");
@@ -588,7 +589,7 @@ mod tests {
         let (tell, told) = mpsc::channel();
         let theirs = Arc::clone(&list);
         thread::spawn(move || {
-            let started = theirs.launch("other", sleeps());
+            let started = theirs.launch("other", &sleeps());
             let protection = theirs.protection();
             tell.send((started, protection))
         });
@@ -604,6 +605,6 @@ mod tests {
         assert!(closing.join().expect("no panic").is_ok());
         let slow = slow.join().expect("no panic").expect("a start");
         assert!(slow.is_none());
-        assert!(matches!(list.launch("late", sleeps()), Ok(None)));
+        assert!(matches!(list.launch("late", &sleeps()), Ok(None)));
     }
 }

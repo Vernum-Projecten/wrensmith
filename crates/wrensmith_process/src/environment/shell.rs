@@ -18,7 +18,7 @@ const LONGEST_ANSWER: usize = 4_000_000;
 const ASKING: &str = "WRENSMITH_ASKS_ENVIRONMENT";
 
 /// Starts a program for the question. The caller keeps an eye on it, also when the app ends.
-pub(super) type Launch<'a> = &'a dyn Fn(Blueprint) -> std::io::Result<Started>;
+pub(super) type Launch<'a> = &'a dyn Fn(&Blueprint) -> std::io::Result<Started>;
 
 /// Asks the login shell for its environment.
 ///
@@ -76,7 +76,7 @@ fn ask_once(
         errors: Output::Ignore,
     };
     let begun = Instant::now();
-    let started = launch(blueprint).map_err(ShellError::DidNotStart)?;
+    let started = launch(&blueprint).map_err(ShellError::DidNotStart)?;
     let answer = started
         .output
         .kept()

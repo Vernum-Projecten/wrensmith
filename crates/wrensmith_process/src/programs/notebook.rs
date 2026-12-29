@@ -156,7 +156,7 @@ fn start_guard(setup: &Setup) -> io::Result<Guard> {
         return Err(io::Error::other("this process was started to be the guard"));
     }
     let mut started = spawn(
-        Blueprint {
+        &Blueprint {
             program: setup.app.clone(),
             arguments: vec![crate::guard::ARGUMENT.into()],
             // It is the app itself, so inside an `AppImage` it needs the libraries of that.
@@ -166,6 +166,7 @@ fn start_guard(setup: &Setup) -> io::Result<Guard> {
             output: Output::Direct,
             errors: Output::Ignore,
         },
+        &setup.app,
         Box::new(|| {}),
     )?;
     let mut pipe = started

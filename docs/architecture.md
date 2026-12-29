@@ -184,6 +184,13 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   the app. On macOS and Linux each program leads its own session. The app collects a program
   only after everything in its session is gone, so the number of the session cannot go to
   another program. `ps` shows such a program as ended until then.
+- **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
+  own in such a copy, and ends it when another thread was just setting up a part of the system,
+  such as the watch on files. So `posix_spawn` starts the app as a new process, and that goes to
+  the folder of the program and becomes the program. The number of the process stays the same,
+  and the app hears why it failed when it did. This costs the time that the app needs to load,
+  about 10 ms. `main` has to begin with `guard::stand_when_asked`. Without it, a start on macOS
+  opens the app again.
 - **When the app is killed.** On macOS and Linux the app starts itself a second time as a
   guard, which ends the programs when the app is gone. A list on disk lets the next start find
   what was left when the guard was gone too. It shows them and ends nothing by itself. A
@@ -203,7 +210,9 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   to end, lists are read more often. Nothing is read while nothing runs.
 - **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
   it the same program, arguments and environment, and `Programs::adopt` ends that program
-  with the app.
+  with the app. It uses `fork` on macOS too, and we cannot change that without a copy of our
+  own. The danger is over when the first watch on files has begun, so the app begins that watch
+  and waits for it before it opens a terminal.
 
 What it does not do:
 

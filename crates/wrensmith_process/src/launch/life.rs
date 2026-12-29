@@ -5,6 +5,7 @@ use std::io;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 use process_wrap::std::ChildWrapper;
 
 #[cfg(windows)]
@@ -196,9 +197,9 @@ impl Life {
     /// number belongs to nobody else, so a process that starts another one and ends right
     /// away is still found. The system shows it as a program that ended, with no memory.
     ///
-    /// Without a `child`, someone else collects the program. Then its session is known by its
+    /// Without `collects`, someone else collects the program. Then its session is known by its
     /// processes only, and it is lost when all of them are replaced between two looks.
-    pub(super) fn follow(&self, child: Option<Box<dyn ChildWrapper>>) {
+    pub(super) fn follow(&self, collects: bool) {
         let mut ended = wait_for_the_end(self.id);
         self.reached(Stage::ChildrenLeft(ended));
         let mut told = false;
@@ -210,7 +211,7 @@ impl Life {
                 let mut kin = self.kin();
                 let before: Vec<_> = kin.known().collect();
                 let left = kin.look_since(moment);
-                if child.is_none() {
+                if !collects {
                     kin.let_go();
                 }
                 (left, !kin.known().eq(before))
@@ -237,8 +238,8 @@ impl Life {
         {
             // The lock keeps `signal` away until the number of the program is out of `kin`.
             let mut kin = self.kin();
-            if let Some(mut child) = child {
-                let status = child.wait().map_or(Ended::Unknown, Ended::from_status);
+            if collects {
+                let status = collect(self.id);
                 if ended == Ended::Unknown {
                     ended = status;
                 }
@@ -262,6 +263,29 @@ impl Life {
             .unwrap_or_else(PoisonError::into_inner)
             .0
             .hurry
+    }
+}
+
+/// Takes the message that a child of the app has ended, which frees its number.
+#[cfg(unix)]
+fn collect(id: u32) -> Ended {
+    use rustix::process::{Pid, WaitOptions, waitpid};
+    let pid = i32::try_from(id).ok().and_then(Pid::from_raw);
+    if pid.is_none() {
+        return Ended::Unknown;
+    }
+    loop {
+        match waitpid(pid, WaitOptions::empty()) {
+            Ok(Some((_, status))) => {
+                return status
+                    .exit_status()
+                    .map(Ended::Code)
+                    .or_else(|| status.terminating_signal().map(Ended::Signal))
+                    .unwrap_or(Ended::Unknown);
+            }
+            Err(rustix::io::Errno::INTR) => {}
+            Ok(None) | Err(_) => return Ended::Unknown,
+        }
     }
 }
 
@@ -351,7 +375,7 @@ impl Life {
     fn ask(&self) -> io::Result<()> {
         let taskkill = &self.group.taskkill;
         let asked = super::spawn(
-            Blueprint {
+            &Blueprint {
                 program: taskkill.clone(),
                 arguments: ["/T", "/PID", &self.id.to_string()]
                     .iter()
@@ -363,6 +387,8 @@ impl Life {
                 output: Output::Ignore,
                 errors: Output::Ignore,
             },
+            // Windows starts it without help of the app.
+            std::path::Path::new(""),
             Box::new(|| {}),
         )?;
         asked.life.wait(Duration::from_secs(2));
@@ -396,6 +422,7 @@ impl Life {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use super::super::spawn::app_for_tests;
     use super::super::{Blueprint, Input, Output, spawn};
     use super::*;
 
@@ -408,7 +435,7 @@ mod tests {
         const LONG: Duration = Duration::from_secs(60);
         const STOPPED: Duration = Duration::from_millis(500);
         let started = spawn(
-            Blueprint {
+            &Blueprint {
                 program: "/bin/sh".into(),
                 arguments: vec!["-c".into(), "kill -STOP $$; exit 7".into()],
                 environment: crate::Environment::default(),
@@ -417,6 +444,7 @@ mod tests {
                 output: Output::Ignore,
                 errors: Output::Ignore,
             },
+            &app_for_tests().expect("a script"),
             Box::new(|| {}),
         )
         .expect("a program");
@@ -466,7 +494,7 @@ mod tests {
     #[test]
     fn a_program_that_cannot_be_asked_is_still_ended() {
         let started = spawn(
-            Blueprint {
+            &Blueprint {
                 program: "/bin/sleep".into(),
                 arguments: vec!["1000".into()],
                 environment: crate::Environment::default(),
@@ -475,6 +503,7 @@ mod tests {
                 output: Output::Ignore,
                 errors: Output::Ignore,
             },
+            &app_for_tests().expect("a script"),
             Box::new(|| {}),
         )
         .expect("a program");

@@ -81,6 +81,19 @@ impl App {
         Ok(file)
     }
 
+    /// Writes a script that takes the place of the app as the guard.
+    ///
+    /// macOS also starts programs through the app, and the helper does that part.
+    #[cfg(unix)]
+    pub(crate) fn guard(&self, name: &str, text: &str) -> std::io::Result<PathBuf> {
+        self.program(
+            name,
+            &format!(
+                "[ \"$1\" = --wrensmith-becomes-program ] && exec \"{HELPER}\" \"$@\"\n{text}"
+            ),
+        )
+    }
+
     pub(crate) fn setup(&self) -> Setup {
         let environment: Environment = self.variables.iter().cloned().collect();
         let mut setup = Setup::new(environment, HELPER.into(), self.path("records"));

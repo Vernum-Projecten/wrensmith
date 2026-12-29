@@ -81,7 +81,8 @@ fn the_next_start_finds_what_a_killed_app_left() -> Answer {
     use crate::support::LONG;
 
     let app = App::new()?;
-    let (mut other, protection) = other_app(&app, "without-guard", None)?;
+    app.guard("no-guard", "exit 1")?;
+    let (mut other, protection) = other_app(&app, "no-guard", None)?;
     assert_eq!(protection, "NextStart");
 
     // While that app runs, its programs are its own business.
@@ -112,7 +113,7 @@ fn the_next_start_finds_a_process_that_came_later() -> Answer {
     let last = app.path("last");
     let script = app.program("relay", &crate::support::relay(&last))?;
     // This guard only passes on what it hears, and ends nothing. It keeps its own output open.
-    let guard = app.program("guard", "cat > \"$0.lists\"")?;
+    let guard = app.guard("guard", "cat > \"$0.lists\"")?;
     let lists = crate::support::named_pipe(&app, &app.open()?, "guard.lists")?;
     let (tell, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || -> std::io::Result<()> {

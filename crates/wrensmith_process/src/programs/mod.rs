@@ -49,7 +49,9 @@ pub struct Setup {
     pub environment: Environment,
     /// The program file of the app, from [`std::env::current_exe`].
     ///
-    /// It is started a second time as the [`guard`](crate::guard) on macOS and Linux.
+    /// It is started a second time as the [`guard`](crate::guard) on macOS and Linux, and macOS needs
+    /// it for every start. Its `main` has to begin with
+    /// [`stand_when_asked`](crate::guard::stand_when_asked).
     pub app: PathBuf,
     /// A folder of the app for the list of what runs. It is made when it is needed.
     pub records: PathBuf,
@@ -198,12 +200,14 @@ impl Programs {
     /// Returns a [`StartError`] that says what was wrong. Nothing runs then.
     pub fn start(&self, start: Start) -> Result<Running, StartError> {
         let (name, _, blueprint) = self.prepare(start)?;
-        let program = blueprint.program.clone();
-        let started = self.inner.list.launch(&name, blueprint).map_err(|error| {
+        let started = self.inner.list.launch(&name, &blueprint).map_err(|error| {
             if error.kind() == std::io::ErrorKind::InvalidInput {
                 StartError::Argument
             } else {
-                StartError::DidNotStart { program, error }
+                StartError::DidNotStart {
+                    program: blueprint.program.clone(),
+                    error,
+                }
             }
         })?;
         started.map(Running::new).ok_or(StartError::Closing)

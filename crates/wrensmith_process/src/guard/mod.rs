@@ -10,7 +10,11 @@
 //! app at the same moment, so the guard waits a short time for the app and does its work first.
 //! On Windows the system does this itself, and there is no guard.
 //!
-//! The program of the app has to begin with this:
+//! macOS also needs the app for each start. There the app starts in the new process, goes to the
+//! folder of the program and becomes that program. The new process then never runs code of the
+//! app that was copied while another thread was busy, which ends some of them.
+//!
+//! The program of the app has to begin with this. Without it no program starts on macOS:
 //!
 //! ```no_run
 //! if wrensmith_process::guard::stand_when_asked(std::env::args_os()) {
@@ -30,16 +34,22 @@ pub(crate) const ARGUMENT: &str = "--wrensmith-guards-programs";
 #[cfg(unix)]
 pub(crate) const ANSWER: u8 = b'.';
 
-/// Stands guard when the arguments ask for it, and returns `true` when the guard is done.
+/// Does the work that the arguments ask for, and returns `true` when there is no more to do.
+///
+/// That is to stand guard, or to become a program on macOS.
 ///
 /// Call it first in `main`, before a window or a log is opened and before anything is printed.
 /// The guard answers the app through its output.
-#[must_use = "the program has to end when this was a guard"]
+#[must_use = "the program has to end when this returns `true`"]
 pub fn stand_when_asked(arguments: impl IntoIterator<Item = OsString>) -> bool {
-    let asked = arguments
-        .into_iter()
-        .nth(1)
-        .is_some_and(|argument| argument == ARGUMENT);
+    let mut arguments = arguments.into_iter().skip(1);
+    let first = arguments.next();
+    #[cfg(target_os = "macos")]
+    if first.as_deref() == Some(crate::launch::ARGUMENT.as_ref()) {
+        crate::launch::become_program(arguments);
+        return true;
+    }
+    let asked = first.is_some_and(|argument| argument == ARGUMENT);
     #[cfg(unix)]
     if asked {
         stand::stand(std::io::stdin().lock(), std::io::stdout());

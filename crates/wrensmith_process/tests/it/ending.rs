@@ -112,6 +112,65 @@ fn a_program_is_asked_first_and_forced_after_the_limit() -> Answer {
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn a_program_runs_in_its_folder() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let running = programs.start(app.start("/bin/pwd")?)?;
+    let folder = app.folder.path().canonicalize()?;
+    assert_eq!(
+        crate::support::all_said(&running),
+        format!("{}\n", folder.display())
+    );
+    Ok(())
+}
+
+/// The system itself says why, and not a process in between.
+#[cfg(unix)]
+#[test]
+fn a_program_that_the_system_cannot_start_is_said() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    use wrensmith_process::StartError;
+
+    let app = App::new()?;
+    let programs = app.open()?;
+    let file = app.path("tool");
+    std::fs::write(&file, "#!/no/such/interpreter\n")?;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
+    let started = programs.start(app.start(&file)?);
+    assert!(
+        matches!(&started, Err(StartError::DidNotStart { program, error })
+            if *program == file && error.kind() == std::io::ErrorKind::NotFound),
+        "{started:?}"
+    );
+    Ok(())
+}
+
+/// Parts of macOS open files that a program would get, unless the start leaves them out.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_program_gets_its_input_and_output_and_no_other_file() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    // A copy that is made this way goes to every program that is started.
+    let secret = std::fs::File::create(app.path("secret"))?;
+    let copy = rustix::io::fcntl_dupfd_cloexec(&secret, 50)?;
+    rustix::io::fcntl_setfd(&copy, rustix::io::FdFlags::empty())?;
+    let tool = app.program(
+        "tool",
+        "[ -e /dev/fd/1 ] && echo output; [ -e \"$1\" ] && echo secret",
+    )?;
+    let number = std::os::fd::AsRawFd::as_raw_fd(&copy);
+    let copy_there = std::path::PathBuf::from(format!("/dev/fd/{number}"));
+    let start = app.start(tool)?.argument(Word::path(&copy_there)?);
+    assert_eq!(
+        crate::support::all_said(&programs.start(start)?),
+        "output\n"
+    );
+    Ok(())
+}
+
 #[test]
 fn the_way_a_program_ended_is_known() -> Answer {
     let app = App::new()?;
@@ -150,7 +209,7 @@ fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
     use wrensmith_process::Protection;
 
     let app = App::new()?;
-    let guard = app.program(
+    let guard = app.guard(
         "guard",
         &format!("echo $$ > \"$0.id\"; exec \"{HELPER}\" \"$@\""),
     )?;
@@ -182,7 +241,7 @@ fn a_guard_that_stops_to_listen_is_noticed() -> Answer {
 fn a_guard_that_does_not_listen_stops_nothing() -> Answer {
     let app = App::new()?;
     // It ends with this test, because nobody else ends it.
-    let guard = app.program(
+    let guard = app.guard(
         "guard",
         "while kill -0 $PPID 2>/dev/null; do sleep 0.2; done",
     )?;

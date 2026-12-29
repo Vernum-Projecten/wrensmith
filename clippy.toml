@@ -33,6 +33,8 @@ disallowed-methods = [
   { path = "alloc::string::String::leak", reason = "a text of a project could become an argument of a program" },
   { path = "alloc::boxed::Box::leak", reason = "a text of a project could become an argument of a program" },
   { path = "alloc::vec::Vec::leak", reason = "a text of a project could become an argument of a program" },
+  { path = "nix::spawn::posix_spawn", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "nix::spawn::posix_spawnp", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
   # The terminal is the one place that needs these, with what `Programs::for_terminal` returns.
   { path = "alacritty_terminal::tty::new", reason = "use what `Programs::for_terminal` returns, and `adopt` it", allow-invalid = true },
   { path = "alacritty_terminal::tty::from_fd", reason = "use what `Programs::for_terminal` returns, and `adopt` it", allow-invalid = true },

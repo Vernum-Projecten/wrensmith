@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fmt;
-use std::process::ExitStatus;
 
 /// Says how a program ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,14 +22,8 @@ impl Ended {
         self == Self::Code(0)
     }
 
-    pub(crate) fn from_status(status: ExitStatus) -> Self {
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::ExitStatusExt as _;
-            if let Some(signal) = status.signal() {
-                return Self::Signal(signal);
-            }
-        }
+    #[cfg(windows)]
+    pub(crate) fn from_status(status: std::process::ExitStatus) -> Self {
         status.code().map_or(Self::Unknown, Self::Code)
     }
 }
