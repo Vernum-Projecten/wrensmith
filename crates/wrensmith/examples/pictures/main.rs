@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Draws the real windows of the app into pictures, without a screen, to hold them beside
+//! the design. It works on macOS and Linux. GPUI makes no pictures this way on Windows.
+//!
+//! ```sh
+//! cargo run -p wrensmith --example pictures -- <folder>
+//! ```
+
+mod gallery;
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use gpui_kit::component::WindowExt;
+use gpui_kit::{
+    AnyWindowHandle, AppContext, HeadlessAppContext, Pixels, Size, WindowOptions, assets::Assets,
+    platform, px, size,
+};
+use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, set_look};
+use wrensmith::{About, MainWindow};
+
+use gallery::Gallery;
+
+/// How often the windows get the chance to open the next one.
+const STEPS: u32 = 10;
+
+/// Every theme at the normal size, and the smallest and the largest size.
+const LOOKS: [(Brightness, Contrast, u16, &str); 6] = [
+    (Brightness::Light, Contrast::Normal, 100, "light"),
+    (Brightness::Dark, Contrast::Normal, 100, "dark"),
+    (Brightness::Light, Contrast::Strong, 100, "light-strong"),
+    (Brightness::Dark, Contrast::Strong, 100, "dark-strong"),
+    (Brightness::Dark, Contrast::Normal, 75, "dark-75"),
+    (Brightness::Dark, Contrast::Normal, 200, "dark-200"),
+];
+
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+fn main() -> Result<(), Box<dyn Error>> {
+    let folder = PathBuf::from(std::env::args().nth(1).ok_or("say in which folder")?);
+    std::fs::create_dir_all(&folder)?;
+    let text = platform::current_platform(true).text_system();
+    let mut cx = HeadlessAppContext::with_platform(
+        text,
+        Arc::new(Assets),
+        platform::current_headless_renderer,
+    );
+    cx.update(wrensmith::start);
+    // A picture shows the end of a movement.
+    cx.update(|cx| cx.set_reduce_motion(true));
+
+    cx.update(|cx| MainWindow::open(cx).detach());
+    let main = newest(&mut cx, 1)?;
+    cx.update(|cx| cx.dispatch_action(&About));
+    let about = newest(&mut cx, 2)?;
+    let page = open_gallery(&mut cx)?;
+
+    let windows = [
+        (main, "main", size(px(800.), px(500.))),
+        (about, "about", size(px(360.), px(320.))),
+        (page, "gallery", size(px(800.), px(500.))),
+    ];
+    for (window, name, smallest) in windows {
+        for (brightness, contrast, percent, look) in LOOKS {
+            let size = InterfaceSize::new(percent);
+            cx.update(|cx| {
+                let look = Look {
+                    brightness,
+                    contrast,
+                    size,
+                };
+                set_look(look, cx);
+            });
+            picture(&mut cx, window, &folder.join(format!("{name}-{look}.png")))?;
+        }
+        // The last look has the largest text.
+        resize(&mut cx, window, smallest)?;
+        let file = format!("{name}-smallest-200.png");
+        picture(&mut cx, window, &folder.join(file))?;
+    }
+
+    cx.update(|cx| {
+        set_look(
+            Look {
+                brightness: Brightness::Dark,
+                ..Look::default()
+            },
+            cx,
+        );
+    });
+    resize(&mut cx, page, size(px(1000.), px(600.)))?;
+    cx.update_window(page, |_, window, cx| gallery::notify(window, cx))?;
+    picture(&mut cx, page, &folder.join("gallery-message.png"))?;
+    cx.update_window(page, |_, window, cx| {
+        window.clear_notifications(cx);
+        gallery::ask(window, cx);
+    })?;
+    picture(&mut cx, page, &folder.join("gallery-dialog.png"))?;
+    Ok(())
+}
+
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+fn open_gallery(cx: &mut HeadlessAppContext) -> Result<AnyWindowHandle, Box<dyn Error>> {
+    cx.update(|cx| {
+        let opening = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| Gallery::new(window, cx))
+        });
+        opening.detach();
+    });
+    let page = newest(cx, 3)?;
+    resize(cx, page, size(px(1690.), px(1130.)))?;
+    Ok(page)
+}
+
+/// Waits until there are so many windows, and returns the last one.
+fn newest(cx: &mut HeadlessAppContext, count: usize) -> Result<AnyWindowHandle, Box<dyn Error>> {
+    // A menu command reaches a window only after that window has drawn.
+    for _ in 0..STEPS {
+        cx.run_until_parked();
+        let windows = cx.update(|cx| cx.windows());
+        if let Some(last) = windows.last().filter(|_| windows.len() == count) {
+            return Ok(*last);
+        }
+        for window in windows {
+            draw(cx, window)?;
+        }
+    }
+    Err(format!("there are no {count} windows after {STEPS} steps").into())
+}
+
+fn draw(cx: &mut HeadlessAppContext, window: AnyWindowHandle) -> Result<(), Box<dyn Error>> {
+    cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))?;
+    Ok(())
+}
+
+fn resize(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    to: Size<Pixels>,
+) -> Result<(), Box<dyn Error>> {
+    cx.update_window(window, |_, window, cx| {
+        window.resize(to);
+        // Without a screen, nothing tells the window about its new size.
+        window.bounds_changed(cx);
+    })?;
+    cx.run_until_parked();
+    Ok(())
+}
+
+fn picture(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    to: &Path,
+) -> Result<(), Box<dyn Error>> {
+    // The first frame asks for pictures and icons, and the second one has them.
+    for _ in 0..2 {
+        cx.run_until_parked();
+        draw(cx, window)?;
+    }
+    cx.capture_screenshot(window)?.save(to)?;
+    Ok(())
+}
