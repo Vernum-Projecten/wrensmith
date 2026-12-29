@@ -21,7 +21,10 @@ name it in your report.
    check that cannot fail proves nothing.
 3. Run the program. Use it as a person would, and read values from it. For something
    visible, look at pictures from more than one moment.
-4. Try the unhappy path: stop it halfway, crash the game, use an empty project, a very
+4. For a screen, use the roles and names that a screen reader gets, and read them again after
+   every step. Try the keyboard alone, 200% text, the smallest window, and light and dark.
+   Pictures prove only what these cannot. The `driver` of GPUI Kit can work the real app.
+5. Try the unhappy path: stop it halfway, crash the game, use an empty project, a very
    large one and a damaged file.
 
 Write temporary check code only in your own worktree. Report per criterion: passes, fails

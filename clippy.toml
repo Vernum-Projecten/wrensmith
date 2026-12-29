@@ -11,3 +11,14 @@ allow-print-in-tests = true
 
 # Names of products are words, not code, in documentation.
 doc-valid-idents = ["macOS", "GitHub", "GPUI", "OpenAI", ".."]
+
+# The interface scales with the text size and follows the theme, so sizes come from the
+# rem helpers (`p_4`, `gap_2`) and colours from `cx.theme()`. An exception says why.
+# `allow-invalid` is for the crates that do not use GPUI.
+disallowed-methods = [
+  { path = "gpui::px", reason = "use a rem helper such as `p_4`, `gap_2` or `w_64`", allow-invalid = true },
+  { path = "gpui::rgb", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::rgba", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::hsla", reason = "use a colour of `cx.theme()`", allow-invalid = true },
+  { path = "gpui::KeyBinding::new", reason = "it panics on a typing mistake, so use `KeyBinding::load`", allow-invalid = true },
+]

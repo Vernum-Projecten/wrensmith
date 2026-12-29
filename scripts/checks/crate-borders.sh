@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Checks which crate may use what. No specification governs this: our own design.
-#   - only the shell and the terminal use GPUI, and only through gpui-kit
+#   - only the shell, the terminal and wrensmith_ui_* use GPUI, and only through gpui-kit
 #   - only the engine uses Bevy
 #   - nothing uses the shell or the engine
 #   crate-borders.sh              check the workspace
@@ -16,8 +16,8 @@ broken() {
     .packages[] | .name as $crate | .dependencies[].name as $uses
     | if ($uses | test("^gpui")) and ($uses != "gpui-kit") then
         "\($crate) uses \($uses). Use gpui-kit, which brings the GPUI that belongs to it"
-      elif ($uses == "gpui-kit") and ($crate | IN("wrensmith", "wrensmith_terminal") | not) then
-        "\($crate) uses \($uses). Only wrensmith and wrensmith_terminal may"
+      elif ($uses == "gpui-kit") and ($crate | test("^wrensmith(_terminal|_ui_.+)?$") | not) then
+        "\($crate) uses \($uses). Only wrensmith, wrensmith_terminal and wrensmith_ui_* may"
       elif ($uses | test("^bevy(_|$)")) and ($crate != "wrensmith_engine") then
         "\($crate) uses \($uses). Only wrensmith_engine may"
       elif $uses | IN("wrensmith", "wrensmith_engine") then
@@ -28,11 +28,12 @@ broken() {
 if [ "${1:-}" = "--self-test" ]; then
   try() { printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s"}]}]}' "$1" "$2" | broken; }
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
-    "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith"; do
+    "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
+    "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit"; do
     read -r crate uses <<< "$pair"
     [ -n "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
-  for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_engine bevy" \
+  for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project"; do
     read -r crate uses <<< "$pair"
     [ -z "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may use $uses" >&2; exit 1; }

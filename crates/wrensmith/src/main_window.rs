@@ -26,6 +26,10 @@ impl MainWindow {
         })
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the system places and limits windows in pixels"
+    )]
     fn options(cx: &App) -> WindowOptions {
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         WindowOptions {

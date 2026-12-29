@@ -55,8 +55,8 @@ flowchart TB
   APP --> PRJ
 ```
 
-- Only `wrensmith` and `wrensmith_terminal` use GPUI. Only `wrensmith_engine`
-  uses Bevy. The two never depend on each other.
+- Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
+  Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
 - `wrensmith_project` holds the shared types: project paths, settings and
   versions.
 - `wrensmith_link` holds the messages between processes
@@ -64,7 +64,8 @@ flowchart TB
 - A crate starts when it has its own state, lifecycle and public boundary. Until
   then the code is a module.
 - Inside the shell, code is grouped by feature. A feature keeps its model,
-  commands and views together. There are no global `models` or `views` folders.
+  commands and views together. There are no global `models` or `views` folders. A feature
+  that grows gets its own crate ([ADR 0031](adr/0031-interface-by-capability.md)).
 
 `scripts/checks/crate-borders.sh` checks the direction of these dependencies in CI.
 
