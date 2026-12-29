@@ -342,6 +342,12 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
 - GPUI Kit mirrors the layout for languages from right to left, and takes the direction from
   the system. A view has to use the start and end helpers for it, and the app has to set the
   direction of its own language.
+- `rust-i18n` 4.2.4 takes one file for each language, named after its code, or one file with
+  all languages. We use the first, so a translator works in one file. Its macro does not tell
+  Cargo which files it read, so `build.rs` does.
+  <https://github.com/longbridge/rust-i18n>
+- `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
+  choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
 
 ## Still to verify
 

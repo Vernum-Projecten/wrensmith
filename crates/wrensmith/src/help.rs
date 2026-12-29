@@ -5,8 +5,8 @@
 
 use gpui_kit::{App, actions};
 
+use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
-use crate::texts;
 
 actions!(
     wrensmith,
@@ -40,7 +40,11 @@ pub(crate) fn connect(cx: &mut App) {
 
 pub(crate) fn add_items(menus: &mut Menus) {
     let place = |group, order| Place(MenuName::Help, group, order);
-    menus.item(place(10, 10), texts::GUIDE, OpenGuide);
-    menus.item(place(10, 20), texts::REPORT_PROBLEM, ReportProblem);
-    menus.item(place(10, 30), texts::WEBSITE, OpenWebsite);
+    menus.item(place(10, 10), Text::new("menu.help.guide"), OpenGuide);
+    menus.item(
+        place(10, 20),
+        Text::new("menu.help.report_problem"),
+        ReportProblem,
+    );
+    menus.item(place(10, 30), Text::new("menu.help.website"), OpenWebsite);
 }

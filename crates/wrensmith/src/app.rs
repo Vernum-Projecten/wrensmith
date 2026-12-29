@@ -5,8 +5,8 @@
 
 use gpui_kit::{App, actions};
 
+use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
-use crate::texts;
 
 actions!(
     wrensmith,
@@ -35,12 +35,17 @@ pub(crate) fn add_items(menus: &mut Menus) {
     if menus.is_mac() {
         let place = |group, order| Place(MenuName::App, group, order);
         menus.services(place(30, 10));
-        menus.item_with_keys(place(40, 10), texts::HIDE, Hide, "mod-h");
-        menus.item_with_keys(place(40, 20), texts::HIDE_OTHERS, HideOthers, "alt-mod-h");
-        menus.item(place(40, 30), texts::SHOW_ALL, ShowAll);
-        menus.item_with_keys(place(50, 10), texts::QUIT, Quit, "mod-q");
+        menus.item_with_keys(place(40, 10), Text::new("menu.app.hide"), Hide, "mod-h");
+        menus.item_with_keys(
+            place(40, 20),
+            Text::new("menu.app.hide_others"),
+            HideOthers,
+            "alt-mod-h",
+        );
+        menus.item(place(40, 30), Text::new("menu.app.show_all"), ShowAll);
+        menus.item_with_keys(place(50, 10), Text::new("menu.app.quit"), Quit, "mod-q");
     } else {
         let place = Place(MenuName::File, 90, 10);
-        menus.item_with_keys(place, texts::QUIT, Quit, "mod-q");
+        menus.item_with_keys(place, Text::new("menu.app.quit"), Quit, "mod-q");
     }
 }

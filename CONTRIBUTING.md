@@ -69,6 +69,33 @@ scripts/checks/script-modes.sh
 scripts/checks/ai-statement.sh --self-test
 ```
 
+## Add a language
+
+Every text of the app is in `crates/wrensmith/locales`, with one file for each language.
+
+1. Copy `en.yml` to a file with the
+   [code of your language](https://www.unicode.org/cldr/charts/latest/supplemental/languages_and_scripts.html),
+   such as `nl.yml` or `pt-BR.yml`.
+2. Translate the texts between the quotes, and leave the keys before the colon as they are.
+   Write what a person expects at that place in your language. A word for word translation is
+   often wrong.
+3. Keep `%{name}` and other placeholders. You can move them to another place in the sentence.
+4. A text with a number has one line for each form of your language. English has `one` and
+   `other`, and Polish has `one`, `few`, `many` and `other`. The
+   [list of CLDR](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html)
+   says which forms your language has.
+5. You can leave out a text that you are not sure about. The app shows it in English.
+6. GPUI Kit brings its own texts, such as those of a calendar in several languages.
+   To add or change one, put its key under `gpui_component:` in your file. The keys are in its
+   [`ui.yml`](https://github.com/longbridge/gpui-kit/blob/main/crates/component/locales/ui.yml).
+7. Run `cargo nextest run -p wrensmith`. It names each key that is wrong, unused or has other
+   placeholders than English. The checks of your pull request run it too.
+
+The app has no setting for the language yet.
+
+In code, a text is `Text::new("about.copy")`, with a key that names its purpose. A test fails
+when the English file lacks the key, or holds one that no code uses.
+
 The website is in `site/`, and its documentation is made from `docs/` with
 [mdBook](https://rust-lang.github.io/mdBook/). To look at it:
 

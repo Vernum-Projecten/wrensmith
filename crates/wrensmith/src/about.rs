@@ -15,16 +15,17 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, TitleBar, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AppContext, Bounds, Context, Decorations, FocusHandle, Global,
-    Image, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowId,
+    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, Decorations, FocusHandle,
+    Global, Image, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowId,
     WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
 };
 
 use crate::help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
+use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::window::{CloseWindow, closes_window};
-use crate::{logo, texts, window};
+use crate::{APP_NAME, logo, window};
 use facts::Facts;
 
 actions!(
@@ -39,6 +40,8 @@ actions!(
 const CONTEXTS: &str = "Wrensmith AboutWindow";
 const CONTEXT: &str = "AboutWindow";
 
+const TITLE: Text = Text::new("about.title");
+
 pub(crate) fn connect(cx: &mut App) {
     // A menu acts while the window in front is busy, and that can be About itself.
     cx.on_action(|_: &About, cx| cx.defer(open));
@@ -50,9 +53,12 @@ pub(crate) fn add_items(menus: &mut Menus) {
     } else {
         Place(MenuName::Help, 90, 10)
     };
-    menus.item(place, texts::ABOUT, About);
+    menus.item(place, Text::new("menu.app.about"), About);
     menus.shortcut("escape", Box::new(CloseWindow), CONTEXT);
 }
+
+/// A window narrower than this puts each fact below its name.
+const NARROW: Rems = Rems(26.);
 
 /// Whether the About window is there. There is at most one.
 #[derive(Default)]
@@ -109,7 +115,7 @@ fn failed(cx: &mut App) {
         // NOTE: no specification governs this: our own design. A window that has just
         // closed has nobody left to tell.
         drop(place.update(cx, |_, window, cx| {
-            window.push_notification(Notification::error(texts::ABOUT_FAILED), cx);
+            window.push_notification(Notification::error(Text::new("about.failed")), cx);
         }));
     }
 }
@@ -124,7 +130,7 @@ fn options(cx: &App) -> WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(360.), px(320.))),
         is_minimizable: false,
-        ..window::options(texts::ABOUT, cx)
+        ..window::options(TITLE, cx)
     }
 }
 
@@ -132,7 +138,7 @@ struct AboutWindow {
     facts: Facts,
     logo: Arc<Image>,
     focus: FocusHandle,
-    _appearance: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl AboutWindow {
@@ -151,7 +157,10 @@ impl AboutWindow {
             facts: Facts::read(window, cx),
             logo: logo::large(),
             focus,
-            _appearance: window::follow_appearance(window, cx),
+            _subscriptions: [
+                window::follow_appearance(window, cx),
+                window::follow_language(TITLE, window, cx),
+            ],
         }
     }
 }
@@ -159,15 +168,38 @@ impl AboutWindow {
 impl Render for AboutWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let client = matches!(window.window_decorations(), Decorations::Client { .. });
+        // Large text in a small window leaves no room for two things beside each other.
+        let narrow = window.viewport_size().width < NARROW.to_pixels(window.rem_size());
+        let layout = if narrow {
+            Axis::Vertical
+        } else {
+            Axis::Horizontal
+        };
         let list = DescriptionList::new()
             .columns(1)
             .bordered(false)
+            .layout(layout)
             .label_width(rems(8.));
-        let facts = self
-            .facts
-            .rows()
-            .into_iter()
-            .fold(list, |list, (name, value)| list.item(name, value, 1));
+        let muted = cx.theme().description_list_label_foreground;
+        let rows = self.facts.rows().into_iter().enumerate();
+        let facts = rows.fold(list, |list, (row, (name, value))| {
+            // Labels, because a screen reader does not read the plain text of a list.
+            let name = Label::new(name).id(("name", row)).text_color(muted);
+            let value = Label::new(value).id(("value", row));
+            list.item(name.into_any_element(), value.into_any_element(), 1)
+        });
+        let copy = Clipboard::new("copy").small().value(self.facts.text());
+        let copy_text = Text::new("about.copy");
+        let copy = if narrow {
+            // The text of this button is always one line, so it stands beside the button.
+            h_flex()
+                .flex_row_dir(cx)
+                .gap_1()
+                .child(copy.accessibility_label(copy_text))
+                .child(Label::new(copy_text).flex_1().min_w_0().text_sm())
+        } else {
+            h_flex().child(copy.label(copy_text))
+        };
         closes_window(v_flex())
             .key_context(CONTEXTS)
             .track_focus(&self.focus)
@@ -175,7 +207,7 @@ impl Render for AboutWindow {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .when(client, |this| {
-                this.child(TitleBar::new().child(Label::new(texts::ABOUT)))
+                this.child(TitleBar::new().child(Label::new(TITLE).min_w_0().truncate()))
             })
             .child(
                 v_flex()
@@ -186,16 +218,28 @@ impl Render for AboutWindow {
                     .p_6()
                     .gap_4()
                     .child(
-                        h_flex()
-                            .flex_row_dir(cx)
+                        div()
+                            .flex()
+                            .map(|this| {
+                                if narrow {
+                                    this.flex_col()
+                                } else {
+                                    this.flex_row_dir(cx).items_center()
+                                }
+                            })
                             .flex_shrink_0()
                             .gap_4()
-                            .child(img(Arc::clone(&self.logo)).size_16().flex_shrink_0())
+                            .child(
+                                h_flex()
+                                    .flex_row_dir(cx)
+                                    .flex_shrink_0()
+                                    .child(img(Arc::clone(&self.logo)).size_16()),
+                            )
                             .child(
                                 v_flex()
                                     .min_w_0()
-                                    .child(Label::new(texts::APP_NAME).text_xl().font_semibold())
-                                    .child(Label::new(texts::ABOUT_TAGLINE)),
+                                    .child(Label::new(APP_NAME).text_xl().font_semibold())
+                                    .child(Label::new(Text::new("about.tagline"))),
                             ),
                     )
                     // The list draws its names small, so the values are small too and stand on one line.
@@ -206,30 +250,34 @@ impl Render for AboutWindow {
                             .flex_shrink_0()
                             .flex_wrap()
                             .gap_3()
-                            .child(link("website", texts::WEBSITE, OpenWebsite))
-                            .child(link("guide", texts::GUIDE, OpenGuide))
-                            .child(link("source", texts::SOURCE_CODE, OpenSource))
-                            .child(link("licence", texts::LICENCE, OpenLicence)),
+                            .child(link("website", Text::new("about.website"), OpenWebsite))
+                            .child(link("guide", Text::new("about.guide"), OpenGuide))
+                            .child(link("source", Text::new("about.source_code"), OpenSource))
+                            .child(link("licence", Text::new("about.licence"), OpenLicence)),
                     )
                     .child(
                         // The button has no edge, so its icon stands under the text above it.
-                        h_flex().flex_shrink_0().ms(rems(-0.5), cx).child(
-                            Clipboard::new("copy")
-                                .small()
-                                .label(texts::COPY_FACTS)
-                                .value(self.facts.text()),
-                        ),
+                        copy.flex_shrink_0().ms(rems(-0.5), cx),
                     ),
             )
     }
 }
 
 // The Link of GPUI Kit 1.2.0 cannot be reached with the keyboard, and a button can.
-fn link(id: &'static str, text: &'static str, action: impl Action) -> Button {
+fn link(id: &'static str, text: Text, action: impl Action) -> Button {
     Button::new(id)
         .link()
         .compact()
         .role(Role::Link)
-        .label(text)
+        .accessibility_label(text)
+        // The label of a button is always one line, and this text continues on the next.
+        .h_auto()
+        .max_w_full()
+        .child(
+            div()
+                .min_w_0()
+                .whitespace_normal()
+                .child(SharedString::from(text)),
+        )
         .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
 }

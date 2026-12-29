@@ -7,26 +7,40 @@ mod about;
 mod app;
 mod edit;
 mod help;
+mod language;
 mod logo;
 mod main_window;
 pub mod menus;
-mod texts;
+#[cfg(debug_assertions)]
+mod test_language;
 mod window;
 
 use std::error::Error;
 use std::process;
 
-use gpui_kit::base::LayoutDirection;
 use gpui_kit::{App, application, assets::Assets};
 
 use menus::Menus;
 
 pub use about::About;
+pub use language::{Text, UnknownLanguage, set_language};
 pub use main_window::MainWindow;
 pub use window::CloseWindow;
 
 /// The permanent id of the app on every system (ADR 0028).
 pub const APP_ID: &str = "eu.wrensmith.Wrensmith";
+
+/// The name of the app, which is the same in every language.
+pub(crate) const APP_NAME: &str = "Wrensmith";
+
+#[cfg(debug_assertions)]
+rust_i18n::i18n!(
+    "locales",
+    fallback = "en",
+    backend = test_language::TestLanguage
+);
+#[cfg(not(debug_assertions))]
+rust_i18n::i18n!("locales", fallback = "en");
 
 /// The main window could not be opened.
 #[derive(Debug, thiserror::Error)]
@@ -66,9 +80,8 @@ fn stop(error: &StartError) -> ! {
 
 /// Prepares everything that a window needs, and shows the menus.
 pub fn start(cx: &mut App) {
-    cx.set_app_identity(APP_ID, texts::APP_NAME);
-    // GPUI Kit would follow the language of the system, which our texts may not have.
-    LayoutDirection::from_locale(texts::LANGUAGE).set_global(cx);
+    cx.set_app_identity(APP_ID, APP_NAME);
+    language::connect(cx);
     gpui_kit::init(cx);
     about::connect(cx);
     app::connect(cx);

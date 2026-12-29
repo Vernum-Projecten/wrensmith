@@ -13,7 +13,7 @@ use gpui_kit::{
 
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
 use crate::window::{closes_window, sizes_window};
-use crate::{StartError, logo, texts, window};
+use crate::{APP_NAME, StartError, logo, window};
 
 /// The window that holds one project. It has its menus, and is empty below them for now.
 #[derive(Debug)]
@@ -23,7 +23,7 @@ pub struct MainWindow {
     menu_bar: Option<MenuBar>,
     /// The menus act on what has the focus, so something always has it.
     focus: FocusHandle,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 struct MenuBar {
@@ -53,6 +53,7 @@ impl MainWindow {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
+        let keeps_focus = window::keep_focus(&focus, window, cx);
         Self {
             menu_bar: (SYSTEM != OperatingSystem::Mac).then(|| MenuBar {
                 logo: logo::small(),
@@ -60,6 +61,7 @@ impl MainWindow {
             }),
             focus,
             _subscriptions: [
+                keeps_focus,
                 window::follow_appearance(window, cx),
                 cx.observe_global::<Menus>(|this, cx| {
                     if let Some(bar) = &this.menu_bar {
@@ -79,9 +81,9 @@ impl MainWindow {
     fn options(cx: &App) -> WindowOptions {
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
         let options = if SYSTEM == OperatingSystem::Mac {
-            window::options(texts::APP_NAME, cx)
+            window::options(APP_NAME, cx)
         } else {
-            window::options_with_menu_bar(texts::APP_NAME, cx)
+            window::options_with_menu_bar(APP_NAME, cx)
         };
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
