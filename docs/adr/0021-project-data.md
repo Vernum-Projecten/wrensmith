@@ -14,7 +14,8 @@ Wrensmith project has to keep working with `cargo run` and without Wrensmith.
 
 ## Decision
 
-1. Assets are referred to by path, as Bevy does. No id files stand beside them.
+1. Assets are referred to by path, as Bevy does. No id files of ours stand beside them.
+   Bevy's own `.meta` files are allowed ([ADR 0032](0032-fixed-from-the-first-release.md)).
 2. When you move or rename a file in the app, it updates scenes, templates and
    settings (AST-4). It lists places in Rust code that use the path, and changes them
    after you agree.

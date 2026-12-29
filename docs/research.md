@@ -339,7 +339,9 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
 - It does not choose between the forms for one and many, and does not format dates or
   numbers. The app does that.
 - After a change of language the windows are drawn again and the menus are built again.
-- A language written from right to left needs its own work on every screen.
+- GPUI Kit mirrors the layout for languages from right to left, and takes the direction from
+  the system. A view has to use the start and end helpers for it, and the app has to set the
+  direction of its own language.
 
 ## Still to verify
 

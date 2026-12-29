@@ -23,7 +23,8 @@ certificates (ADR 0008).
 3. **Our own key signs the downloads and the version file.** The version file also has an
    end date, so an old copy of it stops working. The library accepts unsigned files by
    default, so we set it to require a signature, and a test proves that.
-4. **An older version is never installed as an update.**
+4. **An older version is never installed as an update**, and an update stays on the same line
+   of releases. Each line has its own version file, because it supports one Bevy version.
 5. **The user decides.** The app shows what is new and asks. It restarts only when nothing is
    unsaved and no game or agent runs. The check can be turned off.
 6. **Whoever installed the app updates it.** An app installed through `apt`, winget or
