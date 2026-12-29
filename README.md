@@ -32,6 +32,7 @@ macOS and Linux come first, Windows after them.
 | [Requirements](docs/requirements.md) | What it must do, and for whom |
 | [Architecture](docs/architecture.md) | How the parts fit together |
 | [Interface guide](docs/interface.md) | How it looks and behaves |
+| [Screen designs](docs/design/README.md) | Pictures of every planned screen |
 | [Engineering guide](docs/engineering.md) | How the code is written, tested and kept healthy |
 | [Decisions](docs/adr/README.md) | Which choices were made, and why |
 | [Threat model](docs/threat-model.md) | What can go wrong, and the defences |

@@ -10,6 +10,7 @@ path = [
     ".claude/settings.json",
     "LICENSE-APACHE",
     "LICENSE-MIT",
+    "docs/design/*.jpg",
     "scripts/checks/file-length-allow.txt",
 ]
 precedence = "aggregate"

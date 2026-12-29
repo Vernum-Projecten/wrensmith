@@ -56,8 +56,8 @@ game in under 30 minutes, excluding the first Bevy compile.
 ## Phase 4: wider
 
 Windows with signing, AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
-worktrees, user-defined CLI adapters, the terrain and animation modes, and release
-builds of games.
+worktrees, user-defined CLI adapters, the modes for terrain, animation, effects, sound
+and game menus, and release builds of games.
 
 ## Largest risks
 

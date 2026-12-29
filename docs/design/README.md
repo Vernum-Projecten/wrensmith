@@ -1,0 +1,154 @@
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Screen designs
+
+These pictures show how Wrensmith should look and what each screen holds. They are
+drawings, and nothing here is built yet. Numbers, names and file contents are
+examples. The [interface guide](../interface.md) has the rules, and the
+[requirements](../requirements.md) say what is needed and when.
+
+An AI made the drawings and the game scene in them, see the
+[AI policy](../../AI_POLICY.md).
+
+## Start a project
+
+### Home
+
+Projects, what waits for you, and the state of this computer. Requirements: PRJ-2, FST-1, DSK-5.
+
+![Home screen: projects, what waits for you, and the state of this computer](home.jpg)
+
+### New project
+
+Template, name and folder. Requirements: PRJ-1, FST-2.
+
+![New project screen: template, name and folder](new-project.jpg)
+
+### Setup
+
+What is installed and what is missing. Requirements: PRJ-3, AI-3.
+
+![Setup screen: what is installed and what is missing](setup.jpg)
+
+### Trust
+
+Decide before running someone else's code. Requirements: PRJ-4.
+
+![Trust screen: decide before running someone else's code](trust.jpg)
+
+### First build
+
+Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
+
+![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
+
+## Build the game
+
+### Scene
+
+Scene tree, 3D view, inspector, assets, and the message box on a selection. Requirements: SCN-1, SCN-7, SCN-8, SCN-12 to SCN-14, AST-1, AST-5, CTL-1.
+
+![Scene screen: scene tree, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
+
+### Play
+
+The running game, the console and the agent's changes. Requirements: SCN-3, SCN-5, SCN-6, CTL-3, CTL-6.
+
+![Play screen: the running game, the console and the agent's changes](play.jpg)
+
+### Animation
+
+Skeleton, clips and timeline. Requirements: SCN-15.
+
+![Animation screen: skeleton, clips and timeline](animation.jpg)
+
+### Terrain
+
+Brushes, ground layers and scatter. Requirements: SCN-10.
+
+![Terrain screen: brushes, ground layers and scatter](terrain.jpg)
+
+### Build error
+
+A compiler error, with the last working version still showing. Requirements: SCN-5, SCN-9.
+
+![Build error screen: a compiler error, with the last working version still showing](build-error.jpg)
+
+## Make things for the game
+
+### Material
+
+Material values with a live preview. Requirements: SCN-17.
+
+![Material screen: material values with a live preview](material.jpg)
+
+### Effects
+
+Particle effects and their curves. Requirements: SCN-18.
+
+![Effects screen: particle effects and their curves](effects.jpg)
+
+### Sound
+
+Sounds in the world and a mixer. Requirements: SCN-19.
+
+![Sound screen: sounds in the world and a mixer](sound.jpg)
+
+### Game menus
+
+Menus and displays inside the game. Requirements: SCN-20.
+
+![Game menus screen: menus and displays inside the game](game-menus.jpg)
+
+### Import
+
+A model that changed in Blender. Requirements: BLN-2, BLN-5.
+
+![Import screen: a model that changed in Blender](import.jpg)
+
+## Work with an agent
+
+### Agent
+
+A task under way, with a question. Requirements: TSK-1 to TSK-4, AI-9.
+
+![Agent screen: a task under way, with a question](agent.jpg)
+
+### Review
+
+Before and after, the changes, and what was measured. Requirements: TSK-5 to TSK-8, CTL-6.
+
+![Review screen: before and after, the changes, and what was measured](review.jpg)
+
+### Checkpoints
+
+Earlier states, and going back. Requirements: CHK-1 to CHK-4.
+
+![Checkpoints screen: earlier states, and going back](checkpoints.jpg)
+
+## Everywhere
+
+### Find
+
+Search the scene, assets and commands. Requirements: DSK-6.
+
+![Find screen: search the scene, assets and commands](find.jpg)
+
+### Build game
+
+Make a build to share. Requirements: SHP-1, SHP-2.
+
+![Build game screen: make a build to share](build-game.jpg)
+
+### Settings
+
+Theme, AI tools and privacy. Requirements: DSK-8, Q-7.
+
+![Settings screen: theme, AI tools and privacy](settings.jpg)
+
+### Linux light
+
+The light theme, with the menus inside the window. Requirements: DSK-2, DSK-4.
+
+![Linux light screen: the light theme, with the menus inside the window](linux-light.jpg)

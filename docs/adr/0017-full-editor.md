@@ -3,7 +3,7 @@
 
 # 0017: A full game editor with the agent inside
 
-Status: proposed, 2026-12-29. Replaces [ADR 0016](0016-agent-first.md).
+Status: accepted, 2026-12-29. Replaces [ADR 0016](0016-agent-first.md).
 
 ## Context
 

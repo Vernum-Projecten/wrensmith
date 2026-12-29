@@ -129,6 +129,9 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-15 | Should | Edit animation clips on a timeline, with bones, keys and events. |
 | SCN-16 | Should | Show how long each part of a frame takes. |
 | SCN-17 | Should | Edit materials with a live preview. |
+| SCN-18 | Should | Make particle effects, with values that change over the life of a particle. |
+| SCN-19 | Should | Place sounds in the world, and set their levels in a mixer. |
+| SCN-20 | Should | Lay out the menus and displays of the game itself. |
 
 ### Assets
 

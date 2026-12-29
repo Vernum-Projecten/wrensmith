@@ -17,8 +17,7 @@ the current selection.
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[design](https://claude.ai/artifact/1CjrNPveYZhFX7iqW4HR7H) shows four working
-situations, and is open to the owner's organisation.
+[screen designs](design/README.md) show 22 screens.
 
 ```text
 +------------------------------------------------------------------+
@@ -37,8 +36,8 @@ situations, and is open to the owner's organisation.
 +------------------------------------------------------------------+
 ```
 
-- **Modes** change the tools around the same 3D view. Scene comes first, then
-  Terrain and Animation.
+- **Modes** change the tools around the same 3D view. Scene comes first. Terrain,
+  Animation, Materials, Effects, Sound and Menus follow.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
@@ -70,7 +69,9 @@ look different.
 | Trust | Decide about someone else's project | Trust, or open as files only |
 | Setup | See what is missing on this computer | Install guide per item |
 | Main window | Build and play the game | Play |
-| Changes | See what changed since a checkpoint | Keep or restore |
+| Changes | Check what the agent did | Keep or undo |
+| Checkpoints | See and return to an earlier state | Go back |
+| Build the game | Make a build to share | Build |
 | Settings | Change a preference | Applies at once |
 
 ## Rules
