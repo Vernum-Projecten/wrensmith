@@ -8,6 +8,7 @@ use gpui_kit::{AnyWindowHandle, App};
 use wrensmith_desktop::start::Incoming;
 
 use super::asked;
+use super::end::is_quitting;
 
 /// Lets the first app come to the front, just before this process hands over.
 ///
@@ -39,6 +40,10 @@ pub(super) fn listen(later: Receiver<Incoming>, cx: &App) {
 }
 
 fn take(incoming: Incoming, cx: &mut App) {
+    if is_quitting(cx) {
+        // The other process hears that this one ends, and then becomes the first.
+        return drop(incoming);
+    }
     // Nothing when the other process stopped waiting. It told the person so itself.
     let Some(request) = incoming.take() else {
         return;

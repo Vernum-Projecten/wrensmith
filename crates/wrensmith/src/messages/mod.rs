@@ -31,6 +31,8 @@ pub(crate) use card::{add_items, button};
 pub(crate) enum Topic {
     /// A choice of the person could not be saved.
     NotSaved,
+    /// A part of the app stopped, and the rest goes on.
+    PartStopped,
     /// Something in a settings file does not count.
     Settings,
     /// A part of the app could not start.
@@ -80,6 +82,8 @@ struct Board {
     work: Option<WeakFocusHandle>,
     open: BTreeMap<Topic, Rc<Message>>,
     shown: Option<Rc<Message>>,
+    /// Whether the list around the card is out of the order of the Tab key.
+    list_is_skipped: bool,
 }
 
 impl Global for Board {}
@@ -99,6 +103,7 @@ pub(crate) fn show_in<V: 'static>(
     let card = cx.focus_handle();
     let board = cx.default_global::<Board>();
     board.window = Some(window.window_handle());
+    board.list_is_skipped = false;
     board.card = Some(card);
     board.work = Some(home.downgrade());
     // The window is still being made.
@@ -174,6 +179,36 @@ fn refresh(cx: &mut App) {
             None => window.remove_notification::<Card>(cx),
         }
     }));
+}
+
+/// Takes the list around the card out of the order of the Tab key.
+///
+/// GPUI Kit makes the list a stop, to spread several notifications out. Here it has one card,
+/// so a person would only see the focus disappear. It keeps its handle to itself, but it is
+/// the stop before the buttons of the card. Call it after the card was drawn. No frame is
+/// drawn while the focus goes there and back.
+fn skip_the_list(window: &mut Window, cx: &mut App) {
+    let board = cx.default_global::<Board>();
+    let Some(card) = board.card.clone() else {
+        return;
+    };
+    if board.list_is_skipped || !card.is_rendered(window) {
+        return;
+    }
+    board.list_is_skipped = true;
+    let before = window.focused(cx);
+    card.focus(window, cx);
+    window.focus_prev(cx);
+    let found = window.focused(cx);
+    match before {
+        Some(before) => before.focus(window, cx),
+        None => window.blur(cx),
+    }
+    if let Some(found) = found.filter(|found| *found != card && found.contains(&card, window)) {
+        // Every handle of the list shares this.
+        drop(found.tab_stop(false));
+        window.refresh();
+    }
 }
 
 /// Shows a path in the file manager.

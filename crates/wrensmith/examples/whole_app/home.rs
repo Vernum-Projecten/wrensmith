@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A home folder for the app that is gone after the checks.
+//!
+//! One file stays outside it on macOS: `~/Library/Preferences/whole_app.plist`. macOS itself
+//! writes it for every program with a window, through a service that knows the real home folder
+//! of the user and does not look at `HOME`.
 
 use std::error::Error;
 use std::fs;

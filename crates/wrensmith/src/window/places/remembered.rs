@@ -24,8 +24,10 @@ pub(crate) struct Remembered {
     /// Position and size of the window when it last filled no screen.
     normal: Option<Rect>,
     latest: Option<WindowPlace>,
-    /// What the file has, or gets.
+    /// What this window saved.
     saved: Option<WindowPlace>,
+    /// Where it opened, as we asked and as the system made it. Empty after the first move.
+    opened: Vec<WindowPlace>,
     /// Waits until the window stands still.
     quiet: Option<Task<()>>,
     _moves: Subscription,
@@ -37,19 +39,23 @@ impl Remembered {
         if !cx.has_global::<Places>() {
             return None;
         }
-        // It opened here, also when its screen is gone. So the old place stays in the file
-        // until a person moves the window.
-        let opened = known(which, gpui_kit::Size::default(), cx);
+        let known = known(which, gpui_kit::Size::default(), cx);
         let this = cx.new(|cx| {
             cx.on_release(Self::save_now).detach();
-            Self {
+            let mut this = Self {
                 which,
-                normal: opened.as_ref().map(|place| place.bounds),
-                latest: opened.clone(),
-                saved: opened,
+                normal: known.as_ref().map(|place| place.bounds),
+                latest: None,
+                saved: None,
+                opened: Vec::new(),
                 quiet: None,
                 _moves: cx.observe_window_bounds(window, Self::moved),
-            }
+            };
+            // The old place stays in the file until the window goes elsewhere, because a
+            // screen that is gone now can come back.
+            this.opened.extend(known);
+            this.opened.extend(this.measure(window, cx));
+            this
         });
         let open = &mut cx.global_mut::<Places>().open;
         open.retain(|window| window.upgrade().is_some());
@@ -78,12 +84,17 @@ impl Remembered {
         self.save_now(cx);
     }
 
-    /// Saves the last place when the file does not have it.
+    /// Saves the last place when it is new.
     pub(super) fn save_now(&mut self, cx: &mut App) {
         if self.latest == self.saved {
             return;
         }
         if let Some(place) = self.latest.clone() {
+            // Coming to the front reports the place too.
+            if self.opened.contains(&place) {
+                return;
+            }
+            self.opened.clear();
             self.saved = Some(place.clone());
             if let Some(saving) = save(self.which, place, cx) {
                 saving.detach();
@@ -97,7 +108,7 @@ impl Remembered {
             return None;
         }
         let display = window.display(cx).or_else(|| cx.primary_display())?;
-        let screen = screens::screen(&display)?;
+        let screen = screens::of_window(&display, cx)?;
         // With the shadow on Linux, because opening a window counts it too.
         let reported = window.window_bounds();
         let mode = match reported {

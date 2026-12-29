@@ -141,7 +141,7 @@ impl Render for AlreadyOpenWindow {
                             .flex_shrink_0()
                             .justify_end()
                             .child(
-                                button("close", Text::new("message.close"))
+                                button("close-window", Text::new("message.close"))
                                     .primary()
                                     .track_focus(&self.close)
                                     .on_click(|_, window, cx| {

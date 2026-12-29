@@ -9,6 +9,7 @@
 mod asked;
 mod end;
 mod later;
+mod parts;
 #[cfg(unix)]
 mod signals;
 #[cfg(test)]
@@ -32,7 +33,8 @@ use wrensmith_project::Folders;
 
 use crate::window::places;
 use crate::{preferences, recovery};
-pub(crate) use end::quit_with;
+pub(crate) use end::{fail, quit, quit_with};
+use parts::Panics;
 use troubles::Trouble;
 
 const CLOCK: Clock = SystemTime::now;
@@ -69,6 +71,8 @@ pub(crate) struct Begun {
     preferences: Option<preferences::Before>,
     places: Option<places::Before>,
     troubles: Vec<Trouble>,
+    panics: Panics,
+    heard: Receiver<Option<PathBuf>>,
     /// What this start was asked to open.
     request: Request,
     later: Receiver<Incoming>,
@@ -83,6 +87,7 @@ pub(crate) fn begin(
 ) -> Beginning {
     let request = asked::request(arguments.into_iter().map(PathBuf::from));
     let (sender, later) = async_channel::bounded(LATER_STARTS);
+    let (panics, heard) = Panics::new();
     let mut begun = Begun {
         first: None,
         run: None,
@@ -91,6 +96,8 @@ pub(crate) fn begin(
         preferences: None,
         places: None,
         troubles: Vec::new(),
+        panics,
+        heard,
         request,
         later,
     };
@@ -136,7 +143,10 @@ impl Begun {
         let about = about(folders);
         let options = LogOptions::new(folders.build());
         let (logs, subscriber) = Logs::open(folders, id, &about, options);
-        let reports = CrashReports::new(folders, id, about, CLOCK).with_logs(logs.flusher());
+        let panics = self.panics.clone();
+        let reports = CrashReports::new(folders, id, about, CLOCK)
+            .with_logs(logs.flusher())
+            .with_listener(move |report| panics.note(report));
         self.logs = Some(logs);
         self.install = Some(Box::new(move || {
             // NOTE: tracing::subscriber; it only fails when the process has one already.
@@ -181,6 +191,8 @@ impl Begun {
             preferences,
             places,
             troubles,
+            panics,
+            heard,
             request,
             later,
         } = self;
@@ -192,6 +204,7 @@ impl Begun {
         }
         asked::keep(&request, cx);
         later::listen(later, cx);
+        parts::listen(panics, heard, cx);
         troubles::tell(troubles, logs.as_ref().map(Logs::flusher), cx);
         if let Some(run) = &run {
             recovery::look(Arc::clone(run), cx);

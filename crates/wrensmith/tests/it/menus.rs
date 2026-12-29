@@ -205,6 +205,44 @@ fn every_shortcut_of_the_whole_window_belongs_to_an_item() {
     }
 }
 
+/// No menu shows the keys of a part, so the page about the menus is where they are found.
+#[test]
+fn every_shortcut_of_a_part_stands_in_the_documentation() {
+    let page = include_str!("../../../../docs/menus.md");
+    let written: BTreeSet<_> = page
+        .lines()
+        .skip_while(|line| *line != "## Keys of a part")
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| {
+            let mut cells = line.split('|').skip(1);
+            let name = |cell: &str| {
+                Some(
+                    cell.trim()
+                        .strip_prefix('`')?
+                        .strip_suffix('`')?
+                        .to_lowercase(),
+                )
+            };
+            Some((name(cells.next()?)?, name(cells.next()?)?))
+        })
+        .collect();
+    for system in SYSTEMS {
+        let menus = menus(system);
+        let of_parts = menus.shortcuts().iter();
+        let of_parts: BTreeSet<_> = of_parts
+            .filter(|shortcut| shortcut.context() != WINDOW_CONTEXT)
+            .map(|shortcut| {
+                (
+                    shortcut.context().to_lowercase(),
+                    shortcut.keys().to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(of_parts, written, "{system:?}");
+    }
+}
+
 #[gpui_kit::test]
 fn every_shortcut_is_bound_and_a_menu_shows_the_keys_of_its_item(cx: &mut TestAppContext) {
     cx.update(wrensmith::start);

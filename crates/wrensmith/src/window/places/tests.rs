@@ -209,3 +209,35 @@ fn a_file_that_cannot_be_read_opens_the_window_in_the_middle(cx: &mut TestAppCon
     assert_eq!(bounds(window, cx).size, size(px(1440.), px(900.)));
     assert_eq!(crate::messages::tests::open_topics(cx), []);
 }
+
+/// The screen of the office is gone at home, and is there again tomorrow.
+#[gpui_kit::test]
+fn a_place_on_a_screen_that_is_gone_stays_until_the_window_moves(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let place = WindowPlace {
+        // Smaller than the window may be now, so it opens with another size.
+        bounds: rect(2500., 300., 700., 400.),
+        mode: WindowMode::Normal,
+        screen_id: "gone".to_owned(),
+        screen_bounds: rect(1920., -200., 3840., 2160.),
+    };
+    let file = WindowFile::new(&folders(around.path()));
+    file.save(WindowOwner::App, &place).unwrap();
+    let window = start_app(around.path(), cx);
+    let size_now = bounds(window, cx).size;
+    assert_eq!(size_now, size(px(800.), px(500.)));
+    // Coming to the front reports the same place again.
+    cx.simulate_window_resize(window, size_now);
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    assert_eq!(saved(around.path()).get(WindowOwner::App), Some(&place));
+    // A person moves it, and back again.
+    for width in [900., 800.] {
+        cx.simulate_window_resize(window, size(px(width), px(500.)));
+        cx.executor().advance_clock(QUIET * 2);
+        cx.run_until_parked();
+        let places = saved(around.path());
+        let saved = places.get(WindowOwner::App).unwrap();
+        assert!((saved.bounds.width() - width).abs() < 0.01, "{saved:?}");
+    }
+}

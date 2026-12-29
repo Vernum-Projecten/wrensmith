@@ -198,6 +198,19 @@ has "Start using Git…".
 | Show the logs | Q-15 | 1 |
 | About Wrensmith (Windows and Linux) | Version and system, to copy | 1 |
 
+## Keys of a part
+
+These count only while the focus is in that part. They stand in no menu, and a button does the
+same. The name is that of the key context in the code.
+
+| Part | Keys | What they do |
+| --- | --- | --- |
+| `Message` | `Escape` | Closes the message |
+| `AboutWindow` | `Escape` | Closes the About window |
+| `AlreadyOpen` | `Escape` | Closes the window that says that the app is open already |
+
+The arrow and page keys scroll long text beside the buttons of a message.
+
 ## Right-click menus
 
 A right-click menu holds what fits the thing under the pointer, and never an action that

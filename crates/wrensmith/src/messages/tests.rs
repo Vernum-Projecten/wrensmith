@@ -163,6 +163,16 @@ fn a_message_that_is_no_longer_true_goes_without_being_closed(cx: &mut TestAppCo
     assert_eq!(closed.get(), 0);
 }
 
+/// Whether the list of GPUI Kit has the focus, which shows nothing.
+fn is_around_the_card(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    cx.update_window(window, |_, window, cx| {
+        let card = cx.global::<Board>().card.clone().unwrap();
+        let focused = window.focused(cx);
+        focused.is_some_and(|focused| focused != card && focused.contains(&card, window))
+    })
+    .unwrap()
+}
+
 #[gpui_kit::test]
 fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) {
     let window = open(cx);
@@ -206,10 +216,21 @@ fn the_keyboard_reaches_every_button_and_escape_closes(cx: &mut TestAppContext) 
         press("tab", cx);
         steps += 1;
         assert!(steps < 30, "the first button is out of reach");
+        assert!(
+            !is_around_the_card(window, cx),
+            "press {steps} shows no focus"
+        );
     }
     press("enter", cx);
     assert_eq!(acted.get(), 1);
     press("tab", cx);
+    assert!(focused("close-message", cx));
+    press("tab", cx);
+    assert!(
+        !is_around_the_card(window, cx),
+        "the next one shows no focus"
+    );
+    press("shift-tab", cx);
     assert!(focused("close-message", cx));
     // They work inside it too.
     press(keys, cx);

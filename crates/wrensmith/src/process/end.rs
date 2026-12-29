@@ -16,6 +16,7 @@ use wrensmith_desktop::logs::Logs;
 use wrensmith_desktop::run::Run;
 use wrensmith_desktop::start::First;
 
+use super::parts;
 use crate::preferences;
 use crate::window::places;
 
@@ -36,16 +37,25 @@ impl Global for Kept {}
 pub(super) fn connect(kept: Kept, cx: &mut App) {
     cx.set_global(kept);
     cx.on_app_quit(|cx| {
-        end(cx);
+        end(Ending::Wanted, cx);
         async {}
     })
     .detach();
 }
 
-/// Saves what is left and notes that this run ends well. A second call does nothing.
+/// Why the app ends.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Ending {
+    /// A person or the system asked for it.
+    Wanted,
+    /// The app cannot go on, so the next start has to tell about it.
+    Failed,
+}
+
+/// Saves what is left and notes how this run ends. A second call does nothing.
 ///
 /// The process can be gone right after GPUI calls this, so it finishes everything itself.
-pub(super) fn end(cx: &mut App) {
+pub(super) fn end(ending: Ending, cx: &mut App) {
     if !cx.has_global::<Kept>() {
         return;
     }
@@ -61,9 +71,16 @@ pub(super) fn end(cx: &mut App) {
     if saved.is_err() {
         tracing::warn!("the last changes were not saved in time");
     }
-    if let Some(run) = run
-        && let Err(error) = run.end()
-    {
+    let noted = match run {
+        Some(run) if ending == Ending::Failed => {
+            run.fail();
+            Ok(())
+        }
+        Some(run) if parts::has_untold(cx) => run.end_with_problem(),
+        Some(run) => run.end(),
+        None => Ok(()),
+    };
+    if let Err(error) = noted {
         tracing::warn!(%error, "the next start will call this a crash");
     }
     tracing::info!("the app ends");
@@ -73,12 +90,34 @@ pub(super) fn end(cx: &mut App) {
     drop(logs);
 }
 
-/// Ends the process with an error that a person or script can see.
+/// Someone asked for the end, and GPUI did not get to it yet.
+struct Quitting;
+
+impl Global for Quitting {}
+
+/// Ends the app in an orderly way, soon after this returns.
+pub(crate) fn quit(cx: &mut App) {
+    cx.set_global(Quitting);
+    cx.quit();
+}
+
+/// Whether the app is about to end, so that nothing new may begin in it.
+pub(super) fn is_quitting(cx: &App) -> bool {
+    cx.has_global::<Quitting>()
+}
+
+/// Does everything that an end needs, for a run that failed. The process goes on, so that it can
+/// say so. The next start tells it too, and offers the log.
+pub(crate) fn fail(cx: &mut App) {
+    end(Ending::Failed, cx);
+}
+
+/// Ends the process as failed, with a code that a person or script can see.
 #[expect(
     clippy::exit,
     reason = "quitting would report success on macOS, whatever happened"
 )]
 pub(crate) fn quit_with(code: i32, cx: &mut App) -> ! {
-    end(cx);
+    fail(cx);
     process::exit(code)
 }

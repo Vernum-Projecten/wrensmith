@@ -3,6 +3,7 @@
 
 //! What the app says about the settings files, with what to do.
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -11,7 +12,7 @@ use gpui_kit::component::notification::NotificationType;
 use wrensmith_project::settings::{Kind, ValueProblem};
 
 use super::trouble::{Failure, Found, Trouble};
-use super::try_again;
+use super::{close, try_again};
 use crate::language::Text;
 use crate::messages::{Message, Offer, Topic, Words, show_file, words};
 
@@ -19,7 +20,7 @@ use crate::messages::{Message, Offer, Topic, Words, show_file, words};
 const MOST: usize = 3;
 
 /// Returns the message about everything that does not count. There is at least one problem.
-pub(super) fn problems(found: &[Found]) -> Message {
+pub(super) fn problems(found: Vec<Found>) -> Message {
     let file = found.first().map(|first| first.file.clone());
     let file = file.unwrap_or_default();
     let whole = found.iter().any(|found| found.trouble.is_whole_file());
@@ -41,7 +42,7 @@ pub(super) fn problems(found: &[Found]) -> Message {
         title: with_file(title, &file),
         lines,
         offers: vec![offer_file(file)],
-        on_close: None,
+        on_close: Some(Rc::new(move |cx| close(&found, cx))),
     }
 }
 
@@ -69,6 +70,7 @@ pub(super) fn not_saved(file: PathBuf, failure: Failure) -> Message {
         Failure::DiskFull => Text::new("settings.not_saved.disk_full"),
         Failure::NotPermitted => Text::new("settings.not_saved.not_permitted"),
         Failure::Broken => Text::new("settings.not_saved.broken"),
+        Failure::Unusable => Text::new("settings.not_saved.unusable"),
         Failure::Other => Text::new("settings.not_saved.not_written"),
     };
     let again = Offer {
@@ -99,7 +101,7 @@ fn line(found: &Found) -> Words {
 
 fn say(trouble: &Trouble) -> SharedString {
     match trouble {
-        Trouble::Value(setting, reason) => needs(setting, *reason),
+        Trouble::Value(setting, reason, _) => needs(setting, *reason),
         Trouble::NotAllowed(setting) => {
             Text::new("settings.problem.not_allowed").with(&[("setting", setting)])
         }
@@ -111,6 +113,18 @@ fn say(trouble: &Trouble) -> SharedString {
         }
         Trouble::Broken => Text::new("settings.problem.broken").into(),
         Trouble::Newer => Text::new("settings.problem.newer").into(),
+        Trouble::Unreadable(io::ErrorKind::FileTooLarge) => {
+            Text::new("settings.problem.too_large").into()
+        }
+        Trouble::Unreadable(io::ErrorKind::IsADirectory) => {
+            Text::new("settings.problem.is_a_folder").into()
+        }
+        Trouble::Unreadable(io::ErrorKind::NotADirectory) => {
+            Text::new("settings.problem.no_folder").into()
+        }
+        Trouble::Unreadable(io::ErrorKind::PermissionDenied) => {
+            Text::new("settings.problem.no_access").into()
+        }
         Trouble::Unreadable(_) => Text::new("settings.problem.unreadable").into(),
     }
 }

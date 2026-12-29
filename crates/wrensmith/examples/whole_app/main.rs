@@ -27,6 +27,9 @@ const LIMIT: Duration = Duration::from_secs(60);
 const STEP: Duration = Duration::from_millis(50);
 
 const OPEN: &str = "the first window is open";
+const HEARS: &str = "the app hears signals";
+#[cfg(unix)]
+const HANGUP: &str = "the signal SIGHUP";
 /// A name that the logs may not hold.
 const PROJECT: &str = "my-secret-game";
 
@@ -64,6 +67,9 @@ fn check() -> Checked {
 
     place::check(&home)?;
 
+    #[cfg(unix)]
+    ignores_what_it_was_told_to_ignore(&home)?;
+
     App::start(&home, "the start before the crash")?.crash()?;
     demand(home.unfinished_runs() == 1, "a crash left no trace")?;
     let mut last = App::start(&home, "the start after the crash")?;
@@ -73,6 +79,35 @@ fn check() -> Checked {
         home.logged(PROJECT) == 0,
         "the logs hold the name of a project",
     )
+}
+
+/// `nohup` starts a program that goes on when the terminal closes.
+#[cfg(unix)]
+fn ignores_what_it_was_told_to_ignore(home: &Home) -> Checked {
+    let app = home.app();
+    let mut shell = Command::new("/bin/sh");
+    shell
+        .args(["-c", "trap '' HUP; exec \"$0\""])
+        .arg(app.get_program());
+    for (name, value) in app.get_envs() {
+        match value {
+            Some(value) => shell.env(name, value),
+            None => shell.env_remove(name),
+        };
+    }
+    let mut app = App::start_with(shell, home, "the start that ignores a signal")?;
+    app.signal("HUP")?;
+    app.end()?;
+    demand(
+        home.logged(HANGUP) == 0,
+        "the app ended by a signal that it was told to ignore",
+    )?;
+    // Without `nohup` it is an orderly end.
+    let mut app = App::start(home, "the start that hears a signal")?;
+    app.signal("HUP")?;
+    let ended = wait(&mut app.0, "the end by a signal")?;
+    demand(ended, "the app ended with an error after a signal")?;
+    demand(home.logged(HANGUP) == 1, "no log names the signal")
 }
 
 fn demand(is_so: bool, otherwise: &'static str) -> Checked {
@@ -85,28 +120,41 @@ struct App(Child);
 impl App {
     /// Starts it and waits for its window.
     fn start(home: &Home, name: &str) -> Result<Self, Box<dyn Error>> {
-        let before = home.logged(OPEN);
-        let app = Self(home.app().spawn()?);
-        home.until_logged(OPEN, before + 1)
-            .map_err(|error| format!("{name}: {error}"))?;
-        // Some systems place the window a moment after it opened.
-        thread::sleep(Duration::from_secs(1));
+        Self::start_with(home.app(), home, name)
+    }
+
+    fn start_with(mut app: Command, home: &Home, name: &str) -> Result<Self, Box<dyn Error>> {
+        // A signal before the app hears it would end the process as a crash.
+        let signs: &[&str] = if cfg!(unix) { &[OPEN, HEARS] } else { &[OPEN] };
+        let before: Vec<_> = signs.iter().map(|sign| home.logged(sign)).collect();
+        let app = Self(app.spawn()?);
+        for (sign, before) in signs.iter().zip(before) {
+            home.until_logged(sign, before + 1)
+                .map_err(|error| format!("{name}: {error}"))?;
+        }
         Ok(app)
+    }
+
+    /// Sends a signal, such as `TERM`.
+    #[cfg(unix)]
+    fn signal(&self, name: &str) -> Checked {
+        let id = self.0.id().to_string();
+        let sent = Command::new("kill")
+            .args([&format!("-{name}"), &id])
+            .status()?;
+        demand(sent.success(), "the app could not be asked to end")
     }
 
     /// Asks for an orderly end, as the system does.
     fn end(&mut self) -> Checked {
-        let id = self.0.id().to_string();
-        let mut ask = if cfg!(windows) {
-            let mut ask = Command::new("taskkill");
-            ask.args(["/PID", &id]);
-            ask
-        } else {
-            let mut ask = Command::new("kill");
-            ask.args(["-TERM", &id]);
-            ask
-        };
-        demand(ask.status()?.success(), "the app could not be asked to end")?;
+        #[cfg(unix)]
+        self.signal("TERM")?;
+        #[cfg(windows)]
+        {
+            let id = self.0.id().to_string();
+            let asked = Command::new("taskkill").args(["/PID", &id]).status()?;
+            demand(asked.success(), "the app could not be asked to end")?;
+        }
         let ended = wait(&mut self.0, "the end")?;
         demand(ended, "the app ended with an error")
     }

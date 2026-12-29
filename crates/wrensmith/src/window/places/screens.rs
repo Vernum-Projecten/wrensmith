@@ -37,7 +37,28 @@ fn displays(cx: &App) -> Vec<Rc<dyn PlatformDisplay>> {
     displays
 }
 
-pub(super) fn screen(display: &Rc<dyn PlatformDisplay>) -> Option<Screen> {
+/// Returns the screen of a window as the list of all screens has it.
+///
+/// Wayland with a scale such as 150 percent gives a screen another size in the list than it
+/// gives in a window, and a place would then seem to come from a screen that changed.
+pub(super) fn of_window(display: &Rc<dyn PlatformDisplay>, cx: &App) -> Option<Screen> {
+    let shown = (display.id(), screen(display)?);
+    let listed = displays(cx);
+    let listed = listed
+        .iter()
+        .filter_map(|one| Some((one.id(), screen(one)?)));
+    Some(as_listed(shown, listed))
+}
+
+fn as_listed(
+    (id, shown): (DisplayId, Screen),
+    mut listed: impl Iterator<Item = (DisplayId, Screen)>,
+) -> Screen {
+    let same = listed.find(|(other, _)| *other == id);
+    same.map_or(shown, |(_, screen)| screen)
+}
+
+fn screen(display: &Rc<dyn PlatformDisplay>) -> Option<Screen> {
     let bounds = rect(display.bounds())?;
     Some(Screen {
         id: id(display.as_ref(), &bounds),
@@ -82,4 +103,45 @@ pub(super) fn bounds(rect: &Rect) -> Bounds<Pixels> {
         point(px(rect.x()), px(rect.y())),
         size(px(rect.width()), px(rect.height())),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::DisplayId;
+    use wrensmith_project::window_place::{Rect, Screen, WindowLimits, WindowMode, WindowPlace};
+
+    use super::as_listed;
+
+    fn screen(name: &str, width: f32, height: f32) -> Screen {
+        let bounds = Rect::new(0., 0., width, height).unwrap();
+        Screen {
+            id: name.to_owned(),
+            bounds,
+            usable: bounds,
+        }
+    }
+
+    /// GPUI takes the real scale of 1.5 for the screen of a window, and 2 for the list.
+    #[test]
+    fn a_window_keeps_its_size_on_wayland_with_a_scale_between_two_numbers() {
+        let own = (DisplayId::new(7), screen("DP-1", 2560., 1440.));
+        let listed = [
+            (DisplayId::new(6), screen("eDP-1", 1280., 720.)),
+            (DisplayId::new(7), screen("DP-1", 1920., 1080.)),
+        ];
+        let saved = as_listed(own, listed.iter().cloned());
+        let place = WindowPlace {
+            bounds: Rect::new(0., 0., 2300., 1300.).unwrap(),
+            mode: WindowMode::Normal,
+            screen_id: saved.id,
+            screen_bounds: saved.bounds,
+        };
+        let limits = WindowLimits {
+            title_bar_height: 32.,
+            smallest_width: 800.,
+            smallest_height: 500.,
+        };
+        let listed = listed.map(|(_, screen)| screen);
+        assert_eq!(place.fit(&listed, limits), Some(place));
+    }
 }

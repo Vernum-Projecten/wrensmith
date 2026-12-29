@@ -91,6 +91,8 @@ message:
 
 # After the app crashed or was ended by force.
 stopped:
+  # A part stopped and the app went on until the person quit it.
+  earlier_part: "A part of Wrensmith stopped working last time"
   title:
     one: "Wrensmith stopped unexpectedly"
     other: "Wrensmith stopped unexpectedly %{count} times"
@@ -99,6 +101,16 @@ stopped:
   nothing: "There is no report about it. Nothing was sent."
   show_report: "Show the report"
   show_log: "Show the log"
+
+# In a message box of the system, because the window of the app could not be opened.
+cannot_start:
+  title: "Wrensmith cannot open its window"
+  text: "Update the driver of your graphics card, and start again. A log was saved on this computer. Nothing was sent."
+
+# While the app runs. The report has the same words as after a crash.
+part_stopped:
+  title: "A part of Wrensmith stopped working"
+  what_to_do: "Save your work, and start Wrensmith again."
 
 settings:
   problem:
@@ -111,7 +123,12 @@ settings:
     line: "Line %{line} has a mistake. The usual settings count until you repair it."
     broken: "It is no settings file any more. The usual settings count until you repair it."
     newer: "A newer Wrensmith made it. This one leaves it as it is and uses the usual settings."
-    unreadable: "It cannot be read. The usual settings count until you have access to it."
+    # For each of these, the settings that Wrensmith read before keep counting.
+    no_access: "You have no permission to read it. What it says counts when you have access to it."
+    too_large: "It is larger than 4 MB, which is too large for settings. What it says counts when it is smaller."
+    is_a_folder: "A folder has this name. Your settings count when it is a file again."
+    no_folder: "A file stands in the place of its folder. Your settings count when the folder is back."
+    unreadable: "The system cannot read it. What it says counts when that works again."
     # %{setting} is a name in the file, such as interface.theme.
     not_allowed: "%{setting} can only stand in your own settings."
     no_texts: "There are no texts in the language %{language} yet, so the app is in English."
@@ -136,6 +153,7 @@ settings:
     disk_full: "The disk is full. Make room, and try again."
     not_permitted: "You have no permission to change %{file}. Get it, and try again."
     broken: "%{file} has a mistake. Repair it, and try again."
+    unusable: "%{file} cannot be used. The next message says why. Repair it, and try again."
     not_written: "%{file} could not be written. Look at the disk, and try again."
     until_the_end: "It counts until you quit Wrensmith."
 

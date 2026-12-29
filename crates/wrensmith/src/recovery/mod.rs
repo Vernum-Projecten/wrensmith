@@ -42,7 +42,8 @@ pub(crate) fn look(run: Arc<Run>, cx: &mut App) {
 
 /// Returns one message about every bad end, the newest first.
 fn message(ends: Vec<BadEnd>) -> Message {
-    let count = u64::try_from(ends.len()).unwrap_or(u64::MAX);
+    let crashes = ends.iter().filter(|end| !end.came_to_its_end()).count();
+    let crashes = u64::try_from(crashes).unwrap_or(u64::MAX);
     // A log or report can be gone already, because they have a size limit together.
     let report = ends.iter().find_map(|end| end.reports().last().cloned());
     let log = ends.iter().find_map(|end| end.logs().last().cloned());
@@ -61,7 +62,11 @@ fn message(ends: Vec<BadEnd>) -> Message {
         ),
         (None, None) => (Text::new("stopped.nothing"), None),
     };
-    let title: Words = Rc::new(move || Text::new("stopped.title").count(count, &[]));
+    let title: Words = if crashes == 0 {
+        words(Text::new("stopped.earlier_part"))
+    } else {
+        Rc::new(move || Text::new("stopped.title").count(crashes, &[]))
+    };
     let ends = RefCell::new(ends);
     Message {
         topic: Topic::Stopped,

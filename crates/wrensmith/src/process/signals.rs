@@ -6,6 +6,7 @@
 //! Without this they would end the process at once, and the next start would call it a crash.
 
 use std::io;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -13,8 +14,10 @@ use std::time::Duration;
 use gpui_kit::App;
 use signal_hook::consts::signal::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
-use signal_hook::low_level::emulate_default_handler;
+use signal_hook::low_level::{emulate_default_handler, signal_name};
 use wrensmith_desktop::run::Run;
+
+use super::end::quit;
 
 /// How long the interface gets to end the app in its own way.
 const PATIENCE: Duration = Duration::from_secs(4);
@@ -23,11 +26,14 @@ const PATIENCE: Duration = Duration::from_secs(4);
 pub(super) fn listen(run: Option<Arc<Run>>, cx: &App) {
     let (ask, asked) = async_channel::bounded(1);
     let wait = move || {
+        let wanted = [(SIGHUP, "HUP"), (SIGINT, "INT"), (SIGTERM, "TERM")];
+        let wanted = wanted.into_iter().filter(|(_, name)| !is_ignored(name));
         // Later signals do nothing, so that the first one gets its time.
-        let signal =
-            Signals::new([SIGHUP, SIGINT, SIGTERM]).map(|mut signals| signals.forever().next());
+        let signals = Signals::new(wanted.map(|(signal, _)| signal));
+        tracing::info!("the app hears signals");
+        let signal = signals.map(|mut signals| signals.forever().next());
         if let Ok(Some(signal)) = signal {
-            match ask.try_send(()) {
+            match ask.try_send(signal) {
                 // The interface only misses it when the app ends already.
                 Ok(()) | Err(_) => {}
             }
@@ -42,12 +48,28 @@ pub(super) fn listen(run: Option<Arc<Run>>, cx: &App) {
         not_heard(&error);
     }
     cx.spawn(async move |cx| {
-        if asked.recv().await.is_ok() {
-            tracing::info!("the system asked the app to end");
-            cx.update(|cx| cx.quit());
+        if let Ok(signal) = asked.recv().await {
+            let signal = signal_name(signal).unwrap_or("of another kind");
+            tracing::info!("the app ends by the signal {signal}");
+            cx.update(quit);
         }
     })
     .detach();
+}
+
+/// Whether the program that started us asked to ignore this signal, as `nohup` does.
+///
+/// Rust can only ask the system with unsafe code. A process passes this on to those it
+/// starts, so a shell that sends itself the signal shows it by staying alive.
+/// NOTE: POSIX.1-2024, exec and kill; an ignored signal stays ignored in the new program.
+fn is_ignored(name: &str) -> bool {
+    let shell = Command::new("/bin/sh")
+        .args(["-c", &format!("kill -{name} $$")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    shell.is_ok_and(|status| status.success())
 }
 
 /// Someone asked for the end, so it is no crash, also when the interface hangs.

@@ -13,10 +13,11 @@ use wrensmith_desktop::start::{self, Request, Start};
 use wrensmith_project::{Build, Folders};
 
 use super::asked::Asked;
+use super::end::{fail, quit};
 use super::{AlreadyOpen, Beginning, begin};
 use crate::MainWindow;
 use crate::messages::Topic;
-use crate::messages::tests::open_topics;
+use crate::messages::tests::{click, open_topics, words_of};
 
 /// How long a test waits for another thread.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -86,6 +87,83 @@ fn a_later_start_brings_the_window_forward_and_leaves_its_project(cx: &mut TestA
     assert_eq!(asked, [around.path().join("my game")]);
     // Projects cannot be opened yet, and nothing may suggest that they are.
     assert_eq!(open_topics(cx), []);
+}
+
+/// GPUI ends the app a moment after it is asked to. The person who starts it then gets a new one.
+#[gpui_kit::test]
+fn a_start_between_quit_and_the_end_becomes_the_first(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    cx.update(quit);
+    let second = {
+        let folders = folders(around.path());
+        thread::spawn(move || {
+            let request = Request::default();
+            start::start(&folders, &request, LIMIT, |_| {}, |_| {}).unwrap()
+        })
+    };
+    // The interface still works all this time.
+    let end = Instant::now() + Duration::from_millis(500);
+    while !second.is_finished() && Instant::now() < end {
+        cx.run_until_parked();
+        thread::yield_now();
+    }
+    cx.quit();
+    let second = second.join().unwrap();
+    assert!(matches!(second, Start::First(_)), "{second:?}");
+}
+
+/// GPUI ends the app itself for most panics, and a thread of our own only ends itself.
+#[gpui_kit::test]
+fn a_part_that_stopped_is_told_at_once_or_at_the_next_start(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    for closes in [false, true] {
+        let mut cx = cx.new_app();
+        cx.executor().allow_parking();
+        let Beginning::First(begun) = begin(Some(&folders(around.path())), []) else {
+            panic!("another app has this folder");
+        };
+        let panics = begun.panics.clone();
+        cx.update(crate::start);
+        cx.update(|cx| begun.connect(cx));
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        thread::spawn(move || panics.note(Some(Path::new("report.txt"))))
+            .join()
+            .unwrap();
+        assert_eq!(
+            words_of(window, &mut cx),
+            [
+                "A part of Wrensmith stopped working",
+                "Save your work, and start Wrensmith again.",
+                "A report was saved on this computer. Nothing was sent."
+            ]
+        );
+        if closes {
+            click("close-message", window, &mut cx);
+            // The one that the first round left.
+            click("close-message", window, &mut cx);
+        }
+        cx.quit();
+        assert_eq!(markers(around.path()), usize::from(!closes));
+    }
+}
+
+#[gpui_kit::test]
+fn a_start_that_failed_is_told_at_the_next_start(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    cx.update(fail);
+    // Someone can still quit while the message box is open.
+    cx.quit();
+    assert_eq!(markers(around.path()), 1);
+    let mut next = cx.new_app();
+    let window = start_app(around.path(), &mut next);
+    assert_eq!(
+        words_of(window, &mut next)[0],
+        "Wrensmith stopped unexpectedly"
+    );
 }
 
 /// An interface that hangs does not take the request, so the second start can say so.

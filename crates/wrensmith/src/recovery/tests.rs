@@ -101,3 +101,17 @@ fn a_run_without_any_file_offers_none(cx: &mut TestAppContext) {
     );
     assert!(!crate::messages::tests::has("show-log", window, cx));
 }
+
+#[gpui_kit::test]
+fn a_run_that_only_lost_a_part_did_not_stop_unexpectedly(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let time = SystemTime::UNIX_EPOCH;
+    let run = Run::begin(&folders(around.path()), RunId::new(time, 7)).unwrap();
+    run.end_with_problem().unwrap();
+    drop(run);
+    let window = start_app(around.path(), cx);
+    assert_eq!(
+        words_of(window, cx)[0],
+        "A part of Wrensmith stopped working last time"
+    );
+}

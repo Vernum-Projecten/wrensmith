@@ -25,7 +25,7 @@ use wrensmith_project::settings::{Settings, SettingsFiles};
 
 use crate::theme::{self, Look};
 use job::{Files, Round};
-use trouble::Found;
+use trouble::{Found, Reading};
 use values::{Edit, Name, Values};
 
 /// What the files said before the first window opened.
@@ -60,10 +60,15 @@ struct Preferences {
     files: Arc<Files>,
     /// What the files said last.
     values: Values,
+    /// What the file said when it could last be used. Only a difference with this is a change
+    /// by someone.
+    usable: Option<Values>,
     /// What the person chose and the file does not have yet.
     choices: BTreeMap<Name, (Edit, Saving)>,
-    /// What a message told already.
-    told: Vec<Found>,
+    /// What was wrong at the last look.
+    found: Vec<Found>,
+    /// The part of it that the person has read, because they closed the message.
+    closed: Vec<Found>,
     /// The job in the background, of which there is one at a time.
     job: Option<Task<()>>,
     /// Something changed after that job began.
@@ -86,11 +91,14 @@ impl Preferences {
 /// Shows what the files said, before the first window opens, and follows them from now on.
 pub(crate) fn connect(before: Before, cx: &mut App) {
     let (values, found) = trouble::sort(&before.settings);
+    let reading = Reading::of(&found, &before.files.file());
     cx.set_global(Preferences {
         files: before.files,
+        usable: (reading == Reading::Whole).then(|| values.clone()),
         values,
         choices: BTreeMap::new(),
-        told: Vec::new(),
+        found: Vec::new(),
+        closed: Vec::new(),
         job: None,
         again: false,
     });
@@ -185,6 +193,7 @@ fn finish(round: Round, cx: &mut App) {
     let Round {
         values,
         found,
+        reading,
         saved,
         failed,
         set_aside,
@@ -194,11 +203,14 @@ fn finish(round: Round, cx: &mut App) {
         // It runs this very function, and ends with it.
         job.detach();
     }
-    // Someone changed the setting in the file after our choice failed, so that is newer.
-    let old = &this.values;
-    this.choices.retain(|name, (_, saving)| {
-        *saving == Saving::Waiting || values.edit(*name) == old.edit(*name)
-    });
+    if reading == Reading::Whole
+        && let Some(old) = this.usable.replace(values.clone())
+    {
+        // Someone changed the setting in the file after our choice failed, so that is newer.
+        this.choices.retain(|name, (_, saving)| {
+            *saving == Saving::Waiting || values.edit(*name) == old.edit(*name)
+        });
+    }
     for edit in saved {
         // A choice from a moment ago is still on its way.
         if this.choices.get(&edit.name()).map(|(edit, _)| *edit) == Some(edit) {
@@ -214,7 +226,11 @@ fn finish(round: Round, cx: &mut App) {
             not_saved = Some(failure);
         }
     }
-    this.values = values;
+    this.values = match (reading, &this.usable) {
+        // It can last a moment only, and the look would jump there and back.
+        (Reading::Refused, Some(usable)) => usable.clone(),
+        _ => values,
+    };
     let anything_failed = this
         .choices
         .values()
@@ -251,26 +267,35 @@ fn show_values(values: &Values, cx: &mut App) {
     language::show(&values.language, cx);
 }
 
-/// Tells about problems that no message told yet, and withdraws a message about old ones.
+/// Tells about problems that the person did not close yet, and withdraws a message without any.
 fn tell(mut found: Vec<Found>, cx: &mut App) {
     let this = cx.global_mut::<Preferences>();
     found.extend(language::trouble(&this.values.language, &this.files.file()));
-    if this.told == found {
+    if this.found == found {
         return;
     }
-    for problem in &found {
+    // One that comes back after a repair is new.
+    this.closed.retain(|closed| found.contains(closed));
+    let is_open = |problem: &&Found| !this.closed.contains(problem);
+    let open: Vec<_> = found.iter().filter(is_open).cloned().collect();
+    for problem in found.iter().filter(|problem| !this.found.contains(problem)) {
         // The kind only: a file can hold anything.
         tracing::warn!(
             kind = problem.trouble.name(),
             "a settings file has a problem"
         );
     }
-    this.told.clone_from(&found);
-    if found.is_empty() {
+    this.found = found;
+    if open.is_empty() {
         crate::messages::withdraw(crate::messages::Topic::Settings, cx);
     } else {
-        crate::messages::show(messages::problems(&found), cx);
+        crate::messages::show(messages::problems(open), cx);
     }
+}
+
+/// Notes which problems the person knows now.
+fn close(problems: &[Found], cx: &mut App) {
+    cx.update_global(|this: &mut Preferences, _| this.closed.extend_from_slice(problems));
 }
 
 /// Reads the files again whenever another program changes them.

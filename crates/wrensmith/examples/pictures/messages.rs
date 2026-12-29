@@ -28,7 +28,7 @@ const WRONG: &str = "[interface]\ntheme = \"blue\"\ncontrast = 1\ntext_size = 50
 type Cause = fn(&Path) -> Made;
 
 pub(crate) fn draw_all(to: &Path) -> Made {
-    let causes: [(&str, Cause); 6] = [
+    let causes: [(&str, Cause); 8] = [
         ("stopped", |around| crash(around, 1)),
         ("stopped-log", |around| {
             crash(around, 1)?;
@@ -40,6 +40,13 @@ pub(crate) fn draw_all(to: &Path) -> Made {
             write(around, WRONG)
         }),
         ("newer-file", |around| write(around, "version = 99\n")),
+        ("folder", |around| {
+            Ok(fs::create_dir_all(around.join("settings/settings.toml"))?)
+        }),
+        ("part-stopped", |around| {
+            let run = Run::begin(&folders(around), RunId::new(SystemTime::UNIX_EPOCH, 7))?;
+            Ok(run.end_with_problem()?)
+        }),
         ("start", |around| {
             fs::write(around.join("data"), "in the way")?;
             Ok(fs::write(around.join("logs"), "in the way")?)

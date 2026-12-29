@@ -26,7 +26,7 @@ fn enter_and_escape_close_the_window(cx: &mut TestAppContext) {
         let window = cx.windows()[0];
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
-            assert_eq!(window.find("close").focused(), Some(true));
+            assert_eq!(window.find("close-window").focused(), Some(true));
             window.press(key, cx);
         })
         .unwrap();
@@ -75,7 +75,7 @@ fn the_button_can_be_reached_at_every_size(cx: &mut TestAppContext) {
             let far = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
             window.scroll("already-open", far, cx);
             window.render_frame(cx);
-            let button = window.find("close").bounds();
+            let button = window.find("close-window").bounds();
             assert!(button.bottom() <= room.height, "{percent}: {button:?}");
             assert!(button.right() <= room.width && button.left() >= px(0.));
         })

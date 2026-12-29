@@ -309,6 +309,125 @@ fn a_file_of_a_newer_app_is_told_and_never_written(cx: &mut TestAppContext) {
     assert_eq!(read(around.path()), "version = 99\n");
 }
 
+/// Puts a folder in the place of the file, which no system can read as a file.
+fn hide(around: &Path) {
+    fs::rename(file(around), around.join("hidden.toml")).unwrap();
+    fs::create_dir_all(file(around)).unwrap();
+}
+
+fn show_again(around: &Path) {
+    fs::remove_dir(file(around)).unwrap();
+    fs::rename(around.join("hidden.toml"), file(around)).unwrap();
+}
+
+#[gpui_kit::test]
+fn a_choice_made_while_the_file_was_unreadable_stays_when_it_is_back(cx: &mut TestAppContext) {
+    for unreadable_from_the_start in [false, true] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        let around = tempfile::tempdir().unwrap();
+        write(around.path(), "interface.theme = \"light\"\n");
+        if unreadable_from_the_start {
+            hide(around.path());
+        }
+        let window = start_app(around.path(), cx);
+        if !unreadable_from_the_start {
+            hide(around.path());
+        }
+        cx.update(|cx| cx.dispatch_action(&Dark));
+        cx.run_until_parked();
+        assert_eq!(open_topics(cx), [Topic::NotSaved, Topic::Settings]);
+        show_again(around.path());
+        read_again(cx);
+        assert_eq!(look_now(cx).brightness, Brightness::Dark);
+        // The person can still save it.
+        assert_eq!(open_topics(cx), [Topic::NotSaved]);
+        click("try-again", window, cx);
+        assert!(read(around.path()).contains("dark"));
+        assert_eq!(open_topics(cx), []);
+        cx.quit();
+    }
+}
+
+#[gpui_kit::test]
+fn a_choice_that_failed_survives_a_file_that_cannot_be_read(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(
+        around.path(),
+        "[interface]\ntheme = \"light\"\ntext_size = 150\n",
+    );
+    start_app(around.path(), cx);
+    set_read_only(&file(around.path()), true);
+    cx.update(|cx| cx.dispatch_action(&Dark));
+    cx.run_until_parked();
+    set_read_only(&file(around.path()), false);
+    let chosen = look_now(cx);
+    assert_eq!(chosen.brightness, Brightness::Dark);
+    hide(around.path());
+    read_again(cx);
+    // The size does not jump to the usual one either.
+    assert_eq!(look_now(cx), chosen);
+    write_broken_and_repair(around.path(), cx);
+    assert_eq!(look_now(cx), chosen);
+    assert_eq!(open_topics(cx), [Topic::NotSaved]);
+}
+
+/// Lets the app see the file while a program has written only half of it.
+fn write_broken_and_repair(around: &Path, cx: &mut TestAppContext) {
+    show_again(around);
+    let whole = read(around);
+    write(around, "[interface");
+    read_again(cx);
+    write(around, &whole);
+    read_again(cx);
+}
+
+#[gpui_kit::test]
+fn a_closed_message_stays_away_while_one_of_its_problems_is_left(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "[interface]\ntheme = 1\ncontrast = 1\n");
+    let window = start_app(around.path(), cx);
+    click("close-message", window, cx);
+    write(
+        around.path(),
+        "[interface]\ntheme = \"dark\"\ncontrast = 1\n",
+    );
+    read_again(cx);
+    assert_eq!(open_topics(cx), []);
+    // A new problem comes alone, and one that was repaired is new when it is back.
+    write(around.path(), "[interface]\ntheme = 1\ncontrast = 1\n");
+    read_again(cx);
+    let told = words_of(window, cx);
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[1].starts_with("interface.theme"), "{told:?}");
+    // The same mistake with another value is new too.
+    click("close-message", window, cx);
+    write(around.path(), "[interface]\ntheme = 2\ncontrast = 1\n");
+    read_again(cx);
+    let told = words_of(window, cx);
+    assert_eq!(told.len(), 2, "{told:?}");
+}
+
+#[gpui_kit::test]
+fn a_file_that_cannot_be_read_says_what_is_wrong(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "");
+    let window = start_app(around.path(), cx);
+    write(around.path(), &"#".repeat(5 * 1024 * 1024));
+    read_again(cx);
+    let told = words_of(window, cx);
+    assert!(told[1].contains("4 MB"), "{told:?}");
+    write(around.path(), "");
+    hide(around.path());
+    read_again(cx);
+    let told = words_of(window, cx);
+    assert!(told[1].contains("folder"), "{told:?}");
+    cx.update(|cx| cx.dispatch_action(&Dark));
+    cx.run_until_parked();
+    let told = words_of(window, cx);
+    assert!(told[1].contains("cannot be used"), "{told:?}");
+}
+
 /// These use the test language, which a release does not have.
 #[cfg(debug_assertions)]
 #[gpui_kit::test]

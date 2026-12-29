@@ -10,7 +10,7 @@ use async_channel::Sender;
 use wrensmith_project::create_private_folder;
 use wrensmith_project::settings::SettingsFiles;
 
-use super::trouble::{self, Failure, Found};
+use super::trouble::{self, Failure, Found, Reading};
 use super::values::{Edit, Values};
 use super::watch::{Watch, WatchError};
 use crate::saving::Inbox;
@@ -29,6 +29,7 @@ pub(super) struct Files {
 pub(super) struct Round {
     pub(super) values: Values,
     pub(super) found: Vec<Found>,
+    pub(super) reading: Reading,
     pub(super) saved: Vec<Edit>,
     pub(super) failed: Vec<(Edit, Failure)>,
     /// Where a broken file went that had to make room for the choice.
@@ -68,9 +69,11 @@ impl Files {
                 }
             }
             let (values, found) = trouble::sort(&self.settings.read(None));
+            let reading = Reading::of(&found, &self.file());
             Round {
                 values,
                 found,
+                reading,
                 saved,
                 failed,
                 set_aside,

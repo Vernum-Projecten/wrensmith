@@ -41,6 +41,9 @@ toml_edit = "0.25.22"
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std"] }
 widestring = "1.2"
+objc2 = { version = "0.6.5", default-features = false }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSResponder"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
 winsafe = { version = "0.0.29", features = ["user"] }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_project = { path = "crates/wrensmith_project" }

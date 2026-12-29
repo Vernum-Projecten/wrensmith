@@ -4,9 +4,11 @@
 //! What can be wrong with a settings file, in a form that can be compared and told.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use wrensmith_project::settings::{Problem, ProblemKind, SetError, Settings, ValueProblem};
+use wrensmith_project::settings::{
+    Problem, ProblemKind, SetError, Settings, ValueMark, ValueProblem,
+};
 use wrensmith_project::{BrokenReason, ChangeError, SaveError};
 
 use super::values::Values;
@@ -20,8 +22,8 @@ pub(super) struct Found {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Trouble {
-    /// One value is wrong.
-    Value(&'static str, ValueProblem),
+    /// One value is wrong. The mark makes another wrong value another trouble.
+    Value(&'static str, ValueProblem, ValueMark),
     /// A project sets what only the person may decide.
     NotAllowed(&'static str),
     /// The setting is right, and we have no texts in that language.
@@ -57,6 +59,29 @@ impl Trouble {
     }
 }
 
+/// How far the file of the person could be used.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Reading {
+    /// Its values count.
+    Whole,
+    /// It has a mistake, or a newer app made it.
+    Unusable,
+    /// The system did not let us read it, which can last a moment only.
+    Refused,
+}
+
+impl Reading {
+    pub(super) fn of(found: &[Found], file: &Path) -> Self {
+        let own = found.iter().filter(|found| found.file == file);
+        let mut whole = own.filter(|found| found.trouble.is_whole_file());
+        match whole.next().map(|found| &found.trouble) {
+            None => Self::Whole,
+            Some(Trouble::Unreadable(_)) => Self::Refused,
+            Some(_) => Self::Unusable,
+        }
+    }
+}
+
 /// Separates what counts from what does not.
 pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
     let found = settings.problems().iter().map(|problem| Found {
@@ -68,7 +93,11 @@ pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
 
 fn trouble(problem: &Problem) -> Trouble {
     match &problem.kind {
-        ProblemKind::Value { setting, reason, .. } => Trouble::Value(setting, *reason),
+        ProblemKind::Value {
+            setting,
+            reason,
+            mark,
+        } => Trouble::Value(setting, *reason, *mark),
         ProblemKind::NotAllowed { setting } => Trouble::NotAllowed(setting),
         ProblemKind::Broken(BrokenReason::Syntax { line, .. }) => Trouble::Line(*line),
         ProblemKind::Newer(_) => Trouble::Newer,
@@ -89,6 +118,8 @@ pub(super) enum Failure {
     NotPermitted,
     /// The file itself needs a repair first.
     Broken,
+    /// It is no file of ours at all, such as a folder.
+    Unusable,
     Other,
 }
 
@@ -122,6 +153,10 @@ impl Failure {
             io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
                 Self::NotPermitted
             }
+            // The message about the file says what stands in the way.
+            io::ErrorKind::IsADirectory
+            | io::ErrorKind::NotADirectory
+            | io::ErrorKind::FileTooLarge => Self::Unusable,
             _ => Self::Other,
         }
     }
@@ -135,6 +170,7 @@ impl Failure {
             Self::DiskFull => "disk full",
             Self::NotPermitted => "not permitted",
             Self::Broken => "broken",
+            Self::Unusable => "unusable",
             Self::Other => "other",
         }
     }

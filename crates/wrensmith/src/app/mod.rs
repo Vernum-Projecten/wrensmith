@@ -3,6 +3,7 @@
 
 //! Starting and ending the app, and the commands that belong to no other part.
 
+mod alert;
 mod commands;
 mod edit;
 mod help;
@@ -12,9 +13,10 @@ use std::env;
 use std::error::Error;
 use std::time::Instant;
 
-use gpui_kit::{App, Task, application, assets::Assets};
+use gpui_kit::{App, AsyncApp, SharedString, Task, application, assets::Assets};
 use wrensmith_project::{Build, Folders, Surroundings};
 
+use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::{
@@ -95,7 +97,7 @@ fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &App) {
                 "the first window is open"
             );
         }
-        Err(error) => cx.update(|cx| stop(&error, cx)),
+        Err(error) => stop(&error, cx).await,
     })
     .detach();
 }
@@ -104,17 +106,24 @@ fn milliseconds(since: Instant) -> u64 {
     u64::try_from(since.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
+/// Says that there is no window, and ends the process as a failed run.
 #[expect(
     clippy::print_stderr,
     reason = "there is no window to show the error in"
 )]
-fn stop(error: &StartError, cx: &mut App) -> ! {
+async fn stop(error: &StartError, cx: &mut AsyncApp) -> ! {
     match error.source() {
         Some(cause) => eprintln!("{error}: {cause}"),
         None => eprintln!("{error}"),
     }
-    tracing::error!(%error, "the app stops");
-    process::quit_with(1, cx)
+    let cause = error.source().map_or_default(ToString::to_string);
+    tracing::error!(%error, cause, "the app stops");
+    cx.update(process::fail);
+    let title = SharedString::from(Text::new("cannot_start.title"));
+    let text = SharedString::from(Text::new("cannot_start.text"));
+    // The app is not borrowed here, because the box keeps handling events of the system.
+    alert::show(&title, &text, cx).await;
+    cx.update(|cx| process::quit_with(1, cx))
 }
 
 /// Prepares everything that a window needs, and shows the menus.
@@ -132,7 +141,7 @@ pub fn start(cx: &mut App) {
         let about = about::window_id(cx);
         let mut open = cx.windows().into_iter();
         if open.all(|window| Some(window.window_id()) == about) {
-            cx.quit();
+            process::quit(cx);
         }
     })
     .detach();

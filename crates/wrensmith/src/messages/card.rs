@@ -16,7 +16,7 @@ use gpui_kit::{
     Styled, TestSupportExt, Window, actions, div, prelude::FluentBuilder, rems,
 };
 
-use super::{Board, Card, Message, close, waiting};
+use super::{Board, Card, Message, close, skip_the_list, waiting};
 use crate::language::Text;
 use crate::menus::Menus;
 use crate::theme::TextSizes;
@@ -50,7 +50,11 @@ pub(super) fn card(message: Rc<Message>) -> Notification {
         .autohide(false)
         // The close button of GPUI Kit only shows under the mouse, so ours stands below.
         .closable(false)
-        .content(move |_, window, cx| content(&message, &scroll, window, cx))
+        .content(move |_, window, cx| {
+            // Runs when this drawing is done.
+            window.defer(cx, skip_the_list);
+            content(&message, &scroll, window, cx)
+        })
 }
 
 fn content(message: &Rc<Message>, scroll: &ScrollHandle, window: &Window, cx: &App) -> AnyElement {
