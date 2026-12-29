@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Vernum-Projecten/wrensmith"
+homepage = "https://wrensmith.eu"
+publish = false
+
+[workspace.dependencies]
+gpui-kit = "=1.2.0"
+proptest = "1.12"
+tempfile = "3.27"
+thiserror = "2.0.27"
+
+# ADR 0011 has the reasons. `all` and `pedantic` warn here, and CI turns every
+# warning into a failure.
+[workspace.lints.rust]
+unsafe_code = "deny"
+non_ascii_idents = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+let_underscore_drop = "deny"
+non_local_definitions = "deny"
+unexpected_cfgs = "deny"
+unused_must_use = "deny"
+ambiguous_negative_literals = "deny"
+explicit_outlives_requirements = "warn"
+unused_extern_crates = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+unimplemented = "deny"
+todo = "deny"
+panic_in_result_fn = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+as_conversions = "deny"
+float_cmp_const = "deny"
+lossy_float_literal = "deny"
+integer_division = "warn"
+let_underscore_must_use = "deny"
+unused_result_ok = "deny"
+map_err_ignore = "warn"
+iter_over_hash_type = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+exit = "deny"
+mem_forget = "deny"
+allow_attributes = "warn"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+create_dir = "deny"
+filetype_is_file = "deny"
+rc_mutex = "deny"
+verbose_file_reads = "deny"
+too_long_first_doc_paragraph = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+overflow-checks = true
+lto = "thin"
+strip = "symbols"

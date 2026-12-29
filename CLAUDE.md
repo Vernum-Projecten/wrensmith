@@ -4,7 +4,7 @@
 # CLAUDE.md
 
 Wrensmith is a planned desktop app for making Bevy games with AI and Blender.
-The repository holds the design. There is no code yet.
+The repository holds the design and the first code in `crates/`.
 
 - Read `docs/architecture.md` and `docs/adr/` before proposing structure, and
   `docs/engineering.md` before writing code. `docs/interface.md` covers screens.

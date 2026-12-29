@@ -28,8 +28,8 @@ use.
 - The shell and the engine may relax lints that fight GPUI or Bevy. Likely cases
   are `needless_pass_by_value`, `type_complexity` and `too_many_arguments` for
   Bevy systems. Each stands at the crate root with its reason.
-- CI runs format, clippy, tests, documentation and `cargo deny` on Windows,
-  macOS and Linux.
+- CI runs format, clippy, tests and documentation on Windows, macOS and Linux.
+  `cargo deny` runs once and looks at the libraries of all three.
 - Scripts are Bash. Python is used only inside Blender.
 
 ## Sources

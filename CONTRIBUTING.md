@@ -43,7 +43,17 @@ Comment on an issue before you start, so two people do not do the same work.
   submit.
 - The `conclusion` and `ai-statement` checks have to pass. Pull requests are squashed when merged.
 
-To run the checks yourself on macOS or Linux with Homebrew. On Windows, use them inside
+To build and start the app, install [Rust](https://rustup.rs) and run `cargo run`. On Linux it
+also needs the libraries named in [`ci.yml`](.github/workflows/ci.yml). These check the code:
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo nextest run --locked --workspace
+cargo deny check
+```
+
+To run the other checks yourself on macOS or Linux with Homebrew. On Windows, use them inside
 WSL:
 
 ```sh
