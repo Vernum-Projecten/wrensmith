@@ -378,6 +378,53 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 - `gpui_interop` shares frames on Windows through Direct3D.
   <https://github.com/bite-gpui/gpui_interop>
 
+## Starting other programs
+
+Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
+
+- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
+  program in its own session on macOS and Linux and in a job object on Windows. Without it we
+  would need `unsafe` code for both. Its source shows that the job gets
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
+  added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
+  Bytecode Alliance) sends signals and waits for a program without collecting it. `nix` has
+  no `waitid` on macOS. <https://docs.rs/rustix/1.1.7/rustix/process/>
+- `sysinfo` 0.40.5 (2026-11-30, MIT, by Guillaume Gomez) lists the processes on macOS. We
+  use it there only. Its start time is in whole seconds, and it is zero for a process of
+  another user. `libproc` 0.15.0 is exact, and needs `bindgen` and a C compiler to build. On
+  Linux we read `/proc` ourselves, because `sysinfo` calculates the start time from the
+  clock. <https://docs.rs/sysinfo/0.40.5/sysinfo/>,
+  <https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html>
+- `win32job` 2.1.0 (2026-11-10, MIT or Apache-2.0, by Ohad Ravid) puts a program that the
+  terminal started into a job. It is small, and we could replace it with one call of
+  `unsafe` code. <https://docs.rs/win32job/2.1.0/win32job/>
+- `windows-registry` 0.101.0 (2026-11-30, MIT or Apache-2.0, by Microsoft) reads the present
+  environment. GPUI Kit already brings it.
+  <https://docs.rs/windows-registry/0.101.0/windows_registry/>
+- `alacritty_terminal` 0.26.0 (Apache-2.0) is only used by the tests here. It adds variables
+  to the environment of the app and cannot remove one, and on Windows it starts one line of
+  text without quoting the program.
+- The runtime of an AppImage sets `APPIMAGE`, `APPDIR`, `OWD` and `ARGV0`.
+  <https://docs.appimage.org/packaging-guide/environment-variables.html> Its source shows
+  that it changes `HOME` and `XDG_CONFIG_HOME` when a folder for them lies beside the image.
+  <https://github.com/AppImage/type2-runtime/blob/main/src/runtime/runtime.c> `AppRun` puts
+  folders of the image in `PATH`, `LD_LIBRARY_PATH`, `PYTHONHOME`, `PYTHONPATH`,
+  `XDG_DATA_DIRS`, `PERLLIB`, `GSETTINGS_SCHEMA_DIR`, `QT_PLUGIN_PATH` and the ones of
+  GStreamer. <https://github.com/AppImage/AppImageKit/blob/master/src/AppRun.c>
+- `cmd.exe` looks in the current folder first, unless `NoDefaultCurrentDirectoryInExePath`
+  is set. <https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw>
+- The variables of the computer are in the registry under `Session Manager\Environment`.
+  <https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables> Those of
+  the user are in `HKEY_CURRENT_USER\Environment`.
+  <https://learn.microsoft.com/en-us/dotnet/api/system.environment.setenvironmentvariable>
+- Rust's standard library quotes the arguments of a `.bat` or `.cmd` file, and refuses a new
+  line in them. Read in its source at 1.100.1.
+  <https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/sys/args/windows.rs>
+- A process in a job starts its children in the same job, unless it uses WMI. When the last
+  handle to the job closes, the system ends them all.
+  <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>
+
 ## AI models on the user's own computer
 
 Read on 29 December 2026 in Ollama's documentation. Nothing was run.

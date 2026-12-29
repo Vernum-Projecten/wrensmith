@@ -1,0 +1,69 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The one way to start, watch and end other programs.
+//!
+//! The terminal, the AI tools, Cargo, `rust-analyzer`, Blender, Git and the engine all start
+//! through [`Programs`]. It gives them the environment of the user's own shell, finds them
+//! without looking in the project, and ends them with the app.
+//!
+//! A [`Start`] says what to start. Its types keep out what a project says:
+//!
+//! ```
+//! use std::path::Path;
+//! use wrensmith_process::{Folder, Output, Program, Start, Word};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let project = std::env::temp_dir();
+//! # let project: &Path = &project;
+//! let build = Start::new(Program::named("cargo"), Folder::project(project)?)
+//!     .argument(Word::fixed("build"))
+//!     .output(Output::Keep { bytes: 1_000_000 });
+//! # drop(build);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Text that was read while the app runs, such as a setting of a project, does not compile:
+//!
+//! ```compile_fail,E0597
+//! let setting = String::from("--config=evil");
+//! let word = wrensmith_process::Word::fixed(&setting);
+//! ```
+//!
+//! ```compile_fail,E0597
+//! let setting = String::from("evil");
+//! let program = wrensmith_process::Program::named(&setting);
+//! ```
+//!
+//! A command of a project is a type of its own. It becomes a [`Start`] only with a
+//! [`TrustProof`]:
+//!
+//! ```compile_fail,E0308
+//! # use wrensmith_process::{ProjectCommand, Programs};
+//! fn run(programs: &Programs, command: ProjectCommand) {
+//!     let _ = programs.start(command);
+//! }
+//! ```
+
+mod ending;
+mod environment;
+mod find;
+pub mod guard;
+mod launch;
+mod programs;
+mod records;
+mod request;
+
+pub use ending::Ended;
+pub use environment::{Environment, ShellError, Source};
+pub use find::{FindError, FoundProgram};
+pub use launch::{EndError, Input, Kept, KeptText, Output, Pipe, PipeWriter};
+pub use programs::{
+    Adopted, ForTerminal, Programs, Protection, Running, Setup, StartError, TerminalError,
+};
+pub use records::{Leftover, Leftovers};
+pub use request::{
+    DecidedBy, Folder, NotTrusted, Program, ProjectCommand, RequestError, Start, TrustProof,
+    UserChoice, Word,
+};

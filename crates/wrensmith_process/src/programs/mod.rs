@@ -1,0 +1,284 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Every program that the app started, from the start to the end.
+//!
+//! - `list`: what runs now, and who else knows about it
+//! - `running`: one program, for the part of the app that started it
+//! - `terminal`: a program that the terminal panel starts
+//! - `batch`: arguments for a batch file of Windows
+//! - `error`: why something did not start
+
+mod batch;
+mod error;
+mod list;
+mod running;
+mod terminal;
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+pub use error::{StartError, TerminalError};
+use list::List;
+pub use list::Protection;
+pub use running::Running;
+pub use terminal::{Adopted, ForTerminal};
+
+use crate::environment::{Answer, Environment, Source, Store};
+use crate::find::{self, FindError, FoundProgram};
+use crate::launch::{Blueprint, EndError};
+use crate::records::Leftovers;
+use crate::request::{Program, Start};
+
+/// Says what [`Programs`] needs to know about the app.
+#[derive(Clone, Debug)]
+pub struct Setup {
+    /// The environment that the app was started with, from [`Environment::of_the_app`].
+    pub environment: Environment,
+    /// The program file of the app, from [`std::env::current_exe`].
+    ///
+    /// It is started a second time as the [`guard`](crate::guard) on macOS and Linux.
+    pub app: PathBuf,
+    /// A folder of the app for the list of what runs. It is made when it is needed.
+    pub records: PathBuf,
+    /// How long the login shell may take to tell its environment, both tries together.
+    pub shell_limit: Duration,
+}
+
+impl Setup {
+    /// Uses the usual time limit of 15 seconds for the shell.
+    #[must_use]
+    pub fn new(environment: Environment, app: PathBuf, records: PathBuf) -> Self {
+        Self {
+            environment,
+            app,
+            records,
+            shell_limit: Duration::from_secs(15),
+        }
+    }
+}
+
+/// Starts every other program, and ends them all with the app.
+///
+/// The app has one of these. Dropping it ends every program at once, without asking.
+/// Use [`Programs::end_all`] to ask them first.
+#[derive(Debug)]
+pub struct Programs {
+    inner: Arc<Inner>,
+    leftovers: Leftovers,
+}
+
+#[derive(Debug)]
+struct Inner {
+    setup: Setup,
+    store: Store,
+    list: Arc<List>,
+}
+
+impl Programs {
+    /// Gets ready to start programs, and asks for the environment of the user in the background.
+    ///
+    /// It also looks for programs that an earlier run left behind, so call it outside the
+    /// interface thread.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StartError::System`] when the system gives no thread for the question.
+    pub fn open(setup: Setup) -> Result<Self, StartError> {
+        #[cfg(unix)]
+        let leftovers = crate::records::leftovers(&setup.records);
+        #[cfg(windows)]
+        let leftovers = Leftovers::default();
+        let inner = Arc::new(Inner {
+            list: List::open(&setup),
+            setup,
+            store: Store::asking(),
+        });
+        Inner::ask_in_the_background(&inner)?;
+        Ok(Self { inner, leftovers })
+    }
+
+    /// Returns what an earlier run of the app left running, and takes it out of this value.
+    ///
+    /// Nothing ends these programs by itself. Show them to the user.
+    pub fn take_leftovers(&mut self) -> Leftovers {
+        std::mem::take(&mut self.leftovers)
+    }
+
+    /// Says where the environment comes from, or `None` while the first question is open.
+    #[must_use]
+    pub fn source(&self) -> Option<Source> {
+        self.inner.store.known().map(|answer| answer.source.clone())
+    }
+
+    /// Says what ends the programs when the app is killed.
+    #[must_use]
+    pub fn protection(&self) -> Protection {
+        self.inner.list.protection()
+    }
+
+    /// Asks for the environment again, in the background.
+    ///
+    /// Programs that start in the meantime get the last one. Call this when the user installed
+    /// something: from a button such as "Look again", and when the window of the app comes to
+    /// the front while a program is missing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StartError::System`] when the system gives no thread for the question.
+    pub fn refresh(&self) -> Result<(), StartError> {
+        if self.inner.store.begin_again() {
+            let last = self.inner.store.known();
+            if let Err(error) = Inner::ask_in_the_background(&self.inner) {
+                // The question is not open any more, so the last answer counts again.
+                if let Some(last) = last {
+                    self.inner.store.answered(Answer::clone(&last));
+                }
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    /// Waits for the question that is open now, and says where the environment comes from.
+    #[must_use]
+    pub fn wait_for_environment(&self) -> Source {
+        self.inner.store.wait_until_answered().source.clone()
+    }
+
+    /// Finds a program without starting it. It waits for the first environment.
+    ///
+    /// `project` is the folder where nothing is taken from.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`FindError`] when there is no such program.
+    pub fn find(
+        &self,
+        program: &Program,
+        project: Option<&std::path::Path>,
+    ) -> Result<FoundProgram, FindError> {
+        let answer = self.inner.store.wait();
+        find::find(
+            program.which(),
+            &answer.environment,
+            &self.inner.setup.app,
+            project,
+        )
+    }
+
+    /// Starts a program. This waits for the first environment, so call it in the background.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`StartError`] that says what was wrong. Nothing runs then.
+    pub fn start(&self, start: Start) -> Result<Running, StartError> {
+        let (name, _, blueprint) = self.prepare(start)?;
+        let program = blueprint.program.clone();
+        let started = self.inner.list.launch(&name, blueprint).map_err(|error| {
+            if error.kind() == std::io::ErrorKind::InvalidInput {
+                StartError::Argument
+            } else {
+                StartError::DidNotStart { program, error }
+            }
+        })?;
+        started.map(Running::new).ok_or(StartError::Closing)
+    }
+
+    /// Ends every program: it asks first, and after `limit` the system ends what is left.
+    ///
+    /// Nothing can start any more after this.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`EndError`]. The other programs are ended all the same.
+    pub fn end_all(&self, limit: Duration) -> Result<(), EndError> {
+        self.inner.list.end_all(limit)
+    }
+
+    /// Turns a wish into exactly what the system has to do.
+    /// It returns the name of the program, whether it is a batch file, and the rest.
+    fn prepare(&self, start: Start) -> Result<(String, bool, Blueprint), StartError> {
+        let folder = start.folder.path().to_path_buf();
+        if !folder.is_dir() {
+            return Err(StartError::NoFolder(folder));
+        }
+        let found = self.find(&start.program, start.folder.project_root())?;
+        let mut environment = self.inner.store.wait().environment.clone();
+        if found.is_batch() {
+            // `cmd.exe` looks in the current folder first, which can be the project.
+            // https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw
+            environment.set("NoDefaultCurrentDirectoryInExePath", "1");
+        }
+        for (name, value) in start.environment {
+            match value {
+                Some(value) => environment.set(name, value.as_os_str()),
+                None => environment.remove(name),
+            }
+        }
+        let arguments: Vec<OsString> = start
+            .arguments
+            .iter()
+            .map(|word| word.as_os_str().to_os_string())
+            .collect();
+        if found.is_batch() {
+            batch::check(found.path(), &arguments)?;
+        }
+        let name = found
+            .path()
+            .file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned());
+        Ok((
+            name,
+            found.is_batch(),
+            Blueprint {
+                program: found.path().into(),
+                arguments,
+                environment,
+                folder,
+                input: start.input,
+                output: start.output,
+                errors: start.errors,
+            },
+        ))
+    }
+}
+
+impl Drop for Programs {
+    fn drop(&mut self) {
+        if let Err(error) = self.end_all(Duration::ZERO) {
+            tracing::warn!(%error, "a program is still running while the app ends");
+        }
+    }
+}
+
+impl Inner {
+    fn ask_in_the_background(inner: &Arc<Self>) -> Result<(), StartError> {
+        let inner = Arc::clone(inner);
+        thread::Builder::new()
+            .name("environment".into())
+            .spawn(move || {
+                let answer = inner.ask();
+                inner.store.answered(answer);
+            })
+            .map(drop)
+            .map_err(StartError::System)
+    }
+
+    #[cfg(unix)]
+    fn ask(&self) -> Answer {
+        crate::environment::ask(&self.setup.environment, self.setup.shell_limit, &|shell| {
+            self.list
+                .launch("login shell", shell)?
+                .ok_or_else(|| std::io::Error::other("the app is closing"))
+        })
+    }
+
+    #[cfg(windows)]
+    fn ask(&self) -> Answer {
+        crate::environment::ask(&self.setup.environment)
+    }
+}

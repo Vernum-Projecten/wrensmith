@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Starts one process and reads what it writes.
+//!
+//! This is the only place in Wrensmith that starts a program. Everything above it goes through
+//! [`Programs`](crate::Programs).
+//!
+//! - `spawn`: the start itself, with the means to end it again
+//! - `life`: waits for the process and ends it
+//! - `channel`: input and output
+//! - `kept`: output that is kept, up to a limit
+//! - `text`: puts characters together that arrive in pieces
+
+mod channel;
+mod kept;
+mod life;
+mod spawn;
+mod text;
+
+pub(crate) use channel::Channel;
+pub use channel::{Input, Output, Pipe, PipeWriter};
+pub use kept::{Kept, KeptText};
+pub use life::EndError;
+pub(crate) use life::{Life, Stage};
+#[cfg(unix)]
+pub(crate) use spawn::adopt;
+pub(crate) use spawn::{Blueprint, Started, spawn};

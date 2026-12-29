@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The small programs that the tests start. The first argument says which one.
+
+use std::env;
+use std::error::Error;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
+use std::process::{Child, ExitCode, Stdio};
+use std::thread;
+use std::time::Duration;
+
+use wrensmith_process::{Environment, Folder, Output, Program, Programs, Setup, Start};
+use wrensmith_process::{UserChoice, Word};
+
+type Answer = Result<(), Box<dyn Error>>;
+
+fn main() -> Result<ExitCode, Box<dyn Error>> {
+    if wrensmith_process::guard::stand_when_asked(env::args_os()) {
+        return Ok(ExitCode::SUCCESS);
+    }
+    let mut arguments = env::args_os().skip(1);
+    let task = arguments.next().unwrap_or_default();
+    let rest: Vec<PathBuf> = arguments.map(PathBuf::from).collect();
+    match (task.to_str().unwrap_or_default(), rest.as_slice()) {
+        ("arguments", rest) => print_arguments(rest)?,
+        ("environment", _) => print_environment()?,
+        ("copy", _) => drop(io::copy(&mut io::stdin(), &mut io::stdout())?),
+        ("code", [code]) => {
+            let code: u8 = code.to_str().unwrap_or_default().parse()?;
+            return Ok(ExitCode::from(code));
+        }
+        ("pieces", _) => print_in_pieces()?,
+        ("flood", _) => flood()?,
+        ("hold", [file]) => hold(file)?,
+        ("family", [mine, childs]) => family(mine, childs, false)?,
+        ("family-apart", [mine, childs]) => family(mine, childs, true)?,
+        ("orphan", [childs]) => drop(start_holding(childs, false)?),
+        ("app", [folder, guard]) => app(folder, guard.as_os_str() == "with-guard")?,
+        _ => return Ok(ExitCode::from(99)),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn print_arguments(arguments: &[PathBuf]) -> Answer {
+    let mut out = io::stdout().lock();
+    for argument in arguments {
+        out.write_all(argument.as_os_str().as_encoded_bytes())?;
+        out.write_all(b"\0")?;
+    }
+    Ok(())
+}
+
+fn print_environment() -> Answer {
+    let mut out = io::stdout().lock();
+    for (name, value) in env::vars_os() {
+        out.write_all(name.as_encoded_bytes())?;
+        out.write_all(b"=")?;
+        out.write_all(value.as_encoded_bytes())?;
+        out.write_all(b"\0")?;
+    }
+    Ok(())
+}
+
+/// Writes characters of more than one byte, with a pause in the middle of each.
+fn print_in_pieces() -> Answer {
+    let mut out = io::stdout().lock();
+    for byte in "é€🎮".as_bytes() {
+        out.write_all(&[*byte])?;
+        out.flush()?;
+        thread::yield_now();
+    }
+    Ok(())
+}
+
+fn flood() -> Answer {
+    let part = [b'x'; 8192];
+    let mut out = io::stdout().lock();
+    loop {
+        out.write_all(&part)?;
+    }
+}
+
+/// Locks a file for as long as this process lives, says so, and never ends by itself.
+fn hold(file: &PathBuf) -> Answer {
+    let file = File::create(file)?;
+    file.lock()?;
+    say("held")?;
+    loop {
+        thread::park();
+    }
+}
+
+fn say(word: &str) -> io::Result<()> {
+    let mut out = io::stdout().lock();
+    writeln!(out, "{word}")?;
+    out.flush()
+}
+
+fn family(mine: &PathBuf, childs: &PathBuf, apart: bool) -> Answer {
+    let _child = start_holding(childs, apart)?;
+    hold(mine)
+}
+
+/// Starts a process that holds a file, and waits until it does.
+#[expect(
+    clippy::disallowed_types,
+    reason = "this plays a program that starts others"
+)]
+fn start_holding(file: &PathBuf, apart: bool) -> Result<Child, Box<dyn Error>> {
+    let mut command = std::process::Command::new(env::current_exe()?);
+    command.arg("hold").arg(file).stdout(Stdio::piped());
+    #[cfg(unix)]
+    if apart {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+    }
+    #[cfg(windows)]
+    let _: bool = apart;
+    let mut child = command.spawn()?;
+    let mut line = String::new();
+    if let Some(out) = child.stdout.take() {
+        BufReader::new(out.take(100)).read_line(&mut line)?;
+    }
+    Ok(child)
+}
+
+/// Plays the app: it starts a program that has a child, and then never ends by itself.
+fn app(folder: &std::path::Path, with_guard: bool) -> Answer {
+    let me = env::current_exe()?;
+    let app = if with_guard {
+        me.clone()
+    } else {
+        folder.join("no-guard")
+    };
+    let setup = Setup::new(Environment::of_the_app(), app, folder.join("records"));
+    let programs = Programs::open(setup)?;
+    let me = me.to_str().ok_or("a path that is text")?.to_owned();
+    let start = Start::new(
+        Program::chosen(UserChoice::made_by_the_user(me)),
+        Folder::elsewhere(folder)?,
+    )
+    .argument(Word::fixed("family"))
+    .argument(Word::path(&folder.join("program"))?)
+    .argument(Word::path(&folder.join("child"))?)
+    .output(Output::Keep { bytes: 100 });
+    let running = programs.start(start)?;
+    let said = running
+        .output()
+        .is_some_and(|output| output.wait(Duration::from_secs(60)));
+    if !said {
+        return Err("the program said nothing".into());
+    }
+    say(&format!("{:?}", programs.protection()))?;
+    loop {
+        thread::park();
+    }
+}
