@@ -85,7 +85,8 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Tells that a settings file changed. The `notify-rs` project | One file, `preferences/watch.rs` |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
 | [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
-| [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` without `unsafe` in our code. One person | One line |
+| [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` and `MessageBox` without `unsafe` in our code. One person | Two lines |
+| [`objc2-app-kit`](https://docs.rs/objc2-app-kit/0.3.2/objc2_app_kit/), [`objc2-foundation`](https://docs.rs/objc2-foundation/0.3.2/objc2_foundation/), [`objc2`](https://docs.rs/objc2/0.6.5/objc2/) | 0.3.2, 0.3.2, 0.6.5 | MIT; `objc2-app-kit` also Zlib or Apache-2.0 | `NSAlert` without `unsafe` in our code. GPUI has them already, so they add no crate to the build. The `objc2` project | One function in `app/alert.rs` |
 
 - `tracing-appender` 0.2.6 starts a new file by time only. Its builder can keep the last
   files by number, and has no limit in bytes, for one file or for all together. So the
@@ -124,9 +125,32 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
     function runs. So a thread of ours listens for SIGHUP, SIGINT and SIGTERM.
   - All three give that function 200 milliseconds for work in the background, so we save
     before it returns.
+- A message box when no window opens, read on 2026-12-30:
+  - **macOS and Windows** have one of their own that needs nothing of GPUI:
+    [`NSAlert`](https://developer.apple.com/documentation/appkit/nsalert) and
+    [`MessageBoxW`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxw),
+    which can stand alone without an owner window. The box of macOS was tried in the real app.
+    **The one of Windows was only compiled.**
+  - **Linux** has none that every desktop shares. The
+    [notifications of freedesktop.org](https://specifications.freedesktop.org/notification-spec/latest/)
+    come closest, and GPUI sends them. **This was only compiled.**
+  - [`rfd`](https://docs.rs/rfd/0.18.0/rfd/) 0.18.0 (MIT) has all three. We do not use it: on
+    Linux its message box needs the program `zenity`, which a computer may lack, and for the
+    other two we have the calls already.
+- `nohup` starts a program with SIGHUP ignored, and
+  [POSIX.1-2024](https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html) keeps an
+  ignored signal ignored in a program that is started. Asking the system for it needs `unsafe`
+  code. So we start `/bin/sh`, which inherits the same, and let it send itself the signal.
+- A panic in the background of GPUI 0.3.0, read in its source on 2026-12-30: macOS and Windows end
+  the process, because the panic reaches a function of the system. On Linux only that thread
+  ends, and on every system the same holds for a thread that we start.
+- Wayland with a scale such as 150 percent: GPUI 0.3.0 measures the screen of a window with the
+  real scale, and the screens in its list with the next whole number. We always take the screen
+  from the list. **No such screen was tried,** a test has the numbers.
 - A change of a settings file, measured on 2026-12-29 on macOS 27 with a development build: the
   app needs 0.11 seconds after the system reports it. The system itself took 0.02 to 0.8 seconds,
-  and once 3.9, while other programs kept its `fseventsd` busy.
+  and once 3.9, while other programs kept its `fseventsd` busy. A second round on 2026-12-29 saw the
+  change within a second in 10 of 16 tries. So we promise no time.
 - A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
   uses one only for the first window of a process, and `activate` takes none. So a second
   start cannot pass its token on, and the system may only mark the window.

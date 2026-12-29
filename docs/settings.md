@@ -101,15 +101,19 @@ project on a disk that is not connected looks the same, so nothing is removed by
   file or the new one, whole.
 - If `settings.toml` is a symbolic link, it stays one.
 - A read-only file is not changed.
-- When you save the file in a text editor, the app shows the change as soon as your
-  system reports it, which is mostly within a second. The app also looks again when you return
-  to its window.
+- When you save the file in a text editor, the app shows the change soon after your system
+  reports it. On a busy computer that report can take some seconds, or not come at all. The app
+  always looks again when you return to its window.
 
 **A choice cannot be saved.** The app says why and what you can do, and offers to try again. What
 you chose counts until you quit, or until the file gets another value for that setting.
 
 **A value is wrong.** Only that setting falls back to the next lower level, and the app says
 which one it is and why.
+
+**The file cannot be read.** The app says what stands in the way, such as a missing permission, a
+folder with that name or a file of more than 4 MB. The settings that it read before keep
+counting, and what you chose in the meantime stays.
 
 **The file is broken.** The app says so, uses the other levels and does not touch the file, so
 you can repair it. If you change a setting in the app first, the broken file is copied to
@@ -128,7 +132,8 @@ whole file, and not only to the settings in it.
 
 The main window and the About window open where they were, with the same size, also when they
 were maximised or in full screen. If the screen is gone or became smaller, the window opens on
-a screen that is there and fits on it. The app writes the place half a second after you stop
+a screen that is there and fits on it. The old place stays in the file until you move the window,
+so it counts again when the screen is back. The app writes the place half a second after you stop
 moving the window, and when the window closes.
 
 - **macOS** does not tell the app that a window is zoomed. It opens with the same size as a
@@ -141,7 +146,13 @@ moving the window, and when the window closes.
 There is one Wrensmith at a time for each person, so two of them can never change the same file.
 Starting it again brings the open one to the front. On Wayland the system may only mark the
 window, because the app cannot pass on the permission to come forward. If the open app does not
-answer within five seconds, a small window says so and how to end it.
+answer within five seconds, a small window says so and how to end it. When the open app is just
+ending, the new one waits for that and then opens.
+
+## When the window cannot open
+
+This can happen with a broken driver of the graphics card. macOS and Windows show a message box,
+and Linux shows a notification. The next start that works says it once more and offers the log.
 
 ## Logs and crash reports
 
@@ -157,6 +168,12 @@ there. It leaves out the text of the error, because that can hold a part of your
 **After a crash** the next start says so once, also when there were more crashes. The message can
 show the report in your file manager, or the log if there is no report. It comes back at the next
 start until you close it.
+
+**When only a part stops** and the app goes on, a message says so at once, with the report. If you
+quit without closing it, the next start says it.
+
+**`nohup`** works on macOS and Linux: an app that you start with it goes on when the terminal
+closes.
 
 The names start with the date and time of the start in UTC:
 
