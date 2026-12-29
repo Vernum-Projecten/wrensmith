@@ -48,6 +48,9 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 - GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has
   accessibility support through AccessKit. Its `surface` element takes external
   frames on macOS and iOS only. <https://crates.io/crates/gpui>
+- GPUI's source has `set_menus`, `set_dock_menu` and `add_recent_document` for
+  system menus. GPUI Kit has `app_menu_bar` for a menu bar inside the window.
+  Neither has been tested on Linux yet.
 - GPUI Kit's `gpui-component` 1.2.0 is under Apache-2.0 and has docking, trees,
   tables, diffs and a command palette. <https://github.com/longbridge/gpui-kit>
 - Small experiments show Bevy inside GPUI by copying frames through main memory
