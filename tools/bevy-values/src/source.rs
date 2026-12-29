@@ -107,7 +107,7 @@ impl Crate {
                     if it.trait_.is_none() {
                         self.remember_names(&it);
                     }
-                    if let Some((_, of, _)) = &it.trait_
+                    if let Some((of, _)) = &it.trait_
                         && let Some(of) = of.segments.last()
                         && let syn::Type::Path(ty) = &*it.self_ty
                         && let Some(name) = ty.path.segments.last()
