@@ -21,7 +21,9 @@ pub(super) fn allow_to_come_forward(process: u32) {
     #[cfg(windows)]
     // NOTE: Microsoft, AllowSetForegroundWindow; when it is refused, the taskbar button of the
     // first app blinks instead, and no log is open yet.
-    drop(winsafe::AllowSetForegroundWindow(Some(process)));
+    match winsafe::AllowSetForegroundWindow(Some(process)) {
+        Ok(()) | Err(_) => {}
+    }
     #[cfg(not(windows))]
     let _: u32 = process;
 }
