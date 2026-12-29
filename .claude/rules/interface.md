@@ -27,3 +27,22 @@ use.
 - Long lists are virtual.
 - User-facing text comes from the translation files.
 - Copying or adapting code from Zed itself is not allowed. Much of it is GPL.
+
+## Read the page before you build the part
+
+GPUI Kit documents each subject at `https://gpui-kit.com/docs/<page>/`. Where a page and
+the source of the pinned version differ, follow the source.
+
+| You build | Read |
+|---|---|
+| Any screen | `design-guides`, `coding-guides`, `accessibility` |
+| State and work in the background | `entity`, `context`, `task`, `global` |
+| Menus, shortcuts and commands | `action`, `keybinding`, `focus`, `event` |
+| Windows and dialogs | `window`, `multi-window` |
+| Texts in the interface | `i18n`, `fonts`, `text-system`, `shared-string` |
+| Icons and pictures | `assets`, `image` |
+| The 3D view and other own drawing | `paint`, `element`, `geometry`, `native-extension` |
+| Something that has to be fast | `fps`, `view-cache`, `animation` |
+| Messages outside the window | `system-notification` |
+| Tests | `test`, `driver` |
+| Installers and updates | `packaging`, `auto-update` |

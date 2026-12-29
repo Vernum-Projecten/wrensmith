@@ -309,6 +309,13 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 
 Read on 2026-12-29 for ADR 0030.
 
+- GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
+  updater on macOS, the installer on Windows, and the package manager for a `.deb`.
+  <https://gpui-kit.com/docs/auto-update/>
+- `gpui-updater-core` 0.5.0 (2026-12-29, MIT or Apache-2.0) checks minisign signatures of
+  the download and the version file, the end date of that file, and the version inside the
+  signature. It forbids unsafe code. Signatures are optional until they are required in its
+  settings. <https://github.com/AprilNEA/gpui-updater>
 - `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
   takes the version from a JSON file without a signature.
   [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)
@@ -322,6 +329,17 @@ Read on 2026-12-29 for ADR 0030.
   <https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases>
 - GitHub Pages has a soft limit of 100 GB a month.
   <https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits>
+
+## Languages
+
+Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
+
+- GPUI Kit uses `rust-i18n` 4.2, and an app adds its own `locales` files next to it. The
+  app's texts win over those of GPUI Kit.
+- It does not choose between the forms for one and many, and does not format dates or
+  numbers. The app does that.
+- After a change of language the windows are drawn again and the menus are built again.
+- A language written from right to left needs its own work on every screen.
 
 ## Still to verify
 

@@ -17,21 +17,26 @@ certificates (ADR 0008).
 1. **The files stand on GitHub Releases.** A small file on `wrensmith.eu` names the newest
    version, the address of each download and its hash. The app never asks GitHub's API, which
    allows 60 requests an hour for one address.
-2. **`cargo-packager` makes the installers and `cargo-packager-updater` installs them.** The
-   same tools cover the Windows installer, the macOS app and the AppImage.
-3. **Our own key signs the downloads and the version file.** The library checks only the
-   download. Without our check of the version file, someone who takes over the website could
-   offer an old version with known problems as a new one.
+2. **`gpui-updater-core` checks, downloads and installs.** It replaces the whole macOS app,
+   the AppImage, and on Windows it runs an `.msi`. It needs no GPUI, so it lives in a crate
+   without an interface, and the shell shows its progress.
+3. **Our own key signs the downloads and the version file.** The version file also has an
+   end date, so an old copy of it stops working. The library accepts unsigned files by
+   default, so we set it to require a signature, and a test proves that.
 4. **An older version is never installed as an update.**
 5. **The user decides.** The app shows what is new and asks. It restarts only when nothing is
    unsaved and no game or agent runs. The check can be turned off.
-6. **A `.deb` does not update itself.** The app says that a new version exists. Updates
-   through `apt` need a package server of our own, which can come later.
+6. **Whoever installed the app updates it.** An app installed through `apt`, winget or
+   Homebrew does not replace itself. It says that a new version exists and how to get it.
+   Updates through `apt` need a package server of our own, which can come later.
+7. **Which tool makes the `.dmg`, `.msi`, AppImage and `.deb` is chosen in the same test.**
+   `cargo-packager` makes all four.
 
 ## Alternatives
 
 | Choice | Why not |
 |---|---|
+| `cargo-packager-updater` | Checks the download with our key, and leaves the version file unsigned. Last release 2025-07-21. The second choice |
 | Velopack | Checks the size and hash and no key of ours, and makes no `.deb` |
 | Sparkle | Very good, but macOS only. It stays the second choice there |
 | WinSparkle | Windows only |
@@ -42,7 +47,8 @@ certificates (ADR 0008).
 
 - The private key never stands in the repository. Losing it means that installed apps
   accept no more updates, so it needs a safe copy.
-- `cargo-packager-updater` had its last release on 2025-07-21. Its licence lets us
-  continue it ourselves.
+- `gpui-updater` is young: its repository began on 2026-05-31, and one person wrote most of
+  it. We pin the exact version and read what changed before every upgrade. Its licence (MIT
+  or Apache-2.0) lets us continue it ourselves.
 - It downloads while the thread waits, so it gets its own thread, away from the interface.
 - Windows warns about our installer until it is signed (issue 31).
