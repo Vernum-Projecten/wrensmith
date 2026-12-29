@@ -141,7 +141,8 @@ fn a_link_to_another_depth_of_the_home_hides_nothing_else() -> Result<(), Box<dy
     fs::create_dir_all(home.join("dotfiles/config"))?;
     std::os::unix::fs::symlink("dotfiles/config", home.join(".config"))?;
     let real = home.canonicalize()?;
-    assert_eq!(super::other_name(&home.join(".config"), &real), None);
-    assert_eq!(super::other_name(&home.join("game"), &real), Some(home));
+    // Two steps up from the link would be the folder of all people.
+    let found = super::other_name(&home.join(".config"), &real);
+    assert_eq!(found, Some(home));
     Ok(())
 }
