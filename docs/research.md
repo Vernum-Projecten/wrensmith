@@ -242,16 +242,57 @@ This is a reading of public pages by a developer. It is no legal advice.
 
 Read on 29 December 2026, mostly through search summaries. Nothing was run on Windows.
 
-- Microsoft's Artifact Signing is open to organisations in the EU. Private persons can
-  use it only in the USA and Canada. It costs about 10 dollars a month. New programs can
-  still show a warning until they are known.
-  <https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options>
 - Codex runs on Windows with its own sandbox.
   <https://developers.openai.com/codex/app/windows>
 - Claude Code runs on Windows with PowerShell, according to guides by others. Its own
   installation page still has to be read, and so does Google's page for Antigravity.
 - `gpui_interop` shares frames on Windows through Direct3D.
   <https://github.com/bite-gpui/gpui_interop>
+
+## Signing on Windows
+
+Read on 29 December 2026 on Microsoft's own pages, except where noted. This is for later.
+Nothing is set up.
+
+Signing puts a proven name on a program. Windows then shows who made it, and that nobody
+changed it. SmartScreen also looks at how often a program or its maker was seen before.
+
+| Way | Price | Who | First downloads |
+| --- | --- | --- | --- |
+| [Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options), MSIX package | Free, Microsoft signs | Worldwide | No warning |
+| [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) from Microsoft | About $9.99 a month | Organisations in the EU and several other countries. Private persons only in the USA and Canada | Can warn |
+| [SignPath Foundation](https://signpath.org/terms) | Free for open source | Projects that are already released. The foundation is shown as the maker | Not stated there |
+| Normal (OV) certificate | $150 to $300 a year | Worldwide | Can warn |
+| Expensive (EV) certificate | $400 a year or more | Worldwide | Can warn, no better since 2024 |
+| No signature | Free | Everyone | Strong warning |
+
+How Artifact Signing goes:
+
+1. Make a Microsoft Entra tenant and a paid Azure subscription. A free or trial one is
+   [refused](https://learn.microsoft.com/en-us/azure/artifact-signing/faq).
+2. Make a signing account. Two of the regions are West Europe and North Europe.
+3. Microsoft checks the organisation. This takes some business days, and it can ask for
+   papers. The link in its email is valid for seven days.
+4. Make a certificate profile. The name on it is the legal name of the organisation.
+5. GitHub Actions signs each release. No USB key is needed.
+
+A warning goes away as more people install the program. Microsoft
+[says](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+this can take several weeks and hundreds of installs, with no exact number. Signing every
+version with the same name lets a new version keep that trust. An unsigned one starts from
+zero each time.
+
+## Blender licence
+
+Read on 29 December 2026. The owner supplied the text of Blender's licence page.
+
+- Published scripts that use Blender's Python interface need a GPL compliant licence.
+  <https://www.blender.org/about/license/#add-ons>
+- Blender's extension site requires GPL-3.0-or-later for add-ons, and public domain (CC0)
+  for assets in them.
+  <https://docs.blender.org/manual/en/latest/advanced/extensions/licenses.html>
+- What someone makes with Blender is their own property, including `.blend` files, also in
+  commercial games. <https://www.blender.org/about/license/#artwork>
 
 ## Still to verify
 
@@ -265,8 +306,6 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 These come from general knowledge. The official pages could not be read by an
 automated client on the date above.
 
-- The licence that Python code using Blender's `bpy` module needs when it is
-  distributed. <https://docs.blender.org/manual/en/latest/advanced/extensions/licenses.html>
 - Blender's flags for background mode and for disabling embedded scripts.
   <https://docs.blender.org/manual/en/latest/advanced/command_line/arguments.html>
 - Which hardened runtime entitlements the macOS app needs.
