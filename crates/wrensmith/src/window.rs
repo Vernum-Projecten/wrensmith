@@ -113,6 +113,8 @@ pub(crate) fn follow_appearance(window: &mut Window, cx: &mut App) -> Subscripti
 
 /// Keeps the title of the window in the language of the app.
 pub(crate) fn follow_language(title: Text, window: &mut Window, cx: &mut App) -> Subscription {
+    // The language can change between asking for the window and its opening.
+    window.set_window_title(&SharedString::from(title));
     window.observe_global::<LanguageChanged>(cx, move |window, _| {
         window.set_window_title(&SharedString::from(title));
     })

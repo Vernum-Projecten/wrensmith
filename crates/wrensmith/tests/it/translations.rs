@@ -52,6 +52,9 @@ impl Translations {
     }
 
     fn problem(&self, texts: &Texts, key: &str, text: &str) -> Option<&'static str> {
+        if text.trim().is_empty() {
+            return Some("is empty, so nothing is shown. Leave it out to show English");
+        }
         if text.contains("...") {
             return Some("has three dots in place of …");
         }
@@ -66,6 +69,11 @@ impl Translations {
                 return Some("is not used");
             }
             let english = &self.languages["en"];
+            if is_counted(texts, whole) != is_counted(english, whole)
+                && (english.contains_key(whole) || is_counted(english, whole))
+            {
+                return Some("has forms for a number in one language only");
+            }
             let other = format!("{whole}.other");
             // A missing English text is reported by its key.
             english.get(whole).or_else(|| english.get(&other))?
@@ -120,10 +128,13 @@ fn wrong_forms(language: &str, texts: &Texts) -> Vec<String> {
 
 /// Returns the keys in the source, or the place where a key is no literal.
 fn keys(source: &str) -> Result<BTreeSet<String>, String> {
-    let calls = source.split("Text::new(").skip(1);
+    // The backtick is for a mention in a comment.
+    let calls = source.split("Text::new").skip(1);
     calls
+        .filter(|rest| !rest.starts_with('`'))
         .map(|rest| {
-            let literal = rest.trim_start().strip_prefix('"');
+            let literal = rest.strip_prefix('(').map(str::trim_start);
+            let literal = literal.and_then(|text| text.strip_prefix('"'));
             let key = literal.and_then(|text| text.split_once('"'));
             key.map(|(key, _)| key.to_owned())
                 .ok_or_else(|| rest.chars().take(40).collect())
@@ -262,6 +273,20 @@ fn a_wrong_set_of_forms_is_a_problem() {
 }
 
 #[test]
+fn an_empty_text_is_a_problem() {
+    let found = problems(&[ENGLISH, ("nl", &[("title", " ")])]);
+    let expected = "nl: title is empty, so nothing is shown. Leave it out to show English";
+    assert_eq!(found, [expected]);
+}
+
+#[test]
+fn forms_for_a_number_in_one_language_are_a_problem() {
+    let found = problems(&[ENGLISH, ("ja", &[("files", "%{count}個")])]);
+    let expected = "ja: files has forms for a number in one language only";
+    assert_eq!(found, [expected]);
+}
+
+#[test]
 fn three_dots_are_a_problem() {
     let found = problems(&[ENGLISH, ("nl", &[("title", "Over %{name}...")])]);
     assert_eq!(found, ["nl: title has three dots in place of …"]);
@@ -271,5 +296,6 @@ fn three_dots_are_a_problem() {
 fn a_key_in_the_code_is_always_a_literal() {
     let found = keys("Text::new(\"a.b\"), Text::new(\n    \"c\",\n)").unwrap();
     assert_eq!(found.into_iter().collect::<Vec<_>>(), ["a.b", "c"]);
-    assert_eq!(keys("Text::new(key)"), Err("key)".to_owned()));
+    assert_eq!(keys("Text::new(key)"), Err("(key)".to_owned()));
+    assert_eq!(keys("map(Text::new)"), Err(")".to_owned()));
 }

@@ -220,9 +220,10 @@ mod test_language {
             }
             let drawn = drawn.take();
             assert!(drawn.contains("[Licence Licence]"), "{drawn:?}");
+            // GPUI measures the letters one by one when it shortens a title, as on Linux.
             let skipped: Vec<_> = drawn
                 .iter()
-                .filter(|text| !text.is_empty() && !is_translated(text))
+                .filter(|text| text.chars().count() > 1 && !is_translated(text))
                 .filter(|text| !same.contains(text.as_str()))
                 .collect();
             assert!(skipped.is_empty(), "{skipped:?}");
