@@ -64,11 +64,14 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 
 ## Add
 
-What you add stands where you look, and is selected.
+What you add stands where you look, and is selected. The + in the scene tree opens a window
+with the same things in groups, with pictures and a search field. It offers what fits the scene.
 
 | Item | For | Phase |
 | --- | --- | --- |
 | Empty thing, Shape, Light, Camera | SCN-22 | 1 |
+| Picture (2D scene) | SCN-46 | 1 |
+| Tiles, Moving picture (2D scene) | SCN-47, SCN-48 | 2 |
 | Asset from the project… | SCN-22, AST-6 | 1 |
 | Component to the selection… | SCN-8 | 1 |
 | Describe it to the agent… | TSK-1 | 1 |
@@ -86,10 +89,11 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 
 | Item | For | Phase |
 | --- | --- | --- |
-| Scene | SCN-42 | 1 |
+| 3D scene, 2D scene | SCN-42, SCN-45 | 1 |
 | Rust file | COD-1 | 1 |
 | Folder | AST-1 | 1 |
 | Material, Effect | SCN-17, SCN-18 | Later |
+| Clip from pictures, Tiles | SCN-47, SCN-48 | 2 |
 | Animation, Cutscene | SCN-15, SCN-28 | Later |
 | Game menu | SCN-20 | Later |
 
@@ -101,6 +105,7 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, Mixer later |
 | Layouts, Save the layout, Reset the layout | | DSK-7 | 1 |
 | Focus on the selection, Show everything | | SCN-13 | 1 |
+| Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
 | Lit, Unlit, Wireframe | | SCN-14 | 1 |
 | Grid, Lights, Cameras, Collision shapes | | SCN-14 | 1 |

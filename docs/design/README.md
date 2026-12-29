@@ -22,9 +22,9 @@ Projects, what waits for you, and the state of this computer. Requirements: PRJ-
 
 ### New project
 
-Template, name and folder. Requirements: PRJ-1, FST-2.
+A 3D or 2D template, a name and a folder. Requirements: PRJ-1, FST-2.
 
-![New project screen: template, name and folder](new-project.jpg)
+![New project screen: a 3D or 2D template, a name and a folder](new-project.jpg)
 
 ### Setup
 
@@ -264,9 +264,15 @@ Shots, movement, light, music and texts on a timeline. Requirements: SCN-28.
 
 ### Add
 
-One menu with everything you can add. Requirements: SCN-22.
+Groups at the left, and pictures of what you can add. Requirements: SCN-22.
 
-![Add screen: one menu with everything you can add](add.jpg)
+![Add screen: groups at the left, and pictures of what you can add](add.jpg)
+
+### Add while you search
+
+Typing gives one list of matches. Requirements: SCN-22.
+
+![Add while you search screen: typing gives one list of matches](add-search.jpg)
 
 ### Create
 
@@ -437,6 +443,38 @@ An agent makes a model in Blender. Requirements: BLN-4, BLN-5.
 A tour in the real editor. Requirements: FST-4.
 
 ![First steps screen: a tour in the real editor](first-steps.jpg)
+
+## Make a 2D game
+
+### A 2D scene
+
+Pictures and tiles in a flat view, in the same project as the 3D island. Requirements: SCN-45, SCN-46.
+
+![A 2D scene screen: pictures and tiles in a flat view, in the same project as the 3D island](scene-2d.jpg)
+
+### Paint tiles
+
+Brushes, the tiles of a picture, and layers. Requirements: SCN-47, SCN-49.
+
+![Paint tiles screen: brushes, the tiles of a picture, and layers](tiles.jpg)
+
+### Animate with pictures
+
+Frames in a row, with their time and events. Requirements: SCN-48.
+
+![Animate with pictures screen: frames in a row, with their time and events](frames.jpg)
+
+### Cut a picture
+
+Turning one picture into frames or tiles. Requirements: SCN-48.
+
+![Cut a picture screen: turning one picture into frames or tiles](cut-picture.jpg)
+
+### Add in a 2D scene
+
+The same window, with what fits a flat scene. Requirements: SCN-22, SCN-46.
+
+![Add in a 2D scene screen: the same window, with what fits a flat scene](add-2d.jpg)
 
 ## Logo
 

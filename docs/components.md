@@ -42,7 +42,7 @@ component differ in a detail, the component wins.
 | Settings and project settings | `Settings` | One column. It can open at one setting. It writes at every letter, so a project needs our own fields |
 | Dialogs with fields | `Form`, `Field` | |
 | Cards of which you choose one | `Radio` and `RadioGroup` of Base with our look | Arrow keys come with it |
-| Command palette and the add menu | `Command` | Groups and no submenus. It finds exact text only |
+| Command palette, and the matches in the add window | `Command` | Groups and no submenus. It finds exact text only |
 | Code editor | `Editor` | Completion, errors and hover are ready to fill. Lines of our own inside the code are not possible |
 | Changed code, and merging it | `Diff`, `DiffFile::parse_conflicts` | It scrolls itself, so it never stands in another scrolling area |
 | A few lines of code with a message | `DiffFile::excerpts` | |
@@ -70,6 +70,7 @@ component differ in a detail, the component wins.
 | Position, rotation and scale | Three `NumberInput` with a coloured letter. We add changing a value by dragging, which GPUI Kit does not have |
 | Asset grid with pictures | `VirtualList` with our own tile |
 | A field that takes an asset | `Select` with a small picture, and dropping onto it |
+| Add window | `Tabs` of Base upright for the groups, a grid of our own tiles, and `Command` for the matches while you type. No component has groups, pictures and search together |
 | Undo list | `List`, filled by our own commands (ADR 0020). `UndoHistory` does not let anyone read its steps |
 | Comparing two pictures | Two `Image` and one `Slider` |
 

@@ -44,5 +44,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0031](0031-interface-by-capability.md) | The interface is grouped by capability | Accepted |
 | [0032](0032-fixed-from-the-first-release.md) | Names, folders and formats that are fixed from the first release | Accepted |
 | [0033](0033-open-what-you-change.md) | You open the thing that you want to change | Accepted |
+| [0034](0034-2d-and-3d.md) | One project can hold 2D and 3D, and each scene is one of them | Proposed, S8 |
 
 A new record copies the headings of an existing one and takes the next number.

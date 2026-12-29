@@ -14,6 +14,7 @@ is built.
 | Area | In the other engines | Wrensmith |
 | --- | --- | --- |
 | Scene, 3D view, inspector, assets | All three | First release |
+| 2D games, also mixed with 3D | All three | Scenes with pictures in the first release. Tiles and animation with pictures after it, see [ADR 0034](adr/0034-2d-and-3d.md) |
 | Templates that copies follow | Blueprints, prefabs, scenes | After it, format decided now |
 | Undo history as a list | All three | Undo in the first release, the list after it |
 | Code beside the game | Godot has its own editor, the others open another program | First release |
@@ -38,7 +39,6 @@ is built.
 | Multiplayer | All three | No tools planned. Bevy libraries can be used in code |
 | Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
 | Phones, web and consoles | All three to some degree | Windows, macOS and Linux only. The game is a Bevy project, so other targets can be built outside Wrensmith |
-| 2D games | All three | No tools planned. The focus is 3D |
 | Visual scripting | Unreal and Unity | Left out |
 
 ## What Wrensmith does differently

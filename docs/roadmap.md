@@ -30,7 +30,7 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 
 1. Project creation, trust prompt, toolchain check, menus, movable panels, settings, and
    the list of background work.
-2. The 3D view with its camera and handles, scene tree, inspector, asset browser and
+2. The view with its camera and handles, for 3D scenes and for 2D scenes with pictures, scene tree, inspector, asset browser and
    console. Commands with undo, saving and recovery come with the first edit.
 3. Play, and changed values and assets going into the running game.
 4. The add menu, right-click menus, working on several things at once, and the small code
@@ -38,10 +38,11 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 5. The agent terminal with adapters that a user can add, the MCP server with its button,
    checkpoints, the message box on a selection, and tasks with proof.
 
-Three smaller spikes belong to later work. S4 checks early in this phase that a
+Four smaller spikes belong to later work. S4 checks early in this phase that a
 notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
 that saving in Blender updates the scene (ADR 0006). S6 checks early in phase 1 how
-Rust code can change while the game runs, and how long each way takes (ADR 0025).
+Rust code can change while the game runs, and how long each way takes (ADR 0025). S8
+checks before the 2D view is built that a 2D scene can be edited in our window (ADR 0034).
 
 **Proof:** the example game is built in Wrensmith: terrain, plants and moving
 characters. Part of it is made by hand and part by an agent.
@@ -49,7 +50,8 @@ characters. Part of it is made by hand and part by an agent.
 ## Phase 2: your own models, and more tools
 
 Blender export on save, model preview, a material editor, templates, collision shapes,
-controls, light and sky, the undo list and a profiler.
+controls, light and sky, the undo list and a profiler. For 2D games: tiles, animation with pictures
+and collision shapes.
 
 **Proof:** two people outside the project each start a small game of their own, with
 their own models, and say what they missed.

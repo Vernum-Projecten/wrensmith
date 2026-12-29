@@ -41,6 +41,8 @@ each point is tried again then. A point leaves this list when the app has it.
   only the arrow to do that.
 - **Message box:** a `Popover` closes when you click outside it. Here you click in the 3D view
   to add a thing, so only Escape and the cross close it.
+- **Add window:** the left and right arrow go between groups and pictures, and typing starts the
+  search from anywhere in it. Escape first clears the search, and then closes.
 - **Assets:** a double-click opens, and so does Enter. In the drawing on the canvas one click
   opens, because a drawing has no double-click.
 - **Right-click menus** are `NativeMenu`, without shortcuts and without red items.
@@ -93,7 +95,21 @@ each point is tried again then. A point leaves this list when the app has it.
 
 "Throw away" in Git asks first, because it cannot be undone.
 
+## 2D games
+
+- **Switch 3D or 2D:** each scene opens the right way. The switch is there for a scene that
+  holds both kinds, and then shows one kind at a time.
+- **Handles:** Bevy draws its own handles with a 3D camera. S8 finds out what a 2D view needs.
+- **Tiles:** the brushes work like those of terrain, and each one has a key. Tiles that you
+  place in one drag are one step to undo.
+- **Frames:** the arrow keys go to the frame before and after, and moving a frame works with
+  the keyboard too.
+- **Cut a picture:** the numbers of the frames stay the same when the picture is saved again
+  with the same size. When the size changes, the app shows the clips that no longer fit.
+
 ## Not drawn yet
+
+- An empty 2D scene, playing a 2D scene, and the collision shapes of tiles.
 
 - Setup on Windows, with Visual Studio Build Tools, and on Linux, with a C compiler.
 - The signing row of "Build the game" on Windows. Linux has none.

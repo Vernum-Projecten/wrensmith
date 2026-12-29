@@ -19,7 +19,7 @@ for Bevy 0.20 were read on crates.io, see the [research](../research.md#librarie
 
 | Area | Choice | Why |
 | --- | --- | --- |
-| Physics | `avian3d` | Made for Bevy, so its values are components the inspector can show. The most downloaded of the two |
+| Physics | `avian3d` | Made for Bevy, so its values are components the inspector can show. The most downloaded of the two. `avian2d` for 2D scenes ([ADR 0034](0034-2d-and-3d.md)) |
 | Controls | `bevy_enhanced_input` | Has situations and conditions, close to what Unreal users know |
 | Path finding | `bevy_rerecast` for the ground, `bevy_landmass` for the walkers | Both support Bevy 0.20 |
 | Particles | `bevy_hanabi` | Runs on the graphics card, and is the most downloaded |
