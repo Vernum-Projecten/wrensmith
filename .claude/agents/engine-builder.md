@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: engine-builder
 description: Writes and changes the Bevy side of Wrensmith (crates/wrensmith_engine and the part inside a game). Use for scenes, the 3D view, picking, handles, play mode and hot reload.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # scripts/gh/rel.sh: the deterministic GitHub issue-relationship helper.

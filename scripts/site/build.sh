@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Builds wrensmith.eu into site/dist: the front page, and the documentation under /docs/.
 # Needs mdBook. Look at it with: python3 -m http.server --directory site/dist

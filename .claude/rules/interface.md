@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 paths: ["crates/wrensmith/**", "crates/wrensmith_terminal/**"]
 ---

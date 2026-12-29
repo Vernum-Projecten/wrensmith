@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # 0021: Plain Bevy files, without hidden ids

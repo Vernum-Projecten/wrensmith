@@ -1,5 +1,5 @@
 ---
-# SPDX-FileCopyrightText: 2026 Vernum Projecten B.V.
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: core-builder
 description: Writes and changes the crates without GPUI or Bevy, which are project, link, agents, task, checkpoint, blender, lsp and mcp. Use for files, processes, protocols, Git checkpoints and tools for AI.

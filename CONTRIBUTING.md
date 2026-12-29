@@ -1,4 +1,4 @@
-<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # Contributing to Wrensmith
@@ -83,4 +83,5 @@ A new document also goes into `docs/SUMMARY.md`.
 
 Wrensmith is licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at
 the user's choice. Unless you say otherwise, a contribution you submit is licensed
-under both, without extra terms.
+under both, without extra terms. You keep the copyright of what you write. That is why files
+name "Wrensmith contributors" and no company. You sign nothing over to anyone.
