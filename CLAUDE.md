@@ -40,6 +40,17 @@ The repository holds the design. There is no code yet.
   starting work, and file issues with `scripts/gh/fields.sh new`.
 - Relationships go through `scripts/gh/rel.sh`, and the board through
   `scripts/gh/project.sh`.
+- Agents are in `.claude/agents/`. `engine-builder`, `interface-builder` and `core-builder`
+  each write their own crates, `fact-finder` looks up outside facts. Use a builder when work
+  can be split, and never two for the same crate at once.
+- An agent that writes, tests or reviews has its own Claude worktree under
+  `.claude/worktrees/`, made from the last commit of the current branch. Commit first.
+- The main session reads the commits of a builder and brings them to the branch of the
+  issue with `git cherry-pick -S`.
+- Give `change-reviewer` and `proof-tester` the commit to look at. Code goes past the first,
+  and visible behaviour past the second, before a pull request.
+- The main session works in the project folder itself, also for a spike, so the owner can
+  see it.
 - Prose follows `.claude/rules/writing-style.md`.
 - Changes reach `main` through a pull request. Only the owner merges past a
   failing check.
