@@ -38,5 +38,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0025](0025-hot-reload.md) | Changes reach the running game as fast as they can | Proposed, S6 |
 | [0026](0026-working-together.md) | Working together through Git first, live sessions later | Accepted |
 | [0027](0027-three-systems.md) | Windows, macOS and Linux are equal | Accepted |
+| [0028](0028-domain-and-app-id.md) | wrensmith.eu, and one app id everywhere | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

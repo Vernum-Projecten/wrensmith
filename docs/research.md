@@ -276,5 +276,6 @@ automated client on the date above.
 
 On the date above, `wrensmith` was unused on crates.io, and a GitHub repository
 search found nothing. A user account with that name exists on GitHub, and
-`wrensmith.com` is registered. A web search found no product with the name. A
+`wrensmith.com` is registered by someone else. The owner registered `wrensmith.eu` the
+same day. A web search found no product with the name. A
 trademark register search is still needed before the public release.
