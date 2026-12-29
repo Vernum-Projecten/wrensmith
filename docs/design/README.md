@@ -52,6 +52,24 @@ Scene tree, 3D view, inspector, assets, and the message box on a selection. Requ
 
 ![Scene screen: scene tree, 3D view, inspector, assets, and the message box on a selection](scene.jpg)
 
+### Every kind of value
+
+The fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values. Requirements: SCN-37 to SCN-41.
+
+![Every kind of value screen: the fields of the inspector for each kind of value in Bevy, with units, optional values, lists, links and locked values](values.jpg)
+
+### A camera
+
+A camera is selected, with its own values and a small picture of what it sees. Requirements: SCN-12, SCN-37, SCN-50.
+
+![A camera screen: a camera is selected, with its own values and a small picture of what it sees](camera.jpg)
+
+### Settings of the scene
+
+Background, light from everywhere, sound, time and values of the game that belong to the whole scene. Requirements: SCN-51.
+
+![Settings of the scene screen: background, light from everywhere, sound, time and values of the game that belong to the whole scene](scene-settings.jpg)
+
 ### Code
 
 The built-in code editor, with the running game beside it. Requirements: COD-1 to COD-6, CTL-1.
