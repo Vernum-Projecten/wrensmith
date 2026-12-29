@@ -24,6 +24,10 @@ the maker owns. The owner registered `wrensmith.eu` on 2026-12-29.
 4. The site needs no account, sets no tracking cookies and counts no visitors without
    asking.
 
+5. GitHub Pages serves the site. The front page is in `site/`, and mdBook makes the
+   documentation from `docs/`, so every text exists once. Fonts and pictures come from our
+   own address.
+
 ## Consequences
 
 - The domain has to stay registered as long as people use the app. Someone who takes it

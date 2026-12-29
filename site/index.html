@@ -1,0 +1,130 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wrensmith, a game editor for Rust and Bevy</title>
+<meta name="description" content="Wrensmith is an open source game editor for Rust and Bevy, with your own AI tool working inside it. For Windows, macOS and Linux. It is being built now.">
+<link rel="canonical" href="https://wrensmith.eu/">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<meta property="og:title" content="Wrensmith">
+<meta property="og:description" content="An open source game editor for Rust and Bevy, with your own AI tool working inside it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://wrensmith.eu/">
+<meta property="og:image" content="https://wrensmith.eu/img/social-preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1c4152">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="band top">
+  <a class="home" href="/"><img src="img/icon.svg" alt="" width="40" height="40">Wrensmith</a>
+  <nav aria-label="Main">
+    <a href="#editor">The editor</a>
+    <a href="#worlds">Worlds</a>
+    <a href="#plan">Plan</a>
+    <a href="docs/">Documentation</a>
+    <a href="https://github.com/Vernum-Projecten/wrensmith">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="band hero">
+  <div class="intro">
+    <h1>Make your own 3D games in Rust</h1>
+    <p>Wrensmith is an open source game editor for Bevy. Build everything by hand, or let your own AI tool work beside you in the same project.</p>
+    <p class="go"><a class="button" href="docs/">Read the documentation</a> <a class="button plain" href="https://github.com/Vernum-Projecten/wrensmith">See it on GitHub</a></p>
+    <p class="note">Wrensmith is being built. There is nothing to download yet, and the pictures of the app are drawings of the plan.</p>
+  </div>
+  <img class="shot" src="img/scene.jpg" width="1598" height="998" alt="Drawing of the main window: a list of everything in the scene, a 3D view of an island with animals, the values of the selected animal, and a message box beside it">
+</section>
+
+<section class="band editor" id="editor">
+  <h2>A complete editor, with help when you want it</h2>
+  <div class="pair">
+    <div>
+      <h3>Point at it and say it</h3>
+      <p>Click a creature, a tree or a value. A small message box opens beside it. Write what should change, and your AI tool gets exactly that thing.</p>
+      <p>You can also draw on a picture of the game to show what you mean.</p>
+    </div>
+    <img src="img/draw.jpg" width="1598" height="998" loading="lazy" alt="Drawing of the app: marks and arrows on a picture of the game">
+  </div>
+  <div class="pair flip">
+    <div>
+      <h3>See what changed, then keep it or go back</h3>
+      <p>The agent plays the game and shows pictures, measured values and the changed files. It also says what it did not check. Every change can be undone, and a checkpoint is made before each task.</p>
+    </div>
+    <img src="img/review.jpg" width="1598" height="998" loading="lazy" alt="Drawing of the app: the game before and after a change, with checks and a list of changes">
+  </div>
+  <div class="pair">
+    <div>
+      <h3>Real Rust, in your own files</h3>
+      <p>Your game is a normal Cargo project. It builds and runs without Wrensmith. A small code editor sits beside the running game, and you can keep using your own.</p>
+    </div>
+    <img src="img/code.jpg" width="1598" height="998" loading="lazy" alt="Drawing of the app: a code editor beside the running game">
+  </div>
+  <ul class="facts">
+    <li><b>Works without AI.</b> You can make a whole game by hand.</li>
+    <li><b>Your own AI tool.</b> Claude Code is tested first. Codex, Antigravity and models on your own computer are planned, and you can add another with a small text file.</li>
+    <li><b>Blender beside it.</b> Save a model in Blender and see it in the scene. This is planned too.</li>
+    <li><b>Private.</b> No account and no usage data. Wrensmith never reads the password or key of your AI tool.</li>
+  </ul>
+</section>
+
+<section class="band worlds" id="worlds">
+  <h2>From empty ground to a living world</h2>
+  <p class="lead">You shape the land, light it and bring your creatures to life in the same window. These screens show the plan.</p>
+  <div class="three">
+    <figure>
+      <a href="img/terrain.jpg"><img src="img/terrain.jpg" width="1598" height="998" loading="lazy" alt="Drawing of the terrain tools: a round brush raises the ground of an island, with layers of grass, sand and stone"></a>
+      <figcaption><b>Shape the land.</b> Raise hills with a brush, paint grass and sand, and scatter trees and rocks.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/light-and-sky.jpg"><img src="img/light-and-sky.jpg" width="1598" height="998" loading="lazy" alt="Drawing of the light and sky tools: the island at sunset, with a bar for the time of day"></a>
+      <figcaption><b>Set the light.</b> Choose the time of day, the fog and the look of the camera. Or let a whole day pass.</figcaption>
+    </figure>
+    <figure>
+      <a href="img/animation.jpg"><img src="img/animation.jpg" width="1598" height="998" loading="lazy" alt="Drawing of the animation tools: a red creature with its bones, and a timeline below"></a>
+      <figcaption><b>Bring it to life.</b> Pose the bones, set keys on a timeline, and let feet follow the ground.</figcaption>
+    </figure>
+  </div>
+  <p><a href="docs/design/index.html">See all the screens</a></p>
+</section>
+
+<section class="band plan" id="plan">
+  <h2>What comes when</h2>
+  <ol>
+    <li class="now"><h3>Now: small tests</h3><p>A game runs inside our window, and Claude Code finished three small game tasks that we <a href="https://github.com/Vernum-Projecten/wrensmith/issues/6#issuecomment-8191673595">checked ourselves</a>. This was on macOS. Windows and Linux follow.</p></li>
+    <li><h3>Then: the first working editor</h3><p>Open a project, build a scene, play it, and give a task to your AI tool.</p></li>
+    <li><h3>After that: your own models</h3><p>Blender, materials, light and sky, and tools to find what makes a game slow.</p></li>
+    <li><h3>First public release</h3><p>For Windows, macOS and Linux at the same time.</p></li>
+  </ol>
+  <p>There are no dates yet. The <a href="docs/roadmap.html">roadmap</a> says what has to work before each step is finished.</p>
+</section>
+
+<section class="band join">
+  <img src="img/icon.svg" alt="The Wrensmith logo, a wren standing on an anvil" width="168" height="168">
+  <div>
+    <h2>Do you make games with Bevy?</h2>
+    <p>Tell us what you miss today. That helps more than anything else while the plan can still change.</p>
+    <p class="go"><a class="button dark" href="https://github.com/Vernum-Projecten/wrensmith/discussions">Join the discussion</a></p>
+  </div>
+</section>
+</main>
+
+<footer class="band">
+  <p>Wrensmith is made by Vernum Projecten B.V. and is free under MIT or Apache-2.0. AI writes much of it under a person's direction, including this page and the drawings. The <a href="https://github.com/Vernum-Projecten/wrensmith/blob/main/AI_POLICY.md">AI policy</a> says how.</p>
+  <p>This site sets no cookies and counts no visitors. GitHub hosts it, and <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">logs the internet addresses of visitors</a> for security.</p>
+  <p>Wrensmith is not connected to Bevy, Blender or the makers of any AI tool.</p>
+  <nav aria-label="More">
+    <a href="docs/">Documentation</a>
+    <a href="https://github.com/Vernum-Projecten/wrensmith">Source code</a>
+    <a href="https://github.com/Vernum-Projecten/wrensmith/blob/main/SECURITY.md">Report a security problem</a>
+  </nav>
+</footer>
+</body>
+</html>
