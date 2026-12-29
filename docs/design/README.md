@@ -403,6 +403,7 @@ Below 48 pixels the anvil goes and the bird grows. The files are in [brand](bran
 
 - `icon.svg` and `icon-small.svg` for the app icon
 - `mark.svg` and `mark-light.svg` in one colour, for light and dark backgrounds
+- `social-preview.jpg` for links that people share
 
 The orange belongs to the logo. The interface keeps its neutral colours. Each system
 needs its own icon format, which is made with the first release. The name still needs a

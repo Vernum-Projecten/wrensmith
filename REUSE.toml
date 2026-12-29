@@ -11,6 +11,7 @@ path = [
     "LICENSE-APACHE",
     "LICENSE-MIT",
     "docs/design/*.jpg",
+    "docs/design/brand/*.jpg",
     "scripts/checks/file-length-allow.txt",
 ]
 precedence = "aggregate"
