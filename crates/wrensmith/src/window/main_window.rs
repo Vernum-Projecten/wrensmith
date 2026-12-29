@@ -11,9 +11,10 @@ use gpui_kit::{
     WindowOptions, img, px, size,
 };
 
+use crate::app::logo;
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
 use crate::window::{closes_window, sizes_window};
-use crate::{APP_NAME, StartError, logo, window};
+use crate::{APP_NAME, StartError, window};
 
 /// The window that holds one project. It has its menus, and is empty below them for now.
 #[derive(Debug)]

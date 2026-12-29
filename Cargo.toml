@@ -74,6 +74,8 @@ multiple_unsafe_ops_per_block = "deny"
 create_dir = "deny"
 filetype_is_file = "deny"
 rc_mutex = "deny"
+# A subject with parts is `name/mod.rs`, never `name.rs` beside a folder.
+self_named_module_files = "deny"
 verbose_file_reads = "deny"
 too_long_first_doc_paragraph = "warn"
 

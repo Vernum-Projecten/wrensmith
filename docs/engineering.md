@@ -87,6 +87,22 @@ The full lint set and the reasons are in
   the code cannot show.
 - **Files stay below 1,000 lines**, and are split from 750.
 
+## Folders
+
+The project is large, so everyone has to find their way without a search.
+
+- **A crate for each large part,** in `crates/`. The [architecture](architecture.md#planned-crates)
+  lists them.
+- **A folder for each subject** inside a crate, such as `menus/` and `window/`. The files in
+  it have the names of its parts, such as `menus/item.rs` and `menus/place.rs`.
+- **`mod.rs` is the front of a folder.** It says what the subject is, lists the files and says
+  what the rest may use. The clippy lint `self_named_module_files` refuses the other form,
+  `menus.rs` beside a folder `menus/`.
+- **`lib.rs` holds no work.** It lists the subjects and what other crates may use.
+- A subject that fits in one short file is one file, until it gets a second part.
+- Tests of private details stand in their own file, `tests.rs`, when they are long. Tests of
+  the public side stand in `tests/it/`, with a file for each subject.
+
 ## Threads and processes
 
 - The interface thread never reads files, waits for a process or runs Git. That
@@ -118,7 +134,7 @@ The full lint set and the reasons are in
 | Contract | Shell and engine agree on every message | Recorded messages |
 | Integration | Real Git, files and a stub CLI in a temporary folder | `cargo nextest` |
 | Interface | A view reacts to actions and shows each state | GPUI's test support |
-| Picture | The main screens look as approved, light and dark | GPUI's offscreen pictures on macOS and Linux, and pictures of the real app on Windows, reviewed by a person |
+| Picture | The main screens look as approved, light and dark | `cargo run -p wrensmith --example pictures -- <folder>` on macOS and Linux, and pictures of the real app on Windows, reviewed by a person |
 | Whole app | Create a project, build, play, checkpoint, restore | A scheduled run on Windows, macOS and Linux |
 
 - A bug fix starts with a test that fails.

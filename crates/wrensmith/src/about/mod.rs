@@ -21,11 +21,11 @@ use gpui_kit::{
     WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
 };
 
-use crate::help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
+use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::window::{CloseWindow, closes_window};
-use crate::{APP_NAME, logo, window};
+use crate::{APP_NAME, window};
 use facts::Facts;
 
 actions!(

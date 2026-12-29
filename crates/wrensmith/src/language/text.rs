@@ -1,22 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The language of the interface, and the texts from the files in `locales`.
+//! One text of the interface, and the form that belongs to a number.
 
 use std::borrow::Cow;
-use std::sync::Once;
 
-use gpui_kit::base::LayoutDirection;
-use gpui_kit::component as gpui_component;
-use gpui_kit::{App, Global, SharedString};
+use gpui_kit::SharedString;
 use icu_locale_core::Locale;
 use icu_plurals::{PluralCategory, PluralRules};
 use rust_i18n::{replace_patterns, t};
 
-use crate::menus;
-
-/// The language of the app, and of every text that another language lacks.
-const ENGLISH: &str = "en";
+use super::ENGLISH;
 
 /// One text of the interface, named by its key in the translation files.
 ///
@@ -95,47 +89,6 @@ fn form(
             find(language, &format!("{key}.{name}"))
                 .or_else(|| find(language, &format!("{key}.other")))
         })
-}
-
-/// Tells who observes it that the language changed.
-pub(crate) struct LanguageChanged;
-
-impl Global for LanguageChanged {}
-
-/// The app has no texts in the language.
-#[derive(Debug, thiserror::Error)]
-#[error("there are no texts in the language {0:?}")]
-pub struct UnknownLanguage(String);
-
-/// Lets GPUI Kit use our texts, and starts in English. Call it before `gpui_kit::init`.
-pub(crate) fn connect(cx: &mut App) {
-    static EXTENDED: Once = Once::new();
-    EXTENDED.call_once(|| rust_i18n::extend!(gpui_component));
-    gpui_component::set_locale(ENGLISH);
-    // GPUI Kit would follow the language of the system, which our texts may not have.
-    LayoutDirection::from_locale(ENGLISH).set_global(cx);
-}
-
-/// Changes the language of the whole app at once: our texts and those of GPUI Kit, the
-/// reading direction, the open windows with their titles, and the menus.
-///
-/// # Errors
-///
-/// Returns [`UnknownLanguage`] and changes nothing when no file has the language.
-pub fn set_language(language: &str, cx: &mut App) -> Result<(), UnknownLanguage> {
-    if !rust_i18n::available_locales!()
-        .iter()
-        .any(|known| known == language)
-    {
-        return Err(UnknownLanguage(language.to_owned()));
-    }
-    gpui_component::set_locale(language);
-    LayoutDirection::from_locale(language).set_global(cx);
-    // Adding nothing makes the menus again, with their new names.
-    menus::add(cx, |_| {});
-    cx.set_global(LanguageChanged);
-    cx.refresh_windows();
-    Ok(())
 }
 
 #[cfg(test)]

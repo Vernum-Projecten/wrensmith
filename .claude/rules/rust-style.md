@@ -31,6 +31,8 @@ is the working detail.
   value.
 - Private by default. No re-exports with `pub use`, except the public front of a
   crate where a user of the crate needs it.
+- A folder for each subject, and no flat pile of files in `src/`. `docs/engineering.md` has
+  the form under "Folders".
 - A file is at most 1000 lines and is split from 750. The split moves code without
   changing behaviour.
 

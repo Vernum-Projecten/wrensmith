@@ -48,7 +48,11 @@ Tests, at the lowest level that can prove it:
 - Mouse and keyboard, focus after an overlay, and disabled controls in a headless window.
 - The complete task in a real window, through roles and names, on Windows, macOS and Linux.
 
-Then look at it yourself:
+Then look at it yourself. Add the screen with its states to
+`crates/wrensmith/examples/pictures.rs`, run
+`cargo run -p wrensmith --example pictures -- <folder>`, and hold each picture beside the one
+in `docs/design/`. Change the code and draw again until they agree, or write down why they
+differ. Look at:
 
 - Light and dark. Text at 100% and 200%. The smallest window.
 - The keyboard alone, and with reduced motion.
