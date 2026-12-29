@@ -12,6 +12,11 @@ repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
+[features]
+# Lets a script operate the real app, to look at a change. It only starts in a development
+# build, and only when asked: <https://gpui-kit.com/docs/driver/>.
+driver = ["gpui-kit/driver"]
+
 [dependencies]
 gpui-kit.workspace = true
 icu_locale_core.workspace = true

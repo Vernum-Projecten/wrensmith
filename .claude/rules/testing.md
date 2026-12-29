@@ -54,6 +54,19 @@ paths: ["**/*.rs", "**/tests/**"]
 - What a screen reader says, typing with an input method, and the clipboard of the system
   need a check by a person on each system.
 
+**The driver** works the real app from a script, in the background and with a locked screen:
+
+```sh
+GPUI_KIT_DRIVER=stdin GPUI_KIT_DRIVER_SIZE=1200x800 \
+  cargo run --locked -p wrensmith --features driver < script.txt
+```
+
+- `script.txt` has one command on each line, such as `click label:Create`, `key secondary-s`,
+  `find role:button`, `screenshot <file>` and `quit`. <https://gpui-kit.com/docs/driver/> has them all.
+- It looks at a change. What has to stay right gets an ordinary test as well.
+- It does not reach the menus of macOS, and it does not prove how a system passes on its keys.
+- Never use it to measure speed, and never turn on `driver-in-release`.
+
 ## What to cover
 
 The normal case, the empty case, the failure of every outside call, cancelling
