@@ -20,6 +20,30 @@ inputs. The server reaches the app through a private socket or named pipe.
 The user sets what AI tools may do per kind of action, for all vendors at once (AI-14).
 The status bar shows the server's state (AI-13).
 
+## What S3 found
+
+Tested on 2026-12-29 on macOS with Claude Code 2.1.358 and Opus 5.6. It got ten tools
+of ours to build, play, look, read values and hand in proof, and no command line. Each goal
+ran once, in a small game.
+
+| Goal | Time | Tool calls | Checked by us |
+| --- | --- | --- | --- |
+| A red creature, twice as big, that never touches another | 80 s | 22 | All passed |
+| Energy that runs out, and plants that give it back | 111 s | 37 | All passed |
+| A hill that creatures walk over with their feet on the ground | 255 s | 47 | All passed |
+
+- The tool list costs Claude Code about 200 tokens when it loads tools as needed, and
+  about 1,000 when it loads them all. Ten tools are no problem.
+- Missing was a tool to run tests. Claude Code named this itself. `checks_run` fills it.
+- Missing was a way to follow values over time. In one goal it read the world ten times,
+  and worked out the time from an angle. `world_read` needs the time in the game, and a way
+  to record values for some seconds.
+- Missing was a way to measure distance to the ground. Claude Code wrote measuring code in
+  the game for it, and removed it afterwards.
+
+Codex, Antigravity and a local model still have to be tested, so this decision stays
+proposed.
+
 ## Consequences
 
 - One set of tools serves every vendor.

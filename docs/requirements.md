@@ -109,6 +109,8 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | TSK-9 | Should | Record a short clip of the game as proof. |
 | TSK-10 | Should | Let an agent play with scripted input and check rules, such as "no creature falls through the ground". |
 | TSK-11 | Should | Try several versions of an idea and choose one. |
+| TSK-12 | Must | Ask an agent with each proof how it was measured and what it did not check, and show both. |
+| TSK-13 | Should | Run a check on the version before the change too, and show when it could not fail. |
 
 ### Hands-on control
 

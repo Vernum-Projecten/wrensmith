@@ -30,6 +30,21 @@ controls. Roblox puts its assistant in a panel beside these. Sources are in the
 5. **Proof stays.** Results measured by the app stay apart from what an agent says,
    and you keep or undo each change.
 
+## What S3 found about proof
+
+Three goals were given to Claude Code on 2026-12-29. A checker that it could not see
+measured the results afterwards ([ADR 0005](0005-mcp-for-project-tools.md)).
+
+- Nothing it claimed turned out to be false. In the hill goal our checker measured a gap of
+  5 cm below the middle of the feet, and Claude Code claimed 5 mm at the nearest point of the
+  round foot. Both fit together. Proof has to say how it was measured.
+- Asking for "what I did not check" worked well. Every proof had an honest answer, such as
+  "heights were read at two moments".
+- The three runs are too few to say that an agent is always right. Proof measured by the
+  app stays apart from what the agent says.
+- A check is tried on the game before the change first, where it must fail. This showed
+  that our checker could say no.
+
 ## Consequences
 
 - The scene tree, transform tools, inspector and asset browser move to the first
