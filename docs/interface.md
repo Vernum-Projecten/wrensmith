@@ -142,8 +142,8 @@ look different.
 - **Nothing depends on hover or colour alone.**
 - **The command palette reaches every action.** Menus show the same names and
   shortcuts.
-- **Colours, sizes and spacing come from the theme.** A fixed colour in a view is
-  a defect.
+- **Colours come from the theme, and sizes follow the text size.** A fixed colour or size in
+  a view is a defect, and the compiler check refuses it.
 - **Movement explains a change of place or state.** It is short, and follows the
   system's setting for reduced motion.
 - **AI actions are visible.** The app shows when an AI changes the scene or starts
@@ -168,7 +168,8 @@ look different.
 ## Before a screen is finished
 
 - Try it at the smallest window size and at 200% text size.
-- Use it without a mouse, and with Narrator on Windows and VoiceOver on macOS.
+- Use it without a mouse, and with Narrator on Windows, VoiceOver on macOS and Orca on
+  Linux.
 - Look at it in light and dark, on Windows, macOS and Linux.
 - Fill it with nothing, with one item and with ten thousand.
 - Ask whether the main action is obvious within a few seconds.
