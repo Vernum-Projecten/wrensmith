@@ -39,6 +39,12 @@ Wrensmith plans to build on [Jackdaw](https://github.com/jbuehler23/jackdaw), a
 Bevy editor licensed MIT or Apache-2.0. It is an independent project, with no
 affiliation to Bevy, Jackdaw, Blender or any AI vendor.
 
+## Taking part
+
+Questions and ideas are welcome in
+[Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions). Read
+[CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+
 ## Licence
 
 [MIT](LICENSE). The planned Blender scripts may need a different licence; see

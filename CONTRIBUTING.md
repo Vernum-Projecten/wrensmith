@@ -1,14 +1,59 @@
 <!-- SPDX-FileCopyrightText: 2026 Vernum Projecten B.V. -->
 <!-- SPDX-License-Identifier: MIT -->
 
-# Contributing
+# Contributing to Wrensmith
 
-Wrensmith is in its design phase. The most useful contribution is an issue that
-challenges a [requirement](docs/requirements.md) or a
-[decision](docs/adr/README.md), with a source or a measurement.
+Thank you for helping. Wrensmith is in its design phase, so a good question or a
+well-founded objection is worth as much as code. Please follow the
+[code of conduct](CODE_OF_CONDUCT.md).
 
-- Changes reach `main` through a pull request with signed commits.
-- A change of direction adds or updates a decision record in the same pull
-  request.
+## Where things happen
+
+| You want to | Go to |
+| --- | --- |
+| Ask a question or share an idea | [Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions) |
+| Report a bug or propose a feature | [Issues](https://github.com/Vernum-Projecten/wrensmith/issues/new/choose) |
+| Report a security problem | [SECURITY.md](SECURITY.md) |
+| Find something to work on | Issues labelled `good first issue` or `help wanted` |
+
+## How work is tracked
+
+- An issue is a Bug, a Feature or a Task, with a priority and an effort.
+- A milestone is a release. The [roadmap](docs/roadmap.md) explains the phases.
+- Large work is a parent issue with sub-issues. Blocked work shows what blocks
+  it.
+- The Wrensmith Roadmap board shows all of this in one view.
+
+Comment on an issue before you start, so two people do not do the same work.
+
+## Pull requests
+
+- Branch from `main` as `feat/`, `fix/`, `docs/`, `chore/`, `refactor/`,
+  `perf/`, `test/` or `ci/` with a short name.
+- Sign your commits. GitHub explains
+  [how](https://docs.github.com/en/authentication/managing-commit-signature-verification).
+- Write `Closes #<n>` for the issue it answers.
+- A change of direction adds or updates a [decision record](docs/adr/README.md)
+  in the same pull request.
 - Facts about other products cite their official documentation and a date.
-- Contributions are licensed under [MIT](LICENSE).
+- Leave AI attribution out of commits and pull requests. You are responsible for
+  what you submit, whichever tools you used.
+- The `conclusion` check has to pass. Pull requests are squashed when merged.
+
+To run the checks yourself on macOS:
+
+```sh
+brew install shellcheck actionlint zizmor reuse
+shellcheck --severity=style $(git ls-files '*.sh')
+actionlint
+zizmor --min-severity=low .github/
+reuse lint
+scripts/checks/comment-style.sh --all
+scripts/checks/file-length.sh
+scripts/checks/bash-compat.sh
+scripts/checks/script-modes.sh
+```
+
+## Licence
+
+Contributions are licensed under [MIT](LICENSE).
