@@ -12057,6 +12057,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_git"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tracing",
+ "wrensmith_build",
+ "wrensmith_link",
+ "wrensmith_process",
+ "wrensmith_project",
+]
+
+[[package]]
 name = "wrensmith_link"
 version = "0.0.0"
 dependencies = [

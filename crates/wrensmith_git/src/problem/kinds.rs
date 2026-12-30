@@ -1,0 +1,329 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::io;
+use std::path::PathBuf;
+
+use wrensmith_process::StartError;
+use wrensmith_project::trust::TrustEnded;
+use wrensmith_project::{Foreign, SaveError};
+
+use crate::names::{AddressProblem, BranchName, CommitId, RepoPath};
+use crate::state::GoingOn;
+
+/// What went wrong.
+///
+/// The ones that Git itself found come from its words in English. When it says something new, that is
+/// [`Problem::Other`], and the words still tell it.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Problem {
+    /// Git is not on this computer any more.
+    #[error("Git is not installed")]
+    NoGit,
+    /// The settings or hooks of Git are not those that the person agreed to. Ask about Git again.
+    #[error("the person has to answer about Git first")]
+    AskAboutTrust(#[source] TrustEnded),
+    /// The project lies in no repository. `wrensmith_build::start_repository` makes one.
+    #[error("the project lies in no Git repository")]
+    NoRepository,
+    /// The repository has no folder with files, as on a server.
+    #[error("the repository has no folder with files")]
+    NoFiles,
+    /// The person stopped it.
+    #[error("it was stopped")]
+    Stopped,
+    /// Git said nothing for a long time.
+    #[error("Git gave no answer")]
+    TookTooLong,
+    /// Git was found and did not start.
+    #[error("Git did not start")]
+    DidNotStart(#[source] StartError),
+    /// Git said more than fits into memory.
+    #[error("Git said too much")]
+    TooMuch,
+    /// Git said something that this Wrensmith does not understand.
+    #[error("the answer of Git was not understood")]
+    StrangeAnswer,
+    /// A file of the app or the project could not be read or written.
+    #[error("a file could not be read or written")]
+    Files(#[source] io::Error),
+    /// A file of the project could not be saved. It is as it was.
+    #[error("a file could not be saved")]
+    NotSaved(#[source] SaveError),
+
+    /// Something of Git goes on, and has to end first.
+    #[error("Git is in the middle of something else")]
+    GoingOn(GoingOn),
+    /// Nothing goes on that could be ended.
+    #[error("nothing goes on in this repository")]
+    NothingGoesOn,
+    /// The repository has no commit yet.
+    #[error("the repository has no commit yet")]
+    NoCommit,
+    /// These files have parts from two sides, and nobody chose yet.
+    #[error("files have a conflict")]
+    Conflicts(Vec<RepoPath>),
+    /// These files, or the repository, changed since the person saw them. Look again.
+    #[error("something changed in the meantime")]
+    ChangedMeanwhile(Vec<RepoPath>),
+
+    /// Nothing was chosen.
+    #[error("nothing was chosen")]
+    NothingChosen,
+    /// What was chosen is the same as in the last commit.
+    #[error("there is nothing to commit")]
+    NothingToCommit,
+    /// A commit needs a message.
+    #[error("the commit has no message")]
+    NoMessage,
+    /// Git does not know the name or the address of the person. See [`NextStep::SayWhoYouAre`].
+    #[error("Git does not know who makes the commit")]
+    NoIdentity,
+    /// Something was put into the index in another program, and is neither in the file nor in the last
+    /// commit. It would be gone.
+    #[error("the index holds another version of a file")]
+    IndexHasMore(Vec<RepoPath>),
+    /// These are repositories of their own, and no files.
+    #[error("another repository cannot be chosen here")]
+    AnotherRepository(Vec<RepoPath>),
+    /// Only the whole of these files can be chosen: something with a conflict, a link, or a file that a
+    /// filter such as Git LFS changes.
+    #[error("no single lines can be chosen here")]
+    OnlyWhole(Vec<RepoPath>),
+    /// The checkpoint does not have these files, so nothing would bring them back.
+    #[error("the checkpoint does not have all of the files")]
+    NotInCheckpoint(Vec<RepoPath>),
+
+    /// These files would be written over, also ones that Git ignores. Nothing changed.
+    #[error("files with changes would be written over")]
+    WouldOverwrite(Vec<RepoPath>),
+    /// These files have changes, and a rebase needs a clean folder.
+    #[error("files have changes that are in no commit")]
+    HasChanges(Vec<RepoPath>),
+    /// No branch leads to the present commit, so its work would be out of sight.
+    #[error("no branch leads to the present commit")]
+    NoBranchLeadsHere {
+        /// The commit.
+        commit: CommitId,
+    },
+    /// The branch has work that is nowhere else.
+    #[error("the branch is not merged")]
+    NotMerged {
+        /// The branch.
+        branch: BranchName,
+        /// Its last commit.
+        last: CommitId,
+    },
+    /// There is a branch with this name, or with a name that does not fit beside it.
+    #[error("the name of the branch is taken")]
+    NameTaken,
+    /// There is no such branch, tag or commit.
+    #[error("there is no such branch or commit")]
+    NoSuchPlace,
+    /// The branch is open, here or in another folder of the repository.
+    #[error("the branch is in use")]
+    BranchInUse(BranchName),
+    /// The name begins with `-` or has another form that Git takes for something else.
+    #[error("the name cannot be used")]
+    OddName,
+
+    /// The branch belongs to no branch on a server.
+    #[error("the branch belongs to none on a server")]
+    NoUpstream,
+    /// The repository knows no server, or not this one.
+    #[error("the repository knows no such server")]
+    NoRemote,
+    /// You and the server both have new commits. Choose how to join them.
+    #[error("the branch and the server both have new commits")]
+    Diverged {
+        /// How many commits only you have.
+        ahead: u64,
+        /// How many only the server has.
+        behind: u64,
+    },
+    /// The server has commits that you do not have. Pull first.
+    #[error("the server has newer commits")]
+    ServerHasMore,
+    /// The branch on the server is not at the commit any more that the person saw.
+    #[error("the branch on the server changed in the meantime")]
+    ServerMoved,
+    /// The server said no, for a reason of its own such as a protected branch.
+    #[error("the server refused it")]
+    ServerRefused(Foreign<String>),
+    /// The server takes no file of this size.
+    #[error("a file is too large for the server")]
+    FileTooLarge,
+    /// The two have no commit in common.
+    #[error("the two histories have nothing in common")]
+    Unrelated,
+    /// Git does not get this address from us.
+    #[error("the address cannot be used")]
+    Address(#[source] AddressProblem),
+    /// There is something in this folder already.
+    #[error("the folder is not empty")]
+    FolderTaken(PathBuf),
+
+    /// A hook of the repository or of the person said no. Its words are the reason.
+    #[error("a hook stopped it")]
+    Hook(Foreign<String>),
+    /// The commit could not be signed.
+    #[error("the commit could not be signed")]
+    Signing,
+    /// The server did not take the sign-in, or there was none.
+    #[error("the sign-in did not work")]
+    SignIn,
+    /// The person did not answer a question of Git or SSH.
+    #[error("a question of Git got no answer")]
+    NotAnswered,
+    /// There is no project at this address, or the sign-in may not see it. Servers do not tell which.
+    #[error("the server knows no such project")]
+    NotThere,
+    /// The server cannot be reached.
+    #[error("the server cannot be reached")]
+    Unreachable,
+    /// The connection ended halfway.
+    #[error("the connection to the server broke")]
+    ConnectionBroke,
+    /// The certificate of the server is not in order.
+    #[error("the certificate of the server is not trusted")]
+    Certificate,
+    /// SSH knows the server with another key, or the person did not agree to a new one.
+    #[error("the key of the server is not trusted")]
+    ServerKey,
+    /// The disk is full.
+    #[error("the disk is full")]
+    DiskFull,
+    /// Another program works in the repository, or one ended there without cleaning up.
+    #[error("another program works in the repository")]
+    Locked,
+    /// A filter for files did not work.
+    #[error("a filter for files did not work")]
+    Filter {
+        /// Whether it was Git LFS, which may not be installed.
+        is_lfs: bool,
+    },
+    /// Git said something that has no type here.
+    #[error("Git could not do it")]
+    Other,
+}
+
+/// What helps. The app has a text and a button for each.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum NextStep {
+    /// Install Git. `wrensmith_build::computer` has the page for each system.
+    InstallGit,
+    /// Show what Git would start, and ask.
+    AskAboutTrust,
+    /// Start a repository for the project.
+    MakeRepository,
+    /// Look again at what there is.
+    LookAgain,
+    /// Go on with what goes on, or leave it.
+    FinishFirst,
+    /// Choose in the files with a conflict.
+    SolveConflicts,
+    /// Tell Git the name and the address, with [`SAY_WHO_YOU_ARE`](Self::SAY_WHO_YOU_ARE) in a terminal.
+    SayWhoYouAre,
+    /// Commit the files or throw their changes away.
+    CommitFirst,
+    /// Move the files that would be written over to another place.
+    MoveFiles,
+    /// Make a branch for the present commit.
+    MakeBranch,
+    /// Take another name.
+    ChooseAnotherName,
+    /// Choose the server and the name of the branch there.
+    ChooseServer,
+    /// Get the new commits first.
+    Pull,
+    /// Choose between merge and rebase.
+    ChooseHowToJoin,
+    /// Use Git LFS for large files.
+    UseLfs,
+    /// Install Git LFS, from <https://git-lfs.com>.
+    InstallLfs,
+    /// Correct the address.
+    CheckAddress,
+    /// Read the words of the hook, and correct what it names.
+    ReadTheWords,
+    /// Check the token or the SSH key.
+    CheckSignIn,
+    /// Look at the network and try again.
+    CheckNetwork,
+    /// Make room on the disk.
+    MakeRoom,
+    /// Wait for the other program and try again.
+    TryAgain,
+    /// Nothing special helps.
+    Nothing,
+}
+
+impl NextStep {
+    /// The commands that tell Git who makes the commits, with places to fill in.
+    ///
+    /// The app does not write into the settings of Git by itself.
+    /// <https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup#_your_identity>
+    pub const SAY_WHO_YOU_ARE: [&'static str; 2] = [
+        "git config --global user.name \"Your Name\"",
+        "git config --global user.email \"you@example.com\"",
+    ];
+}
+
+impl Problem {
+    /// Returns what helps.
+    #[must_use]
+    pub const fn next_step(&self) -> NextStep {
+        match self {
+            Self::NoGit => NextStep::InstallGit,
+            Self::AskAboutTrust(_) => NextStep::AskAboutTrust,
+            Self::NoRepository => NextStep::MakeRepository,
+            Self::GoingOn(_) => NextStep::FinishFirst,
+            Self::Conflicts(_) => NextStep::SolveConflicts,
+            Self::ChangedMeanwhile(_) | Self::NoSuchPlace | Self::ServerMoved => {
+                NextStep::LookAgain
+            }
+            Self::NoIdentity => NextStep::SayWhoYouAre,
+            Self::HasChanges(_) => NextStep::CommitFirst,
+            Self::WouldOverwrite(_) => NextStep::MoveFiles,
+            Self::NoBranchLeadsHere { .. } => NextStep::MakeBranch,
+            Self::NameTaken | Self::OddName => NextStep::ChooseAnotherName,
+            Self::NoUpstream | Self::NoRemote => NextStep::ChooseServer,
+            Self::Diverged { .. } => NextStep::ChooseHowToJoin,
+            Self::ServerHasMore => NextStep::Pull,
+            Self::FileTooLarge => NextStep::UseLfs,
+            Self::Address(_) | Self::NotThere | Self::FolderTaken(_) => NextStep::CheckAddress,
+            Self::Hook(_) | Self::ServerRefused(_) | Self::Signing | Self::Other => {
+                NextStep::ReadTheWords
+            }
+            Self::SignIn | Self::NotAnswered | Self::ServerKey | Self::Certificate => {
+                NextStep::CheckSignIn
+            }
+            Self::Unreachable | Self::ConnectionBroke => NextStep::CheckNetwork,
+            Self::DiskFull => NextStep::MakeRoom,
+            Self::Locked | Self::TookTooLong => NextStep::TryAgain,
+            Self::Filter { is_lfs: true } => NextStep::InstallLfs,
+            Self::Filter { is_lfs: false } => NextStep::ReadTheWords,
+            Self::NoFiles
+            | Self::Stopped
+            | Self::DidNotStart(_)
+            | Self::TooMuch
+            | Self::StrangeAnswer
+            | Self::Files(_)
+            | Self::NotSaved(_)
+            | Self::NothingGoesOn
+            | Self::NoCommit
+            | Self::NothingChosen
+            | Self::NothingToCommit
+            | Self::NoMessage
+            | Self::IndexHasMore(_)
+            | Self::AnotherRepository(_)
+            | Self::OnlyWhole(_)
+            | Self::NotInCheckpoint(_)
+            | Self::NotMerged { .. }
+            | Self::BranchInUse(_)
+            | Self::Unrelated => NextStep::Nothing,
+        }
+    }
+}

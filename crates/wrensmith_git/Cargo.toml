@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_git"
+description = "Works with the Git of the user: changes, commits, branches and servers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+autobins = false
+
+# The app that the tests stand for. It is not part of Wrensmith.
+[[bin]]
+name = "wrensmith_git_helper"
+path = "helper/main.rs"
+test = false
+doc = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+wrensmith_build.workspace = true
+wrensmith_link.workspace = true
+wrensmith_process.workspace = true
+wrensmith_project.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

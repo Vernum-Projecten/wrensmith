@@ -1,0 +1,184 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Throwing changes away, with a checkpoint before (T-6).
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use wrensmith_git::{Choice, ChosenLines, GoingOn, InCheckpoint, Problem};
+
+use crate::changes::changes_of;
+use crate::support::{Answer, App, listed, problem, quiet, told, whole};
+
+/// A checkpoint that has all files.
+pub(crate) struct Everything;
+
+impl InCheckpoint for Everything {
+    fn holds(&self, _file: &Path) -> bool {
+        true
+    }
+}
+
+/// A checkpoint that has all files but one, and notes what it was asked.
+struct AllBut(PathBuf, RefCell<Vec<PathBuf>>);
+
+impl InCheckpoint for AllBut {
+    fn holds(&self, file: &Path) -> bool {
+        self.1.borrow_mut().push(file.to_owned());
+        !file.ends_with(&self.0)
+    }
+}
+
+#[test]
+fn the_files_are_as_in_the_last_commit_again() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    for name in ["gone", "moved", "changed", "stays", "taken out"] {
+        game.write(name, format!("the text of {name}\n").repeat(9))?;
+    }
+    game.save("More")?;
+    for name in ["changed", "stays"] {
+        game.write(name, "other")?;
+    }
+    fs::remove_file(game.folder.join("gone"))?;
+    fs::rename(game.folder.join("moved"), game.folder.join("there"))?;
+    game.git(&["rm", "--quiet", "--cached", "taken out"])?;
+    game.write("new/file", "new")?;
+    game.write("staged", "new")?;
+    game.git(&["add", "staged", "changed"])?;
+    let repository = game.open()?;
+    let names = [
+        "changed",
+        "gone",
+        "there",
+        "new/file",
+        "staged",
+        "taken out",
+    ];
+    let what = whole(&repository.state(&quiet())?, &names)?;
+    repository
+        .throw_away(&what, false, &Everything, &quiet())
+        .map_err(|error| told(&error))?;
+    let state = repository.state(&quiet())?;
+    assert_eq!(listed(&state), ["stays Changed"]);
+    assert_eq!(game.read("stays")?, "other");
+    assert_eq!(game.git(&["diff", "--cached", "--name-only"])?, "");
+    assert!(!game.folder.join("staged").exists() && !game.folder.join("new/file").exists());
+    Ok(())
+}
+
+#[test]
+fn single_lines_go_and_the_file_keeps_its_ends() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write(".gitattributes", "file text eol=crlf\n")?;
+    game.write("file", "a\r\nb\r\nc\r\n")?;
+    game.save("More")?;
+    game.write("file", "a\r\nB\r\nc\r\nd\r\n")?;
+    let repository = game.open()?;
+    let changes = changes_of(&repository, "file")?;
+    let mut lines = ChosenLines::none_of(changes).ok_or("no lines")?;
+    // `b` comes back, and `B` and `d` stay as they are, one after the other.
+    lines.choose_line(0, 1, true);
+    lines.choose_line(0, 2, true);
+    let what = [Choice::Lines(lines)];
+    repository
+        .throw_away(&what, false, &Everything, &quiet())
+        .map_err(|error| told(&error))?;
+    assert_eq!(game.read("file")?, "a\r\nb\r\nc\r\nd\r\n");
+    // The file is another one now than the person saw.
+    let again = repository.throw_away(&what, false, &Everything, &quiet());
+    assert!(matches!(problem(again)?, Problem::ChangedMeanwhile(_)));
+    assert_eq!(game.read("file")?, "a\r\nb\r\nc\r\nd\r\n");
+    Ok(())
+}
+
+#[test]
+fn what_the_checkpoint_does_not_have_stays() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("src/main.rs", "changed")?;
+    game.write("large.bin", "too large for a checkpoint")?;
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &["src/main.rs", "large.bin"])?;
+    let checkpoint = AllBut("large.bin".into(), RefCell::default());
+    let thrown = repository.throw_away(&what, false, &checkpoint, &quiet());
+    let Problem::NotInCheckpoint(missing) = problem(thrown)? else {
+        return Err("it is not in the checkpoint".into());
+    };
+    assert_eq!(missing.len(), 1);
+    assert_eq!(game.read("src/main.rs")?, "changed");
+    assert_eq!(game.read("large.bin")?, "too large for a checkpoint");
+    assert!(
+        checkpoint
+            .1
+            .borrow()
+            .iter()
+            .all(|asked| asked.is_absolute())
+    );
+    // The index has a version that no checkpoint sees.
+    game.git(&["add", "src/main.rs"])?;
+    game.write("src/main.rs", "again")?;
+    let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
+    let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+    assert!(matches!(problem(thrown)?, Problem::IndexHasMore(_)));
+    Ok(())
+}
+
+/// A folder became a link since the last look, and the file behind it is somebody else's.
+#[cfg(unix)]
+#[test]
+fn nothing_outside_the_project_is_deleted_through_a_link() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("new/file", "mine")?;
+    app.write("elsewhere/file", "not mine")?;
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &["new/file"])?;
+    fs::remove_dir_all(game.folder.join("new"))?;
+    std::os::unix::fs::symlink(app.path("elsewhere"), game.folder.join("new"))?;
+    let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+    assert!(matches!(problem(thrown)?, Problem::ChangedMeanwhile(_)));
+    assert_eq!(fs::read_to_string(app.path("elsewhere/file"))?, "not mine");
+    Ok(())
+}
+
+#[test]
+fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.git(&["switch", "--quiet", "--create", "other"])?;
+    game.write("src/main.rs", "theirs\n")?;
+    game.save("Theirs")?;
+    game.git(&["switch", "--quiet", "main"])?;
+    game.write("src/main.rs", "ours\n")?;
+    game.save("Ours")?;
+    let repository = game.open()?;
+    let left = repository.leave(&Everything, &quiet());
+    assert!(matches!(problem(left)?, Problem::NothingGoesOn));
+    for (what, going_on) in [
+        ("merge", GoingOn::Merge),
+        ("cherry-pick", GoingOn::CherryPick),
+    ] {
+        assert!(game.git(&[what, "other"]).is_err());
+        assert_eq!(repository.state(&quiet())?.going_on, Some(going_on));
+        let checkpoint = AllBut("src/main.rs".into(), RefCell::default());
+        let left = repository.leave(&checkpoint, &quiet());
+        assert!(matches!(problem(left)?, Problem::NotInCheckpoint(_)));
+        let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
+        let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+        assert!(matches!(problem(thrown)?, Problem::Conflicts(_)));
+        repository
+            .leave(&Everything, &quiet())
+            .map_err(|error| told(&error))?;
+        let state = repository.state(&quiet())?;
+        assert!(
+            state.going_on.is_none() && state.files.is_empty(),
+            "{state:?}"
+        );
+    }
+    assert_eq!(game.read("src/main.rs")?, "ours\n");
+    Ok(())
+}
