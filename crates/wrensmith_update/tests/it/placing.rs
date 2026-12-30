@@ -17,6 +17,8 @@ fn a_new_version_takes_its_place_at_the_end() -> Answer {
     let app = world.start(OLD)?;
     assert_eq!(app.update(Next::End)?, None);
     assert_eq!(world.installed()?, "0.2.0");
+    #[cfg(target_os = "macos")]
+    assert!(crate::package::macos::has_all(&world.app)?);
     assert_eq!(world.beside()?, Vec::<String>::new());
     drop(app);
     let app = world.start(NEW)?;
@@ -106,4 +108,35 @@ fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
     assert_eq!(world.installed()?, "0.1.0");
     assert_eq!(world.beside()?, Vec::<String>::new());
     Ok(())
+}
+
+/// Only Apple makes a certificate and a ticket, so this takes an app of version 0.2.0 that has both.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "WRENSMITH_NOTARIZED_APP has to name an app of version 0.2.0 that Apple looked at"]
+fn only_our_team_and_apple_together_are_trusted() -> Answer {
+    use crate::package::{self, macos};
+    use serde_json::json;
+
+    let real = std::env::var("WRENSMITH_NOTARIZED_APP")?;
+    let mut world = World::empty()?;
+    world.app = world.app.with_file_name("Real.app");
+    let installed = world.app.display().to_string();
+    macos::tool("ditto", &[&real, &installed])?;
+    let app = world.start(OLD)?;
+
+    // A good seal and the right version, and Apple knows nobody behind it.
+    world.offer(package::package(world.path(), "0.2.0")?, &json!({}))?;
+    let (step, problem) = failed(app.fetch()?)?;
+    assert_eq!(step, Step::Prepare);
+    assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
+
+    let work = tempfile::tempdir()?;
+    let packed = work.path().join("Wrensmith.app").display().to_string();
+    macos::tool("ditto", &[&real, &packed])?;
+    world.offer(macos::archive(work.path())?, &json!({}))?;
+    assert_eq!(app.update(Next::End)?, None);
+    macos::tool("diff", &["-r", "--no-dereference", &real, &installed])?;
+    macos::tool("xcrun", &["stapler", "validate", "-q", &installed])?;
+    macos::tool("spctl", &["--assess", "--type", "execute", &installed])
 }

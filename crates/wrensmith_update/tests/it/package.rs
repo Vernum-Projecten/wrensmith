@@ -107,6 +107,8 @@ pub(crate) mod macos {
     use std::fs;
     use std::path::Path;
 
+    const TICKET: &str = "Contents/CodeResources";
+
     #[expect(
         clippy::disallowed_types,
         reason = "the test itself makes a package, and is not the app"
@@ -152,7 +154,18 @@ pub(crate) mod macos {
         frame(&sealed, version)?;
         fs::write(super::heart(&sealed), super::contents(version))?;
         tool("codesign", &["--force", "--sign", "-", text(&sealed)?])?;
+        // Here the notary's ticket stands in a real app. The seal does not name it.
+        fs::write(sealed.join(TICKET), "ticket")?;
         tool("ditto", &[text(&sealed)?, text(app)?])
+    }
+
+    /// Says whether the link, the rights and the ticket came along.
+    pub(crate) fn has_all(app: &Path) -> Result<bool, Box<dyn Error>> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let program = fs::metadata(app.join("Contents/MacOS/wrensmith"))?;
+        Ok(program.permissions().mode() & 0o777 == 0o755
+            && fs::read_link(app.join("Contents/Resources/link"))? == Path::new("heart")
+            && fs::read(app.join(TICKET))? == b"ticket")
     }
 
     pub(super) fn check(app: &Path) -> Result<(), Box<dyn Error>> {

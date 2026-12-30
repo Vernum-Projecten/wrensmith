@@ -16,7 +16,7 @@ use flate2::read::GzDecoder;
 use semver::Version;
 use tar::Archive;
 use wrensmith_process::{Folder, Kept, Output, Program, Programs, Start, Word};
-use wrensmith_project::{flush_file, flush_folder};
+use wrensmith_project::{Foreign, flush_file, flush_folder};
 
 use crate::problem::Cause;
 use crate::{Problem, Setup};
@@ -86,8 +86,8 @@ fn flush(folder: &Path) -> io::Result<()> {
 
 /// Checks the copy that will take the place of the app, and nothing that can still change.
 ///
-/// Its seal names every file with its hash. It has to be the version on offer, and come from the same
-/// team at Apple as the app that is installed, when that one has a team.
+/// Its seal names every file with its hash. It has to be the version on offer. When a team at Apple signed
+/// the installed app, Apple has to vouch for that team here too, and has to have looked at the app.
 pub(super) fn check(
     new: &Path,
     installed: &Path,
@@ -114,11 +114,31 @@ pub(super) fn check(
     let Some(ours) = team(programs, installed)? else {
         return Ok(());
     };
-    if team(programs, new)?.as_ref() == Some(&ours) {
-        return Ok(());
+    let words = vec![
+        Word::fixed("--verify"),
+        Word::fixed("--test-requirement"),
+        requirement(&ours)?,
+        path(new)?,
+    ];
+    run(programs, CODESIGN, words).map_err(|problem| match problem {
+        Problem::NotWhole(cause) => Problem::NotTrusted(cause),
+        problem => problem,
+    })?;
+    Ok(())
+}
+
+/// Asks for a certificate of Apple with this team, and for the ticket of its notary.
+///
+/// <https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements>
+fn requirement(team: &str) -> Result<Word, Problem> {
+    if team.is_empty() || !team.bytes().all(|letter| letter.is_ascii_alphanumeric()) {
+        return Err(Problem::NotTrusted(
+            "nobody knows which team signed the installed app".into(),
+        ));
     }
-    Err(Problem::NotTrusted(
-        "the app in the package comes from another team at Apple".into(),
+    Ok(Word::behind(
+        "=notarized and anchor apple generic and certificate leaf[subject.OU] = ",
+        &Foreign::from(format!("\"{team}\"")),
     ))
 }
 
@@ -181,4 +201,21 @@ fn run(programs: &Programs, tool: &str, words: Vec<Word>) -> Result<Said, Proble
     Err(Problem::NotWhole(
         format!("{tool} ended with {ended}: {}", said.errors.trim()).into(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::requirement;
+    use crate::Problem;
+
+    #[test]
+    fn a_team_is_letters_and_numbers() {
+        assert!(requirement("AB12CD34EF").is_ok());
+        for wrong in ["", "A\" or true", "not set", "A]"] {
+            assert!(
+                matches!(requirement(wrong), Err(Problem::NotTrusted(_))),
+                "{wrong}"
+            );
+        }
+    }
 }
