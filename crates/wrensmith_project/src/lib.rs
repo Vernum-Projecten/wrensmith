@@ -27,6 +27,7 @@ pub mod recent;
 mod save;
 pub mod scenes;
 pub mod settings;
+mod stamp;
 pub mod trust;
 pub mod window_place;
 
@@ -41,3 +42,4 @@ pub use save::{
     flush_folder, move_folder, move_into_place, move_to_free_place, numbered, open_real_file, save,
     save_if, swap,
 };
+pub use stamp::Stamp;

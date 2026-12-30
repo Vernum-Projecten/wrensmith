@@ -22,6 +22,7 @@ icu_locale_core = { workspace = true, features = ["alloc"] }
 icu_properties = { workspace = true, features = ["compiled_data"] }
 jiff.workspace = true
 semver.workspace = true
+serde.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true

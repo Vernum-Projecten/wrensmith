@@ -6,10 +6,14 @@
 //! A detached task can outlive the app, and GPUI panics when it then asks for it. A task that
 //! the app itself holds is cancelled together with the app.
 
+mod look;
+
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use gpui_kit::{App, AppContext, Global, Task};
+
+pub(crate) use look::{EVERY, Look};
 
 #[derive(Default)]
 struct Kept(Vec<Task<()>>);

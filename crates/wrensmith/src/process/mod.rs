@@ -8,6 +8,7 @@
 
 mod asked;
 mod end;
+mod handed;
 mod later;
 mod parts;
 #[cfg(unix)]
@@ -22,8 +23,8 @@ use std::process;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use async_channel::Receiver;
-use gpui_kit::App;
+use async_channel::{Receiver, Sender};
+use gpui_kit::{App, Application};
 use wrensmith_desktop::crash::CrashReports;
 use wrensmith_desktop::logs::{LogOptions, Logs};
 use wrensmith_desktop::run::{Run, RunId};
@@ -41,6 +42,9 @@ const CLOCK: Clock = SystemTime::now;
 
 /// As many as [`start`] handles at the same time.
 const LATER_STARTS: usize = 16;
+
+/// How often macOS can hand over something while the app still starts.
+const HANDED: usize = 16;
 
 /// What the start found out.
 pub(crate) enum Beginning {
@@ -78,6 +82,9 @@ pub(crate) struct Begun {
     /// What this start was asked to open.
     request: Request,
     later: Receiver<Incoming>,
+    /// What macOS hands to the app, which does not start it once more.
+    hand: Sender<Vec<String>>,
+    handed: Receiver<Vec<String>>,
 }
 
 /// Finds out whether the app runs already, and prepares its files.
@@ -90,6 +97,7 @@ pub(crate) fn begin(
     let request = asked::request(arguments.into_iter().map(PathBuf::from));
     let (sender, later) = async_channel::bounded(LATER_STARTS);
     let (panics, heard) = Panics::new();
+    let (hand, handed) = async_channel::bounded(HANDED);
     let mut begun = Begun {
         folders: folders.cloned(),
         first: None,
@@ -104,6 +112,8 @@ pub(crate) fn begin(
         heard,
         request,
         later,
+        hand,
+        handed,
     };
     let Some(folders) = folders else {
         begun.troubles.push(Trouble::NoHome);
@@ -174,6 +184,11 @@ impl Begun {
         }
     }
 
+    /// Hears which folders macOS hands to the app. Call it before the app runs.
+    pub(crate) fn hear_folders(&self, application: &Application) {
+        handed::hear(application, self.hand.clone());
+    }
+
     /// Ends the app in an orderly way when the system asks for it with a signal.
     ///
     /// It is a step of its own too, because a signal goes to the whole process.
@@ -202,6 +217,8 @@ impl Begun {
             heard,
             request,
             later,
+            hand: _,
+            handed,
         } = self;
         if let Some(before) = places {
             places::connect(before, cx);
@@ -217,6 +234,7 @@ impl Begun {
         }
         asked::open(&request, cx);
         later::listen(later, cx);
+        handed::listen(handed, cx);
         parts::listen(panics, heard, cx);
         troubles::tell(troubles, logs.as_ref().map(Logs::flusher), cx);
         if let Some(run) = &run {

@@ -42,7 +42,7 @@ pub enum ProblemKind {
         mark: ValueMark,
     },
     /// A project sets something that only the user may decide.
-    #[error("`{setting}` can only be set in the settings of the user")]
+    #[error("`{setting}` can only stand in the editor settings")]
     NotAllowed {
         /// The name of the setting.
         setting: &'static str,

@@ -64,6 +64,7 @@ impl Repository {
             return Err(other().into());
         }
         let note = Note::take(self.runner().notes(), self.top(), name, PATIENCE)?;
+        let _unfinished = self.runner().begin()?;
         let (mut taken, mut problem) = (Vec::new(), None);
         loop {
             let mut has_moved = false;

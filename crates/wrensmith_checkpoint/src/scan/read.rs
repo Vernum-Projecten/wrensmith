@@ -8,10 +8,10 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use tempfile::TempPath;
-use wrensmith_project::{Links, open_real_file};
+use wrensmith_project::{Links, Stamp, open_real_file};
 
 use super::walk::why_not;
-use super::{Place, Snapshot, Stamp, Why};
+use super::{Place, Snapshot, Why};
 use crate::contents::{Adding, Hash, LARGE, copied};
 use crate::listing::Entry;
 use crate::rights::Rights;

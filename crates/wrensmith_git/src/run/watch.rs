@@ -28,6 +28,7 @@ pub enum News {
 pub struct Watch<'a> {
     tell: &'a dyn Fn(News),
     goes_on: &'a dyn Fn() -> bool,
+    goes_to_the_end: bool,
 }
 
 impl<'a> Watch<'a> {
@@ -36,7 +37,11 @@ impl<'a> Watch<'a> {
     /// Whoever drops a question refuses it, so a `tell` that does nothing never hangs.
     #[must_use]
     pub const fn new(tell: &'a dyn Fn(News), goes_on: &'a dyn Fn() -> bool) -> Self {
-        Self { tell, goes_on }
+        Self {
+            tell,
+            goes_on,
+            goes_to_the_end: false,
+        }
     }
 
     pub(crate) fn tell(&self, news: News) {
@@ -47,11 +52,16 @@ impl<'a> Watch<'a> {
         (self.goes_on)()
     }
 
+    pub(crate) const fn goes_to_the_end(&self) -> bool {
+        self.goes_to_the_end
+    }
+
     /// Hears the same, and cannot stop. It is for a step that would leave things half done.
     pub(crate) const fn without_stop(self) -> Self {
         Self {
             tell: self.tell,
             goes_on: &|| true,
+            goes_to_the_end: true,
         }
     }
 }

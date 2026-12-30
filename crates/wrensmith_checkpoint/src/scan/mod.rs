@@ -14,7 +14,6 @@ mod left_out;
 mod read;
 mod rules;
 mod seen;
-mod stamp;
 mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,13 +21,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::{IgnoreRules, Marks};
+use wrensmith_project::{ProjectRoot, Stamp};
 
 pub use left_out::{LeftOut, Why};
 pub(crate) use left_out::{RESTORING, is_cache};
 pub(crate) use seen::Seen;
-pub(crate) use stamp::Stamp;
 
 use walk::{Thing, Walk, names, thing};
 
