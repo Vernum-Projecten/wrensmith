@@ -43,6 +43,25 @@ pub enum Event {
     },
 }
 
+impl Event {
+    /// Returns the same news in few words, for one that is too large for a message. The app then
+    /// asks for the rest. Nothing for one that is always small.
+    pub(crate) fn shorter(&self) -> Option<Self> {
+        match self {
+            Self::SceneChanged {
+                scene,
+                changes,
+                state,
+            } if !changes.everything => Some(Self::SceneChanged {
+                scene: scene.clone(),
+                changes: SceneChanges::everything(),
+                state: *state,
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// Why the engine ends in good order.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

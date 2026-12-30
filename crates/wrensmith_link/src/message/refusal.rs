@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Reason, Text};
+use super::{PathInProject, Reason, Text};
 
 /// Why the engine gives no result.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, thiserror::Error)]
@@ -52,6 +52,13 @@ pub enum Refusal {
         /// What is wrong, for an app that speaks another language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<Reason>,
+    },
+    /// The file of the scene is open already, by another name for it, such as a link. Go on with
+    /// that one.
+    #[error("the scene is open already by another name")]
+    OpenAs {
+        /// The name by which it is open.
+        scene: PathInProject,
     },
     /// The scene is not open.
     #[error("the scene is not open")]

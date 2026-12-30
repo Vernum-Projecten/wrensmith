@@ -350,6 +350,12 @@ fn from_the_engine() -> Vec<Sample> {
             },
         ),
         refusal("scene_not_open", Refusal::SceneNotOpen),
+        refusal(
+            "open_as",
+            Refusal::OpenAs {
+                scene: path("assets/a.bsn"),
+            },
+        ),
         sample("asked", Kind::Goodbye, &Leaving::Asked),
         sample("no_graphics", Kind::Goodbye, &Leaving::NoGraphics),
     ]

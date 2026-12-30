@@ -130,6 +130,9 @@ impl Loaded {
 
 /// Opens a project. The one that is open closes first with its scenes, also when the new one
 /// cannot be opened.
+///
+/// Saves on their way end first. When one fails, everything stays open and the answer says why the
+/// save failed. Ask again to close without that save.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct OpenProject {
     /// Its folder.
@@ -137,10 +140,16 @@ pub struct OpenProject {
 }
 
 /// Closes the project and its scenes. It works too when none is open.
+///
+/// Saves on their way end first. When one fails, everything stays open and the answer says why the
+/// save failed. Ask again to close without that save.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CloseProject {}
 
 /// Opens a scene and shows it in the view. A scene that is open already is shown again.
+///
+/// Each file is open once. For another name of an open one, such as a link,
+/// [`Refusal::OpenAs`](super::Refusal::OpenAs) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LoadScene {
     /// The file of the scene.
@@ -148,6 +157,9 @@ pub struct LoadScene {
 }
 
 /// Closes a scene. When it is the one in the view, the view is empty afterwards.
+///
+/// Saves on their way end first. When one fails, everything stays open and the answer says why the
+/// save failed. Ask again to close without that save.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CloseScene {
     /// The file of the scene.
