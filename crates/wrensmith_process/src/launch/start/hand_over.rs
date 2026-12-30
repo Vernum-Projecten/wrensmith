@@ -12,7 +12,10 @@ use super::order::{READY, UNKNOWN};
 use crate::launch::AppProblem;
 
 /// How long the app may take to become the program. It takes about 10 ms.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
+///
+/// A computer that stands still can take much longer. 10 seconds were not enough for a Mac with a guard
+/// against malware under full load, and then a command fails that has nothing wrong.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(60);
 
 /// Gives the order to a new process that is the app, and waits until it is the program.
 ///
