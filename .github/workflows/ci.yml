@@ -157,6 +157,8 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
           bash scripts/gh/uncovered.sh --self-test
+      - name: Only a protected environment makes a release
+        run: packaging/protected.sh --self-test
 
   # A pull request that cannot break the Rust code skips the Rust jobs. Every other
   # run does everything (ADR 0029).
@@ -234,6 +236,9 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
+      - name: The answers of the script for the download
+        if: runner.os == 'macOS'
+        run: packaging/macos/package.sh --self-test
 
   test:
     name: test (${{ matrix.os }})

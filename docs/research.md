@@ -1068,11 +1068,21 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
 - `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
   with an error. `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
 - Apple: an app that was signed while its Developer ID certificate was valid can be downloaded and
-  started after the certificate ends. <https://developer.apple.com/support/developer-id/>
+  started after the certificate ends. An app with a certificate that was withdrawn can no longer be
+  installed, and does not start when it is installed.
+  <https://developer.apple.com/support/developer-id/>
 - `notarytool` takes a Team API key of App Store Connect. Individual keys do not work with it.
   <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
 - `dmgbuild` 2.0.0 (2026-11-16, MIT) writes the window of a `.dmg` without Finder.
   <https://github.com/dmgbuild/dmgbuild>
+- Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
+  then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
+- Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
+  between two files leaves one of each version, which we measured on 2026-12-30.
+  <https://jrsoftware.org/ishelp/topic_setupcmdline.htm>
+- An attestation of GitHub gives SLSA 1.0 build level 2. An immutable release locks its files and its tag.
+  <https://docs.github.com/en/actions/concepts/security/artifact-attestations>
 - WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7
   [asks for a fee](https://docs.firegiant.com/wix/osmf/) from who earns money with what it makes and
   has a revenue of $10,000 a year or more.

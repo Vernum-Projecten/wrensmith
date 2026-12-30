@@ -43,13 +43,17 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
 
 7. **`packaging/macos/package.sh` signs with a certificate that the environment names.** No file of
    the repository holds a name, a team or a key. Without one it still works, and the name of the file
-   says `not-signed` or `not-notarized`.
+   says `not-signed` or `not-notarized`. The version comes from `Cargo.toml`, a program for another
+   processor is refused, and the seal is checked once more in the finished image and in a copy from it.
 8. **It stops when the certificate has ended, and warns in the last 30 days.** The present one ends on
    1 February 2027. [Apple says](https://developer.apple.com/support/developer-id/) that people can
    install and start an app after that, when the certificate was valid at the moment of signing. A
-   timestamp of Apple proves that moment. A new version needs a new certificate.
+   timestamp of Apple proves that moment. A new version needs a new certificate. The same page says what
+   is different after a certificate was withdrawn: then an installed app does not start any more.
 9. **CI signs, with secrets in the protected environment `release`** (ADR 0008). The job that builds
-   runs code of others and sees no secret.
+   runs code of others and sees no secret. A job before it stops the run when nobody has to approve, or
+   when more than `main` and the tags `v*` can use the environment, because GitHub makes a missing
+   environment by itself, without protection.
 
 ### Updates
 
@@ -57,10 +61,13 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
     the address, size, hash and signature of each file, and has the text of the releases.
 11. **`gpui-updater-core`, pinned to `=0.5.3`, checks and downloads**, in a crate without an
     interface. We set `Verification::Strict`, `VersionBinding::Required`, our app id and our line of
-    releases. The defaults accept a file without a signature.
+    releases. The defaults accept a file without a signature. Each package names the oldest system that it
+    runs on. The library reads that nowhere, so our crate does.
 12. **There are two keys.** One signs packages, and only a release that the owner approves can use it.
     The other signs the version file, which has an end date and is signed again before it. Who steals
-    the second can only offer a package that the first one signed for that version.
+    the second cannot make a package. They can offer any version that the first key ever signed, also a
+    bad one that we withdrew, with any text and any end date. So the app accepts no end date that lies
+    further away than the time that we allow, which is one setting.
 13. **The new version waits beside the old one until the app quits.** Then the app ends its programs,
     puts the new version in place and ends. So a running app never starts a program through the file of
     another version.
@@ -68,15 +75,22 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
     rename. On Windows it starts `msiexec` after the app has ended. On macOS we do it ourselves: copy,
     check the seal of the copy with `codesign`, and let both apps change places in one step
     (`renameat_with` of `rustix`).
-15. **The app that people have stays working, whatever fails.** A test on each system holds that for a
-    full disk, a cut download, a killed app and a package that fails.
-16. **The file manager can hand a folder to the app** (DSK-14), and the app never becomes the first
+15. **The app that people have stays working when an update fails.** A test on each system holds that for
+    a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
+    well and does not start is not covered yet, and is an open point.
+16. **The file manager can hand a folder to the app** (DSK-14). The app takes it since issue 239, and a
+    test with the real package follows when both are on `main`. Wrensmith stands in the list, and the app never becomes the first
     choice for folders. macOS gets `CFBundleDocumentTypes` with `public.folder` and the rank Alternate.
     Windows gets "Open with Wrensmith" under `Software\Classes\Directory\shell` of the user. Linux
     gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
     became the first choice for every folder on Ubuntu 26.04. Visual Studio Code leaves it out too. A type of our own for `wrensmith.toml` gives a
     file to click on, and is made with issue 223.
-17. The rules of ADR 0030 about older versions, lines of releases, asking the user, and apps from
+17. **Everybody can prove where a file comes from.** Each package gets an
+    [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub,
+    which names the commit and the workflow (SLSA 1.0, build level 2). A release is
+    [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
+    its files and its tag cannot change after it is published. The owner turns that on in the settings.
+18. The rules of ADR 0030 about older versions, lines of releases, asking the user, and apps from
     `apt`, winget or Homebrew stay.
 
 ## What the test showed
@@ -90,6 +104,10 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
 | Work after a full disk | Only with our own last step | Yes | Yes |
 | Work after a damaged package that we signed | Yes | Yes | No, so point 6 |
 
+The spike used the last step of the library on Windows and Linux, and on macOS for all rows but the full
+disk. Our own step now does it on macOS and Linux. The tests of `wrensmith_update` go through it for an
+update at quit, a full disk, a cut download, a damaged package and a kill at each step.
+
 - **On macOS 27.2 `ditto` says that the disk is full and ends with 0.** `gpui-updater-core` 0.5.3
   believes the 0, reports success and leaves an app without some of its files. It also moves the old
   app away before the new one comes. Nothing brings it back when the computer stops in that moment.
@@ -101,17 +119,23 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
 
 ## The Windows installer: `.msi` or Inno Setup
 
-GPUI Kit names Inno Setup, and [ADR 0030](0030-updates.md) said `.msi`. Both install for one user.
+GPUI Kit names Inno Setup, and [ADR 0030](0030-updates.md) said `.msi`. Both install for one user. We ran
+both on Windows Server 2025, Inno Setup the way
+[its documentation](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) says.
 
 | | `.msi` with WiX | Inno Setup 6.7.1 |
 | --- | --- | --- |
-| The old engine still runs | Both programs were 0.2.0 after three seconds | **The app was 0.2.0 and the engine 0.1.0** |
-| Killed in the middle | The next installer brings the old version back | The old version was still there |
-| The updater can run it | Yes | No, the library takes an `.exe` for the app itself |
+| The old engine still runs | Both programs are the new ones | Both are the new ones. Setup closes the engine by itself |
+| Killed between the two programs | The next installer brings the old version back | **The app is new and the engine is old**, until somebody runs the installer again |
+| A file cannot be written | Both programs are the old ones | **The app is new and the engine is old.** Setup says "Rolling back changes", and that does not bring back a file that it replaced |
+| The updater can run it | Yes | No, the library takes an `.exe` for the app itself, so we would start it ourselves |
 | One page as in the design | Needs a dialog of our own in WiX | Easier |
 | Price | WiX 3.14.1 is free and [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7 is maintained and [asks some companies for a fee](https://docs.firegiant.com/wix/osmf/) | Free, asks companies to buy a licence |
 
-We choose `.msi`, because half an update is the one thing that may not happen.
+We choose `.msi`, because Windows then brings the old version back after a failure in the middle. That is
+the only strong reason. Inno Setup is easier and maintained, and is the choice when the owner wants
+neither form of WiX. Then the app has to notice two programs of different versions, which it already does
+when the engine connects, and has to run the installer again.
 
 ## The rules of GPUI Kit, one by one
 
@@ -182,12 +206,17 @@ The table of tests at the end of that page:
 
 - Losing the key of the packages means that installed apps accept no more updates. It needs a safe
   copy. The app can trust two keys, so a key can be changed while the old one exists.
+- **When Apple withdraws the certificate, no installed copy starts any more on macOS**, and the updater
+  inside does not run either. People then need a new download. So a certificate is only withdrawn when
+  somebody else has it, and a stolen one is a serious loss.
 - When the version file is not signed again in time, each check fails until it is. The app works on.
 - `gpui-updater-core` is young. Its repository began on 2026-05-31, one person wrote most of it, and
   it had four releases in two days. We read what changed before each upgrade. Its licence lets us go on
   with it ourselves.
 - The library also refuses an app of another team at Apple. A move from the owner's account to one of
   the company (ADR 0008) needs a version in between that accepts both.
+- macOS 15 is the oldest one, because
+  [GPUI Kit](https://gpui-kit.com/docs/installation/) needs it. `Info.plist` says so.
 - `deny.toml` gets the licence `CDLA-Permissive-2.0`, for the list of root certificates.
 - Windows warns about our installer until it is signed (issue 31), and macOS refuses an app that is not
   notarized.
@@ -197,4 +226,7 @@ The table of tests at the end of that page:
 1. WiX 7 with its terms, or the archived 3.14.1.
 2. How long the version file is valid, and whether a workflow signs it again by itself.
 3. Where the safe copies of the two keys stand.
-4. Whether the certificate of Apple goes to GitHub as a secret, which CI needs.
+4. Whether the certificate of Apple goes to GitHub as a secret, which CI needs. Who steals it there can
+   sign harmful programs in the owner's name. Withdrawing it then stops every installed copy of Wrensmith,
+   and of each other app that it signed.
+5. What the app does when a new version does not start.
