@@ -3,8 +3,8 @@
 
 # 0048: The app holds the open scenes, and the engine follows
 
-Status: proposed, 2026-12-30. Nothing of it is built. Changes point 2 of
-[ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
+Status: proposed, 2026-12-30. The desk and the copy in the engine are built, and the app does not use them yet.
+Changes point 2 of [ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
 
 ## Context
 
@@ -21,7 +21,11 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 1. **A new crate, `wrensmith_desk`, holds the open scenes in the app.** It has no GPUI and no Bevy. It takes
    over opening, commands, undo, saving, the watch of the files, the recovery data and the refusal to close.
    It works on a thread of its own, so a large scene never holds up the window. The interface and the MCP server call the
-   same functions, and nothing else changes a scene.
+   same functions, and nothing else changes a scene. Two rules came out of the review of #181:
+   - A question about a scene goes through the project that opened. So it never reaches a scene with the same name in the
+     next project.
+   - Closing throws away only the edits that the person was asked about. The desk names the scenes with their version,
+     and asks again about anything newer, such as an edit of an agent in the meantime.
 2. **The engine holds a copy without a list of undo.** Its view goes on reading a `Document`, as now.
 
    | From the app | What is in it |
@@ -37,25 +41,35 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    | The state of a drag, or a wish such as "copy these" | See points 3 and 5 |
 
 3. **While you drag, the engine moves the things in its view only.** No command runs then. After each picture
-   it may send the state of the drag: the numbers of the things with their place, turn and size. It sends
-   the next one when the app has taken the last, so nothing piles up. For 5,000 things that is about 275 kB by
-   calculation. The app only keeps the newest one, and the inspector shows its values.
+   it may send the state of the drag: the numbers of the things with their place, turn and size. The desk asks for it
+   with one question for each press in the view, and asks again when it has the answer, so nothing piles up. For 5,000
+   things that is about 275 kB by calculation. The app only keeps the newest one, and the inspector shows its values.
    The state holds what the tool worked out, and never what the world holds afterwards. Time stands still in
    the edit view (ADR 0046, point 9), so a system that moves things by the clock does nothing there. One that moves
    them anyway changes only the picture.
 4. **When you let go, the app makes one command of the last state.** That is one step of undo. Escape sends
-   nothing and the things go back. The engine keeps its preview until the change from the app is there, so
-   nothing jumps. When an agent or a file changes the scene during a drag, that change goes into both at once, and
+   nothing and the things go back. Copies of the drag go too. The engine keeps its preview until the change from
+   the app is there, so nothing jumps. When an agent or a file changes the scene during a drag, that change goes into both at once, and
    the drag goes on with the things that are left.
 5. **The app decides about every wish.** A drag counts only between a press and a release that the app itself passed
-   on. It can set `translation`, `rotation` and `scale` of things in the scene in front, and nothing else. The
-   engine has no message for "save this" or "change this file". So a system of a game cannot reach the file
-   through the world. Hostile code in the engine can at most move things during your own drag, and undo
-   takes that back.
+   on, because only the desk asks for one. It can set `translation`, `rotation` and `scale` of things in the scene in
+   front, and nothing else.
+   - A drag with Shift moves copies. The app says with the press whether Shift was down, and the engine goes by that and
+     never by its own keys. Only then the desk takes a wish for copies, once in the drag. It makes them itself, in the
+     same step of undo.
+   - The engine has no message for "save this" or "change this file", so a system of a game cannot reach the file
+     through the world. Hostile code in the engine can at most move or copy things during your own drag, and undo
+     takes that back.
 6. **When the engine ends in the middle of a drag, the app makes the command of the newest state it has.** The new
    engine gets the scene with it. You see the things where they were a picture or two before, the drag is over,
    and one undo takes it back. We do not go on with the drag, because the new view may stand elsewhere and the
    things would jump.
+
+   **An engine that hangs counts as ended two seconds after you let go.** While the button is down, a missing answer says
+   nothing, because the mouse may rest. When you let go, the app tells the desk, and the engine has two seconds for
+   the end of the drag. After that the desk makes the command of the newest state and takes no later answer for this
+   drag. When the engine wakes up, it gets the command as every other change, and shows what the scene has. When it does
+   not, the app ends it as it does with every silent engine.
 7. **A value inside a value that the file leaves out needs the engine.** For `translation.x` in a
    file without `translation`, somebody has to know the other two, and only Bevy's types do. The desk finds out before
    it runs the command, asks the engine for these values, and keeps later commands of that scene waiting.
@@ -98,6 +112,9 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 - For random edits, undo and files that change, the copy in the engine equals the document after each version.
 - A system in the engine moves and removes things while a scene is saved and during a drag. The file has none of it.
 - An engine that hangs gets the question of point 7. The command is refused in time, and the next one runs.
+- An engine that hangs in a drag. The newest state is the command two seconds after the release, and a late answer
+  changes nothing.
+- An engine asks for copies in a drag without Shift, or twice, and gets none.
 - An agent and a person edit in turn, and one list has both.
 
 ## Reasons not to take other ways

@@ -26,6 +26,8 @@ pub(super) struct Copy {
     pieces: Vec<Handover>,
     /// How many whole scenes came.
     pub(super) whole: usize,
+    /// How many pieces came.
+    pub(super) asked: usize,
 }
 
 /// How the engine behaves.
@@ -36,6 +38,8 @@ pub(super) enum Manner {
     KnowsNothing,
     /// It takes questions for whole values and never answers.
     Hangs,
+    /// It takes no scene.
+    Refuses,
 }
 
 pub(super) struct FakeEngine {
@@ -106,6 +110,10 @@ fn work(link: &Link, copy: &Mutex<Copy>, ends: &Receiver<()>, manner: Manner) {
         };
         let mut copy = copy.lock().expect("no panic");
         match asked {
+            Asked::ShowScene(_, reply) if manner == Manner::Refuses => {
+                copy.asked += 1;
+                reply.refuse(Refusal::NotUnderstood);
+            }
             Asked::ShowScene(question, reply) => {
                 copy.show(question);
                 reply.give(Loaded::default());

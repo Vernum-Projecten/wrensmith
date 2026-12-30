@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use wrensmith_link::app::Engine;
+use wrensmith_link::app::{AskError, Engine};
 use wrensmith_link::message::{Event, PathInProject, ProjectFolder};
 
 use crate::ask::Reply;
@@ -31,6 +31,14 @@ pub enum News {
         scene: PathInProject,
         /// Nothing stands in it, so its picture shows nothing.
         is_empty: bool,
+    },
+    /// The engine did not take the scene in front. It runs, so the scene is the likely reason. The scene is
+    /// still open, and it comes into the view when it is loaded once more.
+    NotInView {
+        /// The file of the scene.
+        scene: PathInProject,
+        /// What the engine said.
+        error: AskError,
     },
 }
 

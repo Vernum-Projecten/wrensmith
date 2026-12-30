@@ -169,7 +169,7 @@ impl App {
         let news = std::iter::from_fn(|| self.project.news());
         let events = news.filter_map(|news| match news {
             News::Event(event) => Some(event),
-            News::InView { .. } => None,
+            News::InView { .. } | News::NotInView { .. } => None,
         });
         events.collect()
     }

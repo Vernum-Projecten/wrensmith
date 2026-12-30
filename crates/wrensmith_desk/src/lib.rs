@@ -9,6 +9,23 @@
 //!
 //! This crate uses neither GPUI nor Bevy.
 //!
+//! # How the app uses it
+//!
+//! 1. A window opens one [`Desk`], with the folder for unsaved edits.
+//! 2. [`Desk::open_project`] gives a [`Project`]. Every question goes through it, and so does an agent. After
+//!    another project opened, the old one answers [`DeskError::OtherProject`].
+//! 3. The app asks the engine to open the same project, waits for the answer, and gives it to
+//!    [`Project::draw_with`]. When the engine is gone, the app gives `None`, and later the next engine. The scenes
+//!    and their lists of undo are the same all the time.
+//! 4. [`LoadScene`](wrensmith_link::message::LoadScene) opens a scene and puts it in front. Its answer comes from the
+//!    file, also without an engine. [`News::InView`] says that the picture shows it, and [`News::NotInView`] that the
+//!    engine does not take it.
+//! 5. Closing with [`Unsaved::Keep`] names the scenes that have unsaved edits. The app asks the person, and hands the
+//!    same ones back with [`Unsaved::ThrowAway`].
+//! 6. [`Desk::close`] writes down what is not saved, before the app ends.
+//!
+//! # Example
+//!
 //! ```no_run
 //! use wrensmith_desk::{Desk, Unsaved};
 //! use wrensmith_link::message::{LoadScene, PathInProject, Undo};

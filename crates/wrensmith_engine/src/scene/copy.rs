@@ -14,7 +14,7 @@ use wrensmith_link::message::{
 use wrensmith_scene::{Document, FieldPath, Handover, Types as _};
 
 use super::types::KnownTypes;
-use super::{ShownScene, shown};
+use super::{Files, ShownScene, shown};
 use crate::pace::Redraw;
 
 /// The most values that one question may have.
@@ -45,12 +45,14 @@ pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Ref
         return Ok(Loaded::default());
     }
     let pieces = std::mem::take(&mut copy.pieces);
-    let document = Document::copy_of(&pieces).map_err(|_broken| {
+    let path = question.scene;
+    let loading = world.resource::<Files>().loading().clone();
+    let document = loading.read_scene(&path, || Document::copy_of(&pieces));
+    let document = document.map_err(|_broken| {
         warn!("a scene from the app does not fit together");
         Refusal::NotUnderstood
     })?;
     hide(world);
-    let path = question.scene;
     shown::show(world, &path, &document);
     world.resource_mut::<SceneCopy>().now = Some(Following {
         path,

@@ -7,6 +7,7 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 
+use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     ListSteps, LoadScene, PathInProject, ReasonCode, Redo, Refusal, SceneEdit, ThingNumber, Undo,
 };
@@ -195,5 +196,44 @@ fn an_engine_that_hangs_holds_up_a_command_for_a_moment_only() -> Outcome {
     assert_eq!(code, Some(ReasonCode::ViewHasToRun));
     second?;
     assert!(start.elapsed() < Duration::from_secs(30));
+    Ok(())
+}
+
+/// The pieces of a large scene are more than an engine takes at once, and edits go on meanwhile.
+#[test]
+fn a_large_scene_reaches_the_engine_with_the_edits_behind_it() -> Outcome {
+    let thing = format!("#Thing Text(\"{}\")\n--\n", "a".repeat(2000));
+    let place = Place::with(&(thing.repeat(7000) + "#Last\n"))?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    for _ in 0..5 {
+        duplicate(&app)?;
+    }
+    engine.wait_for(Some(&app.text()))?;
+    assert_eq!(engine.look(|copy| copy.whole), 1);
+    Ok(())
+}
+
+/// It is told once, and the scene is not sent for ever.
+#[test]
+fn an_engine_that_does_not_take_the_scene_is_told() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Refuses)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    let told = std::cell::RefCell::new(Vec::new());
+    wait("the news", || {
+        let news = std::iter::from_fn(|| app.project.news());
+        let news = news.filter(|news| !matches!(news, News::Event(_)));
+        told.borrow_mut().extend(news);
+        Ok(!told.borrow().is_empty())
+    })?;
+    std::thread::sleep(Duration::from_millis(300));
+    let error = AskError::Refused(Refusal::NotUnderstood);
+    let scene = scene();
+    assert_eq!(*told.borrow(), [News::NotInView { scene, error }]);
+    assert_eq!(engine.look(|copy| copy.asked), 1);
+    duplicate(&app)?;
     Ok(())
 }

@@ -18,6 +18,8 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::{self as scenes, Document};
 
+use crate::News;
+
 /// How long the engine may take for a scene or a change. A large scene can take a while, and the app
 /// ends an engine that hangs.
 const ANSWERS: Duration = Duration::from_secs(120);
@@ -25,8 +27,11 @@ const ANSWERS: Duration = Duration::from_secs(120);
 /// How long a command waits for values from the engine.
 const VALUES: Duration = Duration::from_secs(2);
 
-/// The most changes on their way. After more, the engine gets the whole scene when it is ready.
-const MOST_ON_THE_WAY: usize = 32;
+/// The most questions on their way. An engine takes 64, and the app asks it other things too.
+const MOST_ON_THE_WAY: usize = 16;
+
+/// The most changes that wait. After more, the engine gets the whole scene when it is ready.
+const MOST_CHANGES: usize = 64;
 
 type Answer<A> = Pin<Box<Pending<A>>>;
 
@@ -37,6 +42,8 @@ pub(crate) struct View {
     shown: Option<PathInProject>,
     /// Counts up for the whole time of the desk, so no two states have the same number.
     version: u64,
+    /// What goes to the engine as soon as it takes more.
+    next: VecDeque<Outgoing>,
     waiting: VecDeque<Waiting>,
     /// Whether only the whole scene helps.
     needs_whole: bool,
@@ -49,6 +56,11 @@ struct Waiting {
     answer: Expected,
 }
 
+enum Outgoing {
+    Piece(ShowScene),
+    Change(ChangeShown),
+}
+
 enum Expected {
     /// The last piece of a scene.
     Scene(PathInProject, Answer<Loaded>),
@@ -57,17 +69,11 @@ enum Expected {
     Change(Answer<Done>),
 }
 
-/// The scene is in the view.
-#[derive(Debug, Eq, PartialEq)]
-pub(crate) struct InView {
-    pub(crate) scene: PathInProject,
-    pub(crate) is_empty: bool,
-}
-
 impl View {
     /// Takes an engine, or notes that there is none. The new one knows nothing yet.
     pub(crate) fn set_engine(&mut self, engine: Option<Arc<Engine>>) {
         self.engine = engine;
+        self.next.clear();
         self.waiting.clear();
         self.needs_whole = self.engine.is_some() && self.shown.is_some();
     }
@@ -77,6 +83,8 @@ impl View {
         let was_empty = self.shown.is_none();
         self.shown = scene.cloned();
         self.needs_whole = self.shown.is_some();
+        // Nobody wants the rest of the one before.
+        self.next.clear();
         if let Some(engine) = &self.engine
             && self.shown.is_none()
             && !was_empty
@@ -97,11 +105,13 @@ impl View {
         }
         let from = self.version;
         self.version = self.version.saturating_add(1);
-        let Some(engine) = &self.engine else { return };
-        if self.needs_whole {
+        if self.engine.is_none() || self.needs_whole {
             return;
         }
-        if self.waiting.len() >= MOST_ON_THE_WAY {
+        let changes = self.next.iter();
+        let changes = changes.filter(|next| matches!(next, Outgoing::Change(_)));
+        if changes.count() >= MOST_CHANGES {
+            self.next.clear();
             self.needs_whole = true;
             return;
         }
@@ -111,64 +121,76 @@ impl View {
             to: self.version,
             change: document.hand_over_change(done).into_bytes().into(),
         };
-        self.waiting.push_back(Waiting {
-            whole: self.whole,
-            answer: Expected::Change(Box::pin(engine.ask(change, ANSWERS))),
-        });
+        self.next.push_back(Outgoing::Change(change));
     }
 
     /// Takes the answers of the engine, and gives it the whole scene when it needs that.
-    pub(crate) fn work(&mut self, front: Option<&Document>, bell: &Waker) -> Option<InView> {
-        let mut in_view = None;
+    pub(crate) fn work(&mut self, front: Option<&Document>, bell: &Waker) -> Option<News> {
+        let mut news = None;
         loop {
-            in_view = self.take_answers(bell).or(in_view);
-            // The first answer rings only after somebody looked at it once.
-            if !self.give_whole(front) {
-                return in_view;
+            news = self.take_answers(bell).or(news);
+            self.plan_whole(front);
+            // An answer rings only after somebody looked at it once.
+            if !self.send_more() {
+                return news;
             }
         }
     }
 
-    fn take_answers(&mut self, bell: &Waker) -> Option<InView> {
-        let mut in_view = None;
+    fn take_answers(&mut self, bell: &Waker) -> Option<News> {
+        let mut news = None;
         let mut context = Context::from_waker(bell);
         while let Some(first) = self.waiting.front_mut() {
             let Poll::Ready(answer) = first.answer.poll(&mut context) else {
                 break;
             };
-            let is_newest = first.whole == self.whole;
-            let done = self.waiting.pop_front();
-            match answer {
-                Ok(loaded) => {
-                    if let (Some(loaded), Some(done), true) = (loaded, done, is_newest)
-                        && let Expected::Scene(scene, _) = done.answer
-                    {
-                        let is_empty = loaded.is_empty;
-                        in_view = Some(InView { scene, is_empty });
-                    }
+            let Some(done) = self.waiting.pop_front() else {
+                break;
+            };
+            let is_newest = done.whole == self.whole;
+            match (answer, done.answer) {
+                (Ok(Some(loaded)), Expected::Scene(scene, _)) if is_newest => {
+                    let is_empty = loaded.is_empty;
+                    news = Some(News::InView { scene, is_empty });
                 }
+                (Ok(_), _) => {}
+                (Err(AskError::Gone), _) => self.set_engine(None),
+                (Err(_), _) if !is_newest => {}
                 // Without this change its copy is old.
-                Err(
-                    AskError::Refused(Refusal::OtherVersion)
-                    | AskError::TooMany
-                    | AskError::TooLarge,
-                ) if is_newest => self.needs_whole = self.shown.is_some(),
-                Err(AskError::Gone) => {
-                    self.set_engine(None);
+                (
+                    Err(
+                        AskError::Refused(Refusal::OtherVersion)
+                        | AskError::TooMany
+                        | AskError::TooLarge,
+                    ),
+                    Expected::Change(_),
+                ) => {
+                    self.next.clear();
+                    self.needs_whole = self.shown.is_some();
                 }
-                Err(error) => warn!(%error, "the engine did not take a scene or a change"),
+                // The last piece says it too.
+                (Err(error), Expected::Piece(_)) => {
+                    warn!(%error, "the engine did not take a piece of a scene");
+                }
+                (Err(error), Expected::Scene(..) | Expected::Change(_)) => {
+                    warn!(%error, "the engine did not take a scene or a change");
+                    // Another try would end the same way, so a person decides about it.
+                    self.next.clear();
+                    let scene = self.shown.clone();
+                    news = scene.map(|scene| News::NotInView { scene, error });
+                }
             }
         }
-        in_view
+        news
     }
 
-    /// Gives the engine the whole scene when it needs that and has answered everything else.
-    fn give_whole(&mut self, front: Option<&Document>) -> bool {
-        if !self.needs_whole || !self.waiting.is_empty() {
-            return false;
+    /// Cuts the whole scene into pieces when the engine needs that and has answered everything else.
+    fn plan_whole(&mut self, front: Option<&Document>) {
+        if !self.needs_whole || !self.waiting.is_empty() || self.engine.is_none() {
+            return;
         }
-        let (Some(engine), Some(scene), Some(document)) = (&self.engine, &self.shown, front) else {
-            return false;
+        let (Some(scene), Some(document)) = (&self.shown, front) else {
+            return;
         };
         self.needs_whole = false;
         self.whole = self.whole.saturating_add(1);
@@ -176,23 +198,40 @@ impl View {
         let mut more = u32::try_from(pieces.len()).unwrap_or(u32::MAX);
         for piece in pieces {
             more = more.saturating_sub(1);
-            let piece = ShowScene {
+            self.next.push_back(Outgoing::Piece(ShowScene {
                 scene: scene.clone(),
                 version: self.version,
                 more,
                 piece: piece.into_bytes().into(),
-            };
-            let answer = Box::pin(engine.ask(piece, ANSWERS));
-            self.waiting.push_back(Waiting {
-                whole: self.whole,
-                answer: if more == 0 {
-                    Expected::Scene(scene.clone(), answer)
-                } else {
-                    Expected::Piece(answer)
-                },
-            });
+            }));
         }
-        true
+    }
+
+    /// Sends as much as the engine may have at once. Returns whether something went.
+    fn send_more(&mut self) -> bool {
+        let Some(engine) = &self.engine else {
+            return false;
+        };
+        let mut is_sent = false;
+        while self.waiting.len() < MOST_ON_THE_WAY
+            && let Some(next) = self.next.pop_front()
+        {
+            let answer = match next {
+                Outgoing::Piece(piece) => {
+                    let last = (piece.more == 0).then(|| piece.scene.clone());
+                    let answer = Box::pin(engine.ask(piece, ANSWERS));
+                    match last {
+                        Some(scene) => Expected::Scene(scene, answer),
+                        None => Expected::Piece(answer),
+                    }
+                }
+                Outgoing::Change(change) => Expected::Change(Box::pin(engine.ask(change, ANSWERS))),
+            };
+            let whole = self.whole;
+            self.waiting.push_back(Waiting { whole, answer });
+            is_sent = true;
+        }
+        is_sent
     }
 
     /// Asks the engine for whole values. Returns nothing when no engine runs.

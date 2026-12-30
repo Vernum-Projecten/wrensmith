@@ -115,11 +115,8 @@ impl Room {
         self.answer_questions();
         let front = self.scenes.front();
         let front = front.map(|opened| opened.scene.document());
-        if let Some(in_view) = self.view.work(front, &self.waker) {
-            self.tell(News::InView {
-                scene: in_view.scene,
-                is_empty: in_view.is_empty,
-            });
+        if let Some(news) = self.view.work(front, &self.waker) {
+            self.tell(news);
         }
         self.tell_the_app();
     }
