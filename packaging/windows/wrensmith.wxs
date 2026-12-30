@@ -50,14 +50,14 @@
          https://learn.microsoft.com/en-us/windows/win32/shell/appids -->
     <ComponentGroup Id="Places" Directory="INSTALLFOLDER">
       <Component Id="Menu" Guid="DA1C5A7B-ABC6-47E4-8EFA-EA4369FC3600">
-        <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Wrensmith" Target="[#App]"
+        <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Wrensmith" Target="[INSTALLFOLDER]wrensmith.exe"
                   Description="Make games with Bevy" WorkingDirectory="INSTALLFOLDER">
           <ShortcutProperty Key="System.AppUserModel.ID" Value="eu.wrensmith.Wrensmith" />
         </Shortcut>
         <RegistryValue Root="HKCU" Key="Software\Wrensmith\Installer" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
       <Component Id="OnDesktop" Guid="A51E4F7E-583A-418D-A238-E3C9B0AE58B4" Condition="WRENSMITH_DESKTOP = 1">
-        <Shortcut Id="OnDesktop" Directory="DesktopFolder" Name="Wrensmith" Target="[#App]"
+        <Shortcut Id="OnDesktop" Directory="DesktopFolder" Name="Wrensmith" Target="[INSTALLFOLDER]wrensmith.exe"
                   Description="Make games with Bevy" WorkingDirectory="INSTALLFOLDER">
           <ShortcutProperty Key="System.AppUserModel.ID" Value="eu.wrensmith.Wrensmith" />
         </Shortcut>
@@ -68,8 +68,8 @@
       <Component Id="Explorer" Guid="83B4CD84-A3D0-4068-B8E2-98E7E24AE937">
         <RegistryKey Root="HKCU" Key="Software\Classes\Directory\shell\eu.wrensmith.Wrensmith" ForceDeleteOnUninstall="yes">
           <RegistryValue Type="string" Value="Open with Wrensmith" KeyPath="yes" />
-          <RegistryValue Name="Icon" Type="string" Value="[#App]" />
-          <RegistryValue Key="command" Type="string" Value="&quot;[#App]&quot; &quot;%1&quot;" />
+          <RegistryValue Name="Icon" Type="string" Value="[INSTALLFOLDER]wrensmith.exe" />
+          <RegistryValue Key="command" Type="string" Value="&quot;[INSTALLFOLDER]wrensmith.exe&quot; &quot;%1&quot;" />
         </RegistryKey>
       </Component>
     </ComponentGroup>

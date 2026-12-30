@@ -112,6 +112,12 @@
         <Show Dialog="FailedPage" OnExit="error" />
         <Show Dialog="StoppedPage" OnExit="cancel" />
       </InstallUISequence>
+      <!-- Windows wants an end for "msiexec /a" too, which only unpacks the files. -->
+      <AdminUISequence>
+        <Show Dialog="DonePage" OnExit="success" />
+        <Show Dialog="FailedPage" OnExit="error" />
+        <Show Dialog="StoppedPage" OnExit="cancel" />
+      </AdminUISequence>
     </UI>
   </Fragment>
 </Wix>
