@@ -35,6 +35,73 @@ examples, and the crates named here. Nothing was run.
 - Rendering: atmosphere, volumetric fog, bloom, reflections, decals, lightmaps, and an
   experimental ray traced light called Solari.
 
+### Bevy without a window
+
+Read on 30 December 2026 in the source of Bevy 0.20.1 and wgpu 30.0.2, and in the examples
+[`headless_renderer`](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/app/headless_renderer.rs)
+and
+[`externally_driven_headless_renderer`](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/app/externally_driven_headless_renderer.rs).
+Where it says so, `wrensmith_engine` ran it.
+
+| Part of Bevy | Used | Why |
+| --- | --- | --- |
+| `initialize_renderer`, `RenderCreation::Manual` | Yes | It panics when nothing can draw. We call it before joining the app and catch that |
+| `ScheduleRunnerPlugin` | No | It works all the time, sleeps too long (41 of 60 pictures in S1) and hears no message |
+| `Readback` | No | It copies each picture once more, delivers a round later, does not say which input a picture shows, and panics when the buffer cannot be read |
+| `PipelinedRenderingPlugin` | No | It draws beside the next round, so an input shows one picture later |
+| `LogPlugin` | No | It follows `RUST_LOG` and writes names and values of the project |
+| `TerminalCtrlCHandlerPlugin` | No | It ends the process at the next round, which is late in a still view |
+| `RenderErrorHandler`, `FallbackErrorHandler` | Yes | A system that returns an error does not end the engine |
+| `AssetReader` | Yes, with our own source | Sources are fixed when the app is built, and a project opens later. Bevy's reader follows links out of the folder |
+
+What we met when it ran:
+
+- The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
+  each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
+  keeps the messages.
+- `camera_system` does not notice when the target of a camera becomes another picture, so the
+  engine marks the projection as changed.
+- When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The
+  callback of the device for that comes first.
+- A file that is dropped is forgotten only after some rounds. A file with the same name in the
+  next project would show the old one, so the engine waits for that.
+- `DynamicWorld` refuses a whole file for one unknown type.
+- Without its feature `debug`, Bevy does not say which system failed.
+
+### Crates of the engine
+
+Read on 30 December 2026 on crates.io and in the source.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`bevy`](https://docs.rs/bevy/0.20.1/bevy/) | 0.20.1 | MIT or Apache-2.0 | Draws, with 12 of its features. The Bevy project | It is the engine |
+| [`jackdaw_bsn`](https://docs.rs/jackdaw_bsn/0.20.2/jackdaw_bsn/) | 0.20.2 | MIT or Apache-2.0 | Reads `.bsn`. An internal crate of Jackdaw | One folder, when Bevy has its own reader |
+| [`log`](https://docs.rs/log/0.4.35/log/) | 0.4.35 | MIT or Apache-2.0 | Hears the warnings of `jackdaw_bsn`. The Rust project | Some lines |
+
+- `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
+  `deny.toml` allows it.
+- `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.
+
+### The engine in numbers
+
+@@NUMBERS@@
+
+### The code of a game in the engine
+
+Learned while building the engine, for the issues that decide it. The first was tried, and the second
+with systems of a test, without a real game.
+
+- **Without the code.** Unknown components stay in the document and are named to the user. The
+  view lacks what they would draw.
+- **An engine built with the game.** `wrensmith_engine::run` takes a function that adds to the
+  Bevy app. A small program of the project could call it with the plugins of the game. It needs the same Bevy, and a build of Bevy for
+  each project.
+- **A library loaded while the engine runs** needs the same compiler, the same Bevy and
+  `unsafe` code. Bevy has a feature for linking itself that way, only for development.
+- **Descriptions of the types** from the running game would let the inspector show values, and draw
+  nothing.
+- The second and third way run code of the project in the engine, so they need a trusted project.
+
 ## Jackdaw
 
 Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
@@ -222,9 +289,8 @@ Read on 2026-12-30 on crates.io, docs.rs and in the source of each version, for 
   <https://learn.microsoft.com/en-us/windows/win32/memory/creating-named-shared-memory>
 - `memmap2` marks every way to map a file `unsafe`, because another process can change it.
   <https://docs.rs/memmap2/0.9.12/memmap2/struct.MmapOptions.html>
-- `BufferView` of wgpu 30.0.2, which Bevy 0.20.1 uses, is `AsRef<[u8]>` and `Send`, so the engine can hand the memory of the
+- `BufferView` of wgpu 30.0.2, which Bevy 0.20.1 uses, is `AsRef<[u8]>` and `Send`, so the engine hands the memory of the
   graphics card to the thread that sends. <https://docs.rs/wgpu/30.0.2/wgpu/struct.BufferView.html>
-  **Not run yet.**
 - GPUI 0.3.0 tells which sign a key has, and not where the key is. On a French keyboard the keys
   W, A, S and D are at other places, and a game cannot know that.
 - `subtle` would compare the token. Our own three lines do it, because only programs of the same

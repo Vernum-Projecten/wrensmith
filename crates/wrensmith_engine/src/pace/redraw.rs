@@ -209,6 +209,24 @@ mod tests {
         app.world_mut().resource_mut::<Redraw>().decide(false)
     }
 
+    fn settle(app: &mut App) {
+        let rounds = (0..100).take_while(|_| round(app)).count();
+        assert!(rounds < 100, "it never stops to draw");
+    }
+
+    #[test]
+    fn a_picture_that_lacked_something_is_drawn_again() {
+        let mut redraw = Redraw::default();
+        assert!(!redraw.decide(false));
+        for _ in 0..10 {
+            assert!(redraw.decide(true));
+        }
+        for _ in 0..AFTERWARDS {
+            assert!(redraw.decide(false));
+        }
+        assert!(!redraw.decide(false));
+    }
+
     #[test]
     fn a_still_world_draws_nothing() {
         let mut app = app();
@@ -237,7 +255,7 @@ mod tests {
     #[test]
     fn messages_wait_for_the_next_round_that_draws() {
         let mut app = app();
-        while round(&mut app) {}
+        settle(&mut app);
         let count = |app: &App| app.world().resource::<Messages<CursorLeft>>().len();
         let window = Entity::PLACEHOLDER;
         app.add_message::<CursorLeft>();
@@ -247,7 +265,7 @@ mod tests {
         }
         assert_eq!(count(&app), 1);
         app.world_mut().resource_mut::<Redraw>().ask();
-        while round(&mut app) {}
+        settle(&mut app);
         assert_eq!(count(&app), 0);
     }
 
@@ -268,7 +286,6 @@ mod tests {
     fn what_changes_or_goes_is_drawn() {
         let mut app = app();
         let thing = app.world_mut().spawn(Transform::default()).id();
-        let settle = |app: &mut App| while round(app) {};
         settle(&mut app);
         app.world_mut().despawn(thing);
         assert!(round(&mut app), "a thing that is gone");

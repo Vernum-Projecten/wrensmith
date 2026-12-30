@@ -40,5 +40,6 @@ Wrensmith uses the fastest way that is safe for each kind of change:
 
 - Replacing code needs a second tool, `dioxus-cli`, or our own use of the same
   libraries. S6 compares them.
-- Loading `.bsn` scenes again depends on the loader we choose.
+- Loading `.bsn` scenes again depends on the loader we choose. For the engine that is
+  `jackdaw_bsn` ([ADR 0038](0038-scene-files.md)). The game itself needs one too.
 - The times on the screens in the design are examples. S6 measures real ones.

@@ -74,10 +74,42 @@ scene, draws the 3D view, and handles selection, editing and undo. The shell sen
 it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
 has one place to land.
 
+This is what is built. It opens scenes and draws them. Selection, editing, undo and moving the
+camera of the view are not built, and the app does not start the engine yet.
+
+- **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
+  input, finds what can draw, and joins. Started by hand it says so and ends.
+- **Main loop.** One round takes the messages, lets every system of Bevy work, and draws when
+  something changed. After a message the next round comes at once, at most 120 times a second.
+  While something moves there are 60 a second. When nothing happens the pause doubles up to one
+  second, and nothing is drawn.
+- **Pictures.** Bevy draws into a picture of the asked size. The graphics card copies it into one
+  of three buffers, and a thread of its own sends it. When no buffer is free, the next round
+  draws again.
+- **Scenes** are `.bsn` files ([ADR 0038](adr/0038-scene-files.md)). A disk thread reads them. The
+  camera of the view starts where the first camera of the scene stands, flat or with depth, and
+  the cameras of the scene draw nothing.
+- **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
+  has and not where it is, so the engine takes the place on an American keyboard.
+- **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
+  on. The log holds only our own lines, without content of the project (Q-15). `RUST_LOG` does
+  not change that.
+- **Ends.** Each end can be told apart:
+
+| What happens | What the app hears | Exit code |
+| --- | --- | --- |
+| The app asks for the end | An answer, then `Left(Asked)` | 0 |
+| The app is gone | Nothing. The engine ends by itself | 1 |
+| Nothing can draw | `Left(NoGraphics)` | 1 |
+| A panic, or a lost graphics card | A `Problem` when it can still be sent, then `Lost` | 101 |
+
+The app has to read the standard error of the engine all the time, or the engine stops when that
+is full.
+
 ### Messages and pictures
 
 `wrensmith_link` connects the two ([ADR 0012](adr/0012-process-protocol.md),
-[ADR 0037](adr/0037-pictures-without-shared-memory.md)). It is built, and what uses it is not.
+[ADR 0037](adr/0037-pictures-without-shared-memory.md)). It is built. The engine uses it, and the app does not yet.
 
 ```mermaid
 sequenceDiagram

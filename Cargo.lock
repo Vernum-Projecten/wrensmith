@@ -11542,7 +11542,6 @@ dependencies = [
  "jackdaw_bsn",
  "log",
  "tempfile",
- "thiserror 2.0.27",
  "tracing",
  "tracing-subscriber",
  "wrensmith_link",

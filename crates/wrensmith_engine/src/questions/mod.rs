@@ -4,6 +4,8 @@
 //! What the app asks, answered once and in the order of asking.
 
 mod reading;
+#[cfg(test)]
+mod tests;
 
 use std::collections::VecDeque;
 

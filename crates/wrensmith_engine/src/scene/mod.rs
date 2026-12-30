@@ -20,6 +20,8 @@ use bevy::app::{App, Plugin};
 use bevy::asset::{AssetPlugin, UnapprovedPathMode};
 use bevy::utils::default;
 
+#[cfg(test)]
+pub(crate) use document::parse;
 pub(crate) use document::{Document, describe, read};
 pub(crate) use files::Files;
 pub(crate) use open::{Scenes, add, close, close_all, show_open};

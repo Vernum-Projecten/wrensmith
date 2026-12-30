@@ -15,7 +15,6 @@ publish.workspace = true
 [dependencies]
 jackdaw_bsn.workspace = true
 log.workspace = true
-thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 wrensmith_link.workspace = true

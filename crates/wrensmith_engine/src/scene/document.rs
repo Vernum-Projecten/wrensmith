@@ -54,7 +54,7 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
 }
 
 /// Turns the text of a scene into a document.
-pub(super) fn parse(text: &str) -> Result<Document, Refusal> {
+pub(crate) fn parse(text: &str) -> Result<Document, Refusal> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if let Some(line) = too_deep(text) {
         let problem = format!("The scene has more than {DEEPEST} brackets inside each other.");
