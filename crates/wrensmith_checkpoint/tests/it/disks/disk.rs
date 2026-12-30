@@ -73,7 +73,45 @@ pub(super) struct Disk {
     kind: Kind,
     image: PathBuf,
     pub(super) at: PathBuf,
+    #[cfg(unix)]
+    guard: Guard,
 }
+
+/// Takes a disk away when this program ends in any way, also when its limit stops it.
+///
+/// It is a program of its own that waits for the end of its input. The limit of nextest ends the whole
+/// group of a test, so it has another group.
+#[cfg(unix)]
+struct Guard(std::process::Child);
+
+#[cfg(unix)]
+#[expect(clippy::disallowed_types, reason = "it has to outlive the test")]
+impl Guard {
+    fn begin(at: &Path) -> std::io::Result<Self> {
+        use std::os::unix::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+        // A disk that is being connected at that moment comes a little later.
+        const WAITS: &str = "read -r _; for _ in 1 2 3; do \"$@\" && exit; sleep 2; done";
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", WAITS, "guard"]).args(TAKE_AWAY).arg(at);
+        command.stdin(Stdio::piped()).stdout(Stdio::null());
+        command.stderr(Stdio::null()).process_group(0);
+        Ok(Self(command.spawn()?))
+    }
+
+    /// The disk is away already, so nothing is left to do.
+    fn dismiss(&mut self) {
+        let _ended = self.0.kill();
+        let _gone = self.0.wait();
+    }
+}
+
+/// The program that takes a disk away, although another one still has a file open.
+#[cfg(target_os = "macos")]
+const TAKE_AWAY: [&str; 3] = ["/usr/bin/hdiutil", "detach", "-force"];
+
+#[cfg(target_os = "linux")]
+const TAKE_AWAY: [&str; 4] = ["sudo", "-n", "umount", "--lazy"];
 
 #[expect(clippy::disallowed_types, reason = "only the system makes disks")]
 fn run(program: &str, arguments: &[&OsStr]) -> Answer {
@@ -132,7 +170,13 @@ impl Disk {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         fs::create_dir_all(&at)?;
         crate::support::times_are_coarse();
-        let disk = Self { kind, image, at };
+        let disk = Self {
+            kind,
+            image,
+            #[cfg(unix)]
+            guard: Guard::begin(&at)?,
+            at,
+        };
         disk.connect()?;
         Ok(disk)
     }
@@ -144,13 +188,11 @@ impl Disk {
         run("/usr/bin/hdiutil", &[&start[..], &places].concat())
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     pub(super) fn take_away(&self) -> Answer {
-        let words = ["detach", "-force"].map(OsStr::new);
-        run(
-            "/usr/bin/hdiutil",
-            &[&words[..], &[self.at.as_os_str()]].concat(),
-        )
+        let [program, words @ ..] = TAKE_AWAY;
+        let words = words.map(OsStr::new);
+        run(program, &[&words[..], &[self.at.as_os_str()]].concat())
     }
 
     /// The disk has no owners, or belongs to the administrator at first.
@@ -175,13 +217,6 @@ impl Disk {
             run("sudo", &[&words[..], &[self.at.as_os_str()]].concat())?;
         }
         Ok(())
-    }
-
-    /// The system lets go of it, although a program still has a file open.
-    #[cfg(target_os = "linux")]
-    pub(super) fn take_away(&self) -> Answer {
-        let words = ["-n", "umount", "--lazy"].map(OsStr::new);
-        run("sudo", &[&words[..], &[self.at.as_os_str()]].concat())
     }
 
     #[cfg(windows)]
@@ -233,6 +268,9 @@ fn diskpart(steps: &[&str]) -> Answer {
 
 impl Drop for Disk {
     fn drop(&mut self) {
+        // A test can have taken it away itself.
         let _gone = self.take_away();
+        #[cfg(unix)]
+        self.guard.dismiss();
     }
 }
