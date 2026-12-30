@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Makes the AppImage and the .deb from the two programs (ADR 0047), and prints their names.
-#   package.sh <folder of the programs> <new folder for the result>
+#   package.sh <folder of the programs and the licences> <new folder for the result>
 # It reads two files that tools.sh fetches, and never lets a tool fetch one itself:
 #   APPIMAGETOOL      the program that makes an AppImage
 #   APPIMAGE_RUNTIME  the first part of every AppImage, which opens it
@@ -22,6 +22,7 @@ id=eu.wrensmith.Wrensmith
 for name in wrensmith wrensmith_engine; do
   [[ "$(objdump -f "$programs/$name" 2> /dev/null)" = *elf64-x86-64* ]] || fail "$name is no program for x86-64"
 done
+[[ -f "$programs/licences/index.html" ]] || fail "scripts/licences.sh has not made $programs/licences"
 mkdir "$2"
 out="$(cd "$2" && pwd)"
 work="$out/work"
@@ -35,6 +36,8 @@ common() {
   sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$(date -u -d "@$SOURCE_DATE_EPOCH" +%F)/" \
     "$here/$id.metainfo.xml" > "$share/metainfo/$id.metainfo.xml"
   chmod 644 "$share/metainfo/$id.metainfo.xml"
+  install -D -m 644 "$here/copyright" "$share/doc/wrensmith/copyright"
+  cp -R "$programs/licences" "$share/doc/wrensmith/licences"
 }
 
 dir="$work/Wrensmith.AppDir"
@@ -43,7 +46,12 @@ install -D -m 755 -t "$dir/usr/bin" "$programs/wrensmith" "$programs/wrensmith_e
 # A desktop does not always have these. Everything else that the programs need stands on the list of what
 # every desktop has: https://github.com/AppImageCommunity/pkg2appimage/blob/master/excludelist
 mkdir -p "$dir/usr/lib"
-for library in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
+for one in "libxkbcommon.so.0 libxkbcommon0 libxkbcommon" \
+  "libxkbcommon-x11.so.0 libxkbcommon-x11-0 libxkbcommon" "libxcb-xkb.so.1 libxcb-xkb1 libxcb"; do
+  read -r library package licence <<< "$one"
+  # The list has the text of the version that goes in. Read a new one before you put it there.
+  cmp "/usr/share/doc/$package/copyright" "$programs/licences/$licence.txt" >&2 \
+    || fail "site/licences/$licence.txt is not the licence of this $package"
   found="$(ldd "$programs/wrensmith" | awk -v name="$library" '$1 == name { print $3 }')"
   [[ -f "$found" ]] || fail "$library is not on this computer"
   install -m 644 "$found" "$dir/usr/lib/$library"

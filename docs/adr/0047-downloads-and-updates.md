@@ -28,14 +28,15 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
    | Linux, x86-64 | `.deb` | `dpkg-shlibdeps` and `dpkg-deb` |
 
 2. **The same file installs and updates on Windows and Linux.** On macOS people open the `.dmg`, and an
-   installed app takes a `.tar.gz` with the same signed app. We tried the `.dmg` first. A helper of
+   installed app takes a `.tar.gz` with the same signed app. `package.sh` unpacks it again and compares
+   every file, link and right, and the ticket of the notary. We tried the `.dmg` first. A helper of
    macOS holds the open image. When our app ends its programs, that helper ends too, and the image was gone in
    the middle of a copy. An app that is killed leaves its image open, and
    [many of those stop `hdiutil` for every program](https://github.com/AprilNEA/gpui-updater/pull/16).
    macOS 27.2 also calls the tool deprecated. Our own code unpacks an archive, hears of a full disk and
    leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
-   fonts. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
+   fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
    that needs a DLL of anybody else, and the compiler for DirectX 12 comes along once its terms are
    accepted (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
@@ -87,8 +88,8 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
     app at every moment. HFS+, exFAT and FAT cannot. There the old app moves into our folder beside its
     place first, and for a moment no app stands there. When the computer stops in that moment, the old app
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
-    one the person installs again, and the settings and projects are untouched. On macOS we first check the new app with `codesign`: its seal, its version, and the team at
-    Apple, as the library does for a disk image. On
+    one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
+    certificate to our team, and that Apple's notary looked at it. The version has to fit too. On
     Windows the library starts `msiexec` after the app has ended.
 15. **The app that people have stays working when an update fails.** A test on each system holds that for
     a full disk, a cut download, a killed app and a package that is damaged. A new version that installs

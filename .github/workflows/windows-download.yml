@@ -27,6 +27,9 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-about@0.9.3
       - name: The check itself
         shell: pwsh
         run: packaging\windows\check-dlls.ps1 -SelfTest
@@ -38,14 +41,15 @@ jobs:
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
           cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
+          mkdir programs
+          cp target/release/wrensmith.exe target/release/wrensmith_engine.exe programs/
+          scripts/licences.sh programs/licences
       - name: The programs need only Windows
         shell: pwsh
-        run: packaging\windows\check-dlls.ps1 target\release\wrensmith.exe target\release\wrensmith_engine.exe
+        run: packaging\windows\check-dlls.ps1 programs\wrensmith.exe programs\wrensmith_engine.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-programs
-          path: |
-            target/release/wrensmith.exe
-            target/release/wrensmith_engine.exe
+          path: programs
           if-no-files-found: error
           retention-days: 1

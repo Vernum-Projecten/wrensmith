@@ -1077,7 +1077,17 @@ Read on 30 December 2026.
   A licence that it does not know stops the build of the site.
 - `cargo deny` checks the same licences and writes no texts, so it cannot replace this.
 - [Packaging](https://gpui-kit.com/docs/packaging/) of GPUI Kit asks for the notices in each
-  package. It names no tool. The installers can make their file with the same `about.toml`.
+  package. It names no tool. `scripts/licences.sh` makes one folder, and the site and every package take
+  it as it is.
+- It misses the library of Rust, which is in every program. Rust writes a page for it,
+  `share/doc/rust/COPYRIGHT-library.html` in the toolchain.
+- The AppImage holds `libxkbcommon` 1.4.0, `libxkbcommon-x11` and `libxcb-xkb` 1.14 of Ubuntu 22.04.
+  The texts are the `copyright` files of those packages, and `packaging/linux/package.sh` compares them.
+- The [runtime of AppImage](https://github.com/AppImage/type2-runtime/blob/20251108/LICENSE) 20251108
+  holds libfuse 3.15.0 (LGPL 2.1), squashfuse 0.5.2, musl, Zstandard, zlib and mimalloc. Its own list
+  leaves mimalloc out, and its `Makefile` names it.
+- `codesign --test-requirement` proves the certificate of Apple, the team and the ticket of the notary.
+  <https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements>
 - GPUI Kit 1.2.0 gives a right click on a tab to nobody (`dock/tab_panel.rs`). An element of our own
   in the tab would hear it, and then the tab has no name for a screen reader. So the button beside
   the tabs has that menu.

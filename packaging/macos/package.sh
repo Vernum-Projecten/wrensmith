@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Makes the .dmg for macOS from the two programs, and the archive with which an installed app updates
 # itself (ADR 0047). It prints both names.
-#   package.sh <folder of the programs> <new folder for the result>
+#   package.sh <folder of the programs and the licences> <new folder for the result>
 #   package.sh --self-test    prove the answers about certificates and programs
 # The version is the one in Cargo.toml, so that no other can stand in the name.
 # It reads these, and a file of the repository never holds them:
@@ -90,6 +90,17 @@ self_test() {
   if (check_program /bin/ls) 2> /dev/null; then fail "a program for two processors was taken"; fi
   lipo /bin/ls -thin x86_64 -output "$folder/intel"
   if (check_program "$folder/intel") 2> /dev/null; then fail "a program for Intel was taken"; fi
+  mkdir -p "$folder/one"
+  printf 'text' > "$folder/one/file"
+  ln -s file "$folder/one/link"
+  cp -RP "$folder/one" "$folder/two"
+  same "$folder/one" "$folder/two" || fail "two equal folders differ"
+  chmod 755 "$folder/two/file"
+  if same "$folder/one" "$folder/two" 2> /dev/null; then fail "other rights were not seen"; fi
+  chmod 644 "$folder/two/file"
+  rm "$folder/two/link"
+  cp "$folder/two/file" "$folder/two/link"
+  if same "$folder/one" "$folder/two" 2> /dev/null; then fail "a lost link was not seen"; fi
   say "package.sh: self-test passed"
 }
 
@@ -110,6 +121,14 @@ draw() { # <picture> <width> <result> [<height>]
   sips -s format png "$svg" --out "$3" > /dev/null
   rm "$svg"
 }
+
+# Compares two apps: every file, with the ticket of Apple, every link, and the rights.
+same() {
+  diff -r --no-dereference "$1" "$2" >&2 || return 1
+  diff <(rights "$1") <(rights "$2") >&2
+}
+
+rights() { (cd "$1" && find . -exec stat -f '%N %HT %Lp %Y' {} + | LC_ALL=C sort); }
 
 notarize() {
   local answer
@@ -135,6 +154,7 @@ brand="$here/../../docs/design/brand/icon.svg"
 version="$("$here/../version.sh")"
 check_program "$programs/wrensmith"
 check_program "$programs/wrensmith_engine"
+[[ -f "$programs/licences/index.html" ]] || fail "scripts/licences.sh has not made $programs/licences"
 mkdir "$out"
 out="$(cd "$out" && pwd)"
 
@@ -154,6 +174,7 @@ sed "s/@VERSION@/$version/g" "$here/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint -s "$app/Contents/Info.plist"
 install -m 755 "$programs/wrensmith" "$programs/wrensmith_engine" "$app/Contents/MacOS/"
 icon "$brand" "$out/work" "$app/Contents/Resources/Wrensmith.icns"
+cp -R "$programs/licences" "$app/Contents/Resources/licences"
 
 seal() {
   codesign --force --options runtime "$stamp" --sign "$identity" \
@@ -199,6 +220,7 @@ tar --no-mac-metadata --no-xattrs -czf "$out/work/update.tar.gz" -C "$out" Wrens
 mkdir "$out/work/unpacked"
 tar -xzf "$out/work/update.tar.gz" -C "$out/work/unpacked"
 codesign --verify --deep --strict "$out/work/unpacked/Wrensmith.app"
+same "$app" "$out/work/unpacked/Wrensmith.app" || fail "the archive changed the app"
 if [[ -z "$note" ]]; then xcrun stapler validate -q "$out/work/unpacked/Wrensmith.app"; fi
 
 named="$out/Wrensmith-$version-macos-arm64$note"

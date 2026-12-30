@@ -12,6 +12,7 @@ curl -fsSL "$from/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppIm
 curl -fsSL "$from/type2-runtime/releases/download/20251108/runtime-x86_64" -o "$folder/runtime"
 (
   cd "$folder"
+  # A new runtime can hold other libraries. Then site/licences/appimage-runtime.txt changes too.
   sha256sum --check --quiet >&2 <<SUMS
 ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool
 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime
