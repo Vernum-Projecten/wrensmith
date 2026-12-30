@@ -238,6 +238,13 @@ fn a_new_project_is_built_after_two_decisions(cx: &mut TestAppContext) {
     assert_eq!(cx.windows().len(), 1, "the start screen went away");
     let has_repository = wait_until(|| step(cx), || folder.join(".git").is_dir());
     assert!(has_repository);
+    // The app agrees to the repository that it made itself.
+    act(window, "wrensmith::CloseProject", cx);
+    wait_words("my-game, ~", cx);
+    open_folder(&folder, cx);
+    let window = wait_id("build-again", cx);
+    let has_note = look(window, cx, |window| !window.find_all("note-git").is_empty());
+    assert_eq!(has_note, Some(false));
     assert!(file_menu(cx).contains(&"my-game".to_owned()));
 }
 
@@ -605,6 +612,24 @@ fn nothing_leaves_the_smallest_window(cx: &mut TestAppContext) {
         it.try_find("project").is_some() && it.window_handle() != window
     });
     check("the project", window, cx);
+}
+
+#[gpui_kit::test]
+fn a_question_whose_window_closed_holds_up_nothing(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = click("ask-about-trust", cx);
+    wait_id("trust", cx);
+    act(window, "wrensmith::ShowProjects", cx);
+    wait_id("home", cx);
+    cx.update_window(window, |_, window, _| window.remove_window())
+        .unwrap();
+    step(cx);
+    open_folder(&folder, cx);
+    wait_id("trust", cx);
 }
 
 /// A pull or an agent can change what Git starts, and that stops no build.

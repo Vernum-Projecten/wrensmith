@@ -267,6 +267,18 @@ impl Opening {
 
     /// Begins with the next folder, when none is being opened.
     fn next(&mut self, cx: &mut Context<Self>) {
+        // A window that closed took its question along, and that counts as Cancel.
+        let is_gone = self
+            .now
+            .as_ref()
+            .and_then(|now| now.dialog)
+            .is_some_and(|(asks, _)| {
+                let mut open = cx.windows().into_iter();
+                open.all(|window| window.window_id() != asks.window_id())
+            });
+        if is_gone && let Some(now) = self.now.take() {
+            now.stop.store(true, Ordering::Relaxed);
+        }
         if self.now.is_some() {
             return;
         }

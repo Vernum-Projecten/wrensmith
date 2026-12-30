@@ -30,6 +30,8 @@ struct Scene {
     cx: HeadlessAppContext,
     /// Ends the app before its folder goes away.
     desk: Desk,
+    /// The window that had what the scene waited for last.
+    window: Option<AnyWindowHandle>,
 }
 
 pub(crate) fn draw_all(to: &Path) -> Made {
@@ -60,11 +62,17 @@ impl Scene {
             cx.set_reduce_motion(true);
             wrensmith::open_with(&folders, outside, cx);
         });
-        Ok(Self { cx, desk })
+        Ok(Self {
+            cx,
+            desk,
+            window: None,
+        })
     }
 
     fn window(&mut self) -> Option<AnyWindowHandle> {
-        self.cx.update(|cx| cx.windows()).last().copied()
+        let open = self.cx.update(|cx| cx.windows());
+        let last = self.window.filter(|window| open.contains(window));
+        last.or_else(|| open.last().copied())
     }
 
     /// Goes on until something with this id is in the window.
@@ -73,6 +81,7 @@ impl Scene {
     }
 
     fn wait(&mut self, what: &str, is_there: &dyn Fn(&Window) -> bool) -> Made {
+        let mut seen_in = None;
         let cx = std::cell::RefCell::new(&mut self.cx);
         let found = wait_until(
             || {
@@ -83,17 +92,19 @@ impl Scene {
             },
             || {
                 let mut cx = cx.borrow_mut();
-                let window = cx.update(|cx| cx.windows()).last().copied();
-                window.is_some_and(|window| {
-                    let seen = cx.update_window(window, |_, window, cx| {
+                let windows = cx.update(|cx| cx.windows());
+                seen_in = windows.into_iter().find(|window| {
+                    let seen = cx.update_window(*window, |_, window, cx| {
                         window.render_frame(cx);
                         is_there(window)
                     });
                     seen.unwrap_or(false)
-                })
+                });
+                seen_in.is_some()
             },
         );
         if found {
+            self.window = seen_in;
             Ok(())
         } else {
             Err(format!("{what} never came").into())
@@ -411,9 +422,48 @@ fn builds(to: &Path) -> Made {
         window.try_find("messages").is_some() && !has_run(window)
     })?;
     scene.draw("project-failed", to)?;
+    // The start screen beside it shows that it is open.
+    scene.run("wrensmith::ShowProjects", None)?;
+    scene.wait_for("projects")?;
+    scene.draw("home-open", to)?;
+    git(to)?;
     let mut scene = missing_part()?;
     scene.wait_for("check-again")?;
     scene.draw("project-parts-missing", to)
+}
+
+/// A project that a pull changed since the person trusted it.
+fn git(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let folder = desk.game("evolution", "fn main() {}\n")?;
+    let config = folder.join(".git/config");
+    let text = "[core]\n\trepositoryformatversion = 0\n";
+    desk::write(&config, text)?;
+    desk::write(&folder.join(".git/HEAD"), "ref: refs/heads/main\n")?;
+    fs::create_dir_all(folder.join(".git/objects"))?;
+    fs::create_dir_all(folder.join(".git/refs"))?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("trust")?;
+    scene.wait("the end of the build", &|window| has_run(window))?;
+    scene.run("wrensmith::CloseProject", None)?;
+    scene.wait_for("projects")?;
+    fs::write(&config, format!("{text}\tfsmonitor = ./tools/watch\n"))?;
+    scene.open_folder(&folder)?;
+    scene.wait_for("note-git")?;
+    scene.wait("the end of the build", &|window| has_run(window))?;
+    scene.draw("project-git-changed", to)?;
+    scene.click("look-at-git")?;
+    scene.wait_for("allow-git")?;
+    scene.draw("git-question", to)?;
+    scene.click("cancel")?;
+    desk::write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n")?;
+    scene.click("build-again")?;
+    scene.wait_for("look-again")?;
+    scene.draw("project-trust-ended", to)?;
+    scene.click("look-again")?;
+    scene.wait_for("because")?;
+    scene.draw("trust-again", to)
 }
 
 /// A project on a Linux without the libraries of Bevy.
