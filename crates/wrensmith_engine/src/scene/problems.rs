@@ -10,8 +10,10 @@ use std::sync::Mutex;
 
 use bevy::app::{App, Update};
 use bevy::asset::io::AssetReaderError;
-use bevy::asset::{AssetLoadError, AssetPath, UntypedAssetLoadFailedEvent};
-use bevy::ecs::change_detection::ResMut;
+use bevy::asset::{
+    AssetLoadError, AssetPath, AssetServer, UntypedAssetId, UntypedAssetLoadFailedEvent,
+};
+use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
 use tracing::field::{Field, Visit};
@@ -33,6 +35,9 @@ use crate::trouble::Trouble;
 /// The most problems of one scene. After so many, the user knows enough.
 const MOST: usize = 100;
 
+/// How many rounds Bevy has to let go of the files of the scene before. It takes two.
+const LETS_GO: u8 = 4;
+
 pub(super) fn add_to(app: &mut App) {
     app.init_resource::<Problems>()
         .add_systems(Update, note_missing_files);
@@ -42,7 +47,14 @@ pub(super) fn add_to(app: &mut App) {
 #[derive(Default, Resource)]
 pub(crate) struct Problems {
     known: BTreeSet<(Option<PathInProject>, String)>,
+    /// The ones of the scene in the view, for when somebody opens it again.
+    told: Vec<Event>,
     waiting: VecDeque<Event>,
+    /// The files that Bevy could not load. It tells that once, and keeps the ones that the next
+    /// scene uses too.
+    failed: Vec<(UntypedAssetId, Option<PathInProject>, Trouble)>,
+    /// After so many rounds, Bevy has let go of what only the scene before used.
+    rounds: u8,
     /// Whether the user knows that there are more.
     has_more: bool,
     scene: Option<PathInProject>,
@@ -56,18 +68,33 @@ impl Problems {
         }
         if self.known.len() < MOST {
             self.known.insert(known);
-            self.waiting.push_back(trouble.into_event(file));
+            self.push(trouble.into_event(file));
         } else if !std::mem::replace(&mut self.has_more, true) {
             let text = format!("There are more than {MOST} problems. These are the first ones.");
             let more = Trouble::new(ReasonCode::MoreProblems, text).with(&MOST.to_string());
-            self.waiting.push_back(more.into_event(self.scene.clone()));
+            self.push(more.into_event(self.scene.clone()));
         }
+    }
+
+    fn push(&mut self, event: Event) {
+        self.told.push(event.clone());
+        self.waiting.push_back(event);
+    }
+
+    /// Tells the problems of the scene in the view once more.
+    pub(super) fn tell_again(&mut self) {
+        let told = self.told.iter();
+        let told = told.filter(|event| !self.waiting.contains(event));
+        let told: Vec<Event> = told.cloned().collect();
+        self.waiting.extend(told);
     }
 
     /// Lets the problems of an earlier scene be told again, because this scene has them too.
     pub(super) fn start_scene(&mut self, scene: &PathInProject) {
         self.known.clear();
+        self.told.clear();
         self.has_more = false;
+        self.rounds = LETS_GO;
         self.scene = Some(scene.clone());
     }
 
@@ -81,6 +108,12 @@ impl Problems {
         }
     }
 
+    /// As if the app took them all.
+    #[cfg(test)]
+    pub(super) fn forget_waiting(&mut self) {
+        self.waiting.clear();
+    }
+
     #[cfg(test)]
     pub(super) fn waiting(&self) -> impl Iterator<Item = &Event> {
         self.waiting.iter()
@@ -90,6 +123,7 @@ impl Problems {
 fn note_missing_files(
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
     mut problems: ResMut<Problems>,
+    server: Res<AssetServer>,
 ) {
     for failure in failures.read() {
         if let AssetLoadError::AssetReaderError(AssetReaderError::Io(error)) = &failure.error
@@ -105,7 +139,21 @@ fn note_missing_files(
         if file.is_none() {
             trouble.text = format!("{path}: {}", trouble.text);
         }
+        let failed = (failure.id, file.clone(), trouble.clone());
+        problems.failed.push(failed);
         problems.add(file, trouble);
+    }
+    if problems.rounds == 0 {
+        return;
+    }
+    problems.rounds = problems.rounds.saturating_sub(1);
+    if problems.rounds == 0 {
+        let mut failed = std::mem::take(&mut problems.failed);
+        failed.retain(|(file, ..)| server.load_state(*file).is_failed());
+        for (_, file, trouble) in &failed {
+            problems.add(file.clone(), trouble.clone());
+        }
+        problems.failed = failed;
     }
 }
 

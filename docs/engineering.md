@@ -196,6 +196,12 @@ The project is large, so everyone has to find their way without a search.
   ([ADR 0029](adr/0029-fast-checks.md)). Slower ones run at night.
 - Real vendor CLIs are tested by hand before a release, because they need an
   account.
+- Two scans look for faults and unsafe code on `main` and on every pull request:
+  [CodeQL](https://docs.github.com/en/code-security/code-scanning) of GitHub, and
+  [SonarQube Cloud](https://docs.sonarsource.com/sonarqube-cloud/analyzing-source-code/automatic-analysis).
+  Both are set up in their own settings, so no workflow of ours starts them.
+  `scripts/gh/findings.sh <pull request>` prints what they and the bots say. Read it before a merge. Repair
+  it, or close it there with the reason. Code is never bent to please a scan.
 
 ## Performance
 

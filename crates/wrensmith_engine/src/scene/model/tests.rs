@@ -22,6 +22,8 @@ impl Beside for File {
             .and_then(|bytes| bytes.len().try_into().ok())
     }
 
+    fn note_picture(&self, _: &str) {}
+
     fn read(&self, name: &str) -> Option<Vec<u8>> {
         (name == "a.bin").then(|| self.0.clone())
     }

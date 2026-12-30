@@ -7,11 +7,14 @@ use std::sync::mpsc::channel;
 use std::task::{Poll, Waker};
 use std::time::{Duration, Instant};
 
+use bevy::asset::io::{Reader, VecReader};
+use bevy::tasks::block_on;
+use bevy::tasks::futures_lite::AsyncReadExt as _;
 use wrensmith_link::message::PathInProject;
 
 use super::{
-    Beyond, FILE_THREADS, LARGE, Loading, NO_ROOM, NOT_DRAWN, ON_THE_CARD, SILENT_DISK, SLOW,
-    SLOWEST, STUCK, STUCK_WITH_OTHERS, Signal, Underway,
+    Beyond, Content, FILE_THREADS, LARGE, Loading, NO_ROOM, NOT_DRAWN, ON_THE_CARD, SILENT_DISK,
+    SLOW, SLOWEST, STUCK, STUCK_WITH_OTHERS, Signal, Underway,
 };
 
 fn scene(name: &str) -> PathInProject {
@@ -133,6 +136,60 @@ fn a_file_of_both_scenes_is_not_old() {
     let much_later = Instant::now() + Duration::from_secs(3600);
     assert_eq!(loading.find_stuck(much_later), None);
     assert_eq!(loading.hungry().0, Some(scene("b.bsn")));
+}
+
+/// Bevy keeps the model, so it would never ask for the pictures again.
+#[test]
+fn the_pictures_of_a_shared_model_belong_to_both_scenes() {
+    let loading = Loading::default();
+    let scene_with = |name: &str, model: &str| {
+        loading.show(None, &BTreeSet::new());
+        loading.show(Some(scene(name)), &BTreeSet::from([model.to_owned()]));
+    };
+    scene_with("a.bsn", "town.gltf");
+    look(&loading, 100);
+    let model = loading.begins("town.gltf".to_owned());
+    model.names(BTreeSet::from(["wall.png".to_owned()]));
+    drop(model);
+    let picture = loading.begins("wall.png".to_owned());
+    assert!(ask(&picture, 200).is_pending());
+    scene_with("b.bsn", "town.gltf");
+    assert!(ask(&picture, 200).is_pending(), "it is wanted");
+    look(&loading, 200);
+    assert_eq!(ask(&picture, 200), Poll::Ready(Ok(())));
+    let picture = loading.begins("wall.png".to_owned());
+    assert!(ask(&picture, 300).is_pending());
+    scene_with("c.bsn", "other.gltf");
+    assert_eq!(ask(&picture, 300), Poll::Ready(Err(Beyond::NotWanted)));
+}
+
+#[test]
+fn a_reader_gets_the_bytes_without_a_copy() {
+    let loading = Loading::default();
+    let content = |bytes: &[u8]| {
+        let underway = loading.begins("a".to_owned());
+        Content::new(VecReader::new(bytes.to_vec()), underway)
+    };
+    let mut bytes = Vec::new();
+    let mut whole = content(b"abc");
+    let place = whole.bytes.bytes.as_ptr();
+    assert_eq!(
+        block_on(Reader::read_to_end(&mut whole, &mut bytes)).ok(),
+        Some(3)
+    );
+    assert_eq!((&*bytes, bytes.as_ptr()), (&b"abc"[..], place));
+    assert_eq!(
+        block_on(Reader::read_to_end(&mut whole, &mut bytes)).ok(),
+        Some(0)
+    );
+    let (mut first, mut rest) = ([0; 1], Vec::new());
+    let mut parts = content(b"abc");
+    assert_eq!(block_on(parts.read(&mut first)).ok(), Some(1));
+    assert_eq!(
+        block_on(Reader::read_to_end(&mut parts, &mut rest)).ok(),
+        Some(2)
+    );
+    assert_eq!((&first, &*rest), (b"a", &b"bc"[..]));
 }
 
 #[test]
