@@ -136,15 +136,13 @@ folder stands in the place, the app asks again. That also happens after a restor
 **A choice cannot be saved.** The app says why and what you can do, and offers to try again. What
 you chose counts until you quit, or until the file gets another value for that setting.
 
-**A value is wrong.** Only that setting falls back to the next lower level, and the app says
-which one it is and why.
+**A value is wrong.** Only that setting gets its default, and the app says which one it is and why.
 
 **The file cannot be read.** The app says what stands in the way, such as a missing permission, a
 folder with that name or a file of more than 4 MB. The settings that it read before keep
 counting, and what you chose in the meantime stays.
 
-**The file is broken.** The app says so, uses the other levels and does not touch the file, so
-you can repair it. If you change a setting in the app first, the broken file is copied to
+**The file is broken.** The app says so, uses the defaults and does not touch the file, so you can repair it. If you change a setting in the app first, the broken file is copied to
 `settings.broken-1.toml` beside it, and a new one is written. A second one gets the number 2.
 The app never changes a broken `wrensmith.toml`, because Git may be in the middle of a merge.
 

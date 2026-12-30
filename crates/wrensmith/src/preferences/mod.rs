@@ -50,7 +50,7 @@ impl Before {
         // No project is open yet.
         let settings = files.read(None);
         Self {
-            files: Arc::new(Files::new(files, folders.settings().to_owned())),
+            files: Arc::new(Files::new(files)),
             settings,
         }
     }

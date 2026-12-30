@@ -9,11 +9,12 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::super::{
-    Kind, Level, Place, ProblemKind, ProjectFolder, Reach, Setting, Settings, SettingsFiles,
-    TextSize, Theme, ValueProblem, value,
+    CHECK_FOR_UPDATES, CONTRAST, Contrast, Kind, LANGUAGE, Language, Level, Place, ProblemKind,
+    ProjectFolder, Reach, SetError, Setting, Settings, SettingsFiles, TEXT_SIZE, THEME, TextSize,
+    Theme, ValueProblem, value,
 };
 use super::SIZE;
-use crate::{Build, Folders, ProjectRoot};
+use crate::{Build, ChangeError, Folders, ProjectRoot};
 
 /// A second one, so that a value of a file can count while the other is wrong.
 const LOOK: Setting<Theme> = Setting::new(
@@ -56,7 +57,7 @@ impl Setup {
     }
 
     fn path(&self, level: Level) -> PathBuf {
-        self.files.file(self.place(level)).unwrap()
+        self.files.target(self.place(level)).unwrap().file
     }
 
     fn write(&self, level: Level, text: &str) {
@@ -231,4 +232,86 @@ fn a_project_that_moved_starts_again_and_its_old_file_is_found() {
         setup.files.projects().unwrap().remove(0).folder,
         ProjectFolder::Unknown
     );
+}
+
+/// The look, the language and the updates belong to the person, and not to what they work on.
+#[test]
+fn a_project_changes_no_setting_of_the_person() {
+    let shared = "[settings]\nupdates.check = false\n[settings.interface]\ntheme = \"dark\"\ncontrast = \"strong\"\ntext_size = 200\nlanguage = \"xx\"\n";
+    let local = shared
+        .replace("[settings]\n", "")
+        .replace("[settings.interface]", "[interface]");
+    for (level, text) in [
+        (Level::SharedProject, shared),
+        (Level::LocalProject, local.as_str()),
+    ] {
+        let setup = Setup::new();
+        setup.write(Level::User, "interface.theme = \"light\"\n");
+        setup.write(level, text);
+        let settings = setup.files.read(Some(&setup.project));
+        assert_eq!(settings.get(&THEME), Theme::Light);
+        assert_eq!(settings.get(&CONTRAST), Contrast::Normal);
+        assert_eq!(settings.get(&TEXT_SIZE), TextSize::NORMAL);
+        assert_eq!(settings.get(&LANGUAGE), Language::System);
+        assert!(settings.get(&CHECK_FOR_UPDATES));
+        let problems = settings.problems().iter();
+        let refused: Vec<_> = problems
+            .filter_map(|problem| match problem.kind {
+                ProblemKind::NotAllowed { setting } => Some((problem.level, setting)),
+                _ => None,
+            })
+            .collect();
+        let expected = [
+            THEME.name(),
+            CONTRAST.name(),
+            TEXT_SIZE.name(),
+            LANGUAGE.name(),
+            CHECK_FOR_UPDATES.name(),
+        ];
+        assert_eq!(refused, expected.map(|name| (level, name)));
+
+        let place = setup.place(level);
+        let not_allowed = |outcome| matches!(outcome, Err(SetError::NotAllowed { .. }));
+        assert!(not_allowed(setup.files.set(place, &THEME, &Theme::Dark)));
+        let strong = Contrast::Strong;
+        assert!(not_allowed(setup.files.set(place, &CONTRAST, &strong)));
+        assert!(not_allowed(setup.files.set(place, &TEXT_SIZE, &size(90))));
+        let check = &CHECK_FOR_UPDATES;
+        assert!(not_allowed(setup.files.set(place, check, &false)));
+        assert_eq!(setup.text(level), text);
+        // Repairing the file is possible.
+        setup.files.reset(place, &THEME).unwrap();
+        assert_eq!(
+            setup.files.read(Some(&setup.project)).problems().len(),
+            expected.len() - 1
+        );
+    }
+}
+
+#[test]
+fn a_file_of_a_newer_version_is_never_written() {
+    let setup = Setup::new();
+    for level in [Level::User, Level::SharedProject, Level::LocalProject] {
+        let text =
+            "version = 2\n[interface]\ntheme = \"dark\"\n[settings.interface]\ntheme = \"dark\"\n";
+        setup.write(level, text);
+        let settings = setup.files.read(Some(&setup.project));
+        assert_eq!(settings.get(&THEME), Theme::System);
+        let problem = settings.problems().last().unwrap();
+        assert!(matches!(problem.kind, ProblemKind::Newer(2)));
+        let refused = setup.files.reset(setup.place(level), &THEME);
+        let newer = matches!(
+            refused,
+            Err(SetError::Change(ChangeError::Newer {
+                found: 2,
+                known: 1,
+                ..
+            }))
+        );
+        assert!(newer);
+        assert_eq!(setup.text(level), text);
+    }
+    // Nothing was set aside either.
+    let there = setup.around.path().join("app/settings").read_dir().unwrap();
+    assert_eq!(there.count(), 2);
 }

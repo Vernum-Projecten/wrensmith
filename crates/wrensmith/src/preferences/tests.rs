@@ -489,7 +489,7 @@ fn the_file_behind_a_link_is_followed_too(cx: &mut TestAppContext) {
     let window = start_app(around.path(), cx);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
-    // The start reads the file too, so only the second change needs a look at the file itself.
+    // This shows only that a change comes through. `seen` tests that the stamp is of the file itself.
     for (theme, brightness) in [("dark", Brightness::Dark), ("light", Brightness::Light)] {
         fs::write(&real, format!("interface.theme = \"{theme}\"\n")).unwrap();
         assert!(wait_while_time_goes(cx, brightness), "{theme}");

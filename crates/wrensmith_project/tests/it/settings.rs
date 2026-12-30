@@ -18,11 +18,16 @@ use wrensmith_project::{BrokenReason, Build, ChangeError, Folders, ProjectRoot};
 
 use crate::{Outcome, link, time_is_over, waits_for_another_process};
 
+/// The files that a test writes by hand. Unit tests have those of a project on this computer.
+#[derive(Clone, Copy)]
+enum At {
+    User,
+    Shared,
+}
+
 struct Setup {
     around: TempDir,
     files: SettingsFiles,
-    /// The settings of the project on this computer.
-    local: PathBuf,
     project: ProjectRoot,
 }
 
@@ -34,11 +39,9 @@ impl Setup {
         let folders = Folders::inside(&around.path().join("app"), Build::Release);
         let project = ProjectRoot::open(around.path().join("game"))?;
         let files = SettingsFiles::new(&folders);
-        let local = files.file(Place::LocalProject(&project))?;
         Ok(Self {
             around,
             files,
-            local,
             project,
         })
     }
@@ -47,28 +50,19 @@ impl Setup {
         self.files.read(Some(&self.project))
     }
 
-    fn place(&self, level: Level) -> Place<'_> {
-        match level {
-            Level::Default | Level::User => Place::User,
-            Level::SharedProject => Place::SharedProject(&self.project),
-            Level::LocalProject => Place::LocalProject(&self.project),
+    fn path(&self, at: At) -> PathBuf {
+        match at {
+            At::User => self.around.path().join("app/settings/settings.toml"),
+            At::Shared => self.around.path().join("game/wrensmith.toml"),
         }
     }
 
-    fn path(&self, level: Level) -> PathBuf {
-        match level {
-            Level::Default | Level::User => self.around.path().join("app/settings/settings.toml"),
-            Level::SharedProject => self.around.path().join("game/wrensmith.toml"),
-            Level::LocalProject => self.local.clone(),
-        }
+    fn write(&self, at: At, text: &str) -> std::io::Result<()> {
+        fs::write(self.path(at), text)
     }
 
-    fn write(&self, level: Level, text: &str) -> std::io::Result<()> {
-        fs::write(self.path(level), text)
-    }
-
-    fn text(&self, level: Level) -> std::io::Result<String> {
-        fs::read_to_string(self.path(level))
+    fn text(&self, at: At) -> std::io::Result<String> {
+        fs::read_to_string(self.path(at))
     }
 
     /// Lists the names in the settings folder of the user.
@@ -111,7 +105,7 @@ fn without_files_the_defaults_count() -> Outcome {
 fn the_first_version_of_the_file_can_be_read() -> Outcome {
     let setup = Setup::new()?;
     setup.write(
-        Level::User,
+        At::User,
         "version = 1\n\n[interface]\ntheme = \"dark\"\ntext_size = 125\nlanguage = \"pt-BR\"\n\n[updates]\ncheck = false\n",
     )?;
     let settings = setup.read();
@@ -133,7 +127,7 @@ fn a_new_file_is_readable_and_has_a_version() -> Outcome {
     setup.files.set(Place::User, &LANGUAGE, &german)?;
     setup.files.set(Place::User, &CHECK_FOR_UPDATES, &false)?;
     assert_eq!(
-        setup.text(Level::User)?,
+        setup.text(At::User)?,
         "version = 1\n\n[interface]\ntheme = \"dark\"\ntext_size = 110\nlanguage = \"de\"\n\n[updates]\ncheck = false\n",
     );
     Ok(())
@@ -143,9 +137,9 @@ fn a_new_file_is_readable_and_has_a_version() -> Outcome {
 fn comments_order_and_unknown_settings_stay() -> Outcome {
     let setup = Setup::new()?;
     let old = "# Mine\nversion = 1\nfuture = [1, 2] # keep\n\n[updates] # quiet\ncheck = false\n\n# Looks\n[interface]\nsparkle = \"yes\"\n# at night\ntheme = \"dark\"   # my eyes\n\n[later]\na.b = 2026-12-29\n";
-    setup.write(Level::User, old)?;
+    setup.write(At::User, old)?;
     setup.files.set(Place::User, &THEME, &Theme::Light)?;
-    let new = setup.text(Level::User)?;
+    let new = setup.text(At::User)?;
     assert_eq!(new, old.replace("\"dark\"", "\"light\""));
     assert!(setup.read().problems().is_empty());
     Ok(())
@@ -155,10 +149,10 @@ fn comments_order_and_unknown_settings_stay() -> Outcome {
 fn line_ends_and_the_mark_of_windows_stay() -> Outcome {
     let setup = Setup::new()?;
     let old = "\u{feff}version = 1\r\n# mine\r\n[interface]\r\ntheme = \"dark\"\r\n";
-    setup.write(Level::User, old)?;
+    setup.write(At::User, old)?;
     setup.files.set(Place::User, &TEXT_SIZE, &size(90)?)?;
     let expected = format!("{old}text_size = 90\r\n");
-    assert_eq!(setup.text(Level::User)?, expected);
+    assert_eq!(setup.text(At::User)?, expected);
     Ok(())
 }
 
@@ -170,7 +164,7 @@ fn every_way_to_write_a_table_works() -> Outcome {
         "[interface]\ntheme = 'dark'\n",
     ] {
         let setup = Setup::new()?;
-        setup.write(Level::User, text)?;
+        setup.write(At::User, text)?;
         assert_eq!(setup.read().get(&THEME), Theme::Dark, "{text}");
         setup.files.set(Place::User, &TEXT_SIZE, &size(90)?)?;
         setup.files.set(Place::User, &THEME, &Theme::Light)?;
@@ -198,7 +192,7 @@ fn a_problem_says_what_belongs_there_and_not_what_was_found() -> Outcome {
         ("updates.check = \"hunter2\"", "true or false"),
         ("updates = \"hunter2\"", "a table"),
     ] {
-        setup.write(Level::User, text)?;
+        setup.write(At::User, text)?;
         let settings = setup.read();
         let problem = only_problem(&settings)?;
         let ProblemKind::Value { reason: found, .. } = &problem.kind else {
@@ -218,59 +212,7 @@ fn a_person_can_ask_for_a_strong_contrast() -> Outcome {
     let settings = setup.read();
     assert_eq!(settings.get(&CONTRAST), Contrast::Strong);
     assert_eq!(settings.level(&CONTRAST), Level::User);
-    assert!(setup.text(Level::User)?.contains("contrast = \"strong\""));
-    Ok(())
-}
-
-/// The look, the language and the updates belong to the person, and not to what they work on.
-#[test]
-fn a_project_changes_no_setting_of_the_person() -> Outcome {
-    let shared = "[settings]\nupdates.check = false\n[settings.interface]\ntheme = \"dark\"\ncontrast = \"strong\"\ntext_size = 200\nlanguage = \"xx\"\n";
-    let local = shared
-        .replace("[settings]\n", "")
-        .replace("[settings.interface]", "[interface]");
-    for (level, text) in [
-        (Level::SharedProject, shared),
-        (Level::LocalProject, local.as_str()),
-    ] {
-        let setup = Setup::new()?;
-        setup.write(Level::User, "interface.theme = \"light\"\n")?;
-        setup.write(level, text)?;
-        let settings = setup.read();
-        assert_eq!(settings.get(&THEME), Theme::Light);
-        assert_eq!(settings.get(&CONTRAST), Contrast::Normal);
-        assert_eq!(settings.get(&TEXT_SIZE), TextSize::NORMAL);
-        assert_eq!(settings.get(&LANGUAGE), Language::System);
-        assert!(settings.get(&CHECK_FOR_UPDATES));
-        let problems = settings.problems().iter();
-        let refused: Vec<_> = problems
-            .filter_map(|problem| match problem.kind {
-                ProblemKind::NotAllowed { setting } => Some((problem.level, setting)),
-                _ => None,
-            })
-            .collect();
-        let expected = [
-            THEME.name(),
-            CONTRAST.name(),
-            TEXT_SIZE.name(),
-            LANGUAGE.name(),
-            CHECK_FOR_UPDATES.name(),
-        ];
-        assert_eq!(refused, expected.map(|name| (level, name)));
-
-        let place = setup.place(level);
-        let not_allowed = |outcome| matches!(outcome, Err(SetError::NotAllowed { .. }));
-        assert!(not_allowed(setup.files.set(place, &THEME, &Theme::Dark)));
-        let strong = Contrast::Strong;
-        assert!(not_allowed(setup.files.set(place, &CONTRAST, &strong)));
-        assert!(not_allowed(setup.files.set(place, &TEXT_SIZE, &size(90)?)));
-        let check = &CHECK_FOR_UPDATES;
-        assert!(not_allowed(setup.files.set(place, check, &false)));
-        assert_eq!(setup.text(level)?, text);
-        // Repairing the file is possible.
-        setup.files.reset(place, &THEME)?;
-        assert_eq!(setup.read().problems().len(), expected.len() - 1);
-    }
+    assert!(setup.text(At::User)?.contains("contrast = \"strong\""));
     Ok(())
 }
 
@@ -278,7 +220,7 @@ fn a_project_changes_no_setting_of_the_person() -> Outcome {
 fn a_broken_file_is_reported_and_kept_when_a_new_one_is_written() -> Outcome {
     let setup = Setup::new()?;
     for (number, broken) in [(1, "theme = \n"), (2, "[interface\n")] {
-        setup.write(Level::User, broken)?;
+        setup.write(At::User, broken)?;
         let settings = setup.read();
         assert_eq!(settings.get(&THEME), Theme::System);
         let problem = only_problem(&settings)?;
@@ -287,7 +229,7 @@ fn a_broken_file_is_reported_and_kept_when_a_new_one_is_written() -> Outcome {
             ProblemKind::Broken(BrokenReason::Syntax { line: 1, .. })
         );
         assert!(reported, "{problem:?}");
-        assert_eq!(setup.text(Level::User)?, broken);
+        assert_eq!(setup.text(At::User)?, broken);
 
         let changed = setup.files.set(Place::User, &THEME, &Theme::Dark)?;
         let aside = changed.set_aside.ok_or("not set aside")?;
@@ -307,14 +249,14 @@ fn a_broken_file_is_reported_and_kept_when_a_new_one_is_written() -> Outcome {
 #[test]
 fn a_broken_file_of_the_shared_project_is_left_alone() -> Outcome {
     let setup = Setup::new()?;
-    let level = Level::SharedProject;
+    let place = Place::SharedProject(&setup.project);
     let conflict = "<<<<<<< HEAD\nversion = 1\n=======\n>>>>>>> other\n";
-    setup.write(level, conflict)?;
+    setup.write(At::Shared, conflict)?;
     assert_eq!(setup.read().problems().len(), 1);
-    let refused = setup.files.reset(setup.place(level), &THEME);
+    let refused = setup.files.reset(place, &THEME);
     let broken = matches!(refused, Err(SetError::Change(ChangeError::Broken { .. })));
     assert!(broken);
-    assert_eq!(setup.text(level)?, conflict);
+    assert_eq!(setup.text(At::Shared)?, conflict);
     assert!(
         !setup
             .around
@@ -325,33 +267,6 @@ fn a_broken_file_of_the_shared_project_is_left_alone() -> Outcome {
     Ok(())
 }
 
-#[test]
-fn a_file_of_a_newer_version_is_never_written() -> Outcome {
-    let setup = Setup::new()?;
-    for level in [Level::User, Level::SharedProject, Level::LocalProject] {
-        let text =
-            "version = 2\n[interface]\ntheme = \"dark\"\n[settings.interface]\ntheme = \"dark\"\n";
-        setup.write(level, text)?;
-        let settings = setup.read();
-        assert_eq!(settings.get(&THEME), Theme::System);
-        let problem = settings.problems().last().ok_or("no problem")?;
-        assert!(matches!(problem.kind, ProblemKind::Newer(2)));
-        let refused = setup.files.reset(setup.place(level), &THEME);
-        let newer = matches!(
-            refused,
-            Err(SetError::Change(ChangeError::Newer {
-                found: 2,
-                known: 1,
-                ..
-            }))
-        );
-        assert!(newer);
-        assert_eq!(setup.text(level)?, text);
-    }
-    assert_eq!(setup.user_files()?, ["projects", "settings.toml"]);
-    Ok(())
-}
-
 /// A downloaded project must not make us write to a file elsewhere (threat T-10).
 #[test]
 fn a_link_out_of_the_project_is_refused() -> Outcome {
@@ -359,7 +274,7 @@ fn a_link_out_of_the_project_is_refused() -> Outcome {
     let outside = setup.around.path().join("elsewhere.toml");
     let text = "[settings.interface]\ntheme = \"dark\"\n";
     fs::write(&outside, text)?;
-    link(&outside, &setup.path(Level::SharedProject))?;
+    link(&outside, &setup.path(At::Shared))?;
     let settings = setup.read();
     assert_eq!(settings.get(&THEME), Theme::System);
     let kind = &only_problem(&settings)?.kind;
@@ -376,7 +291,7 @@ fn a_link_of_the_user_stays_and_a_broken_copy_stands_beside_it() -> Outcome {
     let setup = Setup::new()?;
     let dotfile = setup.around.path().join("dotfile.toml");
     fs::write(&dotfile, "broken")?;
-    let path = setup.path(Level::User);
+    let path = setup.path(At::User);
     link(&dotfile, &path)?;
     let changed = setup.files.set(Place::User, &THEME, &Theme::Dark)?;
     assert!(fs::symlink_metadata(&path)?.is_symlink());
@@ -391,7 +306,7 @@ fn changes_at_the_same_moment_do_not_lose_each_other() -> Outcome {
     let setup = Setup::new()?;
     let ready = Barrier::new(4);
     for _ in 0..10 {
-        fs::write(setup.path(Level::User), "# mine\n")?;
+        fs::write(setup.path(At::User), "# mine\n")?;
         thread::scope(|scope| {
             scope.spawn(|| {
                 ready.wait();
@@ -413,7 +328,7 @@ fn changes_at_the_same_moment_do_not_lose_each_other() -> Outcome {
         assert_eq!(settings.get(&THEME), Theme::Dark);
         assert_eq!(settings.get(&TEXT_SIZE), TextSize::LARGEST);
         assert!(!settings.get(&CHECK_FOR_UPDATES));
-        assert!(setup.text(Level::User)?.starts_with("# mine\n"));
+        assert!(setup.text(At::User)?.starts_with("# mine\n"));
     }
     Ok(())
 }
@@ -471,14 +386,14 @@ fn a_change_waits_for_the_one_of_another_process() -> Outcome {
 #[test]
 fn a_name_in_the_way_is_not_thrown_away() -> Outcome {
     let setup = Setup::new()?;
-    setup.write(Level::User, "interface = \"mine\"\n")?;
+    setup.write(At::User, "interface = \"mine\"\n")?;
     let refused = setup.files.set(Place::User, &THEME, &Theme::Dark);
     let not_a_table = matches!(
         refused,
         Err(SetError::Change(ChangeError::NotATable { .. }))
     );
     assert!(not_a_table);
-    assert_eq!(setup.text(Level::User)?, "interface = \"mine\"\n");
+    assert_eq!(setup.text(At::User)?, "interface = \"mine\"\n");
     Ok(())
 }
 
@@ -499,7 +414,7 @@ proptest! {
         }
         let setup = Setup::new().expect("a temporary folder");
         let text = format!("{}\n{tail}", lines.join("\n"));
-        setup.write(Level::User, &text).expect("a file");
+        setup.write(At::User, &text).expect("a file");
         let settings = setup.read();
         prop_assert!((75..=200).contains(&settings.get(&TEXT_SIZE).percent()));
         if let Ok(changed) = setup.files.set(Place::User, &THEME, &Theme::Dark) {
@@ -508,7 +423,7 @@ proptest! {
                     prop_assert_eq!(fs::read_to_string(aside).expect("a copy"), text);
                 }
             } else {
-                prop_assert_eq!(setup.text(Level::User).expect("the file"), text);
+                prop_assert_eq!(setup.text(At::User).expect("the file"), text);
                 prop_assert_eq!(setup.user_files().expect("a folder").len(), 2);
             }
     }
@@ -531,7 +446,7 @@ fn every_text_size_survives_the_file() -> Outcome {
 fn another_wrong_value_is_another_problem() -> Outcome {
     let setup = Setup::new()?;
     let mark = |text: &str| -> Result<_, Box<dyn std::error::Error>> {
-        setup.write(Level::User, text)?;
+        setup.write(At::User, text)?;
         let settings = setup.read();
         match settings.problems().first().map(|problem| &problem.kind) {
             Some(ProblemKind::Value { mark, .. }) => Ok(*mark),

@@ -52,8 +52,8 @@ pub struct SettingsFiles {
 }
 
 /// A file and how it is kept.
-struct Target {
-    file: PathBuf,
+pub(super) struct Target {
+    pub(super) file: PathBuf,
     format: Format,
     access: Access,
 }
@@ -152,13 +152,10 @@ impl SettingsFiles {
         self.change(place, setting, None)
     }
 
-    /// Returns the file of a place, to watch or to show it. It does not have to be there.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the shared file of a project is a link that leads out of it.
-    pub fn file(&self, place: Place<'_>) -> Result<PathBuf, PathError> {
-        Ok(self.target(place)?.file)
+    /// Returns the settings file of the user, to follow or to show it. It does not have to be there.
+    #[must_use]
+    pub fn user_file(&self) -> PathBuf {
+        self.folder.join("settings.toml")
     }
 
     /// Lists the settings files of projects on this computer, with the folder of each.
@@ -210,10 +207,10 @@ impl SettingsFiles {
     }
 
     /// Finds the file of a place. The shared file never leads out of its project.
-    fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
+    pub(super) fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
         Ok(match place {
             Place::User => Target {
-                file: self.folder.join("settings.toml"),
+                file: self.user_file(),
                 format: formats::SETTINGS,
                 access: Access::OnlyUser,
             },

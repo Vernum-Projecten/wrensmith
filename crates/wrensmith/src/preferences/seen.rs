@@ -83,7 +83,7 @@ mod tests {
         let around = tempfile::tempdir().unwrap();
         let folders = Folders::inside(around.path(), Build::Release);
         let folder = folders.settings().to_owned();
-        let files = Files::new(SettingsFiles::new(&folders), folder.clone());
+        let files = Files::new(SettingsFiles::new(&folders));
         fs::create_dir_all(folder).unwrap();
         let real = around.path().join("dotfiles.toml");
         fs::write(&real, "").unwrap();

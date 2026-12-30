@@ -13,12 +13,8 @@ use super::trouble::{self, Failure, Found, Reading};
 use super::values::{Edit, Values};
 use crate::saving::Inbox;
 
-/// The name of the file that a person's choices go to.
-pub(super) const FILE: &str = "settings.toml";
-
 pub(super) struct Files {
     settings: SettingsFiles,
-    folder: PathBuf,
     /// The choices to save.
     pub(super) wanted: Inbox<Edit>,
 }
@@ -35,16 +31,15 @@ pub(super) struct Round {
 }
 
 impl Files {
-    pub(super) fn new(settings: SettingsFiles, folder: PathBuf) -> Self {
+    pub(super) fn new(settings: SettingsFiles) -> Self {
         Self {
             settings,
-            folder,
             wanted: Inbox::new(),
         }
     }
 
     pub(super) fn file(&self) -> PathBuf {
-        self.folder.join(FILE)
+        self.settings.user_file()
     }
 
     /// Saves the choices that wait, and reads the file of the person.
