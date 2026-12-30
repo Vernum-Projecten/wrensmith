@@ -11,7 +11,6 @@
 
 use std::fs;
 
-use gpui_kit::base::LayoutDirection;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Pixels, TestAppContext, VisualTestContext, px, size,
@@ -270,8 +269,13 @@ fn the_end_of_the_app_ends_what_it_started(cx: &mut TestAppContext) {
 }
 
 /// The bar at the side stands at the end of the line, and every screen draws.
+///
+/// A release has no language from right to left yet. The test language of a debug build is one.
+#[cfg(debug_assertions)]
 #[gpui_kit::test]
 fn the_screens_work_from_right_to_left(cx: &mut TestAppContext) {
+    use gpui_kit::base::LayoutDirection;
+
     let desk = new_desk();
     let folder = desk.game("herd", MAIN).unwrap();
     remember(&desk, std::slice::from_ref(&folder));

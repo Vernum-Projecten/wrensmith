@@ -12,7 +12,7 @@ Checked on 2026-12-29. Recheck a fact before relying on it in code or a release.
 - An official editor is the project's next priority and has no date. It is
   planned as "a normal Bevy app built on top of Bevy UI + BSN".
   <https://bevy.org/news/bevys-sixth-birthday/>
-- Bevy 0.20 has no built-in loader for `.bsn` files. Jackdaw brings its own.
+- Bevy 0.20 has no built-in loader for `.bsn` files.
   <https://bevy.org/news/bevy-0-20/>
 
 ### What Bevy 0.20 already has
@@ -85,11 +85,9 @@ Read on 30 December 2026 on crates.io and in the source.
 | Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
 | --- | --- | --- | --- | --- |
 | [`bevy`](https://docs.rs/bevy/0.20.1/bevy/) | 0.20.1 | MIT or Apache-2.0 | Draws, with 12 of its features. The Bevy project | It is the engine |
-| [`jackdaw_bsn`](https://docs.rs/jackdaw_bsn/0.20.2/jackdaw_bsn/) | 0.20.2 | MIT or Apache-2.0 | Reads `.bsn`. An internal crate of Jackdaw | One folder, when Bevy has its own reader |
 | [`image`](https://docs.rs/image/0.25.10/image/), [`ktx2`](https://docs.rs/ktx2/0.5.0/ktx2/), [`base64`](https://docs.rs/base64/0.23.1/base64/) and [`percent-encoding`](https://docs.rs/percent-encoding/2.3.2/percent_encoding/) | 0.25.10, 0.5.0, 0.23.1, 2.3.2 | MIT or Apache-2.0, and `ktx2` Apache-2.0 only | Measure pictures, also inside a model. Bevy brings all four, so nothing new is compiled | Some lines |
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | Tells how much memory the engine and the computer have. Guillaume Gomez | One file |
 | [`libproc`](https://docs.rs/libproc/0.15.0/libproc/) | 0.15.0 | MIT | The memory of a process on macOS with what is packed. It needs `bindgen` and the tools of Xcode to build, on macOS only. Andrew Mackenzie | One function |
-| [`log`](https://docs.rs/log/0.4.35/log/) | 0.4.35 | MIT or Apache-2.0 | Hears the warnings of `jackdaw_bsn`. The Rust project | Some lines |
 
 - `ImageReader` of the crate `image` has limits (`image::Limits`), and Bevy 0.20.1 turns them off
   with `no_limits()`. `ImageLoaderSettings` has no way to turn them on, and models do not use it.
@@ -104,7 +102,6 @@ Read on 30 December 2026 on crates.io and in the source.
   engine turns `std` on. <https://docs.rs/wgpu/30.0.2/wgpu/struct.Device.html#method.push_error_scope>
 - `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
   `deny.toml` allows it.
-- `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.
 
 ### The engine in numbers
 
@@ -123,6 +120,28 @@ shadows.
 
 - From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
   empty picture, 254 ms until 400 cubes.
+
+**Edits of a scene with 100,000 flat pictures**, 14 MB of text, in a view of 640 by 400. Measured on 30
+December 2026 on the same computer with much other work, by `large::edits_of_a_large_scene`. "Answer" is
+what the app waits for over the link. The next picture has all of the edit.
+
+| What | Answer | Picture |
+| --- | --- | --- |
+| Open. With `jackdaw_bsn` it took 7.0 s | 0.6 s | |
+| One value | 14 ms the first time | 15 ms |
+| A step while dragging, the middle of 120, and the slowest 5% | 0.2 ms, 1.7 ms | |
+| Undo of the drag | 0.2 ms | 24 ms |
+| A value of 10,000 things | 60 ms | 89 ms |
+| Remove 10,000 things, and undo | 30 ms, 33 ms | 78 ms, 68 ms |
+| Move 10,000 things into another, and undo | 41 ms, 15 ms | 60 ms, 35 ms |
+| Copy one thing | 44 ms | 64 ms |
+| Save | 81 ms | |
+| Another program changes one value in the file | | 2.3 s, with 1 s for the file to be still |
+
+**The same pictures as before.** 55 scenes, with the 46 of Bevy's
+[#24233](https://github.com/bevyengine/bevy/pull/24233), were drawn by the engine with `jackdaw_bsn` and by the
+one with our own code, and compared point by point: no point differs. Four scenes that could not be read
+before can be read now: a value twice, `#Door` as a value, a range and a template at the start.
 - The first start of a program that was just built is slower: 0.5 to 0.9 seconds before it does
   anything, because macOS looks at a new file. Once, with many other builds running, it took 13.6
   seconds until the engine was in. That did not come back, and the cause is **not known**.
@@ -1268,6 +1287,18 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 | Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
+
+## The Figma server for AI tools
+
+Checked on 30 December 2026. `.mcp.json` holds the address of Figma's own server and no key. Each person signs
+in with their own account.
+
+- The server can read a file, and it can write layers into one.
+  <https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/>
+- A Starter plan, and a View or Collab seat, may read 20 times a month. Some tools that write do not count.
+  <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
+- A file can be opened to anyone, to view or to edit.
+  <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
 ## Still to verify
 

@@ -28,8 +28,8 @@ use semver::Version;
 
 pub use crate::handshake::{Abilities, Introduction};
 use crate::message::{
-    Done, Event, Input, InputNumber, KeepWork, Leaving, LoadScene, OpenProject, PathInProject,
-    Question,
+    Done, Event, Input, InputNumber, KeepWork, Leaving, LoadScene, Loaded, OpenProject,
+    PathInProject, Question,
 };
 pub use crate::picture::{Picture, PixelFormat};
 use crate::queue::Next;
@@ -301,7 +301,7 @@ pub struct OpenedAgain {
     /// Whether the project opened, when there was one.
     pub project: Option<Result<Done, AskError>>,
     /// Whether each scene opened. The last one is in the view.
-    pub scenes: Vec<(PathInProject, Result<Done, AskError>)>,
+    pub scenes: Vec<(PathInProject, Result<Loaded, AskError>)>,
     /// The scenes after one that took too long or ended the engine, or all of them when the
     /// project did not open.
     pub not_tried: Vec<PathInProject>,

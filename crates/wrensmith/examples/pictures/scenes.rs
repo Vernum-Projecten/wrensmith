@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The scenes of a project. The engine of this build draws them, and the program that stands for
+//! it in the tests shows what can go wrong.
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+
+use gpui_kit::test::TestWindowExt;
+
+use super::desk::{self, Desk};
+use super::projects::{Made, Scene, new_desk};
+use super::sample;
+
+const GAME: &str = "fn main() { bevy::run() }\n";
+
+/// Returns a program that the build put beside the examples.
+fn built(name: &str) -> Result<PathBuf, Box<dyn Error>> {
+    let own = std::env::current_exe()?;
+    let folder = own.ancestors().nth(2).ok_or("no folder")?;
+    let program = folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    if program.is_file() {
+        Ok(program)
+    } else {
+        Err(format!("build {name} first").into())
+    }
+}
+
+/// Makes a computer with this engine, and a game with these scenes.
+fn game(engine: &str, scenes: &[(&str, &str)]) -> Result<(Desk, PathBuf), Box<dyn Error>> {
+    let mut desk = new_desk()?;
+    desk.has_engine(&built("wrensmith_stand_in")?, &built(engine)?)?;
+    let folder = desk.game("evolution", GAME)?;
+    for (name, text) in scenes {
+        desk::write(&folder.join("assets").join(name), text)?;
+    }
+    Ok((desk, folder))
+}
+
+fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(folder)?;
+    scene.click("trust")?;
+    scene.wait_for("project")?;
+    Ok(scene)
+}
+
+fn show(scene: &mut Scene, name: &str) -> Made {
+    let tab = format!("scene:assets/{name}");
+    scene.run("panel::Open", Some(serde_json::json!({ "tab": tab })))
+}
+
+fn wait_for_the_picture(scene: &mut Scene) -> Made {
+    scene.wait("the picture", &|window| {
+        window.try_find("view").is_some() && window.try_find("scene-card").is_none()
+    })
+}
+
+pub(crate) fn draw_all(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_engine", &[])?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("no-scenes")?;
+    scene.draw("scenes-none", to)?;
+    drop(scene);
+
+    let cubes = sample::deep_scene(49)?;
+    let scenes = [
+        ("island.bsn", cubes.as_str()),
+        ("creatures/herd.bsn", &cubes),
+        ("empty.bsn", ""),
+    ];
+    let (desk, folder) = game("wrensmith_engine", &scenes)?;
+    std::fs::create_dir_all(folder.join("assets/models"))?;
+    sample::write_cube(&folder.join("assets"), [0.3, 0.6, 0.2])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "creatures/herd.bsn")?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.has_view = true;
+    scene.draw("scene", to)?;
+    show(&mut scene, "empty.bsn")?;
+    scene.wait_for("open-again")?;
+    scene.draw("scene-empty", to)?;
+    drop(scene);
+    troubles(to)
+}
+
+fn troubles(to: &Path) -> Made {
+    for (file, words) in [("crash.bsn", "left-closed"), ("mistake.bsn", "refused")] {
+        let (desk, folder) = game("wrensmith_stand_in", &[(file, "")])?;
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, file)?;
+        scene.wait_for("open-again")?;
+        scene.draw(&format!("scene-{words}"), to)?;
+    }
+    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
+    desk::write(&desk.path("programs/dies"), "")?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("open-without-trust")?;
+    scene.wait_for("project")?;
+    show(&mut scene, "island.bsn")?;
+    scene.wait_for("decide")?;
+    scene.draw("scene-not-trusted", to)?;
+    scene.click("decide")?;
+    scene.click("trust")?;
+    scene.wait_for("start-again")?;
+    scene.draw("scene-gave-up", to)
+}

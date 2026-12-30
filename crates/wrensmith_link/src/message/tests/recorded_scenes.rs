@@ -229,7 +229,7 @@ fn answers() -> Vec<Sample> {
 }
 
 fn from_the_engine() -> Vec<Sample> {
-    let changed = |changes, state| Event::SceneChanged {
+    let event = |changes, state| Event::SceneChanged {
         scene: path("assets/village.bsn"),
         changes,
         state,
@@ -269,9 +269,9 @@ fn from_the_engine() -> Vec<Sample> {
         problem: text("the disk is full"),
         reason: None,
     };
-    let everything = changed(SceneChanges::everything(), SceneState::new(0));
+    let everything = event(SceneChanges::everything(), SceneState::new(0));
     vec![
-        sample("scene_changed", Kind::Event, &changed(changes, state)),
+        sample("scene_changed", Kind::Event, &event(changes, state)),
         sample("scene_came", Kind::Event, &everything),
         sample("files_of_scenes", Kind::Event, &files.to_vec()),
         sample("no_such_thing", Kind::Refusal, &Refusal::NoSuchThing),

@@ -3,7 +3,6 @@
 
 //! The build on the page of a project, in each of its stages.
 
-use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
@@ -11,24 +10,20 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme, Disableable, Sizable, StyledExt, h_flex, v_flex};
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, rems,
 };
-use wrensmith_build::{BuildMessage, Weight};
 use wrensmith_project::Foreign;
 
 use super::build::{Running, Stage};
+use super::page::Page;
 use super::words::{self, Way};
-use super::{BuildGame, Page, Project, RunGame, ShowProjectFolder, StopBuild, StopGame};
+use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame, problems};
 use crate::computer::{self, ShowComputer};
 use crate::language::Text;
-use crate::pieces::{button, card, command, heading, mark, muted, text};
+use crate::pieces::{button, card, command, muted, text};
 use crate::theme::TextSizes;
-
-/// So many messages of the compiler stand on the page. More of them help nobody.
-const MOST_SHOWN: usize = 20;
 
 /// So many lines of the words of Cargo stand on the page. The button copies more.
 const MOST_LINES: usize = 200;
@@ -132,7 +127,7 @@ impl Page {
     fn failed(&self, title: Text, what: SharedString, way: Way, cx: &Context<Self>) -> Parts {
         let project = self.project.read(cx);
         let mut middle = vec![text("what", what).into_any_element()];
-        middle.extend(messages(project, cx));
+        middle.extend(counts(project));
         let mut buttons = match way {
             Way::BuildAgain => vec![build_again().primary()],
             Way::RunAgain => vec![
@@ -149,6 +144,7 @@ impl Page {
                 build_again(),
             ],
         };
+        buttons.extend(show_problems(project));
         buttons.push(show_folder());
         Parts {
             title,
@@ -311,16 +307,14 @@ fn built(project: &Project, cx: &App) -> Parts {
     if let Some(line) = project.run_command() {
         middle.push(command("run", 0, line, cx));
     }
-    middle.push(muted("next", Text::new("build.after_built"), cx).into_any_element());
-    middle.extend(messages(project, cx));
+    middle.extend(counts(project));
+    let mut buttons = vec![run_game(Text::new("game.run")).primary(), build_again()];
+    buttons.extend(show_problems(project));
+    buttons.push(show_folder());
     Parts {
         title: Text::new("build.title.built"),
         middle,
-        buttons: vec![
-            run_game(Text::new("game.run")).primary(),
-            build_again(),
-            show_folder(),
-        ],
+        buttons,
     }
 }
 
@@ -402,74 +396,38 @@ impl Project {
     }
 }
 
-/// Shows what the compiler has to say, the errors first.
-fn messages(project: &Project, cx: &App) -> Option<AnyElement> {
+/// Goes to the messages of the compiler, when there are any.
+fn show_problems(project: &Project) -> Option<Button> {
+    let has_some = !project.build.messages.is_empty();
+    has_some.then(|| {
+        button("show-problems", Text::new("problems.show"))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx))
+    })
+}
+
+/// Says how much the compiler has to say. The panel with the problems has it all.
+fn counts(project: &Project) -> Option<AnyElement> {
     let told = &project.build;
     if told.messages.is_empty() {
         return None;
     }
-    let shown = told.messages.iter().take(MOST_SHOWN).enumerate();
-    let rows = shown.map(|(place, one)| message(place, one, cx));
-    let all = told.errors.saturating_add(told.warnings);
-    let hidden = all.saturating_sub(u64::try_from(MOST_SHOWN).unwrap_or(u64::MAX));
-    let more = (hidden > 0).then(|| {
-        muted(
-            "more",
-            Text::new("build.more_messages").count(hidden, &[]),
-            cx,
-        )
-    });
+    let count = |id, words: Text, number| text(id, words.count(number, &[]));
+    let mut lines = Vec::new();
+    if told.errors > 0 {
+        lines.push(count("errors", Text::new("problems.errors"), told.errors));
+    }
+    if told.warnings > 0 {
+        let words = Text::new("problems.warnings");
+        lines.push(count("warnings", words, told.warnings));
+    }
     Some(
         v_flex()
-            .id("messages")
+            .id("counts")
             .test_support()
             .w_full()
+            .items_start()
             .gap_2()
-            .children(rows)
-            .children(more)
+            .children(lines)
             .into_any_element(),
     )
-}
-
-fn message(place: usize, one: &BuildMessage, cx: &App) -> AnyElement {
-    let (icon, colour, weight) = match one.weight {
-        Weight::Error => (
-            IconName::CircleX,
-            cx.theme().danger,
-            Text::new("build.error"),
-        ),
-        Weight::Warning => (
-            IconName::TriangleAlert,
-            cx.theme().warning,
-            Text::new("build.warning"),
-        ),
-    };
-    let where_it_is = one.place.as_ref().map(|place| {
-        let file: &Foreign<_> = &place.file;
-        muted("place", format!("{file}:{}", place.line), cx)
-            .text_small()
-            .font_family(cx.theme().mono_font_family.clone())
-    });
-    h_flex()
-        .id(("message", place))
-        .test_support()
-        .flex_row_dir(cx)
-        .w_full()
-        .items_start()
-        .gap_2()
-        .child(
-            div()
-                .id("weight")
-                .aria_label(weight)
-                .role(gpui_kit::Role::Image)
-                .child(mark(icon).text_color(colour)),
-        )
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .child(heading("message", one.message.to_string()).font_normal())
-                .when_some(where_it_is, ParentElement::child),
-        )
-        .into_any_element()
 }

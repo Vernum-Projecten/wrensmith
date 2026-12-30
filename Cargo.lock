@@ -11985,6 +11985,7 @@ dependencies = [
  "proptest",
  "rust-i18n",
  "schemars",
+ "semver",
  "serde",
  "serde_json",
  "signal-hook",
@@ -11996,6 +11997,7 @@ dependencies = [
  "winsafe",
  "wrensmith_build",
  "wrensmith_desktop",
+ "wrensmith_link",
  "wrensmith_process",
  "wrensmith_project",
 ]

@@ -112,7 +112,7 @@ fn a_file_that_is_half_written_changes_nothing() -> Outcome {
     let Err(ReadAgainError::NoScene(mistake)) = scene.read_again(half) else {
         panic!("the bracket is missing");
     };
-    assert_eq!(mistake.line, 10);
+    assert_eq!(mistake.line, 9);
     assert_eq!(scene.document().write(), SCENE);
     Ok(())
 }

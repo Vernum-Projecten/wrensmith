@@ -12,7 +12,7 @@ mod breakage;
 mod clock;
 mod redraw;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::time::Instant;
 
@@ -52,6 +52,15 @@ pub(crate) enum Ended {
 
 /// Works until the app ends the engine, or is gone.
 pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
+    let ended = rounds(app, link, card);
+    // The app waits for it when it asked for the end, so that is done already.
+    if !matches!(ended, Ended::Asked) {
+        disk::finish(app.world_mut());
+    }
+    ended
+}
+
+fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     view::prepare(app.world_mut());
     app.update();
     let mut clock = Clock::new(Instant::now());
@@ -113,10 +122,7 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
                 reply.give(Done::new());
                 return Err(Ended::Asked);
             }
-            FromApp::Gone(how) => {
-                disk::finish(world);
-                return Err(Ended::Gone(how));
-            }
+            FromApp::Gone(how) => return Err(Ended::Gone(how)),
             FromApp::Asked(asked) => world.resource_mut::<Questions>().add(asked),
             FromApp::Input { number, input } => {
                 input::give(world, &input);

@@ -13,6 +13,7 @@ menu:
     # The start screen, with all projects.
     projects: "Projects"
     close_project: "Close project"
+    close_tab: "Close tab"
     close_window: "Close window"
   edit:
     title: "Edit"
@@ -79,6 +80,9 @@ menu:
 
 # What a person can do with the panel that has the focus. The command palette shows these too.
 panel:
+  scenes: "Scenes"
+  game: "Game"
+  problems: "Problems"
   next: "Go to the next panel"
   previous: "Go to the previous panel"
   next_tab: "Next tab"
@@ -641,14 +645,13 @@ build:
   hide_details: "Hide details"
   copy_details: "Copy the details"
   built: "Run it here, or in a terminal in the folder of the project:"
-  after_built: "The game does not run inside Wrensmith yet. You can change its code in your own editor, and run it here again."
   error: "Error"
   warning: "Warning"
   more_messages:
     one: "%{count} more message in the details"
     other: "%{count} more messages in the details"
   failed:
-    code: "The code of the game has a mistake. The first message below says where."
+    code: "The code of the game has a mistake. The first message in Problems says where."
     no_network: "The packages could not be downloaded. Check your connection, and build again. The finished parts are kept."
     disk_full: "The disk is full. A game with Bevy needs several gigabytes. Free some room, and build again."
     several_programs: "The project has several programs, and does not say which one is the game. Add default-run with the name of the game under [package] in its Cargo.toml, and run it again."
@@ -668,6 +671,73 @@ build:
   told:
     built: "The game is built."
     failed: "The build failed. Wrensmith shows why."
+
+# What the compiler has to say.
+problems:
+  none: "There are no problems."
+  show: "Show the problems"
+  errors:
+    one: "%{count} error"
+    other: "%{count} errors"
+  warnings:
+    one: "%{count} warning"
+    other: "%{count} warnings"
+
+# The list of the scenes of a game.
+scenes:
+  search: "Search scenes"
+  loading: "Looking for scenes…"
+  no_match: "No scene has this name."
+  incomplete: "A folder could not be read, so a scene can be missing here."
+  none:
+    title: "This game has no scenes yet"
+    text: "A scene is a file that ends in .bsn, in the folder assets of the game. It stands here as soon as there is one."
+
+# The tab of one scene, with its 3D view.
+scene:
+  view: "3D view of %{name}"
+  not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
+  starts: "Starting the 3D view"
+  opens: "Opening the scene"
+  busy:
+    title: "The 3D view is busy"
+    text: "It may go on by itself. When it does not, start it again. Your files do not change."
+  open_again: "Open it again"
+  start_again: "Start it again"
+  show_this: "Show this one"
+  starts_again:
+    title: "The 3D view starts again"
+    text: "It stopped unexpectedly. Your files did not change."
+  preparing:
+    title: "The graphics card gets ready"
+    text: "Something is missing in the picture until then. The first time can take up to a minute."
+  empty:
+    title: "This scene is empty"
+    text: "Nothing stands in it yet. Add something to its file in your own editor, and open it again to see it."
+  left_closed:
+    title: "This scene stays closed"
+    text: "The 3D view stopped while it had this scene open. Your files did not change."
+  not_in_front:
+    title: "Another scene is in the 3D view"
+    text: "Wrensmith draws one scene at a time."
+  too_long:
+    title: "This scene did not open in time"
+    text: "It can be very large, or its disk does not answer."
+  refused:
+    title: "This scene cannot be opened"
+    not_found: "Its file is gone. It was moved, renamed or deleted."
+    # The mistake comes from the reader of the scene, in its own words.
+    line: "There is a mistake in line %{line} of its file: %{problem}"
+    mistake: "There is a mistake in its file: %{problem}"
+    unclear: "The 3D view did not say why. Try it once more."
+  gave_up:
+    title: "The 3D view does not run"
+    too_often: "It stopped several times in a row. Your files did not change."
+    incomplete: "A part of Wrensmith is missing or comes from another version. Install Wrensmith again."
+    no_graphics: "No graphics card can draw. Update its driver, and start the 3D view again."
+    other_bevy: "The game uses Bevy %{needed}, and this version of Wrensmith draws Bevy %{found}."
+    project: "The folder of the game cannot be read. Check whether it is still there and who may read it."
+    did_not_come: "It was started several times, and it did not get ready."
 
 # The check of this computer.
 computer:

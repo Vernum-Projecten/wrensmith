@@ -12,11 +12,13 @@ use wrensmith_project::layout::NamedLayout;
 
 use super::Workspace;
 use super::arrange::scale;
+use super::slot::Slot;
 use super::slots::id;
 use super::tree::focused;
-use crate::layouts::shape::Arrangement;
+use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Menus, State};
+use crate::panels::documents::Open;
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
 };
@@ -56,8 +58,44 @@ impl Workspace {
         go_to(&slot.focus_handle(cx), window, cx);
     }
 
-    /// Hides a panel. The focus goes to the panel that takes its place, or else to another one.
+    /// Goes to a tab, and opens the one of a file when it is not there.
+    fn open_tab(&mut self, tab: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.learn(cx);
+        if self.slots.get(tab).is_none() {
+            let state = shape::panel(tab, true);
+            let panel = self.slots.build(&state, window, cx);
+            self.area.update(cx, |area, cx| {
+                area.add_panel_view(panel, Side::Middle.placement(), None, window, cx);
+            });
+        }
+        self.bring(tab, window, cx);
+    }
+
+    /// Hides a panel, which keeps its place.
     pub(super) fn hide(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(name, window, cx, |_, slot, window, cx| {
+            slot.update(cx, |slot, cx| slot.show(false, window, cx));
+        });
+    }
+
+    /// Closes the tab of a file.
+    pub(super) fn close(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave(name, window, cx, |this, slot, window, cx| {
+            let slot = slot.clone();
+            this.area
+                .update(cx, |area, cx| area.remove_panel(slot, window, cx));
+        });
+    }
+
+    /// Takes a panel off the screen. The focus goes to the one that takes its place, or else to
+    /// another one.
+    fn leave(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        go: impl FnOnce(&Self, &Entity<Slot>, &mut Window, &mut Context<Self>),
+    ) {
         let Some(slot) = self.slots.get(name) else {
             return;
         };
@@ -67,7 +105,7 @@ impl Workspace {
             let mut others = group.panels.into_iter();
             others.find(|other| *other != slot)
         });
-        slot.update(cx, |slot, cx| slot.show(false, window, cx));
+        go(self, &slot, window, cx);
         if beside.is_none() {
             // Nothing is left in the group, so it cannot fill the window.
             self.area
@@ -241,7 +279,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.name = name;
+        // A layout has no files of a project, so the open ones stay.
+        let mut open = self.slots.documents(cx).into_iter();
+        let front = open.find(|name| self.is_on_screen(name, cx));
         self.load(state, window, cx);
+        if let Some(slot) = front.and_then(|name| self.slots.get(&name)) {
+            self.area
+                .update(cx, |area, cx| area.select_panel(id(&slot), window, cx));
+            self.arrange(window, cx);
+        }
         self.save_soon(cx);
     }
 
@@ -259,7 +305,9 @@ impl Workspace {
 
     pub(super) fn save_as(&mut self, name: SharedString, window: &Window, cx: &mut Context<Self>) {
         self.learn(cx);
-        if let Some(panels) = layouts::write(&self.state(cx)) {
+        let mut state = self.state(cx);
+        state.panels = shape::without_documents(state.panels);
+        if let Some(panels) = layouts::write(&state) {
             let layout = NamedLayout {
                 name: name.to_string(),
                 panels,
@@ -378,6 +426,12 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             let workspace = workspace.clone();
             move |toggle: &Toggle, window, cx| {
                 workspace.update(cx, |it, cx| it.toggle(&toggle.panel, window, cx));
+            }
+        })
+        .on_action({
+            let workspace = workspace.clone();
+            move |open: &Open, window, cx| {
+                workspace.update(cx, |it, cx| it.open_tab(&open.tab, window, cx));
             }
         })
         .when(has(Side::Left), |this| {

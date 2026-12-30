@@ -3,6 +3,7 @@
 
 //! A small program that plays the engine, in a process of its own.
 
+use std::collections::VecDeque;
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
@@ -13,13 +14,18 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Leaving, PathInProject, PixelSize, Refusal, Text,
+    Asked, Done, Event, Input, InputNumber, Leaving, Loaded, PathInProject, PixelSize, Refusal,
+    Text,
 };
 use wrensmith_project::{Build, Folders, ProjectRoot};
 
 use crate::{LONG, Outcome};
 
 const PART: &str = "WRENSMITH_TEST_PART";
+
+/// A text after which the engine only listens, until it gets [`GO_ON`].
+const HOLD: &str = "hold";
+const GO_ON: &str = "go on";
 
 /// The process that the other tests start. On its own it does nothing.
 #[test]
@@ -61,10 +67,9 @@ fn play() -> Outcome {
     let mut scenes: Vec<PathInProject> = Vec::new();
     let mut size = PixelSize::new(4, 4).ok_or("a size")?;
     let mut crashes_later = false;
+    let mut held = VecDeque::new();
     loop {
-        let Some(message) = link.next_within(LONG) else {
-            return Err("the test forgot this process".into());
-        };
+        let message = next(&link, &mut held)?;
         if crashes_later && matches!(message, FromApp::Input { .. }) {
             crash()?;
         }
@@ -98,7 +103,7 @@ fn play() -> Outcome {
                 match question.scene.as_str() {
                     "crash.bsn" => crash()?,
                     "later.bsn" => {
-                        reply.give(Done::new());
+                        reply.give(Loaded::new(false));
                         crashes_later = true;
                     }
                     "hang.bsn" => {
@@ -121,7 +126,7 @@ fn play() -> Outcome {
                     _ => {
                         scenes.retain(|scene| *scene != question.scene);
                         scenes.push(question.scene);
-                        reply.give(Done::new());
+                        reply.give(Loaded::new(false));
                     }
                 }
             }
@@ -143,23 +148,66 @@ fn play() -> Outcome {
                 if let Input::View { size: view } = input {
                     size = view.pixels();
                 }
-                match input {
-                    Input::Text { text } if text.as_str() == "leave" => {
-                        link.leave(Leaving::NoGraphics);
-                        return Ok(());
-                    }
-                    Input::Text { text } => link.tell(Event::Problem {
-                        file: None,
-                        text,
-                        reason: None,
-                    })?,
-                    _ => link.show(drawing(size, number)?),
+                if matches!(&input, Input::Text { text } if text.as_str() == "leave") {
+                    link.leave(Leaving::NoGraphics);
+                    return Ok(());
                 }
+                take_input(&link, size, number, input)?;
             }
             FromApp::Gone(how) => return tell(&format!("{how:?}")).map_err(Into::into),
             other => return Err(format!("what is {other:?}").into()),
         }
     }
+}
+
+fn take_input(link: &Link, size: PixelSize, number: InputNumber, input: Input) -> Outcome {
+    let Input::Text { text } = input else {
+        link.show(drawing(size, number)?);
+        return Ok(());
+    };
+    link.tell(Event::Problem {
+        file: None,
+        text,
+        reason: None,
+    })?;
+    Ok(())
+}
+
+/// Waits for the next message. After [`HOLD`] it first hears all of them until [`GO_ON`].
+fn next(link: &Link, held: &mut VecDeque<FromApp>) -> Result<FromApp, &'static str> {
+    let hear = || link.next_within(LONG).ok_or("the test forgot this process");
+    if let Some(message) = held.pop_front() {
+        return Ok(message);
+    }
+    let first = hear()?;
+    if !is_text(&first, HOLD) {
+        return Ok(first);
+    }
+    loop {
+        let message = hear()?;
+        if is_text(&message, GO_ON) {
+            return next(link, held);
+        }
+        held.push_back(message);
+    }
+}
+
+fn is_text(message: &FromApp, wanted: &str) -> bool {
+    matches!(message, FromApp::Input { input: Input::Text { text }, .. } if text.as_str() == wanted)
+}
+
+/// Asks for several things before the engine begins with the first one.
+///
+/// Without this, an engine that crashes at one of them can be gone before the last is asked for.
+pub(crate) fn all_at_once<T>(engine: &Engine, ask: impl FnOnce() -> T) -> T {
+    let say = |text| {
+        let text = Text::shortened(text);
+        engine.input(Input::Text { text });
+    };
+    say(HOLD);
+    let asked = ask();
+    say(GO_ON);
+    asked
 }
 
 /// Draws every pixel in one colour that comes from the input.

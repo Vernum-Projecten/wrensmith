@@ -299,11 +299,11 @@ fn a_value_that_is_written_reads_the_same() {
     let some = write(&registry, &first.some).expect("it can be written");
     let place = write(&registry, &first.place).expect("it can be written");
     assert_eq!(place, "glam::Vec3 { x: 1.0, y: 2.0, z: 3.0 }");
-    let read = every(
+    let again = every(
         &app,
         &format!("choice: {choice}, real: {real}, wide: {wide}, text: {text}, some: {some}"),
     );
-    assert_eq!(read, first);
+    assert_eq!(again, first);
     assert_eq!(write(&registry, &f32::NAN), None);
     assert_eq!(write(&registry, &vec![1_u8]), None, "a scene has no lists");
 }

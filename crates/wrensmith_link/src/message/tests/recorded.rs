@@ -15,9 +15,9 @@ use serde::de::DeserializeOwned;
 
 use super::super::key::NAMED_KEYS;
 use super::super::{
-    Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Modifiers,
-    NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question, Reason,
-    ReasonCode, Refusal, Scroll, Text, ViewSize,
+    Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Loaded,
+    Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question,
+    Reason, ReasonCode, Refusal, Scroll, Text, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -150,6 +150,7 @@ fn questions() -> Vec<Sample> {
         }),
         question(End {}),
         sample("done", Kind::Answer, &Done::new()),
+        sample("loaded", Kind::Answer, &Loaded::new(true)),
     ]
 }
 
@@ -222,7 +223,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 62] = [
+const REASONS: [ReasonCode; 63] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -232,6 +233,7 @@ const REASONS: [ReasonCode; 62] = [
     ReasonCode::PartMissing,
     ReasonCode::ModelTooDeep,
     ReasonCode::ModelNotATree,
+    ReasonCode::ModelTooManyParts,
     ReasonCode::ModelTooLarge,
     ReasonCode::PictureTooLarge,
     ReasonCode::PictureTooLong,

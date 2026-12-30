@@ -24,8 +24,8 @@ use bevy::reflect::structs::DynamicStruct;
 use bevy::reflect::tuple::DynamicTuple;
 use bevy::reflect::tuple_struct::DynamicTupleStruct;
 use bevy::reflect::{
-    PartialReflect, Reflect, ReflectFromReflect, ReflectMut, TypeInfo, TypeRegistration,
-    TypeRegistry,
+    NamedField, PartialReflect, Reflect, ReflectFromReflect, ReflectMut, TypeInfo,
+    TypeRegistration, TypeRegistry,
 };
 use wrensmith_bsn::{Fields, ListedValue, NamedValue, Path, Value, ValueKind};
 
@@ -278,7 +278,7 @@ impl<'a> Maker<'a> {
                 Err("the name of a choice has to stand here".to_owned())
             }
             (TypeInfo::Struct(info), _, Fields::Named { values, .. }) => {
-                let field = |name: &str| info.field(name).map(|field| field.type_id());
+                let field = |name: &str| info.field(name).map(NamedField::type_id);
                 let mut made = self.make_named(values, field)?;
                 made.set_represented_type(Some(kind.type_info()));
                 whole(kind, &made)
@@ -313,7 +313,7 @@ impl<'a> Maker<'a> {
         let made = match (variant, fields) {
             (VariantInfo::Unit(_), Fields::None) => DynamicVariant::Unit,
             (VariantInfo::Struct(info), Fields::Named { values, .. }) => {
-                let field = |name: &str| info.field(name).map(|field| field.type_id());
+                let field = |name: &str| info.field(name).map(NamedField::type_id);
                 DynamicVariant::Struct(self.make_named(values, field)?)
             }
             (VariantInfo::Tuple(info), Fields::Listed { values, .. }) => {

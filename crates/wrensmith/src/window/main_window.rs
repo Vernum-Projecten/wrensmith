@@ -52,8 +52,8 @@ pub struct MainWindow {
 #[derive(Debug)]
 enum Body {
     Panels(Entity<Workspace>),
-    /// The start screen, or a project while there are no panels.
-    Page(AnyView),
+    /// The start screen.
+    Start(AnyView),
 }
 
 /// The project of a window. It lives as long as the window.
@@ -182,26 +182,21 @@ impl MainWindow {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let body = match &project {
-            None => Body::Page(Home::build(window, cx).view),
-            Some(project) if kinds.is_empty() => {
-                let page = project::Page::build(project.clone(), cx);
-                page.focus.focus(window, cx);
-                Body::Page(page.view)
-            }
-            Some(_) => {
-                let start = Start::build(cx);
-                Body::Panels(cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx)))
-            }
+        // The panels find their project through the window.
+        let project = project.map(|project| Shown::new(project, window, cx));
+        let body = if project.is_some() {
+            let start = Start::build(cx);
+            Body::Panels(cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx)))
+        } else {
+            Body::Start(Home::build(window, cx).view)
         };
         let workspace = match &body {
             Body::Panels(workspace) => Some(workspace),
-            Body::Page(_) => None,
+            Body::Start(_) => None,
         };
         let bars = Bars::new(workspace, project.is_some(), window, cx);
         // What a command can do depends on the panels.
         let follows = workspace.map(|workspace| cx.observe(workspace, |_, _, cx| cx.notify()));
-        let project = project.map(|project| Shown::new(project, window, cx));
         put_window_buttons(window, cx);
         let keeps_focus = window::keep_focus(&focus, window, cx);
         let messages = messages::show_in(&focus, window, cx);
@@ -321,7 +316,7 @@ impl Render for MainWindow {
                 let window = workspace::handle(workspace, window, cx);
                 (window, AnyView::from(workspace.clone()))
             }
-            Body::Page(page) => (window, page.clone()),
+            Body::Start(page) => (window, page.clone()),
         };
         let window = match &self.project {
             Some(shown) => project::handle(window, &shown.project, cx),

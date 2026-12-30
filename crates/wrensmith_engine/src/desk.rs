@@ -25,6 +25,7 @@ use wrensmith_link::message::{
     WorkFolder,
 };
 use wrensmith_project::{Build, Folders, ProjectRoot};
+use wrensmith_scene::file::Recovery;
 
 use crate::disk::{self, DiskPlugin};
 use crate::pace::Redraw;
@@ -113,7 +114,7 @@ impl Room {
 
     /// Returns how many scenes are kept for a crash.
     pub(crate) fn kept(&self) -> usize {
-        fs::read_dir(self.work()).map_or(0, Iterator::count)
+        Recovery::left_behind(&self.work()).map_or(0, |files| files.len())
     }
 
     /// Starts an engine, and opens the project and the scene in it.

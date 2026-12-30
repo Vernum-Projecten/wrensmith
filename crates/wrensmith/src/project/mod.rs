@@ -8,8 +8,10 @@
 //!
 //! - `build`: the build from the first check to its end
 //! - `play`: the game in its own window
-//! - `page`: what the window shows about it
+//! - `page`: the panel about the game
 //! - `card`: the build itself on that page
+//! - `problems`: the panel with what the compiler says
+//! - `status`: the same in short, in the bars of the window
 //! - `notes`: what else a person has to know, such as a question about Git
 //! - `words`: what went wrong, and what helps
 
@@ -18,6 +20,8 @@ mod card;
 mod notes;
 mod page;
 mod play;
+mod problems;
+mod status;
 mod words;
 
 use std::path::PathBuf;
@@ -30,13 +34,15 @@ use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
 use wrensmith_project::{Foreign, ProjectRoot};
 
 use crate::computer::{self, Computer};
+use crate::engine::Engine;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
+use crate::panels::{self, PanelKind, Side};
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
 pub(crate) use notes::support as about_bevy;
-pub(crate) use page::{Page, handle};
+pub(crate) use page::handle;
 
 actions!(
     wrensmith,
@@ -93,6 +99,21 @@ pub(crate) fn add_items(menus: &mut Menus) {
     );
 }
 
+/// Adds the panels and the parts of the bars that every project has.
+pub(crate) fn add_panels(cx: &mut App) {
+    let title = Text::new("panel.game");
+    panels::add(
+        PanelKind::of_project("game", title, Side::Middle, 10, page::Page::new),
+        cx,
+    );
+    let title = Text::new("panel.problems");
+    panels::add(
+        PanelKind::of_project("problems", title, Side::Bottom, 30, problems::Problems::new),
+        cx,
+    );
+    status::add(cx);
+}
+
 /// What a person agreed to, and what they saw then.
 pub(crate) struct Agreed {
     pub(crate) project: TrustedProject,
@@ -125,6 +146,8 @@ pub(crate) struct Project {
     agreed: Option<Agreed>,
     stage: Stage,
     build: build::Told,
+    /// Draws its scenes, as long as the person trusts it.
+    engine: Entity<Engine>,
     /// Why a new project got no repository.
     no_repository: Option<RepositoryError>,
     /// Waits for tools, or listens to the build. Another one takes its place.
@@ -143,6 +166,7 @@ impl Project {
             agreed: None,
             stage: Stage::NotTrusted,
             build: build::Told::default(),
+            engine: cx.new(Engine::new),
             no_repository: None,
             work: None,
             _follows: cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
@@ -154,9 +178,14 @@ impl Project {
     pub(crate) fn take(&mut self, found: Found, cx: &mut Context<Self>) {
         self.game = Some(found.game);
         self.agreed = found.agreed;
-        if self.agreed.is_some() {
+        if let (Some(agreed), Some(game)) = (&self.agreed, &self.game) {
+            let project = &agreed.project;
+            // Its scenes do not need the build.
+            self.engine
+                .update(cx, |engine, cx| engine.allow(project, game, cx));
             self.start_build(cx);
         } else {
+            self.engine.update(cx, Engine::forbid);
             self.let_go_of_the_build();
             self.stage = Stage::NotTrusted;
         }
@@ -180,6 +209,16 @@ impl Project {
 
     pub(crate) fn root(&self) -> &ProjectRoot {
         &self.root
+    }
+
+    pub(crate) const fn engine(&self) -> &Entity<Engine> {
+        &self.engine
+    }
+
+    /// Returns the folder with the `Cargo.toml` of the game, once the app looked at it.
+    pub(crate) fn game_folder(&self) -> Option<PathBuf> {
+        let manifest = self.game.as_ref()?.manifest.absolute();
+        Some(manifest.parent()?.to_owned())
     }
 
     /// Returns the proof that the person trusts the project.
@@ -231,6 +270,7 @@ impl Project {
 
     fn stop_trusting(&mut self, cx: &mut Context<Self>) {
         self.let_go_of_the_build();
+        self.engine.update(cx, Engine::forbid);
         self.agreed = None;
         self.stage = Stage::NotTrusted;
         cx.notify();
@@ -238,7 +278,7 @@ impl Project {
     }
 
     /// Looks at the folder again, and asks what has to be asked.
-    fn ask_again(&self, cx: &mut Context<Self>) {
+    pub(crate) fn ask_again(&self, cx: &mut Context<Self>) {
         let folder = self.root.folder().to_owned();
         let game = self.game.as_ref().map(|game| game.name.raw().clone());
         let project = cx.entity();
@@ -257,7 +297,10 @@ fn folder_name(root: &ProjectRoot) -> SharedString {
 /// goes as [`close`] does it, and this says so.
 pub(crate) fn closes(window: &mut gpui_kit::Window, cx: &mut App) -> bool {
     let projects = projects::the(cx);
-    let has_project = projects.read(cx).has_project(window.window_handle());
+    let has_project = projects
+        .read(cx)
+        .project_of(window.window_handle())
+        .is_some();
     if has_project {
         close(window, cx);
     }

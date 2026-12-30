@@ -125,7 +125,9 @@ line for the log. When Bevy has its loader, the project changes one line, and th
 - A template can have the values `size` and `@size`. A way to a value names the second with its `@`.
 - An edit writes the line ends that the file has, also for what comes from the clipboard.
 - The crate knows no types. It checks that a value can be read, and the engine checks that it fits. When a
-  value is changed inside one that the file leaves out, the engine has to give the whole outer value,
-  because only it knows the defaults (`EditError::ValueNotWritten`).
+  value is changed inside one that the file leaves out, the crate asks for the whole outer value through
+  `Types`, because only the engine knows the defaults. So `translation.y` works on a thing whose file has
+  only `Transform`. When the engine does not know the type either, the edit is refused
+  (`EditError::ValueNotWritten`).
 - Values from play that you keep (point 6 of ADR 0020) are not in this list yet. The list for edits outside a
   scene, also for changed code and asset files (point 5), is not built.

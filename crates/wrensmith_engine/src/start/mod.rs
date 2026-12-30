@@ -223,7 +223,8 @@ impl Drop for Working {
 /// Dropping the link would say goodbye, and the app would take that for a good end. The scene is
 /// the one in the view, or the one that is to blame.
 fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
-    error!("the engine stops: {}", why.text);
+    // The text can name files of the project, and the app keeps this line in its log.
+    error!(?why, "the engine stops");
     if link.tell(why.into_event(scene)).is_ok() && !link.flush(LAST_WORDS) {
         warn!("the app does not hear why");
     }

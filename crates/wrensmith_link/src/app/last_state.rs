@@ -138,6 +138,15 @@ impl LastState {
             .map(|scene| &scene.path)
     }
 
+    /// Returns the scene that the engine named as the reason for its end, when it could still do so.
+    ///
+    /// The other [`suspects`](Self::suspects) were only being opened at that moment, and the engine
+    /// can also end for another reason.
+    #[must_use]
+    pub const fn blamed(&self) -> Option<&PathInProject> {
+        self.blamed.as_ref()
+    }
+
     /// Returns the size of the view.
     #[must_use]
     pub const fn view(&self) -> Option<ViewSize> {
@@ -299,10 +308,8 @@ impl Open {
                 self.scenes
                     .retain(|other| other.path != *scene || !other.is_planned());
             }
-            // Taking it back changes nothing, so what was planned or open stays that.
-            (AnyQuestion::LoadScene(_), Some(Ended::TakenBack))
-            | (AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_), _) => {}
-            // `asks` keeps no other question.
+            // Taking one back changes nothing, so what was planned or open stays that. `asks` keeps
+            // no other question.
             _ => {}
         }
     }

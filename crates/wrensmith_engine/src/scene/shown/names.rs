@@ -12,7 +12,7 @@ use wrensmith_scene::{Changes, Document, ThingId, ThingView};
 #[derive(Debug, Default)]
 pub(super) struct Names {
     holders: HashMap<String, BTreeSet<ThingId>>,
-    names: HashMap<ThingId, Vec<String>>,
+    of_things: HashMap<ThingId, Vec<String>>,
     /// The things with a value that asks for a name, also for one that no thing has.
     askers: HashMap<String, BTreeSet<ThingId>>,
     /// The names that came or went since the values were made.
@@ -46,9 +46,9 @@ impl Names {
 
     fn set(&mut self, thing: ThingId, new: Vec<String>) {
         let old = if new.is_empty() {
-            self.names.remove(&thing)
+            self.of_things.remove(&thing)
         } else {
-            self.names.insert(thing, new.clone())
+            self.of_things.insert(thing, new.clone())
         };
         for name in old.into_iter().flatten() {
             let Some(holders) = self.holders.get_mut(&name) else {

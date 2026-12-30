@@ -21,7 +21,9 @@ use bevy::asset::RenderAssetUsages;
 use bevy::image::Image;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use wrensmith_link::app::{News, Picture};
-use wrensmith_link::message::{End, Event, Input, Key, NamedKey, OpenProject, ProjectFolder};
+use wrensmith_link::message::{
+    End, Event, Input, Key, NamedKey, OpenProject, PathInProject, ProjectFolder,
+};
 use wrensmith_project::ProjectRoot;
 
 use crate::ENGINE;
@@ -104,9 +106,7 @@ fn a_picture_of_each_scene() -> Outcome {
         );
         while let Some(news) = running.news() {
             if let News::Event(Event::Problem { file, text, .. }) = news {
-                let file = file
-                    .map(|file| file.as_str().to_owned())
-                    .unwrap_or_default();
+                let file = file.as_ref().map_or("", PathInProject::as_str);
                 writeln!(words, "{file}: {}", text.as_str())?;
             }
         }
@@ -214,7 +214,7 @@ fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)
 
 /// Asks the system about the process of the engine. Windows has no `ps`.
 #[expect(clippy::disallowed_types, reason = "a measurement asks the system")]
-fn ps(running: &Running, what: &str) -> Outcome<String> {
+pub(crate) fn ps(running: &Running, what: &str) -> Outcome<String> {
     let id = running.process.child.id().to_string();
     let answer = std::process::Command::new("ps")
         .args(["-o", what, "-p", &id])
@@ -229,7 +229,7 @@ fn seconds(time: &str) -> f64 {
         .fold(0.0, |all, part| all * 60.0 + part)
 }
 
-fn spread(times: &mut [Duration]) -> String {
+pub(crate) fn spread(times: &mut [Duration]) -> String {
     times.sort_unstable();
     let at = |share: usize| times.get((times.len() * share).div_ceil(100).max(1) - 1);
     format!(

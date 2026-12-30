@@ -13,6 +13,8 @@ mod letters;
 mod limits;
 mod loading;
 mod model;
+#[cfg(test)]
+mod models_of_bevy;
 mod open;
 mod picture;
 mod problems;

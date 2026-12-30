@@ -249,7 +249,10 @@ fn a_still_scene_with_a_bit_of_everything_rests() -> Outcome {
     running.wait_for_picture(size, |picture| middle(picture)[0] > 200)?;
     running.settle()?;
     stays_still(&running)?;
-    while let Some(News::Event(Event::Problem { reason, .. })) = running.news() {
+    while let Some(news) = running.news() {
+        let News::Event(Event::Problem { reason, .. }) = news else {
+            continue;
+        };
         let code = reason.map(|reason| reason.code);
         // A computer without a graphics card hears that at the start.
         assert_eq!(code, Some(ReasonCode::DrawnByTheProcessor));
