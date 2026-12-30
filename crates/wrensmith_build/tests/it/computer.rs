@@ -1,0 +1,224 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The check of the computer, with scripts in place of the tools (PRJ-3).
+
+use std::fs;
+
+use wrensmith_build::computer::{Checked, Help, Part, Places, State, WhyUnknown, check, parts};
+use wrensmith_project::{System, bevy};
+
+use crate::support::{Answer, App};
+
+const RUSTC: &str =
+    "echo 'rustc 1.101.0'; echo 'host: x86_64-pc-windows-msvc'; echo 'release: 1.101.0'";
+
+/// A computer that only has the tools that a test puts there.
+struct Computer {
+    app: App,
+    places: Places,
+}
+
+impl Computer {
+    fn new(system: System) -> std::io::Result<Self> {
+        let mut app = App::new()?;
+        fs::create_dir_all(app.path("tools"))?;
+        app.set("PATH", app.path("tools"));
+        let places = Places {
+            system,
+            neutral: app.path("home"),
+            program_files: Some(app.path("Program Files")),
+            os_release: vec![app.path("os-release")],
+            apple: app.path("apple"),
+        };
+        Ok(Self { app, places })
+    }
+
+    fn tool(&self, name: &str, text: &str) -> std::io::Result<()> {
+        self.app.script(name, text).map(drop)
+    }
+
+    fn check(&self, part: Part) -> Result<Checked, Box<dyn std::error::Error>> {
+        Ok(check(&*self.app.open()?, &self.places, part))
+    }
+
+    fn state(&self, part: Part) -> Result<State, Box<dyn std::error::Error>> {
+        Ok(self.check(part)?.state)
+    }
+}
+
+fn missing(names: &[&str]) -> State {
+    State::Missing(names.iter().map(|name| (*name).to_owned()).collect())
+}
+
+fn found(version: &str) -> State {
+    State::Found(Some(version.to_owned()))
+}
+
+/// This runs the real tools of the computer that runs the tests, which has them all.
+#[test]
+fn a_computer_that_builds_this_test_has_what_it_needs() -> Answer {
+    let app = App::new()?;
+    let places = Places::usual(app.path("home"));
+    let programs = app.open()?;
+    for part in parts(System::current()) {
+        // A computer that runs the tests does not need the libraries of Bevy.
+        if *part == Part::LinuxLibraries {
+            continue;
+        }
+        let checked = check(&programs, &places, *part);
+        assert!(
+            matches!(checked.state, State::Found(Some(_))),
+            "{checked:?}"
+        );
+        assert_eq!(checked.help, []);
+    }
+    Ok(())
+}
+
+#[test]
+fn rust_is_missing_old_or_ready() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    let checked = computer.check(Part::Rust)?;
+    assert_eq!(checked.state, missing(&["rustc"]));
+    assert!(matches!(
+        checked.help.as_slice(),
+        [Help::Command(_), Help::Page(_)]
+    ));
+    computer.tool("tools/rustc", RUSTC)?;
+    assert_eq!(computer.state(Part::Rust)?, missing(&["cargo"]));
+    computer.tool("tools/cargo", "echo 'cargo 1.101.0'")?;
+    assert_eq!(computer.state(Part::Rust)?, found("1.101.0"));
+    let test_version = RUSTC.replace("1.101.0", "1.102.0-nightly");
+    computer.tool("tools/rustc", &test_version)?;
+    assert_eq!(computer.state(Part::Rust)?, found("1.102.0-nightly"));
+    computer.tool("tools/rustc", &RUSTC.replace("1.101.0", "1.80.1"))?;
+    let checked = computer.check(Part::Rust)?;
+    let old = State::TooOld {
+        found: "1.80.1".parse()?,
+        needed: bevy::RUST,
+    };
+    assert_eq!(checked.state, old);
+    assert_eq!(
+        checked.help.first(),
+        Some(&Help::Command("rustup update stable"))
+    );
+    Ok(())
+}
+
+#[test]
+fn what_cannot_be_checked_is_unknown() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    computer.tool("tools/cargo", "")?;
+    for (says, why) in [
+        ("echo hello", WhyUnknown::StrangeAnswer),
+        (
+            "echo 'error: rustup could not choose a version of rustc to run' >&2; exit 1",
+            WhyUnknown::NoToolchain,
+        ),
+        (
+            // `rustup` was told not to download the missing one.
+            "[ \"$RUSTUP_AUTO_INSTALL\" = 0 ] && echo \"error: toolchain 'x' is not installed\" >&2; exit 1",
+            WhyUnknown::NoToolchain,
+        ),
+    ] {
+        computer.tool("tools/rustc", says)?;
+        let checked = computer.check(Part::Rust)?;
+        assert_eq!(checked.state, State::Unknown(why), "{says}");
+        assert_ne!(checked.help, []);
+    }
+    Ok(())
+}
+
+/// Every tool of macOS opens a window for installing when the tools of Apple are missing.
+#[test]
+fn nothing_of_apple_starts_when_its_tools_are_missing() -> Answer {
+    let mut computer = Computer::new(System::MacOs)?;
+    let trap = format!("touch '{}'", computer.app.path("window").display());
+    for tool in ["apple/git", "apple/xcrun", "apple/clang"] {
+        computer.tool(tool, &trap)?;
+    }
+    computer.app.set("PATH", computer.app.path("apple"));
+    computer.tool(
+        "apple/xcode-select",
+        "echo 'no developer tools' >&2; exit 2",
+    )?;
+    assert_eq!(computer.state(Part::AppleTools)?, missing(&["clang"]));
+    assert_eq!(computer.state(Part::Git)?, missing(&["git"]));
+    // Someone deleted Xcode, and its folder is still chosen.
+    computer.tool("apple/xcode-select", "echo /no/such/folder")?;
+    assert_eq!(computer.state(Part::AppleTools)?, missing(&["clang"]));
+    assert_eq!(computer.state(Part::Git)?, missing(&["git"]));
+    assert!(!computer.app.path("window").exists());
+
+    computer.tool("apple/xcode-select", "echo /")?;
+    computer.tool("apple/xcrun", "echo 'Apple clang version 21.0.0 (clang-1)'")?;
+    computer.tool("apple/git", "echo 'git version 2.54.0 (Apple Git-157)'")?;
+    assert_eq!(computer.state(Part::AppleTools)?, found("21.0.0"));
+    assert_eq!(computer.state(Part::Git)?, found("2.54.0"));
+    computer.tool("apple/xcrun", "exit 69")?;
+    let checked = computer.check(Part::AppleTools)?;
+    assert_eq!(checked.state, State::Unknown(WhyUnknown::LicenceOfXcode));
+    Ok(())
+}
+
+/// A Git of the user's own does not need the tools of Apple.
+#[test]
+fn another_git_on_macos_works_without_the_tools_of_apple() -> Answer {
+    let computer = Computer::new(System::MacOs)?;
+    computer.tool("tools/git", "echo 'git version 2.55.1'")?;
+    assert_eq!(computer.state(Part::Git)?, found("2.55.1"));
+    Ok(())
+}
+
+#[test]
+fn the_libraries_of_linux_are_named_with_the_command_to_get_them() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    computer.app.write("os-release", "ID=fedora\n")?;
+    let checked = computer.check(Part::LinuxLibraries)?;
+    assert_eq!(checked.state, missing(&["pkg-config"]));
+    assert!(matches!(
+        checked.help.as_slice(),
+        [Help::Command(command), Help::Page(_)] if command.starts_with("sudo dnf install ")
+    ));
+    computer.tool(
+        "tools/pkg-config",
+        "[ \"$2\" != alsa ] && [ \"$2\" != libudev ]",
+    )?;
+    computer.tool("tools/ldconfig", "echo 'libxkbcommon-x11.so.0 => /lib/x'")?;
+    let state = computer.state(Part::LinuxLibraries)?;
+    assert_eq!(state, missing(&["alsa", "libudev"]));
+    computer.tool("tools/pkg-config", "true")?;
+    assert_eq!(computer.state(Part::LinuxLibraries)?, State::Found(None));
+    computer.tool("tools/ldconfig", "echo nothing")?;
+    let state = computer.state(Part::LinuxLibraries)?;
+    assert_eq!(state, missing(&["libxkbcommon-x11.so.0"]));
+    assert_eq!(computer.state(Part::CCompiler)?, missing(&["cc"]));
+    computer.tool("tools/cc", "echo 'cc (Ubuntu 13.2.0-4ubuntu3) 13.2.0'")?;
+    assert_eq!(computer.state(Part::CCompiler)?, found("13.2.0"));
+    Ok(())
+}
+
+#[test]
+fn visual_studio_and_the_sdk_are_found() -> Answer {
+    let computer = Computer::new(System::Windows)?;
+    computer.tool("tools/rustc", RUSTC)?;
+    let nothing = missing(&["msvc", "windows-sdk"]);
+    assert_eq!(computer.state(Part::VisualStudio)?, nothing);
+    let vswhere = "Program Files/Microsoft Visual Studio/Installer/vswhere.exe";
+    // It is there, and says nothing when no Visual Studio has the build tools.
+    computer.tool(vswhere, "true")?;
+    assert_eq!(computer.state(Part::VisualStudio)?, nothing);
+    let asks = "case \"$*\" in *VC.Tools.x86.x64*) echo 17.14.36310.24;; esac";
+    computer.tool(vswhere, asks)?;
+    let state = computer.state(Part::VisualStudio)?;
+    assert_eq!(state, missing(&["windows-sdk"]));
+    let library = "Program Files/Windows Kits/10/Lib/10.0.26100.0/um/x64/kernel32.lib";
+    computer.app.write(library, "")?;
+    assert_eq!(computer.state(Part::VisualStudio)?, found("17.14.36310.24"));
+    computer.tool("tools/rustc", &RUSTC.replace("x86_64", "aarch64"))?;
+    assert_eq!(computer.state(Part::VisualStudio)?, nothing);
+    computer.tool("tools/rustc", &RUSTC.replace("msvc", "gnu"))?;
+    assert_eq!(computer.state(Part::VisualStudio)?, State::NotUsed);
+    Ok(())
+}

@@ -16,6 +16,7 @@ mod arguments;
 mod batch;
 mod ending;
 mod environment;
+mod git;
 mod killed;
 mod output;
 #[cfg(unix)]

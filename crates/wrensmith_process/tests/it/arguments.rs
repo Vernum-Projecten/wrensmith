@@ -9,7 +9,7 @@ use wrensmith_process::{
 
 use wrensmith_project::ProjectRoot;
 
-use crate::support::{Answer, App, HELPER, LONG, all_said};
+use crate::support::{Answer, App, HELPER, LONG, all_said, trusted};
 
 /// Arguments that a shell or `cmd.exe` would change.
 pub(crate) const HARD: [&str; 18] = [
@@ -57,7 +57,7 @@ fn a_folder_and_a_program_can_have_a_hard_name() -> Answer {
     let programs = app.open()?;
     let start = Start::new(
         Program::chosen(UserChoice::made_by_the_user(copy.display().to_string())),
-        Folder::project(&ProjectRoot::open(&folder)?),
+        Folder::project(&trusted(&app, &folder)?),
     )
     .argument(Word::fixed("code"))
     .argument(Word::number(7));
@@ -108,7 +108,7 @@ fn a_command_of_a_trusted_project_runs() -> Answer {
             vec![],
         )
     };
-    let proof = TrustProof::user_agreed_to([command()]);
+    let proof = TrustProof::user_agreed_to(&trusted(&app, &game)?, [command()]);
     let programs = app.open()?;
     let running = programs.start(command().trusted(&proof)?)?;
     assert_eq!(running.wait(LONG), Some(wrensmith_process::Ended::Code(5)));

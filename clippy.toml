@@ -49,6 +49,7 @@ disallowed-types = [
   { path = "std::os::windows::process::CommandExt", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
   { path = "process_wrap::std::CommandWrap", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
   { path = "async_process::Command", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "cargo_metadata::MetadataCommand", reason = "it starts Cargo by itself, also in a project that nobody trusts", allow-invalid = true },
   { path = "smol::process::Command", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
   { path = "tokio::process::Command", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
 ]

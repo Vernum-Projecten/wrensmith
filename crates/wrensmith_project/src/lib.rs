@@ -5,20 +5,34 @@
 //!
 //! Everything that reads or writes a file of the user starts here. A [`ProjectPath`]
 //! cannot point outside its project, [`save`] never leaves half a file, and [`settings`],
-//! [`window_place`] and [`layout`] hold what the app remembers. All of it works with files, so
-//! call it from a background task and not from the interface thread.
+//! [`window_place`] and [`layout`] hold what the app remembers. [`look`] says what is in a folder without
+//! running anything of it, [`trust`] asks for it once, [`recent`] lists what was opened, and
+//! [`create`] makes a new project. All of it works with files, so call it
+//! from a background task and not from the interface thread.
+//!
+//! What a project says comes as [`Foreign`], so a screen cannot show it with signs that mislead.
 
+pub mod bevy;
+pub mod create;
 mod document;
 mod folders;
+mod foreign;
+mod kept;
 pub mod layout;
+pub mod look;
+mod nearby;
 mod path;
 mod readable;
+pub mod recent;
 mod save;
 pub mod settings;
+pub mod trust;
 pub mod window_place;
 
 pub use document::{BrokenReason, ChangeError, Changed};
 pub use folders::{Build, FolderError, Folders, Surroundings, System};
+pub use foreign::Foreign;
+pub use kept::ListError;
 pub use path::{PathError, ProjectPath, ProjectRoot};
 pub use readable::readable;
 pub use save::{Access, SaveError, create_private_folder, save};

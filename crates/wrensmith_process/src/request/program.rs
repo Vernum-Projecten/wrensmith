@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::word::UserChoice;
+use super::word::{RequestError, UserChoice};
 
 /// Says which program to start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,6 +34,22 @@ impl Program {
         Self(Which::BesideTheApp(name))
     }
 
+    /// Names a program that the system keeps at a fixed place, such as `/usr/bin/xcrun`.
+    ///
+    /// The path stands in our own code or starts with a folder that the system names. It never
+    /// comes from a project.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RequestError::NotAbsolute`] when the path is not a full one.
+    pub fn of_the_system(path: &Path) -> Result<Self, RequestError> {
+        if path.is_absolute() {
+            Ok(Self(Which::At(path.into())))
+        } else {
+            Err(RequestError::NotAbsolute(path.into()))
+        }
+    }
+
     /// Takes the program that the user chose: a full path, or a name to look for.
     #[must_use]
     pub fn chosen(choice: UserChoice<String>) -> Self {
@@ -46,6 +62,15 @@ impl Program {
         })
     }
 
+    /// Says whether this is Git or one of its parts, such as `git-lfs`.
+    pub(crate) fn is_git(&self) -> bool {
+        match &self.0 {
+            Which::Named(name) => is_git(Path::new(name)),
+            Which::At(path) => is_git(path),
+            Which::BesideTheApp(_) => false,
+        }
+    }
+
     pub(super) fn of_trusted_project(which: Which) -> Self {
         Self(which)
     }
@@ -53,4 +78,15 @@ impl Program {
     pub(crate) fn which(&self) -> &Which {
         &self.0
     }
+}
+
+/// Says whether the name of a file is one of Git. Windows and macOS see no difference between small
+/// and large letters.
+pub(crate) fn is_git(file: &Path) -> bool {
+    let name = file.file_name().map_or_default(|name| {
+        let name = name.to_string_lossy().to_ascii_lowercase();
+        name.trim_end_matches([' ', '.']).to_owned()
+    });
+    let name = name.split('.').next().unwrap_or_default();
+    name == "git" || name.starts_with("git-")
 }

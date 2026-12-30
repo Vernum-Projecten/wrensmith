@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::fmt;
+
+/// The most characters of a name. A path on Windows has room for 260 in all, and the files that
+/// Cargo makes have the name in them twice.
+const LONGEST: usize = 64;
+
+/// The words of Rust, which cannot name a package.
+///
+/// From `src/util/restricted_names.rs` of Cargo 1.101, with `gen` of the edition 2024.
+const WORDS: [&str; 52] = [
+    "Self", "abstract", "as", "async", "await", "become", "box", "break", "const", "continue",
+    "crate", "do", "dyn", "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if",
+    "impl", "in", "let", "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub",
+    "ref", "return", "self", "static", "struct", "super", "trait", "true", "try", "type", "typeof",
+    "unsafe", "unsized", "use", "virtual", "where", "while", "yield",
+];
+
+/// Names that belong to Rust, to folders that Cargo makes, or to Bevy itself.
+const TAKEN: [&str; 11] = [
+    "alloc",
+    "bevy",
+    "build",
+    "core",
+    "deps",
+    "examples",
+    "incremental",
+    "proc-macro",
+    "proc_macro",
+    "std",
+    "test",
+];
+
+/// The name of a new project, which is also the name of its folder, its package and its program.
+///
+/// ```
+/// use wrensmith_project::create::{NameError, ProjectName};
+///
+/// assert_eq!(ProjectName::new("my-island")?.as_str(), "my-island");
+/// assert_eq!(ProjectName::new("My Island"), Err(NameError::Sign(' ')));
+/// assert_eq!(ProjectName::suggested("My Island").as_deref(), Some("my-island"));
+/// # Ok::<(), NameError>(())
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectName(String);
+
+/// Why a text cannot name a project. The rules are the same on every system, because a project
+/// that is made on one has to open on the others.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum NameError {
+    /// There is no text.
+    #[error("a project needs a name")]
+    Empty,
+    /// Only letters from a to z, digits, `-` and `_` can be in a name.
+    #[error("{0:?} cannot be in a name")]
+    Sign(char),
+    /// The first sign is a digit or `-`.
+    #[error("a name begins with a letter")]
+    Start,
+    /// It has more than 64 signs.
+    #[error("the name is too long")]
+    TooLong,
+    /// It is a word of the Rust language.
+    #[error("the name is a word of Rust")]
+    WordOfRust,
+    /// Rust, Cargo or Bevy uses it.
+    #[error("the name is taken by Rust, Cargo or Bevy")]
+    Taken,
+    /// Windows keeps it for a device, such as `con`.
+    #[error("Windows does not allow the name")]
+    KeptByWindows,
+}
+
+impl ProjectName {
+    /// Checks a name.
+    ///
+    /// Follows the rules of `cargo new`, and also refuses what it only warns about.
+    /// <https://doc.rust-lang.org/cargo/reference/manifest.html#the-name-field>
+    ///
+    /// # Errors
+    ///
+    /// Returns the first rule that the name breaks.
+    pub fn new(name: &str) -> Result<Self, NameError> {
+        let first = name.chars().next().ok_or(NameError::Empty)?;
+        let is_allowed = |sign: char| sign.is_ascii_alphanumeric() || matches!(sign, '-' | '_');
+        if let Some(sign) = name.chars().find(|sign| !is_allowed(*sign)) {
+            return Err(NameError::Sign(sign));
+        }
+        if !first.is_ascii_alphabetic() {
+            return Err(NameError::Start);
+        }
+        if name.len() > LONGEST {
+            return Err(NameError::TooLong);
+        }
+        let lower = name.to_ascii_lowercase();
+        if WORDS.contains(&name) || WORDS.contains(&lower.as_str()) {
+            return Err(NameError::WordOfRust);
+        }
+        if TAKEN.contains(&lower.as_str()) {
+            return Err(NameError::Taken);
+        }
+        if is_a_device(&lower) {
+            return Err(NameError::KeptByWindows);
+        }
+        Ok(Self(name.to_owned()))
+    }
+
+    /// Turns what somebody typed into a name that can be used, or nothing when no part of it can.
+    #[must_use]
+    pub fn suggested(text: &str) -> Option<String> {
+        let mut name = String::new();
+        for sign in text.chars() {
+            if sign.is_ascii_alphanumeric() || sign == '_' {
+                name.push(sign.to_ascii_lowercase());
+            } else if !name.is_empty() && !name.ends_with('-') {
+                name.push('-');
+            }
+        }
+        let name = name.trim_start_matches(|sign: char| !sign.is_ascii_alphabetic());
+        let name: String = name.chars().take(LONGEST).collect();
+        let name = name.trim_end_matches('-');
+        match Self::new(name) {
+            Ok(Self(name)) => Some(name),
+            Err(NameError::WordOfRust | NameError::Taken | NameError::KeptByWindows) => {
+                Some(format!("{name}-game"))
+            }
+            Err(_) => None,
+        }
+    }
+
+    /// Returns the name as text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ProjectName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Follows <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>.
+fn is_a_device(lower: &str) -> bool {
+    let numbered = |device: &str| {
+        lower
+            .strip_prefix(device)
+            .is_some_and(|number| matches!(number.as_bytes(), [b'1'..=b'9']))
+    };
+    matches!(lower, "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
+}

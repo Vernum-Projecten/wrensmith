@@ -91,6 +91,11 @@ impl Answer {
         }
     }
 
+    /// Returns the environment of the app for a setup that asks nobody.
+    pub(crate) fn as_it_is(environment: Environment) -> Self {
+        Self::new(environment, Source::TheApp, None)
+    }
+
     /// Chooses between the answer that programs get now and a new one.
     fn after(self, earlier: Option<&Self>) -> Self {
         let cause = match &self.origin.problem {

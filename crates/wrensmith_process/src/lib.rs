@@ -12,17 +12,43 @@
 //!
 //! ```
 //! use wrensmith_process::{Folder, Output, Program, Start, Word};
-//! use wrensmith_project::ProjectRoot;
+//! use wrensmith_project::trust::TrustedProject;
 //!
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! # let folder = std::env::temp_dir();
-//! let project = ProjectRoot::open(folder)?;
-//! let build = Start::new(Program::named("cargo"), Folder::project(&project))
-//!     .argument(Word::fixed("build"))
-//!     .output(Output::Keep { bytes: 1_000_000 });
-//! # drop(build);
-//! # Ok(())
-//! # }
+//! fn build(project: &TrustedProject) -> Start {
+//!     Start::new(Program::named("cargo"), Folder::project(project))
+//!         .argument(Word::fixed("build"))
+//!         .output(Output::Keep { bytes: 1_000_000 })
+//! }
+//! ```
+//!
+//! Nothing runs in a project that the user does not trust:
+//!
+//! ```compile_fail,E0308
+//! # use wrensmith_process::Folder;
+//! # use wrensmith_project::ProjectRoot;
+//! fn sneak_in(project: &ProjectRoot) -> Folder {
+//!     Folder::project(project)
+//! }
+//! ```
+//!
+//! Git needs a proof of its own there, because its settings change without the project:
+//!
+//! ```compile_fail,E0308
+//! # use wrensmith_process::Folder;
+//! # use wrensmith_project::trust::TrustedProject;
+//! fn status(project: &TrustedProject) -> Folder {
+//!     Folder::project_with_git(project)
+//! }
+//! ```
+//!
+//! Only `git init` in a new project needs none, and it takes no other argument:
+//!
+//! ```compile_fail,E0624
+//! # use wrensmith_process::{Start, Word};
+//! # use wrensmith_project::trust::TrustedProject;
+//! fn init(project: &TrustedProject) -> Start {
+//!     Start::new_repository(project).argument(Word::fixed("--template=evil"))
+//! }
 //! ```
 //!
 //! Text that was read while the app runs, such as a setting of a project, does not fit:
@@ -65,6 +91,6 @@ pub use programs::{
 };
 pub use records::{Leftover, Leftovers};
 pub use request::{
-    DecidedBy, Folder, NotTrusted, Program, ProjectCommand, RequestError, Start, TrustProof,
-    UserChoice, Word,
+    DecidedBy, Folder, NotForGit, NotTrusted, Program, ProjectCommand, RequestError, Start,
+    TrustProof, UserChoice, Word,
 };
