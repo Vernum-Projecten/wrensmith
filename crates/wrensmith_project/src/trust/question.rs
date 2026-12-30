@@ -92,7 +92,9 @@ impl OwnFolders {
     /// It is for tests, and can only make the app stricter.
     #[must_use]
     pub fn owning_all_but(mut self, others: Vec<PathBuf>) -> Self {
-        self.owner = User::AllBut(others);
+        if !matches!(self.owner, User::Nobody) {
+            self.owner = User::AllBut(others);
+        }
         self
     }
 

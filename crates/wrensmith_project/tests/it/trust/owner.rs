@@ -326,6 +326,22 @@ fn a_repository_can_not_allow_itself() -> Outcome {
     Ok(())
 }
 
+#[test]
+fn a_test_can_only_take_ownership_away() -> Outcome {
+    let world = World::new()?;
+    write(&world.settings(), "")?;
+    let own = OwnFolders::default()
+        .owning_nothing()
+        .owning_all_but(vec![world.around.join("elsewhere")]);
+    let question = TrustQuestion::about(&look_at(&world.around.join("plain"))?, &own);
+    let refused = question.git_refuses;
+    assert!(
+        matches!(refused, Some(GitRefuses::AnotherOwner(_))),
+        "{refused:?}"
+    );
+    Ok(())
+}
+
 /// With `.` the user allows a repository only for a command that runs in its first folder.
 #[test]
 fn a_point_allows_nothing_for_a_folder_below() -> Outcome {
