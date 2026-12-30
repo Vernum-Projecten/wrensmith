@@ -318,19 +318,23 @@ fn the_user_hears_that_there_are_more_problems() {
     assert_eq!(reason.as_ref(), Some(&more));
 }
 
+/// Returns why a scene is not written.
+fn refused(document: &Document) -> Reason {
+    match document.write() {
+        Err(trouble) => match trouble.into_event(None) {
+            Event::Problem { reason, .. } => reason.expect("a reason"),
+            other => panic!("{other:?}"),
+        },
+        Ok(text) => panic!("{text}"),
+    }
+}
+
 /// The reader makes `Children` of all of them, and writing that would change the scene.
 #[test]
 fn a_scene_with_another_relationship_is_not_written() {
     let mut app = app();
     let text = "#A village::Riders [ #B village::Horse ] Children [ #C ]";
     let file = path("assets/a.bsn");
-    let refused = |document: &Document| match document.write() {
-        Err(trouble) => match trouble.into_event(None) {
-            Event::Problem { reason, .. } => reason.expect("a reason"),
-            other => panic!("{other:?}"),
-        },
-        Ok(text) => panic!("{text}"),
-    };
     let reason = Reason::new(ReasonCode::OtherRelationships).with("village::Riders");
     let riders = document(text);
     assert_eq!(refused(&riders), reason);
@@ -348,6 +352,50 @@ fn a_scene_with_another_relationship_is_not_written() {
     }
     let nested = document("#A Children [ #B a::Many<b::C> [ #D ] ]");
     assert_eq!(refused(&nested).values.len(), 1);
+}
+
+/// The reader drops these, or makes something else of them.
+#[test]
+fn a_scene_is_not_written_when_a_part_would_get_lost() {
+    let lines = |lines: &[&str]| {
+        let reason = Reason::new(ReasonCode::WouldGetLost);
+        lines.iter().fold(reason, |reason, line| reason.with(line))
+    };
+    for (text, lost) in [
+        ("#A\n@village::House(1, 2)", "2"),
+        ("#A\n@village::House<a::B<c::D>, e::F>\n(1)", "2"),
+        ("#A @village::House()", "1"),
+        ("#A @village::House { 0: 2 }", "1"),
+        ("#A\n\n@\"base.bsn\"", "3"),
+        ("#A village::G { v: @village::T { x: 1 } }", "1"),
+        ("#A village::G { v: [\n@village::T] }", "2"),
+        ("// note\n#A", "1"),
+        ("#A\n\n  /* a\nnote */ village::G", "3"),
+        ("#A village::G { v: 1, // note\n }", "1"),
+        ("#A\n// note", "2"),
+    ] {
+        assert_eq!(refused(&document(text)), lines(&[lost]), "{text}");
+    }
+    let two = document("#A // one\n @\"two.bsn\"");
+    assert_eq!(refused(&two), lines(&["1", "2"]));
+    let many = document(&"#A // note\n--\n".repeat(1000));
+    assert_eq!(refused(&many).values.len(), 10);
+    let mut app = app();
+    add(app.world_mut(), &path("assets/a.bsn"), two);
+    let back = super::shown::take(app.world_mut());
+    assert_eq!(refused(&back), lines(&["1", "2"]), "it was in the view");
+    for fine in [
+        "#A @village::House { rooms: 2 }",
+        "#A @village::House village::G(1)",
+        "#A @village::House {} village::G { v: 1 }",
+        "#A :\"base.bsn\"",
+        "#A village::G { v: \"// no note, @\\\"a\\\" /* \" }",
+    ] {
+        let text = document(fine)
+            .write()
+            .unwrap_or_else(|error| panic!("{error:?}"));
+        assert_eq!(document(&text).write().ok(), Some(text));
+    }
 }
 
 #[test]

@@ -20,7 +20,7 @@ use tracing::error;
 use wrensmith_link::message::{PathInProject, Reason, ReasonCode};
 
 use super::Files;
-use super::document::{Document, Part, Values};
+use super::document::{Document, Lost, Part, Values};
 use super::problems::{self, Problems};
 use crate::trouble::Trouble;
 use crate::view::{self, Stand};
@@ -32,8 +32,9 @@ const MOST_NAMES: usize = 10;
 #[derive(Debug, Default, Resource)]
 pub(crate) struct ShownScene {
     roots: Vec<Entity>,
-    /// Goes back into the document, see [`Document`].
+    /// These go back into the document, see [`Document`].
     other_relationships: BTreeSet<String>,
+    lost: Lost,
 }
 
 impl ShownScene {
@@ -55,7 +56,7 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
     ));
     problems::forget_words_of_the_reader();
     let relationships = document.explain_relationships();
-    let other_relationships = document.other_relationships;
+    let (other_relationships, lost) = (document.other_relationships, document.lost);
     let loaded = load_bsn_document(world, document.syntax);
     remove_resources(world, &loaded.entities);
     let roots = loaded
@@ -66,6 +67,7 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
     world.insert_resource(ShownScene {
         roots,
         other_relationships,
+        lost,
     });
     let mut problems = world.resource_mut::<Problems>();
     problems.start_scene(path);
@@ -102,6 +104,7 @@ pub(super) fn take(world: &mut World) -> Document {
     Document {
         syntax,
         other_relationships: shown.other_relationships,
+        lost: shown.lost,
     }
 }
 

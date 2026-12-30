@@ -98,8 +98,16 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
 - It does not use another scene as a base (`:"tree.bsn"`), and no templates (`@Tree`). Both stay in
   the document, and the user hears that the view lacks them.
 - It gives no line for a mistake. We read the text once more with its own signs to find it.
-- It makes `Children` of every relationship and forgets the name, such as `village::Riders`. The
-  view shows such a scene, the user hears it, and the engine refuses to write it as text until the
-  reader keeps the name.
 - Saving a scene has to keep the unknown parts too. A test shows that they are still there when
-  the document is written as text. Comments and spaces were not tested.
+  the document is written as text. `jackdaw_bsn` 0.20.2 does not keep everything. Its replacement
+  is held against this list before scenes are saved
+  ([#95](https://github.com/Vernum-Projecten/wrensmith/issues/95)):
+
+  | What | What a write makes of it | What the engine does |
+  | --- | --- | --- |
+  | A relationship other than `Children`, such as `village::Riders [ ... ]` | `Children` | Refuses to write, and the user hears it when the scene opens |
+  | A template with listed values, `@village::House(1, 2)` | The component `village::House(1, 2)` | Refuses to write, with the line |
+  | A template inside a value, `{ home: @village::House }` | The value `village::House` | The same |
+  | A template from a file, `@"base.bsn"` | A base, `:"base.bsn"` | The same |
+  | A comment | Nothing | The same |
+  | Spaces, line breaks and the way a number is written, such as `0x10` | Its own style | Writes it. The scene means the same |

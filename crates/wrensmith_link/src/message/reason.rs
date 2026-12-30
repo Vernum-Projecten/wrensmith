@@ -135,6 +135,9 @@ pub enum ReasonCode {
     /// The engine shows these relationships as if they were `Children`, and cannot save the scene.
     /// Its values are their names.
     OtherRelationships,
+    /// The engine cannot save the scene, because it does not keep a comment or a template with
+    /// values. Its values are the lines.
+    WouldGetLost,
     /// The scene has more problems than the engine tells.
     MoreProblems,
     /// The scene has a main window, and the view has one of its own.

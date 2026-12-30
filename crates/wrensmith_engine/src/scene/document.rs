@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::io;
 
+use jackdaw_bsn::syntax::lex::Token;
 use jackdaw_bsn::syntax::parse_stream::{ParseError, ParseStream};
 use jackdaw_bsn::syntax::span::Span;
 use jackdaw_bsn::syntax::types::BsnListRoot;
@@ -30,6 +31,104 @@ pub(crate) struct Document {
     pub(super) syntax: SceneBsnAst,
     /// The names of relationships that the reader keeps as `Children`.
     pub(super) other_relationships: BTreeSet<String>,
+    /// The lines with something else that the reader does not keep.
+    pub(super) lost: Lost,
+}
+
+/// Finds what the reader drops, or takes for something else, without a word: comments, `@"a.bsn"`,
+/// `@village::House(1)`, and every `@` inside a value.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Lost {
+    /// The first lines, which are enough to find the others.
+    lines: BTreeSet<u32>,
+    template: Template,
+}
+
+/// Where the name of a template can stand.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Template {
+    #[default]
+    None,
+    /// In its name, which began at this line. Another name can follow when this one is `whole`.
+    Name { at: u32, whole: bool },
+    /// After the bracket for its values.
+    Values(u32),
+}
+
+impl Lost {
+    const MOST: usize = 10;
+
+    /// Looks at the text before the next sign. Only space and comments can stand there.
+    fn see_before(&mut self, rest: &str, line: u32) {
+        let after = rest.trim_ascii_start();
+        if after.starts_with("//") || after.starts_with("/*") {
+            let space = rest.len().saturating_sub(after.len());
+            let space = rest.as_bytes().get(..space).unwrap_or_default();
+            self.note(line.saturating_add(line_after(space)).saturating_sub(1));
+        }
+    }
+
+    /// Looks at a sign that stands in so many brackets for values.
+    fn see(&mut self, token: &Token, inside: usize, line: u32) {
+        self.template = match (self.template, token) {
+            (_, Token::At) if inside > 0 => {
+                self.note(line);
+                Template::None
+            }
+            (_, Token::At) => Template::Name {
+                at: line,
+                whole: false,
+            },
+            // `{ 0: 1 }` is the same to the reader as `(1)`.
+            (Template::Name { at, .. }, Token::StringLit(_))
+            | (Template::Values(at), Token::Int(_)) => {
+                self.note(at);
+                Template::None
+            }
+            (Template::Name { at, .. }, Token::LParen) if inside == 0 => {
+                self.note(at);
+                Template::None
+            }
+            (Template::Name { at, .. }, Token::LBrace) => Template::Values(at),
+            // These stand in the types of a type.
+            (Template::Name { at, .. }, _) if inside > 0 => Template::Name { at, whole: true },
+            (Template::Name { at, whole: false }, Token::Ident(_)) => {
+                Template::Name { at, whole: true }
+            }
+            (Template::Name { at, .. }, Token::DoubleColon) => Template::Name { at, whole: false },
+            (name @ Template::Name { .. }, Token::Less) => name,
+            _ => Template::None,
+        };
+    }
+
+    fn note(&mut self, line: u32) {
+        if self.lines.len() < Self::MOST {
+            self.lines.insert(line);
+        }
+    }
+
+    fn explain(&self) -> Option<Trouble> {
+        if self.lines.is_empty() {
+            return None;
+        }
+        let lines: Vec<String> = self.lines.iter().map(u32::to_string).collect();
+        let more = if self.lines.len() < Self::MOST {
+            ""
+        } else {
+            ", and maybe more"
+        };
+        let text = format!(
+            "The engine cannot save this scene, because it would lose a comment or a template with \
+             values from these lines: {}{more}.",
+            lines.join(", ")
+        );
+        let trouble = Trouble::new(ReasonCode::WouldGetLost, text);
+        Some(
+            lines
+                .iter()
+                .fold(trouble, |trouble, line| trouble.with(line)),
+        )
+    }
 }
 
 /// Reads the file of a scene. It waits for the disk, so call it on a thread for that.
@@ -68,11 +167,12 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
 /// Turns the text of a scene into a document.
 pub(crate) fn parse(text: &str) -> Result<Document, Refusal> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let other_relationships = check_signs(text)?;
+    let (other_relationships, lost) = check_signs(text)?;
     match parse_bsn_text(text) {
         Ok(syntax) => Ok(Document {
             syntax,
             other_relationships,
+            lost,
         }),
         Err(error) => {
             let (trouble, line) =
@@ -166,11 +266,11 @@ fn line_after(text: &[u8]) -> u32 {
 }
 
 /// Refuses a scene that would take too much memory, with the line where it goes too far. Returns
-/// the names of its relationships other than `Children`, which the reader forgets.
+/// the names of its relationships other than `Children`, which the reader forgets, and what else
+/// it loses.
 ///
 /// The signs come from the reader itself, so a bracket in a text or a comment does not count.
-fn check_signs(text: &str) -> Result<BTreeSet<String>, Refusal> {
-    use jackdaw_bsn::syntax::lex::Token;
+fn check_signs(text: &str) -> Result<(BTreeSet<String>, Lost), Refusal> {
     let too_much = |code, limit: usize, problem: String, line| {
         Err(Trouble::new(code, problem)
             .with(&limit.to_string())
@@ -180,12 +280,15 @@ fn check_signs(text: &str) -> Result<BTreeSet<String>, Refusal> {
     let mut in_path = false;
     // The last name that stands outside of all values.
     let (mut path, mut relationships) = (String::new(), BTreeSet::new());
-    for sign in Span::from(text) {
-        // The reader finds this mistake again and explains it.
-        let Ok(sign) = sign else {
-            return Ok(relationships);
+    let (mut rest, mut lost) = (Span::from(text), Lost::default());
+    loop {
+        lost.see_before(rest.fragment, rest.line);
+        // The reader finds a mistake again and explains it.
+        let Some(Ok(sign)) = rest.next() else {
+            return Ok((relationships, lost));
         };
         let token = &sign.token;
+        lost.see(token, inside, sign.span.line);
         if matches!(token, Token::LBrace | Token::LParen | Token::Less) {
             inside = inside.saturating_add(1);
         }
@@ -231,7 +334,6 @@ fn check_signs(text: &str) -> Result<BTreeSet<String>, Refusal> {
             );
         }
     }
-    Ok(relationships)
 }
 
 fn is_children(relationship: &str) -> bool {
@@ -242,11 +344,12 @@ fn is_children(relationship: &str) -> bool {
 impl Document {
     /// Writes the scene as text, with everything that the engine does not know.
     ///
-    /// The reader makes `Children` of every relationship. Writing that would change the scene, so
-    /// such a document is refused.
+    /// The reader makes `Children` of every relationship, and does not keep all that [`Lost`]
+    /// finds. Writing that would change the scene, so such a document is refused.
     #[cfg_attr(not(test), expect(dead_code, reason = "#95 saves scenes with it"))]
     pub(crate) fn write(&self) -> Result<String, Trouble> {
         self.explain_relationships()
+            .or_else(|| self.lost.explain())
             .map_or_else(|| Ok(emit_scene(&self.syntax)), Err)
     }
 
