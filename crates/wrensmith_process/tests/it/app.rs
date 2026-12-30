@@ -137,6 +137,23 @@ mod on_macos {
         Ok(())
     }
 
+    /// It keeps the answer open, so only a limit on the wait helps.
+    #[test]
+    fn an_app_that_hangs_does_not_hold_up_the_start_for_ever() -> Answer {
+        let app = App::new()?;
+        let file = app.program("Wrensmith", "exec sleep 1000")?;
+        let programs = open(&app, &file)?;
+        let begin = std::time::Instant::now();
+        let started = programs.start(app.start("/usr/bin/true")?);
+        assert!(
+            matches!(&started, Err(StartError::DidNotStart { error, .. })
+                if error.to_string().contains("in time")),
+            "{started:?}"
+        );
+        assert!(begin.elapsed() < std::time::Duration::from_secs(40));
+        Ok(())
+    }
+
     #[test]
     fn an_app_that_ends_before_it_becomes_the_program_did_not_start_it() -> Answer {
         let app = App::new()?;

@@ -7,8 +7,12 @@ use std::io::{self, PipeReader, Read as _, Write as _};
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::process::ChildStdin;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
 
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
+use nix::sys::signal::{Signal, kill};
 
 use super::order::{READY, UNKNOWN, VERSION, order};
 use super::starter::{ANSWER, ORDER};
@@ -21,6 +25,8 @@ use crate::launch::{App, AppProblem, Blueprint, Input, Output, PipeWriter};
 const SETSID: i32 = 0x0400;
 /// The process gets only the files that are given to it.
 const CLOEXEC_DEFAULT: i32 = 0x4000;
+/// How long the app may take to become the program. It takes about 10 ms.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 
 /// Starts a process that leads a session of its own.
 ///
@@ -90,16 +96,24 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, app: &App) -> io::Result<P
     .map_err(|error| or_moved(error.into()))?;
     drop(files);
 
-    // One that ended already says so with its answer.
-    drop(our_order.write_all(&order));
-    drop(our_order);
-    let mut answer = Vec::new();
-    our_answer.read_to_end(&mut answer)?;
-    if answer != [READY] {
+    let (says, hears) = mpsc::channel();
+    // The app cannot be kept waiting by a process that hangs, or by another program that holds
+    // the pipe. This thread then stays until the pipe closes.
+    thread::spawn(move || {
+        // One that ended already says so with its answer.
+        drop(our_order.write_all(&order));
+        drop(our_order);
+        let mut answer = Vec::new();
+        drop(says.send(our_answer.read_to_end(&mut answer).map(|_| answer)));
+    });
+    let answer = hears
+        .recv_timeout(ANSWERS_WITHIN)
+        .unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
+    if !matches!(answer.as_deref(), Ok([READY])) {
         // One that says nothing and stays is no app, and nobody else would end it.
-        nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL)?;
+        kill(pid, Signal::SIGKILL)?;
         let ended = crate::launch::collect(pid.as_raw().unsigned_abs());
-        return Err(match answer.split_first() {
+        return Err(match answer.map_err(or_moved)?.split_first() {
             Some((&READY, error)) => <[u8; 4]>::try_from(error)
                 .map_or_else(io::Error::other, |error| {
                     io::Error::from_raw_os_error(i32::from_ne_bytes(error))

@@ -67,4 +67,7 @@ pub(crate) enum AppProblem {
     /// The new process ended before it became the program.
     #[error("the new process ended before it became the program ({0})")]
     Ended(crate::ending::Ended),
+    /// The new process did not answer in time.
+    #[error("the new process did not answer in time")]
+    Silent,
 }
