@@ -64,7 +64,8 @@ to sign in to GitHub and GitLab.
       was made and which commit came before it. When that is another one than the person saw, the app takes its
       own commit away again.
     - A commit of another program right after ours, with an index from before, can take ours back. The app
-      tells it. Only a lock on the index would prevent it, for as long as all hooks run, and it would stay when
+      tells it, unless that commit ends after our last look. Ours stays in the history and its files on the
+      disk. Only a lock on the index would prevent it, for as long as all hooks run, and it would stay when
       the app is killed.
     - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
       it, and what is written in that short moment can be lost.
