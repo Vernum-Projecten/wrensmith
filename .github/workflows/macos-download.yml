@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes the .dmg for macOS (ADR 0008, ADR 0047). It publishes nothing. Without the secrets it still
+# Makes the .dmg and the update for macOS (ADR 0008, ADR 0047). It publishes nothing. Without the secrets it
 # works, and the name of the file says that it is not signed.
 name: macOS download
 
@@ -103,6 +103,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-download
-          path: made/*.dmg
+          path: |
+            made/*.dmg
+            made/*.tar.gz
           if-no-files-found: error
           retention-days: 7

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Makes the .dmg for macOS from the two programs (ADR 0047), and prints its name.
+# Makes the .dmg for macOS from the two programs, and the archive with which an installed app updates
+# itself (ADR 0047). It prints both names.
 #   package.sh <folder of the programs> <new folder for the result>
 #   package.sh --self-test    prove the answers about certificates and programs
 # The version is the one in Cargo.toml, so that no other can stand in the name.
@@ -49,14 +50,6 @@ check_program() {
   [[ "$made_for" = arm64 ]] || fail "$(basename "$1") is for: $made_for. It has to be arm64"
 }
 
-# Prints the version that stands in this Cargo.toml.
-version_of() {
-  local version
-  version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$1")"
-  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the version in Cargo.toml has to look like 0.1.0"
-  printf '%s\n' "$version"
-}
-
 # Prints the hash of the one certificate that the name or hash stands for. One that has ended counts,
 # so that the message can say so.
 choose() {
@@ -97,11 +90,6 @@ self_test() {
   if (check_program /bin/ls) 2> /dev/null; then fail "a program for two processors was taken"; fi
   lipo /bin/ls -thin x86_64 -output "$folder/intel"
   if (check_program "$folder/intel") 2> /dev/null; then fail "a program for Intel was taken"; fi
-  printf '[package]\nversion = "9.9.9"\n[workspace.package]\nversion = "1.2.3"\n[x]\nversion = "8.8.8"\n' \
-    > "$folder/Cargo.toml"
-  [[ "$(version_of "$folder/Cargo.toml")" = 1.2.3 ]] || fail "it read another version"
-  printf '[workspace.package]\nversion = "1.2"\n' > "$folder/Cargo.toml"
-  if (version_of "$folder/Cargo.toml") 2> /dev/null; then fail "half a version was taken"; fi
   say "package.sh: self-test passed"
 }
 
@@ -144,7 +132,7 @@ fi
 programs="$1" out="$2"
 here="$(cd "$(dirname "$0")" && pwd)"
 brand="$here/../../docs/design/brand/icon.svg"
-version="$(version_of "$here/../../Cargo.toml")"
+version="$("$here/../version.sh")"
 check_program "$programs/wrensmith"
 check_program "$programs/wrensmith_engine"
 mkdir "$out"
@@ -206,6 +194,14 @@ ditto "$image/Wrensmith.app" "$out/work/copy.app"
 codesign --verify --deep --strict "$out/work/copy.app"
 if [[ -z "$note" ]]; then spctl --assess --type execute "$out/work/copy.app"; fi
 
-named="$out/Wrensmith-$version-macos-arm64$note.dmg"
-mv "$dmg" "$named"
-printf '%s\n' "$named"
+# An update gets the same app, with its ticket, and no files with marks of this computer beside it.
+tar --no-mac-metadata --no-xattrs -czf "$out/work/update.tar.gz" -C "$out" Wrensmith.app
+mkdir "$out/work/unpacked"
+tar -xzf "$out/work/update.tar.gz" -C "$out/work/unpacked"
+codesign --verify --deep --strict "$out/work/unpacked/Wrensmith.app"
+if [[ -z "$note" ]]; then xcrun stapler validate -q "$out/work/unpacked/Wrensmith.app"; fi
+
+named="$out/Wrensmith-$version-macos-arm64$note"
+mv "$dmg" "$named.dmg"
+mv "$out/work/update.tar.gz" "$named.tar.gz"
+printf '%s\n' "$named.dmg" "$named.tar.gz"
