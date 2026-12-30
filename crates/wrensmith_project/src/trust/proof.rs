@@ -201,9 +201,15 @@ impl TrustedGit {
     ///
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn place(&self) -> Result<Option<GitPlace>, TrustEnded> {
+        self.place_from(self.root().folder())
+    }
+
+    /// `asked` is the folder where Git would run, which counts for `safe.directory = .`.
+    fn place_from(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
         self.project.is_the_folder()?;
         let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
-        let (now, place) = current_fingerprint_of_git(&self.project.root, &self.project.own)?;
+        let (now, place) =
+            current_fingerprint_of_git(&self.project.root, asked, &self.project.own)?;
         if agreed.contains(&now) {
             Ok(place)
         } else {
@@ -228,6 +234,6 @@ impl TrustedGit {
         if lies_between(self.root(), folder) {
             return Err(TrustEnded::AnotherRepository);
         }
-        self.place()
+        self.place_from(folder)
     }
 }

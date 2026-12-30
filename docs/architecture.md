@@ -319,7 +319,8 @@ has the reasons.
   `TrustedGit`, through `Folder::project_with_git`. That is checked shortly before each command, and Git
   gets told which repository it was, with `GIT_DIR`. In a repository of another user there is no
   `TrustedGit`, and `TrustQuestion::git_refuses` says whose it is and which command allows it. Before the
-  first question the app gives `OwnFolders` the files from `files_of_git` and the variable `SUDO_UID`. Both
+  first question the app gives `OwnFolders` the files from `files_of_git` and the variable `SUDO_UID`. When
+  that fails with `FilesUnknown::NoAnswer`, the app asks again before it uses Git. Both
   proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a

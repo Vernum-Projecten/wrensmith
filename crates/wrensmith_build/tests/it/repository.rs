@@ -68,14 +68,59 @@ fn git_says_where_the_settings_of_the_user_are() -> Answer {
     let ours = app.path("settings of the user");
     let plain = |path: &PathBuf| path.display().to_string().replace('\\', "/");
     app.set("GIT_CONFIG_GLOBAL", &ours);
-    let files = files_of_git(&*app.open_alone()?, &places).ok_or("Git does not say")?;
+    let files = files_of_git(&*app.open_alone()?, &places)?;
     assert_eq!(files.iter().map(plain).collect::<Vec<_>>(), [plain(&ours)]);
     // Git takes this as no file at all.
     app.set(
         "GIT_CONFIG_GLOBAL",
         if cfg!(windows) { "NUL" } else { "/dev/null" },
     );
-    let files = files_of_git(&*app.open_alone()?, &places).ok_or("Git does not say")?;
+    let files = files_of_git(&*app.open_alone()?, &places)?;
     assert_eq!(files, Vec::<PathBuf>::new());
+    Ok(())
+}
+
+/// Taking a failure for "turned off" would lose what the computer says about bare repositories.
+#[cfg(unix)]
+#[test]
+fn a_failed_question_about_the_settings_of_git_is_no_answer() -> Answer {
+    use wrensmith_build::FilesUnknown;
+    let ours = "echo /of/the/user";
+    let mut wrong = Vec::new();
+    for (computer, user, expected) in [
+        (
+            "echo /of/the/computer",
+            ours,
+            Ok(vec!["/of/the/computer", "/of/the/user"]),
+        ),
+        ("exit 1", ours, Ok(vec!["/of/the/user"])),
+        ("echo no >&2; exit 1", ours, Err(FilesUnknown::NoAnswer)),
+        ("kill -9 $$", ours, Err(FilesUnknown::NoAnswer)),
+        ("exit 128", ours, Err(FilesUnknown::NoAnswer)),
+        (
+            "echo usage >&2; exit 129",
+            "exit 129",
+            Err(FilesUnknown::TooOld),
+        ),
+        (
+            "echo /of/the/computer",
+            "kill -9 $$",
+            Err(FilesUnknown::NoAnswer),
+        ),
+    ] {
+        let mut app = App::new()?;
+        let text = format!("case $2 in GIT_CONFIG_SYSTEM) {computer};; *) {user};; esac");
+        app.script("tools/git", &text)?;
+        app.set(
+            "PATH",
+            format!("{}:/usr/bin:/bin", app.path("tools").display()),
+        );
+        let files = files_of_git(&*app.open_alone()?, &Places::usual(app.path("home")));
+        let expected = expected.map(|files| files.into_iter().map(PathBuf::from).collect());
+        if files != expected {
+            wrong.push(format!("{computer:?} and {user:?}: {files:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }

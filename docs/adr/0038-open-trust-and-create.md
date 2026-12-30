@@ -108,8 +108,9 @@ folder. It left open what happens when the files change afterwards.
     branch. It reads submodules by any name, and a worktree whose repository lies elsewhere when that
     repository names the worktree back. Your own settings of Git count where they name a folder for
     hooks inside the project, and where they say something about the owner of a repository. The app asks
-    Git which files those are, with `git var`. Without an answer, as from a Git before 2.42, it looks in
-    `/etc/gitconfig`, `~/.config/git/config` and `~/.gitconfig`. Settings that only stand in variables,
+    Git which files those are, with `git var`. A Git before 2.42 cannot tell, and then the app looks in
+    `/etc/gitconfig`, `~/.config/git/config` and `~/.gitconfig`. When the question fails, a setting could
+    be missed, so the app asks again before it uses Git. Settings that only stand in variables,
     such as `GIT_CONFIG_COUNT`, are not read.
 
     **When one of these files cannot be read, nobody knows what Git starts, so the app does not run it
@@ -140,7 +141,12 @@ folder. It left open what happens when the files change afterwards.
 
     - What you allowed in your own `safe.directory` counts, and the same key in a repository does not.
       The app never writes there. It says whose folder it is, and shows the command of Git that allows it.
-      It shows no command for a folder whose name a terminal could read as something else.
+      It shows the command only when the path has nothing but letters, digits, spaces and the signs
+      `/ . _ - + , = @ : ( ) [ ] # & ~`. Each shell gives other signs a meaning, and some do so between
+      quotes.
+    - `safe.directory = .` allows a repository only for a command that runs in its first folder. An entry
+      with other upper and lower case counts when the disk takes it for the same folder, which Git on
+      macOS does not do. `~name`, the home folder of another user, allows nothing.
     - For the administrator the user behind `sudo` counts too. On Windows the group of administrators
       counts when you are in it, and so does your home folder.
     - On Windows the app only says that the folder belongs to somebody else, or that the disk keeps no

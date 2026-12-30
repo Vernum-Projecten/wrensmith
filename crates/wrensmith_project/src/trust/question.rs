@@ -73,7 +73,7 @@ impl OwnFolders {
     ///
     /// Then Git also works in what belongs to that user, when the app runs as the administrator.
     #[must_use]
-    pub const fn started_with_sudo_by(mut self, user: u32) -> Self {
+    pub fn started_with_sudo_by(mut self, user: u32) -> Self {
         self.owner = User::ThroughSudo(user);
         self
     }
@@ -82,8 +82,17 @@ impl OwnFolders {
     ///
     /// It is for tests, and can only make the app stricter.
     #[must_use]
-    pub const fn owning_nothing(mut self) -> Self {
+    pub fn owning_nothing(mut self) -> Self {
         self.owner = User::Nobody;
+        self
+    }
+
+    /// Makes these files, folders and links belong to somebody else, and nothing below them.
+    ///
+    /// It is for tests, and can only make the app stricter.
+    #[must_use]
+    pub fn owning_all_but(mut self, others: Vec<PathBuf>) -> Self {
+        self.owner = User::AllBut(others);
         self
     }
 
@@ -165,7 +174,7 @@ impl TrustQuestion {
         let root = look.root.clone();
         let programs = programs::read(&root, own, budget);
         let adapters = adapters(&root);
-        let repository = git::look(&root, own, budget);
+        let repository = git::look(&root, root.folder(), own, budget);
         let (ai_files, all_of_them) = ai_files::find(look, budget);
         Self {
             folder: identity::of(root.folder()),
@@ -243,14 +252,16 @@ pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Optio
         .then(|| fingerprint(&programs.files, &adapters(root)))
 }
 
-/// Calculates one value for everything that Git would start now, and says in which repository.
+/// Calculates one value for everything that Git would start now, and says in which repository. `asked` is
+/// the folder in the project where it would run.
 ///
 /// It gives an error when a part of it cannot be read, or when Git itself would not work there.
 pub(super) fn current_fingerprint_of_git(
     root: &ProjectRoot,
+    asked: &Path,
     own: &OwnFolders,
 ) -> Result<(String, Option<GitPlace>), TrustEnded> {
-    let repository = git::look(root, own, &Budget::new(TIME, &|| true));
+    let repository = git::look(root, asked, own, &Budget::new(TIME, &|| true));
     if repository.refuses.is_some() {
         return Err(TrustEnded::GitRefuses);
     }

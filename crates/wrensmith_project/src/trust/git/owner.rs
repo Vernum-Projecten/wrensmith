@@ -9,6 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
+use icu_properties::CodePointSetData;
+use icu_properties::props::GraphemeExtend;
+
 use super::super::question::OwnFolders;
 use super::reader::parse;
 use crate::Foreign;
@@ -55,33 +58,41 @@ impl Stranger {
     /// Returns the command with which the user allows Git to work in the repository.
     ///
     /// Show it, and never run it: the settings of Git belong to the user. Git gives the same command in
-    /// its own message. Nothing comes back when the name of the folder has signs that a terminal
-    /// could take for something else.
+    /// its own message. Nothing comes back when the name of the folder has another sign than letters,
+    /// digits, spaces and a few that mean nothing between quotes in any shell.
     #[must_use]
     pub fn command(&self) -> Option<String> {
         let folder = readable(&self.repository);
         let folder = folder.to_str()?;
-        // At the end, `/*` would allow every folder beside it.
-        let shown = Foreign::<String>::from(folder).to_string();
-        let is_clear = shown == folder && !folder.ends_with("/*");
-        // PowerShell, `cmd.exe` and Git Bash have no quotes in common that keep these signs.
-        let is_plain = !cfg!(windows) || !folder.contains(['$', '`', '%', '!', '^']);
-        if !is_clear || !is_plain {
+        let folder = if cfg!(windows) {
+            folder.replace('\\', "/")
+        } else {
+            folder.to_owned()
+        };
+        // Every shell has other signs with a meaning, and PowerShell also takes the round quotes. So only
+        // signs without one get through, and none that hides or turns the text.
+        let is_seen = Foreign::<String>::from(&*folder).to_string() == folder;
+        if !is_seen || !folder.chars().all(is_plain) {
             return None;
         }
-        let quoted = if cfg!(windows) {
+        let quoted = if !cfg!(windows) {
+            format!("'{folder}'")
+        } else if folder.starts_with("//") {
             // Git for Windows writes a share like this, because Git Bash changes `//` at the start.
-            let share = if folder.starts_with('\\') {
-                "%(prefix)/"
-            } else {
-                ""
-            };
-            format!("\"{share}{}\"", folder.replace('\\', "/"))
+            format!("\"%(prefix)/{folder}\"")
         } else {
-            format!("'{}'", folder.replace('\'', r"'\''"))
+            format!("\"{folder}\"")
         };
         Some(format!("git config --global --add safe.directory {quoted}"))
     }
+}
+
+/// Says whether a sign stays as it is between quotes, in every shell.
+fn is_plain(sign: char) -> bool {
+    sign.is_alphanumeric()
+        || " /._-+,=@:()[]#&~".contains(sign)
+        // An accent can be a sign of its own.
+        || CodePointSetData::new::<GraphemeExtend>().contains(sign)
 }
 
 /// What Git looks at when it found a repository.
@@ -182,8 +193,12 @@ fn expanded(value: &str, own: &OwnFolders) -> Option<String> {
     let value = value.strip_prefix(":(optional)").unwrap_or(value);
     // NOTE: only a full path counts here; one below the folder of Git allows nothing of ours.
     let value = value.strip_prefix("%(prefix)/").unwrap_or(value);
-    let full = match value.strip_prefix("~/") {
-        Some(rest) => format!("{}/{rest}", readable(own.home.as_ref()?).to_str()?),
+    let full = match value.strip_prefix('~') {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+            format!("{}{rest}", readable(own.home.as_ref()?).to_str()?)
+        }
+        // The home folder of another user, which allows nothing here.
+        Some(_) => return None,
         None => value.to_owned(),
     };
     Path::new(&full).is_absolute().then_some(full)
@@ -246,7 +261,7 @@ fn add_file(
 }
 
 /// Who counts as the user.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(in crate::trust) enum User {
     /// The user that the app runs as.
     #[default]
@@ -255,26 +270,42 @@ pub(in crate::trust) enum User {
     ThroughSudo(u32),
     /// Nobody, so that everything belongs to somebody else.
     Nobody,
+    /// The user that the app runs as, except for these paths.
+    AllBut(Vec<PathBuf>),
+}
+
+impl User {
+    /// Says whether a test gave this path to somebody else.
+    fn is_told_otherwise(&self, path: &Path) -> bool {
+        match self {
+            Self::OfTheApp | Self::ThroughSudo(_) => false,
+            Self::Nobody => true,
+            Self::AllBut(others) => others.iter().any(|other| readable(other) == readable(path)),
+        }
+    }
 }
 
 #[cfg(unix)]
 impl User {
     /// Says whether a file, folder or link belongs to the user.
-    fn owns(self, path: &Path, _home: Option<&Path>) -> bool {
+    fn owns(&self, path: &Path, _home: Option<&Path>) -> bool {
         use std::os::unix::fs::MetadataExt as _;
+        if self.is_told_otherwise(path) {
+            return false;
+        }
         let user = nix::unistd::geteuid().as_raw();
         path.symlink_metadata()
             .is_ok_and(|found| self.is(user, found.uid()))
     }
 
     /// Follows <https://github.com/git/git/blob/v2.98.0/git-compat-util.h>.
-    fn is(self, user: u32, owner: u32) -> bool {
+    fn is(&self, user: u32, owner: u32) -> bool {
         const ROOT: u32 = 0;
         match self {
             Self::Nobody => false,
-            Self::OfTheApp => owner == user,
+            Self::OfTheApp | Self::AllBut(_) => owner == user,
             // The number only counts for the administrator, because anyone can set a variable.
-            Self::ThroughSudo(before) => owner == user || user == ROOT && owner == before,
+            Self::ThroughSudo(before) => owner == user || user == ROOT && owner == *before,
         }
     }
 }
@@ -286,13 +317,20 @@ impl User {
     /// It follows the same rules as Git: the group of administrators counts when the user is in it, and
     /// so does the home folder. A folder on another computer never does, because asking there signs the
     /// user in. <https://github.com/git-for-windows/git/blob/v2.56.1.windows.2/compat/mingw.c>
-    fn owns(self, path: &Path, home: Option<&Path>) -> bool {
+    fn owns(&self, path: &Path, home: Option<&Path>) -> bool {
+        if self.is_told_otherwise(path) {
+            return false;
+        }
+        // `gix-sec` and Git compare the home folder by its text, so without `\\?\`.
+        let path = &*readable(path);
+        if home.is_some_and(|home| readable(home) == path) {
+            return true;
+        }
         if is_elsewhere(path) {
-            return self != Self::Nobody && home == Some(path);
+            return false;
         }
         // NOTE: our own design; what the system does not tell counts as another owner, as in Git.
-        self != Self::Nobody
-            && gix_sec::identity::is_path_owned_by_current_user(path).unwrap_or(false)
+        gix_sec::identity::is_path_owned_by_current_user(path).unwrap_or(false)
     }
 }
 
@@ -401,22 +439,63 @@ mod tests {
         let start = "git config --global --add safe.directory ";
         let cases = if cfg!(windows) {
             [
-                (r"C:\my game", r#""C:/my game""#),
+                (r"C:\my game (2)", r#""C:/my game (2)""#),
                 (r"\\server\games\a", r#""%(prefix)///server/games/a""#),
+                (r"C:\spelletje één", r#""C:/spelletje één""#),
             ]
         } else {
             [
-                ("/my game; x", "'/my game; x'"),
-                ("/it's $(x)", r"'/it'\''s $(x)'"),
+                ("/my game (2)", "'/my game (2)'"),
+                ("/games/a_b-c.d", "'/games/a_b-c.d'"),
+                // macOS can write an accent as a sign of its own.
+                ("/spelletje e\u{301}\u{e9}n", "'/spelletje e\u{301}\u{e9}n'"),
             ]
         };
         for (folder, quoted) in cases {
             let command = stranger(folder).command();
             assert_eq!(command, Some(format!("{start}{quoted}")));
         }
-        assert_eq!(stranger("/a\nb").command(), None);
-        assert_eq!(stranger("/games/*").command(), None);
-        assert_eq!(stranger("/a$(x)").command().is_none(), cfg!(windows));
-        assert_eq!(stranger("/a\u{202e}b").command(), None);
+        // PowerShell takes the round quotes for `"` and `'`, and fish reads `\'` in every text.
+        let mut wrong = Vec::new();
+        for sign in "\"'`$%!^*?<>|;\n\r\t\u{7f}\u{a0}\u{2028}\u{202e}\u{feff}"
+            .chars()
+            .chain('\u{2010}'..='\u{203f}')
+            .chain((!cfg!(windows)).then_some('\\'))
+        {
+            let folder = format!("/games/a{sign}b");
+            if let Some(command) = stranger(&folder).command() {
+                wrong.push(format!("{sign:?}: {command}"));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    #[test]
+    fn a_link_belongs_to_whoever_made_it() {
+        #[cfg(unix)]
+        use std::os::unix::fs::symlink;
+        #[cfg(windows)]
+        use std::os::windows::fs::symlink_dir as symlink;
+        let ours = tempfile::tempdir().expect("a folder");
+        let link = ours.path().join("link");
+        symlink(if cfg!(windows) { r"C:\Windows" } else { "/" }, &link).expect("a link");
+        assert!(User::OfTheApp.owns(&link, None));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_home_folder_is_ours_in_every_form() {
+        let forms = [r"C:\Windows", r"\\?\C:\Windows"].map(Path::new);
+        for folder in forms {
+            for home in forms {
+                assert!(
+                    User::OfTheApp.owns(folder, Some(home)),
+                    "{folder:?} {home:?}"
+                );
+            }
+            assert!(!User::OfTheApp.owns(folder, Some(Path::new(r"C:\Users"))));
+        }
+        let form = Path::new(r"\\?\UNC\wrensmith.invalid\a\b");
+        assert!(User::OfTheApp.owns(form, Some(Path::new(r"\\wrensmith.invalid\a\b"))));
     }
 }

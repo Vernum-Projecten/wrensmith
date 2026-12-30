@@ -20,4 +20,4 @@ mod repository;
 pub use build::{
     Build, BuildEvent, BuildMessage, Failure, NotStarted, Outcome, Phase, Place, Progress, Weight,
 };
-pub use repository::{Repository, RepositoryError, files_of_git, start_repository};
+pub use repository::{FilesUnknown, Repository, RepositoryError, files_of_git, start_repository};

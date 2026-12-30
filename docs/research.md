@@ -905,7 +905,8 @@ Who owns a repository, read on 2026-12-30 in the source of
 Git 2.54:
 
 - `ensure_valid_ownership` in `setup.c` looks at the `.git` file, the working folder and the
-  repository, and for a bare one only at the repository. It does so only when Git finds the repository
+  repository, and for a bare one only at the repository. When a `.git` file names a link, the owner of
+  the real folder counts (`read_gitfile_gently`). It does so only when Git finds the repository
   itself, so not with `GIT_DIR`.
 - `safe.directory` counts from the settings of the computer, the user and the command line. An empty
   value takes back what came before, `*` allows everything, and `/*` at the end allows what lies below.

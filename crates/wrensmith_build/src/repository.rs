@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use wrensmith_process::{Program, Programs};
+use wrensmith_process::{Ended, Program, Programs};
 use wrensmith_project::readable;
 use wrensmith_project::trust::TrustedProject;
 
@@ -70,27 +70,54 @@ pub fn start_repository(
     }
 }
 
+/// Why nobody knows which files with settings Git reads.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum FilesUnknown {
+    /// Git is not installed.
+    #[error("Git is not installed")]
+    NoGit,
+    /// This Git is older than 2.42 and cannot tell. The usual places of `OwnFolders` count then.
+    #[error("this version of Git does not say which settings it reads")]
+    TooOld,
+    /// Git did not start, did not end or failed. A setting could be missed, so do not go on with the usual
+    /// places. Ask again before the app uses Git.
+    #[error("Git gave no answer about its settings")]
+    NoAnswer,
+}
+
 /// Asks Git which files with settings of the user and the computer it reads, in its order.
 ///
-/// Give them to `OwnFolders::with_settings_of_git`. Nothing comes back when there is no Git, or one that
-/// is older than 2.42 and cannot tell; then the usual places count. It waits for Git, so call it in a
-/// background task, once for each start of the app.
+/// Give them to `OwnFolders::with_settings_of_git`. It waits for Git, so call it in a background task, once
+/// for each start of the app. <https://git-scm.com/docs/git-var>
 ///
-/// <https://git-scm.com/docs/git-var>
-#[must_use]
-pub fn files_of_git(programs: &Programs, places: &Places) -> Option<Vec<PathBuf>> {
+/// # Errors
+///
+/// Returns a [`FilesUnknown`] when Git did not say it about both.
+pub fn files_of_git(programs: &Programs, places: &Places) -> Result<Vec<PathBuf>, FilesUnknown> {
     if !computer::may_start_git(programs, places) {
-        return None;
+        return Err(FilesUnknown::NoGit);
     }
     let ask = |what| match ask_there(programs, places, Program::named("git"), &["var", what]) {
-        Answer::Said { ended, text, .. } if ended.went_well() => Some(text),
-        _ => None,
+        Answer::Said {
+            ended,
+            text,
+            errors,
+        } => match ended {
+            Ended::Code(0) => Ok(text),
+            // The user turned this file off, and Git ends like this without a word.
+            Ended::Code(1) if text.is_empty() && errors.is_empty() => Ok(text),
+            // Git shows how to use the command.
+            Ended::Code(129) => Err(FilesUnknown::TooOld),
+            _ => Err(FilesUnknown::NoAnswer),
+        },
+        Answer::NotFound => Err(FilesUnknown::NoGit),
+        Answer::NotStarted | Answer::TookTooLong => Err(FilesUnknown::NoAnswer),
     };
+    let of_the_computer = ask("GIT_CONFIG_SYSTEM")?;
     let of_the_user = ask("GIT_CONFIG_GLOBAL")?;
-    // Git ends with an error when the user turned this file off.
-    let of_the_computer = ask("GIT_CONFIG_SYSTEM").unwrap_or_default();
     let files = of_the_computer.lines().chain(of_the_user.lines());
     // `/dev/null` stands for no file at all.
     let is_file = |file: &PathBuf| file.is_absolute() && (file.is_file() || !file.exists());
-    Some(files.map(PathBuf::from).filter(is_file).collect())
+    Ok(files.map(PathBuf::from).filter(is_file).collect())
 }

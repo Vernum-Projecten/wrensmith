@@ -55,7 +55,14 @@ impl Repository {
 /// Looks for the repository that a folder belongs to, as Git does: there, and then higher up.
 ///
 /// What looks like a repository and is none for Git is read too, because it can become one.
-pub(super) fn look(root: &ProjectRoot, own: &OwnFolders, budget: &Budget<'_>) -> Repository {
+///
+/// `asked` is the folder where Git would run, in the project.
+pub(super) fn look(
+    root: &ProjectRoot,
+    asked: &Path,
+    own: &OwnFolders,
+    budget: &Budget<'_>,
+) -> Repository {
     let mut found = Repository {
         origin: Origin::NoRepository,
         place: None,
@@ -85,16 +92,19 @@ pub(super) fn look(root: &ProjectRoot, own: &OwnFolders, budget: &Budget<'_>) ->
                 found.origin = read.origin;
             }
             found.refuses = read.place.as_ref().and_then(|place| {
+                // Git asks about the real folder that the file `.git` leads to, and never about a link.
+                let named = place.folder().canonicalize();
+                let named = named.as_deref().unwrap_or(place.folder());
                 let parts = Found {
                     file: Some(&*git).filter(|git| !is_bare && !git.is_dir()),
                     tree: (!is_bare).then_some(folder),
                     folder: match is_bare {
                         true => folder,
                         false if git.is_dir() => &git,
-                        false => place.folder(),
+                        false => named,
                     },
                 };
-                refuses(&parts, root.folder(), own)
+                refuses(&parts, asked, own)
             });
             found.place = read.place;
             let (programs, outside) = reader.finish();
