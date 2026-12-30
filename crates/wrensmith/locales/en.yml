@@ -728,6 +728,7 @@ reason:
   graphics_hang: "The graphics card does not answer."
   graphics_memory_full: "The scene needs more memory than the graphics card has, so the 3D view stopped. Your files did not change."
   graphics_failed: "The graphics card refused to draw this scene, so the 3D view stopped. Your files did not change."
+  shader_refused: "The driver of the graphics card could not prepare a part of the 3D view, so it stopped. Your files did not change."
   system_refused: "The system does not give the 3D view what it needs: %{value}"
   and_more:
     one: "%{names} and %{count} more"

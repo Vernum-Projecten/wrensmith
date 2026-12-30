@@ -164,6 +164,9 @@ pub enum ReasonCode {
     GraphicsMemoryFull,
     /// The graphics card failed in another way.
     GraphicsFailed,
+    /// The driver of the graphics card did not build a shader, and gave no fault of the shader as
+    /// the reason.
+    ShaderRefused,
     /// The system does not give the engine what it needs. Its value is what the system said.
     SystemRefused,
     /// A code that this version does not know.

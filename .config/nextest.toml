@@ -12,3 +12,11 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [[profile.default.overrides]]
 filter = "package(wrensmith_build) and test(/^slow::/)"
 slow-timeout = { period = "5m", terminate-after = 16 }
+
+# https://nexte.st/docs/features/retries/
+# The driver of a virtual Mac sometimes builds no shader. The second try fails at once when the first
+# one failed for any other reason, see `second_try.rs` there.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = "package(wrensmith_engine) and binary(it)"
+retries = 1

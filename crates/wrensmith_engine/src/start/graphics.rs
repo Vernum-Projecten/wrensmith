@@ -4,7 +4,6 @@
 use std::env;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_ALIGNMENT};
@@ -13,7 +12,7 @@ use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, Wgpu
 use bevy::tasks::block_on;
 use tracing::{error, info};
 use wgpu::ErrorFilter;
-use wrensmith_link::engine::Handle;
+use wgpu::hal::DeviceError;
 use wrensmith_link::message::ReasonCode;
 
 use crate::trouble::Trouble;
@@ -108,7 +107,8 @@ fn find_compiler(folder: Option<&Path>) -> Dx12Compiler {
 #[derive(Clone)]
 pub(crate) struct CardWatch {
     device: RenderDevice,
-    lost: Arc<AtomicBool>,
+    /// Why wgpu gave the card up.
+    lost: Arc<OnceLock<ReasonCode>>,
     refused: Arc<OnceLock<ReasonCode>>,
 }
 
@@ -127,37 +127,44 @@ impl CardWatch {
     /// This takes the place of what Bevy does with the news. Most work on a card that is gone
     /// panics before Bevy looks, and then nobody would know why. It also looks only when it draws
     /// the next picture, and a view where nothing moves has none.
-    pub(super) fn start(&self, main_loop: Handle) {
+    pub(super) fn start(&self, wake: impl Fn() + Send + Sync + 'static) {
         let news = News(Arc::clone(&self.lost));
         let device = self.device.wgpu_device();
-        device.set_device_lost_callback(move |why, _| {
-            error!(?why, "the graphics card is gone");
-            news.arrives();
+        device.set_device_lost_callback(move |why, text| {
+            let code = reason_of(&text);
+            let is_full = code == ReasonCode::GraphicsMemoryFull;
+            error!(?why, is_full, "the graphics card is gone");
+            news.arrives(code);
         });
         let refused = Arc::clone(&self.refused);
         device.on_uncaptured_error(Arc::new(move |why| {
-            // Its text can name things of the project, so it stays out of the log.
-            let is_full = matches!(why, wgpu::Error::OutOfMemory { .. });
-            error!(is_full, "the graphics card refused something");
-            refused.get_or_init(|| {
-                if is_full {
-                    ReasonCode::GraphicsMemoryFull
-                } else {
-                    ReasonCode::GraphicsFailed
-                }
-            });
-            main_loop.wake();
+            let code = code_of(&why);
+            if let wgpu::Error::Internal { source, .. } = &why {
+                // This is the call and the name of the shader, which nothing else tells.
+                error!(what = %source, "the driver of the graphics card built no shader");
+            } else {
+                // The text of the others can name things of the project.
+                error!(?code, "the graphics card refused something");
+            }
+            refused.get_or_init(|| code);
+            wake();
         }));
     }
 
     /// Returns what to tell the user when the card is gone, or did not take something.
+    ///
+    /// A full card counts first. wgpu can refuse something because of it and give the card up in any
+    /// order, and only this reason names the scene that filled it.
     pub(crate) fn trouble(&self) -> Option<Trouble> {
-        self.lost()
-            .or_else(|| self.refused.get().copied().map(explain_refusal))
-    }
-
-    fn lost(&self) -> Option<Trouble> {
-        self.lost.load(Ordering::Acquire).then(explain_loss)
+        let codes = [self.lost.get(), self.refused.get()];
+        let mut codes = codes.into_iter().flatten().copied();
+        let full = ReasonCode::GraphicsMemoryFull;
+        let first = codes.next()?;
+        Some(explain(if codes.any(|code| code == full) {
+            full
+        } else {
+            first
+        }))
     }
 
     /// Finds out what is wrong with the card, also before the news about it arrives.
@@ -175,6 +182,10 @@ impl CardWatch {
     }
 
     /// A card that is full says so. One that is gone gives nothing and says nothing.
+    ///
+    /// With Vulkan a card that just went away can still give a buffer, out of memory that wgpu holds
+    /// already. Then nobody knows it here, because the questions that would tell need the locks from
+    /// above. `docs/research.md` says more.
     fn ask_for_buffer(&self) -> Option<Trouble> {
         let device = self.device.wgpu_device();
         // The scopes keep an answer to this question away from the news about the scene.
@@ -190,25 +201,46 @@ impl CardWatch {
         let has_memory = buffer.slice(..).get_mapped_range().is_ok();
         let other = block_on(broken.pop()).or(block_on(wrong.pop()));
         if block_on(full.pop()).is_some() {
-            return Some(explain_refusal(ReasonCode::GraphicsMemoryFull));
+            return Some(explain(ReasonCode::GraphicsMemoryFull));
         }
-        (!has_memory && other.is_none()).then(explain_loss)
+        let is_gone = !has_memory && other.is_none();
+        is_gone.then(|| explain(ReasonCode::GraphicsLost))
     }
 }
 
-fn explain_loss() -> Trouble {
-    Trouble::new(
-        ReasonCode::GraphicsLost,
-        "The connection to the graphics card was lost, so the view stopped.",
-    )
+/// Finds out what an error of wgpu says about the scene.
+fn code_of(why: &wgpu::Error) -> ReasonCode {
+    match why {
+        wgpu::Error::OutOfMemory { .. } => ReasonCode::GraphicsMemoryFull,
+        wgpu::Error::Validation { .. } => ReasonCode::GraphicsFailed,
+        // wgpu found no fault in the shader, and what builds it for the card failed.
+        wgpu::Error::Internal { .. } => ReasonCode::ShaderRefused,
+    }
+}
+
+/// Finds out why wgpu gave the card up. It does that too when the memory is full, and its text is
+/// all that tells the two apart.
+fn reason_of(text: &str) -> ReasonCode {
+    if text == DeviceError::OutOfMemory.to_string() {
+        ReasonCode::GraphicsMemoryFull
+    } else {
+        ReasonCode::GraphicsLost
+    }
 }
 
 /// Says why the engine cannot draw any more.
-pub(crate) fn explain_refusal(code: ReasonCode) -> Trouble {
-    let text = if code == ReasonCode::GraphicsMemoryFull {
-        "The graphics card has no memory left for this scene, so the view stopped."
-    } else {
-        "The graphics card refused to draw this scene, so the view stopped."
+pub(crate) fn explain(code: ReasonCode) -> Trouble {
+    let text = match code {
+        ReasonCode::GraphicsLost => {
+            "The connection to the graphics card was lost, so the view stopped."
+        }
+        ReasonCode::GraphicsMemoryFull => {
+            "The graphics card has no memory left for this scene, so the view stopped."
+        }
+        ReasonCode::ShaderRefused => {
+            "The driver of the graphics card could not prepare a part of the view, so it stopped."
+        }
+        _ => "The graphics card refused to draw this scene, so the view stopped.",
     };
     Trouble::new(code, text)
 }
@@ -217,17 +249,17 @@ pub(crate) fn explain_refusal(code: ReasonCode) -> Trouble {
 ///
 /// wgpu can hand it out together with other news. When one of those panics, wgpu drops this one
 /// unread. The watch keeps the device, so while the engine works nothing else drops it.
-struct News(Arc<AtomicBool>);
+struct News(Arc<OnceLock<ReasonCode>>);
 
 impl News {
-    fn arrives(&self) {
-        self.0.store(true, Ordering::Release);
+    fn arrives(&self, why: ReasonCode) {
+        self.0.get_or_init(|| why);
     }
 }
 
 impl Drop for News {
     fn drop(&mut self) {
-        self.arrives();
+        self.arrives(ReasonCode::GraphicsLost);
     }
 }
 
@@ -235,8 +267,118 @@ impl Drop for News {
 mod tests {
     use std::fs;
     use std::path::Path;
+    use std::sync::Arc;
 
-    use super::{Dx12Compiler, find_compiler};
+    use bevy::render::renderer::initialize_renderer;
+    use bevy::render::settings::WgpuSettings;
+    use bevy::tasks::block_on;
+    use wgpu::hal::DeviceError;
+    use wgpu::{Backend, MemoryBudgetThresholds, PollType};
+    use wrensmith_link::message::ReasonCode;
+
+    use super::{CardWatch, Dx12Compiler, News, code_of, explain, find_compiler, reason_of};
+
+    const FULL: ReasonCode = ReasonCode::GraphicsMemoryFull;
+    const LOST: ReasonCode = ReasonCode::GraphicsLost;
+
+    #[test]
+    fn a_full_card_is_told_apart_from_one_that_is_gone() {
+        // When a new wgpu says it with other words, look whether it still says it at all.
+        assert_eq!(DeviceError::OutOfMemory.to_string(), "Out of memory");
+        assert_eq!(reason_of("Out of memory"), FULL);
+        for other in [DeviceError::Lost, DeviceError::Unexpected] {
+            assert_eq!(reason_of(&other.to_string()), LOST);
+        }
+        assert_eq!(reason_of(""), LOST);
+    }
+
+    #[test]
+    fn a_driver_that_builds_no_shader_blames_no_scene() {
+        let source = || "In Device::create_compute_pipeline, label = 'a name'".into();
+        let description = String::new;
+        for (why, code) in [
+            (wgpu::Error::OutOfMemory { source: source() }, FULL),
+            (
+                wgpu::Error::Validation {
+                    source: source(),
+                    description: description(),
+                },
+                ReasonCode::GraphicsFailed,
+            ),
+            (
+                wgpu::Error::Internal {
+                    source: source(),
+                    description: description(),
+                },
+                ReasonCode::ShaderRefused,
+            ),
+        ] {
+            assert_eq!(code_of(&why), code, "{why:?}");
+        }
+    }
+
+    /// Finds a card that wgpu gives up when so much of its memory is in use, in percent.
+    fn card(limit: Option<u8>) -> (CardWatch, Backend) {
+        let settings = WgpuSettings {
+            instance_memory_budget_thresholds: MemoryBudgetThresholds {
+                for_device_loss: limit,
+                ..MemoryBudgetThresholds::default()
+            },
+            ..WgpuSettings::default()
+        };
+        let backends = settings.backends.expect("something that draws");
+        let found = block_on(initialize_renderer(backends, None, &settings));
+        let backend = found.2.backend;
+        let card = CardWatch::new(found.0);
+        card.start(|| {});
+        (card, backend)
+    }
+
+    /// wgpu itself gives the card up here, as it does when a scene fills it.
+    #[test]
+    fn the_scene_is_named_when_wgpu_gives_a_full_card_up() {
+        let (card, backend) = card(Some(0));
+        drop(card.device.wgpu_device().poll(PollType::Poll));
+        let trouble = card.trouble();
+        println!("{backend:?}: {trouble:?}");
+        // wgpu 30 has such a limit for DirectX, and for Vulkan where the driver tells how much is in
+        // use. It has none for Metal.
+        if backend == Backend::Dx12 || trouble.is_some() {
+            assert_eq!(trouble, Some(explain(FULL)));
+        }
+    }
+
+    #[test]
+    fn a_full_card_counts_before_everything_else() {
+        let (card, _) = card(None);
+        assert_eq!(card.trouble(), None);
+        let failed = ReasonCode::GraphicsFailed;
+        for (lost, refused, told) in [
+            (LOST, FULL, FULL),
+            (FULL, failed, FULL),
+            (FULL, FULL, FULL),
+            (LOST, failed, LOST),
+        ] {
+            let watch = CardWatch {
+                lost: Arc::new(lost.into()),
+                refused: Arc::new(refused.into()),
+                ..card.clone()
+            };
+            assert_eq!(watch.trouble(), Some(explain(told)), "{lost:?} {refused:?}");
+        }
+    }
+
+    #[test]
+    fn news_that_is_dropped_unread_means_that_the_card_is_gone() {
+        let why = Arc::default();
+        drop(News(Arc::clone(&why)));
+        assert_eq!(why.get(), Some(&LOST));
+        let why = Arc::default();
+        let news = News(Arc::clone(&why));
+        news.arrives(FULL);
+        drop(news);
+        assert_eq!(why.get(), Some(&FULL));
+    }
 
     #[test]
     fn the_compiler_comes_from_the_folder_of_the_program_and_no_other() -> std::io::Result<()> {

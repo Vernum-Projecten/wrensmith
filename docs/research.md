@@ -73,6 +73,27 @@ What we met when it ran:
 - When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The
   callback of the device for that comes first. After `destroy` it can be dropped without a call,
   when another callback panics beside it. So the engine takes that for the news too.
+- wgpu 30.0.2 gives the whole device up when the memory of the card runs out while it submits work or
+  is polled (`lose_if_oom`). The callback then gets the reason `Unknown`, and only its text, "Out of
+  memory", says why. A test compares that text with `wgpu::hal::DeviceError`. The option
+  `MemoryBudgetThresholds::for_device_loss` does the same on purpose, for DirectX 12 and Vulkan only.
+  A test uses it, so on a Mac **nobody saw a full card give up**.
+- With Vulkan, wgpu gives a small buffer from memory that it holds already, and `vkCreateBuffer` has no
+  answer for a lost device. So right after a panic the question of the engine can find nothing wrong
+  with a card that is gone. The app then hears of a mistake in the engine, and starts it again all the
+  same.
+- `wgpu::Error::Internal` comes only from the making of a shader or a pipeline, after wgpu found no
+  fault in it. MDN says of [`GPUInternalError`](https://developer.mozilla.org/en-US/docs/Web/API/GPUInternalError) that
+  "an operation failed for a system or implementation-specific reason, even when all validation
+  requirements were satisfied". So the engine names no scene for it. The app starts the engine again,
+  and closes the scene when that keeps ending.
+- On 30 December 2026 a virtual Mac of GitHub ("Apple Paravirtual device") refused a compute pipeline
+  like that: domain `CompilerError`, code 2, "Compilation failed". The headers of Metal in the SDK name
+  `MTLLibraryErrorDomain`, where 2 is "internal" and 3 is a fault in the source. They do **not name
+  `CompilerError`**, so its 2 has no official meaning. Nothing official was found that says whether
+  it can go away. The same test passed on the same kind of Mac before. Whether a real Mac can have it
+  is **not known**. The tests get one more try after this one reason, and the engine logs the name of
+  the shader.
 - A file that is dropped is forgotten only after some rounds. A file with the same name in the
   next project would show the old one, so the engine waits for that.
 - `DynamicWorld` refuses a whole file for one unknown type.

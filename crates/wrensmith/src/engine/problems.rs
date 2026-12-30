@@ -40,6 +40,7 @@ impl Problem {
             Some(
                 ReasonCode::GraphicsLost
                     | ReasonCode::GraphicsHang
+                    | ReasonCode::ShaderRefused
                     | ReasonCode::SystemRefused
                     | ReasonCode::EngineBroke
             )
@@ -126,6 +127,22 @@ mod tests {
             file: None,
             text: Text::shortened(text),
             reason: Some(Reason::new(ReasonCode::FileMissing)),
+        }
+    }
+
+    #[test]
+    fn a_driver_that_builds_no_shader_ends_the_engine_and_blames_no_scene() {
+        let problem = |code| Problem {
+            reason: Some(Reason::new(code)),
+            ..missing("a shader")
+        };
+        for (code, blames) in [
+            (ReasonCode::ShaderRefused, false),
+            (ReasonCode::GraphicsMemoryFull, true),
+        ] {
+            let problem = problem(code);
+            assert!(problem.is_fatal());
+            assert_eq!(problem.can_be_the_scene(), blames, "{code:?}");
         }
     }
 

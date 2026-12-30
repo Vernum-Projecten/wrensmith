@@ -19,6 +19,7 @@ use wrensmith_link::message::{
 use wrensmith_project::{Build, Folders};
 
 use crate::project::{Project, scene};
+use crate::second_try;
 
 pub(crate) type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -49,6 +50,7 @@ impl Process {
         program: &str,
         prepare: impl FnOnce(&mut std::process::Command),
     ) -> io::Result<Self> {
+        second_try::check()?;
         let mut command = std::process::Command::new(program);
         command
             .stdin(Stdio::piped())
@@ -61,6 +63,7 @@ impl Process {
         if let Some(lines) = child.stderr.take() {
             thread::spawn(move || {
                 for line in BufReader::new(lines).lines().map_while(Result::ok) {
+                    second_try::note(&line);
                     if tell.send(line).is_err() {
                         return;
                     }

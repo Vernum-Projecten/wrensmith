@@ -29,7 +29,7 @@ use crate::scene::{Files, Problems, Signal};
 use crate::trouble::Trouble;
 use crash::{LISTENS, Panics};
 use graphics::Graphics;
-pub(crate) use graphics::{CardWatch, explain_refusal};
+pub(crate) use graphics::{CardWatch, explain};
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
 pub const BEVY: &str = "0.20.1";
@@ -215,7 +215,8 @@ fn work(
             }
             app.finish();
             app.cleanup();
-            card.start(link.handle());
+            let main_loop = link.handle();
+            card.start(move || main_loop.wake());
             pace::work(&mut app, link, card)
         }));
         worked.unwrap_or_else(|_| stop())
