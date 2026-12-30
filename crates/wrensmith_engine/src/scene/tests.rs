@@ -128,18 +128,48 @@ fn a_scene_that_goes_too_deep_is_refused() {
         format!("a::B {{\n v: {open}{close} }}")
     };
     let (problem, line) = mistake(&nested(100_000));
-    assert!(problem.contains("256 brackets"), "{problem}");
+    assert!(problem.contains("254 brackets"), "{problem}");
     assert_eq!(line, Some(2));
     drop(document(&nested(200)));
     // A type inside a type is a bracket too.
     let types = |depth: usize| format!("#A\n{}b{}", "a<".repeat(depth), ">".repeat(depth));
     let (problem, line) = mistake(&types(100_000));
-    assert!(problem.contains("256 brackets"), "{problem}");
+    assert!(problem.contains("254 brackets"), "{problem}");
     assert_eq!(line, Some(2));
     drop(document(&types(200)));
     // These brackets are only text.
     drop(document(&format!("#A // {}", "[".repeat(1000))));
     drop(document(&format!("a::B {{ v: \"{}\" }}", "[".repeat(1000))));
+}
+
+#[test]
+fn the_last_thing_of_the_deepest_scene_is_written() -> Outcome {
+    let nested = |depth: usize| {
+        let (open, close) = ("Children [ ".repeat(depth), " ]".repeat(depth));
+        format!("#First -- #A {open}#Last{close}")
+    };
+    let (last, deeper) = (nested(254), nested(255));
+    // As where the engine reads one.
+    let large = std::thread::Builder::new().stack_size(16 * 1024 * 1024);
+    let written = large.spawn(move || document(&last).write().map_err(|error| error.text))?;
+    let text = written.join().expect("a scene that can be written")?;
+    assert!(text.contains("#Last"), "{text}");
+    assert!(parse(&deeper).is_err());
+    Ok(())
+}
+
+#[test]
+fn an_open_scene_tells_its_problems_again() {
+    let mut app = app();
+    let file = path("assets/a.bsn");
+    add(app.world_mut(), &file, document("#A village::House"));
+    let told = problems(&app);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(show_open(app.world_mut(), &file));
+    assert_eq!(problems(&app), told, "the app did not hear it yet");
+    app.world_mut().resource_mut::<Problems>().forget_waiting();
+    assert!(show_open(app.world_mut(), &file));
+    assert_eq!(problems(&app), told);
 }
 
 #[test]
@@ -159,7 +189,7 @@ fn a_scene_with_far_too_many_things_is_refused() {
 #[test]
 fn the_deepest_scene_fits_on_a_small_stack() -> Outcome {
     let mut text = format!("#Deepest {TRANSFORM}");
-    for _ in 0..255 {
+    for _ in 0..253 {
         text = format!("#Around {TRANSFORM} bevy_ecs::hierarchy::Children [ {text} ]");
     }
     // The file is read on a thread with a large stack.
@@ -173,7 +203,7 @@ fn the_deepest_scene_fits_on_a_small_stack() -> Outcome {
         let file = path("assets/deep.bsn");
         add(app.world_mut(), &file, scene);
         app.update();
-        assert_eq!(names(&mut app).len(), 256);
+        assert_eq!(names(&mut app).len(), 254);
         close_all(app.world_mut());
         assert_eq!(names(&mut app), NOTHING);
     };
@@ -526,7 +556,7 @@ fn a_problem_has_a_code_and_the_names_that_belong_to_it() {
         Err(Refusal::SceneNotReadable { reason, .. }) => reason,
         _ => None,
     };
-    let depth = Reason::new(ReasonCode::SceneTooDeep).with("256");
+    let depth = Reason::new(ReasonCode::SceneTooDeep).with("254");
     assert_eq!(reason(&"[".repeat(300)), Some(depth));
     let sign = Reason::new(ReasonCode::WrongSign).with("]");
     assert_eq!(reason("#A ]"), Some(sign));

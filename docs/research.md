@@ -451,6 +451,19 @@ Read on 29 December 2026.
 - Not read: Unity's AI assistant, and the material, animation and terrain editors of
   these engines.
 
+- Undo and earlier states, read on 30 December 2026:
+  - Godot: [a list for each scene, and one for everything else](https://docs.godotengine.org/en/stable/classes/class_editorundoredomanager.html).
+  - Unity: [undo history](https://docs.unity3d.com/6000.3/Documentation/Manual/UndoWindow.html). Its AI assistant
+    records a [checkpoint](https://docs.unity3d.com/Packages/com.unity.ai.assistant@1.6/manual/checkpoints.html) at
+    each message, [with Git and outside the project](https://docs.unity3d.com/Packages/com.unity.ai.assistant@1.7/manual/checkpoints-reference.html).
+    Unity Spark lets a person [add one with a name](https://docs.unity.com/en-us/unity-spark/create/undo-restore/about-undo-restore).
+  - Unreal: [the undo buffer](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Editor/UnrealEd/UTransBuffer),
+    and the [Recovery Hub](https://dev.epicgames.com/documentation/en-us/unreal-engine/recovery-hub-in-unreal-engine),
+    a plugin that is off by default.
+  - AI tools: [Claude Code](https://code.claude.com/docs/en/checkpointing) follows the files that its own tools edit,
+    and not those that only a command changed. [Cursor](https://cursor.com/docs/agent/overview) and
+    [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/checkpointing.md) have checkpoints too.
+
 ## Where other editors put their tools
 
 Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
