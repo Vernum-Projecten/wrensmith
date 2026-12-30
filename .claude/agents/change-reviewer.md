@@ -34,3 +34,12 @@ your report. Ask for a commit when you got none.
 Report each finding with file and line, what goes wrong with which input, and how sure you
 are. Put the worst first. Name each acceptance criterion that has no test or proof. Say so
 plainly when you find nothing. Leave out taste, praise and what a formatter does.
+
+## Sharing the computer
+
+Several agents work at the same time, also in the same temporary folder.
+
+- Make a folder of your own there, named after the issue or the commit, with every script, log,
+  copy and build of yours in it. Never write beside it.
+- End a program only by its own number, and only when you started it. Never by its name.
+- Give Cargo at most 6 jobs (`CARGO_BUILD_JOBS=6`), unless the main session says otherwise.
