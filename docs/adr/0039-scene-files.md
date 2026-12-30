@@ -27,8 +27,11 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
 ## Decision
 
 1. **A scene is a `.bsn` file.** We add no format of our own.
-2. **`jackdaw_bsn` reads it.** It stays behind the type `Document` in `wrensmith_engine`, so
-   Bevy's own reader can take its place.
+2. **`jackdaw_bsn` reads it for now.** The owner decided that Wrensmith keeps no crate of Jackdaw,
+   because that is an editor of its own. This one only reads, and only the type `Document` in
+   `wrensmith_engine` knows it. Bevy's own reader takes its place in
+   [#148](https://github.com/Vernum-Projecten/wrensmith/issues/148), before scenes are saved. We
+   take no other crate of Jackdaw.
 3. **The document stays whole.** What the engine does not know is left out of the view and kept
    in the document. The user hears which parts those are.
 4. **Only the shown scene is in the world.** Other open scenes wait as documents. So two scenes
