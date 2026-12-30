@@ -129,7 +129,13 @@ fn a_question_with_no_time_goes_out_before_it_is_taken_back() -> Outcome {
     let (engine, puppet) = meet(NO_PULSE)?;
     let mut reader = Reader::new(&puppet.messages, LARGEST_MESSAGE);
     for _ in 0..2000 {
-        let late = engine.ask(CloseProject {}, Duration::ZERO).wait();
+        // The app may still have to read the refusals of the questions before.
+        let late = loop {
+            match engine.ask(CloseProject {}, Duration::ZERO).wait() {
+                Err(AskError::TooMany) => thread::yield_now(),
+                late => break late,
+            }
+        };
         assert_eq!(late, Err(AskError::TimedOut));
         let asked = loop {
             let frame = reader.read()?;
