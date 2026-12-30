@@ -5,19 +5,21 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`. With a file `dies` there, it ends before it joins.
+//! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
+//! With `mute` it never joins, and `bevy` has another version of Bevy for it.
 
 use std::error::Error;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
-use std::time::Duration;
+use std::path::Path;
+use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Loaded, PathInProject, PixelSize, Reason, ReasonCode,
-    Refusal, Text,
+    Asked, Done, Event, Input, InputNumber, Key, Loaded, PathInProject, PixelSize, Reason,
+    ReasonCode, Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -33,18 +35,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let starts = program.with_file_name("starts");
     let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
     writeln!(starts, "{}", process::id())?;
-    let sizes = program.with_file_name("sizes");
-    let mut sizes = OpenOptions::new().create(true).append(true).open(sizes)?;
+    let list = |name| {
+        let file = program.with_file_name(name);
+        OpenOptions::new().create(true).append(true).open(file)
+    };
+    let (mut sizes, mut inputs) = (list("sizes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
-    let introduction = Introduction {
-        engine: env!("CARGO_PKG_VERSION").parse()?,
-        bevy: "0.20.1".parse()?,
-        abilities: Abilities::all(),
-    };
-    let link = Link::join(Invitation::get(io::stdin().lock())?, introduction, LONG)?;
+    let link = join(&program)?;
     let mut project = None;
+    // These get no answer.
+    let mut open = Vec::new();
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
@@ -53,7 +55,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
-                if scene.contains("crash") {
+                if scene.contains("slow") {
+                    File::create(program.with_file_name("asked"))?;
+                    wait(&program.with_file_name("goes-on"));
+                }
+                if scene.contains("crash") && !program.with_file_name("repaired").exists() {
                     crash();
                 }
                 if scene.contains("once") {
@@ -62,6 +68,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                         File::create(before)?;
                         crash();
                     }
+                }
+                if scene.contains("waits") {
+                    open.push(reply);
+                    continue;
+                }
+                if scene.contains("prepares") {
+                    link.tell(Event::Preparing { goes_on: true })?;
                 }
                 if scene.contains("hangs") {
                     thread::sleep(LONG);
@@ -72,6 +85,18 @@ fn main() -> Result<(), Box<dyn Error>> {
                         return Err("the app did not hear it".into());
                     }
                     crash();
+                }
+                if scene.contains("lost") {
+                    link.tell(lost())?;
+                    if !link.flush(LONG) {
+                        return Err("the app did not hear it".into());
+                    }
+                    crash();
+                }
+                if scene.contains("odd") {
+                    for problem in odd(&question.scene) {
+                        link.tell(problem)?;
+                    }
                 }
                 match load(project.as_ref(), question.scene.as_str()) {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
@@ -91,6 +116,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                 writeln!(sizes, "{} {}", pixels.width(), pixels.height())?;
                 link.show(drawing(pixels, number)?);
             }
+            FromApp::Input { input, .. } => {
+                writeln!(inputs, "{input:?}")?;
+                // It hangs until the test lets it go on.
+                if matches!(input, Input::Key { key, down: true, .. } if Key::of("z") == Some(key))
+                {
+                    wait(&program.with_file_name("goes-on"));
+                }
+            }
             FromApp::Gone(_) => break,
             _ => {}
         }
@@ -104,13 +137,75 @@ fn crash() -> ! {
     process::exit(101)
 }
 
+fn join(program: &Path) -> Result<Link, Box<dyn Error>> {
+    if program.with_file_name("mute").exists() {
+        thread::sleep(LONG);
+    }
+    let bevy = match fs::read_to_string(program.with_file_name("bevy")) {
+        Ok(other) => other,
+        Err(_usual) => "0.20.1".to_owned(),
+    };
+    let introduction = Introduction {
+        engine: env!("CARGO_PKG_VERSION").parse()?,
+        bevy: bevy.parse()?,
+        abilities: Abilities::all(),
+    };
+    let invitation = Invitation::get(io::stdin().lock())?;
+    Ok(Link::join(invitation, introduction, LONG)?)
+}
+
+/// Hangs until the test makes this file.
+fn wait(file: &Path) {
+    let start = Instant::now();
+    while !file.exists() && start.elapsed() < LONG {
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Names a scene as the reason for the end, as the engine does when the memory is full.
 fn blame(scene: PathInProject) -> Event {
     Event::Problem {
-        file: Some(scene),
+        file: Some(scene.clone()),
+        scene: Some(scene),
         text: Text::shortened("The memory is full."),
-        reason: Some(Reason::new(ReasonCode::MemoryFull)),
+        reason: Some(Reason::new(ReasonCode::MemoryFull).with("512")),
     }
+}
+
+/// Says that the graphics card is gone, which is the fault of no scene.
+fn lost() -> Event {
+    Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened("The card is gone."),
+        reason: Some(Reason::new(ReasonCode::GraphicsLost)),
+    }
+}
+
+/// What the engine says about a scene that has a part of the game and a model that is gone. The
+/// last one comes from an engine that is newer than the app.
+fn odd(scene: &PathInProject) -> Vec<Event> {
+    let model = PathInProject::try_from("assets/fox\u{202e}.glb".to_owned()).ok();
+    let goblin = Reason::new(ReasonCode::UnknownComponents).with("village::Goblin");
+    let problem = |file, text, reason| Event::Problem {
+        file,
+        scene: Some(scene.clone()),
+        text: Text::shortened(text),
+        reason,
+    };
+    vec![
+        problem(Some(scene.clone()), "It is unknown.", Some(goblin)),
+        problem(
+            model,
+            "It is gone.",
+            Some(Reason::new(ReasonCode::FileMissing)),
+        ),
+        problem(
+            None,
+            "The moon is full.",
+            Some(Reason::new(ReasonCode::Unknown)),
+        ),
+    ]
 }
 
 /// Says whether nothing stands in the scene.

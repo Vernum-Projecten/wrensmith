@@ -56,7 +56,7 @@ still to come.
    | A part inside itself | 0 | It never ends, and Bevy refuses it too |
    | Values that a model counts | What its data holds | Bevy makes them all, whatever the file holds |
    | Values without data in a model | 256 MiB | glTF has them for small changes of a shape |
-   | What a model unpacks to | 8 GiB | A hundred pictures of 4096 by 4096 with room for shapes. Each use of a value, a picture or a part counts, as Bevy makes it again |
+   | What a model unpacks to | 8 GiB | A hundred pictures of 4096 by 4096 with room for shapes. Each use of a value, a picture or a part counts, as Bevy makes it again. A part takes 4 KiB, and for each of its places also its names, its notes (`extras`) and the joints that move it |
 
    In glTF each part has one place. Bevy also draws a part with more of them, and Kenney's models
    have such parts, so the view shows what the game shows. At night a test shows every model of

@@ -24,13 +24,13 @@ pub(super) fn flush_with(
 }
 
 #[cfg(target_os = "macos")]
-fn plain(file: &File) -> io::Result<()> {
+pub(super) fn plain(file: &File) -> io::Result<()> {
     Ok(rustix::fs::fsync(file)?)
 }
 
 /// Elsewhere the standard library already uses the only way there is.
 #[cfg(not(target_os = "macos"))]
-fn plain(file: &File) -> io::Result<()> {
+pub(super) fn plain(file: &File) -> io::Result<()> {
     file.sync_all()
 }
 

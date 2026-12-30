@@ -295,6 +295,7 @@ fn from_the_engine() -> Vec<Sample> {
             Kind::Event,
             &Event::Problem {
                 file: Some(path("assets/house.glb")),
+                scene: None,
                 text: text("the file is missing"),
                 reason: None,
             },
@@ -304,6 +305,7 @@ fn from_the_engine() -> Vec<Sample> {
             Kind::Event,
             &Event::Problem {
                 file: None,
+                scene: None,
                 text: text("the engine does not know these"),
                 reason: Some(Reason {
                     more: 7,
@@ -311,6 +313,16 @@ fn from_the_engine() -> Vec<Sample> {
                         .with("village::Goblin")
                         .with("village::House")
                 }),
+            },
+        ),
+        sample(
+            "problem_of_a_scene",
+            Kind::Event,
+            &Event::Problem {
+                file: Some(path("assets/house.glb")),
+                scene: Some(path("assets/village.bsn")),
+                text: text("the file is missing"),
+                reason: None,
             },
         ),
         sample(

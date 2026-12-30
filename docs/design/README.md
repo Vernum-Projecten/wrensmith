@@ -91,6 +91,18 @@ The sun with its shadows, and the sky that Bevy cannot show by itself. Requireme
 
 ![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
 
+### Fields that open
+
+What a field shows when you click it: a colour, a file, another thing, layers, a number, a ready curve or a choice. Requirements: SCN-37.
+
+![Fields that open screen: a colour, a file, another thing, layers, a number, a ready curve and a choice](fields-that-open.jpg)
+
+### Choose a colour
+
+The picker beside the base colour of a material. Requirements: SCN-17, SCN-37.
+
+![Choose a colour screen: the picker beside the base colour of a material](choose-a-colour.jpg)
+
 ### Rare kinds of value
 
 Grids, fonts, curves, layers and pairs. Requirements: SCN-37.
@@ -482,12 +494,6 @@ The exact change to a file, before it is made. Requirements: AI-4, AI-10.
 The editor with no AI tool installed. Requirements: AI-3, AI-6.
 
 ![Without an AI tool screen: the editor with no AI tool installed](without-ai.jpg)
-
-### Draw
-
-Marks on a picture of the game. Requirements: CTL-5.
-
-![Draw screen: marks on a picture of the game](draw.jpg)
 
 ### Versions
 

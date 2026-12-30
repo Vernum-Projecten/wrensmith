@@ -24,13 +24,18 @@ const POLL: Duration = Duration::from_millis(5);
 ///
 /// Its name stays as long as one of its connections is open.
 #[derive(Debug)]
-pub(crate) struct Listener {
+pub struct Listener {
     pipe: PipeListener<Bytes, Bytes>,
     address: Address,
 }
 
 impl Listener {
-    pub(crate) fn open(folders: &Folders) -> io::Result<Self> {
+    /// Starts to listen.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered when it gives no pipe.
+    pub fn open(folders: &Folders) -> io::Result<Self> {
         let id = folders.build().app_id();
         let name = format!(r"\\.\pipe\{id}-{}{}", random_name()?, random_name()?);
         let rule = U16CString::from_str(rights::only_this_user()).map_err(io::Error::other)?;
@@ -48,24 +53,36 @@ impl Listener {
         })
     }
 
-    pub(crate) fn address(&self) -> &Address {
+    /// Returns what the other process needs to come in.
+    #[must_use]
+    pub fn address(&self) -> &Address {
         &self.address
     }
 
-    pub(crate) fn accept(&self) -> io::Result<Stream> {
+    /// Waits for the next connection. Connect once more to end that wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered.
+    pub fn accept(&self) -> io::Result<Stream> {
         self.pipe.accept().map(Stream)
     }
 }
 
+/// A connection that both sides read and write. A shared one works too, so two threads can use it.
 #[derive(Debug)]
-pub(crate) struct Stream(DuplexPipeStream<Bytes>);
+pub struct Stream(DuplexPipeStream<Bytes>);
 
 impl Stream {
     /// Connects, or gives up after some seconds.
     ///
     /// When the listener is gone and a connection is still open, the system says that the pipe
     /// is busy, and would wait for a place for ever.
-    pub(crate) fn connect(address: &Address) -> io::Result<Self> {
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered, also for an address that leads elsewhere.
+    pub fn connect(address: &Address) -> io::Result<Self> {
         let wait = ConnectWaitMode::Timeout(CONNECT);
         DuplexPipeStream::connect_by_path_with_wait_mode(address.here()?, wait).map(Self)
     }
@@ -111,7 +128,7 @@ impl Stream {
     pub(crate) fn close(&self) {}
 
     /// Waits until the other side has read everything.
-    pub(crate) fn wait_until_read(&self) {
+    pub fn wait_until_read(&self) {
         // It fails when the other side is gone, and then nobody reads any more.
         drop(self.0.flush());
     }

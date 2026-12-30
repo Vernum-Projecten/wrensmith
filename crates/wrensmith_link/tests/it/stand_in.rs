@@ -148,29 +148,19 @@ fn play() -> Outcome {
                 if let Input::View { size: view } = input {
                     size = view.pixels();
                 }
-                if matches!(&input, Input::Text { text } if text.as_str() == "leave") {
-                    link.leave(Leaving::NoGraphics);
-                    return Ok(());
+                match input {
+                    Input::Text { text } if text.as_str() == "leave" => {
+                        link.leave(Leaving::NoGraphics);
+                        return Ok(());
+                    }
+                    Input::Text { text } => link.tell(says(text))?,
+                    _ => link.show(drawing(size, number)?),
                 }
-                take_input(&link, size, number, input)?;
             }
             FromApp::Gone(how) => return tell(&format!("{how:?}")).map_err(Into::into),
             other => return Err(format!("what is {other:?}").into()),
         }
     }
-}
-
-fn take_input(link: &Link, size: PixelSize, number: InputNumber, input: Input) -> Outcome {
-    let Input::Text { text } = input else {
-        link.show(drawing(size, number)?);
-        return Ok(());
-    };
-    link.tell(Event::Problem {
-        file: None,
-        text,
-        reason: None,
-    })?;
-    Ok(())
 }
 
 /// Waits for the next message. After [`HOLD`] it first hears all of them until [`GO_ON`].
@@ -358,6 +348,15 @@ pub(crate) fn within<T>(limit: Duration, wait: impl Future<Output = T>) -> Optio
 fn not_readable(error: &dyn std::error::Error) -> Refusal {
     Refusal::ProjectNotReadable {
         problem: Text::shortened(&error.to_string()),
+        reason: None,
+    }
+}
+
+fn says(text: Text) -> Event {
+    Event::Problem {
+        file: None,
+        scene: None,
+        text,
         reason: None,
     }
 }

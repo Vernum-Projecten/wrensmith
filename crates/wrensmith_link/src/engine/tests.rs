@@ -265,6 +265,7 @@ fn draw_and_tell(link: &Link) -> Outcome {
         if link
             .tell(Event::Problem {
                 file,
+                scene: None,
                 text,
                 reason: None,
             })
@@ -464,8 +465,12 @@ fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
     assert!(nothing_waits);
     // The app reads nothing, so in the end the engine cannot get rid of its news.
     let text = Text::new("x".repeat(4000))?;
-    let (file, reason) = (None, None);
-    let event = Event::Problem { file, text, reason };
+    let event = Event::Problem {
+        file: None,
+        scene: None,
+        text,
+        reason: None,
+    };
     while link.tell(event.clone()).is_ok() {}
     let short = Duration::from_millis(50);
     let (read, link) = flush(link, "nobody reads", short);

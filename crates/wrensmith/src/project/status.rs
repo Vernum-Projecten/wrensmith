@@ -29,7 +29,7 @@ struct Status {
     part: Part,
     /// Nothing in the start screen.
     project: Option<Entity<Project>>,
-    _changes: Option<Subscription>,
+    _changes: Option<[Subscription; 2]>,
 }
 
 pub(super) fn add(cx: &mut App) {
@@ -45,7 +45,7 @@ pub(super) fn add(cx: &mut App) {
                 let project = projects::of_window(window, cx);
                 let changes = project
                     .as_ref()
-                    .map(|project| cx.observe(project, |_, _, cx| cx.notify()));
+                    .map(|project| problems::observe(project, cx));
                 Status {
                     part,
                     project,
@@ -72,13 +72,13 @@ impl Render for Status {
             Part::Errors => count(
                 "errors-count",
                 IconName::CircleX,
-                Text::new("problems.errors").count(project.build.errors, &[]),
+                Text::new("problems.errors").count(problems::count(project, cx).0, &[]),
             )
             .into_any_element(),
             Part::Warnings => count(
                 "warnings-count",
                 IconName::TriangleAlert,
-                Text::new("problems.warnings").count(project.build.warnings, &[]),
+                Text::new("problems.warnings").count(problems::count(project, cx).1, &[]),
             )
             .into_any_element(),
         }

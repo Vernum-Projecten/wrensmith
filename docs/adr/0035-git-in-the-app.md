@@ -3,7 +3,7 @@
 
 # 0035: Git is a full part of the app, and runs the Git of the computer
 
-Status: accepted, 2026-12-29.
+Status: accepted, 2026-12-29. Points 10 to 16 added on 2026-12-30.
 
 ## Context
 
@@ -41,13 +41,61 @@ to sign in to GitHub and GitLab.
    packages and unchanged. The owner chose this. GitHub asks for permission to use its logo,
    so that is settled before the first public release.
 
+10. **Git 2.34 is the oldest one** that we use, from November 2021. Ubuntu 22.04 has it. With an older one
+    the check of the computer says so and shows how to get a newer one, and no command runs. We held the tests
+    against 2.34.1 and 2.54.
+11. **The app does not touch the index of the user** before a commit is there. It commits from a copy, so a
+    hook that says no changes nothing, and what somebody put into the index with another tool stays.
+12. **The app is stricter than Git** where Git loses work without a word. A merge and a rebase write
+    over an ignored file, also with `--no-overwrite-ignore`. The app looks for such files first and stops.
+13. **Another repository inside the project is never entered.** A commit can hold which commit it is at. Its own
+    state is not shown, because asking for it starts the programs that its settings name.
+14. **The app asks for a sign-in only when Git asks,** and forgets the answer. A credential helper or an
+    SSH agent of the computer comes first, as in a terminal.
+15. **No name is made up.** Without `user.name` and `user.email` there is no commit, and the app says where
+    to write them. Git would take the name of the computer.
+
+16. **Other programs work in the same project at the same time.** An AI tool or an editor can write or commit
+    between two steps of ours.
+    - Files that are thrown away move into a folder of ours first, which is one step. Only then they are
+      compared with the checkpoint, and what comes back takes a free place only. What somebody wrote in that
+      moment stays, or the app names the folder with it.
+    - Our commit has a name of its own in the log of `HEAD` (`git reflog`). That says for certain whether it
+      was made and which commit came before it. When that is another one than the person saw, the app takes its
+      own commit away again.
+    - A commit of another program right after ours, with an index from before, can take ours back. The app
+      tells it, unless that commit ends after our last look. Ours stays in the history and its files on the
+      disk. Only a lock on the index would prevent it, for as long as all hooks run, and it would stay when
+      the app is killed.
+    - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
+      it, and what is written in that short moment can be lost.
+    - Everything that comes back is written into that folder first. A full disk and a filter that fails show
+      before a file moves. Files with the name `.gitattributes` are done before the others, because Git reads
+      there which filter a file needs.
+    - The folder has a `.gitignore` of its own that covers all of it. The app keeps a note with the name of
+      the folder in its own data, and locks that note while it works. Looks share the lock. A folder that Git
+      has files of, or a link, is not ours, so nobody can send one with a pull. One without a note is shown,
+      because its `.gitignore` hides it from Git, and the app touches nothing in it. The disk of the project
+      needs no locks.
+    - A project can be copied, get another name or lie on a disk that is away. So a note goes only with its
+      folder, in the project that it was made for. Some notes stay for good. Each is one short file.
+    - After a crash the app names the folder and offers to put the files back. Each one moves in one step
+      that fails when something is in its place (`renameat2`, `renamex_np`, `MoveFileExW`), and never
+      through a link. The app deletes nothing there, so a second crash loses nothing either.
+    - The person sees each file that goes, also ones that nobody chose, as in a folder that has the place of a
+      file. A file on another disk inside the project is not thrown away, because moving it is not one step.
+
 The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
 and lists of projects in phase 2. Merging and pull requests in phase 3.
 
 ## Consequences
 
 - Git must be installed. The setup screen checks it and says how, on all three systems.
-- We read the output that Git makes for programs, with the language of Git set to English.
+- We read the output that Git makes for programs, with the language of Git set to English. A few refusals
+  have no such output, and then we compare the English text. One that we do not know is
+  `Problem::Other`, with the full words.
+- The app starts itself again to answer a question of Git. Its `main` has to look for that first.
+- Git does not tidy up after our commands. The app starts that itself in the background.
 - GPUI Kit has no part that draws the lines of branches. We draw that column ourselves.
 - Pull requests need `gh` or `glab`, and other servers have none in the app.
 - Checkpoints stay as they are ([ADR 0007](0007-git-checkpoints.md)). They never touch the

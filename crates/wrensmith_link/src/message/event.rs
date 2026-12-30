@@ -19,6 +19,9 @@ pub enum Event {
         /// The file that has the problem, when it is one.
         #[serde(default)]
         file: Option<PathInProject>,
+        /// The scene that has it, also when the file is another one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scene: Option<PathInProject>,
         /// What happened, in English.
         text: Text,
         /// The same for an app that speaks another language.

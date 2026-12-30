@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 name: core-builder
-description: Writes and changes the crates without GPUI or Bevy, which are project, link, agents, task, checkpoint, blender, lsp and mcp. Use for files, processes, protocols, Git checkpoints and tools for AI.
+description: Writes and changes the crates without GPUI or Bevy, which are project, link, agents, task, checkpoint, blender, lsp and mcp. Use for files, processes, protocols, checkpoints and tools for AI.
 model: inherit
 isolation: worktree
 color: cyan

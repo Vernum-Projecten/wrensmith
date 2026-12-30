@@ -243,7 +243,7 @@ pub(crate) fn tell_problem(
     trouble: crate::trouble::Trouble,
 ) {
     let mut problems = world.resource_mut::<Problems>();
-    problems.add(Some(path.clone()), trouble);
+    problems.add_of(path, trouble);
 }
 
 /// Opens a scene that has no file.

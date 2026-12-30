@@ -12,7 +12,7 @@ page is the plan. An item appears in the app when its feature works, and never e
   or a count never says something that the name leaves out.
 - Each item is one action. The command palette, shortcuts, buttons and right-click menus use
   the same one (DSK-6).
-- Phase 1 is the first working editor. The [roadmap](roadmap.md) has all phases. "Later"
+- Phase 1 is the first working editor, which is release 0.1.0 to 0.5.0. The [roadmap](roadmap.md) has all phases. "Later"
   means a "Should" without a phase.
 - `Mod` is Command on macOS and Control on Windows and Linux.
 
@@ -49,7 +49,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Checkpoints… | | CHK-2, CHK-3 | 1 |
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | 2 |
-| Build the game… | | SHP-1 | 4 |
+| Build the game… | | SHP-1 | 3 |
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
@@ -195,7 +195,7 @@ has "Start using Git…".
 | Open in Blender | BLN-1 | 2 |
 | Profiler | SCN-16 | 2 |
 | Measure | SCN-35 | Later |
-| Add-ons… | PRJ-7 | Later |
+| Add-ons… | PRJ-7 | 2 |
 | Clean the build files… | PRJ-9 | Later |
 | Open in another code editor | PRJ-5 | Later |
 

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{OwnFolders, TrustFile, TrustQuestion, TrustedProject};
-use wrensmith_project::{Build, Folders, PathError, ProjectRoot};
+use wrensmith_project::{Build, Folders, Foreign, PathError, ProjectRoot};
 
 use super::program::Which;
 use super::*;
@@ -54,6 +54,22 @@ fn a_path_as_an_argument_has_to_be_a_full_one() {
         );
     }
     assert!(Word::path(&full()).is_ok());
+}
+
+#[test]
+fn a_name_of_a_project_is_never_an_option() {
+    for name in ["", "-", "-c", "--upload-pack=evil"] {
+        let name = Foreign::<String>::from(name);
+        assert_eq!(Word::name(&name), Err(RequestError::LooksLikeAnOption));
+        let word = Word::behind("refs/heads/", &name);
+        assert_eq!(
+            word.as_os_str().to_str(),
+            Some(&*format!("refs/heads/{}", name.raw()))
+        );
+    }
+    let name = Foreign::<String>::from("feature/night -c");
+    let word = Word::name(&name).expect("an ordinary name");
+    assert_eq!(word.as_os_str(), "feature/night -c");
 }
 
 #[test]

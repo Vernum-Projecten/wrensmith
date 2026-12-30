@@ -51,14 +51,14 @@ work beside you in the same project, with your own subscription.
 - **Blender beside it.** Save a model in Blender and see it in the scene.
 - **Private.** No account, no usage data, and no access to your AI password or keys.
 
-It runs on Windows, macOS and Linux, all three from the first public release.
+It runs on Windows, macOS and Linux, all three from the first release.
 
 ## A look at the design
 
 | | |
 | --- | --- |
 | ![Design of the code editor with the running game beside it](docs/design/code.jpg)<br>**Code** beside the running game | ![Design of the review screen with pictures before and after a change](docs/design/review-pictures.jpg)<br>**Review** what an agent changed |
-| ![Design of the drawing screen with marks on a picture of the game](docs/design/draw.jpg)<br>**Draw** what you mean | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
+| ![Design of the main window with four animals selected and a message box beside them](docs/design/several-things.jpg)<br>**Select** things and say what should change | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
 | ![Design of a 2D scene: tunnels under the ground with a red creature](docs/design/scene-2d.jpg)<br>**2D scenes** in the same project | ![Design of the terrain tool: a brush raises the ground of an island](docs/design/terrain.jpg)<br>**Terrain** as a tool in the 3D view |
 
 See [all the screens](docs/design/README.md), or
@@ -70,9 +70,13 @@ See [all the screens](docs/design/README.md), or
 | --- | --- | --- |
 | Design | Requirements, decisions and screens | Done for the first version, and kept up to date |
 | Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
-| Phase 1 | The first working editor with an agent inside | Being built |
-| Phase 2 | Your own models, and more tools for the game | Planned |
-| Phase 3 | The first public release | Planned |
+| 0.1.0 | Open a project and see its scenes | Being built |
+| 0.2.0 to 0.5.0 | Build a scene by hand, play it, keep it safe, and work with your AI tool | Partly being built |
+| 0.6.0 to 0.11.0 | Everything a game needs: add-ons, physics, 2D, Blender, menus, sound, animation and large worlds | Planned |
+| 0.12.0 to 0.14.0 | Finished games that others can download, and working together | Planned |
+| 1.0.0 | Stable: all of it is tested and stays compatible | Planned |
+
+The [roadmap](docs/roadmap.md) has all fifteen releases.
 
 What is in the code today:
 

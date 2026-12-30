@@ -23,6 +23,7 @@ use super::files::name_of;
 use super::limits::Beyond;
 use super::read::describe;
 use super::refused::NO_WORLDS;
+use crate::pace::Redraw;
 use crate::trouble::Trouble;
 
 /// The most problems of one scene. After so many, the user knows enough.
@@ -46,24 +47,41 @@ pub(crate) struct Problems {
     failed: Vec<(UntypedAssetId, Option<PathInProject>, Trouble)>,
     /// After so many rounds, Bevy has let go of what only the scene before used.
     rounds: u8,
+    /// Whether one of `failed` was not told for this scene yet.
+    has_new: bool,
     /// Whether the user knows that there are more.
     has_more: bool,
     scene: Option<PathInProject>,
 }
 
 impl Problems {
+    /// Adds a problem of the scene in front.
     pub(crate) fn add(&mut self, file: Option<PathInProject>, trouble: Trouble) {
+        self.add_to(file, self.scene.clone(), trouble);
+    }
+
+    /// Adds a problem that a scene has with its own file, also when another one is in front.
+    pub(super) fn add_of(&mut self, scene: &PathInProject, trouble: Trouble) {
+        self.add_to(Some(scene.clone()), Some(scene.clone()), trouble);
+    }
+
+    fn add_to(
+        &mut self,
+        file: Option<PathInProject>,
+        scene: Option<PathInProject>,
+        trouble: Trouble,
+    ) {
         let known = (file.clone(), trouble.text.clone());
         if self.known.contains(&known) {
             return;
         }
         if self.known.len() < MOST {
             self.known.insert(known);
-            self.push(trouble.into_event(file));
+            self.push(trouble.into_event(file, scene));
         } else if !std::mem::replace(&mut self.has_more, true) {
             let text = format!("There are more than {MOST} problems. These are the first ones.");
             let more = Trouble::new(ReasonCode::MoreProblems, text).with(&MOST.to_string());
-            self.push(more.into_event(self.scene.clone()));
+            self.push(more.into_event(self.scene.clone(), self.scene.clone()));
         }
     }
 
@@ -79,6 +97,7 @@ impl Problems {
         self.known.clear();
         self.has_more = false;
         self.rounds = LETS_GO;
+        self.has_new = !self.failed.is_empty();
         self.scene = Some(scene.clone());
     }
 
@@ -107,6 +126,7 @@ impl Problems {
 fn note_missing_files(
     mut failures: MessageReader<UntypedAssetLoadFailedEvent>,
     mut problems: ResMut<Problems>,
+    mut redraw: ResMut<Redraw>,
     server: Res<AssetServer>,
 ) {
     for failure in failures.read() {
@@ -122,16 +142,19 @@ fn note_missing_files(
         // A path that leads nowhere in the project is only in the text.
         if file.is_none() {
             trouble.text = format!("{path}: {}", trouble.text);
+            trouble = trouble.with(&path);
         }
-        let failed = (failure.id, file.clone(), trouble.clone());
-        problems.failed.push(failed);
-        problems.add(file, trouble);
+        problems.failed.push((failure.id, file, trouble));
+        problems.has_new = true;
     }
-    if problems.rounds == 0 {
-        return;
+    if problems.rounds > 0 {
+        // What failed until now can belong to the scene before.
+        problems.rounds = problems.rounds.saturating_sub(1);
+        if problems.has_new {
+            redraw.ask();
+        }
     }
-    problems.rounds = problems.rounds.saturating_sub(1);
-    if problems.rounds == 0 {
+    if problems.rounds == 0 && std::mem::take(&mut problems.has_new) {
         let mut failed = std::mem::take(&mut problems.failed);
         failed.retain(|(file, ..)| server.load_state(*file).is_failed());
         for (_, file, trouble) in &failed {
