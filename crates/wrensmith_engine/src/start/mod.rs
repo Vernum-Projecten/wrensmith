@@ -27,6 +27,7 @@ use crate::pace::{self, Ended};
 use crate::picture;
 use crate::scene::{Files, Problems, Signal};
 use crate::trouble::Trouble;
+use crash::{LISTENS, Panics};
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain_refusal};
 
@@ -155,7 +156,7 @@ fn work(
     // A panic ends the process here, on both threads. The scope would wait for the other one,
     // which can wait for the graphics card, and an engine without pictures is of no use.
     let shown = || files.loading().shown();
-    let stop = || -> ! { crash(link, card.explain_panic(), shown()) };
+    let stop = || -> ! { crash(link, card.find_trouble().unwrap_or_else(mistake), shown()) };
     let (copied, pictures) = channel();
     let (signals, watched) = channel();
     files.loading().tell_watch(signals.clone());
@@ -175,9 +176,21 @@ fn work(
                 crash(link, why, scene);
             }
         };
+        let (panics, _listening) = Panics::listen();
+        let card = &card;
+        let listen = move || {
+            while let Some(panic) = panics.next() {
+                // Any other one may be caught, such as one in the reader of a file.
+                if let Some(why) = card.find_trouble() {
+                    crash(link, why, shown());
+                }
+                panic.go_on();
+            }
+        };
         let named = |name: &str| thread::Builder::new().name(name.to_owned());
         let started = named("pictures").spawn_scoped(scope, hand_over);
         let started = started.and_then(|_| named("watch").spawn_scoped(scope, watch));
+        let started = started.and_then(|_| named(LISTENS).spawn_scoped(scope, listen));
         if let Err(error) = started {
             let problem = format!("The system gives the engine no thread: {error}");
             let trouble = Trouble::new(ReasonCode::SystemRefused, problem);
@@ -203,10 +216,17 @@ fn work(
             app.finish();
             app.cleanup();
             card.start(link.handle());
-            pace::work(&mut app, link, &card)
+            pace::work(&mut app, link, card)
         }));
         worked.unwrap_or_else(|_| stop())
     })
+}
+
+fn mistake() -> Trouble {
+    Trouble::new(
+        ReasonCode::EngineBroke,
+        "The engine has a mistake and stopped.",
+    )
 }
 
 /// Stops the watch when it is dropped.

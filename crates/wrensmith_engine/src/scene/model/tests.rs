@@ -174,6 +174,85 @@ fn the_deepest_place_of_a_part_counts() {
     assert_eq!(check(model), Err(Beyond::Depth { most: DEEPEST }));
 }
 
+/// Bevy keeps each joint again for each piece of a shape.
+#[test]
+fn joints_count_for_each_shape_that_they_move() {
+    let model = |parts: usize, joints: usize| {
+        let mut nodes = vec![json!({"mesh": 0, "skin": 0}); parts];
+        nodes.extend(vec![json!({}); joints]);
+        let roots: Vec<_> = (0..parts).collect();
+        let joints: Vec<_> = (parts..parts + joints).collect();
+        check(json!({"nodes": nodes, "scenes": [{"nodes": roots}],
+            "meshes": [{"primitives": [{"attributes": {}}]}], "skins": [{"joints": joints}]}))
+    };
+    assert_eq!(model(100, 200), Ok(()), "a hundred figures");
+    assert_eq!(model(32_768, 2000), TOO_LARGE);
+}
+
+/// Bevy copies names, notes and weights for each place of a part.
+#[test]
+fn texts_count_for_each_place() {
+    let long = "a".repeat(1 << 20);
+    let notes = json!({"about": long});
+    let mesh = json!({"primitives": [{"attributes": {}}]});
+    let with = |mut what: Value, key: &str, value: &Value| {
+        what[key] = value.clone();
+        what
+    };
+    let piece = json!({"attributes": {}, "extras": notes});
+    let look = json!({"attributes": {}, "material": 0});
+    let models = [
+        json!({"nodes": [{"name": long}]}),
+        json!({"nodes": [{"extras": notes}]}),
+        json!({"nodes": [{"mesh": 0}], "meshes": [with(mesh.clone(), "name", &json!(long))]}),
+        json!({"nodes": [{"mesh": 0}], "meshes": [with(mesh.clone(), "extras", &notes)]}),
+        json!({"nodes": [{"mesh": 0}], "meshes": [with(mesh, "weights", &json!(vec![0; 1 << 18]))]}),
+        json!({"nodes": [{"mesh": 0}], "meshes": [{"primitives": [piece]}]}),
+        json!({"nodes": [{"mesh": 0}], "meshes": [{"primitives": [look]}],
+            "materials": [{"name": long}]}),
+        json!({"nodes": [{"mesh": 0}], "meshes": [{"primitives": [look]}],
+            "materials": [{"extras": notes}]}),
+        json!({"nodes": [{"extensions": {"KHR_lights_punctual": {"light": 0}}}],
+            "extensions": {"KHR_lights_punctual": {"lights": [{"type": "point", "name": long}]}}}),
+    ];
+    for model in models {
+        let places = |many: usize| {
+            let mut model = model.clone();
+            model["scenes"] = json!([{"nodes": vec![0; many]}]);
+            check(model)
+        };
+        let which = model.to_string().replace(&long, "(long)");
+        let which: String = which.chars().take(200).collect();
+        assert_eq!(places(100), Ok(()), "{which}");
+        assert_eq!(places(8192), TOO_LARGE, "{which}");
+    }
+}
+
+/// A shape without a place is kept too, and each of its pieces has the notes of its material.
+#[test]
+fn texts_count_for_each_piece_of_a_shape() {
+    let look = json!({"extras": {"about": "a".repeat(1 << 20)}});
+    let pieces = |many: usize| {
+        let pieces = vec![json!({"attributes": {}, "material": 0}); many];
+        check(json!({"meshes": [{"primitives": pieces}], "materials": [look]}))
+    };
+    assert_eq!(pieces(100), Ok(()));
+    assert_eq!(pieces(8192), TOO_LARGE);
+}
+
+/// With a movement in the model, Bevy keeps all names on the way to each part.
+#[test]
+fn long_names_inside_each_other_count_with_a_movement() {
+    let name = "a".repeat(1 << 20);
+    let mut model = chain(200);
+    for node in model["nodes"].as_array_mut().expect("a list") {
+        node["name"] = json!(name);
+    }
+    assert_eq!(check(model.clone()), Ok(()));
+    model["animations"] = json!([{"channels": [], "samplers": []}]);
+    assert_eq!(check(model), TOO_LARGE);
+}
+
 /// Every scene makes all its things again, and so does every part with the same shape.
 #[test]
 fn a_model_has_no_end_of_parts() {

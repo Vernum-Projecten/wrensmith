@@ -20,6 +20,8 @@ use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
 use bevy::ecs::message::MessageReader;
+use bevy::ecs::schedule::IntoScheduleConfigs as _;
+use bevy::ecs::world::World;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::render::render_resource::{
@@ -57,7 +59,11 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
             "is hungry" => app.register_asset_loader(net::Hungry),
             "hangs" => app.add_systems(Update, hang_on_a_key),
             "asks too much of the card" => app.add_systems(Update, ask_too_much),
+            "asks too much of the card and panics" => {
+                app.add_systems(Update, (ask_too_much, panic_after_asking).chain())
+            }
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
+            "loses the card and aborts" => app.add_systems(Update, lose_the_card_and_abort),
             _ => app.add_systems(Update, fail_on_a_key),
         };
     });
@@ -93,6 +99,26 @@ fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDev
     }
 }
 
+/// Ends the process while a panic clears up, as Rust does when something panics again. Bevy does
+/// that when the card goes away at a bad moment. No other system runs beside this one, so only the
+/// thread that hands over the pictures could still tell the reason by luck.
+fn lose_the_card_and_abort(world: &mut World) {
+    struct Clumsy;
+    impl Drop for Clumsy {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                std::process::abort();
+            }
+        }
+    }
+    let keys = world.resource::<ButtonInput<KeyCode>>();
+    if keys.just_pressed(KeyCode::KeyX) {
+        let _clumsy = Clumsy;
+        world.resource::<RenderDevice>().wgpu_device().destroy();
+        assert!(keys.just_released(KeyCode::KeyX), "the card is gone");
+    }
+}
+
 /// When the pointer moves, because nothing is drawn for that.
 ///
 /// Bevy listens for mistakes in a shader on the thread that makes it, and that thread can run this
@@ -119,6 +145,11 @@ fn ask_too_much(mut moves: MessageReader<CursorMoved>, device: Res<RenderDevice>
     std::thread::scope(|scope| {
         scope.spawn(|| device.create_texture(&too_much));
     });
+}
+
+/// Something can break because of what the card refused, before the main loop hears of that.
+fn panic_after_asking(mut moves: MessageReader<CursorMoved>) {
+    assert!(moves.read().next().is_none(), "there is no texture");
 }
 
 fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {
@@ -214,7 +245,16 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
 
 #[test]
 fn a_graphics_card_that_goes_away_ends_the_engine() -> Outcome {
-    let running = start_with("loses the card")?;
+    says_that_the_card_is_gone("loses the card")
+}
+
+#[test]
+fn the_reason_comes_before_a_panic_that_nothing_can_catch() -> Outcome {
+    says_that_the_card_is_gone("loses the card and aborts")
+}
+
+fn says_that_the_card_is_gone(part: &str) -> Outcome {
+    let running = start_with(part)?;
     press_x(&running);
     running.hear_problem("graphics card")?;
     let News::Gone { how, .. } = running.hear_end()? else {
@@ -222,7 +262,7 @@ fn a_graphics_card_that_goes_away_ends_the_engine() -> Outcome {
     };
     assert_eq!(how, Gone::Lost);
     let (status, log) = running.process.finish()?;
-    assert!(!status.success(), "{log:?}");
+    assert_eq!(status.code(), Some(101), "{log:?}");
     Ok(())
 }
 
