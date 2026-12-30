@@ -20,6 +20,7 @@ use super::{Door, Engine, Expected, Gone, News, Pulse};
 use crate::channel::{Listener, Stream};
 use crate::engine::knock_for_tests;
 use crate::handshake::{Abilities, Introduction};
+use crate::in_time::finish;
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Writer};
 
 pub(crate) type Outcome = Result<(), Box<dyn Error>>;
@@ -85,7 +86,7 @@ fn meet(pulse: Pulse) -> Result<(Engine, Puppet), Box<dyn Error>> {
     let invitation = door.invitation().clone();
     let engine = thread::spawn(move || knock_for_tests(&invitation, introduction()));
     let app = door.wait(&expected(pulse), LONG)?;
-    let (messages, pictures) = engine.join().expect("no panic")?;
+    let (messages, pictures) = finish("the engine joins", engine)?;
     Ok((app, Puppet { messages, pictures }))
 }
 

@@ -1068,11 +1068,26 @@ others. We show them, and found no page of the maker on the day above that confi
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
+## When a pipe of Windows closes
+
+Read on 30 December 2026 in the documentation of Microsoft and the source of `interprocess` 2.4.11.
+
+- `FlushFileBuffers` on a pipe returns only when the other side has read everything, and has no
+  time limit.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers>
+- `interprocess` does not close a pipe with unread data when it is dropped. It gives the pipe to a
+  thread that calls this function first. One thread serves several pipes in turn, so a pipe that
+  nobody reads also keeps the next one open. Windows closes them all when the process ends.
+- A read that waits in another thread keeps the pipe open too, and the library cannot end it.
+- So neither side can take closing for a sign while the other process still runs. The app writes one
+  byte on the connection for pictures when it leaves.
+
 ## The compiler for DirectX 12
 
 Read on 30 December 2026. The newest release of the DirectX Shader Compiler is v1.10.2611 of
 2 December 2026, with libraries for x64, ARM64 and x86. `dxcompiler.dll` has 22.5 MB for x64 and
-23.8 MB for ARM64. wgpu 29 asks for v1.8.2502 or newer, and needs no `dxil.dll` beside it.
+23.8 MB for ARM64. wgpu 30.0.2, which Bevy 0.20.1 uses, asks for v1.8.2502 or newer in the
+documentation of `Dx12Compiler`. <https://docs.rs/wgpu-types/30.0.2/wgpu_types/enum.Dx12Compiler.html>
 <https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611>
 
 The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`

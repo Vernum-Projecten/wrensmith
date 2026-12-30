@@ -99,14 +99,12 @@ fn take_message(shared: &Shared, frame: &Frame<'_>) -> Result<bool, Rubbish> {
     Ok(false)
 }
 
-/// Waits for the end of the app on the connection for pictures, where the app never writes. The
-/// other one can stand still, when the main loop is busy and more messages wait than fit.
+/// Waits for the end of the app on the connection for pictures. The other one can stand still, when
+/// the main loop is busy and more messages wait than fit.
+///
+/// The app writes there only when it leaves, so anything that comes is the end.
 fn watch(shared: &Shared) {
-    let mut nothing = [0; 64];
-    while (&shared.connection.pictures)
-        .read(&mut nothing)
-        .is_ok_and(|bytes| bytes > 0)
-    {}
+    drop((&shared.connection.pictures).read(&mut [0]));
     shared.over.note(Ended::ByTheApp);
 }
 
