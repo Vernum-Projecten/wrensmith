@@ -20,8 +20,8 @@ use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::{
-    APP_ID, APP_NAME, MainWindow, about, already_open, language, messages, preferences, tasks,
-    theme, window,
+    APP_ID, APP_NAME, MainWindow, about, already_open, language, messages, palette, preferences,
+    tasks, theme, window,
 };
 
 pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
@@ -170,6 +170,7 @@ pub fn add_items(menus: &mut Menus) {
     about::add_items(menus);
     messages::add_items(menus);
     already_open::add_items(menus);
+    palette::add_items(menus);
 }
 
 #[cfg(test)]

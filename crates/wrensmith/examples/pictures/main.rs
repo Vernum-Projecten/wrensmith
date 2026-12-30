@@ -6,8 +6,12 @@
 //!
 //! ```sh
 //! cargo run -p wrensmith --example pictures -- <folder>
+//! cargo run -p wrensmith --release --example pictures -- --speed
 //! ```
+//!
+//! The second one times the frames of the main window and makes no pictures.
 
+mod frame;
 mod gallery;
 mod messages;
 
@@ -42,7 +46,11 @@ const LOOKS: [(Brightness, Contrast, u16, &str); 6] = [
 
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
 fn main() -> Result<(), Box<dyn Error>> {
-    let folder = PathBuf::from(std::env::args().nth(1).ok_or("say in which folder")?);
+    let wanted = std::env::args().nth(1).ok_or("say in which folder")?;
+    if wanted == "--speed" {
+        return frame::measure();
+    }
+    let folder = PathBuf::from(wanted);
     std::fs::create_dir_all(&folder)?;
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
@@ -108,6 +116,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         gallery::ask(window, cx);
     })?;
     picture(&mut cx, page, &folder.join("gallery-dialog.png"))?;
+    frame::draw_all(&folder)?;
     messages::draw_all(&folder)
 }
 

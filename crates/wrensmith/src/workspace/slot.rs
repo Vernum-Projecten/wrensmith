@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
+use gpui_kit::component::menu::PopupMenu;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    App, Axis, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity,
+    Window, div,
+};
+
+use super::Workspace;
+use super::tree::Abilities;
+use crate::language::Text;
+use crate::layouts::shape;
+use crate::panels::{
+    Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower, NextTab,
+    PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
+};
+
+/// What stands in a place for a panel.
+pub(super) enum What {
+    Panel(PanelKind),
+    /// The view that is in the middle when no panel is.
+    Start(Content),
+    /// A panel that this app does not have. It keeps its place, and nobody sees it.
+    Gone(PanelState),
+}
+
+/// The place of one panel in a window. It stays when the panel is hidden or moves.
+pub(super) struct Slot {
+    what: What,
+    /// Built when the panel is shown for the first time.
+    content: Option<Content>,
+    is_shown: bool,
+    /// What the window says about it. A slot cannot ask that while it is drawn.
+    abilities: Abilities,
+    /// Has the focus while there is no content.
+    focus: FocusHandle,
+    workspace: WeakEntity<Workspace>,
+}
+
+impl Slot {
+    pub(super) fn new(
+        what: What,
+        workspace: WeakEntity<Workspace>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let content = match &what {
+            What::Start(content) => Some(content.clone()),
+            What::Panel(_) | What::Gone(_) => None,
+        };
+        Self {
+            what,
+            content,
+            is_shown: false,
+            abilities: Abilities::default(),
+            focus: cx.focus_handle(),
+            workspace,
+        }
+    }
+
+    pub(super) fn is_shown(&self) -> bool {
+        self.is_shown && !matches!(self.what, What::Gone(_))
+    }
+
+    pub(super) fn is_start(&self) -> bool {
+        matches!(self.what, What::Start(_))
+    }
+
+    /// Shows the panel in its place, or hides it. Its view stays.
+    pub(super) fn show(&mut self, is_shown: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_shown = is_shown;
+        if is_shown
+            && self.content.is_none()
+            && let What::Panel(kind) = &self.what
+        {
+            self.content = Some(kind.build(window, cx));
+        }
+        cx.notify();
+    }
+
+    /// Takes over what can be done with the panel now.
+    pub(super) fn set_abilities(&mut self, abilities: Abilities, cx: &mut Context<Self>) {
+        if self.abilities != abilities {
+            self.abilities = abilities;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn name(&self) -> &'static str {
+        match &self.what {
+            What::Panel(kind) => kind.name(),
+            What::Start(_) => shape::START,
+            What::Gone(_) => "gone",
+        }
+    }
+
+    fn title(&self) -> Option<Text> {
+        match &self.what {
+            What::Panel(kind) => Some(kind.title()),
+            What::Start(_) | What::Gone(_) => None,
+        }
+    }
+}
+
+impl EventEmitter<PanelEvent> for Slot {}
+
+impl Focusable for Slot {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        let content = self.content.as_ref();
+        content.map_or(&self.focus, |it| &it.focus).clone()
+    }
+}
+
+impl BasePanel for Slot {
+    fn panel_name(&self) -> &'static str {
+        self.name()
+    }
+
+    fn visible(&self, _: &App) -> bool {
+        self.is_shown()
+    }
+
+    /// Closing would forget the place. Hiding keeps it.
+    fn closable(&self, _: &App) -> bool {
+        false
+    }
+
+    fn zoomable(&self, _: &App) -> bool {
+        !self.is_start()
+    }
+
+    fn dump(&self, _: &App) -> PanelState {
+        match &self.what {
+            What::Gone(state) => state.clone(),
+            What::Panel(_) | What::Start(_) => shape::panel(self.name(), self.is_shown),
+        }
+    }
+}
+
+impl Panel for Slot {
+    fn tab_name(&self, _: &App) -> Option<SharedString> {
+        self.title().map(SharedString::from)
+    }
+
+    /// The middle has a button for this, as in the designs. The menu has it for every panel.
+    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
+        (self.abilities.side == Some(Side::Middle)).then_some(PanelControl::Toolbar)
+    }
+
+    fn inner_padding(&self, _: &App) -> bool {
+        false
+    }
+
+    fn dropdown_menu(
+        &mut self,
+        menu: PopupMenu,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> PopupMenu {
+        let Abilities {
+            side: Some(side),
+            is_filling,
+            ..
+        } = self.abilities
+        else {
+            return menu;
+        };
+        let menu = menu
+            .action_context(self.focus_handle(cx))
+            .menu_with_check(
+                Text::new("panel.fill_window"),
+                is_filling,
+                Box::new(FillWindow),
+            )
+            .separator();
+        let moves: [(Side, Text, Box<dyn gpui_kit::Action>); 4] = [
+            (Side::Left, Text::new("panel.move_left"), Box::new(MoveLeft)),
+            (
+                Side::Right,
+                Text::new("panel.move_right"),
+                Box::new(MoveRight),
+            ),
+            (
+                Side::Bottom,
+                Text::new("panel.move_down"),
+                Box::new(MoveDown),
+            ),
+            (
+                Side::Middle,
+                Text::new("panel.move_to_middle"),
+                Box::new(MoveToMiddle),
+            ),
+        ];
+        moves
+            .into_iter()
+            .filter(|(to, ..)| *to != side)
+            .fold(menu, |menu, (_, text, action)| menu.menu(text, action))
+            .separator()
+            .menu(Text::new("panel.hide"), Box::new(Hide))
+    }
+}
+
+impl Render for Slot {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focus = self.focus_handle(cx);
+        let base = div()
+            .id("panel")
+            .size_full()
+            .track_focus(&focus)
+            .bg(cx.theme().background)
+            .children(self.content.as_ref().map(|content| content.view.clone()));
+        let What::Panel(kind) = &self.what else {
+            return base;
+        };
+        let name = kind.name();
+        let abilities = self.abilities;
+        // The handlers do not borrow the slot, because the workspace reads it.
+        let on = |act: fn(&mut Workspace, &'static str, &mut Window, &mut Context<Workspace>)| {
+            let workspace = self.workspace.clone();
+            move |window: &mut Window, cx: &mut App| {
+                // Fails when the window is closing.
+                drop(workspace.update(cx, |workspace, cx| act(workspace, name, window, cx)));
+            }
+        };
+        let to = |side: Side| {
+            let workspace = self.workspace.clone();
+            move |window: &mut Window, cx: &mut App| {
+                drop(workspace.update(cx, |it, cx| it.move_to(name, side, window, cx)));
+            }
+        };
+        let resize = |axis: Axis, grows: bool| {
+            let workspace = self.workspace.clone();
+            move |window: &mut Window, cx: &mut App| {
+                drop(workspace.update(cx, |it, cx| it.resize(name, axis, grows, window, cx)));
+            }
+        };
+        let side = abilities.side;
+        let (width, height) = abilities.can_change;
+        let hide = on(Workspace::hide);
+        let fill = on(Workspace::fill);
+        let next = on(|it, name, window, cx| it.turn(name, true, window, cx));
+        let previous = on(|it, name, window, cx| it.turn(name, false, window, cx));
+        let (left, right) = (to(Side::Left), to(Side::Right));
+        let (down, middle) = (to(Side::Bottom), to(Side::Middle));
+        let wider = resize(Axis::Horizontal, true);
+        let narrower = resize(Axis::Horizontal, false);
+        let taller = resize(Axis::Vertical, true);
+        let shorter = resize(Axis::Vertical, false);
+        // An action without a handler shows as not available in every menu.
+        base.key_context("Panel")
+            .role(Role::TabPanel)
+            .aria_label(SharedString::from(kind.title()))
+            .border_1()
+            .border_color(cx.theme().transparent)
+            .focus_visible(|style| style.border_color(cx.theme().ring))
+            .on_action(move |_: &Hide, window, cx| hide(window, cx))
+            .on_action(move |_: &FillWindow, window, cx| fill(window, cx))
+            .when(abilities.has_neighbours, |this| {
+                this.on_action(move |_: &NextTab, window, cx| next(window, cx))
+                    .on_action(move |_: &PreviousTab, window, cx| previous(window, cx))
+            })
+            .when(side != Some(Side::Left), |this| {
+                this.on_action(move |_: &MoveLeft, window, cx| left(window, cx))
+            })
+            .when(side != Some(Side::Right), |this| {
+                this.on_action(move |_: &MoveRight, window, cx| right(window, cx))
+            })
+            .when(side != Some(Side::Bottom), |this| {
+                this.on_action(move |_: &MoveDown, window, cx| down(window, cx))
+            })
+            .when(side != Some(Side::Middle), |this| {
+                this.on_action(move |_: &MoveToMiddle, window, cx| middle(window, cx))
+            })
+            .when(width, |this| {
+                this.on_action(move |_: &Wider, window, cx| wider(window, cx))
+                    .on_action(move |_: &Narrower, window, cx| narrower(window, cx))
+            })
+            .when(height, |this| {
+                this.on_action(move |_: &Taller, window, cx| taller(window, cx))
+                    .on_action(move |_: &Shorter, window, cx| shorter(window, cx))
+            })
+    }
+}

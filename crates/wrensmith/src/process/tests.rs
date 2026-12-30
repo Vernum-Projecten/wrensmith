@@ -8,7 +8,7 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{AnyWindowHandle, App, TestAppContext};
 use wrensmith_desktop::start::{self, Request, Start};
 use wrensmith_project::{Build, Folders};
 
@@ -28,10 +28,24 @@ pub(crate) fn folders(around: &Path) -> Folders {
 
 /// Starts the app as `run` does, with its files in a folder of the test.
 pub(crate) fn start_app(around: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
-    start_with(around, &[], cx)
+    start_with(around, &[], |_| {}, cx)
 }
 
-fn start_with(around: &Path, arguments: &[&str], cx: &mut TestAppContext) -> AnyWindowHandle {
+/// Starts it after `prepare`, which can add what a later feature brings.
+pub(crate) fn start_app_with(
+    around: &Path,
+    prepare: impl FnOnce(&mut App),
+    cx: &mut TestAppContext,
+) -> AnyWindowHandle {
+    start_with(around, &[], prepare, cx)
+}
+
+fn start_with(
+    around: &Path,
+    arguments: &[&str],
+    prepare: impl FnOnce(&mut App),
+    cx: &mut TestAppContext,
+) -> AnyWindowHandle {
     // A second start and the log work on threads of their own.
     cx.executor().allow_parking();
     let arguments = arguments.iter().map(OsString::from);
@@ -39,6 +53,7 @@ fn start_with(around: &Path, arguments: &[&str], cx: &mut TestAppContext) -> Any
         panic!("another app has this folder");
     };
     cx.update(crate::start);
+    cx.update(prepare);
     cx.update(|cx| begun.connect(cx));
     cx.update(MainWindow::open).detach();
     cx.run_until_parked();
@@ -202,7 +217,7 @@ fn a_start_is_only_taken_on_the_interface_thread(cx: &mut TestAppContext) {
 fn the_first_start_keeps_its_project_too(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let project = around.path().join("game");
-    start_with(around.path(), &[project.to_str().unwrap()], cx);
+    start_with(around.path(), &[project.to_str().unwrap()], |_| {}, cx);
     let asked = cx.read_global(|asked: &Asked, _| asked.0.clone());
     assert_eq!(asked, [project]);
 }

@@ -35,6 +35,8 @@ proptest = "1.12"
 # language.rs and the tests use parts that its macro makes and does not promise to keep.
 rust-i18n = "=4.2.4"
 rustix = { version = "1.1.7", features = ["fs", "process"] }
+# GPUI describes the values of an action with it, so that a shortcut file can name them.
+schemars = "1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"

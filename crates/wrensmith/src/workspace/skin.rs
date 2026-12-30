@@ -1,0 +1,216 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The look of the panels. GPUI Kit draws nearly all of it.
+//!
+//! We add four things: our own views instead of the message about a panel that the app does
+//! not have, a middle without tabs when it is empty, dragging the only panel of a side, and a
+//! closed bottom that is as high as its tabs at every text size.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::component::dock::{
+    BasePanelView, DockAreaRenderer, DockContext, DockPlacement, DockSkin, DragPanel,
+    DropIndicator, NodeId, PanelState, TabGroupContext, TabGroupRenderer,
+};
+use gpui_kit::{
+    AnyElement, AnyView, App, AppContext, Axis, Context, Div, Empty, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, Window, div, rems,
+};
+
+use super::Slots;
+use crate::layouts::shape;
+use crate::theme::TextSizes;
+
+/// The room for the buttons at the end of the tabs, in root sizes.
+const BUTTONS: f32 = 4.;
+
+/// The look of a [`DockArea`](gpui_kit::component::dock::DockArea) in our windows.
+pub(super) struct Skin {
+    pub(super) kit: Rc<DockSkin>,
+    pub(super) slots: Slots,
+    /// The height of the tabs of the closed bottom, which the window sets.
+    pub(super) strip: Rc<Cell<Pixels>>,
+}
+
+impl DockAreaRenderer for Skin {
+    fn frame(&self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.kit.frame(window, cx)
+    }
+
+    fn split_frame(
+        &self,
+        node: NodeId,
+        axis: Axis,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        self.kit.split_frame(node, axis, window, cx)
+    }
+
+    fn center_frame(&self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.kit.center_frame(window, cx)
+    }
+
+    fn render_split_handle(
+        &self,
+        handle: &gpui_kit::base::ResizeHandleContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        self.kit.render_split_handle(handle, window, cx)
+    }
+
+    fn closed_dock_extent(&self, placement: DockPlacement) -> Pixels {
+        // GPUI Kit has one height for every text size, and does not ask for the size here.
+        match placement {
+            DockPlacement::Bottom => self.strip.get(),
+            _ => self.kit.closed_dock_extent(placement),
+        }
+    }
+
+    fn render_dock(
+        &self,
+        dock: &DockContext,
+        content: AnyElement,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        self.kit.render_dock(dock, content, window, cx)
+    }
+
+    /// Every panel comes through here, because we do not name them to GPUI Kit. A panel that
+    /// the window had before keeps its view.
+    fn build_placeholder(
+        &self,
+        state: &PanelState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Arc<dyn BasePanelView>> {
+        Some(self.slots.build(state, window, cx))
+    }
+
+    fn tab_group_renderer(&self) -> Rc<dyn TabGroupRenderer> {
+        Rc::new(Tabs(self.kit.tab_group_renderer()))
+    }
+}
+
+struct Tabs(Rc<dyn TabGroupRenderer>);
+
+impl TabGroupRenderer for Tabs {
+    fn frame(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.0.frame(group, window, cx)
+    }
+
+    fn content_frame(
+        &self,
+        group: &TabGroupContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        self.0.content_frame(group, window, cx)
+    }
+
+    fn render_tab_bar(
+        &self,
+        group: &TabGroupContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let shown = group.active_panel();
+        if shown.is_none_or(|panel| panel.panel_name(cx) == shape::START) {
+            return Empty.into_any_element();
+        }
+        let tabs = self.0.render_tab_bar(group, window, cx);
+        if group.is_draggable() || group.is_zoomed() || group.is_collapsed() {
+            return tabs;
+        }
+        // NOTE: gpui-base 1.2.0, `TabGroup::is_last_panel`: GPUI Kit does not let the last
+        // panel of a side go. Ours can, because an empty side closes and the middle has a view.
+        let active = group.active_panel().map(|panel| panel.panel_id(cx));
+        let index = group
+            .panels()
+            .iter()
+            .position(|panel| Some(panel.panel_id(cx)) == active);
+        let Some(drag) = index.and_then(|index| group.drag_panel(index, cx)) else {
+            return tabs;
+        };
+        let title = shown.and_then(|panel| {
+            gpui_kit::component::dock::PanelHandle::of(panel).and_then(|it| it.tab_name(cx))
+        });
+        // The tab keeps the press of the mouse to itself, so this lies on top of it. It hides
+        // nothing below it, and leaves the buttons at the end alone.
+        let handle = div()
+            .id("only-tab")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .inset_s(Pixels::ZERO, cx)
+            .inset_e(rems(BUTTONS), cx)
+            .on_drag(drag, move |drag: &DragPanel, offset, _, cx| {
+                cx.stop_propagation();
+                drag.set_drag_offset(offset);
+                cx.new(|_| Dragged(title.clone().unwrap_or_default()))
+            });
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_shrink_0()
+            .child(tabs)
+            .child(handle)
+            .into_any_element()
+    }
+
+    fn render_active_panel(
+        &self,
+        panel: AnyView,
+        group: &TabGroupContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        self.0.render_active_panel(panel, group, window, cx)
+    }
+
+    fn render_drop_indicator(
+        &self,
+        indicator: DropIndicator,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        self.0.render_drop_indicator(indicator, window, cx)
+    }
+
+    fn render_empty(
+        &self,
+        group: &TabGroupContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        self.0.render_empty(group, window, cx)
+    }
+}
+
+/// What the pointer carries. GPUI Kit has such a view and does not let others make it.
+struct Dragged(SharedString);
+
+impl Render for Dragged {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .py_1()
+            .px_3()
+            .font_family(cx.theme().font_family.clone())
+            .text_normal()
+            .border_1()
+            .border_color(cx.theme().border)
+            .rounded(cx.theme().radius)
+            .bg(cx.theme().tab_active)
+            .text_color(cx.theme().tab_active_foreground)
+            .child(self.0.clone())
+    }
+}
