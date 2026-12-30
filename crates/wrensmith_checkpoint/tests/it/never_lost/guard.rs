@@ -15,6 +15,14 @@ use wrensmith_checkpoint::{Progress, RestoreError, Step, StoreError, Work};
 use super::{Around, Do, step_number};
 use crate::support::{Answer, World, later, link, quiet};
 
+/// A second disk with the folder of a held file, which somebody took away.
+pub(super) struct Disk {
+    /// The folder of the project where it belongs.
+    pub(super) at: &'static str,
+    /// When it comes back, or only after the restore.
+    pub(super) back: Option<(Step, u64)>,
+}
+
 /// Keeps count of what must not get lost.
 pub(super) struct Guard<'a> {
     pub(super) world: &'a World,
@@ -28,6 +36,8 @@ pub(super) struct Guard<'a> {
     pub(super) is_closed: Mutex<bool>,
     /// Whether the disk did something to the store.
     pub(super) is_damaged: Mutex<bool>,
+    /// The disk that is not connected now.
+    pub(super) disk: Mutex<Option<Disk>>,
     /// The contents that have to be somewhere.
     pub(super) needed: Mutex<BTreeSet<String>>,
 }
@@ -134,11 +144,14 @@ impl Guard<'_> {
     /// had it.
     pub(super) fn act(&self, what: Do, recorded: &BTreeSet<String>) {
         let game = self.world.game();
-        let before = contents(&game);
+        let away = self.world.path("disk");
+        let (before, on_disk) = (contents(&game), names(contents(&away)));
         self.act_on(what, &game);
         let after = contents(&game);
         lock(&self.paths).extend(after.iter().map(|(_, path)| path.clone()));
+        // A program can write to a file that it holds, also when we do not see the disk.
         let (before, after) = (names(before), names(after));
+        let (before, after) = (&before | &on_disk, &after | &names(contents(&away)));
         let mut needed = lock(&self.needed);
         needed.extend(after.iter().cloned());
         for gone in before.difference(&after) {
@@ -146,6 +159,43 @@ impl Guard<'_> {
                 needed.remove(gone);
             }
         }
+    }
+
+    /// Takes a disk away. An empty folder stands in its place, as on macOS and Linux.
+    pub(super) fn take_away(&self, disk: Disk) -> Answer {
+        let at = self.world.game().join(disk.at);
+        self.let_go_on_windows();
+        fs::rename(&at, self.world.path("disk"))?;
+        fs::create_dir_all(at)?;
+        *lock(&self.disk) = Some(disk);
+        Ok(())
+    }
+
+    /// Windows moves no folder with an open file in it.
+    fn let_go_on_windows(&self) {
+        if cfg!(windows) {
+            lock(&self.held).clear();
+        }
+    }
+
+    /// Connects the disk again. What somebody wrote below its place is hidden from then on.
+    pub(super) fn connect(&self, recorded: &BTreeSet<String>) {
+        let Some(disk) = lock(&self.disk).take() else {
+            return;
+        };
+        let game = self.world.game();
+        let below = names(contents(&game.join(disk.at)));
+        let at = game.join(disk.at);
+        let _hidden = fs::remove_dir_all(&at).or_else(|_| fs::remove_file(&at));
+        self.let_go_on_windows();
+        let connected = fs::rename(self.world.path("disk"), at);
+        assert!(connected.is_ok(), "{connected:?}");
+        let present = contents(&game);
+        lock(&self.paths).extend(present.iter().map(|(_, path)| path.clone()));
+        let present = names(present);
+        lock(&self.needed).retain(|content| {
+            !below.contains(content) || recorded.contains(content) || present.contains(content)
+        });
     }
 
     pub(super) fn act_on(&self, what: Do, game: &Path) {
@@ -234,6 +284,10 @@ impl Guard<'_> {
             if progress.step == Step::Changing && count == 0 {
                 let there = contents(&self.world.game());
                 lock(&self.paths).extend(there.into_iter().map(|(_, path)| path));
+            }
+            let comes_back = lock(&self.disk).as_ref().and_then(|disk| disk.back);
+            if comes_back == Some((progress.step, count)) {
+                self.connect(recorded);
             }
             for (step, at, what) in &around.during {
                 if *step == progress.step && *at == count {

@@ -20,10 +20,10 @@ use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
 use wrensmith_checkpoint::{NewCheckpoint, RestoreError, Rule, Step, StoreError, Way};
 
-use guard::{Guard, contents, give, lock, name_of, names, read};
+use guard::{Disk, Guard, contents, give, lock, name_of, names, read};
 
 use crate::repair::damage;
-use crate::stopped::restore_and_end;
+use crate::stopped::{lies_on_a_disk, restore_and_end};
 use crate::support::{Answer, World, asked, has_time, later, quiet};
 
 const NAMES: [&str; 12] = [
@@ -99,6 +99,8 @@ enum Phase {
         name: &'static str,
         at: u64,
         since: Since,
+        /// Its folder lies on another disk, which is away when the restore goes on.
+        disk: Option<Back>,
         way: Way,
         around: Around,
     },
@@ -113,6 +115,9 @@ enum Phase {
     /// A whole file of the store goes.
     LosePack,
 }
+
+/// When a disk is connected again: at a step of the restore, or after it.
+type Back = Option<(Step, u64)>;
 
 /// What happens while a restore runs. It can be told to stop.
 #[derive(Clone, Debug)]
@@ -141,8 +146,8 @@ fn action() -> impl Strategy<Value = Do> {
     ]
 }
 
-fn around() -> impl Strategy<Value = Around> {
-    let step = select(
+fn step() -> impl Strategy<Value = Step> {
+    select(
         &[
             Step::Looking,
             Step::Reading,
@@ -151,8 +156,11 @@ fn around() -> impl Strategy<Value = Around> {
             Step::Changing,
             Step::Changing,
         ][..],
-    );
-    let during = proptest::collection::vec((step, 0..6_u64, action()), 0..5);
+    )
+}
+
+fn around() -> impl Strategy<Value = Around> {
+    let during = proptest::collection::vec((step(), 0..6_u64, action()), 0..5);
     let stops_after = prop::option::weighted(0.15, 0..80_u64);
     (during, stops_after, any::<bool>()).prop_map(|(during, stops_after, is_fresh)| Around {
         during,
@@ -183,16 +191,20 @@ fn crash_with_held_file() -> impl Strategy<Value = Phase> {
         // `e` goes first, then the held one, and then the one after it.
         prop_oneof![1 => 0..5_u64, 2 => Just(2)],
         since,
+        prop::option::of(prop::option::weighted(0.8, (step(), 0..3_u64))),
         way(),
         around(),
     );
-    held.prop_map(|(name, at, since, way, around)| Phase::CrashWithHeld {
-        name,
-        at,
-        since,
-        way,
-        around,
-    })
+    held.prop_map(
+        |(name, at, since, disk, way, around)| Phase::CrashWithHeld {
+            name,
+            at,
+            since,
+            disk,
+            way,
+            around,
+        },
+    )
 }
 
 fn phase() -> impl Strategy<Value = Phase> {
@@ -225,6 +237,7 @@ fn run(phases: &[Phase]) -> Answer {
         is_hidden: Mutex::default(),
         is_closed: Mutex::default(),
         is_damaged: Mutex::default(),
+        disk: Mutex::default(),
         needed: Mutex::default(),
     };
     let mut recorded = BTreeSet::new();
@@ -264,9 +277,10 @@ fn run(phases: &[Phase]) -> Answer {
                 name,
                 at,
                 since,
+                disk,
                 way,
                 around,
-            } => crash_with_held(&guard, name, *at, *since, *way, around)?,
+            } => crash_with_held(&guard, (name, *at), *since, *disk, *way, around)?,
             Phase::Crash(step, at, held) => {
                 if let Some(held) = held {
                     guard.act(Do::Hold(held), &recorded);
@@ -295,12 +309,8 @@ fn run(phases: &[Phase]) -> Answer {
     finish_in_the_end(&guard)
 }
 
-/// However it went, a restore can be finished when nobody is in the way any more.
-fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
-    let checkpoints = guard.world.open()?;
-    if checkpoints.unfinished(&quiet())?.is_none() {
-        return Ok(());
-    }
+/// Gives back all rights that somebody took away.
+fn open_everything(guard: &Guard<'_>) {
     let mut waiting = vec![guard.world.game()];
     while let Some(path) = waiting.pop() {
         if path.is_symlink() {
@@ -310,12 +320,21 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
         let entries = path.read_dir().into_iter().flatten().flatten();
         waiting.extend(entries.map(|entry| entry.path()));
     }
+    *lock(&guard.is_closed) = false;
+}
+
+/// However it went, a restore can be finished when nobody is in the way any more.
+fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
+    let checkpoints = guard.world.open()?;
+    if checkpoints.unfinished(&quiet())?.is_none() {
+        return Ok(());
+    }
+    open_everything(guard);
     let quietly = Around {
         during: Vec::new(),
         stops_after: None,
         is_fresh: true,
     };
-    *lock(&guard.is_closed) = false;
     let recorded = guard.recorded()?;
     finish(guard, Way::Back, &quietly, &recorded)?;
     if checkpoints.unfinished(&quiet())?.is_some() && !*lock(&guard.is_damaged) {
@@ -327,9 +346,9 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
 /// Lets the app end while somebody has a file open, who writes to it afterwards.
 fn crash_with_held(
     guard: &Guard<'_>,
-    name: &'static str,
-    at: u64,
+    (name, at): (&'static str, u64),
     since: Since,
+    disk: Option<Back>,
     way: Way,
     around: &Around,
 ) -> Answer {
@@ -372,7 +391,41 @@ fn crash_with_held(
     }
     recorded = guard.check(&(name, at, since))?;
     guard.act(Do::Hold(name), &recorded);
-    finish(guard, way, &around, &recorded)
+    let is_unfinished = guard.world.open()?.unfinished(&quiet())?.is_some();
+    match (disk, folder) {
+        (Some(back), Some(at)) if is_unfinished => {
+            lies_on_a_disk(guard.world, at)?;
+            guard.take_away(Disk { at, back })?;
+            finish_without_disk(guard, way, &around, &recorded)
+        }
+        _ => finish(guard, way, &around, &recorded),
+    }
+}
+
+/// Finishes while a disk is away. It comes back in the meantime or afterwards, and the app looks there.
+fn finish_without_disk(
+    guard: &Guard<'_>,
+    way: Way,
+    around: &Around,
+    recorded: &BTreeSet<String>,
+) -> Answer {
+    let checkpoints = guard.world.open()?;
+    let done = guard.while_acting(around, recorded, |now, work| {
+        checkpoints.finish(way, now, work)
+    });
+    // A folder that becomes another one all at once can stop it, and the restore stays unfinished.
+    if !matches!(done, Err(RestoreError::Halted { .. })) {
+        guard.is_allowed(done.err(), around)?;
+    }
+    guard.connect(recorded);
+    match checkpoints.fetch_from_disks(&quiet()) {
+        Err(_) if *lock(&guard.is_closed) => {
+            open_everything(guard);
+            checkpoints.fetch_from_disks(&quiet())?;
+        }
+        fetched => drop(fetched?),
+    }
+    Ok(())
 }
 
 /// Damages what the store has of the content at a name, or of another one when nothing stands there.

@@ -66,6 +66,7 @@ starts no program.
    When its own disk has no folder for it, because somebody made a repository there, it is copied to one of
    the project. A second disk that is not connected does not keep the restore from ending. The answer names
    that disk, and a text on it comes back into the project when the disk does. Both checkpoints stay until then.
+   Our own folder goes only when we looked into it, because a disk can come back at any moment.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:

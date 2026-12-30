@@ -54,8 +54,9 @@ pub struct Restored {
     pub removed: Vec<Foreign<PathBuf>>,
     /// What stayed as it is now, and why. The project is not quite as it was there.
     pub kept: Vec<(Foreign<PathBuf>, WhyKept)>,
-    /// Where disks belong that were connected when an earlier try stopped, and are not now. A text can
-    /// lie there that somebody wrote in that moment. [`Checkpoints::fetch_from_disks`] gets it later.
+    /// Where disks belong that were connected when an earlier try stopped, and were not when this one
+    /// looked for them. A text can lie there that somebody wrote in that moment.
+    /// [`Checkpoints::fetch_from_disks`] gets it when the disk is there.
     pub not_connected: Vec<Foreign<PathBuf>>,
 }
 
@@ -169,17 +170,17 @@ impl Checkpoints {
     /// Returns a [`RestoreError`] when a file cannot get a place. It waits until the next time then.
     pub fn fetch_from_disks(&self, work: &Work<'_>) -> Result<Vec<GivenBack>, RestoreError> {
         let open = self.hold(work)?;
-        let waiting = Journal::waiting(self.folder())?;
+        let mut waiting = Journal::waiting(self.folder())?;
         if waiting.is_empty() {
             return Ok(Vec::new());
         }
         let mut back = Vec::new();
-        for journal in &waiting {
+        for journal in &mut waiting {
             // A checkpoint has the rest, and nobody writes to a file whose disk was away.
             let (_rest, given) = self.give_back(&open, journal, work)?;
             back.extend(given);
         }
-        Journal::wait_on(&waiting, self.folder(), self.root().folder())?;
+        Journal::wait_on(waiting, self.folder(), self.root().folder())?;
         Ok(back)
     }
 
@@ -191,7 +192,7 @@ impl Checkpoints {
         if journal.changes {
             return Ok(Some(journal));
         }
-        journal.close(self.folder(), self.root().folder())?;
+        journal.clean_up(self.folder(), self.root().folder())?;
         Ok(None)
     }
 
@@ -199,12 +200,12 @@ impl Checkpoints {
         &self,
         open: &mut Open,
         to: CheckpointId,
-        earlier: Option<Journal>,
+        mut earlier: Option<Journal>,
         clock: Clock,
         work: &Work<'_>,
     ) -> Result<Restored, RestoreError> {
         let root = self.root().folder();
-        let rest = match &earlier {
+        let rest = match &mut earlier {
             Some(journal) => self.give_back(open, journal, work)?.0,
             None => Vec::new(),
         };
@@ -217,8 +218,8 @@ impl Checkpoints {
         journal.forget_gone(root);
         if plan.is_empty() {
             let kept = self.last_look(&journal, &rest)?;
-            journal.close(self.folder(), root)?;
-            return Ok(restored(&journal, &plan, &kept, root));
+            let waits = journal.close(self.folder(), root)?;
+            return Ok(restored(journal.before, &plan, &kept, waits));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -233,7 +234,7 @@ impl Checkpoints {
         if let Err(error) = filled.and_then(|()| Ok(work.check()?)) {
             drop(stage);
             if !journal.changes {
-                journal.close(self.folder(), root)?;
+                journal.clean_up(self.folder(), root)?;
             }
             return Err(error);
         }
@@ -249,8 +250,8 @@ impl Checkpoints {
             source: halt.source,
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
-        journal.close(self.folder(), root)?;
-        Ok(restored(&journal, &plan, &kept, root))
+        let waits = journal.close(self.folder(), root)?;
+        Ok(restored(journal.before, &plan, &kept, waits))
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.
@@ -341,7 +342,7 @@ impl Checkpoints {
     fn give_back(
         &self,
         open: &Open,
-        journal: &Journal,
+        journal: &mut Journal,
         work: &Work<'_>,
     ) -> Result<(Vec<Rest>, Vec<GivenBack>), RestoreError> {
         let root = self.root().folder();
@@ -451,12 +452,11 @@ struct Doubts {
 
 /// Puts together what happened, without what stayed.
 fn restored(
-    journal: &Journal,
+    before: CheckpointId,
     plan: &Plan,
     stayed: &BTreeMap<PathBuf, WhyKept>,
-    root: &Path,
+    waits: BTreeSet<PathBuf>,
 ) -> Restored {
-    let away = journal.away(root).disks();
     let written = plan.put.keys().filter(|path| !stayed.contains_key(*path));
     let removed = plan.remove.keys();
     let removed =
@@ -468,10 +468,10 @@ fn restored(
         .collect();
     all.sort_by(|(one, _), (other, _)| one.raw().cmp(other.raw()));
     Restored {
-        before: journal.before,
+        before,
         written: written.map(|path| path.clone().into()).collect(),
         removed: removed.map(|path| path.clone().into()).collect(),
         kept: all,
-        not_connected: away.into_iter().map(Foreign::from).collect(),
+        not_connected: waits.into_iter().map(Foreign::from).collect(),
     }
 }

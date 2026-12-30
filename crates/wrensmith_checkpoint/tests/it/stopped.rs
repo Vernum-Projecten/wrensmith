@@ -252,6 +252,11 @@ fn is_somewhere(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::
     {
         return Ok(true);
     }
+    is_recorded(world, text)
+}
+
+fn is_recorded(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
+    let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
     let checkpoints = world.open()?;
     for one in checkpoints.list()?.0 {
         for name in ["folder/a", "folder/a 1", "folder/a 2", "a 1"] {
@@ -353,13 +358,16 @@ fn finishing_deletes_nothing_that_was_written_since_the_crash() -> Answer {
     Ok(())
 }
 
+/// How our folders in a project begin.
+const OURS: &str = ".wrensmith-restoring-";
+
 /// Moves our folder to another place in the project, as if a disk began there, and tells the note.
-fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
+pub(crate) fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
     use wrensmith_project::ProjectRoot;
     use wrensmith_project::trust::Marks;
     let names = world.game().read_dir()?.flatten();
     let mut names = names.map(|entry| entry.file_name().to_string_lossy().into_owned());
-    let ours = names.find(|name| name.starts_with(".wrensmith-restoring-"));
+    let ours = names.find(|name| name.starts_with(OURS));
     let ours = ours.ok_or("no folder of ours")?;
     let place = world.game().join(disk);
     std::fs::rename(world.game().join(&ours), place.join(&ours))?;
@@ -406,12 +414,129 @@ fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
         assert_eq!(std::fs::read(world.game().join(one.now.raw()))?, held);
         for entry in disk.read_dir()? {
             let name = entry?.file_name().to_string_lossy().into_owned();
-            assert!(!name.starts_with(".wrensmith-restoring-"), "{name}");
+            assert!(!name.starts_with(OURS), "{name}");
         }
         assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
         checkpoints.delete(finished.before, &quiet())?;
     }
     Ok(())
+}
+
+/// Puts the disk in its place again, when it is not there yet. Windows can refuse it for a moment.
+fn connect(world: &World, disk: &Path, away: &Path) {
+    if away.exists() {
+        let without = world.path("without");
+        let _made_room = std::fs::rename(disk, without);
+        let _connected = std::fs::rename(away, disk);
+    }
+}
+
+/// Somebody can connect the disk at any moment, also after we looked for it.
+#[test]
+fn a_text_on_a_disk_that_comes_back_while_finishing_is_not_lost() -> Answer {
+    let steps = [
+        Step::Looking,
+        Step::Reading,
+        Step::Checking,
+        Step::Preparing,
+        Step::Changing,
+    ];
+    for (step, way) in steps
+        .into_iter()
+        .flat_map(|step| [(step, Way::On), (step, Way::Back)])
+    {
+        let held = b"held text";
+        let world = with_a_held_file(held)?;
+        lies_on_a_disk(&world, "folder")?;
+        let (disk, away) = (world.game().join("folder"), world.path("away"));
+        std::fs::rename(&disk, &away)?;
+        std::fs::create_dir_all(&disk)?;
+        let connect = || connect(&world, &disk, &away);
+        let progress = |progress: Progress| {
+            if progress.step == step {
+                connect();
+            }
+        };
+        let checkpoints = world.open()?;
+        let work = Work::new(&progress, &|| true);
+        let finished = checkpoints.finish(way, SystemTime::now(), &work);
+        // Without a file that goes, one step has nothing to say.
+        assert!(!away.exists() || step == Step::Checking || cfg!(windows));
+        connect();
+        assert!(!away.exists(), "{step:?} {way:?}");
+        if finished.is_err() {
+            // The folder is another one all at once, so it can stop. The next try finds the text.
+            checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        }
+        checkpoints.fetch_from_disks(&quiet())?;
+        assert!(
+            is_in_the_project_or_recorded(&world, held)?,
+            "{step:?} {way:?}"
+        );
+        if let Ok(finished) = finished {
+            let finished = finished.ok_or("nothing to finish")?;
+            let places = finished.not_connected.iter().map(ToString::to_string);
+            assert_eq!(places.collect::<Vec<_>>(), ["folder"], "{step:?} {way:?}");
+        }
+        assert_eq!(checkpoints.unfinished(&quiet())?, None);
+    }
+    Ok(())
+}
+
+/// The same while a disk is fetched from: it is away when we look, and there when we clean up.
+#[test]
+fn a_disk_that_comes_back_while_fetching_is_looked_at_the_next_time() -> Answer {
+    // So often it asks whether to go on, and one of these is between the look and the cleaning.
+    for moment in 0..6 {
+        let held = b"held text";
+        let world = with_a_held_file(held)?;
+        lies_on_a_disk(&world, "folder")?;
+        let (disk, away) = (world.game().join("folder"), world.path("away"));
+        std::fs::rename(&disk, &away)?;
+        std::fs::create_dir_all(&disk)?;
+        let checkpoints = world.open()?;
+        checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
+        // A second folder of ours, which is there, so that there is something to look at.
+        let waiting = world.store()?.join("waiting.json");
+        let mut text: serde_json::Value = serde_json::from_slice(&std::fs::read(&waiting)?)?;
+        let folders = text.pointer_mut("/0/tries/0/folders").ok_or("no folders")?;
+        let folders = folders.as_array_mut().ok_or("no list")?;
+        let ours = format!("{OURS}second");
+        folders.push(serde_json::json!({ "path": [ours], "disk": null }));
+        std::fs::write(&waiting, serde_json::to_vec(&text)?)?;
+        world.write(&format!("{ours}/0-x"), "text of its own")?;
+        let asked = AtomicU64::new(0);
+        let goes_on = || {
+            if asked.fetch_add(1, Ordering::Relaxed) == moment {
+                connect(&world, &disk, &away);
+            }
+            true
+        };
+        checkpoints.fetch_from_disks(&Work::new(&|_| {}, &goes_on))?;
+        if away.exists() {
+            assert!(moment > 0, "it never asked");
+            break;
+        }
+        checkpoints.fetch_from_disks(&quiet())?;
+        assert!(is_in_the_project_or_recorded(&world, held)?, "{moment}");
+        assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
+    }
+    Ok(())
+}
+
+/// The same as [`is_somewhere`], and our own folders do not count, because nobody finds it there.
+fn is_in_the_project_or_recorded(
+    world: &World,
+    text: &[u8],
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut there = world.there()?;
+    there.retain(|name, _| !name.contains(OURS));
+    let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
+    let mut there = there.values();
+    Ok(
+        there.any(|one| matches!(one, There::File(bytes, _) if has(bytes)))
+            || is_recorded(world, text)?,
+    )
 }
 
 /// The program still has the file open while the restore finishes, and writes only then.

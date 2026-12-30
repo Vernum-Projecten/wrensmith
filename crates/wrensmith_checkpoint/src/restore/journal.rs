@@ -48,6 +48,10 @@ struct OurFolder {
     path: Vec<Written>,
     /// The other disk that it lies on, which somebody can take away.
     disk: Option<Disk>,
+    /// Whether this program saw everything in it. Only then it may go. A disk can come back at any
+    /// moment, so a folder that is there now can be one that nobody looked into.
+    #[serde(skip)]
+    is_known: bool,
 }
 
 /// A disk that is connected at a folder of the project.
@@ -66,14 +70,27 @@ impl OurFolder {
                 at: written(at),
                 mark: mark(root, at),
             }),
+            // It is new, so it holds only what this program puts there.
+            is_known: true,
         }
     }
 
-    /// Says whether it is gone with its disk, and not for good.
-    fn is_away(&self, root: &Path) -> bool {
-        let is_there = ours(root, &self.path).is_some();
-        let disk = self.disk.as_ref().filter(|_| !is_there);
-        disk.is_some_and(|disk| read(&disk.at).is_none_or(|at| mark(root, &at) != disk.mark))
+    /// Says whether it has to stay until its disk is there and somebody looked into it.
+    fn has_to_wait(&self, root: &Path) -> bool {
+        let can_go = self.is_known && self.has_disk(root);
+        !can_go && !self.is_gone(root)
+    }
+
+    /// Says whether it is gone for good, and not with its disk.
+    fn is_gone(&self, root: &Path) -> bool {
+        // The disk is there before and after the look, so it did not come back in between.
+        self.has_disk(root) && ours(root, &self.path).is_none() && self.has_disk(root)
+    }
+
+    /// Says whether the disk that it lies on is there.
+    fn has_disk(&self, root: &Path) -> bool {
+        let disk = self.disk.as_ref();
+        disk.is_none_or(|disk| read(&disk.at).is_some_and(|at| mark(root, &at) == disk.mark))
     }
 }
 
@@ -125,22 +142,23 @@ impl Journal {
     pub(super) fn forget_gone(&mut self, root: &Path) {
         self.tries.retain(|one| {
             let mut folders = one.folders.iter();
-            folders.any(|folder| ours(root, &folder.path).is_some() || folder.is_away(root))
+            folders.any(|folder| !folder.is_gone(root))
         });
     }
 
-    /// Keeps only what lies on disks that are not connected.
-    pub(super) fn away(&self, root: &Path) -> Self {
-        let mut away = self.clone();
-        for one in &mut away.tries {
-            one.folders.retain(|folder| folder.is_away(root));
+    /// Takes out the folders for which this is so, with what stands for them.
+    fn take_out(&mut self, is_wanted: impl Fn(&OurFolder) -> bool) -> Self {
+        let mut taken = self.clone();
+        for (one, left) in taken.tries.iter_mut().zip(&mut self.tries) {
+            one.folders.retain(&is_wanted);
+            left.folders.retain(|folder| !is_wanted(folder));
         }
-        away.tries.retain(|one| !one.folders.is_empty());
-        away
+        taken.tries.retain(|one| !one.folders.is_empty());
+        taken
     }
 
     /// Lists where the disks of our folders belong in the project.
-    pub(super) fn disks(&self) -> BTreeSet<PathBuf> {
+    fn disks(&self) -> BTreeSet<PathBuf> {
         let folders = self.tries.iter().flat_map(|one| &one.folders);
         let disks = folders.filter_map(|folder| read(&folder.disk.as_ref()?.at));
         disks.collect()
@@ -162,22 +180,28 @@ impl Journal {
             .collect())
     }
 
-    /// Lists the restores that ended while a disk with one of our folders was not connected.
+    /// Lists the restores that ended before we could look into one of our folders on another disk.
     pub(super) fn waiting(store: &Path) -> Result<Vec<Self>, StoreError> {
         Ok(read_json(&store.join(WAITING))?.unwrap_or_default())
     }
 
-    /// Cleans up what is connected again, and keeps the rest waiting.
-    pub(super) fn wait_on(waiting: &[Self], store: &Path, root: &Path) -> Result<(), StoreError> {
-        for journal in waiting {
+    /// Cleans up the folders that we looked into, and keeps the rest waiting.
+    pub(super) fn wait_on(
+        mut waiting: Vec<Self>,
+        store: &Path,
+        root: &Path,
+    ) -> Result<(), StoreError> {
+        let unknown = waiting.iter_mut().map(|journal| {
             journal.remove_folders(root);
-        }
-        let away = waiting.iter().map(|journal| journal.away(root));
-        let away: Vec<Self> = away.filter(|journal| !journal.tries.is_empty()).collect();
-        if away.is_empty() {
+            journal.take_out(|folder| folder.has_to_wait(root))
+        });
+        let unknown: Vec<Self> = unknown
+            .filter(|journal| !journal.tries.is_empty())
+            .collect();
+        if unknown.is_empty() {
             return remove(&store.join(WAITING));
         }
-        write_json(&store.join(WAITING), &away)
+        write_json(&store.join(WAITING), &unknown)
     }
 
     /// Lists the paths of the project that the restore was about.
@@ -187,35 +211,33 @@ impl Journal {
     }
 
     /// Lists what stands in our folders. That can be a file of the user that just made room.
-    pub(super) fn left_behind(&self, root: &Path) -> Vec<Found> {
+    pub(super) fn left_behind(&mut self, root: &Path) -> Vec<Found> {
         let mut all = Vec::new();
-        let tries = self.tries.iter().flat_map(|one| {
-            let folders = one.folders.iter();
-            let folders = folders.filter_map(|folder| ours(root, &folder.path));
-            folders.map(move |folder| (one, folder))
-        });
-        for (one, folder) in tries {
-            for entry in folder.read_dir().into_iter().flatten().flatten() {
-                let name = entry.file_name();
-                let number = name.to_str().and_then(|name| name.split('-').next());
-                let number = number.and_then(|number| number.parse::<usize>().ok());
-                let path = number.and_then(|number| read(one.places.get(number)?));
-                if let Some(path) = path {
-                    all.push(Found {
-                        at: entry.path(),
-                        path,
+        for one in &mut self.tries {
+            for folder in &mut one.folders {
+                let names = ours(root, &folder.path).map(|full| names_in(&full));
+                // One that we cannot read as a whole stays.
+                let Some(Ok(names)) = names else { continue };
+                folder.is_known = true;
+                all.extend(names.into_iter().filter_map(|at| {
+                    let number = at.file_name()?.to_str()?.split('-').next()?;
+                    let place = one.places.get(number.parse::<usize>().ok()?)?;
+                    Some(Found {
+                        path: read(place)?,
+                        at,
                         to: one.to,
-                    });
-                }
+                    })
+                }));
             }
         }
         all
     }
 
-    /// Removes our folders in the project.
+    /// Removes our folders in the project that we looked into.
     fn remove_folders(&self, root: &Path) {
         let folders = self.tries.iter().flat_map(|one| &one.folders);
-        for folder in folders.filter_map(|folder| ours(root, &folder.path)) {
+        let known = folders.filter(|folder| folder.is_known);
+        for folder in known.filter_map(|folder| ours(root, &folder.path)) {
             // NOTE: our own design; what stays takes room, is never recorded and does no harm.
             if fs::remove_dir_all(&folder).is_err() {
                 tracing::warn!("the folder of a restore stays in the project");
@@ -223,27 +245,47 @@ impl Journal {
         }
     }
 
-    /// Ends a restore that is whole, or that changed nothing.
+    /// Ends a restore that is whole, and says for which disks something waits.
     ///
-    /// The note goes last, so a crash leaves no folder that nobody knows. What lies on a disk that is not
-    /// connected can be a file of the user, so it waits for that disk.
-    pub(super) fn close(&mut self, store: &Path, root: &Path) -> Result<(), StoreError> {
+    /// A folder that we did not look into can hold a file of the user, so it stays and waits, whether its
+    /// disk is there or not. That is written down first, so a crash forgets no folder.
+    pub(super) fn close(
+        &mut self,
+        store: &Path,
+        root: &Path,
+    ) -> Result<BTreeSet<PathBuf>, StoreError> {
+        let unknown = self.take_out(|folder| folder.has_to_wait(root));
+        if !unknown.tries.is_empty() {
+            let mut waiting = Self::waiting(store)?;
+            // It is there already when the last time stopped just after this.
+            if !waiting.contains(&unknown) {
+                waiting.push(unknown.clone());
+                write_json(&store.join(WAITING), &waiting)?;
+            }
+        }
         if self.changes {
             self.changes = false;
             self.save(store)?;
         }
-        self.remove_folders(root);
-        let away = self.away(root);
-        if !away.tries.is_empty() {
-            let mut waiting = Self::waiting(store)?;
-            // It is there already when the last time stopped just after this.
-            if !waiting.contains(&away) {
-                waiting.push(away);
-                write_json(&store.join(WAITING), &waiting)?;
-            }
+        self.clean_up(store, root)?;
+        Ok(unknown.disks())
+    }
+
+    /// Takes away what a restore left that changed nothing, or that is whole.
+    ///
+    /// The note goes last, so a crash leaves no folder that nobody knows. Nothing of the user is in them.
+    pub(super) fn clean_up(&mut self, store: &Path, root: &Path) -> Result<(), StoreError> {
+        for folder in self.tries.iter_mut().flat_map(|one| &mut one.folders) {
+            folder.is_known = true;
         }
+        self.remove_folders(root);
         remove(&place(store))
     }
+}
+
+fn names_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    let names = folder.read_dir()?;
+    names.map(|entry| entry.map(|entry| entry.path())).collect()
 }
 
 fn remove(path: &Path) -> Result<(), StoreError> {
