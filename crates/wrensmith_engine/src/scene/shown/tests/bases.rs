@@ -175,6 +175,10 @@ impl Both {
     fn reasons(&self) -> Vec<(ReasonCode, Vec<String>)> {
         let problems = self.view.world().resource::<Problems>();
         let reasons = problems.waiting().filter_map(|event| match event {
+            // The models that every app here has are no files.
+            Event::Problem {
+                file: Some(file), ..
+            } if file.as_str().contains(".model") => None,
             Event::Problem { reason, .. } => reason.clone(),
             _ => None,
         });
