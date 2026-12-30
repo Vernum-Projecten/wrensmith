@@ -10,8 +10,9 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use crate::alarm::{Alarm, wait_at_once};
 use crate::awake::Patience;
 
 pub(crate) struct Queue<T> {
@@ -179,6 +180,43 @@ impl<T> Queue<T> {
                 .0;
         }
         self.take_from(state)
+    }
+
+    /// Takes the next item, and waits for it until this time. The end of the wait is as exact as
+    /// the system allows. Nothing wakes the thread in between but an item or the end.
+    ///
+    /// Unlike the other limits this one goes on while the computer sleeps, where that is so.
+    pub(crate) fn take_until(&self, due: Option<Instant>, alarm: &Alarm) -> Next<T> {
+        let mut set = None;
+        let mut state = self.lock();
+        while !state.closed && state.items.is_empty() {
+            let Some(due) = due else {
+                // No clock can hold the time, so there is none.
+                let changed = self.changed.wait(state);
+                state = changed.unwrap_or_else(PoisonError::into_inner);
+                continue;
+            };
+            let left = due.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            if set.is_none() {
+                set = alarm.set(due);
+            }
+            state = self
+                .changed
+                .wait_timeout(state, wait_at_once(left, set.as_ref()))
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        self.take_from(state)
+    }
+
+    /// Lets everyone who waits look at the clock.
+    pub(crate) fn wake(&self) {
+        // Whoever looked before the lock waits by now, and hears this.
+        drop(self.lock());
+        self.changed.notify_all();
     }
 
     /// Takes the next item, or wakes the task when there is one.

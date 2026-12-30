@@ -3,8 +3,7 @@
 
 # 0037: Pictures go over a socket of their own, and messages are MessagePack
 
-Status: accepted, 2026-12-30, on measurements on macOS and Linux. It is decided again if the
-pictures come too slowly on Windows, where nothing was measured yet. It fills in
+Status: accepted, 2026-12-30, on measurements on macOS, Linux and Windows. It fills in
 [ADR 0012](0012-process-protocol.md).
 
 ## Context
@@ -113,20 +112,49 @@ the measuring engine too late there. It then made several pictures at once to ca
 the newest of them is shown. Now it leaves out what it is too late for, and every picture that it
 makes arrives. The program prints how late the engine woke up, so CI shows its own reason.
 
-macOS also woke a normal thread half of its waiting time too late, so an engine that waits 16 ms
-for its next picture was up to 8 ms late. `Link::next_within` now waits in parts that become
-shorter. Large pictures at 60 a second, release build, in milliseconds:
+Systems also wake a waiting thread too late, and `Link::next_within` makes up for that, so the
+engine does not have to know:
 
-| | One wait | Parts |
+- **macOS** woke a thread on this Mac half of its waiting time too late, so 16 ms became up to
+  24. The wait now goes in parts that become shorter. For large pictures at 60 a second the
+  slowest 5% of the gaps went from 22.4 to 17.2 ms. On the slow runner of GitHub a wait took more
+  than twice its time. Parts of 60% were too long there, so each is 30% of what is left.
+- **Windows** ends a wait with a time limit at a step of its clock, and those are 15.6 ms apart.
+  So 129 pictures were made in 2 seconds, where 240 were asked for. A sleep of the standard
+  library uses a better clock. One more thread in the engine sleeps until the picture is due and
+  then wakes the one that waits, which a message also does at once. That thread stands still
+  when nobody waits.
+- **Linux** was 0.07 ms late, and waits once.
+
+We did not choose these for Windows:
+
+- `timeBeginPeriod` makes the steps shorter for the whole process. It needs `unsafe`, it costs
+  power, and Windows 11 may ignore it for a program that nobody sees.
+- `CreateWaitableTimerExW` with the high resolution is what the standard library uses inside.
+  Calling it ourselves would end a wait without a second thread, and needs `unsafe`.
+
+## On the computers of GitHub
+
+Measured in CI on 2026-12-30, run 52659287378, release build, before the repair of the waits for
+Windows. Every picture that was made arrived. In milliseconds, for the middle one and the
+slowest 5%:
+
+| | `windows-latest`, Windows Server 2025 | `ubuntu-latest` |
 | --- | --- | --- |
-| Gap between two pictures, middle and slowest 5% | 16.8, 22.4 | 16.7, 17.2 |
-| Woke up too late, middle and slowest 5% | 3.2, 7.3 | 0.2, 0.3 |
+| A question and its answer | 0.10, 0.14 | 0.02, 0.07 |
+| An input and its picture, 1280 by 800 | 1.1, 1.1 | 0.9, 1.2 |
+| An input and its picture, 3200 by 2000 | 6.9, 7.6 | 5.0, 7.5 |
+| On the way, 1280 by 800, 120 a second | 1.1, 1.2 | 0.7, 0.9 |
+| On the way, 3200 by 2000, 120 a second | 5.9, 6.7 | 3.9, 4.4 |
+| Gap between two, 1280 by 800, 120 a second | 15.6, 16.5 | 8.3, 8.4 |
+
+So the named pipe is fast enough. The gap on Windows comes from the clock, and CI measures it
+again after the repair.
 
 ## Consequences
 
 - Threat T-13 is now about a socket, and the memory of the pictures is nobody else's.
-- Each side has some threads that wait: four in the app and three in the engine.
+- Each side has some threads that wait: four in the app and three in the engine. On
+  Windows the engine has a fourth, for the clock.
 - A Linux that allows less room for a socket than 1 MiB is still fast enough. With 256 KiB, all
   120 large pictures a second arrived on both systems too, a little later at worst.
-- **Nobody has run this on Windows yet.** CI prints the numbers there. They decide whether the
-  named pipe is enough.

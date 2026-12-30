@@ -10,6 +10,7 @@ use semver::Version;
 use serde::Serialize;
 
 use super::Gone;
+use crate::alarm::Alarm;
 use crate::app::MOST_QUESTIONS;
 use crate::channel::Stream;
 use crate::message::{AnyQuestion, Event, Input, InputNumber, Leaving, Refusal};
@@ -76,6 +77,8 @@ impl<T: Serialize + Send> Body for T {
 pub(crate) struct Shared {
     pub(super) connection: Connection,
     pub(super) inbox: Queue<Incoming>,
+    /// Wakes the main loop when its next picture is due.
+    pub(super) alarm: Alarm,
     pub(super) outbox: Queue<Outgoing>,
     pub(super) pictures: Queue<Numbered>,
     pub(super) last_picture: AtomicU64,
@@ -89,6 +92,7 @@ impl Shared {
         Self {
             connection,
             inbox: Queue::new(MOST_INCOMING),
+            alarm: Alarm::new(Alarm::NEEDED),
             outbox: Queue::new(MOST_OUTGOING),
             pictures: Queue::new(1),
             last_picture: AtomicU64::new(0),
@@ -139,6 +143,7 @@ impl Shared {
 
     /// Ends the connection as it is.
     pub(super) fn give_up(&self) {
+        self.alarm.close();
         self.outbox.close();
         self.pictures.close();
         self.connection.messages.close();

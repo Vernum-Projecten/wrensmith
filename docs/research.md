@@ -205,6 +205,17 @@ Read on 2026-12-30 on crates.io, docs.rs and in the source of each version, for 
 - The standard library does not say whether an `Instant` counts sleep. On Windows it does, because
   the counter below it does. <https://doc.rust-lang.org/std/time/struct.Instant.html>
   <https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps>
+- `Condvar::wait_timeout` of Rust 1.101 ends at a step of the clock on Windows.
+  `std::thread::sleep` uses `CreateWaitableTimerExW` with
+  `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` there, which is for waits of a few milliseconds and
+  exists since Windows 10 1803. winit 0.30.13 uses the same timer for its loop, Bevy 0.20.1 calls
+  `sleep` in `ScheduleRunnerPlugin`, and GPUI 0.3.0 raises the steps with `timeBeginPeriod`. That
+  call counts for one process since Windows 10 2004, can keep the processor from saving power, and
+  promises nothing on Windows 11 for a program with a hidden window. We use `sleep`, in a thread
+  that wakes the engine. `polling` 3.12.0 can end a wait early, and counts in whole
+  milliseconds of the same clock. Read in the source of each version.
+  <https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw>
+  <https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod>
 - Shared memory is `memfd_create` on Linux, `shm_open` on macOS and `CreateFileMapping` on
   Windows. On Linux the other process can shorten it, which ends the reader with `SIGBUS`, unless
   the memory is sealed. <https://man7.org/linux/man-pages/man2/memfd_create.2.html>,

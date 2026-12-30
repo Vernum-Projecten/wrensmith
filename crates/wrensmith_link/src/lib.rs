@@ -95,6 +95,7 @@
     )
 )]
 
+mod alarm;
 pub mod app;
 mod awake;
 pub mod channel;

@@ -17,9 +17,6 @@ pub(crate) const LOOK: Duration = Duration::from_secs(1);
 /// The most that counts between two looks. A busy computer can be late.
 const MOST: Duration = Duration::from_secs(2);
 
-/// A wait this short is never much too long.
-const SHORT: Duration = Duration::from_millis(1);
-
 /// A clock that leaves out sleep, as long as somebody looks at it once in every [`LOOK`].
 #[derive(Debug)]
 pub(crate) struct Awake {
@@ -44,10 +41,7 @@ impl Awake {
     }
 }
 
-/// A time limit that leaves out sleep, and ends when it should.
-///
-/// macOS wakes a thread up to half of its waiting time too late, to save energy. A wait for the
-/// next picture would make every picture late, so this waits in parts that become shorter.
+/// A time limit that leaves out sleep.
 #[derive(Debug)]
 pub(crate) struct Patience {
     clock: Awake,
@@ -56,25 +50,13 @@ pub(crate) struct Patience {
 
 impl Patience {
     pub(crate) fn new(limit: Duration) -> Self {
-        Self::start(limit, Instant::now())
-    }
-
-    const fn start(limit: Duration, at: Instant) -> Self {
-        let clock = Awake::start(at);
+        let clock = Awake::start(Instant::now());
         Self { clock, limit }
     }
 
     /// Returns how long to wait before the next call, or nothing when the time is over.
     pub(crate) fn next_wait(&mut self) -> Option<Duration> {
-        self.wait_at(Instant::now())
-    }
-
-    fn wait_at(&mut self, at: Instant) -> Option<Duration> {
-        let left = self.limit.saturating_sub(self.clock.look(at)).min(LOOK);
-        if left > SHORT {
-            Some(left.mul_f32(0.6))
-        } else {
-            (!left.is_zero()).then_some(left)
-        }
+        let left = self.limit.saturating_sub(self.clock.look(Instant::now()));
+        (!left.is_zero()).then(|| left.min(LOOK))
     }
 }

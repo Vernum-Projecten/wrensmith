@@ -7,6 +7,7 @@ use std::thread;
 
 use super::Gone;
 use super::shared::{Incoming, Outgoing, Shared};
+use crate::alarm::Alarm;
 use crate::message::{InputNumber, Refusal};
 use crate::picture::send;
 use crate::wire::{
@@ -23,13 +24,18 @@ pub(super) fn start(shared: &Arc<Shared>) -> io::Result<()> {
         ("app writer", write_messages),
         ("app pictures", send_pictures),
     ];
-    for (name, run) in threads {
+    let alarm: Option<Thread> = Alarm::NEEDED.then_some(("app alarm", ring));
+    for (name, run) in threads.into_iter().chain(alarm) {
         let shared = Arc::clone(shared);
         thread::Builder::new()
             .name(name.to_owned())
             .spawn(move || run(&shared))?;
     }
     Ok(())
+}
+
+fn ring(shared: &Shared) {
+    shared.alarm.ring(|| shared.inbox.wake());
 }
 
 fn read_messages(shared: &Shared) {

@@ -7,6 +7,7 @@ use std::error::Error;
 use std::io::Write as _;
 use std::sync::mpsc::channel;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use wrensmith_project::{Build, Folders};
@@ -109,7 +110,7 @@ fn a_dropped_question_and_a_cancelled_one_get_their_answer() -> Outcome {
     app.say(Kind::Cancel, 2, &())?;
     app.say(Kind::Input, 1, &"an input of tomorrow")?;
     // Cancelling overtakes what waits, so afterwards the third one is taken back too.
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     while !working.is_cancelled() {
         assert!(start.elapsed() < LONG, "nobody took it back");
         thread::yield_now();
@@ -139,6 +140,36 @@ fn end_of(link: &Link) -> Option<Gone> {
         }
     }
     None
+}
+
+/// Compares with a sleep of the standard library, because a busy computer is late for both.
+/// The best quarter of some waits has to be good once. Where the system only ends a wait at a
+/// step of its clock, it never is.
+#[test]
+fn a_wait_for_the_next_picture_ends_in_time() -> Outcome {
+    const STEP: Duration = Duration::from_nanos(8_333_333);
+    const CLOSE: Duration = Duration::from_millis(2);
+    let (link, _app) = meet()?;
+    let late = |wait: &dyn Fn()| {
+        let start = Instant::now();
+        wait();
+        start.elapsed().saturating_sub(STEP)
+    };
+    let mut rounds = Vec::new();
+    for _ in 0..20 {
+        let (mut waits, mut sleeps) = (Vec::new(), Vec::new());
+        for _ in 0..20 {
+            waits.push(late(&|| assert!(link.next_within(STEP).is_none())));
+            sleeps.push(late(&|| thread::sleep(STEP)));
+        }
+        waits.sort();
+        sleeps.sort();
+        if waits[5] < sleeps[5] + CLOSE {
+            return Ok(());
+        }
+        rounds.push((waits[5], sleeps[5]));
+    }
+    panic!("late by, and a sleep: {rounds:?}");
 }
 
 #[test]

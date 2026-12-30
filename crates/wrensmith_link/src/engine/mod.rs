@@ -14,11 +14,10 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use semver::Version;
 
-use crate::awake::Patience;
 use crate::channel::{ROOM_FOR_PICTURES, Stream};
 pub use crate::handshake::{Abilities, Introduction};
 use crate::handshake::{Greeting, Invitation, Protocols, Welcome, WhyNot};
@@ -176,9 +175,9 @@ impl Link {
     /// Waits for the next message, at most until the next picture is due.
     #[must_use]
     pub fn next_within(&self, limit: Duration) -> Option<FromApp> {
-        let mut patience = Patience::new(limit);
+        let due = Instant::now().checked_add(limit);
         loop {
-            let incoming = self.shared.inbox.take_patiently(&mut patience);
+            let incoming = self.shared.inbox.take_until(due, &self.shared.alarm);
             match self.message(incoming) {
                 Taken::Message(message) => return Some(message),
                 Taken::Handled => {}

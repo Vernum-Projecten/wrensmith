@@ -73,6 +73,10 @@ fn main() -> Outcome {
 
 fn measure(engine: &Engine, duration: Duration) -> Outcome {
     let mut times = Vec::new();
+    // The engine prints these itself. The picture says that it is ready.
+    let text = Text::new(WAITS)?;
+    let number = engine.input(Input::Text { text });
+    while next_picture(engine)?.input() < number {}
     for _ in 0..20_000 {
         let start = Instant::now();
         engine.ask(CloseProject {}, LIMIT).wait()?;
@@ -213,6 +217,9 @@ fn watch_for_pauses() {
 
 const PAINT: u8 = 0x5a;
 
+/// Asks the engine to measure its waits.
+const WAITS: &str = "waits";
+
 /// What the engine writes into the first pixels.
 struct Stamp {
     made: Duration,
@@ -288,6 +295,29 @@ impl Painter {
     }
 }
 
+/// Shows how late the wait for the next picture ends, and how late the system ends a sleep.
+fn compare_waits(link: &Link) -> Outcome {
+    const TIMES: u32 = 100;
+    let step = |rate| Duration::from_secs(1).div_f64(rate);
+    for wait in [Duration::from_millis(1), step(120.0), step(60.0)] {
+        let (mut sleeps, mut waits) = (Vec::new(), Vec::new());
+        for _ in 0..TIMES {
+            let start = Instant::now();
+            thread::sleep(wait);
+            sleeps.push(start.elapsed().saturating_sub(wait));
+            let start = Instant::now();
+            if link.next_within(wait).is_some() {
+                return Err("a message in between".into());
+            }
+            waits.push(start.elapsed().saturating_sub(wait));
+        }
+        let time = milliseconds(wait);
+        println!("a sleep of {time:>6} ms is late by {}", spread(&mut sleeps));
+        println!("a wait  of {time:>6} ms is late by {}", spread(&mut waits));
+    }
+    Ok(())
+}
+
 fn be_the_engine() -> Outcome {
     let introduction = Introduction {
         engine: "0.1.0".parse()?,
@@ -309,6 +339,10 @@ fn be_the_engine() -> Outcome {
                 shown = number;
                 match input {
                     Input::View { size: view } => size = view.pixels(),
+                    Input::Text { text } if text.as_str() == WAITS => {
+                        compare_waits(&link)?;
+                        painter.paint(&link, size, shown, Duration::ZERO)?;
+                    }
                     Input::Text { text } => {
                         let rate: u32 = text.as_str().parse()?;
                         pause = Duration::from_secs(1).checked_div(rate);
