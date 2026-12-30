@@ -94,6 +94,11 @@ fn troubles(to: &Path) -> Made {
         scene.wait_for("open-again")?;
         scene.draw(&format!("scene-{words}"), to)?;
     }
+    let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", "")])?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "odd.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.draw("scene-problems", to)?;
     let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
     desk::write(&desk.path("programs/dies"), "")?;
     let mut scene = Scene::open(desk)?;

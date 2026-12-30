@@ -14,6 +14,7 @@ mod look;
 mod paths;
 mod recent;
 mod saving;
+mod scenes;
 mod settings;
 mod trust;
 mod windows;

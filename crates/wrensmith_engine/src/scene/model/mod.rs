@@ -16,7 +16,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bevy::gltf::gltf::Glb;
 use bevy::gltf::gltf::json::accessor::{Accessor, ComponentType, Type};
-use bevy::gltf::gltf::json::mesh::{Primitive, Semantic};
+use bevy::gltf::gltf::json::extras::RawValue;
+use bevy::gltf::gltf::json::mesh::{Mesh, Primitive, Semantic};
+use bevy::gltf::gltf::json::scene::Node;
 use bevy::gltf::gltf::json::validation::Checked;
 use bevy::gltf::gltf::json::{Index, Root, deserialize};
 use percent_encoding::percent_decode_str;
@@ -42,6 +44,10 @@ const MOST_WITHOUT_DATA: u64 = 256 * MEBIBYTE;
 /// About what a part takes in the world, in the scene that Bevy makes and on the way to the
 /// graphics card, 4 KiB.
 const ONE_PART: u64 = 4096;
+
+/// What a joint takes for each piece of a shape that it moves: its number, and its place now and in
+/// the picture before.
+const ONE_JOINT: u64 = 8 + 2 * 64;
 
 /// What a change of a shape takes for each of its points. Bevy keeps nine numbers of four bytes,
 /// also for the ones that the file leaves out.
@@ -86,7 +92,7 @@ pub(super) fn check_model(
     };
     let data = binary.as_ref().and_then(|binary| binary.bin.as_deref());
     let model = Model { root, data, beside };
-    let parts = model.check_tree()?.saturating_mul(ONE_PART);
+    let parts = model.check_tree()?;
     let sizes = Sizes {
         data: model.check_buffers()?,
         made: [parts, model.check_values()?, model.check_pictures(longest)?]
@@ -106,6 +112,44 @@ const MISFIT: Beyond = Beyond::ModelMisfit {
     most: LARGEST_MODEL,
 };
 
+/// What Bevy makes for a part in one place, with all that is in it.
+#[derive(Clone, Copy, Default)]
+struct Takes {
+    parts: u64,
+    /// What it takes beside [`ONE_PART`]. Bevy copies names and notes for each place.
+    bytes: u64,
+}
+
+impl Takes {
+    const fn and(self, other: Self) -> Self {
+        Self {
+            parts: self.parts.saturating_add(other.parts),
+            bytes: self.bytes.saturating_add(other.bytes),
+        }
+    }
+}
+
+/// Returns the length of a name, or of the notes of a part.
+fn text(text: Option<&impl Text>) -> u64 {
+    text.map_or(0, |text| length(text.text().as_bytes()))
+}
+
+trait Text {
+    fn text(&self) -> &str;
+}
+
+impl Text for String {
+    fn text(&self) -> &str {
+        self
+    }
+}
+
+impl Text for Box<RawValue> {
+    fn text(&self) -> &str {
+        self.get()
+    }
+}
+
 struct Model<'a, B> {
     root: Root,
     /// The data in the same file, which only a `.glb` file has.
@@ -114,8 +158,8 @@ struct Model<'a, B> {
 }
 
 impl<B: Beside> Model<'_, B> {
-    /// Checks that no part stands inside itself, and not too deep. Returns how many parts all
-    /// scenes of the model make.
+    /// Checks that no part stands inside itself, and not too deep. Returns what the parts take that
+    /// all scenes of the model make.
     ///
     /// In glTF each part has one place. Bevy also draws a part that has more of them, once for
     /// each, and models that many people use have such parts. So all places count.
@@ -126,6 +170,10 @@ impl<B: Beside> Model<'_, B> {
             let children = children.into_iter().flatten().map(Index::value);
             children.filter(|child| *child < nodes.len())
         };
+        let takes = self.what_nodes_take();
+        // Bevy keeps the names on the way to each part, to find what a movement moves.
+        let has_movements = !self.root.animations.is_empty();
+        let mut ways = vec![0_u64; nodes.len()];
         // For each part, the places that are not looked at yet and how deep the deepest one is.
         let mut places = vec![(0_usize, 1_usize); nodes.len()];
         for child in (0..nodes.len()).flat_map(children) {
@@ -144,7 +192,15 @@ impl<B: Beside> Model<'_, B> {
             if depth > DEEPEST {
                 return Err(Beyond::Depth { most: DEEPEST });
             }
+            let name = nodes.get(node).map_or(0, |node| text(node.name.as_ref()));
+            let way = ways.get_mut(node).map_or(0, |way| {
+                *way = way.saturating_add(name);
+                *way
+            });
             for child in children(node) {
+                if let Some(longest) = ways.get_mut(child) {
+                    *longest = way.max(*longest);
+                }
                 if let Some((left, deepest)) = places.get_mut(child) {
                     *deepest = depth.saturating_add(1).max(*deepest);
                     *left = left.saturating_sub(1);
@@ -157,32 +213,101 @@ impl<B: Beside> Model<'_, B> {
         if order.len() < nodes.len() {
             return Err(Beyond::Circle);
         }
-        let mut parts = vec![0_u64; nodes.len()];
+        let mut all = vec![Takes::default(); nodes.len()];
         for node in order.into_iter().rev() {
-            let below = children(node).filter_map(|child| parts.get(child));
-            let below = below.copied().fold(0, u64::saturating_add);
-            if let Some(parts) = parts.get_mut(node) {
-                *parts = below.saturating_add(self.parts_of(node));
+            let below = children(node).filter_map(|child| all.get(child).copied());
+            let own = takes.get(node).copied().unwrap_or_default();
+            let with_below = below.fold(own, Takes::and);
+            if let Some(all) = all.get_mut(node) {
+                *all = with_below;
             }
         }
         let outside = self.root.scenes.iter().flat_map(|scene| &scene.nodes);
-        let all = outside.filter_map(|node| parts.get(node.value()));
-        let parts = all.copied().fold(0, u64::saturating_add);
+        let outside = outside.filter_map(|node| all.get(node.value()).copied());
+        let Takes { parts, bytes } = outside.fold(Takes::default(), Takes::and);
         if parts > MOST_PARTS {
             return Err(Beyond::Parts {
                 parts,
                 most: MOST_PARTS,
             });
         }
-        Ok(parts)
+        let ways = ways.into_iter().filter(|_| has_movements);
+        // Bevy also keeps each shape once by itself, with its texts.
+        let shapes = self.root.meshes.iter().map(|mesh| self.shape(mesh).bytes);
+        let bytes = ways.chain(shapes).fold(bytes, u64::saturating_add);
+        Ok(parts.saturating_mul(ONE_PART).saturating_add(bytes))
     }
 
-    /// Returns how many things Bevy makes for a node: one for itself and one for each piece of its
-    /// shape.
-    fn parts_of(&self, node: usize) -> u64 {
-        let shape = self.root.nodes.get(node).and_then(|node| node.mesh);
-        let shape = shape.and_then(|shape| self.root.get(shape));
-        shape.map_or(1, |shape| length(&shape.primitives).saturating_add(1))
+    /// Returns for each node what Bevy makes for it in one place: a part for itself, one for each
+    /// piece of its shape and one for its light.
+    fn what_nodes_take(&self) -> Vec<Takes> {
+        // Many nodes can have the same shape.
+        let shapes: Vec<Takes> = self
+            .root
+            .meshes
+            .iter()
+            .map(|mesh| self.shape(mesh))
+            .collect();
+        let nodes = self.root.nodes.iter().map(|node| {
+            let own = Takes {
+                parts: 1,
+                bytes: text(node.name.as_ref()).saturating_add(text(node.extras.as_ref())),
+            };
+            let shape = node.mesh.and_then(|shape| shapes.get(shape.value()));
+            let shape = shape.copied().unwrap_or_default();
+            let skin = node.skin.and_then(|skin| self.root.get(skin));
+            let joints = skin.map_or(0, |skin| length(&skin.joints));
+            let joints = joints.saturating_mul(ONE_JOINT);
+            let skin = Takes {
+                parts: 0,
+                bytes: joints.saturating_mul(shape.parts),
+            };
+            own.and(shape).and(skin).and(self.light(node))
+        });
+        nodes.collect()
+    }
+
+    fn shape(&self, mesh: &Mesh) -> Takes {
+        let own = text(mesh.name.as_ref()).saturating_mul(2);
+        let own = own.saturating_add(text(mesh.extras.as_ref()));
+        let pieces = mesh.primitives.iter().map(|piece| {
+            let look = piece.material.and_then(|look| self.root.get(look));
+            // Bevy puts both names together, and also keeps each one.
+            let look = look.map_or(0, |look| {
+                let name = text(look.name.as_ref()).saturating_mul(2);
+                name.saturating_add(text(look.extras.as_ref()))
+            });
+            Takes {
+                parts: 1,
+                bytes: [own, text(piece.extras.as_ref()), look]
+                    .into_iter()
+                    .fold(0, u64::saturating_add),
+            }
+        });
+        let first = mesh.primitives.first();
+        let changes = first.and_then(|piece| piece.targets.as_ref());
+        let changes = changes.map_or(0, |changes| length(changes));
+        let weights = mesh.weights.as_ref().map_or(0, |weights| length(weights));
+        let weights = Takes {
+            parts: 0,
+            bytes: changes.max(weights).saturating_mul(4),
+        };
+        pieces.fold(weights, Takes::and)
+    }
+
+    fn light(&self, node: &Node) -> Takes {
+        let light = node.extensions.as_ref();
+        let light = light.and_then(|more| more.khr_lights_punctual.as_ref());
+        let Some(light) = light else {
+            return Takes::default();
+        };
+        let light = self.root.get(light.light);
+        Takes {
+            parts: 1,
+            bytes: light.map_or(0, |light| {
+                text(light.name.as_ref()).saturating_add(text(light.extras.as_ref()))
+            }),
+        }
     }
 
     /// Returns how much the data takes. Bevy reads a file again for each buffer that names it.

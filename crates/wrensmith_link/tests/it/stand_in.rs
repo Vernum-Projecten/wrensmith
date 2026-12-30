@@ -148,11 +148,7 @@ fn play() -> Outcome {
                         link.leave(Leaving::NoGraphics);
                         return Ok(());
                     }
-                    Input::Text { text } => link.tell(Event::Problem {
-                        file: None,
-                        text,
-                        reason: None,
-                    })?,
+                    Input::Text { text } => link.tell(says(text))?,
                     _ => link.show(drawing(size, number)?),
                 }
             }
@@ -347,6 +343,15 @@ pub(crate) fn within<T>(limit: Duration, wait: impl Future<Output = T>) -> Optio
 fn not_readable(error: &dyn std::error::Error) -> Refusal {
     Refusal::ProjectNotReadable {
         problem: Text::shortened(&error.to_string()),
+        reason: None,
+    }
+}
+
+fn says(text: Text) -> Event {
+    Event::Problem {
+        file: None,
+        scene: None,
+        text,
         reason: None,
     }
 }

@@ -348,10 +348,22 @@ fn the_user_hears_that_there_are_more_problems() {
     assert_eq!(reason.as_ref(), Some(&more));
 }
 
+#[test]
+fn a_problem_names_the_scene_that_has_it() {
+    let mut app = app();
+    let scene = path("assets/a.bsn");
+    add(app.world_mut(), &scene, document("#A village::Goblin"));
+    let first = app.world().resource::<Problems>().waiting().next();
+    assert!(matches!(
+        first,
+        Some(Event::Problem { scene: Some(told), .. }) if *told == scene
+    ));
+}
+
 /// Returns why a scene is not written.
 fn refused(document: &Document) -> Reason {
     match document.write() {
-        Err(trouble) => match trouble.into_event(None) {
+        Err(trouble) => match trouble.into_event(None, None) {
             Event::Problem { reason, .. } => reason.expect("a reason"),
             other => panic!("{other:?}"),
         },
@@ -607,4 +619,68 @@ fn a_scene_brings_no_resource_into_the_engine() {
     app.update();
     let rain = app.world().get_resource::<Weather>().map(|own| own.rain);
     assert_eq!(rain, Some(2.0));
+}
+
+/// Bevy tells it late, and then another scene can be in the view.
+#[test]
+fn a_missing_file_is_told_for_the_scene_that_wants_it() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    fs::create_dir_all(folder.path().join("assets"))?;
+    let root = ProjectRoot::open(folder.path())?;
+    let wants = |file: &str| format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
+    let round = |app: &mut App| {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    let told = |app: &App| -> Vec<(Option<PathInProject>, Option<PathInProject>)> {
+        let waiting = app.world().resource::<Problems>().waiting();
+        let about = waiting.map(|event| match event {
+            Event::Problem { file, scene, .. } => (scene.clone(), file.clone()),
+            other => panic!("{other:?}"),
+        });
+        about.collect()
+    };
+    for rounds in 0..3 {
+        let mut app = app();
+        app.world().resource::<Files>().open(root.clone());
+        let (first, second) = (path("assets/a.bsn"), path("assets/b.bsn"));
+        add(app.world_mut(), &first, document(&wants("no.png")));
+        for _ in 0..rounds {
+            round(&mut app);
+        }
+        add(app.world_mut(), &second, document("#B"));
+        app.world_mut().resource_mut::<Problems>().forget_waiting();
+        (0..20).for_each(|_| round(&mut app));
+        assert_eq!(told(&app), [], "after {rounds} rounds");
+        assert!(show_open(app.world_mut(), &first));
+        (0..20).for_each(|_| round(&mut app));
+        let expected = [(Some(first), Some(path("assets/no.png")))];
+        assert_eq!(told(&app), expected, "after {rounds} rounds");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_without_a_place_in_the_project_is_named() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    fs::create_dir_all(folder.path().join("assets"))?;
+    let mut app = app();
+    let root = ProjectRoot::open(folder.path())?;
+    app.world().resource::<Files>().open(root);
+    let text = "bevy_sprite::sprite::Sprite { image: \"../../out.png\" }";
+    add(app.world_mut(), &path("assets/a.bsn"), document(text));
+    for _ in 0..20 {
+        app.update();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let problem = app.world().resource::<Problems>().waiting().next();
+    let Some(Event::Problem {
+        reason: Some(reason),
+        ..
+    }) = problem
+    else {
+        panic!("{problem:?}");
+    };
+    assert_eq!(*reason, Reason::new(reason.code).with("../../out.png"));
+    Ok(())
 }

@@ -37,3 +37,4 @@ pub use kept::ListError;
 pub use path::{PathError, ProjectPath, ProjectRoot};
 pub use readable::readable;
 pub use save::{Access, SaveError, Saving, create_private_folder, save, save_if};
+pub use save::{move_folder, move_to_free_place};

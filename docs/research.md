@@ -600,6 +600,41 @@ Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing wa
   change of colour. <https://brand.github.com/foundations/logo> The rules of GitLab could not be
   read.
 
+### What Git does, tried out
+
+Read in the documentation of [Git 2.98.0](https://github.com/git/git/tree/v2.98.0/Documentation) and tried
+on 30 December 2026 on macOS, with Git 2.54.0 of Apple and with 2.34.1 that we built.
+
+- `status --porcelain=v2 -z` keeps its form for programs, and `GIT_OPTIONAL_LOCKS=0` keeps it from writing the
+  index. <https://git-scm.com/docs/git-status> and <https://git-scm.com/docs/git>
+- A repository inside the project with `core.fsmonitor` had its program started by `status`, `diff-index -p`,
+  `switch` without `--quiet`, `add -A`, a `commit` with nothing in it, and `rebase` of 2.34.1. It was not
+  started by `update-index --stdin`, `reset -- path` and `restore`.
+- `diff.ignoreSubmodules=dirty` stops all of these but `add -A`. `ignore = none` in `.gitmodules` is stronger than
+  that setting: `git merge` runs `git stash create`, which then enters the submodule. Only
+  `submodule.<name>.ignore` on the command line is stronger again.
+  <https://git-scm.com/docs/gitmodules>
+- `--config-env` takes a setting whose name has a `=`. Git 2.34.1 has it too.
+- `switch --no-overwrite-ignore` and a merge that only goes forward refuse to write over an ignored file. A
+  real merge and a rebase write over it all the same. <https://git-scm.com/docs/git-merge>
+- `user.useConfigOnly=true` ends a commit without a name with code 128. Without it Git takes the name of the
+  computer. <https://git-scm.com/docs/git-config#Documentation/git-config.txt-useruseConfigOnly>
+- `GIT_TRACE2_EVENT` names each hook with its code. <https://git-scm.com/docs/api-trace2>
+- `push --porcelain` has one line for each branch, with a sign for refused. A hook here that says no gives no
+  line. <https://git-scm.com/docs/git-push#_output>
+- `GIT_REFLOG_ACTION` names the entry of a commit in the log of `HEAD`. The entry has the commit before, which
+  Git compares under its lock. <https://git-scm.com/docs/git-update-ref#_logging_updates>
+- `checkout-index` without `--force` writes over nothing, and `--prefix` writes into another folder.
+  <https://git-scm.com/docs/git-checkout-index>
+- Git compares a file again when it is not older than the index, so a copy of an index needs the time of the
+  original. <https://git-scm.com/docs/racy-git>
+- `SSH_ASKPASS_REQUIRE=force` makes SSH ask through a program also when there is a terminal. OpenSSH has it
+  since 8.4. <https://man.openbsd.org/ssh.1#SSH_ASKPASS_REQUIRE> An older one asks that way when it has no
+  terminal, which is so in the app.
+- A repository with 20,000 files, on a Mac under heavy load, with a release build: 60 ms for the state without a
+  change, 195 ms with 200 changed and 5,000 new files, 1.1 s to commit one part of a file, 2.6 s to commit 5,199
+  files. 501 branches here and 501 on a server were listed in 0.3 s.
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.
@@ -1118,6 +1153,11 @@ Git 2.54:
   a name. macOS and Linux do neither. <https://doc.rust-lang.org/std/path/fn.absolute.html>
   <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> Git on Windows did the first in our
   tests, with a link in a `.git` file. Cargo takes `..` out itself, on every system.
+- Moving a file without writing over another one, read on 2026-12-30: `renameat2` with `RENAME_NOREPLACE`
+  on Linux (<https://man7.org/linux/man-pages/man2/rename.2.html>), `renamex_np` with `RENAME_EXCL` in the
+  manual of macOS, and `MoveFileExW` without a flag on Windows
+  (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
+  library has only `std::fs::rename`, which replaces.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes

@@ -27,13 +27,12 @@ tempfile.workspace = true
 thiserror.workspace = true
 toml_edit.workspace = true
 
-# Only macOS has two ways to flush a file, and the standard library offers one of them.
-[target.'cfg(target_os = "macos")'.dependencies]
-rustix.workspace = true
-
 # Who the user is, and the name of another one.
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
+# Only macOS has two ways to flush a file, and the standard library offers one of them. It also has no way
+# to move a file without writing over another one.
+rustix.workspace = true
 
 # The standard library gives neither the number of a folder on Windows nor its owner.
 [target.'cfg(windows)'.dependencies]
