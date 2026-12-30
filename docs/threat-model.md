@@ -54,6 +54,7 @@ cannot make untrusted code safe.
 | T-39 | The sign-in for a Git server is kept or shown by the app. | Git and SSH ask through a private channel. The answer goes to them only, is taken out of their words, and is written nowhere. Variables that make Git write such things down are taken away. |
 | T-40 | An address such as `ext::command` starts a program when somebody gets a project or fetches. | The app takes known kinds of addresses only. It also asks Git for the address after all settings, before each fetch, pull and push. |
 | T-41 | The name of a file or a branch begins with `-` or holds a line break, and becomes an option or a second command. | Names go in as a list with zeros between them, with a fixed front, or are refused. No shell is used. |
+| T-42 | An editor or an AI tool writes or commits while the app throws changes away or commits, and its work is gone. | Files move aside in one step before they are compared, and nothing is written over. The log of `HEAD` tells which commit came before ours. Tests let another program act between any two steps. A short moment is left when a merge or a rebase is left ([ADR 0035](adr/0035-git-in-the-app.md)). |
 
 ## Accepted risk
 

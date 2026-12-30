@@ -190,6 +190,16 @@ fn the_newer_way_to_keep_branches_works_too() -> Answer {
     let state = repository.state(&quiet())?;
     assert_eq!(state.going_on, Some(GoingOn::CherryPick));
     assert_eq!(repository.branches(&quiet())?.here.len(), 2);
+    game.git(&["cherry-pick", "--abort"])?;
+    for number in ["one", "two"] {
+        game.write(number, number)?;
+        let what = crate::support::whole(&repository.state(&quiet())?, &[number])?;
+        let new = crate::support::new_commit(number, what);
+        let committed = repository.commit(&new, &quiet());
+        let committed = committed.map_err(|error| crate::support::told(&error))?;
+        assert_eq!(game.git(&["rev-parse", "HEAD"])?, committed.commit.as_str());
+        assert!(committed.left.is_none(), "{committed:?}");
+    }
     Ok(())
 }
 

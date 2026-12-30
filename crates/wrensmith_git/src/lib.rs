@@ -42,7 +42,7 @@
 //!     let new = NewCommit {
 //!         message: "Creatures that are fast use more energy".into(),
 //!         what: state.files.into_iter().map(|file| Choice::Whole(file.path)).collect(),
-//!         replaces_the_last: false,
+//!         replaces: None,
 //!         index_can_go: false,
 //!     };
 //!     show(repository.commit(&new, &watch)?);
@@ -64,6 +64,7 @@ mod changes;
 mod commit;
 mod index;
 mod names;
+mod on_disk;
 mod problem;
 mod program;
 mod remotes;

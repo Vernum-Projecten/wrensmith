@@ -78,17 +78,17 @@ impl Repository {
             mut on_servers,
             heads,
         } = read(&String::from_utf8_lossy(&answer)).ok_or(Problem::StrangeAnswer)?;
-        let main = main(&here, &on_servers, &heads);
-        if let Some(main) = &main {
-            let merged = self.merged_into(main, watch)?;
+        let main = find_main(&here, &on_servers, &heads);
+        if let Some(main_place) = &main {
+            let merged = self.merged_into(main_place, watch)?;
             for branch in &mut here {
                 let place = Place::Branch(branch.name.clone());
-                branch.is_merged = place != *main
+                branch.is_merged = place != *main_place
                     && merged.contains(&format!("refs/heads/{}", branch.name.foreign().raw()));
             }
             for branch in &mut on_servers {
                 let place = Place::OnServer(branch.name.clone());
-                branch.is_merged = place != *main
+                branch.is_merged = place != *main_place
                     && merged.contains(&format!("refs/remotes/{}", branch.name.foreign().raw()));
             }
         }
@@ -189,7 +189,7 @@ fn read_apart(text: &str) -> Option<Apart> {
 /// Finds the main branch: what the server says, with `origin` first, and then the usual names.
 ///
 /// The server knows more merged branches than an old copy on this computer.
-fn main(here: &[Branch], on_servers: &[Branch], heads: &[BranchName]) -> Option<Place> {
+fn find_main(here: &[Branch], on_servers: &[Branch], heads: &[BranchName]) -> Option<Place> {
     let is_origin = |name: &&BranchName| name.foreign().raw().starts_with("origin/");
     let told = heads.iter().find(is_origin).or_else(|| heads.first());
     let has =
@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(apart, expected);
         assert!(read.here[0].is_open && !read.here[1].is_open);
         assert_eq!(read.on_servers.len(), 1);
-        let main = main(&read.here, &read.on_servers, &read.heads);
+        let main = find_main(&read.here, &read.on_servers, &read.heads);
         assert_eq!(
             main,
             Some(Place::OnServer(BranchName::from_git("origin/trunk")))

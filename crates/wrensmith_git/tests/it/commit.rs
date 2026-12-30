@@ -144,11 +144,12 @@ fn the_first_commit_and_a_changed_last_one() -> Answer {
         ("First", false)
     );
     let mut new = new_commit("Better", Vec::new());
-    new.replaces_the_last = true;
+    new.replaces = Some(last.commit);
     repository.commit(&new, &quiet())?;
     assert_eq!(game.git(&["log", "--format=%s"])?, "Better");
     assert_eq!(game.committed("a")?, "b");
     new.what = whole(&repository.state(&quiet())?, &["a", "b"])?;
+    new.replaces = Some(repository.last_commit(&quiet())?.commit);
     repository.commit(&new, &quiet())?;
     assert_eq!(game.git(&["rev-list", "--count", "HEAD"])?, "1");
     assert_eq!(game.committed("a")?, "a\nb");
@@ -354,5 +355,112 @@ fn a_locked_index_is_waited_for_and_told() -> Answer {
     assert!(matches!(left.problem(), Problem::Locked), "{}", told(&left));
     assert_eq!(game.committed("src/main.rs")?, "changed");
     fs::remove_file(lock)?;
+    Ok(())
+}
+
+/// The hook runs when the commit is there already.
+#[test]
+fn a_commit_that_is_stopped_too_late_is_told_as_made() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.hook("post-commit", "touch reached; sleep 1000")?;
+    game.write("src/main.rs", "changed\n")?;
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
+    let reached = game.folder.join("reached");
+    let goes_on = || !reached.exists();
+    let watch = wrensmith_git::Watch::new(&|_| {}, &goes_on);
+    let committed = repository.commit(&new_commit("Late", what), &watch);
+    let committed = committed.map_err(|error| told(&error))?;
+    assert!(committed.left.is_none(), "{committed:?}");
+    assert_eq!(game.git(&["rev-parse", "HEAD"])?, committed.commit.as_str());
+    // The index knows it, so the next commit in a terminal does not undo it.
+    assert_eq!(game.git(&["diff", "--cached", "--name-only"])?, "");
+    Ok(())
+}
+
+/// A commit of a tool in the terminal. The variables for our own command do not count for it.
+#[cfg(unix)]
+const AGENT: &str = "(unset GIT_INDEX_FILE GIT_REFLOG_ACTION GIT_CONFIG_PARAMETERS; \
+     echo theirs > agent; \"$git\" add agent; \"$git\" commit --quiet --no-verify --message Agent)";
+
+/// Another program commits after our last look and before Git begins.
+#[cfg(unix)]
+#[test]
+fn a_commit_just_before_ours_is_not_undone() -> Answer {
+    let mut app = App::new()?;
+    let folder = app.game()?.folder;
+    let once = app.path("once").display().to_string();
+    app.between(&format!(
+        "case \"$*\" in *'commit --quiet --file'*) if mkdir '{once}' 2>/dev/null; then {AGENT}; fi;; esac"
+    ))?;
+    let game = crate::support::Game { app: &app, folder };
+    game.write("mine", "mine\n")?;
+    let repository = game.open()?;
+    let new = new_commit("Mine", whole(&repository.state(&quiet())?, &["mine"])?);
+    let committed = problem(repository.commit(&new, &quiet()))?;
+    assert!(
+        matches!(committed, Problem::ChangedMeanwhile(_)),
+        "{committed:?}"
+    );
+    assert_eq!(game.git(&["log", "--format=%s"])?, "Agent\nThe start");
+    assert_eq!(game.committed("agent")?, "theirs");
+    let state = repository.state(&quiet())?;
+    assert_eq!(listed(&state), ["mine New"]);
+    repository
+        .commit(&new, &quiet())
+        .map_err(|error| told(&error))?;
+    assert_eq!(game.committed("agent")?, "theirs");
+    Ok(())
+}
+
+/// Another program commits right after ours, with an index that does not know our commit yet.
+#[cfg(unix)]
+#[test]
+fn a_commit_that_undoes_ours_is_told() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.hook(
+        "post-commit",
+        &format!("git=git; if mkdir once 2>/dev/null; then {AGENT}; fi"),
+    )?;
+    game.write(".git/info/exclude", "once\n")?;
+    game.write("mine", "mine\n")?;
+    let repository = game.open()?;
+    let new = new_commit("Mine", whole(&repository.state(&quiet())?, &["mine"])?);
+    let committed = repository
+        .commit(&new, &quiet())
+        .map_err(|error| told(&error))?;
+    let left = committed
+        .left
+        .ok_or("the other commit does not have our file")?;
+    assert!(
+        matches!(left.problem(), Problem::Crossed(_)),
+        "{}",
+        told(&left)
+    );
+    // It is in the history and on the disk, and shows as something to commit.
+    assert_eq!(
+        game.git(&["show", &format!("{}:mine", committed.commit)])?,
+        "mine"
+    );
+    assert_eq!(listed(&repository.state(&quiet())?), ["mine New"]);
+    Ok(())
+}
+
+/// An agent committed after the person opened the last commit to change its message.
+#[test]
+fn only_the_commit_that_the_person_saw_is_replaced() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let repository = game.open()?;
+    let seen = repository.last_commit(&quiet())?;
+    game.write("agent", "x")?;
+    game.save("Agent")?;
+    let mut new = new_commit("Better words", Vec::new());
+    new.replaces = Some(seen.commit);
+    let replaced = problem(repository.commit(&new, &quiet()))?;
+    assert!(matches!(replaced, Problem::ChangedMeanwhile(_)));
+    assert_eq!(game.git(&["log", "--format=%s"])?, "Agent\nThe start");
     Ok(())
 }

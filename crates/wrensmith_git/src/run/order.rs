@@ -96,6 +96,18 @@ impl Order {
         self
     }
 
+    /// Puts a name of its own before the entry that the command writes into the log of `HEAD`.
+    ///
+    /// <https://git-scm.com/docs/git#Documentation/git.txt-GITREFLOGACTION>
+    pub(crate) fn named_in_the_log(mut self, name: &str) -> Result<Self, RequestError> {
+        // Somebody can have switched the log off, and this entry has to be there.
+        let words = [Word::fixed("-c"), Word::fixed("core.logAllRefUpdates=true")];
+        self.words.splice(0..0, words);
+        let name = Word::name(&Foreign::<String>::from(name))?;
+        self.environment.push(("GIT_REFLOG_ACTION", name));
+        Ok(self)
+    }
+
     /// Gives the command something to read.
     pub(crate) fn input(mut self, input: Vec<u8>) -> Self {
         self.input = input;

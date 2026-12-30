@@ -4,10 +4,12 @@
 //! Making a commit from what the person chose.
 //!
 //! - `chosen`: checks the choice against the present state, and says what the index has to hold
+//! - `log`: whether our commit is there, and which one came before it
 //! - `make`: the commit itself
 //! - `person`: who makes it
 
 mod chosen;
+mod log;
 mod make;
 mod person;
 

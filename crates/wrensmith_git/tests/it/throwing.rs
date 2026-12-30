@@ -16,7 +16,7 @@ use crate::support::{Answer, App, listed, problem, quiet, told, whole};
 pub(crate) struct Everything;
 
 impl InCheckpoint for Everything {
-    fn holds(&self, _file: &Path) -> bool {
+    fn holds(&self, _file: &Path, _now: &Path) -> bool {
         true
     }
 }
@@ -25,7 +25,7 @@ impl InCheckpoint for Everything {
 struct AllBut(PathBuf, RefCell<Vec<PathBuf>>);
 
 impl InCheckpoint for AllBut {
-    fn holds(&self, file: &Path) -> bool {
+    fn holds(&self, file: &Path, _now: &Path) -> bool {
         self.1.borrow_mut().push(file.to_owned());
         !file.ends_with(&self.0)
     }
@@ -224,5 +224,114 @@ fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
         );
     }
     assert_eq!(game.read("src/main.rs")?, "ours\n");
+    Ok(())
+}
+
+/// Files that Git does not know, or not any more, stand where others come back.
+#[test]
+fn what_stands_in_the_place_of_a_file_needs_the_checkpoint() -> Answer {
+    // What the last commit has, what is on the disk now, and what is thrown away.
+    for (old, now, chosen) in [
+        (".env", ".env", ".env"),
+        ("level", "level/one.txt", "level"),
+        ("level/one.txt", "level", "level/one.txt"),
+        (".env", ".env", ".env.example"),
+    ] {
+        let app = App::new()?;
+        let game = app.game()?;
+        let text = "KEY=example\nHOST=a\nPORT=b\nNAME=c\n";
+        game.write(old, text)?;
+        game.write(".gitignore", ".env\n")?;
+        game.git(&["add", "--force", old])?;
+        game.save("Before")?;
+        if chosen != old {
+            game.write(chosen, text)?;
+            game.git(&["add", chosen])?;
+        }
+        game.git(&["rm", "--quiet", "--cached", old])?;
+        fs::remove_file(game.folder.join(old))?;
+        if old != now && old.contains('/') {
+            fs::remove_dir(game.folder.join("level"))?;
+        }
+        game.write(now, "hours of work, and quite another text\n")?;
+        let repository = game.open()?;
+        let what = whole(&repository.state(&quiet())?, &[chosen])?;
+        let checkpoint = AllBut(now.into(), RefCell::default());
+        let thrown = repository.throw_away(&what, true, &checkpoint, &quiet());
+        let Problem::NotInCheckpoint(missing) = problem(thrown)? else {
+            return Err(format!("{now} is in no checkpoint").into());
+        };
+        assert_eq!(
+            missing.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            [now]
+        );
+        assert_eq!(game.read(now)?, "hours of work, and quite another text\n");
+        repository
+            .throw_away(&what, true, &Everything, &quiet())
+            .map_err(|error| told(&error))?;
+        assert_eq!(game.read(old)?, text, "{old} {now} {chosen}");
+    }
+    Ok(())
+}
+
+/// The other side took a file out and ignores it, and somebody made one of their own.
+#[test]
+fn leaving_needs_the_checkpoint_for_an_ignored_file() -> Answer {
+    for what in ["merge", "cherry-pick"] {
+        let app = App::new()?;
+        let game = app.game()?;
+        game.write(".env", "KEY=example\n")?;
+        game.save("Before")?;
+        game.git(&["switch", "--quiet", "--create", "other"])?;
+        game.git(&["rm", "--quiet", ".env"])?;
+        game.write(".gitignore", ".env\n")?;
+        game.write("src/main.rs", "theirs\n")?;
+        game.save("Theirs")?;
+        game.git(&["switch", "--quiet", "main"])?;
+        game.write("src/main.rs", "ours\n")?;
+        game.save("Ours")?;
+        assert!(game.git(&[what, "other"]).is_err());
+        game.write(".env", "KEY=the real one\n")?;
+        let repository = game.open()?;
+        let checkpoint = AllBut(".env".into(), RefCell::default());
+        let left = repository.leave(&checkpoint, &quiet());
+        assert!(matches!(problem(left)?, Problem::NotInCheckpoint(files) if files.len() == 1));
+        assert_eq!(game.read(".env")?, "KEY=the real one\n");
+        repository
+            .leave(&Everything, &quiet())
+            .map_err(|error| told(&error))?;
+        assert_eq!(game.read(".env")?, "KEY=example\n");
+    }
+    Ok(())
+}
+
+/// An editor saves a file while Git still writes another one.
+#[cfg(unix)]
+#[test]
+fn what_is_saved_while_throwing_away_stays() -> Answer {
+    let mut app = App::new()?;
+    let game = app.game()?;
+    game.write("lines", "a\nb\nc\n")?;
+    game.save("Before")?;
+    let folder = game.folder.clone();
+    let save = format!(
+        "printf 'A\\nb\\nc\\nsaved\\n' > '{}/lines'",
+        folder.display()
+    );
+    app.between(&format!(
+        "case \"$*\" in *'restore --source'*|*checkout-index*) {save};; esac"
+    ))?;
+    let game = crate::support::Game { app: &app, folder };
+    game.write("lines", "A\nb\nc\n")?;
+    game.write("src/main.rs", "changed\n")?;
+    let repository = game.open()?;
+    let changes = changes_of(&repository, "lines")?;
+    let mut lines = ChosenLines::none_of(changes).ok_or("no lines")?;
+    lines.choose_part(0, true);
+    let mut what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
+    what.push(Choice::Lines(lines));
+    let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+    assert!(matches!(problem(thrown)?, Problem::ChangedMeanwhile(files) if files.len() == 1));
+    assert_eq!(game.read("lines")?, "A\nb\nc\nsaved\n");
     Ok(())
 }

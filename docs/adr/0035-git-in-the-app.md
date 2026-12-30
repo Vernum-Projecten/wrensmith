@@ -3,7 +3,7 @@
 
 # 0035: Git is a full part of the app, and runs the Git of the computer
 
-Status: accepted, 2026-12-29. Points 10 to 15 added on 2026-12-30.
+Status: accepted, 2026-12-29. Points 10 to 16 added on 2026-12-30.
 
 ## Context
 
@@ -54,6 +54,20 @@ to sign in to GitHub and GitLab.
     SSH agent of the computer comes first, as in a terminal.
 15. **No name is made up.** Without `user.name` and `user.email` there is no commit, and the app says where
     to write them. Git would take the name of the computer.
+
+16. **Other programs work in the same project at the same time.** An AI tool or an editor can write or commit
+    between two steps of ours.
+    - Files that are thrown away move into a folder of ours first, which is one step. Only then they are
+      compared with the checkpoint, and what comes back takes a free place only. What somebody wrote in that
+      moment stays, or the app names the folder with it.
+    - Our commit has a name of its own in the log of `HEAD` (`git reflog`). That says for certain whether it
+      was made and which commit came before it. When that is another one than the person saw, the app takes its
+      own commit away again.
+    - A commit of another program right after ours, with an index from before, can take ours back. The app
+      tells it. Only a lock on the index would prevent it, for as long as all hooks run, and it would stay when
+      the app is killed.
+    - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
+      it, and what is written in that short moment can be lost.
 
 The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
 and lists of projects in phase 2. Merging and pull requests in phase 3.

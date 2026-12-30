@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -34,7 +35,7 @@ impl PrivateIndex {
     /// Makes a copy. It keeps what Git remembers about each file, so Git reads only the changed ones.
     pub(crate) fn copy_of(repository: &Repository) -> io::Result<Self> {
         let index = Self::empty(repository)?;
-        match std::fs::copy(repository.inside().join("index"), &index.file) {
+        match copy_with_time(&repository.inside().join("index"), &index.file) {
             // A new repository has none.
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(index),
@@ -44,6 +45,18 @@ impl PrivateIndex {
     pub(crate) fn file(&self) -> &Path {
         &self.file
     }
+}
+
+/// Copies an index with the time when Git wrote it.
+///
+/// Git compares a file again when it is not older than the index. With a newer time, a file that changed
+/// in the same moment and kept its size would count as unchanged.
+/// <https://git-scm.com/docs/racy-git>
+fn copy_with_time(from: &Path, to: &Path) -> io::Result<()> {
+    let mut from = File::open(from)?;
+    let mut to = File::create_new(to)?;
+    io::copy(&mut from, &mut to)?;
+    to.set_modified(from.metadata()?.modified()?)
 }
 
 /// What the index should say about one path.
@@ -170,4 +183,27 @@ fn on(order: Order, index: Option<&PrivateIndex>) -> Result<Order, GitError> {
         Some(index) => order.with_index(index.file())?,
         None => order,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use super::*;
+
+    #[test]
+    fn a_copy_of_an_index_is_as_old_as_the_index() -> io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let (from, to) = (folder.path().join("index"), folder.path().join("copy"));
+        std::fs::write(&from, "DIRC")?;
+        let time = SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_700);
+        File::options()
+            .write(true)
+            .open(&from)?
+            .set_modified(time)?;
+        copy_with_time(&from, &to)?;
+        assert_eq!(std::fs::metadata(&to)?.modified()?, time);
+        assert_eq!(std::fs::read(&to)?, b"DIRC");
+        Ok(())
+    }
 }

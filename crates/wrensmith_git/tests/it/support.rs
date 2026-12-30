@@ -105,6 +105,25 @@ impl App {
         Folders::inside(&self.path("app"), Build::Release)
     }
 
+    /// Puts a shell script in the place of Git for the app. It gets the real one as `$git`.
+    #[cfg(unix)]
+    pub(crate) fn between(&mut self, script: &str) -> Answer {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = std::env::var_os("PATH").ok_or("no PATH")?;
+        let git = std::env::split_paths(&path).map(|folder| folder.join("git"));
+        let git = git.into_iter().find(|git| git.is_file()).ok_or("no Git")?;
+        let script = format!(
+            "#!/bin/sh\ngit='{}'\n{script}\nexec \"$git\" \"$@\"\n",
+            git.display()
+        );
+        self.write("between/git", script)?;
+        fs::set_permissions(self.path("between/git"), fs::Permissions::from_mode(0o755))?;
+        let mut folders = vec![self.path("between")];
+        folders.extend(std::env::split_paths(&path));
+        self.set("PATH", std::env::join_paths(folders)?);
+        Ok(())
+    }
+
     /// Runs Git as a person in a terminal does.
     #[expect(
         clippy::disallowed_types,
@@ -301,7 +320,7 @@ pub(crate) fn new_commit(message: &str, what: Vec<Choice>) -> NewCommit {
     NewCommit {
         message: message.to_owned(),
         what,
-        replaces_the_last: false,
+        replaces: None,
         index_can_go: false,
     }
 }

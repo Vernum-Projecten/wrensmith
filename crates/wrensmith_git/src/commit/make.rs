@@ -25,9 +25,9 @@ pub struct NewCommit {
     ///
     /// While two branches are joined, the commit also holds what Git joined by itself.
     pub what: Vec<Choice>,
-    /// Whether it takes the place of the last commit. Then `what` can be empty, to change the message
-    /// only. Ask first when [`LastCommit::is_on_a_server`] says so.
-    pub replaces_the_last: bool,
+    /// The commit whose place it takes: [`LastCommit::commit`] as the person saw it. Then `what` can be
+    /// empty, to change the message only. Ask first when [`LastCommit::is_on_a_server`] says so.
+    pub replaces: Option<CommitId>,
     /// Whether a version of a chosen file may go that only the index has. See
     /// [`Problem::IndexHasMore`].
     pub index_can_go: bool,
@@ -43,6 +43,8 @@ pub struct Committed {
     pub words: Words,
     /// Why the index does not know the commit yet. The commit itself is whole. The next look at the state
     /// can show its files as changed until this is solved.
+    ///
+    /// With [`Problem::Crossed`] another program made a commit in the same moment.
     pub left: Option<GitError>,
 }
 
@@ -70,7 +72,8 @@ impl Repository {
     /// # Errors
     ///
     /// Returns a [`GitError`] when there is no commit. The files and the index are as they were, except for
-    /// what a hook changed, and for files that were chosen in the middle of a merge.
+    /// what a hook changed, and for files that were chosen in the middle of a merge. With
+    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours.
     pub fn commit(&self, new: &NewCommit, watch: &Watch<'_>) -> Result<Committed, GitError> {
         if new.message.trim().is_empty() {
             return Err(Problem::NoMessage.into());
@@ -78,7 +81,7 @@ impl Repository {
         let state = self.state(watch)?;
         match &state.going_on {
             Some(going_on) if going_on.ends_with_a_commit() => {
-                if new.replaces_the_last {
+                if new.replaces.is_some() {
                     return Err(Problem::GoingOn(going_on.clone()).into());
                 }
                 return self.commit_all(new, &state, watch);
@@ -88,10 +91,10 @@ impl Repository {
             }
             _ => {}
         }
-        if new.replaces_the_last && state.head.last().is_none() {
-            return Err(Problem::NoCommit.into());
+        if new.replaces.is_some() && new.replaces.as_ref() != state.head.last() {
+            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
-        let only_the_message = new.replaces_the_last && new.what.is_empty();
+        let only_the_message = new.replaces.is_some() && new.what.is_empty();
         let chosen = if only_the_message {
             Vec::new()
         } else {
@@ -118,19 +121,20 @@ impl Repository {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
         let order = commit_order(new).with_index(index.file())?;
-        let words = self.make(order, watch)?;
-        let commit = self.last(watch)?.ok_or(Problem::StrangeAnswer)?;
+        let made = self.make(order, watch)?;
         // The index of the person does not know the commit yet. The commit is there, so it cannot be
         // stopped any more.
         let watch = watch.without_stop();
-        let left = self
-            .paths_between(before, &commit, &watch)
-            .and_then(|paths| self.reset_in_index(&paths, None, &watch))
-            .err();
+        let mut left = None;
+        if made.before.as_ref() != before {
+            // Another one came after our last look, and ours holds the old versions of its files.
+            left = Some(self.take_back(&made, &watch)?);
+        }
+        let known = self.make_known(before, &made.commit, &watch);
         Ok(Committed {
-            commit,
-            words,
-            left,
+            commit: made.commit,
+            words: made.words,
+            left: left.or(known.err()),
         })
     }
 
@@ -171,20 +175,35 @@ impl Repository {
         self.person(watch)?;
         let entries: Vec<Entry> = chosen.iter().flat_map(|(file, _)| whole(file)).collect();
         self.put_into_index(&entries, None, watch)?;
-        let words = self.make(commit_order(new), watch)?;
+        // This is the index of the person, so it knows also what came in between.
+        let made = self.make(commit_order(new), watch)?;
         Ok(Committed {
-            commit: self.last(watch)?.ok_or(Problem::StrangeAnswer)?,
-            words,
+            commit: made.commit,
+            words: made.words,
             left: None,
         })
     }
 
-    fn make(&self, order: Order, watch: &Watch<'_>) -> Result<Words, GitError> {
-        let done = self.run_on_files(order, None, watch)?;
-        if done.ended.went_well() {
-            Ok(done.words)
+    /// Lets the index of the person know a commit that was made from another one.
+    fn make_known(
+        &self,
+        before: Option<&CommitId>,
+        commit: &CommitId,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        let ours = self.paths_between(before, commit, watch)?;
+        self.reset_in_index(&ours, None, watch)?;
+        // A commit of the whole index that came before this line does not have our files.
+        let last = self.last(watch)?.ok_or(Problem::StrangeAnswer)?;
+        if last == *commit {
+            return Ok(());
+        }
+        let now = self.paths_between(before, &last, watch)?;
+        let now: BTreeSet<RepoPath> = now.into_iter().collect();
+        if ours.iter().all(|path| now.contains(path)) {
+            Ok(())
         } else {
-            Err(GitError::after(done))
+            Err(Problem::Crossed(last).into())
         }
     }
 
@@ -346,7 +365,7 @@ fn commit_order(new: &NewCommit) -> Order {
     // The message is that of the person, so a line that starts with `#` stays.
     let words = ["commit", "--quiet", "--file=-", "--cleanup=whitespace"];
     let order = Order::work(&words).input(new.message.clone().into_bytes());
-    if new.replaces_the_last {
+    if new.replaces.is_some() {
         order.fixed("--amend")
     } else {
         order

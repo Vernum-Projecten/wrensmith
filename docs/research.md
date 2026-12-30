@@ -602,6 +602,12 @@ on 30 December 2026 on macOS, with Git 2.54.0 of Apple and with 2.34.1 that we b
 - `GIT_TRACE2_EVENT` names each hook with its code. <https://git-scm.com/docs/api-trace2>
 - `push --porcelain` has one line for each branch, with a sign for refused. A hook here that says no gives no
   line. <https://git-scm.com/docs/git-push#_output>
+- `GIT_REFLOG_ACTION` names the entry of a commit in the log of `HEAD`. The entry has the commit before, which
+  Git compares under its lock. <https://git-scm.com/docs/git-update-ref#_logging_updates>
+- `checkout-index` without `--force` writes over nothing, and `--prefix` writes into another folder.
+  <https://git-scm.com/docs/git-checkout-index>
+- Git compares a file again when it is not older than the index, so a copy of an index needs the time of the
+  original. <https://git-scm.com/docs/racy-git>
 - `SSH_ASKPASS_REQUIRE=force` makes SSH ask through a program also when there is a terminal. OpenSSH has it
   since 8.4. <https://man.openbsd.org/ssh.1#SSH_ASKPASS_REQUIRE> An older one asks that way when it has no
   terminal, which is so in the app.

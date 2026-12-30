@@ -94,6 +94,16 @@ pub enum Problem {
     /// The checkpoint does not have these files, so nothing would bring them back.
     #[error("the checkpoint does not have all of the files")]
     NotInCheckpoint(Vec<RepoPath>),
+    /// Somebody wrote into files while they were thrown away. What they wrote is in this folder of the
+    /// project now, and in no other place.
+    #[error("files changed while they were thrown away, and lie in {} now", .0.display())]
+    KeptElsewhere(PathBuf),
+    /// Another program made this commit in the same moment, and one of the two commits takes the other
+    /// back. Both are in the history, and the files on the disk are as they were.
+    #[error(
+        "another program made commit {0} in the same moment, and one of the two takes the other back"
+    )]
+    Crossed(CommitId),
 
     /// These files would be written over, also ones that Git ignores. Nothing changed.
     #[error("files with changes would be written over")]
@@ -281,9 +291,10 @@ impl Problem {
             Self::NoRepository => NextStep::MakeRepository,
             Self::GoingOn(_) => NextStep::FinishFirst,
             Self::Conflicts(_) => NextStep::SolveConflicts,
-            Self::ChangedMeanwhile(_) | Self::NoSuchPlace | Self::ServerMoved => {
-                NextStep::LookAgain
-            }
+            Self::ChangedMeanwhile(_)
+            | Self::NoSuchPlace
+            | Self::ServerMoved
+            | Self::Crossed(_) => NextStep::LookAgain,
             Self::NoIdentity => NextStep::SayWhoYouAre,
             Self::HasChanges(_) => NextStep::CommitFirst,
             Self::WouldOverwrite(_) => NextStep::MoveFiles,
@@ -321,6 +332,7 @@ impl Problem {
             | Self::AnotherRepository(_)
             | Self::OnlyWhole(_)
             | Self::NotInCheckpoint(_)
+            | Self::KeptElsewhere(_)
             | Self::NotMerged { .. }
             | Self::BranchInUse(_)
             | Self::Unrelated => NextStep::Nothing,

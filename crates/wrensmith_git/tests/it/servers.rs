@@ -39,6 +39,7 @@ fn commits_go_to_the_server_and_come_from_there() -> Answer {
     let ears = Ears::new(&|question| question.refuse());
     let hear = |news| ears.hear(news);
     let watch = Watch::new(&hear, &|| true);
+    let target = repository.push_target(&main_branch()?, &quiet())?;
     let pushed = repository
         .push(&target, &Force::No, &watch)
         .map_err(|error| told(&error))?;
@@ -164,6 +165,7 @@ fn the_person_chooses_how_two_ways_come_together() -> Answer {
     assert_eq!(repository.pull(Join::AsSet, &quiet())?, Pulled::Joined);
     assert_eq!(parents()?, 1);
     assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "Mine");
+    let target = repository.push_target(&main_branch()?, &quiet())?;
     repository.push(&target, &Force::No, &quiet())?;
     Ok(())
 }
@@ -441,5 +443,54 @@ fn a_fetch_can_be_stopped() -> Answer {
     assert!(matches!(problem(fetched)?, Problem::Stopped));
     assert!(asked.get() > 1);
     repository.state(&quiet())?;
+    Ok(())
+}
+
+#[test]
+fn a_rebase_keeps_merges_when_the_settings_say_so() -> Answer {
+    let app = App::new()?;
+    app.settings("[pull]\n\trebase = merges")?;
+    let game = app.game()?;
+    game.with_server()?;
+    game.git(&["switch", "--quiet", "--create", "side"])?;
+    game.write("side", "x")?;
+    game.save("Side")?;
+    game.git(&["switch", "--quiet", "main"])?;
+    game.write("mine", "x")?;
+    game.save("Mine")?;
+    game.git(&[
+        "merge",
+        "--quiet",
+        "--no-ff",
+        "--message",
+        "Join side",
+        "side",
+    ])?;
+    game.somebody_pushes("theirs", "x")?;
+    let repository = game.open()?;
+    let pulled = repository.pull(Join::AsSet, &quiet());
+    assert_eq!(pulled.map_err(|error| told(&error))?, Pulled::Joined);
+    assert_eq!(game.git(&["log", "--merges", "--format=%s"])?, "Join side");
+    Ok(())
+}
+
+#[test]
+fn only_the_commit_that_the_person_saw_is_pushed() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let server = game.with_server()?;
+    let repository = game.open()?;
+    game.write("mine", "x")?;
+    game.save("Mine")?;
+    let target = repository.push_target(&main_branch()?, &quiet())?;
+    assert_eq!(target.commit.as_str(), game.git(&["rev-parse", "HEAD"])?);
+    game.write("agent", "x")?;
+    game.save("Agent")?;
+    let pushed = problem(repository.push(&target, &Force::No, &quiet()))?;
+    assert!(matches!(pushed, Problem::ChangedMeanwhile(_)));
+    assert_eq!(
+        app.git(&server, &["log", "--format=%s", "main"])?,
+        "The start"
+    );
     Ok(())
 }

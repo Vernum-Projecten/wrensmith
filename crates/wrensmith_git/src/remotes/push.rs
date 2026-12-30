@@ -15,6 +15,8 @@ use crate::run::{Done, Order, Watch};
 pub struct PushTarget {
     /// The branch here.
     pub branch: BranchName,
+    /// Its last commit as the person sees it. The push gives this one and those before it.
+    pub commit: CommitId,
     /// The server.
     pub server: RemoteName,
     /// The name of the branch there.
@@ -83,7 +85,9 @@ impl Repository {
         };
         let copy = format!("{}/{}", server.foreign().raw(), there.foreign().raw());
         let copy = Word::behind("refs/remotes/", &Foreign::from(copy));
+        let own = self.commit_at(Word::behind("refs/heads/", branch.foreign()), watch)?;
         Ok(PushTarget {
+            commit: own.ok_or(Problem::NoCommit)?,
             at: self.commit_at(copy, watch)?,
             becomes_upstream: tracked.upstream.is_none() && !is_upstream(&server, &there),
             branch: branch.clone(),
@@ -92,12 +96,16 @@ impl Repository {
         })
     }
 
-    /// Gives the commits of a branch to a server.
+    /// Gives the commits of a branch to a server, up to the one that the person saw.
+    ///
+    /// The command names that commit and not the branch, so a hook `pre-push` gets its number too.
     ///
     /// # Errors
     ///
-    /// Returns [`Problem::ServerHasMore`] when the person has to pull first, [`Problem::ServerMoved`],
+    /// Returns [`Problem::ChangedMeanwhile`] when the branch has another last commit by now,
+    /// [`Problem::ServerHasMore`] when the person has to pull first, [`Problem::ServerMoved`],
     /// [`Problem::ServerRefused`], [`Problem::SignIn`], [`Problem::Hook`] or another problem.
+    /// [`Problem::Locked`] can also mean that only the settings of the branch could not be written.
     pub fn push(
         &self,
         target: &PushTarget,
@@ -105,7 +113,11 @@ impl Repository {
         watch: &Watch<'_>,
     ) -> Result<Pushed, GitError> {
         self.check_server(&target.server, true, watch)?;
-        let (from, there) = (target.branch.foreign().raw(), target.there.foreign().raw());
+        let own = Word::behind("refs/heads/", target.branch.foreign());
+        if self.commit_at(own, watch)?.as_ref() != Some(&target.commit) {
+            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
+        }
+        let there = target.there.foreign().raw();
         let words = [
             "push",
             "--porcelain",
@@ -113,21 +125,43 @@ impl Repository {
             "--no-recurse-submodules",
         ];
         let mut order = Order::work(&words);
-        if target.becomes_upstream {
-            order = order.fixed("--set-upstream");
-        }
         if let Force::WhileItIsAt(commit) = force {
             // https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-leaserefnameexpect
             let lease = Foreign::from(format!("{there}:{commit}"));
             order = order.word(Word::behind("--force-with-lease=refs/heads/", &lease));
         }
-        let what = Foreign::from(format!("{from}:refs/heads/{there}"));
+        let what = Foreign::<String>::from(format!("{}:refs/heads/{there}", target.commit));
         let order = order
             .word(Word::name(target.server.foreign())?)
-            .word(Word::behind("refs/heads/", &what));
+            .word(Word::name(&what)?);
         let done = self.run(order, watch)?;
         let answer = String::from_utf8_lossy(&done.output).into_owned();
-        read(&answer, done)
+        let pushed = read(&answer, done)?;
+        if target.becomes_upstream {
+            self.belong_to(target, &watch.without_stop())?;
+        }
+        Ok(pushed)
+    }
+
+    /// Lets the branch belong to the one on the server, as `git push --set-upstream` does for a branch.
+    fn belong_to(&self, target: &PushTarget, watch: &Watch<'_>) -> Result<(), GitError> {
+        let (server, there) = (target.server.foreign().raw(), target.there.foreign().raw());
+        let copy = Foreign::<String>::from(format!("{server}/{there}"));
+        let order = Order::work(&["branch", "--quiet"])
+            .word(Word::behind("--set-upstream-to=", &copy))
+            .word(Word::name(target.branch.foreign())?);
+        if self.run(order, watch)?.ended.went_well() {
+            return Ok(());
+        }
+        // Git keeps no copy of this branch here, as after getting a single one.
+        let there = format!("refs/heads/{there}");
+        for (key, value) in [("remote", server.clone()), ("merge", there)] {
+            let key = format!("{}.{key}", target.branch.foreign().raw());
+            let order = Order::work(&["config"]).word(Word::behind("branch.", &Foreign::from(key)));
+            let value = Foreign::<String>::from(value);
+            self.ask(order.word(Word::name(&value)?), watch)?;
+        }
+        Ok(())
     }
 }
 

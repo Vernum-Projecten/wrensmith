@@ -407,7 +407,8 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Choosing lines.** `ChosenLines` has the ticks for the parts and lines of one file. A commit is made
   in a private copy of the index, so what somebody put into the index with another tool stays there.
 - **Throwing away** and `leave` take an `InCheckpoint`. Implement it for a type that only the function
-  that records a checkpoint makes. It has to say no for each file in `Checkpoints::left_out`.
+  that records a checkpoint makes. It has to say no for each file in `Checkpoints::left_out`, and to compare
+  the content with `Checkpoints::file`.
 - **`tidy`** belongs in the background after a fetch or a commit. Git does not clean up by itself in our
   commands.
 

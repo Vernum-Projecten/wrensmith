@@ -31,6 +31,8 @@ pub enum Join {
     Merge,
     /// The own commits are made again on top of those of the server, with new numbers.
     Rebase,
+    /// Like [`Rebase`](Self::Rebase), and merges among the own commits stay merges.
+    RebaseMerges,
 }
 
 /// What a pull did.
@@ -137,7 +139,7 @@ impl Repository {
             join => join,
         };
         self.person(watch)?;
-        let is_rebase = join == Join::Rebase;
+        let is_rebase = matches!(join, Join::Rebase | Join::RebaseMerges);
         if is_rebase {
             let changed = state.files.iter().filter(|file| {
                 file.change != Change::New || file.index != crate::state::InIndex::Nothing
@@ -151,6 +153,10 @@ impl Repository {
         self.nothing_in_the_way(from.as_ref(), &to, also, watch)?;
         let done = if is_rebase {
             let order = Order::work(&["rebase", "--no-autostash", "--no-stat"]);
+            let order = match join {
+                Join::RebaseMerges => order.fixed("--rebase-merges"),
+                _ => order,
+            };
             self.run_on_files(order.word(to.word()), Some(&to), &watch.without_stop())?
         } else {
             // With the name, the message says which branch it was.
@@ -269,7 +275,8 @@ fn read_join(settings: &str, own: &str) -> Option<Join> {
         let (name, value) = setting.split_once('\n').unwrap_or((setting, "true"));
         let how = match value.to_ascii_lowercase().as_str() {
             "false" | "no" | "off" | "0" | "" => Join::Merge,
-            // `merges` and `interactive` are kinds of a rebase.
+            "merges" | "m" => Join::RebaseMerges,
+            // `interactive` opens an editor in a terminal, to change the plan.
             _ => Join::Rebase,
         };
         if name == own {
@@ -281,7 +288,7 @@ fn read_join(settings: &str, own: &str) -> Option<Join> {
         }
     }
     let how = of_branch.or(of_all);
-    if only_forward && how != Some(Join::Rebase) {
+    if only_forward && !matches!(how, Some(Join::Rebase | Join::RebaseMerges)) {
         None
     } else {
         how
@@ -297,7 +304,8 @@ mod tests {
         for (settings, expected) in [
             ("", None),
             ("pull.rebase\ntrue\0", Some(Join::Rebase)),
-            ("pull.rebase\nmerges\0", Some(Join::Rebase)),
+            ("pull.rebase\nmerges\0", Some(Join::RebaseMerges)),
+            ("pull.rebase\ninteractive\0", Some(Join::Rebase)),
             ("pull.rebase\0", Some(Join::Rebase)),
             ("pull.rebase\nfalse\0", Some(Join::Merge)),
             ("pull.rebase\nfalse\0pull.ff\nonly\0", None),
