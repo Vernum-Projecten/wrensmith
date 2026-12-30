@@ -3,7 +3,10 @@
 
 //! Finding the comments, the texts and the empty space in a piece of a scene.
 //!
-//! It knows no grammar, so it also works on a part of a file.
+//! It knows no grammar, so it also works on a part of a file. The editor needs this to change a file
+//! and keep the rest. A game that loads a scene does not.
+
+use crate::work::looked_at;
 
 /// What a part of the text is, without knowing what it means.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,21 +45,12 @@ pub struct FoundPiece {
 /// Finds the piece that begins at a place, or nothing at the end.
 #[must_use]
 pub fn next_piece(text: &str, at: usize) -> Option<FoundPiece> {
+    if let Some(found) = next_trivia(text, at) {
+        return Some(found);
+    }
     let bytes = text.as_bytes().get(at..)?;
     let (piece, length, closed) = match bytes {
         [] => return None,
-        [first, ..] if is_space(*first) => {
-            let length = bytes.iter().take_while(|byte| is_space(**byte)).count();
-            (Piece::Space, length, true)
-        }
-        [b'/', b'/', ..] => {
-            let length = bytes.iter().take_while(|byte| **byte != b'\n').count();
-            (Piece::LineComment, length, true)
-        }
-        [b'/', b'*', ..] => {
-            let (length, closed) = block_comment(bytes);
-            (Piece::BlockComment, length, closed)
-        }
         [quote @ (b'"' | b'\''), ..] => {
             let (length, closed) = quoted(bytes, *quote);
             (Piece::Quoted, length, closed)
@@ -67,11 +61,46 @@ pub fn next_piece(text: &str, at: usize) -> Option<FoundPiece> {
             (Piece::Other, more.saturating_add(1), true)
         }
     };
-    Some(FoundPiece {
+    Some(found(piece, at, length, closed))
+}
+
+/// Finds the space or the comment that begins at a place.
+///
+/// It looks no further when something else begins there. The reader asks at each sign, and going to
+/// the end of [`Piece::Other`] every time would take for ever in a long text without spaces.
+pub(crate) fn next_trivia(text: &str, at: usize) -> Option<FoundPiece> {
+    let bytes = text.as_bytes().get(at..)?;
+    let (piece, length, closed) = match bytes {
+        [first, ..] if is_space(*first) => {
+            let length = bytes.iter().take_while(|byte| is_space(**byte)).count();
+            (Piece::Space, length, true)
+        }
+        [b'/', b'/', ..] => (Piece::LineComment, line_comment(bytes), true),
+        [b'/', b'*', ..] => {
+            let (length, closed) = block_comment(bytes);
+            (Piece::BlockComment, length, closed)
+        }
+        _ => return None,
+    };
+    Some(found(piece, at, length, closed))
+}
+
+fn found(piece: Piece, at: usize, length: usize, closed: bool) -> FoundPiece {
+    looked_at(length);
+    FoundPiece {
         piece,
         end: at.saturating_add(length),
         closed,
-    })
+    }
+}
+
+/// Measures a line comment. The end of its line does not belong to it, also when Windows wrote that
+/// with two signs.
+fn line_comment(bytes: &[u8]) -> usize {
+    let line = bytes.iter().take_while(|byte| **byte != b'\n').count();
+    let line = bytes.get(..line).unwrap_or_default();
+    let ends = line.iter().rev().take_while(|byte| **byte == b'\r');
+    line.len().saturating_sub(ends.count())
 }
 
 /// The reader of Bevy knows these four, and no other empty space of Unicode.
@@ -131,14 +160,21 @@ pub fn is_trivia(text: &str) -> bool {
 #[must_use]
 pub fn ends_in_line_comment(text: &str) -> bool {
     let line = text.rsplit('\n').next().unwrap_or_default();
-    let (mut at, mut last) = (0, None);
-    while line.contains("//")
-        && let Some(found) = next_piece(text, at)
-    {
-        at = found.end;
-        last = Some(found.piece);
+    if !line.contains("//") {
+        return false;
     }
-    last == Some(Piece::LineComment)
+    let (mut at, mut is_in_comment) = (0, false);
+    while let Some(found) = next_piece(text, at) {
+        let piece = text.get(at..found.end).unwrap_or_default();
+        is_in_comment = match found.piece {
+            Piece::LineComment => true,
+            // Only the first half of the line end of Windows can follow a comment.
+            Piece::Space => is_in_comment && !piece.contains('\n'),
+            _ => false,
+        };
+        at = found.end;
+    }
+    is_in_comment
 }
 
 #[cfg(test)]
@@ -153,6 +189,14 @@ mod tests {
     }
 
     #[test]
+    fn a_line_comment_ends_before_its_line_end() {
+        for text in ["// a", "// a\n", "// a\r\n", "// a\r"] {
+            assert_eq!(next_piece(text, 0).unwrap().end, 4, "{text:?}");
+        }
+        assert_eq!(next_piece("// a\rb\r\n", 0).unwrap().end, 6);
+    }
+
+    #[test]
     fn a_quote_behind_a_backslash_ends_nothing() {
         let found = next_piece(r#""a \" b" c"#, 0).unwrap();
         assert_eq!((found.end, found.closed), (8, true));
@@ -162,6 +206,8 @@ mod tests {
     #[test]
     fn only_the_last_line_can_end_in_a_line_comment() {
         assert!(ends_in_line_comment("A // b"));
+        assert!(ends_in_line_comment("A // b\r"));
+        assert!(!ends_in_line_comment("A // b\r\n"));
         assert!(!ends_in_line_comment("A // b\n"));
         assert!(!ends_in_line_comment("A /* // */"));
         assert!(!ends_in_line_comment("\"http://b\""));

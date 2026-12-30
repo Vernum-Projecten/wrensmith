@@ -123,7 +123,8 @@ fn value(depth: u32) -> BoxedStrategy<String> {
 
 fn fields(depth: u32) -> BoxedStrategy<String> {
     let end = prop_oneof![Just(""), Just(",")];
-    let named = prop::collection::vec(("[a-z]{1,2}", space(), value(depth)), 0..3);
+    let name = prop_oneof![9 => "[a-z]{1,2}", 1 => "@[a-z]{1,2}"];
+    let named = prop::collection::vec((name, space(), value(depth)), 0..3);
     let named = (named, end.clone()).prop_map(|(values, end)| {
         let values: Vec<String> = values
             .iter()
@@ -148,6 +149,7 @@ fn thing(depth: u32) -> BoxedStrategy<String> {
     let part = prop_oneof![
         3 => kind(2),
         1 => "#[A-Z][a-z]{0,3}",
+        1 => "#Door[2-3]?",
         1 => Just(":\"base.bsn\"".to_owned()),
         1 => kind(1).prop_map(|kind| format!("@{kind}")),
     ];

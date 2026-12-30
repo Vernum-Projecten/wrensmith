@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-/// Whether a text can stand behind `#`, as in `#Door`.
+/// Whether a text can stand behind `#`, as in `#Door`. Only the editor needs this.
 #[must_use]
 pub fn is_name(text: &str) -> bool {
     let mut letters = text.chars();
@@ -25,8 +25,7 @@ pub(crate) fn continues_name(letter: char) -> bool {
 /// Reads what a text in quotes says. Takes the text without its quotes.
 ///
 /// `\u{41}` stays as it is written, because the file reader of Bevy does not know it.
-#[must_use]
-pub fn unquote(inside: &str) -> Cow<'_, str> {
+pub(crate) fn unquote(inside: &str) -> Cow<'_, str> {
     if !inside.contains('\\') {
         return Cow::Borrowed(inside);
     }
@@ -63,7 +62,8 @@ pub fn unquote(inside: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-/// Writes a text with quotes around it, so that [`unquote`] returns the same.
+/// Writes a text with quotes around it, so that reading it returns the same. Only the editor needs
+/// this.
 #[must_use]
 pub fn quote(text: &str) -> String {
     let mut out = String::with_capacity(text.len().saturating_add(2));

@@ -92,7 +92,7 @@ struct Nothing;
 
 impl Sink<'_> for Nothing {}
 
-/// Finds what the reader of Bevy 0.21 would refuse in a scene.
+/// Finds what the reader of Bevy 0.21 would refuse in a scene. Only the editor needs this.
 ///
 /// # Errors
 ///

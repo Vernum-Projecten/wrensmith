@@ -6,7 +6,8 @@
 use crate::mistake::{Mistake, MistakeKind};
 use crate::not_yet::{NotYet, Notes};
 use crate::quotes::{continues_name, starts_name, unquote};
-use crate::trivia::{Piece, next_piece};
+use crate::trivia::{Piece, next_piece, next_trivia};
+use crate::work::looked_at;
 
 /// The endings that Rust allows behind a whole number.
 const WHOLE: [&str; 12] = [
@@ -85,10 +86,7 @@ impl<'t> Lexer<'t> {
 
     /// Goes to the next sign, and returns where it begins.
     fn skip_trivia(&mut self) -> Result<usize, Mistake> {
-        while let Some(found) = next_piece(self.text, self.at) {
-            if !found.piece.is_trivia() {
-                break;
-            }
+        while let Some(found) = next_trivia(self.text, self.at) {
             if !found.closed {
                 let start = self.at;
                 let end = start.saturating_add(2);
@@ -138,6 +136,7 @@ impl<'t> Lexer<'t> {
         let end = rest.find(|letter| !continues_name(letter));
         let name = rest.get(..end.unwrap_or(rest.len())).unwrap_or_default();
         self.at = start.saturating_add(name.len());
+        looked_at(name.len());
         match name {
             "true" => return Sign::Bool(true),
             "false" => return Sign::Bool(false),
@@ -155,6 +154,7 @@ impl<'t> Lexer<'t> {
     fn quoted(&mut self, start: usize) -> Result<Sign, Mistake> {
         let inside = self.inside_quotes(start)?;
         // The merged reader cuts two bytes off behind `\x`, also in the middle of a letter.
+        looked_at(inside.len());
         let mut rest = inside;
         while let Some((_, after)) = rest.split_once('\\') {
             let mut letters = after.chars();
@@ -199,6 +199,7 @@ impl<'t> Lexer<'t> {
     fn number(&mut self, start: usize) -> Result<Sign, Mistake> {
         let whole = Number::find(self.rest());
         self.at = start.saturating_add(whole.length);
+        looked_at(whole.length);
         let number = self.text.get(start..self.at).unwrap_or_default();
         let meaning = whole.meaning(number);
         let meaning = meaning.map_err(|kind| self.mistake(kind, start, self.at))?;

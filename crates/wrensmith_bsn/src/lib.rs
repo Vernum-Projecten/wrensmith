@@ -10,6 +10,10 @@
 //! A file can come from anywhere. So [`Limits`] hold before memory is taken, and a [`Mistake`]
 //! has a line. [`NotYet`] names what this reader takes and the reader of Bevy does not.
 //!
+//! A game that loads scenes needs [`read`] or [`read_into`], and the tree. The rest is
+//! for the editor, which writes files too: [`read_part`], [`read_value`], [`trivia`], [`not_yet()`],
+//! [`is_name`], [`quote`] and [`Limits::check_size`].
+//!
 //! ```
 //! let scene = wrensmith_bsn::read("#Door Transform { x: 1.5 }")?;
 //! let door = &scene.things[0];
@@ -23,10 +27,11 @@ mod quotes;
 mod read;
 mod tree;
 pub mod trivia;
+mod work;
 
 pub use mistake::{Mistake, MistakeKind};
 pub use not_yet::{NotYet, NotYetFound, not_yet};
-pub use quotes::{is_name, quote, unquote};
+pub use quotes::{is_name, quote};
 pub use read::{Limits, Sink, read_into, read_part, read_value};
 pub use tree::{
     Fields, ListedValue, NamedValue, Part, PartKind, Path, Related, Scene, Thing, Value, ValueKind,

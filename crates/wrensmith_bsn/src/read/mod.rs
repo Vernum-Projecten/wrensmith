@@ -35,6 +35,22 @@ impl Default for Limits {
     }
 }
 
+impl Limits {
+    /// Refuses a text that is too large. Reading does this too, so call it only when something else
+    /// happens to the text before.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MistakeKind::TooLarge`] with the place of the end.
+    pub fn check_size(self, text: &str) -> Result<(), Mistake> {
+        let end = text.len();
+        if end > self.bytes {
+            return Err(Mistake::at(MistakeKind::TooLarge, text, end, end));
+        }
+        Ok(())
+    }
+}
+
 /// Gets each part of a scene while it is read, in the order of the file.
 ///
 /// Every method does nothing by itself, so take only those that you need.
@@ -92,6 +108,8 @@ pub fn read_into<'t>(
 
 /// Reads one part of a thing, such as a component. Lists of things are no such part.
 ///
+/// Only the editor needs this.
+///
 /// # Errors
 ///
 /// Returns the first mistake, also when more than one part is there.
@@ -108,6 +126,8 @@ pub fn read_part(text: &str, limits: Limits) -> Result<Part<'_>, Mistake> {
 }
 
 /// Reads one value, such as `Vec3 { x: 1.0 }`.
+///
+/// Only the editor needs this.
 ///
 /// # Errors
 ///
@@ -138,14 +158,7 @@ struct Reader<'t> {
 
 impl<'t> Reader<'t> {
     fn new(text: &'t str, limits: Limits) -> Result<Self, Mistake> {
-        if text.len() > limits.bytes {
-            return Err(Mistake::at(
-                MistakeKind::TooLarge,
-                text,
-                text.len(),
-                text.len(),
-            ));
-        }
+        limits.check_size(text)?;
         let mut lexer = Lexer::new(text);
         let next = lexer.next()?;
         Ok(Self {
