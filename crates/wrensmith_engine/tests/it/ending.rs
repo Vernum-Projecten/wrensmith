@@ -20,6 +20,7 @@ use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
 use bevy::ecs::message::MessageReader;
+use bevy::ecs::world::World;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::render::render_resource::{
@@ -94,18 +95,22 @@ fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDev
     }
 }
 
-/// Panics again while the first panic clears up. Rust ends the process then, and nothing can catch
-/// it. Bevy does that too when the card goes away at a bad moment.
-fn lose_the_card_and_abort(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDevice>) {
+/// Ends the process while a panic clears up, as Rust does when something panics again. Bevy does
+/// that when the card goes away at a bad moment. No other system runs beside this one, so only the
+/// thread that hands over the pictures could still tell the reason by luck.
+fn lose_the_card_and_abort(world: &mut World) {
     struct Clumsy;
     impl Drop for Clumsy {
         fn drop(&mut self) {
-            assert!(!std::thread::panicking(), "it clears up badly");
+            if std::thread::panicking() {
+                std::process::abort();
+            }
         }
     }
+    let keys = world.resource::<ButtonInput<KeyCode>>();
     if keys.just_pressed(KeyCode::KeyX) {
         let _clumsy = Clumsy;
-        device.wgpu_device().destroy();
+        world.resource::<RenderDevice>().wgpu_device().destroy();
         assert!(keys.just_released(KeyCode::KeyX), "the card is gone");
     }
 }
