@@ -73,8 +73,9 @@ What is in the code today:
 
 - A window with the menus of each system, a light, a dark and a strong contrast theme, and one
   size for the whole interface.
-- The files for settings and window places, logs, reports after a crash, and one running app at
-  a time. The app does not use all of them yet.
+- Your theme and size are kept, and windows open where they were.
+- After a crash, the next start says so and offers the report. Nothing is sent.
+- One running app at a time: a second start brings the first one to the front.
 - Checks on Windows, macOS and Linux for every change.
 
 There is no 3D view, no project to open and no AI tool in it yet. The
