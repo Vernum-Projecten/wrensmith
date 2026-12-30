@@ -232,9 +232,28 @@ impl Running {
                 None => thread::sleep(Duration::from_millis(1)),
             }
         }
-        let last = last.map(|picture| (picture.size(), picture.input(), middle(&picture)));
+        Err(self.explain_no_picture(last.as_ref()).into())
+    }
+
+    /// Says what the engine told, and what it draws when it is made to draw once more. That parts
+    /// a view that was not drawn again from a scene that lacks something.
+    fn explain_no_picture(&self, last: Option<&Picture>) -> String {
+        let about = |picture: &Picture| (picture.size(), picture.input(), middle(picture));
+        let last = last.map(about);
+        let input = self.engine.input(press(!self.pressed.get()));
+        let (start, mut next) = (Instant::now(), None);
+        while start.elapsed() < QUIET {
+            next = self.engine.picture().or(next);
+            thread::sleep(Duration::from_millis(1));
+        }
+        let next = next.as_ref().map(about);
+        let preparing = self.is_preparing();
+        let news: Vec<News> = std::iter::from_fn(|| self.news()).collect();
         let log: Vec<String> = self.process.log.try_iter().collect();
-        Err(format!("no such picture, and the last one is {last:?}, with {log:#?}").into())
+        format!(
+            "no such picture, and the last one is {last:?}. After {input:?} it is {next:?}. The \
+             graphics card gets ready: {preparing}. The engine told {news:?}, with {log:#?}"
+        )
     }
 
     /// Returns the next news, and keeps to itself that the graphics card gets ready.
