@@ -149,6 +149,23 @@ fn a_link_to_the_mark_of_a_cache_is_no_mark() -> Answer {
     Ok(())
 }
 
+/// A checkpoint has something under a name that only secrets have now.
+#[test]
+fn a_secret_stays_out_when_a_folder_had_its_name() -> Answer {
+    let world = World::new()?;
+    world.write(".env/x", "1")?;
+    let made = world.record()?;
+    fs::remove_dir_all(world.game().join(".env"))?;
+    world.write(".env", "KEY=a secret")?;
+    let restored = world.restore(made.id)?;
+    assert_eq!(fs::read(world.game().join(".env"))?, b"KEY=a secret");
+    assert_eq!(crate::repair::damage(&world, b"KEY=a secret")?, 0);
+    let kept: Vec<_> = restored.kept.iter().map(|(_, why)| *why).collect();
+    assert_eq!(kept, [WhyKept::InTheWay]);
+    assert_eq!(restored.removed.len(), 0);
+    Ok(())
+}
+
 /// Two names of one file. Taking one away changes what the system says about the other.
 #[test]
 fn both_names_of_one_file_come_back() -> Answer {

@@ -164,9 +164,10 @@ impl Checkpoints {
         work: &Work<'_>,
     ) -> Result<Restored, RestoreError> {
         let root = self.root().folder();
-        if let Some(journal) = &earlier {
-            self.give_back(open, journal, clock, work)?;
-        }
+        let rest = match &earlier {
+            Some(journal) => self.give_back(open, journal, work)?,
+            None => Vec::new(),
+        };
         let wanted = self.state(open, &Kept::open(self.folder(), to)?)?;
         let mut also: BTreeSet<PathBuf> = wanted.entries.keys().cloned().collect();
         also.extend(earlier.iter().flat_map(Journal::places));
@@ -174,9 +175,11 @@ impl Checkpoints {
         // Both ways of an earlier restore stay as they are, however often it stops.
         let mut journal = earlier.unwrap_or_else(|| Journal::new(present_id, to));
         let before = journal.before;
+        journal.forget_gone(root);
         if plan.is_empty() {
+            let kept = self.last_look(&journal, &rest)?;
             journal.close(self.folder(), root)?;
-            return Ok(restored(before, &plan, &BTreeMap::new()));
+            return Ok(restored(before, &plan, &kept));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -185,7 +188,7 @@ impl Checkpoints {
             ));
         }
         let mut stage = Stage::new(root, &plan)?;
-        journal.begin(&stage.folders(), &stage.places());
+        journal.begin(to, &stage.folders(), &stage.places());
         journal.save(self.folder())?;
         let filled = stage.fill(&mut plan, &open.contents, work);
         if let Err(error) = filled.and_then(|()| Ok(work.check()?)) {
@@ -200,11 +203,12 @@ impl Checkpoints {
         // From here on the folders belong to the note.
         stage.keep();
         let changed = Change::new(root, &plan, &stage, clock).run(work);
-        let kept = changed.map_err(|halt| RestoreError::Halted {
+        let mut kept = changed.map_err(|halt| RestoreError::Halted {
             before,
             path: halt.path.into(),
             source: halt.source,
         })?;
+        kept.extend(self.last_look(&journal, &rest)?);
         journal.close(self.folder(), root)?;
         Ok(restored(before, &plan, &kept))
     }
@@ -289,67 +293,101 @@ impl Checkpoints {
         Ok(doubts)
     }
 
-    /// Gives files of the user their place back that a crash left in one of our folders.
+    /// Gives files of the user a place again that a crash left in one of our folders.
     ///
-    /// That happens when somebody wrote to a file in the moment in which it went. What stands in its
-    /// place is recorded before.
+    /// That happens when somebody wrote to a file in the moment in which it went, or still had it open.
+    /// What a checkpoint has comes back, for another look at the end. Our own files go, because the
+    /// next try writes them again.
     fn give_back(
         &self,
-        open: &mut Open,
+        open: &Open,
         journal: &Journal,
-        clock: Clock,
         work: &Work<'_>,
-    ) -> Result<(), RestoreError> {
+    ) -> Result<Vec<Rest>, RestoreError> {
         let root = self.root().folder();
-        let left = journal.left_behind(root);
-        if left.is_empty() {
-            journal.remove_folders(root);
-            return Ok(());
-        }
-        // One that cannot be read makes us keep more, and never less.
-        let states = [journal.before, journal.to].map(|id| {
+        let mut states = BTreeMap::new();
+        for id in [journal.before, journal.to] {
+            // NOTE: our own design; one that cannot be read makes us keep more, and never less.
             let kept = Kept::open(self.folder(), id);
-            kept.and_then(|kept| self.state(open, &kept)).ok()
-        });
-        let is_recorded = |found: &Found| {
-            states.iter().flatten().any(|state| {
-                state.entries.get(&found.path).is_some_and(|entry| {
-                    let is_whole = match entry {
-                        Entry::File { hash, .. } => {
-                            open.contents.is_whole(*hash, work).unwrap_or(false)
-                        }
-                        Entry::Link { .. } | Entry::Folder { .. } => true,
-                    };
-                    is_whole && change::is_recorded(&found.at, entry).unwrap_or(false)
-                })
-            })
-        };
-        let ours: Vec<Found> = left
-            .into_iter()
-            .filter(|found| !is_recorded(found))
-            .collect();
-        work.check()?;
-        if !ours.is_empty() {
-            let new = NewCheckpoint {
-                now: clock.now(),
-                cause: Cause::Restore(journal.to),
-                label: None,
-                needed_by: None,
+            if let Ok(state) = kept.and_then(|kept| self.state(open, &kept)) {
+                states.insert(id, state);
+            }
+        }
+        let mut rest = Vec::new();
+        for found in journal.left_behind(root) {
+            work.check()?;
+            let entry = |id| {
+                states
+                    .get(&id)
+                    .and_then(|state| state.entries.get(&found.path))
             };
-            let places = journal.places();
-            let also = places.iter().map(PathBuf::as_path).collect();
-            self.record_in(open, new, &also, &BTreeSet::new(), work)?;
+            let is = |entry: &Entry| {
+                let is_whole = match entry {
+                    Entry::File { hash, .. } => open.contents.is_whole(*hash, work)?,
+                    Entry::Link { .. } | Entry::Folder { .. } => true,
+                };
+                // One that cannot be read is no reason to delete it.
+                Ok::<bool, StoreError>(
+                    is_whole && change::is_recorded(&found.at, entry).unwrap_or(false),
+                )
+            };
+            let mut same = None;
+            // The files that somebody wrote were there before, and what we put ready goes there.
+            let other = if found.to == journal.to {
+                journal.before
+            } else {
+                journal.to
+            };
+            for id in [other, found.to] {
+                if let Some(entry) = entry(id)
+                    && is(entry)?
+                {
+                    same = Some((id, entry.clone()));
+                    break;
+                }
+            }
+            match same {
+                Some((id, _)) if id == found.to => {
+                    // NOTE: our own design; one that stays takes room until the end.
+                    drop(std::fs::remove_file(&found.at));
+                }
+                Some((_, entry)) => rest.push(Rest { found, entry }),
+                None => drop(give_back(root, journal, &found)?),
+            }
         }
-        for found in ours {
-            change::give_back(root, &found).map_err(|source| RestoreError::Halted {
-                before: journal.before,
-                path: found.path.clone().into(),
-                source,
-            })?;
-        }
-        journal.remove_folders(root);
-        Ok(())
+        Ok(rest)
     }
+
+    /// Looks once more at what an earlier try took away, just before it goes for good.
+    fn last_look(
+        &self,
+        journal: &Journal,
+        rest: &[Rest],
+    ) -> Result<BTreeMap<PathBuf, WhyKept>, RestoreError> {
+        let mut kept = BTreeMap::new();
+        for Rest { found, entry } in rest {
+            if !change::is_recorded(&found.at, entry).unwrap_or(false) {
+                let path = give_back(self.root().folder(), journal, found)?;
+                kept.insert(path, WhyKept::ChangedMeanwhile);
+            }
+        }
+        Ok(kept)
+    }
+}
+
+fn give_back(root: &Path, journal: &Journal, found: &Found) -> Result<PathBuf, RestoreError> {
+    change::give_back(root, found).map_err(|source| RestoreError::Halted {
+        before: journal.before,
+        path: found.path.clone().into(),
+        source,
+    })
+}
+
+/// Something that an earlier try took away, and that a checkpoint has.
+#[derive(Debug)]
+struct Rest {
+    found: Found,
+    entry: Entry,
 }
 
 /// So often the present state is recorded when the store or the system said something wrong.

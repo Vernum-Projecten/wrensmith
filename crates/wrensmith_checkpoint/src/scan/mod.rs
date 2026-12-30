@@ -125,7 +125,12 @@ pub(crate) fn remember(file: &Path, snapshot: &Snapshot, now: SystemTime) {
 fn add_also(root: &Path, also: &BTreeSet<&Path>, found: &mut walk::Found) {
     let mut listed: BTreeMap<PathBuf, BTreeSet<std::ffi::OsString>> = BTreeMap::new();
     for path in also {
-        if found.things.contains_key(*path) || is_in_another_repository(path, &found.left_out) {
+        // A secret stays out, also when a checkpoint has something else of that name.
+        let is_secret = found.left_out.get(*path) == Some(&Why::Secret);
+        if is_secret
+            || found.things.contains_key(*path)
+            || is_in_another_repository(path, &found.left_out)
+        {
             continue;
         }
         let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
@@ -164,6 +169,13 @@ pub(crate) fn is_in_another_repository(path: &Path, left_out: &BTreeMap<PathBuf,
             left_out.get(above),
             Some(Why::AnotherRepository | Why::History | Why::OfTheApp)
         )
+    })
+}
+
+/// Looks whether a folder is another repository. One that cannot be read counts as one.
+pub(crate) fn is_repository(folder: &Path) -> bool {
+    names(folder).map_or(true, |names| {
+        left_out::by_contents(folder, &names) == Some(Why::AnotherRepository)
     })
 }
 

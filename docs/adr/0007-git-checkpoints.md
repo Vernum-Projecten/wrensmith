@@ -59,15 +59,17 @@ starts no program.
    disk, a damaged checkpoint, a folder that may not change, or a file that another program holds on Windows
    shows before anything changes. Files and folders get the rights that they had, and never more in between.
 7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or
-   back. Both ways first record the mixed state, so what somebody wrote since then is safe too.
+   back. Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that
+   somebody wrote to after it went, because a program still had it open, gets its place back. When something
+   else stands there by now, it gets a free name nearby, such as `scene 1.ron`. Nothing is replaced for it.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:
 
    - A file that goes is not deleted. It moves into our folder, and its content is compared there with the
      checkpoint. One that differs moves back, and the answer names it. No time or size is trusted for this.
-   - All of them are looked at once more at the end, because a program can keep a file open and write to it
-     after it moved. After a crash the next start does the same, and records what it finds.
+   - All of them are read once more at the end, because a program can keep a file open and write to it after
+     it moved. Finishing after a crash does so at its begin and at its end.
    - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On a disk
      that cannot do so, such as FAT, nothing stands in the place for a moment.
    - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
@@ -118,8 +120,8 @@ others.
   can open.
 - **Not kept:** the owner, access lists, extended attributes such as tags of the Finder, other streams of
   Windows, and that two names stand for one file. A file that is replaced loses its attributes on macOS and
-  Linux. On Windows it keeps its access list and streams, and one that comes back new gets the access list
-  of the folder of the project. A copy on APFS brings some attributes along by itself.
+  Linux. On Windows it keeps its access list and streams, unless it was read-only. Such a file, and one that
+  comes back new, gets the access list of the folder of the project. A copy on APFS brings some attributes along by itself.
 - A file that is locked in the Finder is recorded, and a restore leaves it and says so.
 - On Windows a program can change a file and give it its old time and size. A checkpoint then has the
   earlier content. A restore compares contents, so it notices this and records the file again.

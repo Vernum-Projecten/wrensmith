@@ -19,12 +19,21 @@ pub(crate) struct Journal {
     pub(super) before: CheckpointId,
     /// Where it goes.
     pub(super) to: CheckpointId,
+    /// Each time that somebody tried, because our folders of the earlier ones stay until the end.
+    tries: Vec<Try>,
+    /// Whether a file of the project can have changed already.
+    pub(super) changes: bool,
+}
+
+/// What one try uses in the project.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct Try {
+    /// Where this one goes.
+    to: CheckpointId,
     /// Our folders in the project, one for each disk.
     folders: Vec<Vec<Written>>,
     /// Which file of the project the numbers in those folders stand for.
     places: Vec<Vec<Written>>,
-    /// Whether a file of the project can have changed already.
-    pub(super) changes: bool,
 }
 
 /// Something in one of our folders after a crash.
@@ -34,6 +43,8 @@ pub(super) struct Found {
     pub(super) at: PathBuf,
     /// Its place in the project.
     pub(super) path: PathBuf,
+    /// Where the restore went that left it.
+    pub(super) to: CheckpointId,
 }
 
 impl Journal {
@@ -41,16 +52,24 @@ impl Journal {
         Self {
             before,
             to,
-            folders: Vec::new(),
-            places: Vec::new(),
+            tries: Vec::new(),
             changes: false,
         }
     }
 
-    /// Writes down what the next try uses. The folders of an earlier one are gone by then.
-    pub(super) fn begin(&mut self, folders: &[PathBuf], places: &[PathBuf]) {
-        self.folders = folders.iter().map(|path| written(path)).collect();
-        self.places = places.iter().map(|path| written(path)).collect();
+    /// Writes down what the next try uses.
+    pub(super) fn begin(&mut self, to: CheckpointId, folders: &[PathBuf], places: &[PathBuf]) {
+        self.tries.push(Try {
+            to,
+            folders: folders.iter().map(|path| written(path)).collect(),
+            places: places.iter().map(|path| written(path)).collect(),
+        });
+    }
+
+    /// Forgets the tries whose folders are gone.
+    pub(super) fn forget_gone(&mut self, root: &Path) {
+        self.tries
+            .retain(|one| one.folders.iter().any(|path| ours(root, path).is_some()));
     }
 
     pub(super) fn open(store: &Path) -> Result<Option<Self>, StoreError> {
@@ -79,22 +98,28 @@ impl Journal {
 
     /// Lists the paths of the project that the restore was about.
     pub(super) fn places(&self) -> Vec<PathBuf> {
-        self.places.iter().filter_map(|path| read(path)).collect()
+        let places = self.tries.iter().flat_map(|one| &one.places);
+        places.filter_map(|path| read(path)).collect()
     }
 
     /// Lists what stands in our folders. That can be a file of the user that just made room.
     pub(super) fn left_behind(&self, root: &Path) -> Vec<Found> {
         let mut all = Vec::new();
-        for folder in self.folders.iter().filter_map(|path| ours(root, path)) {
+        let tries = self.tries.iter().flat_map(|one| {
+            let folders = one.folders.iter().filter_map(|path| ours(root, path));
+            folders.map(move |folder| (one, folder))
+        });
+        for (one, folder) in tries {
             for entry in folder.read_dir().into_iter().flatten().flatten() {
                 let name = entry.file_name();
                 let number = name.to_str().and_then(|name| name.split('-').next());
                 let number = number.and_then(|number| number.parse::<usize>().ok());
-                let path = number.and_then(|number| read(self.places.get(number)?));
+                let path = number.and_then(|number| read(one.places.get(number)?));
                 if let Some(path) = path {
                     all.push(Found {
                         at: entry.path(),
                         path,
+                        to: one.to,
                     });
                 }
             }
@@ -103,8 +128,9 @@ impl Journal {
     }
 
     /// Removes our folders in the project.
-    pub(super) fn remove_folders(&self, root: &Path) {
-        for folder in self.folders.iter().filter_map(|path| ours(root, path)) {
+    fn remove_folders(&self, root: &Path) {
+        let folders = self.tries.iter().flat_map(|one| &one.folders);
+        for folder in folders.filter_map(|path| ours(root, path)) {
             // NOTE: our own design; what stays takes room, is never recorded and does no harm.
             if fs::remove_dir_all(&folder).is_err() {
                 tracing::warn!("the folder of a restore stays in the project");

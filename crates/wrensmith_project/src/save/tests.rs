@@ -258,3 +258,28 @@ fn only_a_real_file_is_opened() -> Outcome {
     }
     Ok(())
 }
+
+/// Windows refuses to replace such a file, and waiting does not help.
+#[cfg(windows)]
+#[test]
+fn a_read_only_file_goes_without_a_wait() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let [new, target, aside] = ["new", "target", "aside"].map(|name| folder.path().join(name));
+    fs::write(&new, "new")?;
+    fs::write(&target, "old")?;
+    let mut rights = target.metadata()?.permissions();
+    rights.set_readonly(true);
+    fs::set_permissions(&target, rights)?;
+    let start = std::time::Instant::now();
+    let old = swap(&new, &target, &aside)?;
+    assert!(
+        start.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        start.elapsed()
+    );
+    assert_eq!(
+        (fs::read(&target)?, fs::read(&old)?),
+        (b"new".into(), b"old".into())
+    );
+    Ok(())
+}

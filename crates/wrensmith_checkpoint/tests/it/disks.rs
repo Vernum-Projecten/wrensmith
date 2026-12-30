@@ -68,6 +68,45 @@ fn a_change_in_the_same_moment_is_not_lost() -> Answer {
     Ok(())
 }
 
+/// The write comes after the file moved, and leaves its size and its time as they were.
+#[test]
+#[ignore = "it needs disks of other kinds"]
+fn a_write_to_an_open_file_in_the_same_moment_is_not_lost() -> Answer {
+    use std::io::Write as _;
+    for place in ["fat", "hfs"] {
+        let (_around, world) = world(place)?;
+        let checkpoints = world.open()?;
+        for round in 0..8 {
+            for name in ["a", "z"] {
+                world.write(name, format!("{round:03} old"))?;
+            }
+            let made = checkpoints.record(asked("one"), &quiet())?;
+            for name in ["a", "z"] {
+                world.write(name, format!("{round:03} now"))?;
+            }
+            let open = fs::File::options()
+                .write(true)
+                .open(world.game().join("a"))?;
+            let open = std::sync::Mutex::new(Some(open));
+            let late = format!("{round:03} new");
+            let progress = |progress: Progress| {
+                if progress.step == Step::Changing
+                    && progress.done == 2
+                    && let Ok(mut open) = open.lock()
+                    && let Some(mut file) = open.take()
+                {
+                    let _written = file.write_all(late.as_bytes());
+                }
+            };
+            let work = Work::new(&progress, &|| true);
+            checkpoints.restore(made.id, SystemTime::now(), &work)?;
+            let now = fs::read_to_string(world.game().join("a"))?;
+            assert_eq!(now, late, "{place} {round}");
+        }
+    }
+    Ok(())
+}
+
 /// Such a disk cannot exchange two files in one step, so everything goes the longer way.
 #[test]
 #[ignore = "it needs disks of other kinds"]

@@ -67,7 +67,10 @@ fn at_once(new: &Path, target: &Path, aside: &Path) -> io::Result<Option<PathBuf
         return Ok(None);
     };
     let is_there = |path: &Path| path.symlink_metadata().is_ok();
-    if !target.symlink_metadata()?.is_file() || is_there(aside) {
+    let found = target.symlink_metadata()?;
+    // NOTE: our own design; a read-only file is refused with the same error as one that a program holds,
+    // and only for the second it helps to wait.
+    if !found.is_file() || found.permissions().readonly() || is_there(aside) {
         return Ok(None);
     }
     let flags = winsafe::co::REPLACEFILE::default();

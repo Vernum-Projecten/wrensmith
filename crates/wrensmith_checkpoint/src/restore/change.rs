@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,7 @@ use crate::Work;
 use crate::contents::Hash;
 use crate::listing::Entry;
 use crate::rights::Rights;
-use crate::scan::{Stamp, has_real_parents};
+use crate::scan::{Stamp, has_real_parents, is_repository};
 use crate::work::Step;
 
 /// Where the change of a project stopped.
@@ -59,7 +60,7 @@ pub(super) struct Change<'a> {
     stage: &'a Stage,
     clock: Clock,
     kept: BTreeMap<PathBuf, WhyKept>,
-    /// The files that moved to our folder: where each is, and what the system said about it there.
+    /// The files that moved to our folder.
     moved: Vec<Moved<'a>>,
     /// The folders in which a name changed.
     folders: BTreeSet<PathBuf>,
@@ -69,7 +70,6 @@ struct Moved<'a> {
     path: &'a Path,
     old: &'a Old,
     at: PathBuf,
-    stamp: Stamp,
 }
 
 /// What came of taking a file away.
@@ -219,16 +219,10 @@ impl<'a> Change<'a> {
 
     /// Compares a file in our folder with what the checkpoint has, and remembers it for a last look.
     fn is_moved_whole(&mut self, path: &'a Path, old: &'a Old, at: PathBuf) -> io::Result<bool> {
-        let stamp = Stamp::of(&at.symlink_metadata()?);
         if !is_recorded(&at, &old.entry)? {
             return Ok(false);
         }
-        self.moved.push(Moved {
-            path,
-            old,
-            at,
-            stamp,
-        });
+        self.moved.push(Moved { path, old, at });
         Ok(true)
     }
 
@@ -250,11 +244,12 @@ impl<'a> Change<'a> {
     }
 
     /// A program can keep a file open and write to it after it moved. This finds that until the end.
+    ///
+    /// It reads each file again, because the time of a file that just moved is too fresh to say anything.
     fn look_again(&mut self) -> Result<(), Halt> {
         for moved in std::mem::take(&mut self.moved) {
             let again = || -> io::Result<bool> {
-                let is_same = Stamp::of(&moved.at.symlink_metadata()?) == moved.stamp;
-                if is_same || is_recorded(&moved.at, &moved.old.entry)? {
+                if is_recorded(&moved.at, &moved.old.entry)? {
                     return Ok(true);
                 }
                 match self.plan.put.get(moved.path) {
@@ -319,35 +314,59 @@ fn halt(path: &Path, source: io::Error) -> Halt {
     }
 }
 
-/// Gives something in our folder its place in the project back, and replaces only what is recorded.
+/// Gives a file of the user in our folder a place in the project again, and says which one.
 ///
-/// When its folder is no folder any more, or its place is taken by one, it gets a free name nearby.
-pub(super) fn give_back(root: &Path, found: &Found) -> io::Result<()> {
-    if let Some(folder) = found.path.parent()
-        && !matches!(present(root, &found.path)?, Present::BehindALink)
-    {
-        create_private_folder(&root.join(folder))?;
-        let full = root.join(&found.path);
-        match full.symlink_metadata() {
-            Ok(there) if !there.is_dir() => {
-                let mut spare = found.at.as_os_str().to_owned();
-                spare.push("-spare");
-                return swap(&found.at, &full, Path::new(&spare)).map(|_| ());
+/// It never replaces anything, because nobody knows whether what stands there is recorded. When its own
+/// place is taken, it gets a free name in the same folder, or in one above when that folder is no
+/// folder any more or belongs to another repository.
+pub(super) fn give_back(root: &Path, found: &Found) -> io::Result<PathBuf> {
+    let folder = found.path.parent().unwrap_or(Path::new(""));
+    let mut failed = io::Error::from(io::ErrorKind::NotFound);
+    if can_take(root, folder) {
+        let made = create_private_folder(&root.join(folder));
+        match made.and_then(|()| move_to_free_name(&found.at, &root.join(&found.path))) {
+            Ok(()) => return Ok(found.path.clone()),
+            Err(error) => failed = error,
+        }
+    }
+    let there = folder.ancestors().filter(|above| can_take(root, above));
+    for above in there.filter(|above| root.join(above).is_dir()) {
+        for number in 1..=MOST_NAMES {
+            let path = above.join(numbered(&found.path, number));
+            match move_to_free_name(&found.at, &root.join(&path)) {
+                Ok(()) => return Ok(path),
+                Err(error) => failed = error,
             }
-            Ok(_) => {}
-            Err(_) => return move_to_free_name(&found.at, &full),
+            if failed.kind() != io::ErrorKind::AlreadyExists {
+                break;
+            }
         }
     }
-    let name = found.path.file_name().unwrap_or_default();
-    for number in 1..=MOST_NAMES {
-        let mut name = name.to_owned();
-        name.push(format!(" {number}"));
-        match move_to_free_name(&found.at, &root.join(name)) {
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            moved => return moved,
+    Err(failed)
+}
+
+/// Says whether a file of ours may stand in a folder. One that does not exist yet can be made.
+fn can_take(root: &Path, folder: &Path) -> bool {
+    let within = folder.ancestors();
+    let mut within = within.take_while(|above| !above.as_os_str().is_empty());
+    within.all(|above| {
+        let full = root.join(above);
+        match full.symlink_metadata() {
+            Ok(there) => there.is_dir() && !is_repository(&full),
+            Err(error) => is_nothing(&error),
         }
+    })
+}
+
+/// Puts a number before the end of a name, so that the file still opens in the same program.
+fn numbered(path: &Path, number: u32) -> OsString {
+    let mut name = path.file_stem().unwrap_or_default().to_owned();
+    name.push(format!(" {number}"));
+    if let Some(end) = path.extension() {
+        name.push(".");
+        name.push(end);
     }
-    Err(io::ErrorKind::AlreadyExists.into())
+    name
 }
 
 /// So many names are tried for a file whose place is taken.

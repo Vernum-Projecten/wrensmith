@@ -209,7 +209,8 @@ fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
         checkpoints.finish(way, SystemTime::now(), &quiet())?;
         let mut found = Vec::new();
         for one in checkpoints.list()?.0 {
-            for name in ["a", "folder/new"] {
+            // Somebody wrote to `a` in the meantime, so the other one has a free name.
+            for name in ["a", "a 1", "folder/new"] {
                 found.extend(checkpoints.file(one.id, name.as_ref(), 99, &quiet())?);
             }
         }
@@ -219,6 +220,174 @@ fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
         assert_eq!(found.iter().filter(|one| *one == b"2 and more").count(), 2);
         let state = if way == Way::On { b"1" } else { b"2" };
         assert_eq!(std::fs::read(world.game().join("a"))?, state);
+    }
+    Ok(())
+}
+
+/// A program that had `folder/a` open when the app ended, and wrote to it afterwards.
+fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
+    use std::io::Write as _;
+    let world = World::new()?;
+    for text in ["first", "second"] {
+        world.write("folder/a", text)?;
+        world.write("z", text)?;
+        if text == "first" {
+            world.record()?;
+        }
+    }
+    let path = world.game().join("folder/a");
+    let mut file = std::fs::File::options().write(true).open(path)?;
+    assert!(!restore_and_end(world.around(), "changing 1")?);
+    file.write_all(held)?;
+    Ok(world)
+}
+
+/// Says whether a text is in a file of the project or of a checkpoint.
+fn is_somewhere(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
+    let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
+    let there = world.there()?;
+    if there
+        .values()
+        .any(|one| matches!(one, There::File(bytes, _) if has(bytes)))
+    {
+        return Ok(true);
+    }
+    let checkpoints = world.open()?;
+    for one in checkpoints.list()?.0 {
+        for name in ["folder/a", "folder/a 1", "folder/a 2", "a 1"] {
+            let file = checkpoints.file(one.id, name.as_ref(), 1_000_000, &quiet());
+            // One that the disk damaged is no copy.
+            if matches!(&file, Ok(Some(bytes)) if has(bytes)) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// What somebody wrote since the crash can be left out of every checkpoint.
+#[test]
+fn finishing_deletes_nothing_that_was_written_since_the_crash() -> Answer {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Since {
+        WhileItReads,
+        Closed,
+        Damaged,
+        Repository,
+        Folder,
+    }
+    let (held, since) = (b"held text", b"written since");
+    for what in [
+        Since::WhileItReads,
+        Since::Closed,
+        Since::Damaged,
+        Since::Repository,
+        Since::Folder,
+    ] {
+        for way in [Way::On, Way::Back] {
+            let world = with_a_held_file(held)?;
+            let path = world.game().join("folder/a");
+            if what == Since::Folder {
+                std::fs::remove_file(&path)?;
+                world.write("folder/a/inside", since)?;
+            } else {
+                world.write("folder/a", since)?;
+            }
+            match what {
+                #[cfg(unix)]
+                Since::Closed => {
+                    use std::os::unix::fs::PermissionsExt as _;
+                    let closed = std::fs::Permissions::from_mode(0o000);
+                    std::fs::set_permissions(&path, closed)?;
+                }
+                Since::Damaged => {
+                    world.record()?;
+                    assert_eq!(crate::repair::damage(&world, since)?, 1);
+                }
+                Since::Repository => {
+                    world.write("folder/.git/HEAD", "ref: refs/heads/main\n")?;
+                }
+                _ => {}
+            }
+            let late = b"written while it reads";
+            let once = std::sync::atomic::AtomicBool::new(false);
+            let progress = |progress: Progress| {
+                let is_last =
+                    progress.step == Step::Reading && Some(progress.done) == progress.total;
+                if what == Since::WhileItReads && is_last && !once.swap(true, Ordering::Relaxed) {
+                    let _written = std::fs::write(&path, late);
+                }
+            };
+            let checkpoints = world.open()?;
+            let work = Work::new(&progress, &|| true);
+            checkpoints.finish(way, SystemTime::now(), &work)?;
+            #[cfg(unix)]
+            if what == Since::Closed {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+            }
+            if what == Since::WhileItReads {
+                assert!(once.load(Ordering::Relaxed));
+                assert!(is_somewhere(&world, late)?, "{way:?}: late");
+            } else if what == Since::Folder {
+                let newest = checkpoints
+                    .list()?
+                    .0
+                    .first()
+                    .map(|one| one.id)
+                    .ok_or("none")?;
+                let inside = "folder/a/inside".as_ref();
+                let file = checkpoints.file(newest, inside, 99, &quiet())?;
+                assert_eq!(file.as_deref(), Some(&since[..]), "{way:?}");
+            } else {
+                assert!(is_somewhere(&world, since)?, "{what:?} {way:?}: since");
+            }
+            assert!(is_somewhere(&world, held)?, "{what:?} {way:?}: held");
+            if what == Since::Repository {
+                assert_eq!(std::fs::read(&path)?, since);
+                assert_eq!(world.game().join("folder").read_dir()?.count(), 2);
+            }
+            assert_eq!(checkpoints.unfinished(&quiet())?, None);
+        }
+    }
+    Ok(())
+}
+
+/// The program still has the file open while the restore finishes, and writes only then.
+#[test]
+fn what_is_written_to_a_held_file_while_finishing_is_not_lost() -> Answer {
+    use std::io::Write as _;
+    for way in [Way::On, Way::Back] {
+        let world = World::new()?;
+        world.write("a", "1")?;
+        world.write("z", "1")?;
+        world.record()?;
+        world.write("a", "2")?;
+        world.write("z", "2")?;
+        let file = std::fs::File::options()
+            .append(true)
+            .open(world.game().join("a"))?;
+        assert!(!restore_and_end(world.around(), "changing 1")?);
+        let file = std::sync::Mutex::new(Some(file));
+        let progress = |progress: Progress| {
+            if progress.step == Step::Changing
+                && let Ok(mut file) = file.lock()
+                && let Some(mut file) = file.take()
+            {
+                let _written = file.write_all(b" and more");
+            }
+        };
+        let work = Work::new(&progress, &|| true);
+        let finished = world.open()?.finish(way, SystemTime::now(), &work)?;
+        let finished = finished.ok_or("nothing to finish")?;
+        let kept: Vec<_> = finished
+            .kept
+            .iter()
+            .map(|(path, _)| path.to_string())
+            .collect();
+        assert_eq!(kept, ["a 1"], "{way:?}");
+        assert_eq!(std::fs::read(world.game().join("a 1"))?, b"2 and more");
+        assert_eq!(world.game().read_dir()?.count(), 3);
     }
     Ok(())
 }

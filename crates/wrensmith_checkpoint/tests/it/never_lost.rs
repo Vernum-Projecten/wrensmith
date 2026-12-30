@@ -18,7 +18,9 @@ use std::time::SystemTime;
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
-use wrensmith_checkpoint::{NewCheckpoint, Progress, Step, StoreError, Way, Work};
+use wrensmith_checkpoint::{
+    NewCheckpoint, Progress, RestoreError, Rule, Step, StoreError, Way, Work,
+};
 
 use crate::repair::damage;
 use crate::stopped::restore_and_end;
@@ -48,6 +50,8 @@ enum Do {
         is_large: bool,
         is_hidden: bool,
     },
+    /// Writes beside it and renames, as most editors do.
+    Save(&'static str),
     Remove(&'static str),
     Rename(&'static str, &'static str),
     Link(&'static str, &'static str),
@@ -61,6 +65,18 @@ enum Do {
     WriteHeld,
 }
 
+/// What happens to a file that somebody wrote after a crash, in the place of one that is held.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Since {
+    Nothing,
+    Closed,
+    Repository,
+    Removed,
+    Damaged,
+    /// It changes once more while the restore finishes.
+    WhileItReads,
+}
+
 #[derive(Clone, Debug)]
 enum Phase {
     Act(Vec<Do>),
@@ -68,20 +84,39 @@ enum Phase {
     Record {
         is_fresh: bool,
     },
-    /// Goes to one of the checkpoints. Things happen at some steps, and it can be told to stop.
+    /// Goes to one of the checkpoints.
     Restore {
         to: usize,
-        during: Vec<(Step, u64, Do)>,
-        stops_after: Option<u64>,
-        is_fresh: bool,
+        around: Around,
     },
     /// The app ends at a step. Another program can have a file open and write to it after that.
     Crash(&'static str, u64, Option<&'static str>),
-    Finish(Way),
+    /// The same, in a project where a restore begins for sure, and somebody writes to the same name.
+    CrashWithHeld {
+        name: &'static str,
+        at: u64,
+        since: Since,
+        way: Way,
+        around: Around,
+    },
+    Finish {
+        way: Way,
+        around: Around,
+    },
+    /// Only the newest checkpoints stay.
+    CleanUp(usize),
     /// The disk damages what the store has of the content at a name.
     Damage(&'static str),
     /// A whole file of the store goes.
     LosePack,
+}
+
+/// What happens while a restore runs. It can be told to stop.
+#[derive(Clone, Debug)]
+struct Around {
+    during: Vec<(Step, u64, Do)>,
+    stops_after: Option<u64>,
+    is_fresh: bool,
 }
 
 fn action() -> impl Strategy<Value = Do> {
@@ -90,6 +125,7 @@ fn action() -> impl Strategy<Value = Do> {
         8 => (name(), prop::bool::weighted(0.15), any::<bool>()).prop_map(
             |(name, is_large, is_hidden)| Do::Write { name, is_large, is_hidden }
         ),
+        3 => name().prop_map(Do::Save),
         3 => name().prop_map(Do::Remove),
         3 => (name(), name()).prop_map(|(from, to)| Do::Rename(from, to)),
         1 => (name(), name()).prop_map(|(at, to)| Do::Link(at, to)),
@@ -102,7 +138,7 @@ fn action() -> impl Strategy<Value = Do> {
     ]
 }
 
-fn phase() -> impl Strategy<Value = Phase> {
+fn around() -> impl Strategy<Value = Around> {
     let step = select(
         &[
             Step::Looking,
@@ -114,23 +150,54 @@ fn phase() -> impl Strategy<Value = Phase> {
         ][..],
     );
     let during = proptest::collection::vec((step, 0..6_u64, action()), 0..5);
+    let stops_after = prop::option::weighted(0.15, 0..80_u64);
+    (during, stops_after, any::<bool>()).prop_map(|(during, stops_after, is_fresh)| Around {
+        during,
+        stops_after,
+        is_fresh,
+    })
+}
+
+fn phase() -> impl Strategy<Value = Phase> {
+    let way = || prop_oneof![Just(Way::On), Just(Way::Back)];
+    let since = select(
+        &[
+            Since::Nothing,
+            Since::Closed,
+            Since::Repository,
+            Since::Removed,
+            Since::Damaged,
+            Since::WhileItReads,
+        ][..],
+    );
+    // The same name again and again, so that these meet.
+    let held = (
+        select(&["a", "b/c", "f/x.log"][..]),
+        0..4_u64,
+        since,
+        way(),
+        around(),
+    );
     prop_oneof![
         4 => proptest::collection::vec(action(), 1..6).prop_map(Phase::Act),
         3 => any::<bool>().prop_map(|is_fresh| Phase::Record { is_fresh }),
-        5 => (any::<prop::sample::Index>(), during, prop::option::weighted(0.15, 0..80_u64), any::<bool>())
-            .prop_map(|(to, during, stops_after, is_fresh)| Phase::Restore {
-                to: to.index(1_000),
-                during,
-                stops_after,
-                is_fresh,
-            }),
+        5 => (any::<prop::sample::Index>(), around())
+            .prop_map(|(to, around)| Phase::Restore { to: to.index(1_000), around }),
         2 => (
             select(&["preparing", "changing", "changing"][..]),
             0..5_u64,
             prop::option::of(select(&NAMES[..])),
         )
             .prop_map(|(step, at, held)| Phase::Crash(step, at, held)),
-        1 => prop_oneof![Just(Way::On), Just(Way::Back)].prop_map(Phase::Finish),
+        3 => held.prop_map(|(name, at, since, way, around)| Phase::CrashWithHeld {
+            name,
+            at,
+            since,
+            way,
+            around,
+        }),
+        2 => (way(), around()).prop_map(|(way, around)| Phase::Finish { way, around }),
+        1 => (1..4_usize).prop_map(Phase::CleanUp),
         2 => select(&NAMES[..]).prop_map(Phase::Damage),
         1 => Just(Phase::LosePack),
     ]
@@ -145,6 +212,8 @@ struct Guard<'a> {
     paths: Mutex<BTreeSet<PathBuf>>,
     /// Whether something changed without a sign, which Windows allows.
     is_hidden: Mutex<bool>,
+    /// Whether somebody took rights away, so that the system can refuse something.
+    is_closed: Mutex<bool>,
     /// Whether the disk did something to the store.
     is_damaged: Mutex<bool>,
     /// The contents that have to be somewhere.
@@ -231,9 +300,13 @@ impl Guard<'_> {
 
     /// Lists what the checkpoints have, through the same door as the app.
     fn recorded(&self) -> Result<BTreeSet<String>, Box<dyn Error>> {
+        self.recorded_in(usize::MAX)
+    }
+
+    fn recorded_in(&self, newest: usize) -> Result<BTreeSet<String>, Box<dyn Error>> {
         let mut found = BTreeSet::new();
         let checkpoints = self.world.open()?;
-        for one in checkpoints.list()?.0 {
+        for one in checkpoints.list()?.0.into_iter().take(newest) {
             for path in lock(&self.paths).iter() {
                 match checkpoints.file(one.id, path, 1_000_000, &quiet()) {
                     Ok(file) => found.extend(file.and_then(|bytes| name_of(&bytes))),
@@ -287,6 +360,15 @@ impl Guard<'_> {
                     _ => Ok(()),
                 })
             }
+            Do::Save(name) => {
+                let beside = game.join("saved");
+                let saved = fs::write(&beside, self.new_content(false));
+                let saved = saved.and_then(|()| fs::rename(&beside, game.join(name)));
+                if saved.is_err() {
+                    let _removed = fs::remove_file(beside);
+                }
+                Ok(())
+            }
             Do::Remove(name) => {
                 let path = game.join(name);
                 fs::remove_file(&path).or_else(|_| fs::remove_dir_all(&path))
@@ -296,7 +378,10 @@ impl Guard<'_> {
             Do::Ignore(true) => self.world.write(".gitignore", "*.log\nb/\n"),
             Do::Ignore(false) => fs::remove_file(game.join(".gitignore")),
             Do::Repository(name) => fs::create_dir_all(game.join(name).join(".git")),
-            Do::Rights(name, mode) => give(&game.join(name), mode),
+            Do::Rights(name, mode) => {
+                *lock(&self.is_closed) = true;
+                give(&game.join(name), mode)
+            }
             Do::Hold(name) => {
                 let path = game.join(name);
                 let is_file = path.symlink_metadata().is_ok_and(|found| found.is_file());
@@ -318,9 +403,74 @@ impl Guard<'_> {
         };
     }
 
+    /// Does something with the checkpoints, while others do something with the project.
+    fn while_acting<T>(
+        &self,
+        around: &Around,
+        recorded: &BTreeSet<String>,
+        what: impl FnOnce(SystemTime, &Work<'_>) -> T,
+    ) -> T {
+        let counts = Mutex::new(BTreeMap::<u8, u64>::new());
+        let progress = |progress: Progress| {
+            let count = {
+                let mut counts = lock(&counts);
+                let count = counts.entry(step_number(progress.step)).or_insert(0);
+                *count += 1;
+                *count - 1
+            };
+            // A held text can have a free name for the time of the restore only.
+            if progress.step == Step::Changing && count == 0 {
+                let there = contents(&self.world.game());
+                lock(&self.paths).extend(there.into_iter().map(|(_, path)| path));
+            }
+            for (step, at, what) in &around.during {
+                if *step == progress.step && *at == count {
+                    self.act(*what, recorded);
+                }
+            }
+        };
+        let asked_for = AtomicU64::new(0);
+        let goes_on = || {
+            let count = asked_for.fetch_add(1, Ordering::Relaxed);
+            around.stops_after.is_none_or(|most| count < most)
+        };
+        let now = if around.is_fresh {
+            SystemTime::now()
+        } else {
+            later()
+        };
+        what(now, &Work::new(&progress, &goes_on))
+    }
+
+    /// Says whether there was a reason for an error.
+    fn is_allowed(&self, error: Option<RestoreError>, around: &Around) -> Answer {
+        let Some(error) = error else { return Ok(()) };
+        let is_allowed = match &error {
+            RestoreError::Before(StoreError::Stopped) => around.stops_after.is_some(),
+            RestoreError::Before(StoreError::Damaged(_)) => *lock(&self.is_damaged),
+            RestoreError::NoRights(_) => *lock(&self.is_closed),
+            RestoreError::InUse(_) => cfg!(windows),
+            // Somebody else changed something in the same moment.
+            RestoreError::Halted { .. } => !around.during.is_empty() || *lock(&self.is_closed),
+            _ => false,
+        };
+        if is_allowed {
+            Ok(())
+        } else {
+            Err(format!("{error:?}").into())
+        }
+    }
+
     /// Asks whether everything is still somewhere.
     fn check(&self, after: &dyn std::fmt::Debug) -> Result<BTreeSet<String>, Box<dyn Error>> {
-        let present = contents(&self.world.game());
+        let mut present = contents(&self.world.game());
+        // Our own folder is a place for something only as long as somebody will finish.
+        if self.world.open()?.unfinished(&quiet())?.is_none() {
+            present.retain(|(_, path)| {
+                let mut names = path.iter().map(|name| name.to_string_lossy());
+                !names.any(|name| name.starts_with(".wrensmith-restoring-"))
+            });
+        }
         lock(&self.paths).extend(present.iter().map(|(_, path)| path.clone()));
         let present = names(present);
         let recorded = self.recorded()?;
@@ -364,10 +514,19 @@ fn run(phases: &[Phase]) -> Answer {
         held: Mutex::default(),
         paths: Mutex::default(),
         is_hidden: Mutex::default(),
+        is_closed: Mutex::default(),
         is_damaged: Mutex::default(),
         needed: Mutex::default(),
     };
     let mut recorded = BTreeSet::new();
+    for name in ["a", "b/c"] {
+        let what = Do::Write {
+            name,
+            is_large: false,
+            is_hidden: false,
+        };
+        guard.act(what, &recorded);
+    }
     world.record()?;
     for phase in phases {
         match phase {
@@ -377,43 +536,28 @@ fn run(phases: &[Phase]) -> Answer {
                 }
             }
             Phase::Record { is_fresh } => record(&guard, *is_fresh)?,
-            Phase::Restore {
-                to,
-                during,
-                stops_after,
-                is_fresh,
-            } => {
+            Phase::Restore { to, around } => {
                 let checkpoints = world.open()?;
                 let list = checkpoints.list()?.0;
                 let Some(to) = list.get(to % list.len().max(1)) else {
                     continue;
                 };
-                let counts = Mutex::new(BTreeMap::<u8, u64>::new());
-                let progress = |progress: Progress| {
-                    let count = {
-                        let mut counts = lock(&counts);
-                        let count = counts.entry(step_number(progress.step)).or_insert(0);
-                        *count += 1;
-                        *count - 1
-                    };
-                    for (step, at, what) in during {
-                        if *step == progress.step && *at == count {
-                            guard.act(*what, &recorded);
-                        }
-                    }
-                };
-                let asked_for = AtomicU64::new(0);
-                let goes_on = || {
-                    let count = asked_for.fetch_add(1, Ordering::Relaxed);
-                    stops_after.is_none_or(|most| count < most)
-                };
-                let now = if *is_fresh {
-                    SystemTime::now()
-                } else {
-                    later()
-                };
-                let _answer = checkpoints.restore(to.id, now, &Work::new(&progress, &goes_on));
+                let is_unfinished = checkpoints.unfinished(&quiet())?.is_some();
+                let done = guard.while_acting(around, &recorded, |now, work| {
+                    checkpoints.restore(to.id, now, work)
+                });
+                match done {
+                    Err(RestoreError::Unfinished) if is_unfinished => {}
+                    done => guard.is_allowed(done.err(), around)?,
+                }
             }
+            Phase::CrashWithHeld {
+                name,
+                at,
+                since,
+                way,
+                around,
+            } => crash_with_held(&guard, name, *at, *since, *way, around)?,
             Phase::Crash(step, at, held) => {
                 if let Some(held) = held {
                     guard.act(Do::Hold(held), &recorded);
@@ -424,18 +568,9 @@ fn run(phases: &[Phase]) -> Answer {
                     guard.act(Do::WriteHeld, &recorded);
                 }
             }
-            Phase::Finish(way) => {
-                let _answer = world.open()?.finish(*way, SystemTime::now(), &quiet());
-            }
-            Phase::Damage(name) => {
-                // Any other content will do when nothing stands at that name.
-                let content = read(&world.game().join(name)).and_then(|bytes| name_of(&bytes));
-                let content = content.or_else(|| names(contents(&world.game())).pop_first());
-                if let Some(content) = content {
-                    damage(&world, content.as_bytes())?;
-                }
-                forgive(&guard)?;
-            }
+            Phase::Finish { way, around } => finish(&guard, *way, around, &recorded)?,
+            Phase::CleanUp(newest) => clean_up(&guard, *newest)?,
+            Phase::Damage(name) => damage_at(&guard, name)?,
             Phase::LosePack => {
                 let packs = world.store()?.join("packs");
                 let last = packs.read_dir()?.flatten().map(|entry| entry.path());
@@ -448,7 +583,122 @@ fn run(phases: &[Phase]) -> Answer {
         }
         recorded = guard.check(phase)?;
     }
+    finish_in_the_end(&guard)
+}
+
+/// However it went, a restore can be finished when nobody is in the way any more.
+fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
+    let checkpoints = guard.world.open()?;
+    if checkpoints.unfinished(&quiet())?.is_none() {
+        return Ok(());
+    }
+    let mut waiting = vec![guard.world.game()];
+    while let Some(path) = waiting.pop() {
+        if path.is_symlink() {
+            continue;
+        }
+        let _opened = give(&path, 0o700);
+        let entries = path.read_dir().into_iter().flatten().flatten();
+        waiting.extend(entries.map(|entry| entry.path()));
+    }
+    let quietly = Around {
+        during: Vec::new(),
+        stops_after: None,
+        is_fresh: true,
+    };
+    *lock(&guard.is_closed) = false;
+    let recorded = guard.recorded()?;
+    finish(guard, Way::Back, &quietly, &recorded)?;
+    if checkpoints.unfinished(&quiet())?.is_some() && !*lock(&guard.is_damaged) {
+        return Err("it stays unfinished".into());
+    }
+    guard.check(&"the end").map(|_| ())
+}
+
+/// Lets the app end while somebody has a file open, who writes to it afterwards.
+fn crash_with_held(
+    guard: &Guard<'_>,
+    name: &'static str,
+    at: u64,
+    since: Since,
+    way: Way,
+    around: &Around,
+) -> Answer {
+    if guard.world.open()?.unfinished(&quiet())?.is_some() {
+        return Ok(());
+    }
+    let mut recorded = guard.recorded()?;
+    let write = |name| Do::Write {
+        name,
+        is_large: false,
+        is_hidden: false,
+    };
+    for _ in 0..2 {
+        guard.act(write(name), &recorded);
+        guard.act(write("e"), &recorded);
+        record(guard, true)?;
+        recorded = guard.check(&(name, at))?;
+    }
+    guard.act(Do::Hold(name), &recorded);
+    let _answer = restore_and_end(guard.world.around(), &format!("changing {at}"));
+    guard.act(Do::WriteHeld, &recorded);
+    recorded = guard.check(&(name, at))?;
+    guard.act(Do::Save(name), &recorded);
+    let mut around = around.clone();
+    let folder = name.rsplit_once('/').map(|(folder, _)| folder);
+    match (since, folder) {
+        (Since::Closed, _) => guard.act(Do::Rights(name, 0o000), &recorded),
+        (Since::Repository, Some(folder)) => guard.act(Do::Repository(folder), &recorded),
+        (Since::Removed, _) => guard.act(Do::Remove(name), &recorded),
+        (Since::Damaged, _) => {
+            record(guard, true)?;
+            damage_at(guard, name)?;
+        }
+        (Since::WhileItReads, _) => {
+            let writes = (0..4).map(|count| (Step::Reading, count, write(name)));
+            around.during.extend(writes);
+        }
+        (Since::Nothing | Since::Repository, _) => {}
+    }
+    recorded = guard.check(&(name, at, since))?;
+    guard.act(Do::Hold(name), &recorded);
+    finish(guard, way, &around, &recorded)
+}
+
+/// Damages what the store has of the content at a name, or of another one when nothing stands there.
+fn damage_at(guard: &Guard<'_>, name: &str) -> Answer {
+    let game = guard.world.game();
+    let content = read(&game.join(name)).and_then(|bytes| name_of(&bytes));
+    if let Some(content) = content.or_else(|| names(contents(&game)).pop_first()) {
+        damage(guard.world, content.as_bytes())?;
+    }
+    forgive(guard)
+}
+
+/// Cleans up. What only the older checkpoints had is gone then, and nothing else.
+fn clean_up(guard: &Guard<'_>, newest: usize) -> Answer {
+    let stays = guard.recorded_in(newest)?;
+    let rule = Rule { days: 0, newest };
+    match guard.world.open()?.clean_up(rule, later(), &quiet()) {
+        Err(StoreError::Damaged(_)) if *lock(&guard.is_damaged) => {}
+        cleaned => drop(cleaned?),
+    }
+    let left = guard.recorded()?;
+    let gone: Vec<_> = stays.difference(&left).collect();
+    if !gone.is_empty() {
+        return Err(format!("cleaning up took {gone:?}").into());
+    }
+    let present = names(contents(&guard.world.game()));
+    lock(&guard.needed).retain(|content| left.contains(content) || present.contains(content));
     Ok(())
+}
+
+fn finish(guard: &Guard<'_>, way: Way, around: &Around, recorded: &BTreeSet<String>) -> Answer {
+    let checkpoints = guard.world.open()?;
+    let done = guard.while_acting(around, recorded, |now, work| {
+        checkpoints.finish(way, now, work)
+    });
+    guard.is_allowed(done.err(), around)
 }
 
 /// Records, and compares the checkpoint with what is there.
