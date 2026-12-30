@@ -64,7 +64,7 @@ fn a_file_that_cannot_be_used_gives_the_layout_of_the_app(cx: &mut TestAppContex
         "version = 9\npanels = \"\"\n",
     ] {
         let around = tempfile::tempdir().unwrap();
-        let file = around.path().join("data/layouts/app.toml");
+        let file = layout_file(around.path());
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(&file, text).unwrap();
         let mut cx = cx.new_app();
@@ -204,9 +204,9 @@ fn a_deleted_layout_is_gone_in_every_window_and_every_file(cx: &mut TestAppConte
     save_as_mine(first, cx);
     wait(cx);
     let one = workspace(cx);
-    cx.update(MainWindow::open).detach();
-    cx.run_until_parked();
+    open_window(&around.path().join("other"), cx);
     let (two, second) = (workspace(cx), cx.windows()[1]);
+    act(second, named("Mine"), cx);
     assert_eq!(name_of(&two, cx).as_deref(), Some("Mine"));
     act(second, Delete, cx);
     click_label("Delete", second, cx);
@@ -350,16 +350,19 @@ fn a_layout_that_makes_no_sense_is_copied_before_it_is_replaced(cx: &mut TestApp
         let around = tempfile::tempdir().unwrap();
         let folder = around.path().join("data/layouts");
         fs::create_dir_all(&folder).unwrap();
-        fs::write(folder.join("app.toml"), text).unwrap();
+        let file = layout_file(around.path());
+        let name = file.file_stem().unwrap().to_str().unwrap().to_owned();
+        fs::write(&file, text).unwrap();
         let mut cx = cx.new_app();
         let window = start(around.path(), &mut cx);
         for _ in 0..2 {
             act(window, toggle("scene"), &mut cx);
             wait(&mut cx);
         }
-        let copy = folder.join("app.broken-1.toml");
+        let copy = folder.join(format!("{name}.broken-1.toml"));
         assert_eq!(fs::read_to_string(&copy).unwrap(), text);
-        assert!(!folder.join("app.broken-2.toml").exists(), "one is enough");
+        let second = folder.join(format!("{name}.broken-2.toml"));
+        assert!(!second.exists(), "one is enough");
         cx.quit();
     }
 }

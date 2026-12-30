@@ -1,0 +1,546 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What a person has to know before they trust a project.
+//!
+//! Each row says one thing in plain words, and holds the names behind it. What nobody could read
+//! is never called harmless. Every name comes from the project, so it only goes through
+//! [`Foreign`](wrensmith_project::Foreign) to the screen.
+
+use std::collections::BTreeSet;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::label::Label;
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
+    div,
+};
+use wrensmith_project::look::{FileProblem, LocalCode, RunsCode};
+use wrensmith_project::trust::{AskBecause, Origin, ProgramSetting, SettingKind, TrustQuestion};
+
+use super::look::{Asked, Because};
+use super::refusal::file_with_problem;
+use super::{Opening, git};
+use crate::language::Text;
+use crate::pieces::{button, card, heading, mark, muted, text};
+use crate::projects::{self, words};
+use crate::theme::TextSizes;
+
+/// So many names stand under one row. The rest is a number.
+const MOST_SHOWN: usize = 50;
+
+/// One thing that the question says.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(super) enum Row {
+    Unreadable,
+    Origin,
+    Code,
+    Programs,
+    Adapters,
+    Git,
+    AiFiles,
+    Toolchain,
+    Problems,
+}
+
+impl Row {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Unreadable => "row-unreadable",
+            Self::Origin => "row-origin",
+            Self::Code => "row-code",
+            Self::Programs => "row-programs",
+            Self::Adapters => "row-adapters",
+            Self::Git => "row-git",
+            Self::AiFiles => "row-ai-files",
+            Self::Toolchain => "row-toolchain",
+            Self::Problems => "row-problems",
+        }
+    }
+}
+
+/// How much a person should look at a row.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Weight {
+    /// It says something without a warning.
+    Plain,
+    /// Something runs, or nobody knows.
+    Care,
+    /// The project cannot be trusted because of it.
+    Stops,
+}
+
+struct Told {
+    row: Row,
+    icon: IconName,
+    weight: Weight,
+    title: SharedString,
+    text: SharedString,
+    /// The names behind it.
+    details: Vec<Detail>,
+}
+
+/// One name behind a row, and what it says.
+struct Detail {
+    name: SharedString,
+    text: Option<SharedString>,
+}
+
+impl Detail {
+    fn name(name: impl Into<SharedString>) -> Self {
+        Self {
+            name: name.into(),
+            text: None,
+        }
+    }
+}
+
+pub(super) fn parts(
+    asked: &Asked,
+    open: &BTreeSet<Row>,
+    opening: &Entity<Opening>,
+    cx: &App,
+) -> Vec<AnyElement> {
+    let question = &*asked.question;
+    let told = rows(asked).into_iter().enumerate();
+    let rows = told.map(|(place, told)| {
+        let is_open = open.contains(&told.row);
+        draw(told, place > 0, is_open, opening, cx)
+    });
+    let mut parts = vec![text("what", Text::new("trust.what")).into_any_element()];
+    if let Some(words) = because(asked.because) {
+        parts.push(
+            text("because", words)
+                .text_color(cx.theme().warning)
+                .into_any_element(),
+        );
+    }
+    let folder = projects::folder_words(question.root.folder(), cx);
+    parts.push(muted("folder", folder, cx).text_small().into_any_element());
+    parts.push(
+        card(cx)
+            .id("question")
+            .test_support()
+            .bg_field(cx)
+            .children(rows)
+            .into_any_element(),
+    );
+    if question.incomplete {
+        parts.push(
+            text("incomplete", Text::new("trust.incomplete"))
+                .text_color(cx.theme().warning)
+                .into_any_element(),
+        );
+    }
+    parts.push(
+        muted("downloads", Text::new("trust.downloads"), cx)
+            .text_small()
+            .into_any_element(),
+    );
+    parts
+}
+
+/// Says why the app asks when there was an answer before.
+fn because(because: Because) -> Option<Text> {
+    match because {
+        Because::Asked(AskBecause::NeverAsked) => None,
+        Because::Asked(AskBecause::AnotherProject) => Some(Text::new("trust.because.another")),
+        Because::Asked(AskBecause::ProgramsChanged) => Some(Text::new("trust.because.changed")),
+        Because::Asked(AskBecause::Unreadable) => Some(Text::new("trust.because.unreadable")),
+        Because::NoAnswers => Some(Text::new("trust.because.no_answers")),
+    }
+}
+
+/// Returns what there is to say, the most important first.
+fn rows(asked: &Asked) -> Vec<Told> {
+    let question = &*asked.question;
+    let mut rows = Vec::new();
+    rows.extend(unreadable(&question.unreadable));
+    rows.push(origin(&question.origin));
+    rows.push(code(&question.code));
+    rows.extend(programs(question));
+    rows.extend(adapters(asked));
+    rows.extend(git_row(asked));
+    rows.extend(ai_files(question));
+    if let Some(name) = &question.toolchain {
+        rows.push(Told {
+            row: Row::Toolchain,
+            icon: IconName::Wrench,
+            weight: Weight::Plain,
+            title: Text::new("trust.toolchain.title").with(&[("name", &name.to_string())]),
+            text: Text::new("trust.toolchain.text").into(),
+            details: Vec::new(),
+        });
+    }
+    rows.extend(problems(&question.problems));
+    rows
+}
+
+fn count(length: usize) -> u64 {
+    u64::try_from(length).unwrap_or(u64::MAX)
+}
+
+fn unreadable(files: &[FileProblem]) -> Option<Told> {
+    (!files.is_empty()).then(|| Told {
+        row: Row::Unreadable,
+        icon: IconName::CircleX,
+        weight: Weight::Stops,
+        title: Text::new("trust.unreadable.title").count(count(files.len()), &[]),
+        text: Text::new("trust.unreadable.text").into(),
+        details: files
+            .iter()
+            .map(file_with_problem)
+            .map(Detail::name)
+            .collect(),
+    })
+}
+
+fn problems(files: &[FileProblem]) -> Option<Told> {
+    (!files.is_empty()).then(|| Told {
+        row: Row::Problems,
+        icon: IconName::CircleQuestionMark,
+        weight: Weight::Care,
+        title: Text::new("trust.problems.title").count(count(files.len()), &[]),
+        text: Text::new("trust.problems.text").into(),
+        details: files
+            .iter()
+            .map(file_with_problem)
+            .map(Detail::name)
+            .collect(),
+    })
+}
+
+fn origin(origin: &Origin) -> Told {
+    let (title, text) = match origin {
+        Origin::Git(remotes) if !remotes.is_empty() => {
+            let places: Vec<_> = remotes
+                .iter()
+                .take(3)
+                .map(|remote| remote.address.to_string())
+                .collect();
+            (
+                Text::new("trust.origin.git").into(),
+                Text::new("trust.origin.says").with(&[("places", &places.join(", "))]),
+            )
+        }
+        Origin::Git(_) => (
+            Text::new("trust.origin.local_git").into(),
+            Text::new("trust.origin.nothing_says").into(),
+        ),
+        Origin::NoRepository => (
+            Text::new("trust.origin.none").into(),
+            Text::new("trust.origin.nothing_says").into(),
+        ),
+        Origin::Unknown => (
+            Text::new("trust.origin.unknown").into(),
+            Text::new("trust.origin.unknown_text").into(),
+        ),
+    };
+    Told {
+        row: Row::Origin,
+        icon: IconName::GitBranch,
+        weight: Weight::Plain,
+        title,
+        text,
+        details: Vec::new(),
+    }
+}
+
+fn code(code: &LocalCode) -> Told {
+    let folder = |path: &wrensmith_project::Foreign<std::path::PathBuf>| {
+        Detail::name(words::folder(path.raw(), None))
+    };
+    let running = code.build_scripts.iter().chain(&code.macros).map(folder);
+    let outside = code.outside.iter().map(|path| Detail {
+        name: words::folder(path.raw(), None),
+        text: Some(Text::new("trust.code.outside").into()),
+    });
+    let unread = code.unread.iter().map(file_with_problem).map(Detail::name);
+    let details = running.chain(outside).chain(unread).collect();
+    let (weight, title, text) = match code.runs() {
+        RunsCode::Yes => {
+            let all = code.build_scripts.len().saturating_add(code.macros.len());
+            (
+                Weight::Care,
+                Text::new("trust.code.runs").count(count(all), &[]),
+                if code.is_known() {
+                    Text::new("trust.code.runs_text")
+                } else {
+                    Text::new("trust.code.runs_and_unknown")
+                },
+            )
+        }
+        RunsCode::No => (
+            Weight::Plain,
+            Text::new("trust.code.none").into(),
+            Text::new("trust.code.none_text"),
+        ),
+        RunsCode::Unknown => (
+            Weight::Care,
+            Text::new("trust.code.unknown").into(),
+            Text::new("trust.code.unknown_text"),
+        ),
+    };
+    Told {
+        row: Row::Code,
+        icon: IconName::CodeXml,
+        weight,
+        title,
+        text: text.into(),
+        details,
+    }
+}
+
+fn programs(question: &TrustQuestion) -> Option<Told> {
+    // A file that cannot be read has a row of its own.
+    let settings = question.program_settings.iter();
+    let settings: Vec<_> = settings
+        .filter(|setting| setting.kind != SettingKind::Unreadable)
+        .collect();
+    (!settings.is_empty()).then(|| Told {
+        row: Row::Programs,
+        icon: IconName::SquareTerminal,
+        weight: Weight::Care,
+        title: Text::new("trust.programs.title").count(count(settings.len()), &[]),
+        text: Text::new("trust.programs.text").into(),
+        details: settings.into_iter().map(setting).collect(),
+    })
+}
+
+/// Writes one setting: what it does, its name and value, and the file that has it.
+fn setting(setting: &ProgramSetting) -> Detail {
+    let (name, text) = setting_words(setting);
+    Detail {
+        name,
+        text: Some(text),
+    }
+}
+
+/// Returns the name of a setting with its value, and what it does with the file that has it.
+pub(super) fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
+    let kind = match setting.kind {
+        SettingKind::Program => Text::new("trust.setting.program"),
+        SettingKind::Arguments => Text::new("trust.setting.arguments"),
+        SettingKind::Environment => Text::new("trust.setting.environment"),
+        SettingKind::Downloads => Text::new("trust.setting.downloads"),
+        SettingKind::Other => Text::new("trust.setting.build"),
+        SettingKind::Unreadable => Text::new("trust.setting.unreadable"),
+    };
+    let file = words::folder(setting.file.raw(), None);
+    let (key, value) = (setting.key.to_string(), setting.value.with_its_lines());
+    let name = match (key.is_empty(), value.is_empty()) {
+        // A hook has no name of a setting. Its file says which one it is.
+        (true, _) => file.clone(),
+        (false, true) => key.into(),
+        (false, false) => format!("{key} = {value}").into(),
+    };
+    (name, kind.with(&[("file", &file)]))
+}
+
+fn adapters(asked: &Asked) -> Option<Told> {
+    let adapters = &asked.adapters;
+    (!adapters.is_empty()).then(|| Told {
+        row: Row::Adapters,
+        icon: IconName::SquareTerminal,
+        weight: Weight::Care,
+        title: Text::new("trust.adapters.title").count(count(adapters.len()), &[]),
+        text: Text::new("trust.adapters.text").into(),
+        details: adapters
+            .iter()
+            .map(|adapter| Detail {
+                name: words::folder(adapter.file.raw(), None),
+                text: Some(match &adapter.text {
+                    Some(text) => text.with_its_lines().into(),
+                    None => Text::new("trust.adapters.unreadable").into(),
+                }),
+            })
+            .collect(),
+    })
+}
+
+fn git_row(asked: &Asked) -> Option<Told> {
+    let settings = &asked.question.git_settings;
+    let (title, text) = if !asked.git_is_known {
+        (
+            Text::new("trust.git.not_known").into(),
+            Text::new("project.git.no_answer").into(),
+        )
+    } else if let Some(why) = &asked.question.git_refuses {
+        (
+            Text::new("trust.git.refuses").into(),
+            git::refuses_words(why),
+        )
+    } else if settings.is_empty() {
+        return None;
+    } else {
+        (
+            Text::new("trust.git.starts").count(count(settings.len()), &[]),
+            Text::new("trust.git.starts_text").into(),
+        )
+    };
+    Some(Told {
+        row: Row::Git,
+        icon: IconName::GitBranch,
+        weight: Weight::Care,
+        title,
+        text,
+        details: settings.iter().map(setting).collect(),
+    })
+}
+
+fn ai_files(question: &TrustQuestion) -> Option<Told> {
+    let files = &question.ai_files;
+    if files.is_empty() {
+        return None;
+    }
+    let starts = files.iter().filter(|file| file.can_start_programs).count();
+    let (weight, title, text) = if starts > 0 {
+        (
+            Weight::Care,
+            Text::new("trust.ai_files.start").count(count(starts), &[]),
+            Text::new("trust.ai_files.start_text"),
+        )
+    } else {
+        (
+            Weight::Plain,
+            Text::new("trust.ai_files.read").count(count(files.len()), &[]),
+            Text::new("trust.ai_files.read_text"),
+        )
+    };
+    let (start, read): (Vec<_>, Vec<_>) = files.iter().partition(|file| file.can_start_programs);
+    let details = start.into_iter().chain(read).map(|file| Detail {
+        name: words::folder(file.path.raw(), None),
+        text: Some(
+            if file.can_start_programs {
+                Text::new("trust.ai_files.can_start")
+            } else {
+                Text::new("trust.ai_files.only_texts")
+            }
+            .into(),
+        ),
+    });
+    Some(Told {
+        row: Row::AiFiles,
+        icon: IconName::Bot,
+        weight,
+        title,
+        text: text.into(),
+        details: details.collect(),
+    })
+}
+
+fn draw(
+    told: Told,
+    has_line: bool,
+    is_open: bool,
+    opening: &Entity<Opening>,
+    cx: &App,
+) -> AnyElement {
+    let Told {
+        row,
+        icon,
+        weight,
+        title,
+        text: words,
+        details: names,
+    } = told;
+    let colour = match weight {
+        Weight::Plain => cx.theme().muted_foreground,
+        Weight::Care => cx.theme().warning,
+        Weight::Stops => cx.theme().danger,
+    };
+    let toggle = (!names.is_empty()).then(|| {
+        let name = if is_open {
+            Text::new("trust.hide")
+        } else {
+            Text::new("trust.look_inside")
+        };
+        let opening = opening.clone();
+        button("look-inside", name)
+            // Every row has such a button, so a screen reader says which one this is.
+            .accessibility_label(format!("{}: {title}", SharedString::from(name)))
+            .outline()
+            .flex_shrink_0()
+            .on_click(move |_, _, cx| {
+                opening.update(cx, |opening, cx| {
+                    if let Some(now) = &mut opening.now {
+                        if !now.open_rows.remove(&row) {
+                            now.open_rows.insert(row);
+                        }
+                        cx.notify();
+                    }
+                });
+            })
+    });
+    v_flex()
+        .id(row.id())
+        .test_support()
+        .w_full()
+        .flex_shrink_0()
+        .px_4()
+        .py_3()
+        .gap_2()
+        .when(has_line, |this| {
+            this.border_t_1().border_color(cx.theme().border)
+        })
+        .child(
+            h_flex()
+                .flex_row_dir(cx)
+                .flex_wrap()
+                .w_full()
+                .gap_3()
+                .child(mark(icon).text_color(colour))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        // With large text the button goes below the words.
+                        .min_w(gpui_kit::rems(12.))
+                        .child(heading("title", title))
+                        .child(muted("text", words, cx)),
+                )
+                .children(toggle),
+        )
+        .when(is_open, |this| this.child(details(names, cx)))
+        .into_any_element()
+}
+
+fn details(names: Vec<Detail>, cx: &App) -> AnyElement {
+    let hidden = names.len().saturating_sub(MOST_SHOWN);
+    let more = (hidden > 0).then(|| {
+        muted(
+            "more",
+            Text::new("trust.more").count(count(hidden), &[]),
+            cx,
+        )
+        .text_small()
+    });
+    let rows = names.into_iter().take(MOST_SHOWN).enumerate();
+    v_flex()
+        .id("details")
+        .test_support()
+        .w_full()
+        .gap_2()
+        .children(rows.map(|(place, detail)| {
+            div()
+                .id(("detail", place))
+                .w_full()
+                .min_w_0()
+                .child(
+                    Label::new(detail.name)
+                        .id("name")
+                        .w_full()
+                        .text_small()
+                        .font_family(cx.theme().mono_font_family.clone()),
+                )
+                .children(
+                    detail
+                        .text
+                        .map(|words| muted("text", words, cx).text_small()),
+                )
+        }))
+        .children(more)
+        .into_any_element()
+}

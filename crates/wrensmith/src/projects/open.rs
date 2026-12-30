@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::path::Path;
+
+use gpui_kit::{AnyWindowHandle, App, Context, Entity, Subscription};
+use wrensmith_project::{ProjectRoot, readable};
+
+use super::Projects;
+use crate::project::Project;
+
+/// A project that has a window, or gets one in a moment.
+pub(super) struct Opened {
+    root: ProjectRoot,
+    project: Entity<Project>,
+    /// Nothing until the window is there.
+    window: Option<AnyWindowHandle>,
+    /// The list shows how far a build is.
+    _follows: Subscription,
+}
+
+impl Projects {
+    /// Returns the open project of a folder, as the system names that folder.
+    pub(crate) fn open_in(&self, folder: &Path) -> Option<&Entity<Project>> {
+        let mut open = self.open.iter();
+        let found = open.find(|open| {
+            open.root.folder() == folder || readable(open.root.folder()) == readable(folder)
+        });
+        found.map(|open| &open.project)
+    }
+
+    /// Returns the project of a folder, and remembers a new one until its window closes.
+    pub(crate) fn project(
+        &mut self,
+        root: &ProjectRoot,
+        make: impl FnOnce(&mut Context<Self>) -> Entity<Project>,
+        cx: &mut Context<Self>,
+    ) -> Entity<Project> {
+        if let Some(project) = self.open_in(root.folder()) {
+            return project.clone();
+        }
+        let project = make(cx);
+        self.open.push(Opened {
+            root: root.clone(),
+            project: project.clone(),
+            window: None,
+            _follows: cx.observe(&project, |_, _, cx| cx.notify()),
+        });
+        cx.notify();
+        project
+    }
+
+    /// Remembers the window of a project.
+    pub(crate) fn has_window(&mut self, root: &ProjectRoot, window: AnyWindowHandle) {
+        let mut open = self.open.iter_mut();
+        if let Some(open) = open.find(|open| open.root == *root) {
+            open.window = Some(window);
+        }
+    }
+
+    /// Lets go of a project, which stops its build. What is finished stays on the disk.
+    pub(crate) fn closed(&mut self, root: &ProjectRoot, cx: &mut Context<Self>) {
+        self.open.retain(|open| open.root != *root);
+        cx.notify();
+    }
+
+    /// Brings the window of an open project to the front, and says whether the project is open.
+    pub(crate) fn bring_forward(&self, folder: &Path, cx: &mut App) -> bool {
+        let mut open = self.open.iter();
+        let found = open.find(|open| {
+            open.root.folder() == folder || readable(open.root.folder()) == readable(folder)
+        });
+        let Some(found) = found else {
+            return false;
+        };
+        cx.activate(true);
+        // A window that is not there yet comes to the front by itself.
+        if let Some(window) = found.window {
+            // The window can be busy with the click that asks for this.
+            cx.defer(move |cx| {
+                // NOTE: no specification governs this: our own design. A window that closes at
+                // this moment cannot come forward.
+                drop(window.update(cx, |_, window, _| window.activate_window()));
+            });
+        }
+        true
+    }
+
+    /// Returns the window of an open project.
+    pub(crate) fn window_of(&self, project: &Entity<Project>) -> Option<AnyWindowHandle> {
+        let mut open = self.open.iter();
+        open.find(|open| open.project == *project)?.window
+    }
+
+    /// Returns how many projects have a window.
+    pub(crate) fn open_count(&self) -> usize {
+        self.open.len()
+    }
+}

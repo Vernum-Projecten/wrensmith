@@ -7,17 +7,10 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{App, Global};
+use gpui_kit::App;
 use wrensmith_desktop::start::Request;
 
-/// The paths of the newest start that named any.
-#[derive(Default)]
-pub(super) struct Asked(
-    #[cfg_attr(not(test), expect(dead_code, reason = "issue #88 opens them"))]
-    pub(super)  Vec<PathBuf>,
-);
-
-impl Global for Asked {}
+use crate::opening;
 
 /// Makes the request of this process from its arguments.
 pub(super) fn request(arguments: impl Iterator<Item = PathBuf>) -> Request {
@@ -26,14 +19,13 @@ pub(super) fn request(arguments: impl Iterator<Item = PathBuf>) -> Request {
     Request::open(arguments).unwrap_or_default()
 }
 
-/// Keeps what a start asked for.
-pub(super) fn keep(request: &Request, cx: &mut App) {
+/// Opens what a start asked for. A path that is no project says so in the window.
+pub(super) fn open(request: &Request, cx: &mut App) {
     let paths: Vec<_> = request.paths().map(ToOwned::to_owned).collect();
     if paths.is_empty() {
         return;
     }
     // The number only: a path can hold the name of a project or a person.
     tracing::info!(count = paths.len(), "a start asked to open something");
-    // TODO(#88): open the project, and say so when a path is none.
-    cx.set_global(Asked(paths));
+    opening::open_all(paths, cx);
 }

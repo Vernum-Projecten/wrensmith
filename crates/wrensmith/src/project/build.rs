@@ -1,0 +1,302 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The build of a project, from the check of the computer to its end (FST-3).
+//!
+//! `wrensmith_build` works in threads of its own. This looks ten times a second what it has to
+//! tell, and never waits for it.
+
+use std::time::{Duration, Instant};
+
+use gpui_kit::{App, AppContext, Context, SharedString, SystemNotification};
+use wrensmith_build::{
+    Build, BuildEvent, BuildMessage, Failure, NotStarted, Outcome, Progress, Weight,
+};
+use wrensmith_process::StartError;
+use wrensmith_project::Foreign;
+use wrensmith_project::trust::TrustEnded;
+
+use super::Project;
+use crate::language::Text;
+use crate::tools;
+
+/// How often to look what the build has to tell.
+pub(super) const LOOK: Duration = Duration::from_millis(100);
+
+/// So many events are taken at one look, so that a flood of warnings never holds the window.
+const AT_ONCE: usize = 200;
+
+/// So many messages are kept. The number of all of them is known too.
+const MOST_MESSAGES: usize = 500;
+
+/// How far the project is.
+#[derive(Debug)]
+pub(crate) enum Stage {
+    /// Nobody trusts it, so nothing of it runs.
+    NotTrusted,
+    /// The app looks whether the computer has what a build needs.
+    Checking,
+    /// Something is missing. The build begins by itself when it is there.
+    PartsMissing,
+    Building(Running),
+    Built,
+    /// The person stopped it. What is finished stays.
+    Stopped,
+    Failed(Failure),
+    NotStarted(Why),
+}
+
+/// A build that runs now.
+#[derive(Debug)]
+pub(crate) struct Running {
+    /// Dropping it stops the build.
+    build: Build,
+    pub(crate) progress: Progress,
+    pub(crate) since: Instant,
+    pub(crate) is_stopping: bool,
+}
+
+/// Why Cargo did not start.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum Why {
+    /// The answer of the person does not hold any more.
+    Trust(TrustEnded),
+    NoCargo,
+    /// The app can start nothing. A message says why.
+    NoPrograms,
+    /// Something else, in the words of the system.
+    Other(SharedString),
+}
+
+/// What the build told so far, and what the person wants to see of it.
+#[derive(Debug, Default)]
+pub(super) struct Told {
+    /// Whether nothing of the project was built before.
+    pub(super) is_first: bool,
+    pub(super) messages: Vec<BuildMessage>,
+    pub(super) errors: u64,
+    pub(super) warnings: u64,
+    /// The words of Cargo at the end.
+    pub(super) details: Foreign<String>,
+    pub(super) shows_details: bool,
+    /// The whole minutes that the window showed last.
+    minutes: u64,
+}
+
+impl Project {
+    /// Builds the game, as soon as the computer has what it needs.
+    pub(crate) fn start_build(&mut self, cx: &mut Context<Self>) {
+        if self.agreed.is_none() || self.game.is_none() {
+            return;
+        }
+        self.let_go_of_the_build();
+        self.build = Told {
+            shows_details: self.build.shows_details,
+            ..Told::default()
+        };
+        self.stage = Stage::Checking;
+        cx.notify();
+        self.the_computer_changed(cx);
+    }
+
+    /// Goes on when the check of the computer has an answer.
+    pub(super) fn the_computer_changed(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.stage, Stage::Checking | Stage::PartsMissing) || self.work.is_some() {
+            return;
+        }
+        let computer = self.computer.read(cx);
+        if !computer.is_checked() {
+            return;
+        }
+        if computer.missing().is_empty() {
+            self.run_cargo(cx);
+        } else {
+            self.stage = Stage::PartsMissing;
+        }
+        cx.notify();
+    }
+
+    fn run_cargo(&mut self, cx: &mut Context<Self>) {
+        self.stage = Stage::Checking;
+        let programs = tools::programs(cx);
+        let folder = self.root.folder().join("target");
+        // NOTE: no specification governs this: our own design. Cargo can be told to build
+        // elsewhere, and then the window only calls a later build the first one.
+        let was_built = cx.background_spawn(async move { folder.is_dir() });
+        self.work = Some(cx.spawn(async move |this, cx| {
+            let was_built = was_built.await;
+            let programs = programs.await;
+            let begun = this.update(cx, |this, cx| {
+                this.build.is_first = !was_built;
+                let (Some(agreed), Some(game)) = (&this.agreed, &this.game) else {
+                    return false;
+                };
+                let build = programs.map(|programs| Build::start(&programs, &agreed.project, game));
+                this.stage = match build {
+                    None => Stage::NotStarted(Why::NoPrograms),
+                    Some(Err(error)) => Stage::NotStarted(Why::Other(error.to_string().into())),
+                    Some(Ok(build)) => Stage::Building(Running {
+                        progress: build.progress(),
+                        build,
+                        since: cx.background_executor().now(),
+                        is_stopping: false,
+                    }),
+                };
+                cx.notify();
+                matches!(this.stage, Stage::Building(_))
+            });
+            // The window can close at any moment, and the build ends with it.
+            let mut goes_on = begun.unwrap_or(false);
+            while goes_on {
+                cx.background_executor().timer(LOOK).await;
+                goes_on = this.update(cx, super::Project::hear).unwrap_or(false);
+            }
+        }));
+    }
+
+    /// Takes what the build told since the last look, and says whether it goes on.
+    fn hear(&mut self, cx: &mut Context<Self>) -> bool {
+        let Stage::Building(running) = &mut self.stage else {
+            return false;
+        };
+        let mut outcome = None;
+        let mut has_news = false;
+        for _ in 0..AT_ONCE {
+            match running.build.wait(Duration::ZERO) {
+                None => break,
+                Some(BuildEvent::Progress(progress)) => {
+                    running.progress = progress;
+                }
+                Some(BuildEvent::Message(message)) => self.build.keep(message),
+                Some(BuildEvent::Finished(end)) => {
+                    outcome = Some(end);
+                    break;
+                }
+            }
+            has_news = true;
+        }
+        let now = cx.background_executor().now();
+        let minutes = running.minutes(now);
+        if has_news || minutes != self.build.minutes {
+            self.build.minutes = minutes;
+            cx.notify();
+        }
+        let Some(outcome) = outcome else {
+            return true;
+        };
+        self.build.errors = running.progress.errors;
+        self.build.warnings = running.progress.warnings;
+        self.build.details = running.build.details();
+        self.stage = end(outcome, cx);
+        self.tell_outside(cx);
+        // The task ends after this, so another build may take its place.
+        self.work = None;
+        false
+    }
+
+    /// Asks the build to stop. The window says when it did.
+    pub(crate) fn stop_build(&mut self, cx: &mut Context<Self>) {
+        match &mut self.stage {
+            Stage::Building(running) => {
+                running.build.stop();
+                running.is_stopping = true;
+            }
+            Stage::Checking | Stage::PartsMissing => {
+                self.work = None;
+                self.stage = Stage::Stopped;
+            }
+            _ => return,
+        }
+        cx.notify();
+    }
+
+    /// Whether something runs or is about to.
+    pub(crate) fn is_busy(&self) -> bool {
+        matches!(self.stage, Stage::Building(_) | Stage::Checking)
+    }
+
+    /// Ends a build without waiting for it, because its answer is not needed any more.
+    pub(super) fn let_go_of_the_build(&mut self) {
+        self.work = None;
+        if matches!(self.stage, Stage::Building(_)) {
+            self.stage = Stage::Stopped;
+        }
+    }
+
+    /// Returns the last words of Cargo.
+    pub(super) fn details(&self) -> Foreign<String> {
+        match &self.stage {
+            Stage::Building(running) => running.build.details(),
+            _ => self.build.details.clone(),
+        }
+    }
+
+    /// Tells the end of a build through the system, when the person works in another app.
+    fn tell_outside(&self, cx: &App) {
+        let body = match &self.stage {
+            Stage::Built => Text::new("build.told.built"),
+            Stage::Failed(_) => Text::new("build.told.failed"),
+            _ => return,
+        };
+        if cx.active_window().is_some() {
+            return;
+        }
+        cx.show_system_notification(SystemNotification {
+            tag: "build".into(),
+            title: self.name(),
+            body: body.into(),
+            actions: Vec::new(),
+        });
+    }
+}
+
+impl Running {
+    pub(super) fn minutes(&self, now: Instant) -> u64 {
+        now.saturating_duration_since(self.since)
+            .as_secs()
+            .div_euclid(60)
+    }
+}
+
+impl Told {
+    /// Keeps a message, with the errors before the warnings.
+    fn keep(&mut self, message: BuildMessage) {
+        let place = match message.weight {
+            Weight::Error => {
+                let is_error = |one: &BuildMessage| one.weight == Weight::Error;
+                self.messages.partition_point(is_error)
+            }
+            Weight::Warning => self.messages.len(),
+        };
+        self.messages.insert(place, message);
+        self.messages.truncate(MOST_MESSAGES);
+    }
+}
+
+fn end(outcome: Outcome, cx: &mut App) -> Stage {
+    match outcome {
+        Outcome::Succeeded { .. } => Stage::Built,
+        Outcome::Stopped => Stage::Stopped,
+        Outcome::Failed(failure) => Stage::Failed(failure),
+        Outcome::NotStarted(why) => Stage::NotStarted(match why {
+            NotStarted::TrustEnded(why) => Why::Trust(why),
+            NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
+            NotStarted::Cargo(
+                error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),
+            ) => {
+                tools::tell_when_nothing_starts(&error, cx);
+                Why::NoPrograms
+            }
+            other => Why::Other(with_its_cause(&other)),
+        }),
+    }
+}
+
+/// Writes an error of the system with the reason behind it, for a person who looks it up.
+fn with_its_cause(error: &dyn std::error::Error) -> SharedString {
+    let words = match error.source() {
+        Some(cause) => format!("{error}: {cause}"),
+        None => error.to_string(),
+    };
+    Foreign::from(words).to_string().into()
+}

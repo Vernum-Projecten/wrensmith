@@ -9,7 +9,7 @@
 use std::error::Error;
 use std::time::Instant;
 
-use gpui_kit::{AsyncApp, Bounds, Pixels, application, assets::Assets, px, size};
+use gpui_kit::{AsyncApp, Bounds, Pixels, application, px, size};
 use wrensmith_project::{Build, Folders, Surroundings};
 
 use crate::home::Home;
@@ -66,7 +66,7 @@ pub(crate) fn check(home: &Home) -> Result<(), Box<dyn Error>> {
 )]
 #[expect(clippy::print_stdout, reason = "the other process reads it")]
 pub(crate) fn open(resizes: bool) {
-    application().with_assets(Assets).run(move |cx| {
+    application().with_assets(wrensmith::Icons).run(move |cx| {
         wrensmith::start(cx);
         let Ok(folders) = Folders::find(Build::current(), &Surroundings::current()) else {
             return cx.quit();

@@ -7,22 +7,26 @@ mod alert;
 mod commands;
 mod edit;
 mod help;
+mod icons;
 pub(crate) mod logo;
 
 use std::env;
 use std::error::Error;
+use std::io;
 use std::time::Instant;
 
-use gpui_kit::{App, AsyncApp, SharedString, Task, application, assets::Assets};
+use gpui_kit::{App, AsyncApp, SharedString, Task, application};
 use wrensmith_project::{Build, Folders, Surroundings};
 
 use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::{
-    APP_ID, APP_NAME, MainWindow, about, already_open, language, messages, palette, preferences,
-    tasks, theme, window,
+    APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, home, language, messages,
+    opening, palette, preferences, project, projects, tasks, theme, tools, window,
 };
+
+pub use icons::Icons;
 
 pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
 
@@ -47,8 +51,11 @@ pub fn run() {
         Beginning::First(mut begun) => {
             begun.install();
             tracing::debug!(milliseconds = milliseconds(started), "the files are read");
-            application().with_assets(Assets).run(move |cx| {
+            application().with_assets(Icons).run(move |cx| {
                 start(cx);
+                if let Some(folders) = &folders {
+                    connect_tools(folders, Outside::usual(folders), cx);
+                }
                 begun.hear_signals(cx);
                 begun.connect(cx);
                 let opening = MainWindow::open(cx);
@@ -64,13 +71,37 @@ pub fn run() {
 /// It leaves out what belongs to the whole process, which is the log and the signals. Pictures
 /// and checks use it with a temporary folder.
 pub fn open_in(folders: &Folders, cx: &mut App) {
+    begin_in(folders, None, cx);
+}
+
+/// Does the same as [`open_in`] on a computer of the caller: which programs there are, and
+/// where the app looks for them.
+///
+/// The program file in it has to begin with
+/// [`stand_when_asked`](wrensmith_process::guard::stand_when_asked), as the app does.
+pub fn open_with(folders: &Folders, outside: Outside, cx: &mut App) {
+    begin_in(folders, Some(outside), cx);
+}
+
+fn begin_in(folders: &Folders, outside: Option<Outside>, cx: &mut App) {
     match process::begin(Some(folders), []) {
         Beginning::HandedOver => {}
         Beginning::AlreadyOpen(why) => already_open::open(why, cx).detach(),
         Beginning::First(begun) => {
+            if let Some(outside) = outside {
+                connect_tools(folders, Ok(outside), cx);
+            }
             begun.connect(cx);
             MainWindow::open(cx).detach();
         }
+    }
+}
+
+/// Lets the app start other programs, which it does after the first window.
+fn connect_tools(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) {
+    match outside {
+        Ok(outside) => tools::connect(folders, outside, cx),
+        Err(error) => tools::cannot_connect(&error, cx),
     }
 }
 
@@ -78,7 +109,7 @@ pub fn open_in(folders: &Folders, cx: &mut App) {
 fn explain(why: AlreadyOpen, folders: Option<Folders>) {
     let started = Instant::now();
     let before = folders.map(|folders| preferences::Before::read(&folders));
-    application().with_assets(Assets).run(move |cx| {
+    application().with_assets(Icons).run(move |cx| {
         start(cx);
         if let Some(before) = before {
             preferences::show(&before, cx);
@@ -148,6 +179,10 @@ pub fn start(cx: &mut App) {
     about::connect(cx);
     commands::connect(cx);
     help::connect(cx);
+    home::connect(cx);
+    projects::hear_commands(cx);
+    opening::connect(cx);
+    computer::connect(cx);
     menus::add(cx, add_items);
     cx.on_window_closed(|cx, _| {
         // The About window alone does not keep the app running.
@@ -155,6 +190,8 @@ pub fn start(cx: &mut App) {
         let mut open = cx.windows().into_iter();
         if open.all(|window| Some(window.window_id()) == about) {
             process::quit(cx);
+        } else {
+            messages::look_for_a_window(cx);
         }
     })
     .detach();
@@ -171,6 +208,11 @@ pub fn add_items(menus: &mut Menus) {
     messages::add_items(menus);
     already_open::add_items(menus);
     palette::add_items(menus);
+    home::add_items(menus);
+    opening::add_items(menus);
+    projects::add_items(menus);
+    project::add_items(menus);
+    computer::add_items(menus);
 }
 
 #[cfg(test)]

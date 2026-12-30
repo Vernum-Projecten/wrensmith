@@ -16,8 +16,8 @@ use std::time::Duration;
 use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Keystroke, OwnedMenuItem, Role, TestAppContext, WindowOptions, px,
-    size,
+    AnyWindowHandle, AppContext, Bounds, InputEvent, Keystroke, OwnedMenuItem, Pixels, Role,
+    ScrollDelta, ScrollEvent, TestAppContext, WindowOptions, point, px, size,
 };
 use wrensmith::MainWindow;
 use wrensmith::theme::{
@@ -262,23 +262,34 @@ fn the_smallest_window_shows_every_menu_at_the_largest_size() {
     };
     cx.update(|cx| set_look(look, cx));
     cx.run_until_parked();
-    let menus: Vec<_> = cx
-        .update_window(page, |_, window, cx| {
+    // The row scrolls when it has no room for all of them.
+    let scroll = ScrollEvent {
+        position: point(px(100.), px(30.)),
+        delta: ScrollDelta::Pixels(point(px(-2000.), px(0.))),
+        ..ScrollEvent::default()
+    };
+    let menus = [None, Some(scroll)].map(|scroll| {
+        cx.update_window(page, |_, window, cx| {
             window.render_frame(cx);
+            if let Some(scroll) = scroll {
+                window.dispatch_event(scroll.to_platform_input(), cx);
+                window.render_frame(cx);
+            }
             let shown = window.find_all_by_role(Role::MenuItem);
-            let names = ["File", "Edit", "View", "Window", "Help"].map(Some);
-            shown
-                .iter()
-                .filter(|menu| names.contains(&menu.label()))
-                .map(ElementSnapshot::bounds)
-                .collect()
+            let names = ["File", "Edit", "View", "Window", "Help"];
+            names.map(|name| {
+                let menu = shown.iter().find(|menu| menu.label() == Some(name));
+                menu.unwrap().bounds()
+            })
         })
-        .unwrap();
-    assert!(menus.len() >= 5, "{menus:?}");
-    for menu in menus {
-        assert!(menu.right() <= window.width, "{menu:?}");
+        .unwrap()
+    });
+    for (first, last) in menus[0].iter().zip(&menus[1]) {
+        let is_whole =
+            |menu: &Bounds<Pixels>| menu.left() >= Pixels::ZERO && menu.right() <= window.width;
+        assert!(is_whole(first) || is_whole(last), "{first:?}, {last:?}");
         // The bar is 68 pixels high at this size.
-        assert!(menu.bottom() <= px(69.), "{menu:?}");
+        assert!(first.bottom() <= px(69.), "{first:?}");
     }
     cx.quit();
 }

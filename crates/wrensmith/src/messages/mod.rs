@@ -19,7 +19,7 @@ use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{
     AnyWindowHandle, App, AppContext, Context, FocusHandle, Global, SharedString, Subscription,
-    WeakFocusHandle, Window,
+    WeakFocusHandle, Window, WindowId,
 };
 
 use crate::language::Text;
@@ -35,10 +35,20 @@ pub(crate) enum Topic {
     LayoutNotSaved,
     /// A part of the app stopped, and the rest goes on.
     PartStopped,
+    /// No other program can start, so nothing can be checked or built.
+    NoPrograms,
+    /// The app asks about a project again next time.
+    TrustNotKept,
     /// Something in a settings file does not count.
     Settings,
     /// A part of the app could not start.
     Start,
+    /// Programs of the last run still run.
+    Leftovers,
+    /// Programs do not get everything that they get in a terminal.
+    Environment,
+    /// The list of projects could not be saved.
+    RecentNotKept,
     /// The app stopped unexpectedly before this start.
     Stopped,
 }
@@ -76,16 +86,29 @@ pub(crate) struct Message {
 /// The messages that nobody closed yet.
 #[derive(Default)]
 struct Board {
-    /// The window that shows them.
-    window: Option<AnyWindowHandle>,
-    /// Has the focus inside it while a person uses the card with the keyboard.
-    card: Option<FocusHandle>,
-    /// What had the focus before the card.
-    work: Option<WeakFocusHandle>,
+    /// The windows that can show them. The newest one does.
+    places: Vec<Showing>,
     open: BTreeMap<Topic, Rc<Message>>,
-    shown: Option<Rc<Message>>,
+    /// The message that is there now, and its window.
+    shown: Option<(WindowId, Rc<Message>)>,
+}
+
+/// A window that can show a message.
+struct Showing {
+    window: AnyWindowHandle,
+    /// Has the focus inside it while a person uses the card with the keyboard.
+    card: FocusHandle,
+    /// What had the focus before the card.
+    work: WeakFocusHandle,
     /// Whether the list around the card is out of the order of the Tab key.
     list_is_skipped: bool,
+}
+
+impl Board {
+    fn place(&mut self, window: WindowId) -> Option<&mut Showing> {
+        let mut places = self.places.iter_mut();
+        places.find(|place| place.window.window_id() == window)
+    }
 }
 
 impl Global for Board {}
@@ -102,16 +125,22 @@ pub(crate) fn show_in<V: 'static>(
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> Subscription {
-    let card = cx.focus_handle();
-    let board = cx.default_global::<Board>();
-    board.window = Some(window.window_handle());
-    board.list_is_skipped = false;
-    board.card = Some(card);
-    board.work = Some(home.downgrade());
+    let (window_id, place) = (
+        window.window_handle().window_id(),
+        Showing {
+            window: window.window_handle(),
+            card: cx.focus_handle(),
+            work: home.downgrade(),
+            list_is_skipped: false,
+        },
+    );
+    cx.default_global::<Board>().places.push(place);
     // The window is still being made.
     cx.defer(refresh);
-    cx.on_focus_out(home, window, |_, left, _, cx| {
-        cx.default_global::<Board>().work = Some(left.blurred);
+    cx.on_focus_out(home, window, move |_, left, _, cx| {
+        if let Some(place) = cx.default_global::<Board>().place(window_id) {
+            place.work = left.blurred;
+        }
     })
 }
 
@@ -125,6 +154,13 @@ pub(crate) fn show(message: Message, cx: &mut App) {
 /// Takes away a message that is no longer true.
 pub(crate) fn withdraw(topic: Topic, cx: &mut App) {
     if cx.default_global::<Board>().open.remove(&topic).is_some() {
+        cx.defer(refresh);
+    }
+}
+
+/// Moves the message to another window when its own one closed.
+pub(crate) fn look_for_a_window(cx: &mut App) {
+    if cx.has_global::<Board>() {
         cx.defer(refresh);
     }
 }
@@ -145,32 +181,59 @@ fn close(message: &Rc<Message>, cx: &mut App) {
     }
 }
 
+/// Returns what has the focus inside it while a person uses the card of a window.
+fn card_in(window: &Window, cx: &App) -> Option<FocusHandle> {
+    let id = window.window_handle().window_id();
+    let mut places = cx.try_global::<Board>()?.places.iter();
+    let place = places.find(|place| place.window.window_id() == id)?;
+    Some(place.card.clone())
+}
+
 /// Returns how many messages wait behind the first one.
 fn waiting(cx: &App) -> usize {
     let open = cx.try_global::<Board>().map_or(0, |board| board.open.len());
     open.saturating_sub(1)
 }
 
-/// Brings the window up to date with the board.
+/// Brings the windows up to date with the board.
 fn refresh(cx: &mut App) {
+    let open: Vec<_> = cx
+        .windows()
+        .iter()
+        .map(AnyWindowHandle::window_id)
+        .collect();
     let board = cx.default_global::<Board>();
-    let Some(window) = board.window else {
+    board
+        .places
+        .retain(|place| open.contains(&place.window.window_id()));
+    let Some(place) = board.places.last() else {
         return;
     };
+    let (window, id) = (place.window, place.window.window_id());
+    let (card, work) = (place.card.clone(), place.work.clone());
     let first = board.open.values().next().cloned();
-    let same = match (&first, &board.shown) {
+    let before = board.shown.take();
+    board.shown = first.clone().map(|first| (id, first));
+    let old = before.as_ref().map(|(window, _)| *window);
+    if let Some(old) = old.filter(|old| *old != id)
+        && let Some(old) = board.place(old).map(|place| place.window)
+    {
+        // NOTE: no specification governs this: our own design. A window that closes at this
+        // moment takes its card with it.
+        drop(old.update(cx, |_, window, cx| window.remove_notification::<Card>(cx)));
+    }
+    let before = before.filter(|(window, _)| *window == id);
+    let same = match (&first, &before) {
         (None, None) => return,
-        (Some(first), Some(shown)) => Rc::ptr_eq(first, shown),
+        (Some(first), Some((_, shown))) => Rc::ptr_eq(first, shown),
         (Some(_), None) | (None, Some(_)) => false,
     };
-    board.shown.clone_from(&first);
-    let (card, work) = (board.card.clone(), board.work.clone());
-    // NOTE: no specification governs this: our own design. When the main window is gone, the
-    // app is ending and nobody is left to tell.
+    // NOTE: no specification governs this: our own design. A window that closes at this moment
+    // hands the message on.
     drop(window.update(cx, |_, window, cx| {
         if !same
-            && card.is_some_and(|card| card.contains_focused(window, cx))
-            && let Some(work) = work.and_then(|work| work.upgrade())
+            && card.contains_focused(window, cx)
+            && let Some(work) = work.upgrade()
         {
             work.focus(window, cx);
         }
@@ -190,14 +253,15 @@ fn refresh(cx: &mut App) {
 /// the stop before the buttons of the card. Call it after the card was drawn. No frame is
 /// drawn while the focus goes there and back.
 fn skip_the_list(window: &mut Window, cx: &mut App) {
-    let board = cx.default_global::<Board>();
-    let Some(card) = board.card.clone() else {
+    let id = window.window_handle().window_id();
+    let Some(place) = cx.default_global::<Board>().place(id) else {
         return;
     };
-    if board.list_is_skipped || !card.is_rendered(window) {
+    let card = place.card.clone();
+    if place.list_is_skipped || !card.is_rendered(window) {
         return;
     }
-    board.list_is_skipped = true;
+    place.list_is_skipped = true;
     let before = window.focused(cx);
     card.focus(window, cx);
     window.focus_prev(cx);

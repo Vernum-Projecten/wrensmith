@@ -4,20 +4,22 @@
 //! The start and the end of the app with real files in a temporary folder.
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{AnyWindowHandle, App, AppContext, TestAppContext};
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
+use gpui_kit::{AnyWindowHandle, App, AppContext, Role, TestAppContext};
 use wrensmith_desktop::start::{self, Request, Start};
-use wrensmith_project::{Build, Folders};
+use wrensmith_project::layout::LayoutOwner;
+use wrensmith_project::{Build, Folders, ProjectRoot};
 
-use super::asked::Asked;
 use super::end::{fail, quit};
 use super::{AlreadyOpen, Beginning, begin};
 use crate::MainWindow;
 use crate::messages::Topic;
 use crate::messages::tests::{click, open_topics, words_of};
+use crate::panels;
 
 /// How long a test waits for another thread.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -69,9 +71,43 @@ fn start_with(
     cx.update(crate::start);
     cx.update(prepare);
     cx.update(|cx| begun.connect(cx));
-    cx.update(MainWindow::open).detach();
-    cx.run_until_parked();
+    open_window(&project(around), cx);
     cx.windows()[0]
+}
+
+/// The folder of the project that has the panels.
+pub(crate) fn project(around: &Path) -> PathBuf {
+    around.join("my-game")
+}
+
+/// Opens the start screen. With panels, which belong to a project, it opens this project.
+pub(crate) fn open_window(project: &Path, cx: &mut TestAppContext) {
+    if cx.read(|cx| panels::kinds(cx).is_empty()) {
+        cx.update(MainWindow::open).detach();
+    } else {
+        std::fs::create_dir_all(project).unwrap();
+        let owner = LayoutOwner::Project(ProjectRoot::open(project).unwrap());
+        cx.update(|cx| MainWindow::open_for(owner, cx)).detach();
+    }
+    cx.run_until_parked();
+}
+
+/// Returns the title of the question that a window asks.
+fn asks_about(window: AnyWindowHandle, cx: &mut TestAppContext) -> String {
+    let end = Instant::now() + LIMIT;
+    loop {
+        cx.run_until_parked();
+        let title = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let dialogs = window.find_all_by_role(Role::Dialog);
+            Some(dialogs.first()?.label()?.to_owned())
+        });
+        if let Some(title) = title.unwrap() {
+            return title;
+        }
+        assert!(Instant::now() < end, "it asks nothing");
+        thread::yield_now();
+    }
 }
 
 fn markers(around: &Path) -> usize {
@@ -92,7 +128,7 @@ fn an_orderly_end_leaves_no_trace_of_a_crash(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_later_start_brings_the_window_forward_and_leaves_its_project(cx: &mut TestAppContext) {
+fn a_later_start_brings_the_window_forward_and_opens_its_project(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     start_app(around.path(), cx);
     assert_eq!(cx.update(|cx| cx.active_window()), None);
@@ -112,10 +148,11 @@ fn a_later_start_brings_the_window_forward_and_leaves_its_project(cx: &mut TestA
     let second = second.join().unwrap();
     assert!(matches!(second, Start::HandedOver { .. }), "{second:?}");
     assert_eq!(cx.update(|cx| cx.active_window()), Some(cx.windows()[0]));
-    let asked = cx.read_global(|asked: &Asked, _| asked.0.clone());
-    assert_eq!(asked, [around.path().join("my game")]);
-    // Projects cannot be opened yet, and nothing may suggest that they are.
-    assert_eq!(open_topics(cx), []);
+    // Nothing is in that folder, and the person hears it in the window that came forward.
+    assert_eq!(
+        asks_about(cx.windows()[0], cx),
+        "“my game” cannot be opened"
+    );
 }
 
 /// GPUI ends the app a moment after it is asked to. The person who starts it then gets a new one.
@@ -228,12 +265,11 @@ fn a_start_is_only_taken_on_the_interface_thread(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn the_first_start_keeps_its_project_too(cx: &mut TestAppContext) {
+fn the_first_start_opens_its_project_too(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let project = around.path().join("game");
     start_with(around.path(), &[project.to_str().unwrap()], |_| {}, cx);
-    let asked = cx.read_global(|asked: &Asked, _| asked.0.clone());
-    assert_eq!(asked, [project]);
+    assert_eq!(asks_about(cx.windows()[0], cx), "“game” cannot be opened");
 }
 
 #[gpui_kit::test]

@@ -16,7 +16,7 @@ use gpui_kit::{
     Styled, TestSupportExt, Window, actions, div, prelude::FluentBuilder, rems,
 };
 
-use super::{Board, Card, Message, close, skip_the_list, waiting};
+use super::{Card, Message, card_in, close, skip_the_list, waiting};
 use crate::language::Text;
 use crate::menus::Menus;
 use crate::theme::TextSizes;
@@ -66,9 +66,7 @@ fn content(message: &Rc<Message>, scroll: &ScrollHandle, window: &Window, cx: &A
     let margins = &cx.theme().notification.margins;
     let around = window.rem_size() * AROUND;
     let room = window.viewport_size().height - margins.top - margins.bottom - around;
-    let focus = cx
-        .try_global::<Board>()
-        .and_then(|board| board.card.clone());
+    let focus = card_in(window, cx);
     let card = sizes_window(closes_window(v_flex()));
     reading::scrolls_with_keys(card, scroll)
         .id("message")

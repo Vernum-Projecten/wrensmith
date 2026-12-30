@@ -1,0 +1,548 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Opening a project: looking at the folder, asking what has to be asked, and then its window.
+//!
+//! Nothing of a project runs here (PRJ-4, GIT-6). Every step reads files in the background, and
+//! only the person's answer gives the proof that a build needs. One folder is opened at a time,
+//! and others wait, so there is never more than one question.
+//!
+//! - `look`: the work in the background
+//! - `refusal`: why a folder does not open
+//! - `dialog`: the one dialog that shows how far it is, and what it asks
+//! - `question`: what a person has to know before they trust a project
+//! - `git`: the same for Git alone
+//! - `keep`: the answers
+
+mod dialog;
+mod git;
+mod keep;
+mod look;
+mod question;
+mod refusal;
+
+use std::collections::{BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use gpui_kit::component::dialog::DialogId;
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, Global, PathPromptOptions,
+    ScrollHandle, SharedString, Task, WeakEntity, actions,
+};
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::create::Created;
+use wrensmith_project::layout::LayoutOwner;
+use wrensmith_project::look::Game;
+
+use crate::language::Text;
+use crate::menus::{MenuName, Menus, Place};
+use crate::project::{Found, Project};
+use crate::{MainWindow, home, projects, tasks, tools};
+use look::{Asked, Looked};
+use refusal::Refusal;
+
+pub(crate) use keep::forget;
+
+actions!(
+    wrensmith,
+    [
+        /// Asks for a folder, and opens the project in it.
+        OpenProject,
+    ]
+);
+
+/// A look at a folder that takes longer than this shows itself.
+const SHOWS_AFTER: Duration = Duration::from_millis(400);
+
+pub(crate) fn add_items(menus: &mut Menus) {
+    menus.item_with_keys(
+        Place(MenuName::File, 10, 20),
+        Text::new("menu.file.open_project"),
+        OpenProject,
+        "mod-o",
+    );
+}
+
+pub(crate) fn connect(cx: &mut App) {
+    cx.on_action(|_: &OpenProject, cx| choose_folder(cx));
+}
+
+/// Asks the system for a folder, and opens it.
+pub(crate) fn choose_folder(cx: &mut App) {
+    let chosen = cx.prompt_for_paths(PathPromptOptions {
+        files: false,
+        directories: true,
+        multiple: false,
+        prompt: Some(Text::new("opening.choose").into()),
+    });
+    let task = cx.spawn(async move |cx| {
+        // The person closed the dialog of the system, or there is none on this Linux.
+        let answer = chosen.await;
+        cx.update(|cx| match answer {
+            Ok(Ok(Some(folders))) => open_all(folders, cx),
+            Ok(Ok(None)) | Err(_) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(%error, "the system shows no dialog for a folder");
+                the(cx).update(cx, |this, cx| {
+                    this.add(Request::new(PathBuf::new()).refused(Refusal::NoDialog), cx);
+                });
+            }
+        });
+    });
+    tasks::keep(task, cx);
+}
+
+/// Opens each of these folders, one after the other.
+pub(crate) fn open_all(folders: Vec<PathBuf>, cx: &mut App) {
+    let opening = the(cx);
+    opening.update(cx, |this, cx| {
+        for folder in folders {
+            this.add(Request::new(folder), cx);
+        }
+    });
+}
+
+/// Opens a project of the list, with the game that it had the last time.
+pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
+    let projects = projects::the(cx);
+    let projects = projects.read(cx);
+    let game = match projects.recent() {
+        projects::Recent::Known(entries) => entries
+            .iter()
+            .find(|entry| *entry.project.folder.raw() == folder)
+            .map(|entry| entry.project.name.raw().clone()),
+        _ => None,
+    };
+    let request = Request {
+        game,
+        ..Request::new(folder)
+    };
+    the(cx).update(cx, |this, cx| this.add(request, cx));
+}
+
+/// Opens a project that the app has just made. It asks only when something above it starts
+/// programs.
+pub(crate) fn open_new(created: &Created, wants_git: bool, cx: &mut App) {
+    let request = Request {
+        created: Some(created.clone()),
+        wants_git,
+        ..Request::new(created.root().folder().to_owned())
+    };
+    the(cx).update(cx, |this, cx| this.add(request, cx));
+}
+
+/// Looks at an open project again, and asks what changed.
+pub(crate) fn ask_again(
+    folder: PathBuf,
+    game: Option<String>,
+    project: &Entity<Project>,
+    cx: &mut App,
+) {
+    let request = Request {
+        game,
+        into: Some(project.downgrade()),
+        ..Request::new(folder)
+    };
+    the(cx).update(cx, |this, cx| this.add(request, cx));
+}
+
+/// Asks about Git only, in a project that is open and trusted.
+pub(crate) fn ask_about_git(project: &Entity<Project>, cx: &mut App) {
+    let request = Request {
+        into: Some(project.downgrade()),
+        only_git: true,
+        ..Request::new(project.read(cx).root().folder().to_owned())
+    };
+    the(cx).update(cx, |this, cx| this.add(request, cx));
+}
+
+/// One folder that somebody wants to open.
+#[derive(Clone, Debug)]
+struct Request {
+    folder: PathBuf,
+    /// The game to take when the folder has several.
+    game: Option<String>,
+    /// The open project that gets the answer, in place of a new window.
+    into: Option<WeakEntity<Project>>,
+    created: Option<Created>,
+    wants_git: bool,
+    only_git: bool,
+    /// Something went wrong before there was a folder.
+    refusal: Option<Refusal>,
+}
+
+impl Request {
+    fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            game: None,
+            into: None,
+            created: None,
+            wants_git: false,
+            only_git: false,
+            refusal: None,
+        }
+    }
+
+    fn refused(self, refusal: Refusal) -> Self {
+        Self {
+            refusal: Some(refusal),
+            ..self
+        }
+    }
+}
+
+/// How far the folder is that is being opened.
+#[derive(Debug)]
+enum Stage {
+    Looking,
+    Refused(Refusal),
+    /// The folder has several games.
+    Choose {
+        look: Box<Looked>,
+        chosen: usize,
+    },
+    /// The person has to say whether they trust it.
+    Ask(Box<Asked>),
+    /// The same for Git only.
+    AskGit(Box<Asked>),
+}
+
+/// The folder that is being opened now.
+#[derive(Debug)]
+struct Now {
+    /// Tells this one apart from an earlier one, whose answer can still come.
+    number: u64,
+    request: Request,
+    stage: Stage,
+    /// The answer is being kept, so the buttons do nothing.
+    is_keeping: bool,
+    /// The rows of the question whose details are open.
+    open_rows: BTreeSet<question::Row>,
+    stop: Arc<AtomicBool>,
+    dialog: Option<(AnyWindowHandle, DialogId)>,
+    work: Task<()>,
+    _shows: Task<()>,
+}
+
+/// Opens one folder after the other.
+struct Opening {
+    waiting: VecDeque<Request>,
+    now: Option<Now>,
+    number: u64,
+    /// On the button that changes nothing. A question starts there.
+    safe: FocusHandle,
+    needs_focus: bool,
+    scroll: ScrollHandle,
+}
+
+struct TheOpening(Entity<Opening>);
+
+impl Global for TheOpening {}
+
+fn the(cx: &mut App) -> Entity<Opening> {
+    if let Some(TheOpening(opening)) = cx.try_global::<TheOpening>() {
+        return opening.clone();
+    }
+    let opening = cx.new(|cx| Opening {
+        waiting: VecDeque::new(),
+        now: None,
+        number: 0,
+        safe: cx.focus_handle(),
+        needs_focus: false,
+        scroll: ScrollHandle::new(),
+    });
+    cx.set_global(TheOpening(opening.clone()));
+    opening
+}
+
+impl Opening {
+    fn add(&mut self, request: Request, cx: &mut Context<Self>) {
+        self.waiting.push_back(request);
+        self.next(cx);
+    }
+
+    /// Begins with the next folder, when none is being opened.
+    fn next(&mut self, cx: &mut Context<Self>) {
+        if self.now.is_some() {
+            return;
+        }
+        let Some(request) = self.waiting.pop_front() else {
+            return;
+        };
+        self.begin(request, cx);
+    }
+
+    fn begin(&mut self, request: Request, cx: &mut Context<Self>) {
+        self.number = self.number.saturating_add(1);
+        let number = self.number;
+        let stop = Arc::new(AtomicBool::new(false));
+        let work = match request.refusal.clone() {
+            Some(refusal) => cx.spawn(async move |this, cx| {
+                // Fails when the app ends.
+                drop(this.update(cx, |this, cx| {
+                    this.show(number, Stage::Refused(refusal), cx);
+                }));
+            }),
+            None => Self::look(number, &request, &stop, cx),
+        };
+        let shows = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHOWS_AFTER).await;
+            // Fails when the app ends.
+            drop(this.update(cx, |this, cx| {
+                if this.at(number).is_some_and(|now| now.dialog.is_none()) {
+                    dialog::open(cx.entity(), number, cx);
+                }
+            }));
+        });
+        self.now = Some(Now {
+            number,
+            request,
+            stage: Stage::Looking,
+            is_keeping: false,
+            open_rows: BTreeSet::new(),
+            stop,
+            dialog: None,
+            work,
+            _shows: shows,
+        });
+        self.needs_focus = true;
+        cx.notify();
+    }
+
+    fn look(
+        number: u64,
+        request: &Request,
+        stop: &Arc<AtomicBool>,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let (folder, game) = (request.folder.clone(), request.game.clone());
+        let stop = Arc::clone(stop);
+        let looking =
+            cx.background_spawn(async move { look::look(&folder, game.as_deref(), &stop) });
+        cx.spawn(async move |this, cx| {
+            // Nothing comes back when the person stopped it.
+            if let Some(looked) = looking.await {
+                // Fails when the app ends.
+                drop(this.update(cx, |this, cx| this.looked(number, looked, cx)));
+            }
+        })
+    }
+
+    /// Returns what is being opened now, when it is still this one.
+    fn at(&mut self, number: u64) -> Option<&mut Now> {
+        self.now.as_mut().filter(|now| now.number == number)
+    }
+
+    fn looked(&mut self, number: u64, looked: Result<Looked, Refusal>, cx: &mut Context<Self>) {
+        let Some(now) = self.at(number) else {
+            return;
+        };
+        let is_again = now.request.into.is_some();
+        match looked {
+            Err(refusal) => self.show(number, Stage::Refused(refusal), cx),
+            Ok(looked) => {
+                let folder = looked.look.root.folder().to_owned();
+                let projects = projects::the(cx);
+                let is_open = !is_again
+                    && projects.update(cx, |projects, cx| projects.bring_forward(&folder, cx));
+                if is_open {
+                    self.finish(cx);
+                } else if looked.games.len() > 1 {
+                    let look = Box::new(looked);
+                    self.show(number, Stage::Choose { look, chosen: 0 }, cx);
+                } else {
+                    self.ask(number, looked, 0, cx);
+                }
+            }
+        }
+    }
+
+    /// Finds out whether the person trusts the project already.
+    fn ask(&mut self, number: u64, looked: Looked, chosen: usize, cx: &mut Context<Self>) {
+        let file = projects::the(cx).read(cx).trust_file();
+        let own = tools::own(cx);
+        let Some(now) = self.at(number) else {
+            return;
+        };
+        now.stage = Stage::Looking;
+        let (created, only_git) = (now.request.created.clone(), now.request.only_git);
+        let stop = Arc::clone(&now.stop);
+        let work = cx.spawn(async move |this, cx| {
+            let (own, file) = match (own.await, file) {
+                (Some(own), Some(file)) => (own, file),
+                (own, _) => {
+                    let why = if own.is_some() {
+                        Refusal::NoHome
+                    } else {
+                        Refusal::NoPrograms
+                    };
+                    // Fails when the app ends.
+                    drop(this.update(cx, |this, cx| {
+                        this.show(number, Stage::Refused(why), cx);
+                    }));
+                    return;
+                }
+            };
+            let asking = cx.background_spawn(async move {
+                look::ask(looked, chosen, &own, &file, created.as_ref(), &stop)
+            });
+            // Nothing comes back when the person stopped it.
+            let Some(answer) = asking.await else {
+                return;
+            };
+            // Fails when the app ends.
+            drop(this.update(cx, |this, cx| match answer {
+                Err(refusal) => this.show(number, Stage::Refused(refusal), cx),
+                Ok(look::Answer::Trusted(found, not_kept)) => {
+                    if let Some(why) = not_kept {
+                        keep::tell(&why, cx);
+                    }
+                    if only_git && look::has_open_question_about_git(&found) {
+                        if let Some(asked) = look::about_git(*found) {
+                            this.show(number, Stage::AskGit(Box::new(asked)), cx);
+                        }
+                    } else {
+                        this.open(*found, cx);
+                    }
+                }
+                Ok(look::Answer::Ask(asked)) => this.show(number, Stage::Ask(asked), cx),
+            }));
+        });
+        if let Some(now) = self.at(number) {
+            now.work = work;
+        }
+        cx.notify();
+    }
+
+    /// Goes on with the game that the person chose.
+    fn choose(&mut self, cx: &mut Context<Self>) {
+        let Some(now) = &mut self.now else {
+            return;
+        };
+        let number = now.number;
+        if let Stage::Choose { look, chosen } = std::mem::replace(&mut now.stage, Stage::Looking) {
+            self.ask(number, *look, chosen, cx);
+        }
+    }
+
+    /// Shows the next stage in the dialog, and opens that when it is not there.
+    fn show(&mut self, number: u64, stage: Stage, cx: &mut Context<Self>) {
+        let Some(now) = self.at(number) else {
+            return;
+        };
+        now.stage = stage;
+        now.is_keeping = false;
+        let dialog = now.dialog;
+        self.needs_focus = true;
+        self.scroll = ScrollHandle::new();
+        cx.notify();
+        match dialog {
+            // The title and the size belong to the window, which does not follow this entity.
+            Some((window, _)) => cx.defer(move |cx| {
+                // NOTE: no specification governs this: our own design. A window that closed took
+                // the question with it, and that counts as Cancel.
+                drop(window.update(cx, |_, window, _| window.refresh()));
+            }),
+            None => dialog::open(cx.entity(), number, cx),
+        }
+    }
+
+    /// Opens the window of a project, or gives the answer to the one that asked.
+    fn open(&mut self, found: Found, cx: &mut Context<Self>) {
+        let request = self.now.as_ref().map(|now| now.request.clone());
+        let into = request.as_ref().and_then(|request| request.into.clone());
+        let only_git = request.as_ref().is_some_and(|request| request.only_git);
+        let wants_git = request.is_some_and(|request| request.wants_git);
+        let (root, name) = (found.root.clone(), found.game.name.raw().clone());
+        match into {
+            Some(project) => {
+                // Fails when the window closed while the person read the question.
+                drop(project.update(cx, |project, cx| {
+                    if only_git {
+                        project.take_answer_about_git(found, cx);
+                    } else {
+                        project.take(found, cx);
+                    }
+                }));
+            }
+            None => open_window(found, wants_git, cx),
+        }
+        projects::the(cx).update(cx, |projects, cx| projects.opened(root, name, cx));
+        self.finish(cx);
+    }
+
+    /// Leaves without a change, as the person asked. An open project stays as it is.
+    fn cancel(&mut self, number: u64, cx: &mut Context<Self>) {
+        if self.at(number).is_some() {
+            self.finish(cx);
+        }
+    }
+
+    /// Closes the dialog and goes on with the next folder.
+    fn finish(&mut self, cx: &mut Context<Self>) {
+        if let Some(now) = self.now.take() {
+            now.stop.store(true, Ordering::Relaxed);
+            if let Some((window, dialog)) = now.dialog {
+                dialog::close(window, dialog, cx);
+            }
+        }
+        cx.notify();
+        self.next(cx);
+    }
+
+    /// Leaves this folder and opens another one, such as the workspace above it.
+    fn open_instead(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        self.waiting.push_front(Request::new(folder));
+        self.finish(cx);
+    }
+}
+
+/// Opens a window for a project that has none, and closes the start screen behind it.
+fn open_window(found: Found, wants_git: bool, cx: &mut App) {
+    let root: ProjectRoot = found.root.clone();
+    let opening = MainWindow::open_for(LayoutOwner::Project(root.clone()), cx);
+    // The call above made the project, and the window comes a little later.
+    let projects = projects::the(cx);
+    let project = projects.read(cx).open_in(root.folder()).cloned();
+    let Some(project) = project else {
+        return;
+    };
+    project.update(cx, |project, cx| {
+        project.take(found, cx);
+        if wants_git {
+            project.start_repository(cx);
+        }
+    });
+    let task = cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
+            Ok(()) => home::close(cx),
+            Err(error) => {
+                tracing::error!(%error, "the window of a project did not open");
+                projects::the(cx).update(cx, |projects, cx| projects.closed(&root, cx));
+                let request = Request::new(root.folder().to_owned());
+                the(cx).update(cx, |this, cx| {
+                    this.add(request.refused(Refusal::NoWindow), cx);
+                });
+            }
+        });
+    });
+    tasks::keep(task, cx);
+}
+
+/// Writes a game for a list of several: its name, and where it is.
+fn game_words(game: &Game) -> (SharedString, SharedString) {
+    let folder = game
+        .manifest
+        .relative()
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
+    (
+        game.name.to_string().into(),
+        projects::words::folder(folder, None),
+    )
+}

@@ -1,0 +1,440 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The start screen, the questions before a project opens, and the page of a project. Each one
+//! comes from real files, tools and builds on a computer of its own.
+
+use std::error::Error;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::test::{ElementSnapshot, TestEventExt, TestWindowExt};
+use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, Window, platform, px, size};
+use wrensmith::theme::{Brightness, InterfaceSize, Look, set_look};
+use wrensmith_project::recent::RecentFile;
+use wrensmith_project::{ProjectRoot, System};
+
+use super::desk::{self, Desk, wait_until};
+use super::{picture, resize};
+
+type Made = Result<(), Box<dyn Error>>;
+
+/// Lets a build wait until the picture is made.
+const WAITS: &str = "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    \
+                     for _ in 0..600 {\n        std::thread::sleep(std::time::Duration::from_millis(100));\n    }\n}\n";
+
+/// The app on a computer of its own.
+struct Scene {
+    cx: HeadlessAppContext,
+    /// Ends the app before its folder goes away.
+    desk: Desk,
+}
+
+pub(crate) fn draw_all(to: &Path) -> Made {
+    home(to)?;
+    computers(to)?;
+    new_project(to)?;
+    refusals(to)?;
+    questions(to)?;
+    builds(to)
+}
+
+fn new_desk() -> Result<Desk, Box<dyn Error>> {
+    Ok(Desk::new(std::env::current_exe()?)?)
+}
+
+impl Scene {
+    fn open(desk: Desk) -> Result<Self, Box<dyn Error>> {
+        let text = platform::current_platform(true).text_system();
+        let mut cx = HeadlessAppContext::with_platform(
+            text,
+            Arc::new(wrensmith::Icons),
+            platform::current_headless_renderer,
+        );
+        cx.allow_parking();
+        cx.update(wrensmith::start);
+        let (folders, outside) = (desk.folders()?, desk.outside());
+        cx.update(|cx| {
+            cx.set_reduce_motion(true);
+            wrensmith::open_with(&folders, outside, cx);
+        });
+        Ok(Self { cx, desk })
+    }
+
+    fn window(&mut self) -> Option<AnyWindowHandle> {
+        self.cx.update(|cx| cx.windows()).last().copied()
+    }
+
+    /// Goes on until something with this id is in the window.
+    fn wait_for(&mut self, id: &'static str) -> Made {
+        self.wait(id, &|window| !window.find_all(id).is_empty())
+    }
+
+    fn wait(&mut self, what: &str, is_there: &dyn Fn(&Window) -> bool) -> Made {
+        let cx = std::cell::RefCell::new(&mut self.cx);
+        let found = wait_until(
+            || {
+                let cx = cx.borrow_mut();
+                cx.run_until_parked();
+                cx.advance_clock(Duration::from_millis(100));
+                cx.run_until_parked();
+            },
+            || {
+                let mut cx = cx.borrow_mut();
+                let window = cx.update(|cx| cx.windows()).last().copied();
+                window.is_some_and(|window| {
+                    let seen = cx.update_window(window, |_, window, cx| {
+                        window.render_frame(cx);
+                        is_there(window)
+                    });
+                    seen.unwrap_or(false)
+                })
+            },
+        );
+        if found {
+            Ok(())
+        } else {
+            Err(format!("{what} never came").into())
+        }
+    }
+
+    fn click(&mut self, id: &'static str) -> Made {
+        self.wait_for(id)?;
+        let window = self.window().ok_or("no window")?;
+        self.cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            // Several rows can have the same button, and the first one is enough.
+            let place = window.find_all(id).first().map(ElementSnapshot::bounds);
+            if let Some(place) = place {
+                window.pointer_down(place.center(), MouseButton::Left, cx);
+                window.pointer_up(place.center(), MouseButton::Left, cx);
+            }
+        })?;
+        self.cx.run_until_parked();
+        Ok(())
+    }
+
+    fn run(&mut self, name: &str, data: Option<serde_json::Value>) -> Made {
+        let window = self.window().ok_or("no window")?;
+        self.cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let action = cx.build_action(name, data)?;
+            window.dispatch_action(action, cx);
+            Ok::<_, Box<dyn Error>>(())
+        })??;
+        self.cx.run_until_parked();
+        Ok(())
+    }
+
+    /// Opens a folder as the list of projects does.
+    fn open_folder(&mut self, folder: &Path) -> Made {
+        self.wait_for("home")?;
+        let folder = folder.to_str().ok_or("no text")?;
+        self.run(
+            "projects::OpenRecent",
+            Some(serde_json::json!({ "folder": folder })),
+        )
+    }
+
+    /// Makes the pictures: light and dark, and large text in the smallest window.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    fn draw(&mut self, name: &str, to: &Path) -> Made {
+        let window = self.window().ok_or("no window")?;
+        let (large, small) = (size(px(1440.), px(900.)), size(px(800.), px(500.)));
+        for (brightness, percent, of, look) in [
+            (Brightness::Light, 100, large, "light"),
+            (Brightness::Dark, 100, large, "dark"),
+            (Brightness::Dark, 100, small, "dark-smallest"),
+            (Brightness::Light, 200, small, "light-smallest-200"),
+        ] {
+            let look_of = Look {
+                brightness,
+                size: InterfaceSize::new(percent),
+                ..Look::default()
+            };
+            self.cx.update(|cx| set_look(look_of, cx));
+            resize(&mut self.cx, window, of)?;
+            self.cx.advance_clock(Duration::from_millis(500));
+            picture(
+                &mut self.cx,
+                window,
+                &to.join(format!("projects-{name}-{look}.png")),
+            )?;
+        }
+        self.cx.update(|cx| set_look(Look::default(), cx));
+        resize(&mut self.cx, window, large)
+    }
+}
+
+/// Puts projects in the list, the last one first.
+fn remember(desk: &Desk, folders: &[(PathBuf, &str, i64)]) -> Made {
+    let file = RecentFile::new(&desk.folders()?);
+    let now = jiff::Timestamp::now();
+    for (folder, name, minutes) in folders.iter().rev() {
+        let then = now - jiff::SignedDuration::from_mins(*minutes);
+        file.opened(&ProjectRoot::open(folder)?, name, then)?;
+    }
+    Ok(())
+}
+
+fn home(to: &Path) -> Made {
+    let mut scene = Scene::open(new_desk()?)?;
+    scene.wait_for("nothing-title")?;
+    scene.draw("home-empty", to)?;
+    drop(scene);
+
+    let desk = new_desk()?;
+    let mut listed = Vec::new();
+    for (name, minutes) in [
+        ("evolution", 10),
+        ("snow-herd", 60 * 26),
+        ("dune-runners", 60 * 24 * 12),
+        ("night-watch", 60 * 24 * 40),
+        ("old-prototype", 60 * 24 * 60),
+    ] {
+        listed.push((desk.real_game(name, "0.20.1")?, name, minutes));
+    }
+    remember(&desk, &listed)?;
+    fs::remove_dir_all(desk.games().join("old-prototype"))?;
+    let mut scene = Scene::open(desk)?;
+    scene.wait_for("projects")?;
+    scene.draw("home", to)?;
+    scene.click("more")?;
+    scene.draw("home-more", to)?;
+    drop(scene);
+
+    let desk = new_desk()?;
+    let folders = desk.folders()?;
+    desk::write(&folders.data().join("recent.toml"), "[[[")?;
+    let mut scene = Scene::open(desk)?;
+    scene.wait_for("nothing-title")?;
+    scene.draw("home-damaged", to)
+}
+
+/// The check of the computer on each system, with nothing there and with everything.
+fn computers(to: &Path) -> Made {
+    let mut scene = Scene::open(new_desk()?)?;
+    scene.wait_for("home")?;
+    scene.run("wrensmith::ShowComputer", None)?;
+    scene.wait_for("part-git")?;
+    scene.wait("the answers", &|window| {
+        window
+            .try_find("check-again")
+            .is_some_and(|it| it.disabled() != Some(true))
+    })?;
+    scene.draw("computer-ready", to)?;
+    for (system, name) in [
+        (System::MacOs, "macos"),
+        (System::Windows, "windows"),
+        (System::Linux, "linux"),
+    ] {
+        let mut desk = new_desk()?;
+        desk.system = system;
+        desk.set("PATH", desk.path("tools"));
+        desk.write("os-release", "ID=ubuntu\n")?;
+        let mut scene = Scene::open(desk)?;
+        scene.wait_for("computer-warning")?;
+        if system == System::Linux {
+            scene.draw("home-tools-missing", to)?;
+        }
+        scene.run("wrensmith::ShowComputer", None)?;
+        scene.wait("the answers", &|window| {
+            window
+                .try_find("check-again")
+                .is_some_and(|it| it.disabled() != Some(true))
+        })?;
+        scene.draw(&format!("computer-missing-{name}"), to)?;
+    }
+    Ok(())
+}
+
+fn new_project(to: &Path) -> Made {
+    let mut scene = Scene::open(new_desk()?)?;
+    scene.click("new-project")?;
+    scene.wait_for("create")?;
+    scene.draw("new", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        for key in ["end", "space"] {
+            window.press(key, cx);
+        }
+        window.input("x", cx);
+    })?;
+    scene.cx.run_until_parked();
+    scene.draw("new-wrong-name", to)
+}
+
+fn refusals(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let old = desk.real_game("old-game", "0.15")?;
+    let games = desk.games().join("two-games");
+    desk::write(
+        &games.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"client\", \"tools/level-editor\"]\nresolver = \"3\"\n",
+    )?;
+    for name in ["client", "tools/level-editor"] {
+        let last = name.rsplit('/').next().unwrap_or(name);
+        desk::write(
+            &games.join(name).join("Cargo.toml"),
+            &format!(
+                "[package]\nname = \"{last}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+                 [dependencies]\nbevy = \"0.20\"\n"
+            ),
+        )?;
+        desk::write(&games.join(name).join("src/main.rs"), "fn main() {}\n")?;
+    }
+    let broken = desk.real_game("broken", "0.20")?;
+    desk::write(&broken.join("Cargo.toml"), "[package\n")?;
+    let folders = [
+        (old, "refused-old-bevy"),
+        (games.clone(), "several"),
+        (games.join("client"), "refused-part-of"),
+        (broken, "refused-broken"),
+        (desk.games().join("not-there"), "refused-gone"),
+    ];
+    let mut scene = Scene::open(desk)?;
+    for (folder, name) in folders {
+        scene.open_folder(&folder)?;
+        scene.wait_for("cancel")?;
+        scene.wait("an answer", &|window| {
+            window.try_find("way").is_some() || window.try_find("open").is_some()
+        })?;
+        scene.draw(name, to)?;
+        scene.click("cancel")?;
+    }
+    Ok(())
+}
+
+/// A project that would start programs in every way that the app knows.
+fn full(desk: &Desk) -> Result<PathBuf, Box<dyn Error>> {
+    let folder = desk.real_game("snow-herd", "0.20.1")?;
+    for (file, text) in [
+        ("build.rs", "fn main() {}\n"),
+        (
+            ".cargo/config.toml",
+            "[build]\nrustc-wrapper = \"./tools/wrapper\"\n[env]\nLOUD = \"1\"\n",
+        ),
+        (
+            ".git/config",
+            "[core]\n\trepositoryformatversion = 0\n\tfsmonitor = ./tools/watch\n\
+             [remote \"origin\"]\n\turl = https://example.com/ann/snow-herd.git\n",
+        ),
+        (".git/HEAD", "ref: refs/heads/main\n"),
+        ("AGENTS.md", "Be kind.\n"),
+        (".mcp.json", "{\"mcpServers\":{}}\n"),
+        (
+            "wrensmith-adapters/local.toml",
+            "name = \"local\"\ncommand = [\"./tools/agent\"]\n",
+        ),
+        (
+            "rust-toolchain.toml",
+            "[toolchain]\nchannel = \"1.101.0\"\n",
+        ),
+    ] {
+        desk::write(&folder.join(file), text)?;
+    }
+    fs::create_dir_all(folder.join(".git/objects"))?;
+    fs::create_dir_all(folder.join(".git/refs"))?;
+    Ok(folder)
+}
+
+fn questions(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let simple = desk.real_game("evolution", "0.20.1")?;
+    let full = full(&desk)?;
+    let unreadable = desk.real_game("dune-runners", "0.20.1")?;
+    desk::write(&unreadable.join(".cargo/config.toml"), "[build\n")?;
+    let mut scene = Scene::open(desk)?;
+    for (folder, name) in [
+        (simple, "trust"),
+        (full, "trust-programs"),
+        (unreadable, "trust-unreadable"),
+    ] {
+        scene.open_folder(&folder)?;
+        scene.wait_for("trust")?;
+        scene.draw(name, to)?;
+        if name == "trust-programs" {
+            scene.click("look-inside")?;
+            scene.draw("trust-open-row", to)?;
+        }
+        scene.click("cancel")?;
+    }
+    Ok(())
+}
+
+/// Whether the page has the command that starts the game.
+fn has_run(window: &Window) -> bool {
+    window.try_find(("run", 0_usize)).is_some()
+}
+
+fn builds(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let waits = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+    desk::write(&waits.join("build.rs"), WAITS)?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&waits)?;
+    scene.click("open-without-trust")?;
+    scene.wait_for("ask-about-trust")?;
+    scene.draw("project-not-trusted", to)?;
+    scene.click("ask-about-trust")?;
+    scene.click("trust")?;
+    scene.wait("the first part", &|window| window.try_find("now").is_some())?;
+    scene.draw("project-first-build", to)?;
+    scene.click("details")?;
+    scene.draw("project-first-build-details", to)?;
+    scene.click("details")?;
+    scene.click("stop")?;
+    scene.wait("the end of the build", &|window| {
+        window.try_find("build-again").is_some()
+    })?;
+    scene.draw("project-stopped", to)?;
+    desk::write(
+        &waits.join("build.rs"),
+        "fn main() { println!(\"cargo::rerun-if-changed=build.rs\"); }\n",
+    )?;
+    desk::write(
+        &waits.join("src/main.rs"),
+        "fn main() {\n    let unused = 1;\n    bevy::run()\n}\n",
+    )?;
+    scene.click("build-again")?;
+    scene.wait("the end of the build", &|window| has_run(window))?;
+    scene.draw("project-built", to)?;
+    desk::write(
+        &waits.join("src/main.rs"),
+        "fn main() {\n    let unused = 1;\n    let herd: u32 = \"many\";\n    bevy::walk()\n}\n",
+    )?;
+    scene.click("build-again")?;
+    scene.wait("the mistake", &|window| {
+        window.try_find("messages").is_some() && !has_run(window)
+    })?;
+    scene.draw("project-failed", to)?;
+    let mut scene = missing_part()?;
+    scene.wait_for("check-again")?;
+    scene.draw("project-parts-missing", to)
+}
+
+/// A project on a Linux without the libraries of Bevy.
+fn missing_part() -> Result<Scene, Box<dyn Error>> {
+    let mut desk = new_desk()?;
+    desk.system = System::Linux;
+    desk.write("os-release", "ID=ubuntu\n")?;
+    #[cfg(unix)]
+    desk.script("tools/pkg-config", "[ \"$2\" = alsa ] && exit 1; exit 0")?;
+    let folder = desk.game("evolution", "fn main() {}\n")?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("trust")?;
+    Ok(scene)
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        // The folder of the scene outlives what runs in it.
+        let _: &Desk = &self.desk;
+        self.cx.update(|cx| cx.quit());
+        self.cx.run_until_parked();
+    }
+}

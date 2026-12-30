@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Whether this computer has what a game needs, and how to get what is missing (PRJ-3).
+//!
+//! The app looks once after its start, and again when a person asks for it. While something is
+//! missing it also looks when a window comes to the front, because the person can have installed
+//! it. The app installs nothing itself.
+//!
+//! - `view`: the page, and the same rows for a project that cannot be built
+//! - `words`: how the app names a part and what is wrong with it
+
+mod view;
+mod words;
+
+use gpui_kit::{App, AppContext, Context, Entity, Global, Subscription, Task, Window, actions};
+use wrensmith_build::computer::{Checked, Part, State, WhyUnknown, check, parts};
+use wrensmith_project::System;
+
+use crate::language::Text;
+use crate::menus::{MenuName, Menus, Place};
+use crate::{home, tools};
+
+pub(crate) use view::{Page, rows};
+
+actions!(
+    wrensmith,
+    [
+        /// Shows whether this computer has what a game needs.
+        ShowComputer,
+        /// Looks again at the tools of this computer.
+        CheckAgain,
+    ]
+);
+
+/// What the app knows about the tools of this computer.
+pub(crate) struct Computer {
+    parts: Vec<Row>,
+    /// The parts whose answer did not come yet. A check that is over leaves this empty.
+    checks: Option<Task<()>>,
+}
+
+/// One part of the list.
+#[derive(Clone, Debug)]
+pub(crate) struct Row {
+    pub(crate) part: Part,
+    /// Nothing until the first answer. A new check keeps the last answer until it has another.
+    pub(crate) found: Option<Checked>,
+    pub(crate) is_checking: bool,
+}
+
+struct TheComputer(Entity<Computer>);
+
+impl Global for TheComputer {}
+
+pub(crate) fn add_items(menus: &mut Menus) {
+    menus.item(
+        Place(MenuName::Tools, 10, 10),
+        Text::new("menu.tools.computer"),
+        ShowComputer,
+    );
+    menus.command(
+        Place(MenuName::Tools, 10, 20),
+        Text::new("computer.check_again"),
+        CheckAgain,
+    );
+}
+
+pub(crate) fn connect(cx: &mut App) {
+    cx.on_action(|_: &ShowComputer, cx| home::show(home::Page::Computer, cx));
+    cx.on_action(|_: &CheckAgain, cx| {
+        home::show(home::Page::Computer, cx);
+        the(cx).update(cx, Computer::check);
+    });
+}
+
+/// Returns what is known about this computer, which every window shares.
+pub(crate) fn the(cx: &mut App) -> Entity<Computer> {
+    if let Some(TheComputer(computer)) = cx.try_global::<TheComputer>() {
+        return computer.clone();
+    }
+    let system = tools::places(cx).map_or_else(System::current, |places| places.system);
+    let computer = cx.new(|_| Computer {
+        parts: parts(system)
+            .iter()
+            .map(|part| Row {
+                part: *part,
+                found: None,
+                is_checking: false,
+            })
+            .collect(),
+        checks: None,
+    });
+    cx.set_global(TheComputer(computer.clone()));
+    computer
+}
+
+/// Looks again when a window comes to the front while something is missing.
+pub(crate) fn look_again_with<V: 'static>(
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Subscription {
+    cx.observe_window_activation(window, |_, window, cx| {
+        if window.is_window_active() {
+            the(cx).update(cx, |computer, cx| {
+                if computer.is_checked() && computer.lacks_something() {
+                    computer.check(cx);
+                }
+            });
+        }
+    })
+}
+
+impl Computer {
+    /// Looks at every part, each in a task of its own. A check that runs already is enough.
+    pub(crate) fn check(&mut self, cx: &mut Context<Self>) {
+        if self.checks.is_some() {
+            return;
+        }
+        let Some(places) = tools::places(cx) else {
+            for row in &mut self.parts {
+                row.found = Some(not_startable(row.part));
+            }
+            cx.notify();
+            return;
+        };
+        let is_first = self.parts.iter().all(|row| row.found.is_none());
+        for row in &mut self.parts {
+            row.is_checking = true;
+        }
+        let wanted: Vec<_> = self.parts.iter().map(|row| row.part).collect();
+        let programs = tools::programs(cx);
+        self.checks = Some(cx.spawn(async move |this, cx| {
+            let programs = programs.await;
+            if let Some(programs) = programs.as_ref().filter(|_| !is_first) {
+                // Someone installed a tool, and then the shell knows where it is.
+                if let Err(error) = programs.refresh() {
+                    tracing::warn!(%error, "the environment was not asked again");
+                }
+                let programs = programs.clone();
+                let asked =
+                    cx.background_spawn(async move { drop(programs.wait_for_environment()) });
+                asked.await;
+            }
+            let checks: Vec<_> = wanted
+                .into_iter()
+                .map(|part| {
+                    let (programs, places) = (programs.clone(), places.clone());
+                    let answer = cx.background_spawn(async move {
+                        programs.map_or_else(
+                            || not_startable(part),
+                            |programs| check(&programs, &places, part),
+                        )
+                    });
+                    let this = this.clone();
+                    cx.spawn(async move |cx| {
+                        let found = answer.await;
+                        // Fails when the app ends.
+                        drop(this.update(cx, |this, cx| this.answer(found, cx)));
+                    })
+                })
+                .collect();
+            for check in checks {
+                check.await;
+            }
+            // Fails when the app ends.
+            drop(this.update(cx, |this, cx| {
+                this.checks = None;
+                cx.notify();
+            }));
+        }));
+        cx.notify();
+    }
+
+    fn answer(&mut self, found: Checked, cx: &mut Context<Self>) {
+        if let Some(row) = self.parts.iter_mut().find(|row| row.part == found.part) {
+            row.found = Some(found);
+            row.is_checking = false;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn rows(&self) -> &[Row] {
+        &self.parts
+    }
+
+    /// Whether every part has an answer, and no check runs.
+    pub(crate) fn is_checked(&self) -> bool {
+        self.checks.is_none() && self.parts.iter().all(|row| row.found.is_some())
+    }
+
+    /// Returns what is surely missing for a build. A part with an unknown answer can be there, so
+    /// it is not among them, and the build finds out.
+    pub(crate) fn missing(&self) -> Vec<&Row> {
+        let rows = self.parts.iter();
+        rows.filter(|row| row.part.is_needed() && row.is_missing())
+            .collect()
+    }
+
+    fn lacks_something(&self) -> bool {
+        self.parts.iter().any(|row| !row.is_fine())
+    }
+}
+
+impl Row {
+    fn state(&self) -> Option<&State> {
+        self.found.as_ref().map(|found| &found.state)
+    }
+
+    fn is_missing(&self) -> bool {
+        matches!(
+            self.state(),
+            Some(
+                State::Missing(_)
+                    | State::TooOld { .. }
+                    // The tool is there, and does nothing until the person did something.
+                    | State::Unknown(WhyUnknown::LicenceOfXcode | WhyUnknown::NoToolchain)
+            )
+        )
+    }
+
+    fn is_fine(&self) -> bool {
+        matches!(self.state(), Some(State::Found(_) | State::NotUsed))
+    }
+}
+
+/// The answer when the app can start no program at all. A message says why.
+fn not_startable(part: Part) -> Checked {
+    Checked {
+        part,
+        state: State::Unknown(WhyUnknown::DidNotStart),
+        help: Vec::new(),
+    }
+}

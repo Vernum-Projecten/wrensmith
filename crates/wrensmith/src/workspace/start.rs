@@ -13,7 +13,6 @@ use gpui_kit::{
     ParentElement, Render, StatefulInteractiveElement, Styled, Window, rems,
 };
 
-use crate::app::OpenGuide;
 use crate::language::Text;
 use crate::layouts::Reset;
 use crate::menus::WINDOW_CONTEXT;
@@ -21,25 +20,14 @@ use crate::palette::OpenPalette;
 use crate::panels::Content;
 use crate::theme::TextSizes;
 
-/// Why there is nothing.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Reason {
-    // TODO(#88): show the start screen with the projects of the person.
-    NoProject,
-    /// The person hid or moved every panel of the middle.
-    NoPanel,
-}
-
 /// Says why the middle is empty, and what the person can do now.
 pub(crate) struct Start {
-    reason: Reason,
     focus: FocusHandle,
 }
 
 impl Start {
-    pub(crate) fn build(reason: Reason, cx: &mut App) -> Content {
+    pub(crate) fn build(cx: &mut App) -> Content {
         let view = cx.new(|cx| Self {
-            reason,
             focus: cx.focus_handle(),
         });
         Content {
@@ -57,21 +45,12 @@ impl Focusable for Start {
 
 impl Render for Start {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (title, text) = match self.reason {
-            Reason::NoProject => (
-                Text::new("start.no_project.title"),
-                Text::new("start.no_project.text"),
-            ),
-            Reason::NoPanel => (
-                Text::new("start.no_panel.title"),
-                Text::new("start.no_panel.text"),
-            ),
-        };
+        let (title, text) = (
+            Text::new("start.no_panel.title"),
+            Text::new("start.no_panel.text"),
+        );
         let find = button("find", Text::new("start.find"), OpenPalette, window);
-        let other = match self.reason {
-            Reason::NoProject => button("guide", Text::new("start.guide"), OpenGuide, window),
-            Reason::NoPanel => button("reset", Text::new("start.reset"), Reset, window),
-        };
+        let reset = button("reset", Text::new("start.reset"), Reset, window);
         // Large text can be higher than the smallest window.
         v_flex()
             .id("start")
@@ -105,7 +84,7 @@ impl Render for Start {
                             .gap_2()
                             .max_w(rems(40.))
                             .child(find)
-                            .child(other),
+                            .child(reset),
                     ),
             )
     }

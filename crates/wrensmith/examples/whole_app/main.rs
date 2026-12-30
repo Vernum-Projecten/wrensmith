@@ -37,6 +37,10 @@ const HANGUP: &str = "the signal SIGHUP";
 const PROJECT: &str = "my-secret-game";
 
 fn main() -> ExitCode {
+    // The app starts other programs through its own file, and here that is this one.
+    if wrensmith_process::guard::stand_when_asked(std::env::args_os()) {
+        return ExitCode::SUCCESS;
+    }
     if let Ok(part) = std::env::var(APP) {
         match part.as_str() {
             place::RESIZE => place::open(true),

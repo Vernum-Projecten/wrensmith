@@ -88,7 +88,7 @@ fn open(cx: &mut App) {
         Shown::No => {}
     }
     cx.set_global(Shown::Opening);
-    let options = places::restore(Which::About, options(SYSTEM, cx), cx);
+    let options = places::restore(&Which::About, options(SYSTEM, cx), cx);
     let opening = gpui_kit::open_window(options, cx, |window, cx| {
         cx.set_global(Shown::Yes(window.window_handle()));
         cx.new(|cx| AboutWindow::new(window, cx))

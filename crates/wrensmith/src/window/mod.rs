@@ -9,8 +9,9 @@ pub(crate) mod reading;
 
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::{
-    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, SharedString,
-    Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions, actions,
+    AnyWindowHandle, App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem,
+    SharedString, Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions,
+    actions,
 };
 
 use crate::APP_ID;
@@ -82,6 +83,18 @@ pub(crate) fn sizes_window<E: InteractiveElement>(element: E) -> E {
         .on_action(|_: &Minimise, window, _| window.minimize_window())
         .on_action(|_: &Zoom, window, _| window.zoom_window())
         .on_action(|_: &FullScreen, window, _| window.toggle_fullscreen())
+}
+
+/// Returns the main window that a person used last.
+pub(crate) fn main_window_in_front(cx: &App) -> Option<AnyWindowHandle> {
+    let is_main =
+        |window: &AnyWindowHandle| window.downcast::<gpui_kit::component::Root>().is_some();
+    let about = crate::about::window_id(cx);
+    let is_main = |window: &AnyWindowHandle| is_main(window) && Some(window.window_id()) != about;
+    let front = cx.active_window().filter(is_main);
+    front
+        .or_else(|| cx.window_stack()?.into_iter().find(is_main))
+        .or_else(|| cx.windows().into_iter().find(is_main))
 }
 
 /// Returns the options of a window with the title bar of its system.
