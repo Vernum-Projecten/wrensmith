@@ -19,11 +19,11 @@ check() {
       /*) target="$site$path" ;;
       *) target="$(dirname "$page")/$path" ;;
     esac
-    [ -d "$target" ] && target="${target%/}/index.html"
-    if [ ! -f "$target" ]; then
+    [[ -d "$target" ]] && target="${target%/}/index.html"
+    if [[ ! -f "$target" ]]; then
       echo "broken: ${page#"$site"/} -> $link" >&2
       bad=1
-    elif [ -n "$place" ] && ! grep -qF "id=\"$place\"" "$target"; then
+    elif [[ -n "$place" ]] && ! grep -qF "id=\"$place\"" "$target"; then
       echo "no such place: ${page#"$site"/} -> $link" >&2
       bad=1
     fi
@@ -37,7 +37,7 @@ check() {
   return "$bad"
 }
 
-if [ "${1:-}" = "--self-test" ]; then
+if [[ "${1:-}" = "--self-test" ]]; then
   folder="$(mktemp -d)"
   printf '<h1 id="top">a</h1><a href="b.html#here">b</a><a href="#top">up</a>' > "$folder/a.html"
   printf '<p id="here">b</p><a href="/a.html">a</a><a href="https://example.invalid/">x</a>' > "$folder/b.html"

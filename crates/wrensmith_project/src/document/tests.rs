@@ -236,9 +236,26 @@ fn a_copy_of_the_wrong_contents_goes_away_again() -> Outcome {
     let before = Before::read(&path, THIRD, Access::OnlyUser)?;
     let mut copy = None;
     let mut looks = [true, false].into_iter();
-    let go_on = before.last_look(&path, &mut copy, || looks.next() == Some(true))?;
+    let go_on = before.last_look(&path, &mut copy, || Ok(looks.next() == Some(true)))?;
     assert!(!go_on && copy.is_none());
     assert_eq!(looks.next(), None);
+    assert_eq!(fs::read_dir(folder.path())?.count(), 1);
+    Ok(())
+}
+
+/// On Windows another program can hold the file, and then the last look comes several times.
+#[test]
+fn looking_again_makes_no_second_copy() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("a.toml");
+    fs::write(&path, "broken")?;
+    let before = Before::read(&path, THIRD, Access::OnlyUser)?;
+    let mut copy = None;
+    for _ in 0..3 {
+        assert!(before.last_look(&path, &mut copy, || Ok(true))?);
+        assert_eq!(fs::read_dir(folder.path())?.count(), 2);
+    }
+    assert!(!before.last_look(&path, &mut copy, || Ok(false))?);
     assert_eq!(fs::read_dir(folder.path())?.count(), 1);
     Ok(())
 }

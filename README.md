@@ -10,6 +10,9 @@
 **A game editor for Rust and Bevy, with your own AI tool working inside it.**
 
 [![CI](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/github-code-scanning/codeql/badge.svg?branch=main)](https://github.com/Vernum-Projecten/wrensmith/actions/workflows/github-code-scanning/codeql)
+[![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=Vernum-Projecten_wrensmith&metric=alert_status)](https://sonarcloud.io/summary/overall?id=Vernum-Projecten_wrensmith)
+[![Security rating](https://sonarcloud.io/api/project_badges/measure?project=Vernum-Projecten_wrensmith&metric=security_rating)](https://sonarcloud.io/summary/overall?id=Vernum-Projecten_wrensmith)
 [![Status: being built](https://img.shields.io/badge/status-being%20built-d67a38)](#where-it-stands)
 [![Platforms: Windows, macOS and Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-2a6076)](docs/adr/0027-three-systems.md)
 [![Bevy 0.20](https://img.shields.io/badge/Bevy-0.20-2a6076)](https://bevy.org)

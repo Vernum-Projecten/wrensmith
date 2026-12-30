@@ -6,7 +6,8 @@
 #   - only the engine uses Bevy
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
-#   - wrensmith_project uses none of our crates, and wrensmith_link only that one
+#   - wrensmith_project and wrensmith_bsn use none of our crates, wrensmith_link only the
+#     first of the two, and wrensmith_scene only those two
 #   crate-borders.sh              check the workspace
 #   crate-borders.sh --self-test  prove that each broken border is found
 # Needs cargo and jq.
@@ -31,31 +32,38 @@ broken() {
         "\($crate) uses \($uses). It stands below all our crates"
       elif ($crate == "wrensmith_link") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_project") then
         "\($crate) uses \($uses). The app and the engine both need it, so it may only use wrensmith_project"
+      elif ($crate == "wrensmith_bsn") and ($uses | test("^wrensmith_")) then
+        "\($crate) uses \($uses). A game loads its scenes with it, so it uses none of our crates"
+      elif ($crate == "wrensmith_scene") and ($uses | test("^wrensmith_"))
+          and ($uses | IN("wrensmith_project", "wrensmith_bsn") | not) then
+        "\($crate) uses \($uses). It may only use wrensmith_project and wrensmith_bsn"
       else empty end'
 }
 
-if [ "${1:-}" = "--self-test" ]; then
+if [[ "${1:-}" = "--self-test" ]]; then
   try() { printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s"}]}]}' "$1" "$2" | broken; }
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
     "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
     "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
-    "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit"; do
+    "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
+    "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene"; do
     read -r crate uses <<< "$pair"
-    [ -n "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
+    [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
   for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
-    "wrensmith_desktop wrensmith_link"; do
+    "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
+    "wrensmith_engine wrensmith_scene"; do
     read -r crate uses <<< "$pair"
-    [ -z "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
+    [[ -z "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done
   echo "crate-borders: self-test passed"
   exit 0
 fi
 
 found="$(cargo metadata --locked --no-deps --format-version 1 | broken)"
-if [ -n "$found" ]; then
+if [[ -n "$found" ]]; then
   echo "$found" >&2
   exit 1
 fi
