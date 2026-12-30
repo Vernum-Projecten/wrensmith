@@ -8,14 +8,17 @@
 //! it ends before it joins.
 
 use std::error::Error;
-use std::fs::OpenOptions;
+use std::fs::{File, OpenOptions};
 use std::io::{self, Write as _};
 use std::time::Duration;
 use std::{env, process};
 
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
-use wrensmith_link::message::{Asked, Done, Input, InputNumber, PixelSize, Refusal, Text};
+use wrensmith_link::message::{
+    Asked, Done, Event, Input, InputNumber, PathInProject, PixelSize, Reason, ReasonCode, Refusal,
+    Text,
+};
 use wrensmith_project::ProjectRoot;
 
 /// Longer than any test. It ends a process that a test forgot.
@@ -47,7 +50,22 @@ fn main() -> Result<(), Box<dyn Error>> {
                 reply.give(Done::new());
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
-                if question.scene.as_str().contains("crash") {
+                let scene = question.scene.as_str();
+                if scene.contains("crash") {
+                    crash();
+                }
+                if scene.contains("once") {
+                    let before = program.with_file_name("once");
+                    if !before.exists() {
+                        File::create(before)?;
+                        crash();
+                    }
+                }
+                if scene.contains("guilty") {
+                    link.tell(blame(question.scene.clone()))?;
+                    if !link.flush(LONG) {
+                        return Err("the app did not hear it".into());
+                    }
                     crash();
                 }
                 match load(project.as_ref(), question.scene.as_str()) {
@@ -75,6 +93,15 @@ fn main() -> Result<(), Box<dyn Error>> {
 #[expect(clippy::exit, reason = "nothing may be cleaned up")]
 fn crash() -> ! {
     process::exit(101)
+}
+
+/// Names a scene as the reason for the end, as the engine does when the memory is full.
+fn blame(scene: PathInProject) -> Event {
+    Event::Problem {
+        file: Some(scene),
+        text: Text::shortened("The memory is full."),
+        reason: Some(Reason::new(ReasonCode::MemoryFull)),
+    }
 }
 
 fn load(project: Option<&ProjectRoot>, scene: &str) -> Result<(), Refusal> {

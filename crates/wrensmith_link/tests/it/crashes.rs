@@ -46,6 +46,7 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
 
     let suspects: Vec<_> = state.suspects().cloned().collect();
     assert_eq!(suspects, [game.path("crash.bsn")]);
+    assert_eq!(state.blamed(), None, "the engine had no time to say it");
     let (again, process) = meet(Pulse::default())?;
     let opened = within(LONG, again.open_again(&state, &suspects, LONG)).ok_or("in time")?;
     let worked = Ok(Done::new());

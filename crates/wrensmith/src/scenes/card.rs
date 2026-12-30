@@ -57,7 +57,7 @@ impl Says {
         }
     }
 
-    fn of(status: Status<'_>, has_picture: bool) -> Option<Self> {
+    fn of(status: Status<'_>, is_live: bool) -> Option<Self> {
         Some(match status {
             Status::NotTrusted => Self::stands(
                 Text::new("build.title.not_trusted"),
@@ -101,7 +101,7 @@ impl Says {
             },
             Status::IsOpen {
                 is_preparing: false,
-            } if has_picture => return None,
+            } if is_live => return None,
             Status::IsOpen { .. } | Status::Opens => Self::busy(Text::new("scene.opens")),
         })
     }
@@ -111,7 +111,7 @@ impl SceneView {
     /// Says why there is no picture, or only an old one, and what a person can do.
     pub(super) fn card(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let status = self.engine.read(cx).status(&self.scene);
-        let says = Says::of(status, self.has_picture())?;
+        let says = Says::of(status, self.is_live(cx))?;
         let spinner = says.is_busy.then(|| Spinner::new().small());
         let more = says.more.map(|more| text("what", more));
         let way = says.way.map(|way| Self::button(way, cx));

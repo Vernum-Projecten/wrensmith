@@ -51,6 +51,8 @@ pub(crate) struct Engine {
     is_seen: bool,
     view: Option<ViewSize>,
     scenes: BTreeMap<PathInProject, Scene>,
+    /// The scene that the last engine was opening when it ended. No picture has shown it since.
+    suspect: Option<PathInProject>,
     tries: Tries,
     screen: Entity<Screen>,
     /// Starts the engine and listens to it. Another one takes its place.
@@ -107,7 +109,7 @@ enum Scene {
     IsOpen,
     Refused(Refusal),
     TookTooLong,
-    /// The engine ended because of it, or while it opened it.
+    /// The engine ended because of it, or twice in a row while it opened it.
     LeftClosed,
 }
 
@@ -144,6 +146,7 @@ impl Engine {
             is_seen: false,
             view: None,
             scenes: BTreeMap::new(),
+            suspect: None,
             tries: Tries::default(),
             screen: cx.new(|_| Screen::default()),
             work: None,
@@ -188,6 +191,7 @@ impl Engine {
         self.game = None;
         self.stop(cx);
         self.scenes.clear();
+        self.suspect = None;
         cx.notify();
     }
 
@@ -461,14 +465,21 @@ impl Engine {
         }
         let link = Arc::clone(&running.link);
         let screen = self.screen.downgrade();
-        self.pictures = Some(cx.spawn(async move |_, cx| {
+        self.pictures = Some(cx.spawn(async move |this, cx| {
             while let Some(picture) = link.next_picture().await {
-                let taken = screen.update(cx, |screen, cx| {
-                    if screen.take(picture) {
-                        cx.notify();
+                let Ok(is_shown) = screen.update(cx, |screen, _| screen.take(picture)) else {
+                    return;
+                };
+                if !is_shown {
+                    continue;
+                }
+                let told = this.update(cx, |this, cx| {
+                    if this.suspect == this.front {
+                        this.suspect = None;
                     }
+                    this.screen.update(cx, |_, cx| cx.notify());
                 });
-                if taken.is_err() {
+                if told.is_err() {
                     return;
                 }
             }
@@ -489,6 +500,22 @@ impl Engine {
         cx.notify();
     }
 
+    /// Leaves a scene closed when the engine ended because of it.
+    ///
+    /// The system or a person can end the engine at any moment, also while it opens a good scene.
+    /// So without a word from the engine, one end is chance and the same one again is not.
+    fn find_the_guilty(&mut self, state: &LastState) {
+        let mut suspects = state.suspects();
+        // With several of them some are innocent. The next start opens only one.
+        let only = suspects.next().filter(|_| suspects.next().is_none());
+        if let Some(scene) = only
+            && (state.blamed().is_some() || self.suspect.as_ref() == Some(scene))
+        {
+            self.scenes.insert(scene.clone(), Scene::LeftClosed);
+        }
+        self.suspect = only.cloned();
+    }
+
     /// Goes on after the engine ended without being asked.
     fn gone(&mut self, how: Gone, state: &LastState, cx: &mut Context<Self>) {
         tracing::warn!(?how, "the engine is gone");
@@ -501,11 +528,7 @@ impl Engine {
             self.gave_up(Some(Why::NoGraphics), cx);
             return;
         }
-        // With several of them some are innocent. The next start opens one, and then it is clear.
-        let mut suspects = state.suspects();
-        if let (Some(scene), None) = (suspects.next(), suspects.next()) {
-            self.scenes.insert(scene.clone(), Scene::LeftClosed);
-        }
+        self.find_the_guilty(state);
         self.stop(cx);
         if self.is_wanted() {
             self.begin_after_a_pause(None, cx);

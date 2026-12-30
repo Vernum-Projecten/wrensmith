@@ -124,15 +124,38 @@ fn a_scene_that_ends_the_engine_stays_closed_until_a_person_wants_it(cx: &mut Te
     let window = open_and_trust(&folder, cx);
     choose("crash.bsn", window, cx);
     wait_words("This scene stays closed", cx);
-    assert_eq!(starts(&desk).len(), 1, "it is not tried again by itself");
+    assert_eq!(starts(&desk).len(), 2, "the first end can be chance");
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
     choose("crash.bsn", window, cx);
     wait_words("This scene stays closed", cx);
-    assert_eq!(starts(&desk).len(), 2);
+    assert_eq!(starts(&desk).len(), 3);
     click("open-again", cx);
-    wait_so("one more try", cx, |_| starts(&desk).len() >= 2);
+    let island = starts(&desk)[2];
+    wait_so("one more try", cx, |_| !is_running(island));
     wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3, "one more try is enough");
+}
+
+#[gpui_kit::test]
+fn a_good_scene_is_not_blamed_when_the_engine_ends_by_chance(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island-once.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    // The engine ends in the middle of opening it, and only this time.
+    choose("island-once.bsn", window, cx);
+    wait_for("the picture", cx, draws("island-once.bsn"));
+    assert_eq!(starts(&desk).len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_scene_that_the_engine_names_as_the_reason_is_not_tried_twice(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["guilty.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("guilty.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 1);
 }
 
 #[gpui_kit::test]

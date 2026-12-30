@@ -106,9 +106,12 @@ impl SceneView {
         }
     }
 
-    /// Whether there is something to look at.
-    pub(super) const fn has_picture(&self) -> bool {
+    /// Whether the picture shows the scene as it is, and is not from an engine that is gone.
+    pub(super) fn is_live(&self, cx: &App) -> bool {
+        let engine = self.engine.read(cx);
         self.picture.is_some()
+            && matches!(engine.status(&self.scene), Status::IsOpen { .. })
+            && engine.screen().read(cx).shows(&self.scene)
     }
 }
 
@@ -131,8 +134,7 @@ impl Document for SceneView {
 
 impl Render for SceneView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let status = self.engine.read(cx).status(&self.scene);
-        let is_live = matches!(status, Status::IsOpen { .. });
+        let is_live = self.is_live(cx);
         let label = Text::new("scene.view").with(&[("name", name(&self.scene))]);
         let picture = self.picture.clone();
         let engine = self.engine.clone();

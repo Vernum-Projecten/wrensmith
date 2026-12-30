@@ -132,7 +132,7 @@ there is no picture, a card in the tab says why:
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
 | It stopped five times in a row, or cannot start | The reason, and "Start it again" |
-| The engine stopped because of this scene | The scene stays closed until "Open it again" |
+| The engine says that it stopped because of this scene, or it stopped twice in a row while it opened it | The scene stays closed until "Open it again" |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | The project is not trusted | "Look and decide" |
 | Another scene is in the 3D view | "Show this one" |

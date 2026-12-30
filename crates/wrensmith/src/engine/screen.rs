@@ -19,6 +19,7 @@ pub(crate) struct Screen {
     /// Pictures before this input still show another scene, or nothing.
     from: Option<InputNumber>,
     picture: Option<Arc<RenderImage>>,
+    is_live: bool,
 }
 
 impl Screen {
@@ -28,6 +29,7 @@ impl Screen {
             scene: Some(scene),
             from,
             picture: None,
+            is_live: false,
         };
     }
 
@@ -53,7 +55,13 @@ impl Screen {
             return false;
         };
         self.picture = Some(Arc::new(picture));
+        self.is_live = true;
         true
+    }
+
+    /// Whether a picture of this scene arrived since it opened.
+    pub(crate) fn shows(&self, scene: &PathInProject) -> bool {
+        self.is_live && self.scene.as_ref() == Some(scene)
     }
 
     /// Hands over the newest picture when it shows this scene.

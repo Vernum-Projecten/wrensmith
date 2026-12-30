@@ -145,7 +145,10 @@ sequenceDiagram
   scenes were open. The next engine opens the scenes again one after the other, each after a
   picture of the one before. So a scene that crashes it again is known, and the user can leave it
   closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
-  refuses it or the memory runs out, only that one is left closed. A scene that makes the engine
+  refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
+  the engine, one end can be chance: the system or a person can end a program at any moment. So the
+  app opens the scene once more, and leaves it closed when the engine ends a second time before a
+  picture shows the scene. A scene that makes the engine
   panic after its first picture is not found.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the
