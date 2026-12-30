@@ -272,6 +272,37 @@ fn the_first_start_opens_its_project_too(cx: &mut TestAppContext) {
     assert_eq!(asks_about(cx.windows()[0], cx), "“game” cannot be opened");
 }
 
+/// macOS hands a folder to the app that runs, and also to one that still starts.
+#[gpui_kit::test]
+fn a_folder_that_macos_hands_over_is_opened(cx: &mut TestAppContext) {
+    for is_early in [true, false] {
+        let mut cx = cx.new_app();
+        let around = tempfile::tempdir().unwrap();
+        cx.executor().allow_parking();
+        let Beginning::First(begun) = begin(Some(&folders(around.path())), []) else {
+            panic!("another app has this folder");
+        };
+        let hand = begun.hand.clone();
+        let game = url::Url::from_file_path(around.path().join("my game")).unwrap();
+        let urls = vec!["https://example.org/".to_owned(), game.to_string()];
+        if is_early {
+            hand.try_send(urls.clone()).unwrap();
+        }
+        cx.update(crate::start);
+        cx.update(|cx| begun.connect(cx));
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        if !is_early {
+            hand.try_send(urls).unwrap();
+            cx.run_until_parked();
+            assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+        }
+        assert_eq!(asks_about(window, &mut cx), "“my game” cannot be opened");
+        cx.quit();
+    }
+}
+
 #[gpui_kit::test]
 fn without_a_home_folder_a_person_can_still_work(cx: &mut TestAppContext) {
     let Beginning::First(begun) = begin(None, []) else {
