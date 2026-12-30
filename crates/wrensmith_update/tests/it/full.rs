@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A disk that is full. macOS lets everybody make a small one. On Linux and Windows CI makes it, and
-//! gives its place in `WRENSMITH_SMALL_DISK`.
+//! A disk that is full.
 
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write as _};
@@ -11,75 +10,9 @@ use std::path::{Path, PathBuf};
 use wrensmith_project::{Build, Folders};
 use wrensmith_update::{Problem, State, Step};
 
+use crate::disk::{Disk, VARIABLE};
 use crate::package::{self, SIZE};
 use crate::support::{Answer, App, OLD, World, failed, setup};
-
-const VARIABLE: &str = "WRENSMITH_SMALL_DISK";
-
-/// A small disk. The one that the test made goes away with this value.
-struct Disk {
-    place: PathBuf,
-    #[cfg(target_os = "macos")]
-    _folder: tempfile::TempDir,
-}
-
-#[cfg(target_os = "macos")]
-impl Disk {
-    fn find() -> Result<Option<Self>, Box<dyn std::error::Error>> {
-        use crate::package::macos::tool;
-        let folder = tempfile::tempdir()?;
-        let text = |name: &str| folder.path().join(name).display().to_string();
-        let (image, place) = (text("disk.dmg"), text("disk"));
-        fs::create_dir_all(&place)?;
-        tool(
-            "hdiutil",
-            &[
-                "create", "-quiet", "-size", "40m", "-fs", "HFS+", "-volname", "small", &image,
-            ],
-        )?;
-        tool(
-            "hdiutil",
-            &[
-                "attach",
-                "-quiet",
-                "-nobrowse",
-                "-mountpoint",
-                &place,
-                &image,
-            ],
-        )?;
-        Ok(Some(Self {
-            place: place.into(),
-            _folder: folder,
-        }))
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Drop for Disk {
-    fn drop(&mut self) {
-        let place = self.place.display().to_string();
-        drop(package::macos::tool(
-            "hdiutil",
-            &["detach", "-quiet", "-force", &place],
-        ));
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-impl Disk {
-    fn find() -> Result<Option<Self>, Box<dyn std::error::Error>> {
-        match std::env::var_os(VARIABLE) {
-            Some(place) => Ok(Some(Self {
-                place: place.into(),
-            })),
-            None if std::env::var_os("CI").is_some() => {
-                Err(format!("{VARIABLE} is missing").into())
-            }
-            None => Ok(None),
-        }
-    }
-}
 
 /// Fills the disk until so many bytes are left.
 fn fill(disk: &Path, left: usize) -> Result<PathBuf, Box<dyn std::error::Error>> {
@@ -101,7 +34,7 @@ fn fill(disk: &Path, left: usize) -> Result<PathBuf, Box<dyn std::error::Error>>
 
 #[test]
 fn a_full_disk_is_named_and_the_app_stays_whole() -> Answer {
-    let Some(disk) = Disk::find()? else {
+    let Some(disk) = Disk::find("HFS+")? else {
         eprintln!("not tested: {VARIABLE} does not name a small disk");
         return Ok(());
     };

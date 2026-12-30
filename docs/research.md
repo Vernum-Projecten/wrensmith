@@ -1081,7 +1081,12 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
   - Linux, built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
 - `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
-  with an error. `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
+  with an error.
+- On a disk of FAT or exFAT macOS keeps the attributes of `X` in a file `._X` beside it. `codesign` seals
+  nothing there, and accepts an app that was sealed before. `renameatx_np` with `RENAME_SWAP` answers for two
+  folders with files "Directory not empty" on FAT before 27.2, "Operation not supported" on HFS+, exFAT and
+  FAT of 27.2, and swaps on APFS. Tried on macOS 15.8.3, 26.7.3 and 27.2 on 2026-12-30.
+- `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
 - Apple: an app that was signed while its Developer ID certificate was valid can be downloaded and
   started after the certificate ends. An app with a certificate that was withdrawn can no longer be
   installed, and does not start when it is installed.

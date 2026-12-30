@@ -6,6 +6,7 @@
 //! The package is an archive and no disk image. `hdiutil` leaves a helper behind that holds an open
 //! image, a crash of the app ends that helper, and then macOS can open no image for minutes.
 
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
@@ -48,15 +49,25 @@ pub(super) fn unpack(package: &Path, folder: &Path) -> Result<PathBuf, Problem> 
         _ => Problem::of_the_system(error),
     })?;
     flush(folder).map_err(Problem::of_the_system)?;
-    let mut found = fs::read_dir(folder).map_err(Problem::of_the_system)?;
-    match (found.next(), found.next()) {
-        (Some(Ok(app)), None) if app.path().extension().is_some_and(|end| end == "app") => {
-            Ok(app.path())
-        }
+    let found = names_in(folder).map_err(Problem::of_the_system)?;
+    match found.as_slice() {
+        [app] if Path::new(app).extension().is_some_and(|end| end == "app") => Ok(folder.join(app)),
         _ => Err(Problem::NotWhole(
             "the package does not have one app".into(),
         )),
     }
+}
+
+/// Leaves out the files with `._`, in which macOS keeps attributes on a disk of FAT kind.
+fn names_in(folder: &Path) -> io::Result<Vec<OsString>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let name = entry?.file_name();
+        if !name.as_encoded_bytes().starts_with(b"._") {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
 
 fn flush(folder: &Path) -> io::Result<()> {

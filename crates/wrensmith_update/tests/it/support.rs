@@ -162,8 +162,11 @@ impl World {
     pub(crate) fn beside(&self) -> Result<Vec<String>, Box<dyn Error>> {
         let mut found = Vec::new();
         for entry in fs::read_dir(self.app.parent().ok_or("no folder")?)? {
-            let path = entry?.path();
-            if path != self.app {
+            let entry = entry?;
+            let path = entry.path();
+            // macOS keeps attributes in a `._` file where the disk has no place for them.
+            let attributes = entry.file_name().to_string_lossy().starts_with("._");
+            if path != self.app && !attributes {
                 found.push(path.display().to_string());
             }
         }

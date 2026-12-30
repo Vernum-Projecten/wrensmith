@@ -10,6 +10,8 @@ use std::time::{Duration, SystemTime};
 use wrensmith_project::{Build, Folders};
 use wrensmith_update::{Asked, Keys, Next, Problem, Source, State, Step};
 
+#[cfg(target_os = "macos")]
+use crate::disk::Disk;
 use crate::support::{Answer, App, NEW, OLD, World, failed, setup};
 
 const AT: &str = "WRENSMITH_TEST_AT";
@@ -100,12 +102,19 @@ fn update_and_end(world: &World, at: &str) -> Result<bool, Box<dyn std::error::E
 
 /// The app is whole after every end, and the next start updates as if nothing had happened.
 fn goes_on_after(steps: &[(&str, &[u64])]) -> Answer {
-    let world = World::new()?;
+    goes_on_in(&World::new()?, steps)
+}
+
+fn goes_on_in(world: &World, steps: &[(&str, &[u64])]) -> Answer {
     let mut ended = 0;
     for (step, waits) in steps {
         for wait in *waits {
             let at = format!("{step} {wait}");
-            ended += usize::from(!update_and_end(&world, &at)?);
+            ended += usize::from(!update_and_end(world, &at)?);
+            if !world.app.exists() {
+                // Only a disk that cannot swap has this moment.
+                drop(world.start(OLD)?);
+            }
             let present = world
                 .installed()
                 .map_err(|error| format!("{at}: {error}"))?;
@@ -153,6 +162,41 @@ fn an_end_while_it_prepares_changes_nothing() -> Answer {
 #[test]
 fn an_end_while_it_takes_its_place_leaves_one_whole_app() -> Answer {
     goes_on_after(&[("placing", &[0, 50, 200, 500, 1_000, 2_000, 5_000])])
+}
+
+/// These disks have no swap, so the old app moves away before the new one comes.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_end_on_a_disk_without_the_swap_loses_no_app() -> Answer {
+    for kind in ["HFS+", "ExFAT", "MS-DOS"] {
+        let disk = Disk::find(kind)?.ok_or("no disk")?;
+        let mut world = World::new()?;
+        let place = disk.place.join("Applications");
+        std::fs::create_dir_all(&place)?;
+        world.app = crate::package::app(&place, "0.1.0")?;
+        goes_on_in(&world, &[("placing", &[500, 5_000])])
+            .map_err(|error| format!("{kind}: {error}"))?;
+    }
+    Ok(())
+}
+
+/// The moment between the two moves is too short to hit each time, so this makes what it leaves.
+#[cfg(unix)]
+#[test]
+fn an_app_that_had_moved_away_comes_back() -> Answer {
+    let world = World::new()?;
+    let mut name = std::ffi::OsString::from(".");
+    name.push(world.app.file_name().ok_or("no name")?);
+    name.push(format!(".update-{}-x", rustix::process::getuid().as_raw()));
+    let folder = world.app.with_file_name(name);
+    std::fs::create_dir_all(&folder)?;
+    std::fs::rename(&world.app, folder.join("old"))?;
+    let app = world.start(OLD)?;
+    assert_eq!(world.installed()?, "0.1.0");
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    let state = app.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    Ok(())
 }
 
 /// The installer of Windows works after the app has ended, so only the next start can see a failure.

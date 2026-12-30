@@ -22,6 +22,10 @@ use wrensmith_project::{flush_folder, swap};
 use super::bundle;
 use crate::{Next, Problem, Setup};
 
+/// The old app has this name in our folder when the disk cannot swap. It waits there until the new one
+/// stands at its place.
+const ASIDE: &str = "old";
+
 /// A whole new version beside the app. Dropping it removes it.
 #[derive(Debug)]
 pub(crate) struct Prepared {
@@ -38,9 +42,23 @@ pub(crate) fn check(app: &Path) -> Result<(), Problem> {
 
 /// Removes what a run left that ended in the middle.
 pub(crate) fn clean(app: &Path) {
-    if let Err(error) = remove_folders(app) {
+    if let Err(error) = bring_back(app).and_then(|()| remove_folders(app)) {
         tracing::warn!(%error, "an old update beside the app stays");
     }
+}
+
+/// Gives the old app its place again when a run ended between the two moves of a disk that cannot swap.
+fn bring_back(app: &Path) -> io::Result<()> {
+    if app.symlink_metadata().is_ok() {
+        return Ok(());
+    }
+    for folder in folders(app)? {
+        let aside = folder.join(ASIDE);
+        if aside.symlink_metadata().is_ok() {
+            return fs::rename(aside, app);
+        }
+    }
+    Ok(())
 }
 
 impl Prepared {
@@ -73,12 +91,22 @@ impl Prepared {
         })
     }
 
-    /// Lets both change places in one step, so there is a whole app at every moment.
+    /// Lets both change places. Where the disk can do that in one step, there is a whole app at every
+    /// moment.
     ///
     /// Returns what to start after this program has ended.
     pub(crate) fn put_in_place(self, next: Next) -> Result<Option<PathBuf>, Problem> {
-        let aside = self.folder.path().join("old");
-        swap(&self.new, &self.app, &aside).map_err(Problem::of_the_system)?;
+        let aside = self.folder.path().join(ASIDE);
+        match swap(&self.new, &self.app, &aside) {
+            Ok(old) => tracing::debug!(old = %old.display(), "the new version took its place"),
+            Err(error) => {
+                if aside.symlink_metadata().is_ok() {
+                    // It holds the only old app, and the next start brings that back.
+                    let _kept = self.folder.keep();
+                }
+                return Err(Problem::of_the_system(error));
+            }
+        }
         if let Some(around) = self.app.parent() {
             flush_folder(around);
         }
@@ -102,17 +130,22 @@ fn folder_beside(app: &Path) -> io::Result<TempDir> {
         .tempdir_in(around)
 }
 
-/// Removes our folders beside the app. One user runs one app at a time, so nobody needs them.
-fn remove_folders(app: &Path) -> io::Result<()> {
+/// Finds our folders beside the app.
+fn folders(app: &Path) -> io::Result<Vec<PathBuf>> {
     let prefix = prefix(app)?;
+    let mut found = Vec::new();
     for entry in fs::read_dir(app.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
         let entry = entry?;
-        let name = entry.file_name();
-        if name.as_bytes().starts_with(prefix.as_bytes()) {
-            fs::remove_dir_all(entry.path())?;
+        if entry.file_name().as_bytes().starts_with(prefix.as_bytes()) {
+            found.push(entry.path());
         }
     }
-    Ok(())
+    Ok(found)
+}
+
+/// Removes our folders beside the app. One user runs one app at a time, so nobody needs them.
+fn remove_folders(app: &Path) -> io::Result<()> {
+    folders(app)?.iter().try_for_each(fs::remove_dir_all)
 }
 
 /// Copies the program and brings it to the disk.

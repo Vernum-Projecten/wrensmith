@@ -81,8 +81,13 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
     puts the new version in place and ends. So a running app never starts a program through the file of
     another version.
 14. **The last step on macOS and Linux is ours.** The new version is laid beside the old one and written
-    to the disk. Then both change places in one step, with the function that also saves files of a
-    project. On macOS we first check the new app with `codesign`: its seal, its version, and the team at
+    to the disk. Then both change places with `wrensmith_project::swap`, the function that also saves
+    files of a project. It asks the disk first whether it can do that in one step, because macOS before
+    27.2 says "done" on a FAT disk and loses the old file (issue 249). APFS can do it, and there is a whole
+    app at every moment. HFS+, exFAT and FAT cannot. There the old app moves into our folder beside its
+    place first, and for a moment no app stands there. When the computer stops in that moment, the old app
+    is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
+    one the person installs again, and the settings and projects are untouched. On macOS we first check the new app with `codesign`: its seal, its version, and the team at
     Apple, as the library does for a disk image. On
     Windows the library starts `msiexec` after the app has ended.
 15. **The app that people have stays working when an update fails.** A test on each system holds that for

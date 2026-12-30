@@ -61,10 +61,9 @@ pub(crate) fn app(folder: &Path, version: &str) -> Result<PathBuf, Box<dyn Error
         "Wrensmith.AppImage"
     });
     #[cfg(target_os = "macos")]
-    macos::frame(&app, version)?;
-    fs::write(heart(&app), contents(version))?;
-    #[cfg(target_os = "macos")]
-    macos::seal(&app)?;
+    macos::place(&app, version)?;
+    #[cfg(not(target_os = "macos"))]
+    fs::write(&app, contents(version))?;
     Ok(app)
 }
 
@@ -128,7 +127,7 @@ pub(crate) mod macos {
         Ok(path.to_str().ok_or("no text")?)
     }
 
-    pub(super) fn frame(app: &Path, version: &str) -> Result<(), Box<dyn Error>> {
+    fn frame(app: &Path, version: &str) -> Result<(), Box<dyn Error>> {
         fs::create_dir_all(app.join("Contents/MacOS"))?;
         fs::create_dir_all(app.join("Contents/Resources"))?;
         fs::copy(
@@ -146,8 +145,14 @@ pub(crate) mod macos {
         Ok(fs::write(app.join("Contents/Info.plist"), plist)?)
     }
 
-    pub(super) fn seal(app: &Path) -> Result<(), Box<dyn Error>> {
-        tool("codesign", &["--force", "--sign", "-", text(app)?])
+    /// `codesign` seals nothing on FAT and exFAT, so the app gets its seal elsewhere and moves there whole.
+    pub(super) fn place(app: &Path, version: &str) -> Result<(), Box<dyn Error>> {
+        let work = tempfile::tempdir()?;
+        let sealed = work.path().join("Wrensmith.app");
+        frame(&sealed, version)?;
+        fs::write(super::heart(&sealed), super::contents(version))?;
+        tool("codesign", &["--force", "--sign", "-", text(&sealed)?])?;
+        tool("ditto", &[text(&sealed)?, text(app)?])
     }
 
     pub(super) fn check(app: &Path) -> Result<(), Box<dyn Error>> {

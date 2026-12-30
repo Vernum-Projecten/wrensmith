@@ -13,6 +13,7 @@
 
 mod answers;
 mod choices;
+mod disk;
 mod full;
 mod package;
 #[cfg(unix)]
