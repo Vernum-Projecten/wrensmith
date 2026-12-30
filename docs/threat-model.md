@@ -48,10 +48,41 @@ cannot make untrusted code safe.
 | T-28 | Git starts a program in a trusted project that nobody saw: a new hook, a file that its settings include, or a submodule. | Git needs a proof of its own. Shortly before each command the app compares the settings that start programs, the names of the hooks and the files that the settings include. It runs no Git when one cannot be read or when another repository lies in the folder, and tells Git which repository was checked. A file that changes between that look and the start is not noticed, and neither is another text in a known hook. |
 | T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
 | T-30 | A repository belongs to another user of the computer, who changes its settings so that Git starts a program as you. | The app compares the owner as Git does, before each command, and gives no proof for Git in such a folder. Only your own `safe.directory` allows it, and the app never writes there. |
+| T-31 | Text in the terminal, from a file or a page that a tool shows, holds sequences that reach the clipboard, mislead with a title, open an address or answer with a command. | Every sequence goes through a list of what is allowed. The table below says it for each. |
+| T-32 | Text from a page runs as soon as it is pasted in the terminal. | A paste with the end of a line shows its text and asks, unless the program said that it knows pasted text. Then the marks around it are cleaned out of the text, so that it cannot end them. |
+| T-33 | A program writes without end, or marks and addresses without number, until the computer has no memory. | Limits for the lines, the marks, the addresses, the answers and the bytes that wait. The program waits when they are full. |
 | T-34 | A project holds a library with the name of one that the engine loads, such as `vulkan-1.dll` or `dxcompiler.dll`. Windows also looks for these in the current folder. | The engine goes to the folder of its own program before it loads any, and takes the compiler for DirectX 12 only by its whole path ([ADR 0040](adr/0040-directx-compiler.md)). |
 | T-35 | A small file of a project asks for more than the computer has: a picture that unpacks to gigabytes, a model that counts values without data or holds a part twice, a file that is never done. | The engine measures pictures and models before it unpacks them. Below that, it watches its own memory, and ends with the name of the scene before the computer suffers ([ADR 0039](adr/0039-scene-files.md)). |
 
+### What a program in the terminal may do
+
+[ADR 0043](adr/0043-terminal.md) has the reasons, and the [research](research.md#the-terminal) has the
+pages of the other terminals. The tests are in
+`crates/wrensmith_terminal/src/screen/tests/safety.rs`.
+
+| Sequence | What Wrensmith does | What others do |
+| --- | --- | --- |
+| Write to the clipboard (OSC 52) | Nothing | Most allow it. xterm does not |
+| Read the clipboard (OSC 52) | Nothing | kitty, Ghostty and iTerm2 ask. xterm, Alacritty and WezTerm refuse |
+| Change the title (OSC 0, 1, 2), keep and bring it back (CSI 22 t, 23 t) | Nothing. The app gives the name | Most show it |
+| Tell the title back (CSI 21 t) | No answer | xterm and Ghostty have it off, because the answer is typed as if by you |
+| An address behind words (OSC 8) | Shown as a link when it is `http`, `https` or `mailto` with at most 2083 bytes. It opens after a question with the whole address and the host | Most open it with one click and a key. kitty can ask |
+| Ask for a color (OSC 4, 10, 11, 12) | The color as numbers | The same |
+| Change a color (OSC 4, 10, 11, 12) | Only inside this terminal. Text keeps its contrast | Without the contrast |
+| Ask where the cursor is, what the terminal is and how large it is | Numbers in a fixed form | The same |
+| Move, resize or hide the window (CSI t) | Nothing | xterm has it off |
+| Pictures, files and messages (OSC 9, 777, 1337, Sixel, Kitty) | Nothing | Some show them |
+| Bell | The panel tells the app. No sound | A sound or a sign |
+| Paste marks (mode 2004), mouse, focus and the keyboard of kitty | Used as the program asks | The same |
+
+A program can still draw anything inside its own terminal, also a false question of a shell. It cannot
+draw outside it.
+
 ## Accepted risk
+
+On Windows, `alacritty_terminal` loads a `conpty.dll` from the folder of the app or from your `PATH`.
+Who can write there can change the programs that you start anyway. One in the current folder, which
+can be a downloaded project, keeps the terminal from starting.
 
 A program that runs as the user can read the memory of the app and of the engine. The token
 keeps out a mistake or a program that only tries addresses, and not that one.

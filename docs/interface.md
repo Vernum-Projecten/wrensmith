@@ -285,6 +285,31 @@ window, and the build starts when the tool is there. When your shell did not tel
 that an installed tool can count as missing, and to look at the start files first. A shell that takes
 longer than 3 seconds is named in a message.
 
+## The terminal
+
+The panel is built in `wrensmith_terminal`. The main window does not show it yet. `--example open` shows it with your own
+shell, and `--example pictures` draws every state.
+
+- **Nothing stands around the text.** The program has the whole panel. A bar comes only when there is
+  something to do: the search at the top, and at the bottom how the program ended or why it did not
+  start, with a button that starts it again.
+- **Colors.** The 16 colors come from the theme. Text gets the contrast of the look: 4.5 to 1, or 7 to 1
+  with strong contrast. A color that a program chose moves toward white or black until it is there.
+  Blocks and lines of a drawing keep their color.
+- **Lines and blocks** are drawn by us, so that a table has no gaps at any size.
+- **The cursor** is hollow without the focus. It stops blinking after ten seconds without a key, and
+  never blinks with reduced motion.
+- **Questions.** An address and a paste that runs show their full text first. `Enter` opens an address.
+  For a paste it says no.
+- **Selecting with the keyboard** says its keys in the bar at the bottom.
+- **A screen reader** reads the lines on the screen. It hears new ones when the program pauses, or after
+  five seconds when it does not. What the person just typed is left out. When much text comes, only
+  its last lines are said.
+
+The text of a terminal can be read by a screen reader, but not walked through with its own cursor,
+because GPUI has no way to answer it for our own drawing. Lines above the screen have to be scrolled to first.
+Text from right to left stands in the order of the cells, and Arabic letters do not join.
+
 ## Values in the inspector
 
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It

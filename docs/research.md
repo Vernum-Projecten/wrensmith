@@ -174,7 +174,7 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 | `bevy_skein` | 0.7.0 | Bevy components set in Blender, supports 0.20 |
 | `rmcp` | 3.17.1 | Rust MCP SDK |
 | `alacritty_terminal` | 0.26.0 | Terminal state |
-| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
+| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025. Not used, because it starts the program by itself |
 
 ### Libraries for files, logs and a second start
 
@@ -793,9 +793,9 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `windows-registry` 0.101.0 (2026-11-30, MIT or Apache-2.0, by Microsoft) reads the present
   environment. GPUI Kit already brings it.
   <https://docs.rs/windows-registry/0.101.0/windows_registry/>
-- `alacritty_terminal` 0.26.0 (Apache-2.0) is only used by the tests here. It adds variables
-  to the environment of the app and cannot remove one, and on Windows it starts one line of
-  text without quoting the program.
+- `alacritty_terminal` 0.26.0 (Apache-2.0) opens ConPTY for us on Windows. It adds variables
+  to the environment of the app and cannot remove one, and it starts one line of text without
+  quoting the program, so we quote that line.
 - Nushell runs `a; b` and shows only the result of the last one, unless `print` writes it.
   <https://www.nushell.sh/book/thinking_in_nu.html> We ran Nushell 0.118.0 and fish 4.10.0
   on macOS: with `echo` the first mark was missing in Nushell, and with `print` its answer was
@@ -828,6 +828,59 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - A process in a job starts its children in the same job, unless it uses WMI. When the last
   handle to the job closes, the system ends them all.
   <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>
+
+## The terminal
+
+Read on 2026-12-30.
+
+What other terminals let a program do, by their own documentation:
+
+| Terminal | Writing to the clipboard (OSC 52) | Reading it | Telling the title back (CSI 21 t) | Page |
+| --- | --- | --- | --- | --- |
+| xterm | Off | Off | Off | <https://invisible-island.net/xterm/manpage/xterm.html> |
+| Alacritty | On | Off | Not in its core | <https://alacritty.org/config-alacritty.html> |
+| kitty | On | Asks | Not read | <https://sw.kovidgoyal.net/kitty/conf/> |
+| Ghostty | On | Asks | Off | <https://ghostty.org/docs/config/reference> |
+| WezTerm | On | Off | Not read | <https://wezterm.org/escape-sequences.html> |
+| iTerm2 | A setting | Asks each time | Not read | <https://iterm2.com/documentation-preferences-general.html> |
+
+- xterm lets a program change the title. kitty can ask before a link opens (`allow_hyperlinks ask`),
+  and does not by default. Both are on the pages above.
+- Ghostty asks before a paste with the end of a line, unless the program knows pasted text. We do the
+  same. Windows Terminal has a question for more than 5 KiB.
+  <https://learn.microsoft.com/en-us/windows/terminal/customize-settings/interaction>
+- The sequences themselves: <https://invisible-island.net/xterm/ctlseqs/ctlseqs.html>, and the
+  keyboard of kitty: <https://sw.kovidgoyal.net/kitty/keyboard-protocol/>. We use its first level,
+  which tells keys apart that were the same, such as `Escape` and `Alt`.
+- macOS drops what a program wrote to a terminal when it ended and nobody read it for about a second.
+  We measured it on macOS 27.2: after 0.3 seconds all 1000 bytes were there, after 3 seconds none. While
+  someone else has the terminal open the words stay, and the program is not gone until they are read.
+- A program inherits which signals are ignored, and a shell without job control ignores `SIGINT` for
+  what it starts with `&`. A signal with a handler gets its usual answer back at `exec`.
+  <https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html>
+- The speed of our terminal, measured on 2026-12-30 with `--release --example speed` on an Apple M5 Pro
+  with macOS 27.2, while other builds kept the computer busy. The window had 190 columns and 50 lines,
+  and no screen:
+
+  | What | Result |
+  | --- | --- |
+  | A program that writes 200 MB without a pause | 39 to 70 MB in a second |
+  | Frames meanwhile | 500 to 700 in a second, so more than any screen shows |
+  | Drawing one frame | 0.9 ms in the middle, 1.3 ms at the 95th of 100. The graphics card is not in it |
+  | Memory with the full history | 70 to 80 MB more than an app without a terminal |
+  | From Ctrl+C to the end of the program | 8 to 11 ms |
+  | At rest | No frame. 15 to 36 ms of the processor in 10 seconds, most of it the look at all processes every 5 seconds |
+- A sign can have any number of marks above it. Unicode calls 30 enough for every language, so more are
+  left out. <https://www.unicode.org/reports/tr15/#Stream_Safe_Text_Format>
+- GPUI gives text to a screen reader with `TextRun`. It says new lines through a live region.
+  <https://gpui.rs/docs/app/accessibility/>
+- GPUI Kit's `TestInput` ends the composing of an input method "while retaining its text". So a click
+  in the terminal sends the unfinished word. <https://gpui-kit.com/docs/test/>
+- `vte` 0.15 writes a sequence that it does not know to the log at the level `debug`. The logs of the
+  app only take events of our own crates, so that text stays out of them.
+- `alacritty_terminal` 0.26 asks Windows for a `conpty.dll` before it uses the one of the system.
+  Windows looks in the folder of the app, its own folders, the current folder and `PATH`.
+  <https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order>
 
 ## AI models on the user's own computer
 

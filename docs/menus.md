@@ -139,6 +139,24 @@ shows them with their keys. They come with the first panel.
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
 
+### In the terminal
+
+A program gets every key that is not here or in the first three lines above. `Shift+F6` always leaves
+the terminal. The same commands are in its right-click menu.
+
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| Copy, Paste, Select all | `Command+C`, `Command+V`, `Command+A` | `Ctrl+Shift+C`, `Ctrl+Shift+V`, `Ctrl+Shift+A` |
+| Copy, Paste | `Ctrl+Insert`, `Shift+Insert` | The same |
+| Find | `Command+F` | `Ctrl+Shift+F` |
+| Next, previous | `Command+G`, `Command+Shift+G` | `Ctrl+Shift+G`, `Ctrl+Shift+H` |
+| Open an address of the screen | `Command+Shift+U` | `Ctrl+Shift+U` |
+| Select with the keyboard | `Command+Shift+M` | `Ctrl+Shift+M` |
+| Forget the lines above | `Command+K` | `Ctrl+Shift+K` |
+| A page up or down, the oldest and the newest line | `Shift+Page Up`, `Shift+Page Down`, `Shift+Home`, `Shift+End` | The same |
+
+In the terminal these win over Find in the project, Group and Ask about the selection.
+
 ## Game
 
 | Item | For | Phase |

@@ -64,7 +64,8 @@ Read on 2026-12-30. No code was copied.
 ## What this changes
 
 - **Terminal:** condr uses Ghostty's terminal core, which needs the Zig compiler to
-  build. `alacritty_terminal` is the plain Rust choice, and spike S2 chose it.
+  build. `alacritty_terminal` is the plain Rust choice, and spike S2 chose it. The terminal is
+  built on it (ADR 0043), and holds no code of condr.
 - **3D view:** `gpui_interop` shares frames on the graphics card on Linux and
   Windows and has no macOS support yet. It needs a changed GPUI. GPUI itself
   accepts shared frames on macOS. S1 starts with copying through memory, which
