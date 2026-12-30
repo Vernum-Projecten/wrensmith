@@ -10,6 +10,8 @@ use wrensmith_link::message::{
 use wrensmith_project::ProjectPath;
 use wrensmith_scene::{Changes, OpenScene, StepId, ThingId};
 
+use crate::project::UnsavedScene;
+
 /// The most things that one event names. After more, the app reads the scene again.
 const MOST_NAMED: usize = 10_000;
 
@@ -26,6 +28,8 @@ pub(crate) struct Opened {
     pub(crate) path: PathInProject,
     pub(crate) place: ProjectPath,
     pub(crate) scene: OpenScene,
+    /// Tells it from an earlier time that the same file was open.
+    pub(crate) number: u64,
     /// What was seen at its file.
     pub(crate) file: SceneFile,
     /// Whether its unsaved edits are from before a crash.
@@ -33,6 +37,15 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
+    /// Returns the scene as one that somebody has to be asked about, when it has unsaved edits.
+    pub(crate) fn unsaved(&self) -> Option<UnsavedScene> {
+        self.scene.has_unsaved_edits().then(|| UnsavedScene {
+            scene: self.path.clone(),
+            opened: self.number,
+            revision: self.scene.revision(),
+        })
+    }
+
     pub(crate) fn state(&self) -> SceneState {
         let number = |step: StepId| StepNumber(step.number());
         let mut state = SceneState::new(self.scene.revision());

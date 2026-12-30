@@ -75,7 +75,7 @@ fn an_agent_edits_as_one_step_and_everybody_hears_of_it() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::Good)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     let changes = app.changes();
     let [(came, _)] = &changes[..] else {
         return Err(format!("{changes:?}").into());
@@ -194,7 +194,7 @@ fn an_edit_that_does_not_work_has_a_reason_and_changes_nothing() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::KnowsNothing)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     let house = list(&app, ThingHolder::Top)?[0].0;
     let door = list(&app, children(house))?[0].0;
     let gone = ThingNumber(999);

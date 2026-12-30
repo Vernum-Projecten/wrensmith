@@ -7,16 +7,14 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use async_channel::Receiver;
 use wrensmith_link::app::Engine;
-use wrensmith_link::message::{Event, PathInProject};
+use wrensmith_link::message::{Event, PathInProject, ProjectFolder};
 
-use crate::ask::{Ask, Asked, Pending};
+use crate::ask::Reply;
 use crate::bell::Bell;
+use crate::project::{Opening, ProjectNumber, Unsaved};
+use crate::questions::{Order, Wish};
 use crate::room::Room;
-
-/// The most news that the app has not looked at.
-const MOST_NEWS: usize = 64;
 
 /// The stack of the thread. Reading a scene calls itself for each bracket.
 const STACK: usize = 16 * 1024 * 1024;
@@ -50,8 +48,8 @@ impl std::fmt::Debug for Look {
 /// What comes to the thread of the desk.
 #[derive(Debug)]
 pub(crate) enum Message {
-    Asked(Asked),
-    Engine(Option<Arc<Engine>>),
+    Order(Order),
+    Engine(ProjectNumber, Option<Arc<Engine>>),
     /// Something is done on another thread.
     LookRound,
     Close,
@@ -64,16 +62,15 @@ pub(crate) enum Message {
 
 /// The open scenes of the app, on a thread of their own.
 ///
-/// It closes when the last one of its clones is dropped, and writes unsaved edits down for the next
+/// It closes when the last one of its clones and of its projects is dropped, and writes unsaved edits down for the next
 /// start.
 #[derive(Clone, Debug)]
 pub struct Desk {
     inner: Arc<Inner>,
-    news: Receiver<News>,
 }
 
 #[derive(Debug)]
-struct Inner {
+pub(crate) struct Inner {
     to: Sender<Message>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
@@ -88,42 +85,32 @@ impl Desk {
     /// Returns an error when the system gives no thread.
     pub fn open(recovery: Option<PathBuf>) -> io::Result<Self> {
         let (to, inbox) = mpsc::channel();
-        let (tell, news) = async_channel::bounded(MOST_NEWS);
         let bell = Bell::new(to.clone());
         let thread = thread::Builder::new()
             .name("scenes".to_owned())
             .stack_size(STACK)
-            .spawn(move || work(Room::new(recovery, bell, tell), &inbox))?;
+            .spawn(move || work(Room::new(recovery, bell), &inbox))?;
         let thread = Mutex::new(Some(thread));
         Ok(Self {
             inner: Arc::new(Inner { to, thread }),
-            news,
         })
     }
 
-    /// Asks something. The questions are answered in their order.
-    pub fn ask<Q: Ask>(&self, question: Q) -> Pending<Q::Answer> {
-        let (asked, pending) = question.begin();
-        self.inner.send(Message::Asked(asked));
-        pending
-    }
-
-    /// Gives the scenes an engine that draws the one in front, or none.
-    ///
-    /// Ask the engine to open the project before. A new engine gets the scene as it is now.
-    pub fn draw_with(&self, engine: Option<Arc<Engine>>) {
-        self.inner.send(Message::Engine(engine));
-    }
-
-    /// Waits for the next news. Returns nothing when the desk is closed.
-    pub async fn next_news(&self) -> Option<News> {
-        self.news.recv().await.ok()
-    }
-
-    /// Returns the next news, when there is some.
-    #[must_use]
-    pub fn news(&self) -> Option<News> {
-        self.news.try_recv().ok()
+    /// Opens a project. The one that is open closes first with its scenes, also when the new one cannot
+    /// be opened. Saves on their way end before that.
+    pub fn open_project(&self, folder: ProjectFolder, unsaved: Unsaved) -> Opening {
+        let (reply, pending) = Reply::new();
+        let wish = Wish::OpenProject {
+            folder,
+            unsaved,
+            reply,
+        };
+        let project = None;
+        self.inner.send(Message::Order(Order { project, wish }));
+        Opening {
+            desk: Arc::clone(&self.inner),
+            pending,
+        }
     }
 
     /// Closes the desk and waits until the unsaved edits are written down, for less than a second.
@@ -138,7 +125,7 @@ impl Desk {
 }
 
 impl Inner {
-    fn send(&self, message: Message) {
+    pub(crate) fn send(&self, message: Message) {
         // A closed desk drops the question, and whoever waits hears that.
         let _is_open = self.to.send(message);
     }
@@ -166,8 +153,8 @@ fn work(mut room: Room, inbox: &mpsc::Receiver<Message>) {
         // Everything that is there comes before the work, which is the same for one and for many.
         loop {
             match next {
-                Ok(Message::Asked(asked)) => room.questions.add(asked),
-                Ok(Message::Engine(engine)) => room.view.set_engine(engine),
+                Ok(Message::Order(order)) => room.questions.add(order),
+                Ok(Message::Engine(project, engine)) => room.draw_with(project, engine),
                 Ok(Message::LookRound) | Err(RecvTimeoutError::Timeout) => {}
                 Ok(Message::Close) | Err(RecvTimeoutError::Disconnected) => {
                     room.work();

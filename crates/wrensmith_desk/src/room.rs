@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::task::Waker;
 use std::time::Duration;
 
-use async_channel::{Sender, TrySendError};
+use async_channel::{Sender, TrySendError, bounded};
+use wrensmith_link::app::Engine;
 use wrensmith_link::message::{Event, PathInProject, SceneChanges};
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::Done;
@@ -17,6 +18,7 @@ use crate::News;
 use crate::bell::Bell;
 use crate::disk::Disk;
 use crate::open::{Opened, Scenes, to_message};
+use crate::project::{self, ProjectNumber};
 use crate::questions::Questions;
 use crate::trouble::Trouble;
 use crate::view::View;
@@ -24,15 +26,26 @@ use crate::view::View;
 /// The most news that waits for an app that is busy.
 const MOST_WAITING: usize = 64;
 
+/// The most news on its way that the app has not looked at.
+const MOST_NEWS: usize = 64;
+
 /// How long the desk rests while edits wait to be kept, or news for the app.
 const SHORT_REST: Duration = Duration::from_millis(200);
 
 /// How long it rests when nothing is to be done. Everything that comes from outside rings.
 const LONG_REST: Duration = Duration::from_secs(60);
 
+/// The project that is open.
+#[derive(Debug)]
+struct Current {
+    number: ProjectNumber,
+    root: ProjectRoot,
+    app: Sender<News>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Room {
-    pub(crate) project: Option<ProjectRoot>,
+    project: Option<Current>,
     pub(crate) scenes: Scenes,
     pub(crate) disk: Disk,
     pub(crate) view: View,
@@ -40,11 +53,12 @@ pub(crate) struct Room {
     pub(crate) bell: Bell,
     waker: Waker,
     waiting: VecDeque<News>,
-    app: Sender<News>,
+    /// How many projects and scenes were opened.
+    count: u64,
 }
 
 impl Room {
-    pub(crate) fn new(folder: Option<std::path::PathBuf>, bell: Bell, app: Sender<News>) -> Self {
+    pub(crate) fn new(folder: Option<std::path::PathBuf>, bell: Bell) -> Self {
         Self {
             project: None,
             scenes: Scenes::default(),
@@ -54,7 +68,40 @@ impl Room {
             waker: Waker::from(Arc::new(bell.clone())),
             bell,
             waiting: VecDeque::new(),
-            app,
+            count: 0,
+        }
+    }
+
+    pub(crate) fn count(&mut self) -> u64 {
+        self.count = self.count.saturating_add(1);
+        self.count
+    }
+
+    pub(crate) fn project_number(&self) -> Option<ProjectNumber> {
+        self.project.as_ref().map(|project| project.number)
+    }
+
+    pub(crate) fn folder(&self) -> Option<&ProjectRoot> {
+        self.project.as_ref().map(|project| &project.root)
+    }
+
+    pub(crate) fn project_opened(&mut self, root: ProjectRoot) -> project::Opened {
+        let number = ProjectNumber(self.count());
+        let (app, news) = bounded(MOST_NEWS);
+        self.project = Some(Current { number, root, app });
+        project::Opened { number, news }
+    }
+
+    /// Its news ends with it.
+    pub(crate) fn project_closed(&mut self) {
+        self.project = None;
+        self.waiting.clear();
+        self.view.set_engine(None);
+    }
+
+    pub(crate) fn draw_with(&mut self, project: ProjectNumber, engine: Option<Arc<Engine>>) {
+        if self.project_number() == Some(project) {
+            self.view.set_engine(engine);
         }
     }
 
@@ -149,8 +196,11 @@ impl Room {
 
     /// Gives the app as much news as it takes now.
     fn tell_the_app(&mut self) {
+        let Some(project) = &self.project else {
+            return;
+        };
         while let Some(news) = self.waiting.pop_front() {
-            if let Err(TrySendError::Full(news)) = self.app.try_send(news) {
+            if let Err(TrySendError::Full(news)) = project.app.try_send(news) {
                 self.waiting.push_front(news);
                 return;
             }

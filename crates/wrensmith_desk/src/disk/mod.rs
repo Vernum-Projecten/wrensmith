@@ -210,7 +210,8 @@ impl Room {
         }
     }
 
-    fn is_saved(
+    /// Takes note of a save, and says what the person hears of it.
+    pub(crate) fn is_saved(
         &mut self,
         path: &PathInProject,
         result: Result<Saved, SaveSceneError>,

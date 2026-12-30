@@ -7,10 +7,11 @@ use std::fmt;
 
 use async_channel::{Receiver, Sender, bounded};
 use wrensmith_link::message::{
-    AnswerFileChange, CloseProject, CloseScene, CopyThings, EditScene, ForgetWork, GoToStep,
-    ListSteps, ListThings, LoadScene, LookAtScene, OpenProject, Question, ReadThing, Redo, Refusal,
-    SaveScene, Undo,
+    AnswerFileChange, CopyThings, EditScene, ForgetWork, GoToStep, ListSteps, ListThings,
+    LoadScene, LookAtScene, Question, ReadThing, Redo, Refusal, SaveScene, Undo,
 };
+
+use crate::project::UnsavedScene;
 
 /// The answer to a question, as soon as it is there.
 ///
@@ -25,14 +26,27 @@ pub struct Pending<A>(Receiver<Result<A, DeskError>>);
 pub enum DeskError {
     /// The desk gives a reason.
     Refused(Refusal),
+    /// These scenes have unsaved edits, so nothing closed. Save them, or hand them back with
+    /// [`Unsaved::ThrowAway`](crate::Unsaved::ThrowAway).
+    UnsavedEdits(Vec<UnsavedScene>),
+    /// The project is closed, and another one may be open.
+    OtherProject,
     /// The desk is closed.
     Closed,
+}
+
+impl From<Refusal> for DeskError {
+    fn from(refusal: Refusal) -> Self {
+        Self::Refused(refusal)
+    }
 }
 
 impl fmt::Display for DeskError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => refusal.fmt(f),
+            Self::UnsavedEdits(_) => f.write_str("there are unsaved edits"),
+            Self::OtherProject => f.write_str("the project is closed"),
             Self::Closed => f.write_str("the scenes are closed"),
         }
     }
@@ -85,11 +99,11 @@ impl<A> Reply<A> {
         self.send(Ok(answer));
     }
 
-    pub(crate) fn refuse(self, refusal: Refusal) {
-        self.send(Err(DeskError::Refused(refusal)));
+    pub(crate) fn refuse(self, error: impl Into<DeskError>) {
+        self.send(Err(error.into()));
     }
 
-    fn send(self, answer: Result<A, DeskError>) {
+    pub(crate) fn send(self, answer: Result<A, DeskError>) {
         // Nobody may wait any more, and there is room for the only answer.
         let _is_heard = self.0.try_send(answer);
     }
@@ -125,6 +139,14 @@ macro_rules! questions {
             $($question($question, Reply<<$question as Question>::Answer>),)*
         }
 
+        impl Asked {
+            pub(crate) fn refuse(self, error: DeskError) {
+                match self {
+                    $(Self::$question(_, reply) => reply.refuse(error),)*
+                }
+            }
+        }
+
         $(
             impl sealed::Sealed for $question {}
 
@@ -139,6 +161,6 @@ macro_rules! questions {
 }
 
 questions! {
-    OpenProject, CloseProject, LoadScene, CloseScene, EditScene, Undo, Redo, GoToStep, LookAtScene,
+    LoadScene, EditScene, Undo, Redo, GoToStep, LookAtScene,
     SaveScene, AnswerFileChange, ListThings, ReadThing, CopyThings, ListSteps, ForgetWork,
 }

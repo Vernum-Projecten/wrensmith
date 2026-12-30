@@ -8,12 +8,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use wrensmith_link::message::{
-    CloseScene, EditScene, ListSteps, LoadScene, PathInProject, ReasonCode, Redo, Refusal,
-    SceneAuthor, SceneCommand, SceneEdit, ThingNumber, Undo, UnsavedEdits,
+    ListSteps, LoadScene, PathInProject, ReasonCode, Redo, Refusal, SceneEdit, ThingNumber, Undo,
 };
 
 use super::engine::{FakeEngine, Manner};
-use super::{App, Outcome, Place, scene, wait};
+use super::{App, Outcome, Place, command, scene, wait};
 use crate::{DeskError, News};
 
 const TEXT: &str = "#Door // of oak\nTransform\n--\n#Wall Transform\n";
@@ -49,10 +48,11 @@ fn the_engine_follows_each_edit() -> Outcome {
     let place = Place::with(TEXT)?;
     let engine = FakeEngine::start(Manner::Good)?;
     let app = place.start()?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(TEXT))?;
     wait("the news", || {
-        Ok(std::iter::from_fn(|| app.desk.news()).any(|news| matches!(news, News::InView { .. })))
+        Ok(std::iter::from_fn(|| app.project.news())
+            .any(|news| matches!(news, News::InView { .. })))
     })?;
     for _ in 0..100 {
         duplicate(&app)?;
@@ -65,10 +65,7 @@ fn the_engine_follows_each_edit() -> Outcome {
     engine.wait_for(Some(&app.text()))?;
     place.write("#Other\n")?;
     engine.wait_for(Some(&app.text()))?;
-    app.ask(CloseScene {
-        scene: scene(),
-        unsaved: UnsavedEdits::ThrowAway,
-    })?;
+    app.throw_away()?;
     engine.wait_for(None)
 }
 
@@ -79,7 +76,7 @@ fn an_engine_that_ends_takes_nothing_with_it() -> Outcome {
     let app = place.start()?;
     for round in 1..=5 {
         let engine = FakeEngine::start(Manner::Good)?;
-        app.desk.draw_with(Some(Arc::clone(&engine.app)));
+        app.project.draw_with(Some(Arc::clone(&engine.app)));
         if round % 2 == 0 {
             engine.wait_for(Some(&app.text()))?;
         }
@@ -90,14 +87,14 @@ fn an_engine_that_ends_takes_nothing_with_it() -> Outcome {
     }
     let now = app.text();
     let engine = FakeEngine::start(Manner::Good)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(&now))?;
     for _ in 0..10 {
         app.ask(Undo { scene: scene() })?;
     }
     assert_eq!(app.text(), TEXT);
     engine.wait_for(Some(TEXT))?;
-    app.desk.draw_with(None);
+    app.project.draw_with(None);
     duplicate(&app)?;
     Ok(())
 }
@@ -107,7 +104,7 @@ fn an_engine_with_another_version_gets_the_whole_scene() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::Good)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(TEXT))?;
     engine.look(|copy| {
         if let Some((_, version, _)) = &mut copy.shown {
@@ -128,7 +125,7 @@ fn the_scene_in_front_is_in_the_view() -> Outcome {
     fs::write(place.file().with_file_name("b.bsn"), "#Other\n")?;
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::Good)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(TEXT))?;
     let load = |scene: &PathInProject| LoadScene {
         scene: scene.clone(),
@@ -155,26 +152,18 @@ fn the_engine_completes_what_the_file_leaves_out() -> Outcome {
     };
     refused(&app, ReasonCode::ViewHasToRun);
     let engine = FakeEngine::start(Manner::KnowsNothing)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     refused(&app, ReasonCode::ValuesAroundUnknown);
 
     let engine = FakeEngine::start(Manner::Good)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     // The second edit stands on the first, and the third asks for something else.
     let edits = vec![
         place_at("translation.x", "2.0"),
         place_at("translation.y", "3.0"),
         place_at("scale.x", "4.0"),
     ];
-    let edited = app.ask(EditScene {
-        scene: scene(),
-        command: SceneCommand {
-            name: None,
-            author: SceneAuthor::Person,
-            edits,
-            gesture: None,
-        },
-    })?;
+    let edited = app.ask(command(scene(), edits))?;
     assert!(edited.step.is_some());
     let text = app.text();
     assert!(text.contains("x: 2.0, y: 3.0, z: 0.0"), "{text}");
@@ -192,28 +181,12 @@ fn an_engine_that_hangs_holds_up_a_command_for_a_moment_only() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::Hangs)?;
-    app.desk.draw_with(Some(Arc::clone(&engine.app)));
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
     let start = std::time::Instant::now();
     let things = vec![DOOR];
     let (first, second) = app.ask_both(
-        EditScene {
-            scene: scene(),
-            command: SceneCommand {
-                name: None,
-                author: SceneAuthor::Person,
-                edits: vec![place_at("translation.x", "2.0")],
-                gesture: None,
-            },
-        },
-        EditScene {
-            scene: scene(),
-            command: SceneCommand {
-                name: None,
-                author: SceneAuthor::Person,
-                edits: vec![SceneEdit::Duplicate { things }],
-                gesture: None,
-            },
-        },
+        command(scene(), vec![place_at("translation.x", "2.0")]),
+        command(scene(), vec![SceneEdit::Duplicate { things }]),
     );
     let Err(DeskError::Refused(Refusal::EditRefused { reason, .. })) = first else {
         return Err(format!("{first:?}").into());

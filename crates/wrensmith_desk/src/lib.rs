@@ -5,23 +5,22 @@
 //!
 //! The engine runs code of the game and can end at any time. So the app holds the scenes with their
 //! lists of undo, and the engine follows a copy of the one in front. Every change of a scene goes
-//! through [`Desk::ask`], whether a person or an agent makes it.
+//! through [`Project::ask`], whether a person or an agent makes it.
 //!
 //! This crate uses neither GPUI nor Bevy.
 //!
 //! ```no_run
-//! use wrensmith_desk::Desk;
-//! use wrensmith_link::message::{LoadScene, OpenProject, PathInProject, Undo, UnsavedEdits};
+//! use wrensmith_desk::{Desk, Unsaved};
+//! use wrensmith_link::message::{LoadScene, PathInProject, Undo};
 //! # use wrensmith_project::{Folders, ProjectRoot};
 //! use wrensmith_scene::file::Recovery;
 //!
 //! # fn run(folders: &Folders, project: &ProjectRoot) -> Result<(), Box<dyn std::error::Error>> {
 //! let desk = Desk::open(Some(Recovery::folder(folders)))?;
-//! let (folder, unsaved) = (project.into(), UnsavedEdits::Keep);
 //! let scene = PathInProject::new(&project.resolve("assets/village.bsn")?)?;
-//! desk.ask(OpenProject { folder, unsaved }).wait()?;
-//! desk.ask(LoadScene { scene: scene.clone() }).wait()?;
-//! desk.ask(Undo { scene }).wait()?;
+//! let project = desk.open_project(project.into(), Unsaved::Keep).wait()?;
+//! project.ask(LoadScene { scene: scene.clone() }).wait()?;
+//! project.ask(Undo { scene }).wait()?;
 //! # Ok(())
 //! # }
 //! ```
@@ -39,6 +38,7 @@ mod bell;
 mod desk;
 mod disk;
 mod open;
+mod project;
 mod questions;
 mod read;
 mod room;
@@ -49,3 +49,4 @@ mod view;
 
 pub use ask::{Ask, DeskError, Pending};
 pub use desk::{Desk, News};
+pub use project::{Opening, Project, Unsaved, UnsavedScene};

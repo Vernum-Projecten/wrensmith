@@ -3,6 +3,7 @@
 
 //! The desk as the app and an agent use it, with files on a real disk and no engine.
 
+mod closing;
 mod edits;
 mod engine;
 mod files;
@@ -16,15 +17,15 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 use wrensmith_link::message::{
-    EditScene, Event, LoadScene, LookAtScene, OpenProject, PathInProject, ProjectFolder,
-    SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneState, UnsavedEdits,
+    EditScene, Event, LoadScene, LookAtScene, PathInProject, ProjectFolder, SceneAuthor,
+    SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneState,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
 
 use crate::desk::{Look, Message};
 use crate::room::Room;
-use crate::{Ask, Desk, DeskError, News, Pending};
+use crate::{Ask, Desk, DeskError, News, Pending, Project, Unsaved};
 
 type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
@@ -78,15 +79,15 @@ impl Place {
     }
 
     fn start_empty(&self) -> Outcome<App> {
-        let app = App {
-            desk: Desk::open(Some(self.work()))?,
-        };
+        let desk = Desk::open(Some(self.work()))?;
+        let folder = self.project()?;
+        let project = desk.open_project(folder, Unsaved::Keep).wait()?;
+        Ok(App { desk, project })
+    }
+
+    fn project(&self) -> Outcome<ProjectFolder> {
         let project = ProjectRoot::open(self.folder.path().join("game"))?;
-        app.ask(OpenProject {
-            folder: ProjectFolder::from(&project),
-            unsaved: UnsavedEdits::Keep,
-        })?;
-        Ok(app)
+        Ok(ProjectFolder::from(&project))
     }
 }
 
@@ -105,13 +106,37 @@ fn scene() -> PathInProject {
     PathInProject::try_from(SCENE.to_owned()).expect("a path in a project")
 }
 
+/// A command of the person.
+const fn command(scene: PathInProject, edits: Vec<SceneEdit>) -> EditScene {
+    EditScene {
+        scene,
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits,
+            gesture: None,
+        },
+    }
+}
+
 struct App {
     desk: Desk,
+    project: Project,
 }
 
 impl App {
     fn begin<Q: Ask>(&self, question: Q) -> Pending<Q::Answer> {
-        self.desk.ask(question)
+        self.project.ask(question)
+    }
+
+    /// Closes the scene with its edits, after asking about them.
+    fn throw_away(&self) -> Outcome {
+        let unsaved = match self.project.close_scene(scene(), Unsaved::Keep).wait() {
+            Err(DeskError::UnsavedEdits(scenes)) => scenes,
+            other => return Ok(other?),
+        };
+        let unsaved = Unsaved::ThrowAway(unsaved);
+        Ok(self.project.close_scene(scene(), unsaved).wait()?)
     }
 
     fn ask<Q: Ask>(&self, question: Q) -> Result<Q::Answer, DeskError> {
@@ -119,15 +144,7 @@ impl App {
     }
 
     fn edit(&self, edit: SceneEdit) -> Result<SceneEdited, DeskError> {
-        self.ask(EditScene {
-            scene: scene(),
-            command: SceneCommand {
-                name: None,
-                author: SceneAuthor::Person,
-                edits: vec![edit],
-                gesture: None,
-            },
-        })
+        self.ask(command(scene(), vec![edit]))
     }
 
     fn state(&self) -> Outcome<SceneState> {
@@ -149,7 +166,7 @@ impl App {
         for _ in 0..2 {
             let _is_open = self.state();
         }
-        let news = std::iter::from_fn(|| self.desk.news());
+        let news = std::iter::from_fn(|| self.project.news());
         let events = news.filter_map(|news| match news {
             News::Event(event) => Some(event),
             News::InView { .. } => None,

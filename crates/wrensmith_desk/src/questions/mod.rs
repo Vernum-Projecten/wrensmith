@@ -11,28 +11,68 @@ mod words;
 use std::collections::VecDeque;
 
 use wrensmith_link::message::{
-    AnswerFileChange, Done, LoadScene, Loaded, OpenProject, PathInProject, Refusal, SceneChanges,
-    SceneEdited, SceneFile, UnsavedEdits,
+    AnswerFileChange, Done, LoadScene, Loaded, PathInProject, ProjectFolder, Refusal, SceneChanges,
+    SceneEdited, SceneFile,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::file::{Look, look};
 use wrensmith_scene::{OpenScene, StepId};
 
-use crate::ask::{Asked, Reply};
+use crate::ask::{Asked, DeskError, Reply};
 use crate::disk::{self, Came};
-use crate::open::Opened;
+use crate::open;
+use crate::project::{Opened, ProjectNumber, Unsaved, UnsavedScene};
 use crate::read;
 use crate::room::Room;
 use crate::trouble::Trouble;
 use edits::{Asking, Editing};
 use reading::{Read, Reading};
 
+/// Something that somebody wants, with the project that is meant.
+#[derive(Debug)]
+pub(crate) struct Order {
+    /// Nothing for a project that is to open.
+    pub(crate) project: Option<ProjectNumber>,
+    pub(crate) wish: Wish,
+}
+
+#[derive(Debug)]
+pub(crate) enum Wish {
+    OpenProject {
+        folder: ProjectFolder,
+        unsaved: Unsaved,
+        reply: Reply<Opened>,
+    },
+    CloseProject {
+        unsaved: Unsaved,
+        reply: Reply<()>,
+    },
+    CloseScene {
+        scene: PathInProject,
+        unsaved: Unsaved,
+        reply: Reply<()>,
+    },
+    Ask(Asked),
+}
+
+impl Wish {
+    fn refuse(self, error: DeskError) {
+        match self {
+            Self::OpenProject { reply, .. } => reply.refuse(error),
+            Self::CloseProject { reply, .. } | Self::CloseScene { reply, .. } => {
+                reply.refuse(error);
+            }
+            Self::Ask(asked) => asked.refuse(error),
+        }
+    }
+}
+
 /// The questions that have no answer yet.
 #[derive(Debug, Default)]
 pub(crate) struct Questions {
-    waiting: VecDeque<Asked>,
+    waiting: VecDeque<Order>,
     /// One that closes scenes, and waits until their saves are on the disk.
-    closing: Option<Asked>,
+    closing: Option<Order>,
     /// The one that waits for the disk or for the engine.
     open: Option<Answering>,
 }
@@ -40,7 +80,7 @@ pub(crate) struct Questions {
 /// A question that needs more than memory.
 #[derive(Debug)]
 enum Answering {
-    OpenProject(Reading<OpenProject, Done, ProjectRoot>),
+    OpenProject(Reading<(), Opened, ProjectRoot>),
     LoadScene(Reading<LoadScene, Loaded, ReadScene>),
     AnswerFileChange(Reading<AnswerFileChange, SceneEdited, Look>),
     EditScene(Box<Asking>),
@@ -56,8 +96,8 @@ struct ReadScene {
 }
 
 impl Questions {
-    pub(crate) fn add(&mut self, asked: Asked) {
-        self.waiting.push_back(asked);
+    pub(crate) fn add(&mut self, order: Order) {
+        self.waiting.push_back(order);
     }
 }
 
@@ -71,43 +111,64 @@ impl Room {
                     return;
                 }
             }
-            let Some(asked) = self.next_question() else {
+            let Some(order) = self.next_order() else {
                 return;
             };
-            self.begin(asked);
+            let is_of_another = order.project.is_some() && order.project != self.project_number();
+            if is_of_another {
+                order.wish.refuse(DeskError::OtherProject);
+            } else {
+                self.begin(order.wish);
+            }
         }
     }
 
-    /// Returns the next question that can be answered now. One that closes scenes waits for their
-    /// saves.
-    fn next_question(&mut self) -> Option<Asked> {
-        let asked = self.questions.closing.take();
-        let asked = asked.or_else(|| self.questions.waiting.pop_front())?;
-        let is_early = match &asked {
-            Asked::CloseScene(question, _) => self.disk.is_saving(Some(&question.scene)),
-            Asked::CloseProject(..) | Asked::OpenProject(..) => self.disk.is_saving(None),
-            _ => false,
+    /// Returns the next order that can be done now. One that closes scenes waits for their saves.
+    fn next_order(&mut self) -> Option<Order> {
+        let order = self.questions.closing.take();
+        let order = order.or_else(|| self.questions.waiting.pop_front())?;
+        let is_early = match &order.wish {
+            Wish::CloseScene { scene, .. } => self.disk.is_saving(Some(scene)),
+            Wish::CloseProject { .. } | Wish::OpenProject { .. } => self.disk.is_saving(None),
+            Wish::Ask(_) => false,
         };
         if is_early {
-            self.questions.closing = Some(asked);
+            self.questions.closing = Some(order);
             return None;
         }
-        Some(asked)
+        Some(order)
     }
 
-    fn begin(&mut self, asked: Asked) {
-        match asked {
-            Asked::OpenProject(question, reply) => self.open_project(question, reply),
-            Asked::CloseProject(question, reply) => answer(reply, || {
-                may_close(self.scenes.iter(), question.unsaved)?;
+    fn begin(&mut self, wish: Wish) {
+        match wish {
+            Wish::OpenProject {
+                folder,
+                unsaved,
+                reply,
+            } => self.open_project(folder, &unsaved, reply),
+            Wish::CloseProject { unsaved, reply } => answer(reply, || {
+                may_close(self.scenes.iter(), &unsaved)?;
                 self.close_project();
-                Ok(Done::new())
+                Ok::<(), DeskError>(())
             }),
+            Wish::CloseScene {
+                scene,
+                unsaved,
+                reply,
+            } => answer(reply, || {
+                may_close(self.scenes.get(&scene), &unsaved)?;
+                let is_closed = self.close_scene(&scene);
+                is_closed
+                    .then_some(())
+                    .ok_or(DeskError::Refused(Refusal::SceneNotOpen))
+            }),
+            Wish::Ask(asked) => self.answer_one(asked),
+        }
+    }
+
+    fn answer_one(&mut self, asked: Asked) {
+        match asked {
             Asked::LoadScene(question, reply) => self.load_scene(question, reply),
-            Asked::CloseScene(question, reply) => answer(reply, || {
-                may_close(self.scenes.get(&question.scene), question.unsaved)?;
-                self.close_scene(&question.scene)
-            }),
             Asked::ForgetWork(question, reply) => {
                 answer(reply, || self.forget_work(&question.scene));
             }
@@ -161,9 +222,8 @@ impl Room {
     fn finish(&mut self, answering: Answering) -> Option<Answering> {
         match answering {
             Answering::OpenProject(reading) => match reading.look() {
-                Read::Done(_, reply, project) => {
-                    self.project = Some(project);
-                    reply.give(Done::new());
+                Read::Done((), reply, project) => {
+                    reply.give(self.project_opened(project));
                     None
                 }
                 Read::Open(reading) => Some(Answering::OpenProject(reading)),
@@ -193,15 +253,14 @@ impl Room {
         }
     }
 
-    fn open_project(&mut self, question: OpenProject, reply: Reply<Done>) {
+    fn open_project(&mut self, folder: ProjectFolder, unsaved: &Unsaved, reply: Reply<Opened>) {
         let Some(reply) = wanted(reply) else { return };
-        if let Err(refusal) = may_close(self.scenes.iter(), question.unsaved) {
-            return reply.refuse(refusal);
+        if let Err(error) = may_close(self.scenes.iter(), unsaved) {
+            return reply.refuse(error);
         }
         // The old one closes also when the new one cannot be opened.
         self.close_project();
-        let folder = question.folder.clone();
-        let reading = Reading::start(question, reply, &self.bell, move || {
+        let reading = Reading::start((), reply, &self.bell, move || {
             let opened = folder.open();
             opened.map_err(|error| read::explain_path(&error).in_project())
         });
@@ -209,30 +268,28 @@ impl Room {
     }
 
     fn close_project(&mut self) {
-        let scenes: Vec<PathInProject> = self
-            .scenes
-            .iter()
-            .map(|opened| opened.path.clone())
-            .collect();
-        for scene in scenes {
-            // It is open, so this works.
-            let _is_closed = self.close_scene(&scene);
+        let scenes = self.scenes.iter().map(|opened| opened.path.clone());
+        for scene in scenes.collect::<Vec<PathInProject>>() {
+            self.close_scene(&scene);
         }
-        self.project = None;
+        self.project_closed();
     }
 
-    fn close_scene(&mut self, scene: &PathInProject) -> Result<Done, Refusal> {
-        let closed = self.scenes.close(scene).ok_or(Refusal::SceneNotOpen)?;
+    /// Closes a scene with its unsaved edits. Returns false when it is not open.
+    fn close_scene(&mut self, scene: &PathInProject) -> bool {
+        let Some(closed) = self.scenes.close(scene) else {
+            return false;
+        };
         self.forget_changes(scene);
         self.disk.closed(&closed);
         if self.scenes.front().is_none() {
             self.view.show(None);
         }
-        Ok(Done::new())
+        true
     }
 
     fn forget_work(&mut self, scene: &PathInProject) -> Result<Done, Refusal> {
-        let project = self.project.as_ref().ok_or(Refusal::NoProject)?;
+        let project = self.folder().ok_or(Refusal::NoProject)?;
         let place = read::find(scene, project)?;
         let open = self.scenes.at(&place).map(|opened| &opened.path);
         self.disk.forget(disk::name_of(&place), open);
@@ -241,7 +298,7 @@ impl Room {
 
     fn load_scene(&mut self, question: LoadScene, reply: Reply<Loaded>) {
         let Some(reply) = wanted(reply) else { return };
-        let Some(project) = self.project.clone() else {
+        let Some(project) = self.folder().cloned() else {
             return reply.refuse(Refusal::NoProject);
         };
         if self.scenes.put_in_front(&question.scene) {
@@ -276,8 +333,10 @@ impl Room {
             return reply.refuse(Refusal::OpenAs { scene });
         }
         self.disk.opened(path, read.came);
-        self.scenes.add(Opened {
+        let number = self.count();
+        self.scenes.add(open::Opened {
             path: path.clone(),
+            number,
             place: read.place,
             came_back: read.came == Came::Back && read.scene.has_unsaved_edits(),
             scene: read.scene,
@@ -310,31 +369,31 @@ impl Room {
     }
 }
 
-/// Refuses to close scenes with unsaved edits, unless the question says to throw them away. The app
-/// may not know of them yet, because a save failed or an agent edited a moment ago.
+/// Refuses to close scenes with unsaved edits, unless somebody was asked about these very edits. An
+/// agent can edit while the person decides, or a save can fail.
 fn may_close<'s>(
-    scenes: impl IntoIterator<Item = &'s Opened>,
-    unsaved: UnsavedEdits,
-) -> Result<(), Refusal> {
-    if unsaved == UnsavedEdits::ThrowAway {
-        return Ok(());
-    }
-    let scenes = scenes.into_iter();
-    let scenes = scenes.filter(|opened| opened.scene.has_unsaved_edits());
-    let scenes: Vec<PathInProject> = scenes.map(|opened| opened.path.clone()).collect();
-    if scenes.is_empty() {
+    scenes: impl IntoIterator<Item = &'s open::Opened>,
+    unsaved: &Unsaved,
+) -> Result<(), DeskError> {
+    let scenes: Vec<UnsavedScene> = scenes
+        .into_iter()
+        .filter_map(open::Opened::unsaved)
+        .collect();
+    let may_go = match unsaved {
+        Unsaved::Keep => scenes.is_empty(),
+        Unsaved::ThrowAway(asked) => scenes.iter().all(|scene| asked.contains(scene)),
+    };
+    if may_go {
         Ok(())
     } else {
-        Err(Refusal::HasUnsavedEdits { scenes })
+        Err(DeskError::UnsavedEdits(scenes))
     }
 }
 
 /// Answers a question that needs only memory.
-fn answer<A>(reply: Reply<A>, work: impl FnOnce() -> Result<A, Refusal>) {
-    let Some(reply) = wanted(reply) else { return };
-    match work() {
-        Ok(answer) => reply.give(answer),
-        Err(refusal) => reply.refuse(refusal),
+fn answer<A, E: Into<DeskError>>(reply: Reply<A>, work: impl FnOnce() -> Result<A, E>) {
+    if let Some(reply) = wanted(reply) {
+        reply.send(work().map_err(Into::into));
     }
 }
 

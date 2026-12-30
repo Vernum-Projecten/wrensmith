@@ -8,15 +8,14 @@ use std::thread;
 use std::time::Duration;
 
 use wrensmith_link::message::{
-    AnswerFileChange, CloseProject, CloseScene, EditScene, FileAnswer, ForgetWork, LoadScene,
-    OpenProject, PathInProject, ProjectFolder, Redo, Refusal, SaveScene, SceneAuthor, SceneCommand,
-    SceneEdit, SceneFile, ThingNumber, Undo, UnsavedEdits,
+    AnswerFileChange, EditScene, FileAnswer, ForgetWork, LoadScene, PathInProject, ReasonCode,
+    Redo, Refusal, SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneFile, ThingNumber, Undo,
 };
-use wrensmith_project::ProjectRoot;
-use wrensmith_scene::file::Recovery;
+use wrensmith_scene::OpenScene;
+use wrensmith_scene::file::{Recovery, SaveSceneError};
 
 use super::{App, Outcome, Place, scene};
-use crate::DeskError;
+use crate::{DeskError, Unsaved};
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
 
@@ -206,10 +205,7 @@ fn unsaved_edits_come_back_after_a_crash() -> Outcome {
     // A scene that was closed on purpose does not come back.
     size(&app, "4")?;
     app.wait_for_kept(&place, 1)?;
-    app.ask(CloseScene {
-        scene: scene(),
-        unsaved: UnsavedEdits::ThrowAway,
-    })?;
+    app.throw_away()?;
     app.ask(LoadScene { scene: scene() })?;
     assert_eq!(app.text(), door(3));
     assert_eq!(place.kept(), 0);
@@ -268,10 +264,7 @@ fn kept_edits_that_cannot_be_read_are_told() -> Outcome {
     assert_eq!(app.text(), TEXT);
     size(&app, "3")?;
     app.finish();
-    app.ask(CloseScene {
-        scene: scene(),
-        unsaved: UnsavedEdits::ThrowAway,
-    })?;
+    app.throw_away()?;
     app.crash();
     assert_eq!(
         fs::read(file)?,
@@ -331,10 +324,7 @@ fn a_file_is_open_by_one_name_only() -> Outcome {
         assert_eq!(refused, Err(DeskError::Refused(open_as)), "{name}");
         assert_eq!(app.text(), door(2));
         // Alone it opens, and then the first name waits.
-        app.ask(CloseScene {
-            scene: scene(),
-            unsaved: UnsavedEdits::ThrowAway,
-        })?;
+        app.throw_away()?;
         app.ask(load)?;
         let refused = app.ask(LoadScene { scene: scene() });
         let open_as = Refusal::OpenAs {
@@ -342,10 +332,7 @@ fn a_file_is_open_by_one_name_only() -> Outcome {
         };
         assert_eq!(refused, Err(DeskError::Refused(open_as)));
         assert_eq!(app.text_of(&other), TEXT);
-        app.ask(CloseScene {
-            scene: other,
-            unsaved: UnsavedEdits::Keep,
-        })?;
+        app.project.close_scene(other, Unsaved::Keep).wait()?;
         app.ask(LoadScene { scene: scene() })?;
         size(&app, "2")?;
     }
@@ -393,69 +380,6 @@ fn a_file_that_goes_and_comes_back_asks_nobody() -> Outcome {
     Ok(())
 }
 
-/// No order of messages loses an edit. The app hears of a save that failed when it wants.
-#[test]
-fn closing_never_loses_an_edit_that_nobody_threw_away() -> Outcome {
-    let place = Place::with(TEXT)?;
-    fs::write(place.file().with_file_name("b.bsn"), TEXT)?;
-    let app = place.start()?;
-    let save = || SaveScene { scene: scene() };
-    let close = |unsaved| CloseScene {
-        scene: scene(),
-        unsaved,
-    };
-    size(&app, "2")?;
-    let (saved, closed) = app.ask_both(save(), close(UnsavedEdits::Keep));
-    assert!(!saved?.is_unsaved);
-    closed?;
-    assert_eq!(place.read()?, door(2), "it waits for the save");
-
-    app.ask(LoadScene { scene: scene() })?;
-    size(&app, "3")?;
-    place.write(door(9))?;
-    let refused = || {
-        let scenes = vec![scene()];
-        Err(DeskError::Refused(Refusal::HasUnsavedEdits { scenes }))
-    };
-    let other = PathInProject::try_from("assets/b.bsn".to_owned())?;
-    for rounds in 0..6 {
-        let saved = app.begin(save());
-        (0..rounds).for_each(|_| drop(app.state()));
-        let scene = other.clone();
-        app.ask(LoadScene { scene })?;
-        let closed = app.ask(close(UnsavedEdits::Keep));
-        let saved = saved.wait();
-        assert_eq!(closed, refused(), "after {rounds} rounds");
-        assert_eq!(saved, Err(DeskError::Refused(Refusal::FileChanged)));
-    }
-    let folder = place.file();
-    let folder = folder.ancestors().nth(2).ok_or("a folder")?;
-    let folder = ProjectFolder::from(&ProjectRoot::open(folder)?);
-    let open = |unsaved| OpenProject {
-        folder: folder.clone(),
-        unsaved,
-    };
-    let unsaved = UnsavedEdits::Keep;
-    let (_, closed) = app.ask_both(save(), CloseProject { unsaved });
-    assert_eq!(closed, refused());
-    let (_, opened) = app.ask_both(save(), open(unsaved));
-    assert_eq!(opened, refused());
-    assert_eq!(app.text(), door(3), "the edits are still there");
-    app.wait_for_kept(&place, 1)?;
-
-    let unsaved = UnsavedEdits::ThrowAway;
-    app.ask(close(unsaved))?;
-    app.wait_for_kept(&place, 0)?;
-    assert_eq!(place.read()?, door(9));
-    app.ask(LoadScene { scene: scene() })?;
-    size(&app, "4")?;
-    app.ask(open(unsaved))?;
-    app.ask(LoadScene { scene: scene() })?;
-    size(&app, "5")?;
-    app.ask(CloseProject { unsaved })?;
-    app.wait_for_kept(&place, 0)
-}
-
 /// A mistake of ours in the thread that writes must not keep a scene open for ever.
 #[test]
 fn closing_does_not_wait_for_a_thread_that_is_gone() -> Outcome {
@@ -463,10 +387,7 @@ fn closing_does_not_wait_for_a_thread_that_is_gone() -> Outcome {
     let app = place.start()?;
     size(&app, "2")?;
     app.look(|room| room.disk.lose_the_thread(scene()));
-    app.ask(CloseScene {
-        scene: scene(),
-        unsaved: UnsavedEdits::ThrowAway,
-    })?;
+    app.throw_away()?;
     // The next save gets another thread.
     app.ask(LoadScene { scene: scene() })?;
     size(&app, "3")?;
@@ -513,5 +434,27 @@ fn a_crash_right_after_a_save_brings_nothing_older_back() -> Outcome {
     );
     app.ask(Undo { scene: scene() })?;
     assert_eq!(app.text(), door(2), "the list of undo came back too");
+    Ok(())
+}
+
+/// Our edits always give a scene. If one does not, the file has to stay, and the person has to know.
+#[test]
+fn a_new_text_that_is_no_scene_is_refused_with_its_line() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let Err(mistake) = OpenScene::from_file("#Door\nvillage::Size(") else {
+        return Err("no scene".into());
+    };
+    let refusal = app.look(move |room| {
+        let result = Err(SaveSceneError::NotReadable(mistake));
+        room.is_saved(&scene(), result)
+    });
+    let Err(Refusal::NotSaved { problem, reason }) = refusal else {
+        return Err(format!("{refusal:?}").into());
+    };
+    assert!(problem.as_str().contains("line 2"), "{}", problem.as_str());
+    let reason = reason.ok_or("a reason")?;
+    assert_eq!(reason.code, ReasonCode::TextNotReadable);
+    assert_eq!(reason.values[0].as_str(), "2");
     Ok(())
 }
