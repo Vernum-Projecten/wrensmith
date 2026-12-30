@@ -44,6 +44,28 @@ pub enum Event {
         /// How it stands now.
         state: SceneState,
     },
+    /// The engine did not find the folder that the person trusted, when it opened or saved a file. The
+    /// folder can be back already. An answer that counts only while the disk is there has ended.
+    ///
+    /// It comes once for each time that this changes.
+    FolderMissing {
+        /// What the engine found.
+        found: FolderFound,
+    },
+}
+
+/// What stands in the place of the trusted folder.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum FolderFound {
+    /// Nothing. Its disk is possibly away.
+    Nothing,
+    /// Another folder, or one that the system does not tell about.
+    Another,
+    /// Something that this version does not know. Take it for another folder.
+    #[serde(other)]
+    Unknown,
 }
 
 impl Event {

@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Tells a folder apart from another one in its place. It uses nothing else of this crate, so that a small
-//! process can have it alone.
+//! Tells a folder apart from another one in its place.
 
-mod identity;
+pub(crate) mod identity;
 
 use std::fs::File;
 use std::path::Path;
@@ -27,7 +26,7 @@ const LONGEST: usize = 200;
 /// On most disks it is the number of the folder with the moment when it was made. FAT and exFAT number
 /// their folders alike, and Linux does it anew each time. There the mark also says which disk it is, and it
 /// ends when the disk goes away.
-#[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct FolderMark(String);
 
@@ -64,7 +63,8 @@ impl FolderMark {
     /// Marks a folder, or returns nothing when the system does not tell about it.
     ///
     /// `is_doubted` takes the disk for one without marks of its own.
-    pub(super) fn of(folder: &Path, is_doubted: bool) -> Option<Self> {
+    #[must_use]
+    pub fn of(folder: &Path, is_doubted: bool) -> Option<Self> {
         let folder = identity::open(folder).ok()?;
         let number = identity::of(&folder)?;
         if is_doubted || identity::says_little(&folder, &number) {
@@ -80,7 +80,8 @@ impl FolderMark {
     }
 
     /// Returns the text for a file or another process.
-    pub(super) fn as_str(&self) -> &str {
+    #[must_use]
+    pub fn as_str(&self) -> &str {
         &self.0
     }
 
@@ -121,20 +122,23 @@ impl FolderMark {
     }
 
     /// Says whether another folder on the same disk took the place. Only a mark that does not last can tell.
-    pub(super) fn is_on_the_same_disk(&self, folder: &Path) -> bool {
+    #[must_use]
+    pub fn is_on_the_same_disk(&self, folder: &Path) -> bool {
         let now = || identity::disk(&identity::open(folder).ok()?);
         let disk = self.0.split_once(DISK).map(|(_, disk)| disk);
         disk.is_some_and(|disk| now().is_some_and(|now| now == disk))
     }
 
     /// Says whether it still means something after the disk was away.
-    pub(super) fn lasts(&self) -> bool {
+    #[must_use]
+    pub fn lasts(&self) -> bool {
         !self.0.contains(DISK)
     }
 }
 
 /// Returns the identity of a folder, for what the app keeps about it outside its folder.
-pub(super) fn identity(folder: &Path) -> Option<String> {
+#[must_use]
+pub fn identity(folder: &Path) -> Option<String> {
     identity::of(&identity::open(folder).ok()?)
 }
 

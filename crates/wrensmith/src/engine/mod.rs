@@ -193,12 +193,13 @@ impl Engine {
     }
 
     /// Lets the engine run for a game that the person trusts.
-    pub(crate) fn allow(&mut self, _: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
+    pub(crate) fn allow(&mut self, project: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
         // As `cargo run` does it, the files of a game are beside its `Cargo.toml`.
         let folder = game.manifest.absolute().parent();
         let folder = folder.and_then(|it| {
-            let folder = ProjectFolder::try_from(it.as_os_str().to_owned()).ok()?;
-            Some((folder, it.to_owned()))
+            let place = project.root().resolve(it).ok()?;
+            let mark = project.mark_of(&place).ok()?;
+            Some((ProjectFolder::new(it, mark).ok()?, it.to_owned()))
         });
         let game = folder.map(|(folder, place)| Trusted {
             folder,

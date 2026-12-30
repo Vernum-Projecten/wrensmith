@@ -56,7 +56,6 @@
 //! - `git`: finds the Git folder and reads its settings and hooks, without Git
 //! - `programs`: settings that name programs
 //! - `ai_files`: files for AI tools
-//! - `mark`: tells the folder apart from another one in its place
 //! - `id`: the id of a project in `wrensmith.toml`
 //! - `file`: the remembered answers
 //! - `book`: where they stand, in a file or until the app ends
@@ -67,7 +66,6 @@ mod book;
 mod file;
 mod git;
 pub(crate) mod id;
-mod mark;
 mod origin;
 mod programs;
 mod proof;
@@ -79,13 +77,13 @@ pub use file::{
     TrustFile, Trusted,
 };
 pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger, both_sides};
-pub use mark::{FolderMark, FolderNow, NotAMark};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};
 pub use question::{OwnFolders, TrustQuestion};
+pub use wrensmith_place::{FolderMark, FolderNow, NotAMark};
 
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// The folder of a project with adapters for AI tools, one `.toml` file for each.
 pub const ADAPTERS: &str = "wrensmith-adapters";
@@ -105,7 +103,7 @@ impl Marks {
     #[must_use]
     pub fn of(root: &ProjectRoot) -> Self {
         Self {
-            folder: mark::identity(root.folder()),
+            folder: wrensmith_place::identity(root.folder()),
             id: match id::read(root) {
                 id::FoundId::Known(id) => Some(id.as_str().to_owned()),
                 id::FoundId::None | id::FoundId::Unreadable => None,

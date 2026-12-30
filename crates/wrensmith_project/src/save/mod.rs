@@ -14,6 +14,7 @@ mod swap;
 mod target;
 #[cfg(test)]
 mod tests;
+mod within;
 
 use std::fs::{self, File, Permissions};
 use std::io::{self, Write as _};
@@ -28,6 +29,7 @@ pub use free::move_to_free_place;
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
 pub use real::{Links, copy_to_new_file, open_real_file};
 pub use swap::swap;
+pub use within::save_in_project;
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";

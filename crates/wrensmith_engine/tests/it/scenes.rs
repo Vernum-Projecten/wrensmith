@@ -49,7 +49,7 @@ fn a_scene_needs_a_project() -> Outcome {
     let closed = running.engine.ask(CloseProject::default(), LONG).wait();
     running.explain("close the project", closed)?;
     let gone = Project::new()?;
-    let folder = (&gone.root()?).into();
+    let folder = gone.trusted()?;
     drop(gone);
     let opened = running
         .engine
@@ -144,7 +144,7 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
     for _ in 0..3 {
         for (project, fits) in turns {
             // Nobody waits between these two.
-            let folder = (&project.root()?).into();
+            let folder = project.trusted()?;
             let opened = running.engine.ask(
                 OpenProject {
                     folder,

@@ -14,12 +14,17 @@ use std::path::Path;
 ///
 /// `known` is a folder that was opened already, and `path` starts with it.
 #[cfg(not(windows))]
-pub(crate) const fn leads_to_another_computer(_known: &Path, _path: &Path) -> bool {
+#[must_use]
+pub const fn leads_to_another_computer(_known: &Path, _path: &Path) -> bool {
     false
 }
 
+/// Says whether a link on the way to `path` leads to another computer. It touches none of them.
+///
+/// `known` is a folder that was opened already, and `path` starts with it.
 #[cfg(windows)]
-pub(crate) fn leads_to_another_computer(known: &Path, path: &Path) -> bool {
+#[must_use]
+pub fn leads_to_another_computer(known: &Path, path: &Path) -> bool {
     use std::ffi::OsString;
     use std::path::{Component, PathBuf, Prefix};
 

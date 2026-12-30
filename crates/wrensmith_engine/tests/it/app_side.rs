@@ -219,7 +219,7 @@ pub(crate) const fn press(down: bool) -> Input {
 
 impl Running {
     pub(crate) fn open(&self, project: &Project) -> Outcome {
-        let folder = (&project.root()?).into();
+        let folder = project.trusted()?;
         let answer = self
             .engine
             .ask(

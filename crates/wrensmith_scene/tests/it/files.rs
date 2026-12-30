@@ -19,7 +19,7 @@ fn a_scene_is_saved_and_only_the_edit_differs() -> Outcome {
     let folder = tempdir()?;
     let path = ProjectRoot::open(folder.path())?.resolve("door.bsn")?;
     fs::write(path.absolute(), SCENE)?;
-    let mut scene = OpenScene::from_file(&read(path.absolute())?)?;
+    let mut scene = OpenScene::from_file(&read(&path)?)?;
     let door = named(&scene, "Door");
     run(&mut scene, set(door, "Size", "0", "2"))?;
     let to_save = scene.to_save();
@@ -33,7 +33,7 @@ fn a_scene_is_saved_and_only_the_edit_differs() -> Outcome {
     assert_eq!(scene.unsaved_edits().edits.len(), 1);
     scene.undo()?;
     assert!(!scene.has_unsaved_edits());
-    assert_eq!(look(path.absolute(), &scene.known())?, Look::Same);
+    assert_eq!(look(&path, &scene.known())?, Look::Same);
     Ok(())
 }
 
@@ -50,7 +50,7 @@ fn a_save_does_not_go_over_the_work_of_another_program() -> Outcome {
     assert!(matches!(refused, Err(SaveSceneError::ChangedOutside)));
     assert_eq!(fs::read_to_string(path.absolute())?, "#Gate");
     let theirs = Look::Changed("#Gate".to_owned());
-    assert_eq!(look(path.absolute(), &scene.known())?, theirs);
+    assert_eq!(look(&path, &scene.known())?, theirs);
     // The person keeps the own version.
     scene.keep_over(Fingerprint::of(b"#Gate"));
     assert!(scene.has_unsaved_edits());
@@ -74,7 +74,7 @@ fn a_file_that_is_no_scene_any_more_is_saved_over_when_the_person_says_so() -> O
         fs::write(path.absolute(), content)?;
         let refused = scene.to_save().save(&path);
         assert!(matches!(refused, Err(SaveSceneError::ChangedOutside)));
-        let now = match look(path.absolute(), &scene.known())? {
+        let now = match look(&path, &scene.known())? {
             Look::NoText {
                 line: 2,
                 fingerprint,
@@ -86,7 +86,7 @@ fn a_file_that_is_no_scene_any_more_is_saved_over_when_the_person_says_so() -> O
         scene.keep_over(now);
         let saved = scene.to_save().save(&path)?;
         scene.was_saved(saved);
-        assert_eq!(read(path.absolute())?, SCENE);
+        assert_eq!(read(&path)?, SCENE);
         assert!(!scene.has_unsaved_edits());
     }
     Ok(())
@@ -105,13 +105,13 @@ fn a_save_that_is_on_its_way_is_no_change_from_outside() -> Outcome {
     run(&mut scene, set(door, "Size", "0", "3"))?;
     let second = scene.to_save();
     let first = first.save(&path)?;
-    assert_eq!(look(path.absolute(), &scene.known())?, Look::Same);
+    assert_eq!(look(&path, &scene.known())?, Look::Same);
     let second = second.save(&path)?;
     // The news of the first comes last, and is old by then.
     scene.was_saved(second);
     scene.was_saved(first);
     assert!(!scene.has_unsaved_edits());
-    assert_eq!(look(path.absolute(), &scene.known())?, Look::Same);
+    assert_eq!(look(&path, &scene.known())?, Look::Same);
     // What another program writes now is still noticed.
     fs::write(path.absolute(), SCENE)?;
     assert!(matches!(
@@ -138,14 +138,14 @@ fn a_new_scene_does_not_go_over_a_file_that_is_there() -> Outcome {
     // Only when the person wants it.
     other.keep_over(Fingerprint::of(b"#A\n"));
     other.to_save().save(&path)?;
-    assert_eq!(read(path.absolute())?, "#B\n");
+    assert_eq!(read(&path)?, "#B\n");
     Ok(())
 }
 
 #[test]
 fn a_file_that_is_gone_leaves_the_scene_unsaved() -> Outcome {
     let folder = tempdir()?;
-    let path = folder.path().join("door.bsn");
+    let path = ProjectRoot::open(folder.path())?.resolve("door.bsn")?;
     let mut scene = OpenScene::from_file(SCENE)?;
     assert_eq!(look(&path, &scene.known())?, Look::Gone);
     scene.file_is_gone();
@@ -213,7 +213,7 @@ fn a_file_that_comes_back_is_taken_when_nobody_edited_the_scene() -> Outcome {
 #[test]
 fn a_scene_that_comes_back_knows_its_saves() -> Outcome {
     let folder = tempdir()?;
-    let path = folder.path().join("a.bsn");
+    let path = ProjectRoot::open(folder.path())?.resolve("a.bsn")?;
     let mut scene = OpenScene::from_file("#A Size(1)\n")?;
     let a = named(&scene, "A");
     run(&mut scene, set(a, "Size", "0", "2"))?;
@@ -222,10 +222,10 @@ fn a_scene_that_comes_back_knows_its_saves() -> Outcome {
     let back = Recovery::open(Recovery::of(&scene, "a.bsn").bytes())?.scene;
     assert!(back.has_unsaved_edits());
     for text in ["#A Size(1)\n", save.text()] {
-        fs::write(&path, text)?;
+        fs::write(path.absolute(), text)?;
         assert_eq!(look(&path, &back.known())?, Look::Same);
     }
-    fs::write(&path, "#A Size(4)\n")?;
+    fs::write(path.absolute(), "#A Size(4)\n")?;
     assert!(matches!(look(&path, &back.known())?, Look::Changed(_)));
     Ok(())
 }
@@ -252,15 +252,18 @@ fn damaged_edits_are_put_aside() -> Outcome {
 #[test]
 fn what_is_no_scene_file_is_refused() -> Outcome {
     let folder = tempdir()?;
-    assert!(matches!(read(folder.path()), Err(ReadError::NotAFile(_))));
-    let path = folder.path().join("a.bsn");
+    let root = ProjectRoot::open(folder.path())?;
+    fs::create_dir_all(folder.path().join("sub"))?;
+    let sub = root.resolve("sub")?;
+    assert!(matches!(read(&sub), Err(ReadError::NotAFile(_))));
+    let path = ProjectRoot::open(folder.path())?.resolve("a.bsn")?;
     assert!(matches!(read(&path), Err(ReadError::System { .. })));
-    fs::write(&path, b"#A\n\xff")?;
+    fs::write(path.absolute(), b"#A\n\xff")?;
     assert!(matches!(
         read(&path),
         Err(ReadError::NotText { line: 2, .. })
     ));
-    fs::File::create(&path)?.set_len((16 << 20) + 1)?;
+    fs::File::create(path.absolute())?.set_len((16 << 20) + 1)?;
     assert!(matches!(read(&path), Err(ReadError::TooLarge(_))));
     Ok(())
 }

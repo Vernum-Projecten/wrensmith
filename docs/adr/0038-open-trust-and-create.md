@@ -217,6 +217,10 @@ folder. It left open what happens when the files change afterwards.
   it asks too.
 - A true copy of a whole disk in the same place looks like the first one. A setting in it that names other
   programs asks again, and other code does not.
+- **The engine reads and saves only in the folder that was trusted.** It opens the folder for each file,
+  compares its mark, and lets go. Holding the folder all the time would keep a person on Windows from moving
+  it, and a disk on macOS from being ejected. On Windows nobody can move the folder while one file is opened
+  or saved, which takes a few milliseconds.
 - Someone who can replace the content of a trusted folder, and not the folder itself, is not
   noticed. They change code, as a pull does.
 - A project whose Cargo settings include a file outside its folder cannot be trusted. Open the

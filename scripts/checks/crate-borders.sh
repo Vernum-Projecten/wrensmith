@@ -6,8 +6,8 @@
 #   - only the engine uses Bevy
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
-#   - wrensmith_project and wrensmith_bsn use none of our crates, wrensmith_link only the
-#     first of the two, and wrensmith_scene only those two
+#   - wrensmith_place and wrensmith_bsn use none of our crates, wrensmith_project only the first of the
+#     two, wrensmith_link only wrensmith_project, and wrensmith_scene only wrensmith_project and wrensmith_bsn
 #   - only wrensmith_console calls Windows itself and may have unsafe code. It uses none of our
 #     crates, and only wrensmith_process uses it
 #   crate-borders.sh              check the workspace
@@ -30,8 +30,10 @@ broken() {
         "\($crate) uses \($uses). Start programs with wrensmith_process"
       elif $uses | IN("wrensmith", "wrensmith_engine") then
         "\($crate) uses \($uses). Nothing may depend on it"
-      elif ($crate == "wrensmith_project") and ($uses | test("^wrensmith_")) then
+      elif ($crate == "wrensmith_place") and ($uses | test("^wrensmith_")) then
         "\($crate) uses \($uses). It stands below all our crates"
+      elif ($crate == "wrensmith_project") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_place") then
+        "\($crate) uses \($uses). It may only use wrensmith_place"
       elif ($crate == "wrensmith_link") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_project") then
         "\($crate) uses \($uses). The app and the engine both need it, so it may only use wrensmith_project"
       elif ($crate == "wrensmith_bsn") and ($uses | test("^wrensmith_")) then
@@ -58,7 +60,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
     "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
     "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
-    "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
+    "wrensmith_project wrensmith_link" "wrensmith_place wrensmith_project" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
     "wrensmith_console winsafe"; do
@@ -67,7 +69,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
   done
   for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
-    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
+    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys"; do
     read -r crate uses <<< "$pair"

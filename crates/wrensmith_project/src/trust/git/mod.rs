@@ -31,7 +31,7 @@ use super::origin::Origin;
 use super::programs::{ProgramSetting, SettingKind};
 use super::question::OwnFolders;
 use crate::look::budget::Budget;
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// What the files of a Git repository say.
 #[derive(Debug)]

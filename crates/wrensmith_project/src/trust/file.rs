@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
+use super::FolderMark;
 use super::book::Book;
 use super::git::GitRefuses;
 use super::id::{self, FoundId, ProjectId};
-use super::mark::FolderMark;
 use super::proof::{Answers, TrustedGit, TrustedProject};
 use super::question::{OwnFolders, TrustQuestion};
 use crate::Foreign;
@@ -17,8 +17,8 @@ use crate::document::{ChangeError, Changed};
 use crate::folders::Folders;
 use crate::kept::ListError;
 use crate::look;
-use crate::path::{PathError, ProjectRoot};
 use crate::save::ChangeLock;
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// The list of trusted projects in the file, with the last answer at the end.
 const PROJECTS: &str = "project";

@@ -18,6 +18,7 @@ mod recent;
 mod saving;
 mod scenes;
 mod settings;
+mod swapped;
 mod trust;
 mod windows;
 

@@ -9,9 +9,9 @@ use toml_edit::{DocumentMut, Item, value};
 use super::named::{self, NamedLayout};
 use crate::document::{self, BrokenReason, ChangeError, Changed, Edit, Format, Found, formats};
 use crate::folders::Folders;
-use crate::path::ProjectRoot;
 use crate::save::{Access, ChangeLock, Held, StillHeld};
 use crate::settings::projects::file_name;
+use wrensmith_place::ProjectRoot;
 
 /// The name in a file for the panels, as the interface writes them.
 pub(crate) const PANELS: &str = "panels";

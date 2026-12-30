@@ -38,7 +38,7 @@ mod tests;
 mod text;
 mod view;
 
-pub use event::{Event, Leaving};
+pub use event::{Event, FolderFound, Leaving};
 pub use input::{Button, Input, InputNumber, Modifiers, Scroll};
 pub use key::{Key, NamedKey};
 pub use path::{PathInProject, PathInProjectError};

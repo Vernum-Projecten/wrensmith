@@ -1232,6 +1232,7 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`gix-sec`](https://docs.rs/gix-sec/0.17.0/gix_sec/) | 0.17.0 | MIT or Apache-2.0 | Says on Windows whether a folder belongs to the user, without `unsafe` in our code. The `gitoxide` project, and `gix-config` brings it along | One function |
 | [`icu_properties`](https://docs.rs/icu_properties/2.4.0/icu_properties/) | 2.4.0 | Unicode-3.0 | Tells an accent from a sign that nobody sees. The Unicode project, and other crates of ours use it already | One function |
 | [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
+| [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
 
 Who owns a repository, read on 2026-12-30 in the source of
@@ -1313,6 +1314,15 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
+  `dirfd`, so we use `cap-std` until it is stable.
+  <https://doc.rust-lang.org/std/fs/struct.Dir.html>
+- `cap-std` 4.0.3 opens files on Windows from the handle of the folder (`NtCreateFile`), and lists, renames
+  and deletes by its path. Its page asks for a handle without `FILE_SHARE_DELETE`, so that nobody moves the
+  folder in between. <https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html#method.from_std_file> Read in
+  `cap-primitives/src/windows/fs` on 2026-12-30.
+- Tried on macOS 27.2 on 2026-12-30: a program that holds a folder open does not keep it from being moved or
+  deleted, and keeps its disk from being ejected.
 - The number of a folder on Windows is only certain together with its disk, and a disk can give it
   to another folder later.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>

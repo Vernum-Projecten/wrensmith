@@ -41,7 +41,7 @@ pub(crate) use open::{
 };
 pub(crate) use problems::Problems;
 pub(crate) use read::{
-    describe, explain_mistake, explain_path, find, read, refuse_file, too_large,
+    describe, explain_mistake, find, read, refuse_file, refuse_folder, refuse_project, too_large,
 };
 pub(crate) use shown::ShownScene;
 pub(crate) use types::KnownTypes;

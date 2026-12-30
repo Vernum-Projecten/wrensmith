@@ -135,7 +135,7 @@ impl Loaded {
 /// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct OpenProject {
-    /// Its folder.
+    /// Its folder, with the mark of the one that the person trusted.
     pub folder: ProjectFolder,
     /// What happens to unsaved edits.
     #[serde(default)]

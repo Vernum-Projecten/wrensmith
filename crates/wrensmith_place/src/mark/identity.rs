@@ -19,11 +19,38 @@ pub(super) fn open(folder: &Path) -> io::Result<File> {
 /// <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>
 #[cfg(windows)]
 pub(super) fn open(folder: &Path) -> io::Result<File> {
+    opening().open(folder)
+}
+
+#[cfg(windows)]
+fn opening() -> std::fs::OpenOptions {
     use std::os::windows::fs::OpenOptionsExt as _;
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
-    File::options().read(true).custom_flags(flags).open(folder)
+    let mut options = File::options();
+    options.read(true).custom_flags(flags);
+    options
+}
+
+/// Opens a folder as [`open`] does, for work in it.
+#[cfg(unix)]
+pub(crate) fn hold(folder: &Path) -> io::Result<File> {
+    open(folder)
+}
+
+/// Opens a folder as [`open`] does, for work in it. Nobody can move or delete the folder meanwhile.
+///
+/// `cap-std` asks for that on Windows, because it lists and renames by the path of the folder:
+/// <https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html#method.from_std_file>
+#[cfg(windows)]
+pub(crate) fn hold(folder: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_SHARE_WRITE: u32 = 2;
+    let mut options = opening();
+    options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+    options.open(folder)
 }
 
 /// Returns what tells a folder apart from another one that takes its place.

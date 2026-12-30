@@ -8,8 +8,8 @@ use toml_edit::{ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike,
 use super::{Rect, WindowMode, WindowPlace};
 use crate::document::{self, BrokenReason, ChangeError, Changed, Found, formats};
 use crate::folders::Folders;
-use crate::path::ProjectRoot;
 use crate::save::{Access, ChangeLock, StillHeld};
+use wrensmith_place::ProjectRoot;
 
 /// The list of windows in the file, with the one that changed last at the end.
 const WINDOWS: &str = "window";

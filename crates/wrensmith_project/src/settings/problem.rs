@@ -10,7 +10,7 @@ use toml_edit::Item;
 
 use super::Level;
 use crate::document::BrokenReason;
-use crate::path::PathError;
+use wrensmith_place::PathError;
 
 /// Something in a settings file that does not count. The other settings still do.
 #[derive(Debug, thiserror::Error)]
