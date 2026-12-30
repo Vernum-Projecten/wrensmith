@@ -125,7 +125,10 @@ update at quit, a full disk, a cut download, a damaged package and a kill at eac
 
 - **On macOS 27.2 `ditto` says that the disk is full and ends with 0.** `gpui-updater-core` 0.5.3
   believes the 0, reports success and leaves an app without some of its files. It also moves the old
-  app away before the new one comes. Nothing brings it back when the computer stops in that moment.
+  app away before the new one comes. Nothing brings it back when the computer stops in that moment. The
+  newest version of 30 December 2026 still did. We told its author with
+  [an issue](https://github.com/AprilNEA/gpui-updater/issues/19) and
+  [a repair](https://github.com/AprilNEA/gpui-updater/pull/20).
 - **On Windows the order inside the package decides what a failure leaves.** With
   `afterInstallInitialize` a normal user kept a working app, and Windows forgot that it was installed,
   so nobody could remove it. With `afterInstallFinalize` the old version goes last, and the app works
@@ -245,5 +248,8 @@ The table of tests at the end of that page:
    sign harmful programs in the owner's name. Withdrawing it then stops every installed copy of Wrensmith,
    and of each other app that it signed.
 5. What the app does when a new version does not start.
-6. Whether Ubuntu 22.04 stays the oldest one. The packages install and start there, and with its software
-   driver the window of the real app stays black. The spike used a small app and did not show that.
+6. What people see on Ubuntu 22.04 without a graphics card and with X11. The window of the real app stays
+   black there, and the spike used a small app that did not show it. Mesa before 24.0 draws nothing in a
+   window that can be transparent, and GPUI always asks for one.
+   [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848). On Wayland the app
+   draws.
