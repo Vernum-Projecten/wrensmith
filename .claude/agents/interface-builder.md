@@ -25,6 +25,15 @@ place where you depart from a "should", with the reason.
 - Never open or copy code from Zed itself. Much of it is GPL.
 - The interface thread never waits for a file, a process or a lock held elsewhere.
 
+## Sharing the computer
+
+Several agents work at the same time, also in the same temporary folder.
+
+- Make a folder of your own there, named after the issue or the commit, with every script, log,
+  copy and build of yours in it. Never write beside it.
+- End a program only by its own number, and only when you started it. Never by its name.
+- Give Cargo at most 6 jobs (`CARGO_BUILD_JOBS=6`), unless the main session says otherwise.
+
 ## Before you hand back
 
 - Run the checks for what you changed, and read their output. With code that is
