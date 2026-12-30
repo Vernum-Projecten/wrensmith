@@ -3,7 +3,8 @@
 
 # 0020: Every edit is a command
 
-Status: proposed, 2026-12-29. Decided when the first scene edit works in phase 1.
+Status: proposed, 2026-12-29. Decided when the first scene edit works in phase 1. The owner decided on
+2026-12-30 that it is code of our own ([ADR 0041](0041-no-jackdaw.md)).
 
 ## Context
 
