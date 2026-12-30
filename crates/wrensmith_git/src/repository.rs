@@ -108,7 +108,7 @@ impl Repository {
         let file = self.top.join(".gitmodules");
         if file.symlink_metadata().is_ok() {
             // With a conflict in it, the index has the version of each side.
-            // https://git-scm.com/docs/gitrevisions#Documentation/gitrevisions.txt-emltngtltpathgtem
+            // https://git-scm.com/docs/gitrevisions#Documentation/gitrevisions.txt-emltngtltpathgtemegem0READMEememREADMEem
             let sides = [":2:.gitmodules", ":3:.gitmodules"].map(Word::fixed);
             let mut has_sides = false;
             for side in sides {

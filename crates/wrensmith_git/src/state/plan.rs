@@ -31,7 +31,7 @@ const MOST: &str = "--max-count=1000";
 
 /// A line in a list of Git with a commit, such as `pick 7c49aba Title` or `merge -C 7c49aba name # Title`.
 ///
-/// <https://git-scm.com/docs/git-rebase#_interactive_mode>
+/// <https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE>
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Step {
     /// The whole line.

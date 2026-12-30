@@ -655,7 +655,7 @@ fn all(file: &File) -> impl Iterator<Item = (String, String, String)> {
 /// Nothing comes back when a mark could be a part of something else, because nobody knows then what the file
 /// names: a line that goes on in the next one with a `\` at its end, a line end in the middle of a mark,
 /// or a setting before the first section.
-/// <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
+/// <https://git-scm.com/docs/gitmergeconflicts#markers>
 #[must_use]
 pub fn both_sides(text: &str) -> Option<String> {
     let is_mark = |line: &str| {

@@ -103,7 +103,7 @@ impl Repository {
 
     /// Returns the contents that have marks.
     ///
-    /// <https://git-scm.com/docs/git-cat-file#_batch_output>
+    /// <https://git-scm.com/docs/git-cat-file#BATCH_OUTPUT>
     fn with_marks(
         &self,
         ids: Vec<&CommitId>,
@@ -159,7 +159,7 @@ fn first_of(answer: &[u8]) -> Option<(CommitId, &[u8], &[u8])> {
     Some((id, content, behind.strip_prefix(b"\n")?))
 }
 
-/// <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
+/// <https://git-scm.com/docs/gitmergeconflicts#markers>
 fn are_marks_in(text: &[u8]) -> bool {
     let mut wanted = [&b"<<<<<<< "[..], b"=======", b">>>>>>> "]
         .into_iter()
