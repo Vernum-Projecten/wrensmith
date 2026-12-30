@@ -48,6 +48,7 @@ winsafe.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+wrensmith_test_disks.workspace = true
 
 [lints]
 workspace = true

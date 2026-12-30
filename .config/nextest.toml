@@ -17,3 +17,13 @@ slow-timeout = { period = "5m", terminate-after = 8 }
 [[profile.default.overrides]]
 filter = "package(wrensmith_build) and test(/^slow::/)"
 slow-timeout = { period = "5m", terminate-after = 16 }
+
+# A computer connects one disk after the other, and many at once take minutes.
+# https://nexte.st/docs/configuration/test-groups/
+[test-groups]
+disks = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "test(/^disks::/)"
+test-group = "disks"
+slow-timeout = { period = "2m", terminate-after = 5 }

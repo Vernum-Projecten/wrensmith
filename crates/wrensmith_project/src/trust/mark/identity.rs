@@ -22,8 +22,30 @@ pub(super) fn open(folder: &Path) -> io::Result<File> {
     use std::os::windows::fs::OpenOptionsExt as _;
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+    let mut flags = FILE_FLAG_BACKUP_SEMANTICS;
+    if !is_a_disk(folder) {
+        flags |= FILE_FLAG_OPEN_REPARSE_POINT;
+    }
     File::options().read(true).custom_flags(flags).open(folder)
+}
+
+/// Says whether Windows shows a whole disk at this folder. For the system that looks like a link, but it
+/// belongs to the path.
+/// <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
+#[cfg(windows)]
+pub(super) fn is_a_disk(folder: &Path) -> bool {
+    let target = folder.read_link().ok();
+    let target = target.as_deref().and_then(Path::to_str);
+    target.is_some_and(|target| {
+        let name = target.trim_start_matches(['\\', '?', '.']);
+        name.starts_with("Volume{")
+    })
+}
+
+/// A whole disk at a folder looks like any other folder.
+#[cfg(unix)]
+pub(super) const fn is_a_disk(_folder: &Path) -> bool {
+    false
 }
 
 /// Returns what tells a folder apart from another one that takes its place.

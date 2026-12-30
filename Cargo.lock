@@ -12151,6 +12151,7 @@ dependencies = [
  "toml_edit 0.25.22+spec-1.1.0",
  "winapi-util",
  "winsafe",
+ "wrensmith_test_disks",
 ]
 
 [[package]]
@@ -12185,6 +12186,13 @@ dependencies = [
  "unicode-width",
  "url",
  "wrensmith_process",
+]
+
+[[package]]
+name = "wrensmith_test_disks"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

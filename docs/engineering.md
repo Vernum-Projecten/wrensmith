@@ -116,6 +116,7 @@ flowchart TB
   the app.
 - `wrensmith_console` holds one call to Windows, and is the only crate with `unsafe` code. Only
   `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+- `wrensmith_test_disks` makes real disks with FAT and other kinds. Only tests use it, and it is in no app.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,
   which `wrensmith_desktop` uses too.
