@@ -12,11 +12,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::base::LogicalStyledExt;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::dock::{
     BasePanelView, DockAreaRenderer, DockContext, DockPlacement, DockSkin, DragPanel,
-    DropIndicator, NodeId, PanelState, TabGroupContext, TabGroupRenderer,
+    DropIndicator, NodeId, PanelHandle, PanelState, TabGroupContext, TabGroupRenderer,
 };
+use gpui_kit::component::tab::{Tab, TabBar, TabVariant};
+use gpui_kit::component::{ActiveTheme, Selectable, h_flex};
 use gpui_kit::{
     AnyElement, AnyView, App, AppContext, Axis, Context, Div, Empty, InteractiveElement,
     IntoElement, ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement,
@@ -126,8 +127,11 @@ impl TabGroupRenderer for Tabs {
         if shown.is_none_or(|panel| panel.panel_name(cx) == shape::START) {
             return Empty.into_any_element();
         }
+        if group.is_zoomed() {
+            return filled(group, window, cx);
+        }
         let tabs = self.0.render_tab_bar(group, window, cx);
-        if group.is_draggable() || group.is_zoomed() || group.is_collapsed() {
+        if group.is_draggable() || group.is_collapsed() {
             return tabs;
         }
         // NOTE: gpui-base 1.2.0, `TabGroup::is_last_panel`: GPUI Kit does not let the last
@@ -140,9 +144,7 @@ impl TabGroupRenderer for Tabs {
         let Some(drag) = index.and_then(|index| group.drag_panel(index, cx)) else {
             return tabs;
         };
-        let title = shown.and_then(|panel| {
-            gpui_kit::component::dock::PanelHandle::of(panel).and_then(|it| it.tab_name(cx))
-        });
+        let title = shown.and_then(|panel| PanelHandle::of(panel).and_then(|it| it.tab_name(cx)));
         // The tab keeps the press of the mouse to itself, so this lies on top of it. It hides
         // nothing below it, and leaves the buttons at the end alone.
         let handle = div()
@@ -194,6 +196,42 @@ impl TabGroupRenderer for Tabs {
     ) -> Option<AnyElement> {
         self.0.render_empty(group, window, cx)
     }
+}
+
+/// Draws the tabs of a group that fills the window.
+///
+/// The bar of GPUI Kit then always has a button with a name of its own beside ours. Nothing can
+/// be dragged or dropped here, so tabs and our buttons are all that it needs.
+fn filled(group: &TabGroupContext, window: &mut Window, cx: &mut App) -> AnyElement {
+    let front = group.active_panel().map(|panel| panel.panel_id(cx));
+    let shown = group.active_panel().and_then(PanelHandle::of);
+    let buttons = shown.and_then(|panel| panel.title_suffix(window, cx));
+    let panels = group.panels().iter().enumerate();
+    let tabs: Vec<_> = panels
+        .filter(|(_, panel)| panel.visible(cx))
+        .map(|(index, panel)| {
+            let name = PanelHandle::of(panel).and_then(|it| it.tab_name(cx));
+            let group = group.clone();
+            Tab::new()
+                .label(name.unwrap_or_default())
+                .selected(Some(panel.panel_id(cx)) == front)
+                .on_click(move |_, window, cx| group.select_tab(index, window, cx))
+        })
+        .collect();
+    TabBar::new("tab-bar")
+        .with_variant(TabVariant::Tab)
+        .children(tabs)
+        .suffix(
+            h_flex()
+                .h_full()
+                .px_2()
+                .border_b_1()
+                .border_s(shape::pixels(1.), cx)
+                .border_color(cx.theme().border)
+                .bg(cx.theme().tab_bar)
+                .children(buttons),
+        )
+        .into_any_element()
 }
 
 /// What the pointer carries. GPUI Kit has such a view and does not let others make it.

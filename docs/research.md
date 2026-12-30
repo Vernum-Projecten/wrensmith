@@ -169,6 +169,24 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
   missing folder with mode 0700. <https://specifications.freedesktop.org/basedir/latest/>
 
+- Keys that a desktop keeps for itself, read on 2026-12-30, because an app never gets them:
+  - KDE Plasma, in the source of KWin at `24f303f3f9`: `Ctrl` with F1 to F4, F7, F9 and F10, and
+    `Alt` with F3 and F4
+    ([windows](https://github.com/KDE/kwin/blob/master/src/plugins/windowview/windowvieweffect.cpp),
+    [desktops](https://github.com/KDE/kwin/blob/master/src/virtualdesktops.cpp),
+    [actions](https://github.com/KDE/kwin/blob/master/src/useractions.cpp)).
+    [Plasma](https://github.com/KDE/plasma-workspace/blob/master/shell/shellcorona.cpp) adds
+    `Ctrl+F12` and `Alt+F1`.
+  - GNOME: `Alt` with F2, F4 to F8 and F10, `Shift+Alt+F6`, and `Ctrl+Alt` with F1 to F12
+    ([windows](https://gitlab.gnome.org/GNOME/gsettings-desktop-schemas/-/blob/master/schemas/org.gnome.desktop.wm.keybindings.gschema.xml.in),
+    [Wayland](https://gitlab.gnome.org/GNOME/mutter/-/blob/main/data/org.gnome.mutter.wayland.gschema.xml.in)).
+  - [macOS](https://support.apple.com/en-us/102650): `Control` with F2 to F8, `Control+Shift+F6` and
+    `Option+Command+F5`.
+  - [Windows](https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec)
+    names no key with `Ctrl+Shift` and F5 to F8.
+  - So the size of a panel changes with `Ctrl+Shift`, or `Command+Shift`, and F5 to F8. A person
+    can give these keys to something else, and other desktops were not looked at.
+
 ## Interface frameworks
 
 - GPUI 0.3.0 was published on 9 December 2026 under Apache-2.0. Its source has

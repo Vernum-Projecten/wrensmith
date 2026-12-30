@@ -3,7 +3,6 @@
 
 //! What a person can do with panels and layouts, by keyboard, menu and palette.
 
-use gpui_kit::component::dock::DockAreaState;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     Action, App, Axis, Context, Entity, Focusable, InteractiveElement, Pixels, SharedString, Window,
@@ -14,6 +13,7 @@ use super::Workspace;
 use super::arrange::scale;
 use super::slots::id;
 use super::tree::{focused, sizes};
+use crate::layouts::shape::Arrangement;
 use crate::layouts::{self, Delete, Reset, Save, Use, shape};
 use crate::menus::{self, Menus, State};
 use crate::panels::{
@@ -217,7 +217,7 @@ impl Workspace {
     fn use_layout(
         &mut self,
         name: Option<SharedString>,
-        state: DockAreaState,
+        state: Arrangement,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -228,7 +228,7 @@ impl Workspace {
 
     /// Puts every panel where the app has it.
     pub(crate) fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.use_layout(None, DockAreaState::default(), window, cx);
+        self.use_layout(None, Arrangement::default(), window, cx);
     }
 
     fn use_named(&mut self, name: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
@@ -238,7 +238,7 @@ impl Workspace {
         }
     }
 
-    fn save_as(&mut self, name: SharedString, cx: &mut Context<Self>) {
+    pub(super) fn save_as(&mut self, name: SharedString, window: &Window, cx: &mut Context<Self>) {
         self.learn(cx);
         if let Some(panels) = layouts::write(&self.state(cx)) {
             let layout = NamedLayout {
@@ -247,19 +247,19 @@ impl Workspace {
             };
             self.name = Some(name);
             layouts::save_named(layout, cx);
+            self.mark(window, cx);
             self.save_soon(cx);
             cx.notify();
         }
     }
 
-    fn forget(&mut self, name: &SharedString, cx: &mut Context<Self>) {
-        // The panels stay where they are. Only the name goes.
+    /// Lets go of the name of a layout that was deleted. The panels stay where they are.
+    pub(crate) fn forget(&mut self, name: &SharedString, cx: &mut Context<Self>) {
         if self.name.as_ref() == Some(name) {
             self.name = None;
+            self.save_soon(cx);
+            cx.notify();
         }
-        layouts::remove_named(name.to_string(), cx);
-        self.save_soon(cx);
-        cx.notify();
     }
 
     /// Returns how a menu shows a side: checked when it is open, and grey when it is empty.
@@ -372,8 +372,8 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             move |_: &Save, window, cx| {
                 let now = workspace.read(cx).name.clone();
                 let workspace = workspace.clone();
-                layouts::ask_name(now.as_deref(), window, cx, move |name, _, cx| {
-                    workspace.update(cx, |it, cx| it.save_as(name, cx));
+                layouts::ask_name(now.as_deref(), window, cx, move |name, window, cx| {
+                    workspace.update(cx, |it, cx| it.save_as(name, window, cx));
                 });
             }
         });
@@ -383,8 +383,9 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     let workspace = workspace.clone();
     element.on_action(move |_: &Delete, window, cx| {
         let (workspace, name) = (workspace.clone(), name.clone());
-        layouts::ask_to_delete(&name.clone(), window, cx, move |_, cx| {
-            workspace.update(cx, |it, cx| it.forget(&name, cx));
+        layouts::ask_to_delete(&name.clone(), window, cx, move |window, cx| {
+            layouts::remove_named(&name, cx);
+            workspace.update(cx, |it, cx| it.mark(window, cx));
         });
     })
 }

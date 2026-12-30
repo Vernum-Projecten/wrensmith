@@ -8,7 +8,7 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{AnyWindowHandle, App, TestAppContext};
+use gpui_kit::{AnyWindowHandle, App, AppContext, TestAppContext};
 use wrensmith_desktop::start::{self, Request, Start};
 use wrensmith_project::{Build, Folders};
 
@@ -38,6 +38,20 @@ pub(crate) fn start_app_with(
     cx: &mut TestAppContext,
 ) -> AnyWindowHandle {
     start_with(around, &[], prepare, cx)
+}
+
+/// Starts it with its window in front, as it is for a person. Only that window tells the menus
+/// what it can do.
+pub(crate) fn start_in_front(
+    around: &Path,
+    prepare: impl FnOnce(&mut App),
+    cx: &mut TestAppContext,
+) -> AnyWindowHandle {
+    let window = start_with(around, &[], prepare, cx);
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    window
 }
 
 fn start_with(

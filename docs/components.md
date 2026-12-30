@@ -38,7 +38,7 @@ Six things to know for every component:
 
 | Part of the design | Component | Know this |
 | --- | --- | --- |
-| Panels that move, split and stack | `DockArea` with `DockSkin` | A saved layout keeps panels it does not know. A panel cannot float or leave its window. The sizes of the sides are pixels, so we fit them to the window and the text size. Its edges and the buttons to close a side are not reached by the keyboard, so we have actions for that. The only tab of a side cannot be dragged, so we lay a handle over it |
+| Panels that move, split and stack | `DockArea` with `DockSkin` | A saved layout keeps panels it does not know. A panel cannot float or leave its window. The sizes of the sides are pixels, so we fit them to the window and the text size. Its edges and the buttons to close a side are not reached by the keyboard, so we have actions for that. The only tab of a side cannot be dragged, so we lay a handle over it. Its menu button has no name for a screen reader, and its button to fill the window has a name of its own, so both are ours. It takes a panel only where another one is, so we add places to drop at empty sides |
 | Tabs of scenes and files | The tabs of `Dock` | A middle click closes. The right-click menu is ours |
 | The bar at the top | `TitleBar`, `Toolbar`, `ToolbarGroup`, `DropdownButton` | Nothing moves to a menu by itself when the window is narrow |
 | The bar at the bottom | `StatusBar` | Its two ends both get smaller in a narrow window. Ours stand in its middle, so that the end stays whole |

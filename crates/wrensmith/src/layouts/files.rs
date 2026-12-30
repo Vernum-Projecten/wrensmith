@@ -4,55 +4,112 @@
 //! Reading and saving layouts, always away from the interface thread.
 
 use std::collections::BTreeMap;
+use std::mem;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use gpui_kit::component::dock::DockAreaState;
+use async_channel::{Receiver, Sender};
 use wrensmith_project::layout::{Layout, LayoutError, LayoutFiles, LayoutOwner, NamedLayout};
 use wrensmith_project::{ChangeError, Folders};
 
+use super::shape::Arrangement;
 use crate::saving::Inbox;
+
+/// A change of the layouts with a name.
+#[derive(Clone, Debug)]
+pub(super) enum Change {
+    Save(NamedLayout),
+    Remove(String),
+}
+
+/// What became of a change.
+pub(super) type Answer = Receiver<Result<(), ChangeError>>;
+
+#[derive(Debug)]
+enum Job {
+    /// Where the panels of a window are.
+    Window(LayoutOwner, Layout),
+    Named(Change, Sender<Result<(), ChangeError>>),
+}
+
+/// Layouts of windows, the newest of each owner.
+type Windows = BTreeMap<String, (LayoutOwner, Layout)>;
 
 /// The files, and what waits to be written in them.
 #[derive(Debug)]
 pub(super) struct Files {
-    files: LayoutFiles,
-    wanted: Inbox<(LayoutOwner, Layout)>,
+    disk: LayoutFiles,
+    wanted: Inbox<Job>,
+    /// Could not be written. The next job tries again, and so does the end of the app.
+    failed: Mutex<Windows>,
 }
 
 impl Files {
     pub(super) fn new(folders: &Folders) -> Self {
         Self {
-            files: LayoutFiles::new(folders),
+            disk: LayoutFiles::new(folders),
             wanted: Inbox::new(),
+            failed: Mutex::default(),
         }
     }
 
     /// Puts a layout in the line. [`work`](Self::work) saves it.
     pub(super) fn add(&self, owner: LayoutOwner, layout: Layout) {
-        self.wanted.add((owner, layout));
+        self.wanted.add(Job::Window(owner, layout));
     }
 
-    /// Saves the layouts that wait.
+    /// Puts a change of the layouts with a name in the line, and returns where its answer comes.
+    pub(super) fn change(&self, change: Change) -> Answer {
+        let (told, answer) = async_channel::bounded(1);
+        self.wanted.add(Job::Named(change, told));
+        answer
+    }
+
+    /// Saves everything that waits, in the order in which it came.
     pub(super) fn work(&self) {
-        self.wanted.empty(|wanted| {
-            let mut newest: BTreeMap<String, (LayoutOwner, Layout)> = BTreeMap::new();
-            for (owner, layout) in wanted {
-                newest.insert(format!("{owner:?}"), (owner, layout));
+        self.wanted.empty(|jobs| {
+            let mut windows = mem::take(&mut *self.failed());
+            for job in jobs {
+                match job {
+                    Job::Window(owner, layout) => {
+                        windows.insert(key(&owner), (owner, layout));
+                    }
+                    Job::Named(change, told) => {
+                        let done = match change {
+                            Change::Save(layout) => self.disk.save_named(&layout),
+                            Change::Remove(name) => self.disk.remove_named(&name),
+                        };
+                        // Nobody listens any more when the app ends.
+                        drop(told.try_send(done.map(drop)));
+                    }
+                }
             }
-            for (owner, layout) in newest.values() {
+            for (key, (owner, layout)) in windows {
                 // NOTE: no specification governs this: our own design. Panels that are not
                 // where they were next time are no reason to disturb a person.
-                if let Err(error) = self.files.save(owner, layout) {
+                if let Err(error) = self.disk.save(&owner, &layout) {
                     tracing::warn!(reason = reason(&error), "a layout was not saved");
+                    // A file of a newer version stays as it is, however often we try.
+                    if !matches!(error, ChangeError::Newer { .. }) {
+                        self.failed().insert(key, (owner, layout));
+                    }
                 }
             }
         });
     }
 
+    fn failed(&self) -> MutexGuard<'_, Windows> {
+        self.failed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Reads the layout of an owner, and says in the log when it cannot be used.
-    pub(super) fn read(&self, owner: &LayoutOwner) -> Option<(Option<String>, DockAreaState)> {
+    pub(super) fn read(&self, owner: &LayoutOwner) -> Option<(Option<String>, Arrangement)> {
         // It can wait in the line, when its window closed a moment ago.
         self.work();
-        let layout = usable(self.files.read(owner)).flatten()?;
+        let failed = self.failed().get(&key(owner)).cloned();
+        let layout = match failed {
+            Some((_, layout)) => layout,
+            None => usable(self.disk.read(owner)).flatten()?,
+        };
         let Some(state) = parse(&layout.panels) else {
             tracing::warn!("the panels of a layout cannot be read");
             return None;
@@ -60,25 +117,31 @@ impl Files {
         Some((layout.name, state))
     }
 
+    /// Reads the layouts with a name. One that cannot be used stays in the file, and nobody is
+    /// offered it.
     pub(super) fn read_named(&self) -> Vec<NamedLayout> {
-        usable(self.files.read_named()).unwrap_or_default()
-    }
-
-    pub(super) fn save_named(&self, layout: &NamedLayout) -> Result<(), ChangeError> {
-        self.files.save_named(layout).map(drop)
-    }
-
-    pub(super) fn remove_named(&self, name: &str) -> Result<(), ChangeError> {
-        self.files.remove_named(name).map(drop)
+        let mut named = usable(self.disk.read_named()).unwrap_or_default();
+        named.retain(|layout| {
+            let works = parse(&layout.panels).is_some();
+            if !works {
+                tracing::warn!("a layout with a name cannot be read");
+            }
+            works
+        });
+        named
     }
 }
 
-pub(super) fn parse(panels: &str) -> Option<DockAreaState> {
+fn key(owner: &LayoutOwner) -> String {
+    format!("{owner:?}")
+}
+
+pub(super) fn parse(panels: &str) -> Option<Arrangement> {
     serde_json::from_str(panels).ok()
 }
 
 /// Returns the layout as text, or nothing when that is not possible.
-pub(crate) fn write(state: &DockAreaState) -> Option<String> {
+pub(crate) fn write(state: &Arrangement) -> Option<String> {
     serde_json::to_string(state).ok()
 }
 
@@ -106,11 +169,31 @@ fn reason(error: &ChangeError) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::component::dock::DockAreaState;
-    use wrensmith_project::layout::{Layout, LayoutOwner};
+    use std::fs;
 
-    use super::{Files, write};
+    use wrensmith_project::layout::{Layout, LayoutOwner, NamedLayout};
+
+    use super::{Change, Files, write};
+    use crate::layouts::shape::Arrangement;
     use crate::process::tests::folders;
+
+    fn layout(name: &str) -> Layout {
+        Layout {
+            name: Some(name.to_owned()),
+            panels: write(&Arrangement::default()).unwrap(),
+        }
+    }
+
+    fn save(name: &str) -> Change {
+        Change::Save(NamedLayout {
+            name: name.to_owned(),
+            panels: layout(name).panels,
+        })
+    }
+
+    fn name(files: &Files) -> Option<String> {
+        files.read(&LayoutOwner::App).unwrap().0
+    }
 
     /// A window can open again before the background saved what the last one left.
     #[test]
@@ -118,13 +201,44 @@ mod tests {
         let around = tempfile::tempdir().unwrap();
         let files = Files::new(&folders(around.path()));
         for name in ["old", "new"] {
-            let layout = Layout {
-                name: Some(name.to_owned()),
-                panels: write(&DockAreaState::default()).unwrap(),
-            };
-            files.add(LayoutOwner::App, layout);
+            files.add(LayoutOwner::App, layout(name));
         }
-        let (name, _) = files.read(&LayoutOwner::App).unwrap();
-        assert_eq!(name.as_deref(), Some("new"));
+        assert_eq!(name(&files).as_deref(), Some("new"));
+    }
+
+    /// The end of the app does this work when nothing else did.
+    #[test]
+    fn changes_of_named_layouts_wait_in_one_line() {
+        let around = tempfile::tempdir().unwrap();
+        let files = Files::new(&folders(around.path()));
+        let changes = [
+            save("One"),
+            Change::Remove("One".to_owned()),
+            save("Two"),
+            Change::Remove("Two".to_owned()),
+            save("Two"),
+        ];
+        let answers = changes.map(|change| files.change(change));
+        assert!(files.read_named().is_empty(), "nothing is written yet");
+        files.work();
+        assert!(answers.iter().all(|it| matches!(it.try_recv(), Ok(Ok(())))));
+        let names: Vec<_> = files.read_named().into_iter().map(|it| it.name).collect();
+        assert_eq!(names, ["Two"]);
+    }
+
+    #[test]
+    fn a_newer_layout_wins_from_one_that_was_not_written() {
+        let around = tempfile::tempdir().unwrap();
+        let files = Files::new(&folders(around.path()));
+        let folder = around.path().join("data/layouts");
+        fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        fs::write(&folder, "").unwrap();
+        files.add(LayoutOwner::App, layout("old"));
+        files.work();
+        assert_eq!(name(&files).as_deref(), Some("old"), "it is not lost");
+        files.add(LayoutOwner::App, layout("new"));
+        fs::remove_file(&folder).unwrap();
+        assert_eq!(name(&files).as_deref(), Some("new"));
+        assert!(folder.join("app.toml").exists());
     }
 }

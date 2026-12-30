@@ -106,15 +106,15 @@ pub(super) fn add_items(menus: &mut Menus) {
     menus.command(act(50), Text::new("panel.move_to_middle"), MoveToMiddle);
     menus.command(act(60), Text::new("panel.hide"), Hide);
 
-    // Control with F8 changed the size of a window in Windows from its beginning. These keys
-    // are in the same place on every keyboard, and no desktop uses them.
+    // NOTE: kwin, `windowvieweffect.cpp`: Plasma takes Control with F7, F9 and F10 for itself.
+    // None of the desktops takes these keys, and they are on every keyboard.
     let edge = |order| Place(MenuName::Window, 80, order);
     let text = Text::new("panel.wider");
-    menus.command_with_keys(edge(10), text, Wider, "mod-f8");
+    menus.command_with_keys(edge(10), text, Wider, "mod-shift-f8");
     let text = Text::new("panel.narrower");
-    menus.command_with_keys(edge(20), text, Narrower, "mod-f7");
+    menus.command_with_keys(edge(20), text, Narrower, "mod-shift-f7");
     let text = Text::new("panel.taller");
-    menus.command_with_keys(edge(30), text, Taller, "mod-shift-f8");
+    menus.command_with_keys(edge(30), text, Taller, "mod-shift-f6");
     let text = Text::new("panel.shorter");
-    menus.command_with_keys(edge(40), text, Shorter, "mod-shift-f7");
+    menus.command_with_keys(edge(40), text, Shorter, "mod-shift-f5");
 }

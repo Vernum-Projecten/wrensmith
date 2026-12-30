@@ -11,6 +11,7 @@ use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
 use gpui_kit::component::label::Label;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{ActiveTheme, Disableable, WindowExt, v_flex};
 use gpui_kit::{
     Action, App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render,
@@ -111,8 +112,7 @@ impl Render for NameField {
                     .aria_label(Text::new("layout.save.name")),
             )
             .child(
-                Label::new(hint)
-                    .id("hint")
+                LiveRegion::new("hint", hint)
                     .text_small()
                     .text_color(cx.theme().muted_foreground),
             )

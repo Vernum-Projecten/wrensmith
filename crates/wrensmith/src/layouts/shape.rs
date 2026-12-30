@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 
 use gpui_kit::component::dock::{DockAreaState, DockState, PanelInfo, PanelState};
 use gpui_kit::{Axis, Pixels};
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::panels::{PanelKind, Side};
@@ -26,6 +27,19 @@ const SPLIT: &str = "StackPanel";
 
 /// Whether the panel is shown, in what a layout keeps about it.
 const SHOWN: &str = "shown";
+
+/// What a file keeps: the panels, and what wins when there is no room for everything.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub(crate) struct Arrangement {
+    #[serde(flatten)]
+    pub(crate) panels: DockAreaState,
+    /// The left side opened after the right one, so it stays in a narrow window.
+    #[serde(default)]
+    pub(crate) left_first: bool,
+    /// A person opened the bottom although there was little room.
+    #[serde(default)]
+    pub(crate) bottom_first: bool,
+}
 
 /// The size of a side in pixels at a text size of 100%.
 pub(crate) fn usual_size(side: Side) -> Pixels {

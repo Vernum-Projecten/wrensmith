@@ -4,7 +4,8 @@
 //! Brings the window in line with what the person wants, in the room that there is.
 
 use gpui_kit::component::dock::DockArea;
-use gpui_kit::{Context, Pixels, Size, Window};
+use gpui_kit::component::window_paddings;
+use gpui_kit::{Context, Edges, Pixels, Size, Window};
 
 use super::Workspace;
 use crate::bars;
@@ -90,6 +91,7 @@ impl Workspace {
             cx.notify();
         });
         self.applied = Some(fitted);
+        self.is_filled = self.is_filling(cx);
         for slot in self.slots.all() {
             let abilities = self.abilities(slot.read(cx).name(), cx);
             slot.update(cx, |slot, cx| slot.set_abilities(abilities, cx));
@@ -124,17 +126,48 @@ fn apply(
 }
 
 fn room(window: &Window, cx: &Context<Workspace>) -> Room {
-    let window = window.viewport_size();
+    let size = inside(window.viewport_size(), window_paddings(window));
     Room {
         size: Size {
-            width: window.width,
-            height: (window.height - bars::height(cx)).max(Pixels::ZERO),
+            width: size.width,
+            height: (size.height - bars::height(cx)).max(Pixels::ZERO),
         },
         scale: scale(cx),
+    }
+}
+
+/// Returns the part of a window that a person sees. On Linux its shadow counts as window too.
+fn inside(window: Size<Pixels>, shadow: Edges<Pixels>) -> Size<Pixels> {
+    Size {
+        width: (window.width - shadow.left - shadow.right).max(Pixels::ZERO),
+        height: (window.height - shadow.top - shadow.bottom).max(Pixels::ZERO),
     }
 }
 
 /// Returns how much larger than 100% the interface is.
 pub(super) fn scale(cx: &Context<Workspace>) -> f32 {
     scaled(1., cx).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Edges, Size};
+
+    use super::{inside, pixels};
+
+    #[test]
+    fn the_shadow_of_a_window_is_no_room_for_panels() {
+        let window = Size {
+            width: pixels(840.),
+            height: pixels(540.),
+        };
+        let seen = inside(window, Edges::all(pixels(20.)));
+        assert_eq!((seen.width, seen.height), (pixels(800.), pixels(500.)));
+        // A window at the edge of the screen has no shadow there.
+        let shadow = Edges {
+            left: pixels(0.),
+            ..Edges::all(pixels(20.))
+        };
+        assert_eq!(inside(window, shadow).width, pixels(820.));
+    }
 }

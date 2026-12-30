@@ -80,6 +80,7 @@ panel:
   move_down: "Move this panel to the bottom"
   move_to_middle: "Move this panel to the middle"
   hide: "Hide this panel"
+  more: "What you can do with %{name}"
   wider: "Make this panel wider"
   narrower: "Make this panel narrower"
   taller: "Make this panel taller"

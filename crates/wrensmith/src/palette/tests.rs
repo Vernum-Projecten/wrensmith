@@ -11,13 +11,14 @@ use gpui_kit::{Action, AnyWindowHandle, AppContext, Role, TestAppContext};
 
 use super::{OpenPalette, entries};
 use crate::menus::Menus;
+use crate::messages::tests::live_words;
 use crate::panels::tests::add_all;
 use crate::panels::{NextTab, Toggle};
-use crate::process::tests::start_app_with;
+use crate::process::tests::start_in_front;
 use crate::theme::{Contrast, look};
 
 fn start(around: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
-    start_app_with(around, add_all, cx)
+    start_in_front(around, add_all, cx)
 }
 
 fn press(window: AnyWindowHandle, keys: &str, cx: &mut TestAppContext) {
@@ -86,6 +87,8 @@ fn a_command_of_a_panel_acts_on_the_one_with_the_focus(cx: &mut TestAppContext) 
     };
     cx.dispatch_action(window, toggle.clone());
     cx.run_until_parked();
+    let state = cx.read(|cx| cx.global::<Menus>().state(&toggle));
+    assert!(state.unwrap().checked, "it is on the screen");
     open(window, cx);
     press(window, "h i d e space t h i s enter", cx);
     let state = cx.read(|cx| cx.global::<Menus>().state(&toggle));
@@ -102,9 +105,14 @@ fn escape_first_clears_the_words_and_then_closes(cx: &mut TestAppContext) {
     assert_eq!(listed(window, cx), [""; 0]);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("nothing").visible());
+        assert!(window.find_all_by_role(Role::ListBoxOption).is_empty());
     })
     .unwrap();
+    let said = live_words(window, cx);
+    assert!(
+        said.contains(&"No command has these words".to_owned()),
+        "{said:?}"
+    );
     press(window, "escape", cx);
     assert!(is_open(window, cx));
     assert_eq!(listed(window, cx), all);

@@ -23,17 +23,17 @@ use wrensmith_project::layout::{Layout, LayoutFiles, LayoutOwner};
 use super::{QUIET, Workspace};
 use crate::bars::{self, Spot};
 use crate::layouts::{self, Delete, Reset, Save, Use};
-use crate::menus::Menus;
+use crate::menus::{Menus, State};
 use crate::messages::Topic;
-use crate::messages::tests::open_topics;
+use crate::messages::tests::{live_words, open_topics};
 use crate::panels::tests::{add_all, kinds};
 use crate::panels::{self, Side, Toggle};
-use crate::process::tests::{folders, start_app_with};
+use crate::process::tests::{folders, start_app_with, start_in_front};
 use crate::theme::{InterfaceSize, Look, set_look};
 use crate::{CloseWindow, MainWindow};
 
 fn start(around: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
-    start_app_with(around, add_all, cx)
+    start_in_front(around, add_all, cx)
 }
 
 fn workspace(cx: &TestAppContext) -> Entity<Workspace> {
@@ -601,4 +601,315 @@ fn a_quiet_window_does_nothing(cx: &mut TestAppContext) {
     }
     assert_eq!(drawn.get(), before);
     assert!(!file.exists(), "it wrote the same layout again");
+}
+
+fn state(action: &dyn Action, cx: &TestAppContext) -> State {
+    cx.read(|cx| cx.global::<Menus>().state(action)).unwrap()
+}
+
+fn named(name: &'static str) -> Use {
+    Use { name: name.into() }
+}
+
+fn save_as_mine(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    act(window, Save, cx);
+    cx.simulate_keystrokes(window, "M i n e enter");
+    cx.run_until_parked();
+}
+
+fn name_of(workspace: &Entity<Workspace>, cx: &TestAppContext) -> Option<String> {
+    cx.read(|cx| workspace.read(cx).name().map(ToString::to_string))
+}
+
+#[gpui_kit::test]
+fn a_layout_can_be_deleted_as_soon_as_it_has_a_name(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    assert!(state(&Delete, cx).disabled);
+    save_as_mine(window, cx);
+    assert!(!state(&Delete, cx).disabled);
+    act(window, Delete, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find_by_label("Cancel").focused(), Some(true));
+    })
+    .unwrap();
+    click_label("Delete", window, cx);
+    assert!(state(&Delete, cx).disabled);
+}
+
+fn click_label(label: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let at = window.find_by_label(label).bounds().center();
+        window.pointer_down(at, MouseButton::Left, cx);
+        window.pointer_up(at, MouseButton::Left, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// The end of the app can come before the background had time for the layout.
+#[gpui_kit::test]
+fn the_end_of_the_app_waits_for_a_named_layout(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let workspace = workspace(cx);
+    cx.update_window(window, |_, window, cx| {
+        workspace.update(cx, |it, cx| it.save_as("Mine".into(), window, cx));
+        let rest = layouts::save_the_rest(cx).unwrap();
+        let limit = std::time::Duration::from_secs(5);
+        let done = cx.foreground_executor().block_with_timeout(limit, rest);
+        assert!(done.is_ok());
+    })
+    .unwrap();
+    let files = LayoutFiles::new(&folders(around.path()));
+    assert_eq!(files.read_named().unwrap()[0].name, "Mine");
+}
+
+/// A click on the button in the tabs is the same as the command.
+#[gpui_kit::test]
+fn the_button_that_fills_the_window_is_our_command(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    click_label("Fill the window with this panel", window, cx);
+    assert_eq!(on_screen(cx), ["view"]);
+    assert!(!state(&toggle("scene"), cx).checked);
+    click_label("Fill the window with this panel", window, cx);
+    assert_eq!(on_screen(cx), ["scene", "view", "assets", "inspector"]);
+    assert!(state(&toggle("scene"), cx).checked);
+}
+
+/// GPUI Kit has an action of its own for it, which a file with shortcuts can name.
+#[gpui_kit::test]
+fn the_menus_follow_when_gpui_kit_puts_a_panel_back(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    act(window, toggle("agent"), cx);
+    act(window, panels::FillWindow, cx);
+    assert!(!state(&toggle("scene"), cx).checked);
+    act(window, gpui_kit::component::dock::ToggleZoom, cx);
+    assert_eq!(on_screen(cx), ["scene", "view", "assets", "agent"]);
+    assert!(state(&toggle("scene"), cx).checked);
+}
+
+#[gpui_kit::test]
+fn every_button_has_a_name(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let names = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let buttons = window.find_all_by_role(Role::Button);
+            let names = buttons.iter().map(|button| button.label());
+            names
+                .map(|name| name.unwrap_or_default().to_owned())
+                .collect::<Vec<_>>()
+        })
+        .unwrap()
+    };
+    let shown = names(cx);
+    assert!(!shown.contains(&String::new()), "{shown:?}");
+    assert!(
+        shown.contains(&"What you can do with Add".to_owned()),
+        "{shown:?}"
+    );
+    act(window, toggle("agent"), cx);
+    act(window, panels::FillWindow, cx);
+    let filled = names(cx);
+    assert!(!filled.contains(&String::new()), "{filled:?}");
+    assert!(
+        filled.contains(&"What you can do with Task".to_owned()),
+        "{filled:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn the_side_that_opened_last_stays_after_a_restart(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 800., 500., cx);
+    act(window, panels::ToggleLeftSide, cx);
+    act(window, CloseWindow, cx);
+    cx.quit();
+    let mut cx = cx.new_app();
+    let window = start(around.path(), &mut cx);
+    resize_window(window, 800., 500., &mut cx);
+    assert_eq!(width(Side::Left, &cx), Some(px(260.)));
+    assert_eq!(width(Side::Right, &cx), None);
+}
+
+#[gpui_kit::test]
+fn a_named_layout_that_cannot_be_read_is_not_offered(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let file = around.path().join("data/layouts.toml");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let text = "version = 1\n[[layout]]\nname = \"Mine\"\npanels = \"{\"\n";
+    fs::write(&file, text).unwrap();
+    start(around.path(), cx);
+    assert!(cx.read(|cx| cx.global::<Menus>().state(&named("Mine")).is_none()));
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        text,
+        "nothing is thrown away"
+    );
+}
+
+#[gpui_kit::test]
+fn a_deleted_layout_is_gone_in_every_window_and_every_file(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let first = start(around.path(), cx);
+    save_as_mine(first, cx);
+    wait(cx);
+    let one = workspace(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let (two, second) = (workspace(cx), cx.windows()[1]);
+    assert_eq!(name_of(&two, cx).as_deref(), Some("Mine"));
+    act(second, Delete, cx);
+    click_label("Delete", second, cx);
+    assert_eq!((name_of(&one, cx), name_of(&two, cx)), (None, None));
+    act(first, toggle("scene"), cx);
+    wait(cx);
+    assert_eq!(saved(around.path()).unwrap().name, None);
+}
+
+/// The file of a project can still hold the name of a layout that is gone since.
+#[gpui_kit::test]
+fn a_window_does_not_bring_back_the_name_of_a_deleted_layout(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    save_as_mine(window, cx);
+    wait(cx);
+    cx.quit();
+    fs::remove_file(around.path().join("data/layouts.toml")).unwrap();
+    let mut cx = cx.new_app();
+    let window = start(around.path(), &mut cx);
+    assert_eq!(name_of(&workspace(&cx), &cx), None);
+    act(window, CloseWindow, &mut cx);
+    assert_eq!(saved(around.path()).unwrap().name, None);
+}
+
+#[gpui_kit::test]
+fn a_layout_that_was_not_written_is_tried_again_at_the_end(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    // A file stands where the folder has to be.
+    let folder = around.path().join("data/layouts");
+    fs::write(&folder, "").unwrap();
+    act(window, toggle("scene"), cx);
+    wait(cx);
+    assert!(folder.is_file());
+    fs::remove_file(&folder).unwrap();
+    cx.quit();
+    assert!(saved(around.path()).is_some());
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_says_why_a_name_does_not_work(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    save_as_mine(window, cx);
+    act(window, Save, cx);
+    let replaces = "This replaces the layout with the same name.".to_owned();
+    let said = live_words(window, cx);
+    assert!(said.contains(&replaces), "{said:?}");
+    cx.simulate_keystrokes(window, &["a"; 41].join(" "));
+    let said = live_words(window, cx);
+    assert!(
+        said.contains(&"This name is too long. Use at most 40 letters.".to_owned()),
+        "{said:?}"
+    );
+}
+
+/// Hiding the only panel of a side leaves no tabs there to drop another one on.
+#[gpui_kit::test]
+fn the_mouse_brings_a_panel_to_an_empty_side(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    act(window, toggle("scene"), cx);
+    let before = width(Side::Right, cx);
+    let tab = tab_at("Tools", window, cx);
+    let bounds = cx.read(workspace_bounds);
+    drag(
+        window,
+        tab,
+        point(bounds.left() + px(12.), bounds.center().y),
+        cx,
+    );
+    assert_eq!(side("console", cx), Some(Side::Left));
+    assert!(on_screen(cx).contains(&"console"));
+    assert_eq!(width(Side::Left, cx), Some(px(260.)));
+    assert_eq!(width(Side::Right, cx), before, "the others keep their size");
+}
+
+#[gpui_kit::test]
+fn the_places_to_drop_go_when_the_person_lets_go(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    act(window, toggle("scene"), cx);
+    let all = cx.read(workspace_bounds);
+    let tab = tab_at("Tools", window, cx);
+    cx.update_window(window, |_, window, cx| {
+        let on_the_way = tab + point(px(0.), px(-200.));
+        window.pointer_down(tab, MouseButton::Left, cx);
+        window.pointer_move(tab + point(px(8.), px(-8.)), Some(MouseButton::Left), cx);
+        window.pointer_move(on_the_way, Some(MouseButton::Left), cx);
+        assert_eq!(workspace_bounds(cx).left(), all.left() + px(40.));
+        assert_eq!(
+            workspace_bounds(cx).right(),
+            all.right(),
+            "that side has panels"
+        );
+        window.render_frame(cx);
+        assert!(window.find("carried").visible(), "it has our name");
+        window.press("escape", cx);
+        window.pointer_up(tab, MouseButton::Left, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(workspace_bounds(cx), all);
+    })
+    .unwrap();
+    assert_eq!(side("console", cx), Some(Side::Bottom));
+}
+
+fn tab_at(title: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Point<Pixels> {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let tabs = window.find_all_by_role(Role::Tab);
+        let tab = tabs.iter().find(|tab| tab.label() == Some(title));
+        tab.unwrap().bounds().center()
+    })
+    .unwrap()
+}
+
+/// Small text makes everything smaller, and GPUI Kit has a least size for a side.
+#[gpui_kit::test]
+fn the_panels_work_with_small_text(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let look = Look {
+        size: InterfaceSize::new(75),
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look, cx));
+    resize_window(window, 800., 500., cx);
+    let sides = [Side::Left, Side::Right, Side::Bottom].map(|side| width(side, cx));
+    assert!(
+        sides.iter().all(Option::is_some),
+        "there is room: {sides:?}"
+    );
+    act(window, toggle("agent"), cx);
+    for _ in 0..20 {
+        act(window, panels::Narrower, cx);
+    }
+    assert_eq!(width(Side::Right, cx), Some(px(135.)), "180 at 75%");
+    cx.update(|cx| set_look(Look::default(), cx));
+    resize_window(window, 1440., 900., cx);
+    assert_eq!(width(Side::Right, cx), Some(px(180.)));
 }

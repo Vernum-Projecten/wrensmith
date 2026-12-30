@@ -16,6 +16,7 @@ use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, IconName, IndexPath, Sizable, WindowExt, h_flex, v_flex,
 };
@@ -185,7 +186,7 @@ impl Render for Palette {
                     .gap_1()
                     .p_6()
                     .text_normal()
-                    .child(Label::new(Text::new("palette.nothing")).id("nothing"))
+                    .child(LiveRegion::new("nothing", Text::new("palette.nothing")))
                     .child(
                         Label::new(Text::new("palette.nothing_hint"))
                             .id("hint")

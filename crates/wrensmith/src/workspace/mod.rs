@@ -8,6 +8,7 @@
 //! [`Workspace::arrange`] then brings the window in line with it.
 
 mod arrange;
+mod carry;
 mod commands;
 mod skin;
 mod slot;
@@ -22,15 +23,15 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::Theme;
-use gpui_kit::component::dock::{DockArea, DockAreaState, DockEvent, DockSkin, PanelStyle};
+use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, PanelStyle};
 use gpui_kit::{
-    App, AppContext, Context, Entity, IntoElement, Pixels, Render, SharedString, Subscription,
-    Task, Window,
+    App, AppContext, Context, Entity, Pixels, SharedString, Subscription, Task, Window,
 };
 use wrensmith_project::layout::{Layout, LayoutOwner};
 
 use crate::layouts::fit::{Fitted, Sides, Wanted};
-use crate::layouts::{self, Known, shape};
+use crate::layouts::shape::{self, Arrangement};
+use crate::layouts::{self, Known};
 use crate::panels::{Content, PanelKind, Side};
 use skin::Skin;
 use slots::Slots;
@@ -53,11 +54,15 @@ pub(crate) struct Workspace {
     sides: Sides,
     /// What the window has now. A difference comes from the mouse.
     applied: Option<Fitted>,
+    /// One group of panels fills the window.
+    is_filled: bool,
+    /// A person carries a panel through the window.
+    drags: bool,
     /// What the file has.
     saved: Option<Layout>,
     /// Waits until nothing changes.
     quiet: Option<Task<()>>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl Workspace {
@@ -76,7 +81,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (name, state) = known.unwrap_or_else(|| (None, DockAreaState::default()));
+        let (known_name, state) = known.unwrap_or_default();
+        // A layout can be deleted while another project is open.
+        let name = known_name
+            .clone()
+            .filter(|name| layouts::named(name, cx).is_some());
+        let is_forgotten = name != known_name;
         let slots = Slots::new(kinds, start, cx.weak_entity());
         let strip = Rc::new(Cell::new(Pixels::ZERO));
         let mut look = None;
@@ -99,14 +109,22 @@ impl Workspace {
         let mut this = Self {
             owner,
             name: name.map(SharedString::from),
-            sides: wanted(&DockAreaState::default()),
+            sides: wanted(&Arrangement::default()),
             applied: None,
+            is_filled: false,
+            drags: false,
             saved: None,
             quiet: None,
             _subscriptions: [
                 cx.subscribe_in(&area, window, |_, _, event: &DockEvent, window, cx| {
                     if matches!(event, DockEvent::LayoutChanged) {
                         cx.defer_in(window, Self::settle);
+                    }
+                }),
+                // GPUI Kit has an action and a button of its own that let a group fill the window.
+                cx.observe_in(&area, window, |this, area, window, cx| {
+                    if area.read(cx).is_zoomed() != this.is_filled {
+                        this.arrange(window, cx);
                     }
                 }),
                 cx.observe_window_bounds(window, Self::settle),
@@ -118,7 +136,8 @@ impl Workspace {
             strip,
         };
         this.load(state, window, cx);
-        this.saved = this.layout(cx);
+        // The file still has the name that is gone.
+        this.saved = this.layout(cx).filter(|_| !is_forgotten);
         let follows = cx.weak_entity();
         layouts::follow(follows, cx);
         cx.on_release(Self::save_now).detach();
@@ -131,13 +150,13 @@ impl Workspace {
     }
 
     /// Puts every panel where the layout says.
-    fn load(&mut self, state: DockAreaState, window: &mut Window, cx: &mut Context<Self>) {
-        let state = shape::complete(state, self.slots.kinds());
+    fn load(&mut self, mut state: Arrangement, window: &mut Window, cx: &mut Context<Self>) {
+        state.panels = shape::complete(state.panels, self.slots.kinds());
         self.sides = wanted(&state);
         self.applied = None;
         let loaded = self
             .area
-            .update(cx, |area, cx| area.load(state, window, cx));
+            .update(cx, |area, cx| area.load(state.panels, window, cx));
         if let Err(error) = loaded {
             tracing::error!(%error, "a layout was not used");
         }
@@ -145,14 +164,18 @@ impl Workspace {
     }
 
     /// Returns the layout as the files keep it: with the sizes that the person wants.
-    fn state(&self, cx: &App) -> DockAreaState {
+    fn state(&self, cx: &App) -> Arrangement {
         let mut state = self.area.read(cx).dump(cx);
         for side in Side::ALL {
             if let Some(wanted) = self.sides.get(side) {
                 shape::set_dock(&mut state, side, wanted.size, wanted.is_open);
             }
         }
-        shape::to_keep(state)
+        Arrangement {
+            panels: shape::to_keep(state),
+            left_first: self.sides.first == Side::Left,
+            bottom_first: self.sides.bottom_first,
+        }
     }
 
     fn layout(&self, cx: &App) -> Option<Layout> {
@@ -171,7 +194,7 @@ impl Workspace {
         }));
     }
 
-    /// Saves the layout when it is new.
+    /// Gives the layout to the files when it is new. They try again when they cannot write it.
     pub(crate) fn save_now(&mut self, cx: &mut App) {
         let layout = self.layout(cx);
         if layout == self.saved {
@@ -185,9 +208,9 @@ impl Workspace {
 }
 
 /// Reads from a layout what the person wants of the sides.
-fn wanted(state: &DockAreaState) -> Sides {
+fn wanted(state: &Arrangement) -> Sides {
     let of = |side| {
-        shape::dock(state, side).map_or_else(
+        shape::dock(&state.panels, side).map_or_else(
             || Wanted {
                 size: shape::usual_size(side),
                 is_open: true,
@@ -202,13 +225,11 @@ fn wanted(state: &DockAreaState) -> Sides {
         left: of(Side::Left),
         right: of(Side::Right),
         bottom: of(Side::Bottom),
-        first: Side::Right,
-        bottom_first: false,
-    }
-}
-
-impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        self.area.clone()
+        first: if state.left_first {
+            Side::Left
+        } else {
+            Side::Right
+        },
+        bottom_first: state.bottom_first,
     }
 }

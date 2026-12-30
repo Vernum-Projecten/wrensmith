@@ -282,6 +282,27 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     type_keys(&mut cx, window, "escape");
     run(&mut cx, window, "panel::Toggle", panel("view"))?;
     picture(&mut cx, window, &to.join("frame-no-middle.png"))?;
+    run(&mut cx, window, "layout::Reset", None)?;
+    run(&mut cx, window, "panel::Toggle", panel("agent"))?;
+    run(&mut cx, window, "panel::FillWindow", None)?;
+    picture(&mut cx, window, &to.join("frame-filled.png"))?;
+    run(&mut cx, window, "panel::FillWindow", None)?;
+    run(&mut cx, window, "panel::Toggle", panel("scene"))?;
+    cx.update_window(window, |_, window, cx| {
+        use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+        use gpui_kit::{MouseButton, point};
+        window.render_frame(cx);
+        let tab = window.find_by_label("Console").bounds().center();
+        window.pointer_down(tab, MouseButton::Left, cx);
+        for at in [
+            tab + point(px(9.), px(-9.)),
+            point(px(300.), px(400.)),
+            point(px(20.), px(400.)),
+        ] {
+            window.pointer_move(at, Some(MouseButton::Left), cx);
+        }
+    })?;
+    picture(&mut cx, window, &to.join("frame-carry.png"))?;
     Ok(())
 }
 

@@ -124,12 +124,14 @@ a command or read the guide. A bar shows only what works, so the one at the bott
 - You drag a tab to another place, or an edge to make a side larger. The palette has a command
   for each of these, and the keys are in [Menus](menus.md#only-in-the-command-palette). Only the
   mouse can split an area into a new one.
+- A side that is empty or closed has no tabs to drop on. While you carry a panel, a place to
+  drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
   choose another layout.
 - The layout button at the top holds the layouts and the three sides.
 - **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
   of the height in a smaller window. The sides get smaller first. When both would become less
-  than 220 pixels wide, one closes, and the one that you opened last stays. The bottom closes to
+  than 220 pixels wide, one closes, and the one that you opened last stays, also after a restart. The bottom closes to
   its tabs. These sizes grow with the text. With more room everything comes back.
 
 **The command palette** lists every command of the menus with its keys and its menu, and also those

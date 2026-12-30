@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use gpui_kit::component::ActiveTheme;
+use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
-use gpui_kit::component::menu::PopupMenu;
+use gpui_kit::component::label::Label;
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu};
+use gpui_kit::component::{ActiveTheme, IconName, Selectable, Sizable, h_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Axis, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, WeakEntity,
-    Window, div,
+    Anchor, App, Axis, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    WeakEntity, Window, div,
 };
 
 use super::Workspace;
@@ -98,7 +101,7 @@ impl Slot {
         }
     }
 
-    fn title(&self) -> Option<Text> {
+    fn name_in_tabs(&self) -> Option<Text> {
         match &self.what {
             What::Panel(kind) => Some(kind.title()),
             What::Start(_) | What::Gone(_) => None,
@@ -143,24 +146,80 @@ impl BasePanel for Slot {
 
 impl Panel for Slot {
     fn tab_name(&self, _: &App) -> Option<SharedString> {
-        self.title().map(SharedString::from)
+        self.name_in_tabs().map(SharedString::from)
     }
 
-    /// The middle has a button for this, as in the designs. The menu has it for every panel.
+    /// Stands beside the pointer while a person carries the panel.
+    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let title = self.name_in_tabs().map(SharedString::from);
+        Label::new(title.unwrap_or_default()).id("carried")
+    }
+
+    /// Our buttons take the place of this one, because its name is not that of our command.
     fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        (self.abilities.side == Some(Side::Middle)).then_some(PanelControl::Toolbar)
+        None
     }
 
     fn inner_padding(&self, _: &App) -> bool {
         false
     }
 
-    fn dropdown_menu(
-        &mut self,
-        menu: PopupMenu,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> PopupMenu {
+    /// The buttons at the end of the tabs. The menu button of GPUI Kit has no name for a screen
+    /// reader, so both are ours.
+    fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let What::Panel(kind) = &self.what else {
+            return None;
+        };
+        let name = kind.name();
+        let more = Text::new("panel.more").with(&[("name", &SharedString::from(kind.title()))]);
+        let is_filling = self.abilities.is_filling;
+        // The middle has a button for this, as in the designs. The menu has it for every panel.
+        let has_fill = is_filling || self.abilities.side == Some(Side::Middle);
+        let (slot, workspace) = (cx.entity().downgrade(), self.workspace.clone());
+        let fill = has_fill.then(|| {
+            let text = Text::new("panel.fill_window");
+            Button::new("fill")
+                .icon(if is_filling {
+                    IconName::Minimize
+                } else {
+                    IconName::Maximize
+                })
+                .accessibility_label(text)
+                .tooltip_with_action(text, &FillWindow, Some("Panel"))
+                .selected(is_filling)
+                .on_click(move |_, window, cx| {
+                    // Fails when the window is closing.
+                    drop(workspace.update(cx, |it, cx| it.fill(name, window, cx)));
+                })
+        });
+        let menu = Button::new("more")
+            .icon(IconName::Ellipsis)
+            .accessibility_label(more.clone())
+            .tooltip(more);
+        // The palette has the same commands, so the Tab key does not stop here.
+        let look = |button: Button| button.xsmall().ghost().tab_stop(false);
+        Some(
+            h_flex()
+                .flex_row_dir(cx)
+                .gap_1()
+                .children(fill.map(look))
+                .child(
+                    look(menu)
+                        .dropdown_menu(move |menu, _, cx| {
+                            let Some(slot) = slot.upgrade() else {
+                                return menu;
+                            };
+                            slot.read(cx).menu(menu, cx)
+                        })
+                        .anchor(Anchor::TopRight),
+                ),
+        )
+    }
+}
+
+impl Slot {
+    /// Fills the menu with what can be done with the panel.
+    fn menu(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
         let Abilities {
             side: Some(side),
             is_filling,

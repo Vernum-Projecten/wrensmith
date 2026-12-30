@@ -157,6 +157,10 @@ remembers:
 
 - A panel that this version does not have keeps its place in the file, and the others are shown.
   A new panel gets its usual place.
+- A layout with a name that cannot be read is not offered. It stays in the file, and the log says
+  so. When a layout is deleted, a project that used it keeps its panels and loses the name.
+- When the panels of a window cannot be written, the app tries again with the next change and when
+  it ends.
 - A file that is broken or from a newer Wrensmith is not used. The panels then stand where they
   usually do, and the log says why. A newer file is never written. A broken one is copied beside
   itself first.

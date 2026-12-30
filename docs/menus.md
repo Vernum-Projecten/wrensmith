@@ -132,8 +132,8 @@ shows them with their keys. They come with the first panel.
 | Fill the window with this panel, and go back | `Shift+Escape` | DSK-7 |
 | Move this panel to the left side, the right side, the bottom or the middle | | DSK-7 |
 | Hide this panel | | DSK-7 |
-| Make this panel wider or narrower | `Mod+F8`, `Mod+F7` | DSK-7 |
-| Make this panel taller or shorter | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
+| Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
+| Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
 
 ## Game

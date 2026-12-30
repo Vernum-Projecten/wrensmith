@@ -17,7 +17,6 @@ mod tests;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::dock::DockAreaState;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{App, AppContext, Global, SharedString, Task, WeakEntity};
 use wrensmith_project::layout::{Layout, LayoutOwner, NamedLayout};
@@ -28,7 +27,8 @@ use crate::menus::{self, MenuName};
 use crate::messages::{self, Message, Offer, Topic, words};
 use crate::tasks;
 use crate::workspace::Workspace;
-use files::Files;
+use files::{Change, Files};
+use shape::Arrangement;
 
 pub(crate) use commands::{Delete, Reset, Save, Use, add_items, ask_name, ask_to_delete};
 pub(crate) use files::write;
@@ -84,7 +84,7 @@ pub(crate) fn open_windows(cx: &App) -> Vec<gpui_kit::Entity<Workspace>> {
 }
 
 /// What a window opens with: the name of a layout, and the panels.
-pub(crate) type Known = Option<(Option<String>, DockAreaState)>;
+pub(crate) type Known = Option<(Option<String>, Arrangement)>;
 
 /// Reads the last layout of a project, or of the window without one.
 pub(crate) fn read(owner: LayoutOwner, cx: &App) -> Task<Known> {
@@ -123,7 +123,7 @@ pub(crate) fn names(cx: &App) -> Vec<SharedString> {
 }
 
 /// Returns the panels of a layout with a name.
-pub(crate) fn named(name: &str, cx: &App) -> Option<DockAreaState> {
+pub(crate) fn named(name: &str, cx: &App) -> Option<Arrangement> {
     let named = &cx.try_global::<Layouts>()?.named;
     let layout = named.iter().find(|layout| layout.name == name)?;
     files::parse(&layout.panels)
@@ -139,18 +139,16 @@ pub(crate) fn save_named(layout: NamedLayout, cx: &mut App) {
     change(Change::Save(layout), cx);
 }
 
-/// Forgets a layout with a name.
-pub(crate) fn remove_named(name: String, cx: &mut App) {
-    let named = &mut cx.default_global::<Layouts>().named;
-    named.retain(|layout| layout.name != name);
+/// Forgets a layout with a name, also in every window that uses it. Their panels stay.
+pub(crate) fn remove_named(name: &SharedString, cx: &mut App) {
+    let this = cx.default_global::<Layouts>();
+    this.named.retain(|layout| layout.name != name.as_ref());
+    let open = this.open.clone();
+    for window in open.iter().filter_map(WeakEntity::upgrade) {
+        window.update(cx, |window, cx| window.forget(name, cx));
+    }
     list(cx);
-    change(Change::Remove(name), cx);
-}
-
-#[derive(Clone)]
-enum Change {
-    Save(NamedLayout),
-    Remove(String),
+    change(Change::Remove(name.to_string()), cx);
 }
 
 /// Changes the file in the background, and says so when that fails.
@@ -158,15 +156,13 @@ fn change(change: Change, cx: &mut App) {
     let Some(files) = cx.global::<Layouts>().files.clone() else {
         return;
     };
-    let wanted = change.clone();
-    let saving = cx.background_spawn(async move {
-        match &wanted {
-            Change::Save(layout) => files.save_named(layout),
-            Change::Remove(name) => files.remove_named(name),
-        }
-    });
+    let answer = files.change(change.clone());
+    // The end of the app does this work itself when it comes first.
+    cx.background_spawn(async move { files.work() }).detach();
     let task = cx.spawn(async move |cx| {
-        let saved = saving.await;
+        let Ok(saved) = answer.recv().await else {
+            return;
+        };
         cx.update(|cx| match saved {
             Ok(()) => messages::withdraw(Topic::LayoutNotSaved, cx),
             Err(error) => messages::show(not_saved(&error, change), cx),
