@@ -337,13 +337,21 @@ jobs:
         run: cargo fmt -p wrensmith_engine --check
       - name: Clippy
         run: cargo clippy --locked -p wrensmith_engine --all-targets -- -D warnings
-      # Compares the two compilers for DirectX 12 (ADR 0040). The library stays in this job.
-      - name: The first picture without the compiler of Microsoft
+      - name: The first picture
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
+      # A test that fails prints the log of its engine, with the warnings of Bevy and wgpu.
+      - name: Tests
+        env:
+          WRENSMITH_ENGINE_LOG: all
+        run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which check what
+      # users get. The library stays in this job, and without the download only this number lacks.
       - name: The compiler of Microsoft for DirectX 12
+        id: compiler
         if: runner.os == 'Windows'
+        continue-on-error: true
         shell: pwsh
         env:
           DXC: https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip
@@ -351,7 +359,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $folder = Join-Path $env:RUNNER_TEMP 'dxc'
-          Invoke-WebRequest -Uri $env:DXC -OutFile "$folder.zip"
+          Invoke-WebRequest -Uri $env:DXC -OutFile "$folder.zip" -MaximumRetryCount 2 -RetryIntervalSec 10
           if ((Get-FileHash "$folder.zip" -Algorithm SHA256).Hash -ne $env:DXC_SHA256) {
             throw 'This is another file than the one that we looked at.'
           }
@@ -361,15 +369,10 @@ jobs:
           if ($signature.Status -ne 'Valid') { throw "The signature is $($signature.Status)." }
           Copy-Item $library target/debug
       - name: The first picture with the compiler of Microsoft
-        if: runner.os == 'Windows'
+        if: steps.compiler.outcome == 'success'
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture
-      # A test that fails prints the log of its engine, with the warnings of Bevy and wgpu.
-      - name: Tests
-        env:
-          WRENSMITH_ENGINE_LOG: all
-        run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
       - name: Documentation and its examples
         env:
           RUSTDOCFLAGS: -D warnings

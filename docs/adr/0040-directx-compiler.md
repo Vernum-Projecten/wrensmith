@@ -14,8 +14,9 @@ unmaintained. DXC is the new one, and somebody has to bring it.
 
 On the Windows computer of our checks, without a graphics card, the 32 programs that Bevy makes at
 its start took 42 seconds with FXC. The compiler works on the processor, so a graphics card does
-not make that faster. Nothing keeps the result: the cache of wgpu 29 does nothing on DirectX 12, and
-Bevy 0.20.1 gives wgpu no cache on any system. On Linux and macOS the driver keeps one itself.
+not make that faster. Nothing keeps the result: the pipeline cache of wgpu 30.0.2 is empty on
+DirectX 12 (`create_pipeline_cache` in `wgpu-hal`), and Bevy 0.20.1 gives wgpu no cache on any
+system. On Linux and macOS the driver keeps one itself.
 
 Bevy looks for `dxcompiler.dll` in the current folder. When that is the folder of a project from
 somebody else, a library in it would run inside the engine.
@@ -35,7 +36,8 @@ somebody else, a library in it would run inside the engine.
 3. **We do not use the feature `statically-linked-dxc`.** With it, nobody could prove how a release
    was built, because a program from the network goes into it without a check.
 4. **The checks on Windows measure both**, from the start of the engine to a whole picture. They
-   check the hash and the signature of the library.
+   check the hash and the signature of the library. All tests run with FXC, which is what users get
+   until a release brings the library along.
 5. **The wait for a picture stays as it is.** Some of the 32 programs belong to things that a scene
    may not use, such as the atmosphere. Leaving them out of the wait saves nothing, because Bevy
    makes the ones of the scene after all of them, and it has no switch to leave them out. We tried
