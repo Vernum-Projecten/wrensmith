@@ -1,0 +1,95 @@
+The descriptions of KDE for Wayland, in wayland-protocols-plasma 0.3.12
+https://invent.kde.org/libraries/plasma-wayland-protocols
+
+Files under LGPL-2.1-or-later
+
+appmenu.xml
+  Copyright 2017 David Edmundson
+blur.xml
+  Copyright 2015 Martin Gräßlin
+  Copyright 2015 Marco Martin
+contrast.xml
+  Copyright 2015 Martin Gräßlin
+  Copyright 2015 Marco Martin
+dpms.xml
+  Copyright 2015 Martin Gräßlin
+fake-input.xml
+  Copyright 2015 Martin Gräßlin
+idle.xml
+  Copyright 2015 Martin Gräßlin
+kde-lockscreen-overlay-v1.xml
+  Copyright 2022 Aleix Pol Gonzalez <aleixpol@kde.org>
+keystate.xml
+  Copyright 2019 Aleix Pol Gonzalez <aleixpol@kde.org>
+org-kde-plasma-virtual-desktop.xml
+  Copyright 2018 Marco Martin
+plasma-shell.xml
+  Copyright 2013-2014 Pier Luigi Fiorini
+plasma-window-management.xml
+  Copyright 2013-2014 Pier Luigi Fiorini
+remote-access.xml
+  Copyright 2016 Oleg Chernovskiy
+server-decoration-palette.xml
+  Copyright 2017 David Edmundson
+server-decoration.xml
+  Copyright 2015 Martin Gräßlin
+shadow.xml
+  Copyright 2015 Martin Gräßlin
+slide.xml
+  Copyright 2015 Martin Gräßlin
+  Copyright 2015 Marco Martin
+zkde-screencast-unstable-v1.xml
+  Copyright 2020-2021 Aleix Pol Gonzalez <aleixpol@kde.org>
+
+Files under MIT-CMU
+
+kde-external-brightness-v1.xml
+  Copyright 2024 Xaver Hugl <xaver.hugl@gmail.com>
+kde-output-device-v2.xml
+  Copyright 2008-2011 Kristian Høgsberg
+  Copyright 2010-2011 Intel Corporation
+  Copyright 2012-2013 Collabora, Ltd.
+  Copyright 2015 Sebastian Kügler <sebas@kde.org>
+  Copyright 2021 Méven Car <meven.car@enioka.com>
+kde-output-management-v2.xml
+  Copyright 2008-2011 Kristian Høgsberg
+  Copyright 2010-2011 Intel Corporation
+  Copyright 2012-2013 Collabora, Ltd.
+  Copyright 2015 Sebastian Kügler <sebas@kde.org>
+  Copyright 2021 Méven Car <meven.car@enioka.com>
+  Copyright 2023 Xaver Hugl <xaver.hugl@kde.org>
+kde-output-order-v1.xml
+  Copyright 2022 Xaver Hugl <xaver.hugl@gmail.com>
+kde-primary-output-v1.xml
+  Copyright 2021 Aleix Pol Gonzalez <aleixpol@kde.org>
+kde-screen-edge-v1.xml
+  Copyright 2023 Vlad Zahorodnii
+output-management.xml
+  Copyright 2008-2011 Kristian Høgsberg
+  Copyright 2010-2011 Intel Corporation
+  Copyright 2012-2013 Collabora, Ltd.
+  Copyright 2015 Sebastian Kügler <sebas@kde.org>
+outputdevice.xml
+  Copyright 2008-2011 Kristian Høgsberg
+  Copyright 2010-2011 Intel Corporation
+  Copyright 2012-2013 Collabora, Ltd.
+  Copyright 2015 Sebastian Kügler <sebas@kde.org>
+text-input-unstable-v2.xml
+  Copyright 2012, 2013 Intel Corporation
+  Copyright 2015, 2016 Jan Arne Petersen
+text-input.xml
+  Copyright 2012, 2013 Intel Corporation
+
+A file that names no licence
+
+fullscreen-shell.xml
+
+Files under BSD-3-Clause
+
+surface-extension.xml
+  Copyright 2012 Digia Plc and/or its subsidiary(-ies).
+
+Files under MIT
+
+wayland-eglstream-controller.xml
+  Copyright 2017-2018, NVIDIA CORPORATION. All rights reserved.

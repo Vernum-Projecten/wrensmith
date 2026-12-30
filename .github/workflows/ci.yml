@@ -460,6 +460,11 @@ jobs:
           set -euo pipefail
           scripts/checks/crate-borders.sh --self-test
           scripts/checks/crate-borders.sh
+      - name: The notices of others inside Bevy
+        run: |
+          set -euo pipefail
+          scripts/checks/notices-inside-bevy.sh --self-test
+          scripts/checks/notices-inside-bevy.sh
 
   # The website of wrensmith.eu. pages.yml publishes the same build from main.
   site:

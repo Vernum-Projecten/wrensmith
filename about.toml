@@ -169,8 +169,25 @@ license = "MIT"
 path = "LICENSE.txt"
 checksum = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
 
+# It makes its code from descriptions of KDE that have licences of their own (ADR 0050).
+[wayland-protocols-plasma]
+accepted = ["LGPL-2.1-or-later", "MIT-CMU"]
+
 [wayland-protocols-plasma.clarify]
-license = "MIT"
+license = "MIT AND LGPL-2.1-or-later AND MIT-CMU AND BSD-3-Clause"
 [[wayland-protocols-plasma.clarify.files]]
 path = "LICENSE.txt"
+license = "MIT"
 checksum = "1cb6f4dee8c649f175736380495f0af0c753c87f22d50931692968bb24bf2161"
+[[wayland-protocols-plasma.clarify.files]]
+path = "plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt"
+license = "LGPL-2.1-or-later"
+checksum = "1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f"
+[[wayland-protocols-plasma.clarify.files]]
+path = "plasma-wayland-protocols/LICENSES/MIT-CMU.txt"
+license = "MIT-CMU"
+checksum = "577bcdce29392adc2d1eb2233d999589e2950bd0ea5aa5e6525568794571fead"
+[[wayland-protocols-plasma.clarify.files]]
+path = "plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt"
+license = "BSD-3-Clause"
+checksum = "e11af671c491efac2f94c1d752bea92f4308ca2450c7d11e582e4b48c40e4de1"

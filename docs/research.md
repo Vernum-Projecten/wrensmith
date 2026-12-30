@@ -869,6 +869,9 @@ Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing wa
 Read in the documentation of [Git 2.98.0](https://github.com/git/git/tree/v2.98.0/Documentation) and tried
 on 30 December 2026 on macOS, with Git 2.54.0 of Apple and with 2.34.1 that we built.
 
+- The oldest Git on a system that we support, read on 2026-12-31: the source of Apple has
+  [2.39.5](https://github.com/apple-oss-distributions/Git/blob/Git-154/src/git/GIT-VERSION-GEN) from October 2024
+  and 2.50.1 from September 2025, and Ubuntu 24.04 has [2.43.0](https://launchpad.net/ubuntu/noble/+source/git).
 - `status --porcelain=v2 -z` keeps its form for programs, and `GIT_OPTIONAL_LOCKS=0` keeps it from writing the
   index. <https://git-scm.com/docs/git-status> and <https://git-scm.com/docs/git>
 - A repository inside the project with `core.fsmonitor` had its program started by `status`, `diff-index -p`,
@@ -1475,8 +1478,48 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
   <https://github.com/sobotka/AgX/issues/20>, <https://github.com/MrLixm/AgXc/issues/29>.
 - `bevy_anti_alias` 0.20.1 holds the tables of SMAA with `smaa_luts`. The features for the tables of blue
   noise, of area lights and of `F_AB` (`stbn`, `ltc`, `dfg`) are off, so those are not in the engine.
+- `scripts/checks/notices-inside-bevy.sh` holds the page to the source of Bevy. It found work of others that
+  the page did not name: the W3C (names of keys and pointers), Tailwind Labs, David Koloski (`rkyv`),
+  Björn Ottosson (`ok_color.h`), Playdead and MJP (the smoothing over time), Morten S. Mikkelsen, the
+  Vulkan Samples and `dirs-sys`. `libm` and `petgraph` are named in words only, so we found those by reading.
 - 96 libraries had a licence without the name of a holder. Apache-2.0 asks for no such name, and 74 of them offer
   it. Thirteen others have the real text in their repository or package. Nine name nobody there either.
+
+### Two parts without a clear licence (2026-12-31)
+
+[ADR 0050](adr/0050-parts-without-a-clear-licence.md) keeps both. An AI read these pages and is no lawyer.
+
+**The tables of AgX and Filmic**
+
+- The repositories of [AgX](https://github.com/sobotka/AgX), of
+  [the table that Bevy took](https://github.com/MrLixm/AgXc) and of
+  [Filmic](https://github.com/sobotka/filmic-blender) have no licence. People asked:
+  [AgX](https://github.com/sobotka/AgX/issues/20) (closed, without an answer),
+  [the table](https://github.com/MrLixm/AgXc/issues/29) (open) and
+  [Filmic](https://github.com/sobotka/filmic-blender/issues/20) (open). MrLixm answered that the original
+  names none on purpose, and that he could not say which part of his work is his alone.
+- [`CREDITS.md`](https://github.com/bevyengine/bevy/blob/v0.20.1/CREDITS.md) of Bevy 0.20.1 does not name
+  AgX. Its shader `tonemapping.wesl` names both makers, and is there without the feature too.
+- [Blender](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/colormanagement/config.ocio)
+  names Troy Sobotka for both, and Zijun Eary Zhou, Mark Faderbauer and Sakari Kapanen for its version of
+  AgX. It points to a file `ocio-license.txt`, which we did not find.
+- [Godot](https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/shaders/effects/tonemap.glsl)
+  and [Filament](https://github.com/google/filament/blob/main/filament/src/ToneMapper.cpp) calculate the
+  colours with numbers from [the program for Blender's table](https://github.com/EaryChow/AgX_LUT_Gen),
+  which has no licence either.
+  [three.js](https://github.com/mrdoob/three.js/blob/dev/src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js)
+  follows Filament.
+
+**The descriptions of KDE**
+
+- `wayland-protocols-plasma` 0.3.12 says MIT. Of its descriptions 17 say LGPL-2.1-or-later, and others
+  MIT-CMU, BSD-3-Clause or MIT. `fullscreen-shell.xml` says nothing. GPUI 0.3.0 uses only `blur.xml`.
+- [Debian](https://metadata.ftp-master.debian.org/changelogs/main/r/rust-wayland-protocols-plasma/stable_copyright)
+  and [Fedora](https://src.fedoraproject.org/rpms/rust-wayland-protocols-plasma/blob/rawhide/f/rust-wayland-protocols-plasma.spec)
+  ship it, and name each licence.
+- About the same question for `wayland-protocols-misc`, a maintainer
+  [says](https://github.com/Smithay/wayland-rs/issues/796) that such a file is only read while building,
+  and that nothing of it is in the program. The issue is open.
 
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to

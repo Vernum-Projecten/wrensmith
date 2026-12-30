@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Who is named inside the source of Bevy, for notices-inside-bevy.sh. Each line has three parts:
+#   what the source says | an answer | a word or a reason
+# The answers: `page` when site/licences.hbs has that word, `about` when about.toml puts the text on the
+# page, `off` when only that feature of a crate brings it, and `link` when it is only named there.
+Adapted under Apache 2.0, per https://github.com/KhronosGroup/ToneMapping/tree/main/LICENSES | page | KhronosGroup/ToneMapping
+Colors from [Tailwind CSS](https://tailwindcss.com/docs/customizing-colors) (MIT License). | page | tailwind.txt
+Copyright (C) 2011 by Morten S. Mikkelsen | page | mikktspace.txt
+Copyright (C) 2013 Belen Masia (bmasia@unizar.es) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Diego Gutierrez (diegog@unizar.es) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Fernando Navarro (fernandn@microsoft.com) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Jorge Jimenez (jorge@iryoku.com) | about | src/smaa/smaa.wesl
+Copyright (C) 2013 Jose I. Echevarria (joseignacioechevarria@gmail.com) | about | src/smaa/smaa.wesl
+Copyright (c) 2008 INRIA | about | // Copyright (c) 2008 INRIA
+Copyright (c) 2017 Eric Bruneton | about | // Copyright (c) 2017 Eric Bruneton
+Copyright (c) 2022 Advanced Micro Devices, Inc. All rights reserved. | about | // Copyright (c) 2022 Advanced
+Copyright (c) 2023 Tomasz Stachowiak | page | Tomasz Stachowiak
+Copyright (c) Tailwind Labs, Inc. | page | tailwind.txt
+Copyright © 2017 W3C® (MIT, ERCIM, Keio, Beihang). | page | w3c.txt
+Copyright © 2018 W3C® (MIT, ERCIM, Keio, Beihang) | page | w3c.txt
+Copyright © 2021 World Wide Web Consortium, (Massachusetts Institute of Technology, European | page | w3c.txt
+Copyright © 2023 World Wide Web Consortium, (Massachusetts Institute of | page | w3c.txt
+Copyright © [YEAR] W3C® (MIT, ERCIM, Keio, Beihang)." | page | w3c.txt
+The following 3 functions are from Playdead (MIT-licensed) | page | playdead.txt
+This contribution is dual licensed under EITHER OF | page | Tomasz Stachowiak
+adapted from http://apparat-engine.blogspot.com/2013/04/procedural-meshes-torus.html | page | apparat-engine.blogspot.com
+adapted from https://behreajj.medium.com/making-a-capsule-mesh-via-script-in-five-3d-environments-c2214abf02db | page | behreajj.medium.com
+copyright 2021 David Koloski, used here under the MIT License. | page | rkyv.txt
+github.com/BinomialLLC/basis_universal | link | a page about a format
+github.com/ConfettiFX/The-Forge | off | bevy_pbr meshlet
+github.com/DGriffin91/49401c43378b58bce32059291097d4ca | link | the program that made the tables of the page
+github.com/DGriffin91/e119bf32b520e219f6e102a6eba4a0cf | link | the program that made the tables of the page
+github.com/DGriffin91/fc8e0cfd55aaa175ac10199403bc19b8 | link | the program that made the tables of the page
+github.com/FyroxEngine/Fyrox | page | fyrox.txt
+github.com/GPUOpen-Effects/FidelityFX-FSR2 | about | // Copyright (c) 2022 Advanced
+github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK | page | fidelityfx.txt
+github.com/GameTechDev/XeGTAO | page | xegtao.txt
+github.com/KarypisLab/METIS | off | bevy_pbr meshlet
+github.com/KhronosGroup/ToneMapping | page | KhronosGroup/ToneMapping
+github.com/KhronosGroup/Vulkan-Samples | page | KhronosGroup/Vulkan-Samples
+github.com/KhronosGroup/glTF | link | the description of a format
+github.com/KhronosGroup/glTF-IBL-Sampler | link | a tool that somebody can use
+github.com/KhronosGroup/glTF-Sample-Environments | link | pictures that somebody can use
+github.com/KhronosGroup/glTF-Sample-Renderer | page | KhronosGroup/glTF-Sample-Renderer
+github.com/MrLixm/AgXc | page | MrLixm/AgXc
+github.com/Naxela/The_Lightmapper | link | a tool that somebody can use
+github.com/NthTensor/Forte | link | an idea for later
+github.com/TheRealMJP/BakingLab | page | baking-lab.txt
+github.com/TheRealMJP/c83b8c0f46b63f3a88a5986f4fa982b1 | page | catmull-rom.txt
+github.com/bitshifter/glam-rs | link | a library that the page has itself
+github.com/bottosson/bottosson.github.io | page | ok-color.txt
+github.com/cdrinmatane/SSRT3 | page | ssrt3.txt
+github.com/cwfitzgerald/ctt | link | a library that is not built
+github.com/dirs-dev/dirs-sys-rs | page | dirs.txt
+github.com/h3r2tic/9c8356bdaefbe80b1a22ae0aaee192db | page | Tomasz Stachowiak
+github.com/h3r2tic/tony-mc-mapface | page | tony-mc-mapface.txt
+github.com/ivmarkov/edge-executor | link | only for a computer without the standard library
+github.com/kosua20/0c506b81b3812ac900048059d2383126 | page | rendu.txt
+github.com/kosua20/Rendu | page | rendu.txt
+github.com/mmikk/MikkTSpace | page | mikktspace.txt
+github.com/pcwalton/bevy-baked-gi | link | a tool that somebody can use
+github.com/pcwalton/gltf-ibl-sampler-egui | link | a tool that somebody can use
+github.com/playdeadgames/publications | link | the slides of a talk
+github.com/playdeadgames/temporal | page | playdead.txt
+github.com/rkyv/rkyv | page | rkyv.txt
+github.com/ron-rs/ron | link | a library that the page has itself
+github.com/rust-windowing/cursor-icon | page | w3c.txt
+github.com/rust-windowing/winit | page | w3c.txt
+github.com/sebh/UnrealEngineSkyAtmosphere | link | another program after the same paper
+github.com/selfshadow/ltc_code | off | bevy_pbr area_light_luts
+github.com/serde-rs/serde | link | a library that the page has itself
+github.com/smol-rs/async-executor | link | a library that the page has itself
+github.com/sobotka/AgX | page | sobotka/AgX
+github.com/Wumpf/wgpu-profiler | off | bevy_render tracing-tracy
+github.com/SparkyPotato/radiance | off | bevy_pbr meshlet
+github.com/zeux/meshoptimizer | off | bevy_pbr meshlet
+gitlab.com/gilrs-project/gilrs | link | a report of a problem
+shadertoy.com/view/3tB3z3 | page | shadertoy.com/view/3tB3z3
+shadertoy.com/view/slSXRW | link | another program after the same paper
