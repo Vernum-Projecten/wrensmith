@@ -87,6 +87,11 @@ pub enum RestoreError {
     /// The system does not let us change these folders. Nothing changed.
     #[error("some folders of the project may not be changed")]
     NoRights(Vec<Foreign<PathBuf>>),
+    /// The store no longer has the earlier contents of these files, or the list of these folders. Nothing
+    /// changed. An empty path stands for the list of what was left out: nobody knows then whether a file
+    /// is new, so none goes. `Checkpoints::restore_without_damaged` brings back everything else.
+    #[error("the checkpoint has lost some files")]
+    Damaged(Vec<Foreign<PathBuf>>),
     /// The disk of the project has no room for the earlier files. Nothing changed.
     #[error("the disk of the project is full")]
     ProjectDiskFull,

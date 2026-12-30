@@ -206,7 +206,19 @@ fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
         // Somebody works in the place by now, and that counts as well.
         world.write("a", "3")?;
         let checkpoints = world.open()?;
-        checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        // Nobody would look for it otherwise.
+        let mut told = Vec::new();
+        for one in finished.ok_or("nothing to finish")?.given_back {
+            let made = one.checkpoint.ok_or("no checkpoint")?;
+            let text = checkpoints.file(made, one.now.raw(), 99, &quiet())?;
+            assert_eq!(text.as_deref(), Some(&b"2 and more"[..]), "{way:?}");
+            told.push((one.file.to_string(), one.now.to_string()));
+        }
+        told.sort();
+        let new = Path::new("folder").join("new").display().to_string();
+        let expected = [("a".to_owned(), "a 1".to_owned()), (new.clone(), new)];
+        assert_eq!(told, expected, "{way:?}");
         let mut found = Vec::new();
         for one in checkpoints.list()?.0 {
             // Somebody wrote to `a` in the meantime, so the other one has a free name.

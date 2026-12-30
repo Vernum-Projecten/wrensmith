@@ -44,7 +44,7 @@ fn a_change_in_the_same_moment_is_not_lost() -> Answer {
                 world.write(name, format!("{round:03} old"))?;
             }
             fs::remove_file(world.game().join("removed"))?;
-            let made = checkpoints.record(asked("one"), &quiet())?;
+            let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
             for name in ["replaced", "removed"] {
                 world.write(name, format!("{round:03} now"))?;
             }
@@ -82,7 +82,7 @@ fn a_write_to_an_open_file_in_the_same_moment_is_not_lost() -> Answer {
             for name in ["a", "z"] {
                 world.write(name, format!("{round:03} old"))?;
             }
-            let made = checkpoints.record(asked("one"), &quiet())?;
+            let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
             for name in ["a", "z"] {
                 world.write(name, format!("{round:03} now"))?;
             }
@@ -118,7 +118,7 @@ fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
         world.write("folder/a", "1")?;
         world.write("large", vec![1; 400_000])?;
         world.write("gone", "1")?;
-        let made = world.open()?.record(asked("one"), &quiet())?;
+        let made = world.open()?.record(asked("one"), &quiet())?.checkpoint;
         let mut then = world.there()?;
         then.retain(|name, _| !name.contains("._"));
         world.write("folder/a", "2")?;

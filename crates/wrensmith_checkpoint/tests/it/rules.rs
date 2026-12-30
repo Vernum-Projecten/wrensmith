@@ -112,7 +112,7 @@ fn compare(rules: [&[&str]; 5], files: &[&str], is_below: bool) -> Answer {
     // On Linux Git makes a difference between `a` and `A`, and elsewhere it asks the disk.
     let game = world.game();
     let checkpoints = world.open()?;
-    let nothing = checkpoints.record(asked("nothing"), &quiet())?;
+    let nothing = checkpoints.record(asked("nothing"), &quiet())?.checkpoint;
     for name in files {
         world.write(name, "x")?;
     }

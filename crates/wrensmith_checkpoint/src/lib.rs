@@ -36,7 +36,7 @@
 //!     label: Some("before the storm".into()),
 //!     needed_by: None,
 //! };
-//! let checkpoint = checkpoints.record(new, &work)?;
+//! let checkpoint = checkpoints.record(new, &work)?.checkpoint;
 //! std::fs::write(game.join("scene.ron"), "no tree")?;
 //! let restored = checkpoints.restore(checkpoint.id, SystemTime::now(), &work)?;
 //! assert_eq!(std::fs::read(game.join("scene.ron"))?, b"a tree");
@@ -64,6 +64,6 @@ pub use restore::{GivenBack, Restored, Unfinished, Way, WhyKept};
 pub use scan::{LeftOut, Why};
 pub use store::{
     Candidate, Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NeededBy, NewCheckpoint,
-    OldPlace, Opened, Rule, StoreOf, Stores,
+    OldPlace, Opened, Recorded, Rule, StoreOf, Stores,
 };
 pub use work::{Progress, Step, Work};

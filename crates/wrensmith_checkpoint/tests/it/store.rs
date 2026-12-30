@@ -90,7 +90,12 @@ fn old_checkpoints_go_and_the_needed_ones_stay() -> Answer {
         // Each state has something of its own, small and large.
         world.write("small", format!("state {age}"))?;
         world.write("large", vec![u8::try_from(age)?; 400_000])?;
-        made.push(checkpoints.record(at(now - day * (age * 10)), &quiet())?.id);
+        made.push(
+            checkpoints
+                .record(at(now - day * (age * 10)), &quiet())?
+                .checkpoint
+                .id,
+        );
     }
     let [oldest, second, .., before_last, last] = made[..] else {
         return Err("too few".into());
@@ -142,16 +147,16 @@ fn old_checkpoints_go_and_the_needed_ones_stay() -> Answer {
 fn a_number_is_never_given_twice() -> Answer {
     let world = World::new()?;
     let checkpoints = world.open()?;
-    let first = checkpoints.record(asked("first"), &quiet())?;
+    let first = checkpoints.record(asked("first"), &quiet())?.checkpoint;
     checkpoints.delete(first.id, &quiet())?;
-    let second = checkpoints.record(asked("second"), &quiet())?;
+    let second = checkpoints.record(asked("second"), &quiet())?.checkpoint;
     assert!(second.id > first.id);
     // Its files are read again when the store lost them.
     world.write("a", "a")?;
-    let third = checkpoints.record(asked("third"), &quiet())?;
+    let third = checkpoints.record(asked("third"), &quiet())?.checkpoint;
     checkpoints.delete(third.id, &quiet())?;
     checkpoints.clean_up(Rule::default(), later(), &quiet())?;
-    let fourth = checkpoints.record(asked("fourth"), &quiet())?;
+    let fourth = checkpoints.record(asked("fourth"), &quiet())?.checkpoint;
     let file = checkpoints.file(fourth.id, "a".as_ref(), 9, &quiet())?;
     assert_eq!(file.as_deref(), Some(&b"a"[..]));
     Ok(())
@@ -175,7 +180,8 @@ fn sessions_do_not_get_in_each_others_way() -> Answer {
                 .map_err(|error| text(&error))?;
             let made = checkpoints
                 .record(asked(&name), &quiet())
-                .map_err(|error| text(&error))?;
+                .map_err(|error| text(&error))?
+                .checkpoint;
             // Each one sees at least its own work.
             let file = checkpoints.file(made.id, name.as_ref(), 9, &quiet());
             let file = file.map_err(|error| text(&error))?;
@@ -344,7 +350,7 @@ fn the_room_of_small_files_comes_free() -> Answer {
     let mut last = None;
     for state in 0..5_u8 {
         world.write("changes", vec![state; 200_000])?;
-        last = Some(checkpoints.record(asked("one"), &quiet())?.id);
+        last = Some(checkpoints.record(asked("one"), &quiet())?.checkpoint.id);
     }
     let last = last.ok_or("none")?;
     let full = checkpoints.bytes()?;
@@ -404,7 +410,8 @@ fn a_place_that_is_gone_differs_from_one_that_is_not_connected() -> Answer {
     fs::write(disk.join("game/wrensmith.toml"), &id)?;
     let made = world
         .open_at(&disk.join("game"))?
-        .record(asked("one"), &quiet())?;
+        .record(asked("one"), &quiet())?
+        .checkpoint;
     let other = world.path("download");
     fs::create_dir_all(&other)?;
     fs::write(other.join("wrensmith.toml"), &id)?;
@@ -421,6 +428,25 @@ fn a_place_that_is_gone_differs_from_one_that_is_not_connected() -> Answer {
     assert_eq!(place(&world)?, OldPlace::Gone);
     // Asking gave nothing away.
     assert_eq!(ids(&world.open_at(&disk.join("moved"))?)?, [made.id]);
+    Ok(())
+}
+
+/// A store that possibly belongs to a new project, and that nobody can use.
+#[test]
+fn a_broken_store_keeps_no_other_project_from_opening() -> Answer {
+    let world = World::new()?;
+    world.write("a", "a")?;
+    world.record()?;
+    let broken = world.store()?;
+    fs::rename(world.game(), world.path("game-old"))?;
+    world.write("a", "a new clone")?;
+    assert!(matches!(world.look_for(&world.game())?, Opened::Choose(_)));
+    // The disk made a file of the folder with the checkpoints.
+    fs::remove_dir_all(broken.join("checkpoints"))?;
+    fs::write(broken.join("checkpoints"), "")?;
+    let made = world.record()?;
+    assert_eq!(ids(&world.open()?)?, [made.id]);
+    assert!(broken.join("project.json").exists());
     Ok(())
 }
 

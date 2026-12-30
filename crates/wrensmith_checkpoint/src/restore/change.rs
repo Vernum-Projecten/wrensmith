@@ -485,3 +485,94 @@ pub(super) fn in_use(root: &Path, plan: &Plan) -> Vec<PathBuf> {
 pub(super) fn in_use(_root: &Path, _plan: &Plan) -> Vec<PathBuf> {
     Vec::new()
 }
+
+#[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test may fail with an assertion or with an error"
+)]
+mod tests {
+    use super::*;
+
+    type Answer = Result<(), Box<dyn std::error::Error>>;
+
+    const EARLIER: &str = "earlier";
+    const RECORDED: &str = "recorded";
+
+    fn entry(text: &str) -> Entry {
+        Entry::File {
+            hash: Hash::of(text.as_bytes()),
+            size: u64::try_from(text.len()).unwrap_or(u64::MAX),
+            rights: None,
+        }
+    }
+
+    /// Two files that look untouched and hold another text of the same length. That stands for a write in
+    /// the moment between the look and the move, which no test can meet for sure.
+    fn plan(root: &Path) -> io::Result<Plan> {
+        let mut plan = Plan::default();
+        let old = |name: &str| -> io::Result<Old> {
+            fs::write(root.join(name), "too late")?;
+            Ok(Old {
+                entry: entry(RECORDED),
+                stamp: Some(Stamp::of(&root.join(name).symlink_metadata()?)),
+            })
+        };
+        let put = Put {
+            entry: entry(EARLIER),
+            replaces: Some(old("replaced")?),
+        };
+        plan.put.insert("replaced".into(), put);
+        plan.remove.insert("removed".into(), old("removed")?);
+        Ok(plan)
+    }
+
+    #[test]
+    fn what_differs_after_it_moved_goes_back_at_once() -> Answer {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        let plan = plan(root)?;
+        let stage = Stage::new(root, &plan)?;
+        let (replaced, removed) = (Path::new("replaced"), Path::new("removed"));
+        fs::write(stage.at(replaced, "")?, EARLIER)?;
+        let mut change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
+        let put = plan.put.get(replaced).ok_or("no file to put")?;
+        let old = plan.remove.get(removed).ok_or("no file to remove")?;
+        let taken = [change.put(replaced, put)?, change.remove(removed, old)?];
+        for (name, taken) in [replaced, removed].into_iter().zip(taken) {
+            assert!(matches!(taken, Taken::Kept(WhyKept::ChangedMeanwhile)));
+            assert_eq!(fs::read_to_string(root.join(name))?, "too late");
+        }
+        assert!(change.moved.is_empty());
+        Ok(())
+    }
+
+    /// Somebody wrote to our file too, in the moment in which the one of the user goes back.
+    #[test]
+    fn going_back_loses_no_text_that_was_written_to_our_file() -> Answer {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        let plan = plan(root)?;
+        let stage = Stage::new(root, &plan)?;
+        let path = Path::new("replaced");
+        let aside = stage.at(path, "-old")?;
+        fs::write(&aside, "of the user")?;
+        let change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
+        let put = plan.put.get(path).ok_or("no file to put")?;
+        assert!(change.move_back(path, put, &aside).is_err());
+        assert_eq!(fs::read_to_string(root.join(path))?, "of the user");
+        // The note finds it by its number, and the restore stays unfinished.
+        let ours = aside.parent().ok_or("no folder")?;
+        let mut texts = Vec::new();
+        for one in ours.read_dir()? {
+            texts.push(fs::read_to_string(one?.path())?);
+        }
+        assert!(texts.iter().any(|text| text == "too late"), "{texts:?}");
+        // Without such a text it is done.
+        fs::write(root.join(path), EARLIER)?;
+        fs::write(&aside, "of the user")?;
+        change.move_back(path, put, &aside)?;
+        assert_eq!(fs::read_to_string(root.join(path))?, "of the user");
+        Ok(())
+    }
+}

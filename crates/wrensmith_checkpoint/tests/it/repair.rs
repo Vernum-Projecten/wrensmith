@@ -3,9 +3,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 
-use wrensmith_checkpoint::{RestoreError, StoreError};
+use wrensmith_checkpoint::{Progress, RestoreError, Step, StoreError, Way, WhyKept, Work};
 
 use crate::support::{Answer, World, asked, quiet};
 
@@ -53,7 +54,7 @@ fn a_restore_does_not_trust_a_damaged_store() -> Answer {
             let checkpoints = world.open()?;
             checkpoints.record(asked("one"), &quiet())?;
             world.write("model", &second)?;
-            let other = checkpoints.record(asked("two"), &quiet())?;
+            let other = checkpoints.record(asked("two"), &quiet())?.checkpoint;
             world.write("model", &first)?;
             checkpoints.record(asked("three"), &quiet())?;
             assert_eq!(damage(&world, &first)?, 1);
@@ -83,7 +84,7 @@ fn a_wrong_memory_loses_no_content() -> Answer {
     let world = World::new()?;
     world.write("replaced", "one")?;
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("one"), &quiet())?;
+    let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
     for name in ["replaced", "removed"] {
         world.write(name, "new")?;
     }
@@ -138,7 +139,7 @@ fn a_small_content_that_is_damaged_comes_not_back() -> Answer {
     let shown = world.open()?.file(made.id, "scene".as_ref(), 99, &quiet());
     assert!(matches!(shown, Err(StoreError::Damaged(_))), "{shown:?}");
     let restored = world.open()?.restore(made.id, SystemTime::now(), &quiet());
-    let is_damaged = matches!(restored, Err(RestoreError::Before(StoreError::Damaged(_))));
+    let is_damaged = matches!(&restored, Err(RestoreError::Damaged(files)) if files.len() == 1);
     assert!(is_damaged, "{restored:?}");
     assert_eq!(fs::read(world.game().join("scene"))?, b"new");
     Ok(())
@@ -167,11 +168,224 @@ fn a_checkpoint_repairs_what_is_missing_in_the_store() -> Answer {
             let one = all.iter().find(is_meant).ok_or("no file")?;
             way(one)?;
             let checkpoints = world.open()?;
-            let made = checkpoints.record(asked("again"), &quiet())?;
+            let made = checkpoints.record(asked("again"), &quiet())?.checkpoint;
             let file = |name: &str| checkpoints.file(made.id, name.as_ref(), 1_000_000, &quiet());
             assert_eq!(file("small")?.as_deref(), Some(&b"small"[..]), "{end}");
             assert_eq!(file("large")?, Some(large.clone()), "{end}");
         }
+    }
+    Ok(())
+}
+
+/// What the first checkpoint alone had is lost, and somebody has to hear it.
+#[test]
+fn a_missing_part_of_the_store_is_told_with_the_next_checkpoint() -> Answer {
+    let ways: [fn(&Path) -> std::io::Result<()>; 2] = [
+        |path| fs::remove_file(path),
+        |path| {
+            let half = path.metadata()?.len().div_ceil(2);
+            fs::File::options().write(true).open(path)?.set_len(half)
+        },
+    ];
+    for way in ways {
+        for folder in ["packs", "files"] {
+            let world = World::new()?;
+            let size = if folder == "files" { 400_000 } else { 1_000 };
+            world.write("stays", vec![1; size])?;
+            world.write("changes", vec![2; size])?;
+            let checkpoints = world.open()?;
+            let first = checkpoints.record(asked("one"), &quiet())?;
+            assert_eq!(first.damaged, []);
+            for path in files(&world.store()?.join(folder))? {
+                if path.extension().is_none_or(|end| end != "json") {
+                    way(&path)?;
+                }
+            }
+            // As long as the project has everything, nothing is lost.
+            let again = checkpoints.record(asked("two"), &quiet())?;
+            assert_eq!(again.damaged, [], "{folder}");
+            for path in files(&world.store()?.join(folder))? {
+                if path.extension().is_none_or(|end| end != "json") {
+                    way(&path)?;
+                }
+            }
+            world.write("changes", vec![3; size])?;
+            let made = checkpoints.record(asked("three"), &quiet())?;
+            let earlier = [first.checkpoint.id, again.checkpoint.id];
+            assert_eq!(made.damaged, earlier, "{folder}");
+            for (name, byte) in [("stays", 1), ("changes", 3)] {
+                let id = made.checkpoint.id;
+                let file = checkpoints.file(id, name.as_ref(), 1_000_000, &quiet())?;
+                assert_eq!(file, Some(vec![byte; size]), "{folder} {name}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The size is right, so only reading it tells.
+#[test]
+fn a_look_through_the_store_finds_a_changed_content() -> Answer {
+    for size in [100, 400_000] {
+        let world = World::new()?;
+        let content = |byte: u8| vec![byte; size];
+        world.write("model", content(b'X'))?;
+        world.write("other", "other")?;
+        let checkpoints = world.open()?;
+        let first = checkpoints.record(asked("one"), &quiet())?.checkpoint;
+        assert_eq!(checkpoints.check(&quiet())?, []);
+        assert_eq!(damage(&world, &content(b'X'))?, 1);
+        assert_eq!(checkpoints.check(&quiet())?, [first.id], "{size}");
+        // The file did not change, and is recorded again all the same.
+        let second = checkpoints.record(asked("two"), &quiet())?;
+        assert_eq!(second.damaged, [], "{size}");
+        assert_eq!(checkpoints.check(&quiet())?, []);
+        let file = checkpoints.file(first.id, "model".as_ref(), 1_000_000, &quiet())?;
+        assert_eq!(file, Some(content(b'X')), "{size}");
+        // Without it in the project it stays lost, and that is told until the checkpoints go.
+        world.write("model", content(b'Y'))?;
+        assert!(damage(&world, &content(b'X'))? >= 1);
+        let both = [first.id, second.checkpoint.id];
+        assert_eq!(checkpoints.check(&quiet())?, both, "{size}");
+        let third = checkpoints.record(asked("three"), &quiet())?;
+        assert_eq!(third.damaged, both, "{size}");
+        for id in both {
+            checkpoints.delete(id, &quiet())?;
+        }
+        assert_eq!(checkpoints.check(&quiet())?, []);
+        assert_eq!(checkpoints.record(asked("four"), &quiet())?.damaged, []);
+    }
+    Ok(())
+}
+
+/// Stopping it, or another session at the same time, does no harm.
+#[test]
+fn a_look_through_the_store_can_be_stopped() -> Answer {
+    let world = World::new()?;
+    for number in 0..50 {
+        world.write(&format!("{number}"), format!("{number}"))?;
+    }
+    let checkpoints = world.open()?;
+    checkpoints.record(asked("one"), &quiet())?;
+    let is_checking = std::sync::atomic::AtomicBool::new(false);
+    let progress = |progress: Progress| {
+        if progress.step == Step::Checking {
+            is_checking.store(true, Ordering::Relaxed);
+        }
+    };
+    let goes_on = || !is_checking.load(Ordering::Relaxed);
+    let stopped = checkpoints.check(&Work::new(&progress, &goes_on));
+    assert!(matches!(stopped, Err(StoreError::Stopped)), "{stopped:?}");
+    assert_eq!(checkpoints.check(&quiet())?, []);
+    Ok(())
+}
+
+/// Everything else comes back, and the damaged ones stay as they are.
+#[test]
+fn a_restore_goes_on_without_what_is_damaged() -> Answer {
+    let world = World::new()?;
+    let files = ["good", "wrong", "folder/wrong too", "lost/a", "lost/b"];
+    for name in files {
+        world.write(name, format!("first {name}"))?;
+    }
+    let first = world.record()?;
+    for name in files {
+        world.write(name, format!("second {name}"))?;
+    }
+    world.write("lost/new", "second")?;
+    let present = world.there()?;
+    world.record()?;
+    for content in ["first wrong", "first folder/wrong too", "[{\"name\":\"a\""] {
+        // Both lists of the last folder begin the same.
+        assert!(damage(&world, content.as_bytes())? >= 1, "{content}");
+    }
+    let checkpoints = world.open()?;
+    let restored = checkpoints.restore(first.id, SystemTime::now(), &quiet());
+    let Err(RestoreError::Damaged(damaged)) = restored else {
+        return Err(format!("{restored:?}").into());
+    };
+    let damaged: Vec<_> = damaged.iter().map(|path| path.raw().clone()).collect();
+    let folder = |name: &str| Path::new("folder").join(name);
+    let expected = [folder("wrong too"), "lost".into(), "wrong".into()];
+    assert_eq!(damaged, expected);
+    assert_eq!(world.there()?, present);
+    assert_eq!(checkpoints.unfinished(&quiet())?, None);
+    let now = SystemTime::now();
+    let restored = checkpoints.restore_without_damaged(first.id, now, &quiet())?;
+    let kept = restored.kept.iter();
+    let kept = kept.filter(|(_, why)| *why == WhyKept::Damaged);
+    let kept: Vec<_> = kept.map(|(path, _)| path.raw().clone()).collect();
+    assert_eq!(kept, expected);
+    assert_eq!(fs::read(world.game().join("good"))?, b"first good");
+    let stays = ["wrong", "folder/wrong too", "lost/a", "lost/b"];
+    for name in stays {
+        let text = fs::read_to_string(world.game().join(name))?;
+        assert_eq!(text, format!("second {name}"));
+    }
+    assert_eq!(fs::read(world.game().join("lost/new"))?, b"second");
+    // That can be undone, as always.
+    checkpoints.restore(restored.before, SystemTime::now(), &quiet())?;
+    assert_eq!(world.there()?, present);
+    Ok(())
+}
+
+/// A folder stands where the damaged file was. Its files stay too.
+#[test]
+fn a_damaged_file_takes_nothing_away() -> Answer {
+    let world = World::new()?;
+    world.write("tree", "a tree of the first state")?;
+    let first = world.record()?;
+    fs::remove_file(world.game().join("tree"))?;
+    world.write("tree/leaf", "a leaf")?;
+    assert_eq!(damage(&world, b"a tree of the first state")?, 1);
+    let checkpoints = world.open()?;
+    let now = SystemTime::now();
+    checkpoints.restore_without_damaged(first.id, now, &quiet())?;
+    assert_eq!(fs::read(world.game().join("tree/leaf"))?, b"a leaf");
+    Ok(())
+}
+
+/// Nobody has to stay in a mixed state because the store lost a file.
+#[test]
+fn a_stopped_restore_goes_on_without_what_is_damaged() -> Answer {
+    for way in [Way::On, Way::Back] {
+        let world = World::new()?;
+        for text in ["first", "second"] {
+            for name in ["a", "b", "z"] {
+                world.write(name, format!("{text} state of {name}"))?;
+            }
+            if text == "first" {
+                world.record()?;
+            }
+        }
+        assert!(!crate::stopped::restore_and_end(
+            world.around(),
+            "changing 1"
+        )?);
+        // One that is not there any more, so that nothing can repair the store.
+        let (name, lost) = match way {
+            Way::On => ("z", "first state of z"),
+            Way::Back => ("a", "second state of a"),
+        };
+        assert!(damage(&world, lost.as_bytes())? >= 1);
+        for path in files(&world.game())? {
+            if fs::read(&path)?.starts_with(lost.as_bytes()) {
+                fs::write(path, "written since")?;
+            }
+        }
+        let checkpoints = world.open()?;
+        let finished = checkpoints.finish(way, SystemTime::now(), &quiet());
+        let is_damaged = matches!(&finished, Err(RestoreError::Damaged(files)) if files.len() == 1);
+        assert!(is_damaged, "{way:?}: {finished:?}");
+        assert!(checkpoints.unfinished(&quiet())?.is_some());
+        let now = SystemTime::now();
+        let finished = checkpoints.finish_without_damaged(way, now, &quiet())?;
+        let kept = finished.ok_or("nothing to finish")?.kept;
+        assert!(
+            kept.iter()
+                .any(|(path, why)| { path.to_string() == name && *why == WhyKept::Damaged })
+        );
+        assert_eq!(checkpoints.unfinished(&quiet())?, None);
     }
     Ok(())
 }

@@ -152,7 +152,7 @@ impl World {
     }
 
     pub(crate) fn record(&self) -> Result<Checkpoint, Box<dyn Error>> {
-        Ok(self.open()?.record(asked("a test"), &quiet())?)
+        Ok(self.open()?.record(asked("a test"), &quiet())?.checkpoint)
     }
 
     pub(crate) fn restore(&self, id: CheckpointId) -> Result<Restored, Box<dyn Error>> {

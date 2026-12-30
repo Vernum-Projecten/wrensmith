@@ -198,7 +198,10 @@ fn a_project_that_goes_away_gives_no_checkpoint() -> Answer {
         }
         fs::rename(&away, &game)?;
     }
-    assert_eq!(checkpoints.record(asked("two"), &quiet())?.files, 100);
+    assert_eq!(
+        checkpoints.record(asked("two"), &quiet())?.checkpoint.files,
+        100
+    );
     Ok(())
 }
 
@@ -215,7 +218,9 @@ fn what_vanishes_while_it_is_read_is_told() -> Answer {
         }
     };
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("one"), &Work::new(&progress, &|| true))?;
+    let made = checkpoints
+        .record(asked("one"), &Work::new(&progress, &|| true))?
+        .checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     let found: Vec<_> = left_out
         .iter()
@@ -253,7 +258,7 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
                 ..asked("one")
             };
             let made = checkpoints.record(new, &quiet());
-            let made = made.map_err(|error| text(&error))?;
+            let made = made.map_err(|error| text(&error))?.checkpoint;
             let file = checkpoints.file(made.id, "scene".as_ref(), 1_000_000, &quiet());
             if let Some(mut bytes) = file.map_err(|error| text(&error))? {
                 bytes.dedup();
@@ -307,7 +312,9 @@ fn a_file_that_never_stands_still_is_told() -> Answer {
         now: SystemTime::now(),
         ..asked("one")
     };
-    let made = checkpoints.record(new, &Work::new(&|_| {}, &goes_on))?;
+    let made = checkpoints
+        .record(new, &Work::new(&|_| {}, &goes_on))?
+        .checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     let whys: Vec<_> = left_out.iter().map(|one| one.why).collect();
     assert_eq!((made.files, whys), (0, vec![Why::KeepsChanging]));
@@ -386,7 +393,7 @@ fn the_time_goes_on_while_a_restore_waits() -> Answer {
     let world = World::new()?;
     world.write("main.rs", "1")?;
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("one"), &quiet())?;
+    let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
     world.write("main.rs", "2")?;
     let (send, receive) = std::sync::mpsc::channel();
     let send = Mutex::new(send);

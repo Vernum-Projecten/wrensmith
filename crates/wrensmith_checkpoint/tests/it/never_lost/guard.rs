@@ -313,7 +313,9 @@ impl Guard<'_> {
         let Some(error) = error else { return Ok(()) };
         let is_allowed = match &error {
             RestoreError::Before(StoreError::Stopped) => around.stops_after.is_some(),
-            RestoreError::Before(StoreError::Damaged(_)) => *lock(&self.is_damaged),
+            RestoreError::Before(StoreError::Damaged(_)) | RestoreError::Damaged(_) => {
+                *lock(&self.is_damaged)
+            }
             RestoreError::NoRights(_) => *lock(&self.is_closed),
             RestoreError::InUse(_) => cfg!(windows),
             // Somebody else changed something in the same moment.
