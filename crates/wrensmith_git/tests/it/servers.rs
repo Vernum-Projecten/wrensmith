@@ -255,13 +255,16 @@ fn conflicts_are_told_and_a_rebase_goes_on() -> Answer {
             game.git(&["merge", "--abort"])?;
             continue;
         }
-        let unsolved = problem(repository.go_on_with_rebase(&[], &quiet()))?;
+        let unsolved = problem(repository.go_on(&[], false, &quiet()))?;
         assert!(matches!(unsolved, Problem::Conflicts(_)));
-        let marked = problem(repository.go_on_with_rebase(&files, &quiet()))?;
-        assert!(matches!(marked, Problem::Conflicts(_)));
+        let marked = problem(repository.go_on(&files, false, &quiet()))?;
+        assert!(matches!(marked, Problem::HasMarks(_)));
         game.write("src/main.rs", "both\n")?;
-        let done = repository.go_on_with_rebase(&files, &quiet());
-        assert_eq!(done.map_err(|error| told(&error))?, Pulled::Joined);
+        let done = repository.go_on(&files, false, &quiet());
+        assert_eq!(
+            done.map_err(|error| told(&error))?,
+            wrensmith_git::WentOn::ToTheEnd
+        );
     }
     let state = repository.state(&quiet())?;
     assert!(

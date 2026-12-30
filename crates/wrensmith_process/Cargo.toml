@@ -44,6 +44,7 @@ alacritty_terminal.workspace = true
 miow.workspace = true
 polling.workspace = true
 process-wrap = { workspace = true, features = ["creation-flags", "job-object", "kill-on-drop"] }
+sysinfo.workspace = true
 win32job.workspace = true
 windows-registry.workspace = true
 winsafe.workspace = true

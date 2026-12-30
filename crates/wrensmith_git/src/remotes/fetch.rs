@@ -10,7 +10,7 @@ use crate::names::{BranchName, CommitId, RemoteName, RepoPath};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
-use crate::state::{Apart, Change, GoingOn, what_goes_on};
+use crate::state::{Apart, Change, what_goes_on};
 
 /// What to do with the copies of branches that are gone from the server.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -70,7 +70,8 @@ impl Repository {
         self.check_server(&from, false, watch)?;
         let order = Order::work(&["fetch", "--progress", "--no-recurse-submodules"]);
         let order = match gone {
-            Gone::Keep => order,
+            // The settings can say the other thing.
+            Gone::Keep => order.fixed("--no-prune"),
             Gone::Forget => order.fixed("--prune"),
         };
         let done = self.run(order.word(Word::name(from.foreign())?), watch)?;
@@ -165,7 +166,7 @@ impl Repository {
         if done.ended.went_well() {
             return Ok(Pulled::Joined);
         }
-        self.after_joining(done, to, watch)
+        self.after_joining(done, to, watch).map(Pulled::Conflicts)
     }
 
     fn merge(
@@ -188,12 +189,12 @@ impl Repository {
     }
 
     /// Finds out whether there are conflicts, or another problem.
-    fn after_joining(
+    pub(crate) fn after_joining(
         &self,
         done: Done,
         to: CommitId,
         watch: &Watch<'_>,
-    ) -> Result<Pulled, GitError> {
+    ) -> Result<Vec<RepoPath>, GitError> {
         if what_goes_on(self, watch)?.is_none() {
             return Err(self.why_not(done, &Place::Commit(to), watch));
         }
@@ -203,7 +204,7 @@ impl Repository {
         if open.is_empty() {
             Err(GitError::after(done))
         } else {
-            Ok(Pulled::Conflicts(open))
+            Ok(open)
         }
     }
 
@@ -235,35 +236,6 @@ impl Repository {
         let settings = String::from_utf8_lossy(&done.output);
         let own = format!("branch.{}.rebase", branch.foreign().raw());
         Ok(read_join(&settings, &own))
-    }
-
-    /// Goes on with a rebase, after the person chose in every file with a conflict.
-    ///
-    /// `solved` are those files. It returns the next conflicts, or [`Pulled::Joined`] at the end.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Problem::Conflicts`] when a file is not solved, [`Problem::NothingGoesOn`] when there is
-    /// no rebase, or another problem.
-    pub fn go_on_with_rebase(
-        &self,
-        solved: &[RepoPath],
-        watch: &Watch<'_>,
-    ) -> Result<Pulled, GitError> {
-        let state = self.plain_state(false, watch)?;
-        if !matches!(state.going_on, Some(GoingOn::Rebase { .. })) {
-            return Err(Problem::NothingGoesOn.into());
-        }
-        self.put_solved(&state, solved, watch)?;
-        self.person(watch)?;
-        let last = self.last(watch)?.ok_or(Problem::NoCommit)?;
-        let order = Order::work(&["rebase", "--continue"]);
-        let done = self.run_on_files(order, None, &watch.without_stop())?;
-        if done.ended.went_well() {
-            Ok(Pulled::Joined)
-        } else {
-            self.after_joining(done, last, watch)
-        }
     }
 }
 

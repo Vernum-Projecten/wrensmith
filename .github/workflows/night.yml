@@ -104,6 +104,26 @@ jobs:
           tool: cargo-nextest@0.9.154
       - name: Tests in a release build, with much random input
         run: cargo nextest run --release --locked --workspace --no-fail-fast
+      # A pull request tries some of these moments. On Windows a hook cannot end the Git around it.
+      - name: End Git at every moment while it copies, undoes and moves commits
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
+        run: |
+          cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
+            -E 'test(every_kill_point)'
+      # The oldest Git that the app takes does other things after a kill.
+      - name: The same with the oldest Git
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends zlib1g-dev
+          sources="$RUNNER_TEMP/git-sources"
+          git clone --quiet --depth 1 --branch v2.34.1 https://github.com/git/git "$sources"
+          make -C "$sources" -j4 prefix="$RUNNER_TEMP/git" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 \
+            NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 NO_TCLTK=1 install
+          PATH="$RUNNER_TEMP/git/bin:$PATH"
+          git --version | grep -F 2.34.1
+          cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
+            -E 'test(every_kill_point)'
       # No limit of the engine may refuse a model that Bevy shows, and the view rests (ADR 0039).
       - name: Show every model of the examples of Bevy
         if: ${{ !cancelled() }}
