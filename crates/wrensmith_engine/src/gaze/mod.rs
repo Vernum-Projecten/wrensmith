@@ -33,7 +33,7 @@ use bevy::math::Vec3;
 use wrensmith_link::message::ViewSide;
 
 use crate::view::ViewCamera;
-pub(crate) use fly::{Flight, SPEEDS, Speed};
+pub(crate) use fly::{Flight, SPEEDS, Speed, UpIsDown};
 pub(crate) use kept::{Kept, bring_back, keep};
 pub(crate) use look::{Eye, EyeItem, Gaze, Look, turn_of};
 pub(crate) use travel::{Journey, go, go_at_once, now};

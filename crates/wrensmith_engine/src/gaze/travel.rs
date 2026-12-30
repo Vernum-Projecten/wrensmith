@@ -68,7 +68,7 @@ pub(crate) fn go(world: &mut World, to: Look, side: ViewSide) {
     camera.gaze.side = side;
     world.resource_mut::<Journey>().0 = Some(Way {
         from,
-        to,
+        to: to.limited(),
         side,
         gone: None,
     });
@@ -82,7 +82,7 @@ pub(crate) fn go_at_once(world: &mut World, to: Look, side: ViewSide) {
         camera.control.current_motion = CurrentMotion::default();
         camera.gaze.side = side;
         let has_depth = !camera.is_without_depth_from(side);
-        camera.set_look(to, has_depth);
+        camera.set_look(to.limited(), has_depth);
     }
 }
 

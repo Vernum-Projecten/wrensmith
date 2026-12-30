@@ -17,7 +17,7 @@ use wrensmith_link::message::{
 use wrensmith_scene::ThingId;
 
 use super::words;
-use crate::gaze::{Eye, Look, SPEEDS, Speed, go, go_at_once, now, turn_of};
+use crate::gaze::{Eye, Look, SPEEDS, Speed, UpIsDown, go, go_at_once, now, turn_of};
 use crate::pace::Redraw;
 use crate::scene::{Scenes, ShownScene};
 use crate::select::{self, Bodies, Selected};
@@ -39,6 +39,8 @@ pub(super) fn state(world: &mut World) -> ViewState {
     state.grid = shown.grid;
     state.lights = shown.lights;
     state.cameras = shown.cameras;
+    state.empty = shown.empty;
+    state.up_is_down = world.resource::<UpIsDown>().0;
     state.speed = Amount::new(world.resource::<Speed>().0).unwrap_or_default();
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
     if let Ok(camera) = cameras.single_mut(world) {
@@ -85,6 +87,7 @@ pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewSt
     let mut tools = *world.resource::<Tools>();
     let mut shown = *world.resource::<Shown>();
     let mut speed = *world.resource::<Speed>();
+    let mut up_is_down = *world.resource::<UpIsDown>();
     let is_step = |step: Amount| (step.get() > 0.0).then_some(());
     for change in changes {
         match *change {
@@ -105,8 +108,10 @@ pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewSt
                 HelperKind::Grid => shown.grid = is,
                 HelperKind::Lights => shown.lights = is,
                 HelperKind::Cameras => shown.cameras = is,
+                HelperKind::Empty => shown.empty = is,
                 _ => return Err(Refusal::NotUnderstood),
             },
+            ViewChange::UpIsDown(is) => up_is_down = UpIsDown(is),
             ViewChange::Speed(wanted) => {
                 is_step(wanted).ok_or(Refusal::NotUnderstood)?;
                 speed = Speed(wanted.get().clamp(SPEEDS.0, SPEEDS.1));
@@ -114,9 +119,15 @@ pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewSt
             _ => return Err(Refusal::NotUnderstood),
         }
     }
+    let old = *world.resource::<Tools>();
+    if (old.tool, old.space) != (tools.tool, tools.space) {
+        // A drag has one meaning from its begin to its end.
+        tools::let_go(world);
+    }
     world.insert_resource(tools);
     world.insert_resource(shown);
     world.insert_resource(speed);
+    world.insert_resource(up_is_down);
     world.resource_mut::<Redraw>().ask();
     Ok(state(world))
 }

@@ -55,8 +55,8 @@ pub(super) enum Hand {
     Drags(MouseButton),
     /// The camera flies.
     Flies,
-    /// It holds a handle. Bevy does the rest.
-    Handles,
+    /// It holds a handle, and is here now. Bevy does the rest.
+    Handles(Vec2),
 }
 
 pub(super) fn add_to(app: &mut App) {
@@ -64,7 +64,8 @@ pub(super) fn add_to(app: &mut App) {
         .add_systems(PreUpdate, follow.in_set(BeforeMoving));
 }
 
-/// Forgets what the pointer was about to do, because nobody knows where the buttons went up.
+/// Ends what the pointer does, where it is now. Nobody knows where the buttons went up, or another
+/// scene comes into the view.
 pub(crate) fn let_go(world: &mut World) {
     let Some(hand) = world.get_resource::<Hand>().copied() else {
         return;
@@ -76,8 +77,9 @@ fn end(world: &mut World, hand: Hand) {
     match hand {
         Hand::Drags(_) => with_camera(world, |mut camera| camera.control.end_move()),
         Hand::Flies => world.resource_mut::<Flight>().0 = false,
+        Hand::Handles(_) => handles::end(world),
         Hand::Idle => return,
-        Hand::Pressed(_) | Hand::Around(..) | Hand::Handles => {}
+        Hand::Pressed(_) | Hand::Around(..) => {}
     }
     world.insert_resource(Hand::Idle);
     world.resource_mut::<Redraw>().ask();
@@ -122,7 +124,7 @@ fn follow(world: &mut World, mut read: Local<MessageCursor<WindowEvent>>, mut la
             WindowEvent::KeyboardInput(key) if key.key_code == KeyCode::Escape => {
                 let hand = *world.resource::<Hand>();
                 match hand {
-                    Hand::Handles => handles::cancel(world),
+                    Hand::Handles(_) => handles::cancel(world),
                     Hand::Pressed(_) | Hand::Around(..) => {}
                     _ => continue,
                 }
@@ -186,7 +188,7 @@ fn press(world: &mut World, button: MouseButton, at: Vec2) {
             with_camera(world, |mut camera| camera.begin(drag, Some(place)));
             Hand::Drags(button)
         }
-        (MouseButton::Left, None) if handles::is_at_handle(world) => Hand::Handles,
+        (MouseButton::Left, None) if handles::is_at_handle(world) => Hand::Handles(at),
         (MouseButton::Left, None) => Hand::Pressed(at),
         (MouseButton::Right, None) => {
             world.resource_mut::<Journey>().stop();
@@ -203,6 +205,7 @@ fn moves(world: &mut World, to: Vec2) {
     let hand = match *world.resource::<Hand>() {
         Hand::Pressed(from) if from.distance(to) > DRAG => Hand::Around(from, to),
         Hand::Around(from, _) => Hand::Around(from, to),
+        Hand::Handles(_) => Hand::Handles(to),
         _ => return,
     };
     world.insert_resource(hand);
@@ -225,7 +228,7 @@ fn release(world: &mut World, button: MouseButton, at: Vec2) {
             select::select_between(world, (from, at), how);
         }
         (Hand::Drags(held), _) if held == button => {}
-        (Hand::Flies, MouseButton::Right) | (Hand::Handles, MouseButton::Left) => {}
+        (Hand::Flies, MouseButton::Right) | (Hand::Handles(_), MouseButton::Left) => {}
         _ => return,
     }
     end(world, hand);
@@ -235,7 +238,7 @@ fn roll(world: &mut World, wheel: &MouseWheel, at: Vec2) {
     // The flight takes its speed from the wheel by itself.
     if matches!(
         world.resource::<Hand>(),
-        Hand::Flies | Hand::Drags(_) | Hand::Handles
+        Hand::Flies | Hand::Drags(_) | Hand::Handles(_)
     ) {
         return;
     }

@@ -35,9 +35,11 @@ use bevy::transform::components::Transform;
 use bevy::utils::default;
 use bevy::window::{PrimaryWindow, Window};
 use bevy::world_serialization::DynamicWorldRoot;
+use wrensmith_link::message::{Input, InputNumber};
 
 use super::Redraw;
 use super::redraw::is_worked_out;
+use crate::input;
 use crate::picture::Outlook;
 use crate::scene::Files;
 use crate::show::GridLook;
@@ -80,6 +82,19 @@ pub(crate) fn round(app: &mut App) -> bool {
         world.clear_trackers();
     }
     draws
+}
+
+/// Lets the engine hear inputs that came together, and works as many rounds as they need.
+pub(crate) fn hear(app: &mut App, inputs: &[Input]) {
+    for input in inputs {
+        input::add(app.world_mut(), InputNumber::default(), Some(input.clone()));
+    }
+    let mut more = input::give_round(app.world_mut());
+    round(app);
+    while more {
+        more = input::give_round(app.world_mut());
+        round(app);
+    }
 }
 
 /// Works until nothing asks for a picture, and says whether that happens.

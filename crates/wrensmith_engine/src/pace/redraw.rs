@@ -86,6 +86,11 @@ impl Redraw {
         self.drew
     }
 
+    /// Notes that the last round did not draw, because another one follows right away.
+    pub(super) const fn draws_later(&mut self) {
+        self.drew = false;
+    }
+
     /// Notes that a message came that asks for no picture by itself.
     pub(crate) const fn keep_message(&mut self) {
         self.kept = self.kept.saturating_add(1);

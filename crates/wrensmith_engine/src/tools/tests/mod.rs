@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+mod drags;
+
 use bevy::app::App;
 use bevy::asset::Assets;
 use bevy::camera::Camera;
@@ -20,9 +22,9 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::OpenScene;
 
-use super::table::{Table, button, camera, key, shift, thing, to};
 use crate::questions::{change_view, move_camera, move_things};
 use crate::scene::{self, Scenes, split_done};
+use crate::tools::table::{Table, button, camera, key, shift, thing, to};
 
 /// Two cubes, and one inside a thing that is turned and moved.
 fn table() -> Table {

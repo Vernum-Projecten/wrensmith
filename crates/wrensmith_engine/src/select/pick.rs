@@ -27,6 +27,7 @@ use bevy::shape::{Aabb3d, RayCast3d};
 use bevy::transform::components::GlobalTransform;
 use wrensmith_scene::ThingId;
 
+use super::body::Bodies;
 use crate::scene::ShownScene;
 use crate::show::Shown;
 use crate::view::ViewCamera;
@@ -52,16 +53,23 @@ type Marked = (
 pub(crate) enum Mark {
     Light,
     Camera,
+    /// Something that has nothing to show.
+    Empty,
 }
 
-/// The lights and cameras of the scene that have a mark in the view, because nothing else shows
-/// where they are.
+type Bare = (Entity, &'static GlobalTransform);
+
+/// The things of the scene that have a mark in the view, because nothing else shows where they are.
 #[derive(SystemParam)]
 pub(crate) struct Marks<'w, 's> {
     scene: Res<'w, ShownScene>,
     shown: Res<'w, Shown>,
     lights: Query<'w, 's, Marked, IsLight>,
     cameras: Query<'w, 's, Marked, (With<Camera>, Without<ViewCamera>)>,
+    others: Query<'w, 's, Bare, (Without<Aabb>, Without<Camera>)>,
+    bodies: Bodies<'w, 's>,
+    parents: Query<'w, 's, &'static ChildOf>,
+    visible: Query<'w, 's, &'static InheritedVisibility>,
 }
 
 impl Marks<'_, '_> {
@@ -74,6 +82,22 @@ impl Marks<'_, '_> {
     pub(crate) fn contains(&self, entity: Entity) -> bool {
         (self.shown.lights && self.lights.contains(entity))
             || (self.shown.cameras && self.cameras.contains(entity))
+            || (self.shown.empty && self.is_empty(entity))
+    }
+
+    /// Whether something of the scene has a place and nothing to show there, also not inside it.
+    pub(crate) fn is_empty(&self, entity: Entity) -> bool {
+        self.others.contains(entity)
+            && !self.lights.contains(entity)
+            && self.scene.has_own_place(entity)
+            && self.bodies.parts(entity).next().is_none()
+    }
+
+    /// Whether something is hidden, or what it is in. What only holds a place does not know that itself.
+    fn is_hidden(&self, entity: Entity) -> bool {
+        let mut all = std::iter::once(entity).chain(self.parents.iter_ancestors(entity));
+        let nearest = all.find_map(|entity| self.visible.get(entity).ok());
+        nearest.is_some_and(|visible| !visible.get())
     }
 
     /// Returns each one that shows, with its place.
@@ -82,10 +106,14 @@ impl Marks<'_, '_> {
         let lights = lights.filter(|_| self.shown.lights);
         let cameras = self.cameras.iter().map(|camera| (camera, Mark::Camera));
         let cameras = cameras.filter(|_| self.shown.cameras);
-        lights
+        let marked = lights
             .chain(cameras)
             .filter(|((entity, _, visible), _)| visible.get() && self.scene.is_thing(*entity))
-            .map(|((entity, place, _), mark)| (entity, place, mark))
+            .map(|((entity, place, _), mark)| (entity, place, mark));
+        let empty = self.others.iter().filter(|(entity, _)| {
+            self.shown.empty && self.is_empty(*entity) && !self.is_hidden(*entity)
+        });
+        marked.chain(empty.map(|(entity, place)| (entity, place, Mark::Empty)))
     }
 }
 

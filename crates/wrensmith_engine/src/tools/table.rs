@@ -19,7 +19,7 @@ use wrensmith_scene::ThingId;
 
 use crate::gaze::{Eye, Look};
 use crate::input;
-use crate::pace::tests::{engine, rests, round};
+use crate::pace::tests::{engine, hear, rests, round};
 use crate::scene::{self, Scenes, ShownScene, opened};
 use crate::select::{self, Selected};
 use crate::view::ViewCamera;
@@ -98,10 +98,7 @@ impl Table {
     }
 
     pub(crate) fn hear(&mut self, inputs: &[Input]) {
-        for input in inputs {
-            input::give(self.app.world_mut(), input);
-        }
-        self.rounds(1);
+        hear(&mut self.app, inputs);
     }
 
     pub(crate) fn thing(&self, name: &str) -> ThingId {

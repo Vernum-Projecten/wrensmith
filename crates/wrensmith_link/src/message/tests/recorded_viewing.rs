@@ -101,7 +101,12 @@ fn options() -> Vec<Sample> {
             kind: HelperKind::Cameras,
             shown: false,
         },
+        ViewChange::Helper {
+            kind: HelperKind::Empty,
+            shown: false,
+        },
         ViewChange::Speed(amount(4.0)),
+        ViewChange::UpIsDown(true),
     ];
     let state = ViewState::default();
     let news = Event::ViewChanged {

@@ -6,7 +6,7 @@ use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
 use wrensmith_link::message::{
     Amount, Button, CameraMove, CameraPlace, CameraStand, Input, Key, PathInProject, Point,
-    Position, Scroll, ViewSide,
+    Position, Scroll, ViewChange, ViewSide,
 };
 
 use super::{Eye, now};
@@ -231,6 +231,96 @@ fn it_flies_while_the_right_button_is_down() {
     assert!(turned.x > 0.05, "it looks along {turned}");
     table.hear(&[letter('w', false), button(Button::Right, false)]);
     table.rest();
+}
+
+#[test]
+fn up_and_down_can_be_the_other_way_round() {
+    for up_is_down in [false, true] {
+        let mut table = table();
+        let change = [ViewChange::UpIsDown(up_is_down)];
+        let state = change_view(table.app.world_mut(), &change).expect("it changes");
+        assert_eq!(state.up_is_down, up_is_down);
+        table.hear(&[to(SIZE / 2.0), button(Button::Right, true)]);
+        table.hear(&[to(SIZE / 2.0 + Vec2::new(60.0, -60.0))]);
+        let forward = table.eye().forward();
+        assert_eq!(forward.y < 0.0, up_is_down, "{forward}");
+        assert!(forward.x > 0.01, "left and right stay: {forward}");
+        table.hear(&[button(Button::Right, false)]);
+        table.rest();
+    }
+}
+
+#[test]
+fn it_goes_faster_from_far_away() {
+    let mut ways = Vec::new();
+    for distance in [10.0, 1000.0] {
+        let mut table = table();
+        let place = |z| Position::new(0.0, 0.0, z).expect("a place");
+        let stand = CameraStand {
+            at: place(distance),
+            target: place(0.0),
+        };
+        go(&mut table, &CameraMove::Stand(stand));
+        let start = table.eye().translation;
+        // Beside every thing, where only the distance to the middle counts.
+        let from = Vec2::new(100.0, 100.0);
+        table.hear(&[to(from), button(Button::Middle, true)]);
+        table.hear(&[to(from + Vec2::new(100.0, 0.0))]);
+        table.rounds(20);
+        table.hear(&[button(Button::Middle, false)]);
+        table.rest();
+        let slid = table.eye().translation.distance(start);
+        let start = table.eye().translation;
+        let by = Point::new(0.0, -1.0).expect("a way");
+        let by = Scroll::Lines { by };
+        table.hear(&[Input::Wheel { by }]);
+        table.rest();
+        ways.push([slid, table.eye().translation.distance(start)]);
+    }
+    let [near, far] = ways.as_slice() else {
+        panic!("{ways:?}");
+    };
+    for (near, far) in near.iter().zip(far) {
+        assert!((far / near / 100.0 - 1.0).abs() < 0.05, "{near} {far}");
+    }
+}
+
+#[test]
+fn a_look_without_end_has_a_limit() {
+    let most = f32::MAX;
+    let place = |x, y, z| Position::new(x, y, z).expect("a place");
+    let amount = |by| Amount::new(by).expect("a number");
+    let back = |side, height| {
+        CameraMove::Return(CameraPlace {
+            camera: CameraStand {
+                at: place(0.0, 0.0, 10.0),
+                target: place(0.0, 0.0, 0.0),
+            },
+            side,
+            height: amount(height),
+        })
+    };
+    let (right, up) = (amount(most), amount(most));
+    for to in [
+        back(ViewSide::Free, most),
+        back(ViewSide::Free, 1e-40),
+        back(ViewSide::Top, most),
+        CameraMove::Pan { right, up },
+        CameraMove::Zoom {
+            factor: amount(1e-40),
+        },
+    ] {
+        let mut table = table();
+        table.select(&["Box"]);
+        go(&mut table, &to);
+        let eye = table.eye();
+        assert!(eye.is_finite(), "{to:?}: {eye:?}");
+        go(&mut table, &CameraMove::Everything);
+        assert!(
+            table.eye().translation.length() < 1e4,
+            "it finds nothing back"
+        );
+    }
 }
 
 #[test]

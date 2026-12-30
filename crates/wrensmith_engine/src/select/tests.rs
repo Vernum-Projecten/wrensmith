@@ -190,3 +190,89 @@ fn everything_the_other_way_round_and_nothing() {
     let refused = select_things(table.app.world_mut(), question);
     assert_eq!(refused, Err(Refusal::NoSuchThing));
 }
+
+/// Something that only holds a place, a lamp and a camera, each also inside something hidden.
+fn signs() -> String {
+    let hidden = "bevy_camera::visibility::Visibility::Hidden";
+    let three = |end: &str, y: f32| {
+        [
+            thing(&format!("Empty{end}"), [-3.0, y, 0.0], ""),
+            format!("{} {LAMP}", thing(&format!("Lamp{end}"), [0.0, y, 0.0], "")),
+            format!(
+                "{} bevy_camera::components::Camera3d",
+                thing(&format!("Eye{end}"), [3.0, y, 0.0], "")
+            ),
+        ]
+        .join(" -- ")
+    };
+    let holder = thing("Holder", [0.0; 3], &three("Inside", -2.0));
+    let all = [camera(), three("", 2.0), format!("{holder} {hidden}")];
+    format!("bevy_ecs::hierarchy::Children [ {} ]", all.join(" -- "))
+}
+
+#[test]
+fn everything_without_a_body_has_a_mark_also_after_opening_again() {
+    let mut table = Table::with(&[camera()], &[]);
+    let path = table.path.clone();
+    let other = wrensmith_link::message::PathInProject::try_from("assets/b.bsn".to_owned());
+    let other = other.expect("a path");
+    let everything = [Vec2::splat(2.0), SIZE - 2.0];
+    let open = |table: &mut Table| {
+        scene::add(table.app.world_mut(), scene::opened(&path, &signs()));
+        table.rounds(4);
+    };
+    open(&mut table);
+    for how in 0..3 {
+        match how {
+            0 => {}
+            1 => {
+                scene::close(table.app.world_mut(), &path).expect("it was open");
+                table.rounds(2);
+                open(&mut table);
+            }
+            _ => {
+                scene::add(table.app.world_mut(), scene::opened(&other, "#Nothing"));
+                table.rounds(4);
+                assert!(scene::show_open(table.app.world_mut(), &path));
+                table.rounds(4);
+            }
+        }
+        // Nothing hidden is found, neither by a box nor by a click.
+        table.drag(Button::Left, &everything);
+        let mut found = table.selected();
+        found.sort();
+        assert_eq!(found, ["Empty", "Eye", "Lamp"], "{how}");
+        for (name, x) in [("Empty", -3.0), ("Lamp", 0.0), ("Eye", 3.0)] {
+            let at = table.in_view(Vec3::new(x, 2.0, 0.0));
+            click(&mut table, at);
+            assert_eq!(table.selected(), [name]);
+            let at = table.in_view(Vec3::new(x, -2.0, 0.0));
+            click(&mut table, at);
+            assert!(table.selected().is_empty(), "{name} is hidden");
+        }
+    }
+    let hide = ViewChange::Helper {
+        kind: HelperKind::Empty,
+        shown: false,
+    };
+    change_view(table.app.world_mut(), &[hide]).expect("it hides");
+    let at = table.in_view(Vec3::new(-3.0, 2.0, 0.0));
+    click(&mut table, at);
+    assert!(table.selected().is_empty(), "its mark is hidden");
+    table.rest();
+}
+
+#[test]
+fn a_hidden_thing_is_not_found() {
+    let hidden = "bevy_camera::visibility::Visibility::Hidden";
+    let things = [
+        camera(),
+        format!("{} {hidden}", thing("Front", [0.0; 3], "")),
+        thing("Back", [0.0, 0.0, -3.0], ""),
+    ];
+    let mut table = Table::with(&things, &["Front", "Back"]);
+    click(&mut table, SIZE / 2.0);
+    assert_eq!(table.selected(), ["Back"]);
+    table.drag(Button::Left, &[Vec2::splat(2.0), SIZE - 2.0]);
+    assert_eq!(table.selected(), ["Back"]);
+}

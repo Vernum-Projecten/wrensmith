@@ -74,9 +74,11 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             Err(ended) => return ended,
         };
         clock.begins(Instant::now());
+        // A question can be about what the inputs before it did.
+        let more = input::give_round(app.world_mut());
         disk::work(app.world_mut());
         questions::work(app.world_mut());
-        let (moves, is_late) = update(app);
+        let (moves, is_late) = update(app, more);
         if let Some(why) = card.trouble() {
             return Ended::Broken(why);
         }
@@ -132,11 +134,8 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
             }
             FromApp::Gone(how) => return Err(Ended::Gone(how)),
             FromApp::Asked(asked) => world.resource_mut::<Questions>().add(asked),
-            FromApp::Input { number, input } => {
-                input::give(world, &input);
-                view::note_input(world, number);
-            }
-            FromApp::UnknownInput { number } => view::note_input(world, number),
+            FromApp::Input { number, input } => input::add(world, number, Some(input)),
+            FromApp::UnknownInput { number } => input::add(world, number, None),
             // NOTE: our own design; a newer link has a message that this engine cannot know.
             _ => {}
         }
@@ -149,8 +148,16 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
 /// This is `App::update` with a choice. The part of Bevy that draws hears what changed in rounds
 /// without drawing the next time: the lists of what is gone stay until then, and
 /// `redraw::keep_messages` keeps the messages.
-fn update(app: &mut App) -> (bool, bool) {
+///
+/// Inputs that need rounds of their own get them here, and only the last one draws.
+fn update(app: &mut App, more: bool) -> (bool, bool) {
     app.main_mut().run_default_schedule();
+    let mut more = more;
+    while more {
+        app.world_mut().resource_mut::<Redraw>().draws_later();
+        more = input::give_round(app.world_mut());
+        app.main_mut().run_default_schedule();
+    }
     let outlook = app.sub_app_mut(RenderApp).world_mut();
     let outlook = picture::look_ahead(outlook);
     let mut redraw = app.world_mut().resource_mut::<Redraw>();

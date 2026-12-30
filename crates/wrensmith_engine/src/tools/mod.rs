@@ -9,6 +9,7 @@
 mod area;
 mod hand;
 mod handles;
+mod outside;
 mod shift;
 #[cfg(test)]
 pub(crate) mod table;

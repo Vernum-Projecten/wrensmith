@@ -43,6 +43,8 @@ pub enum ViewChange {
     },
     /// How fast the camera flies, in units of the scene in a second. It has to be more than 0.
     Speed(Amount),
+    /// Whether the camera looks down when the pointer goes up while it flies, as in an aeroplane.
+    UpIsDown(bool),
 }
 
 /// How the surfaces in the view look.
@@ -73,6 +75,8 @@ pub enum HelperKind {
     Lights,
     /// A mark at each camera of the scene, and what it sees.
     Cameras,
+    /// A mark at each thing that has nothing to show, such as one that only holds a place.
+    Empty,
     /// Something that this version does not know.
     #[serde(other)]
     Unknown,
@@ -113,8 +117,12 @@ pub struct ViewState {
     pub lights: bool,
     /// Whether the marks of the cameras show.
     pub cameras: bool,
+    /// Whether the marks of the things that have nothing to show do.
+    pub empty: bool,
     /// How fast the camera flies, in units of the scene in a second.
     pub speed: Amount,
+    /// Whether it looks down when the pointer goes up.
+    pub up_is_down: bool,
 }
 
 impl Default for ViewState {
@@ -134,7 +142,9 @@ impl Default for ViewState {
             grid: true,
             lights: true,
             cameras: true,
+            empty: true,
             speed: Amount::new(4.0).unwrap_or_default(),
+            up_is_down: false,
         }
     }
 }

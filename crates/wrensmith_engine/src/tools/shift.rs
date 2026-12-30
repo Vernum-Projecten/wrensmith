@@ -5,8 +5,9 @@
 
 use std::collections::HashSet;
 
+use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
-use bevy::ecs::system::RunSystemOnce as _;
+use bevy::ecs::system::{Query, RunSystemOnce as _};
 use bevy::ecs::world::World;
 use bevy::math::{Affine3A, Quat, Vec3};
 use bevy::transform::components::{GlobalTransform, Transform};
@@ -32,6 +33,25 @@ pub(crate) enum Shift {
     Scale(Vec3, Quat),
 }
 
+impl Shift {
+    /// Returns the same kind of change that changes nothing.
+    pub(super) const fn none(self) -> Self {
+        match self {
+            Self::Move(_) => Self::Move(Vec3::ZERO),
+            Self::Turn(_) => Self::Turn(Quat::IDENTITY),
+            Self::Scale(_, axes) => Self::Scale(Vec3::ONE, axes),
+        }
+    }
+
+    pub(super) fn is_nothing(self) -> bool {
+        match self {
+            Self::Move(by) => by == Vec3::ZERO,
+            Self::Turn(by) => by.is_near_identity(),
+            Self::Scale(by, _) => by == Vec3::ONE,
+        }
+    }
+}
+
 /// Where a thing was before it moved.
 #[derive(Clone, Copy, Debug)]
 struct Start {
@@ -40,6 +60,29 @@ struct Start {
     world: Vec3,
     /// From what the thing is in to the world.
     parent: Affine3A,
+    /// The turn of what the thing is in.
+    around: Quat,
+}
+
+type Parents<'w, 's> = Query<'w, 's, &'static ChildOf>;
+type Places<'w, 's> = Query<'w, 's, &'static Transform>;
+
+/// Returns the turn of something in the world. Its matrix has none when something is as flat as
+/// paper, and then only the places on the way there know it.
+fn turn_of(entity: Entity, global: &GlobalTransform, parents: &Parents, places: &Places) -> Quat {
+    let turn = global.rotation();
+    if turn.is_finite() && turn.is_normalized() {
+        return turn;
+    }
+    let all = std::iter::once(entity).chain(parents.iter_ancestors(entity));
+    let turns = all.filter_map(|entity| places.get(entity).ok());
+    let turn = turns.fold(Quat::IDENTITY, |inner, place| place.rotation * inner);
+    let turn = turn.normalize();
+    if turn.is_finite() {
+        turn
+    } else {
+        Quat::IDENTITY
+    }
 }
 
 /// Things that move together.
@@ -63,9 +106,7 @@ impl Group {
         });
         let found: Vec<_> = found.collect();
         let entities: HashSet<_> = found.iter().map(|(_, entity)| *entity).collect();
-        let gather = move |parents: bevy::ecs::system::Query<&ChildOf>,
-                           places: bevy::ecs::system::Query<&Transform>,
-                           helper: TransformHelper| {
+        let gather = move |parents: Parents, places: Places, helper: TransformHelper| {
             let outer = found.iter().filter(|(_, entity)| {
                 // What has no place of its own, such as the list of a whole scene, moves nothing.
                 let around = parents.iter_ancestors(*entity);
@@ -75,14 +116,21 @@ impl Group {
             let starts = outer.filter_map(|(thing, entity)| {
                 let global = helper.compute_global_transform(*entity).ok()?;
                 let parent = parents.get(*entity).ok().map(ChildOf::parent);
-                let parent = parent.and_then(|parent| helper.compute_global_transform(parent).ok());
+                let parent = parent.and_then(|parent| {
+                    let global = helper.compute_global_transform(parent).ok()?;
+                    Some((global, turn_of(parent, &global, &parents, &places)))
+                });
+                let (parent, around) = parent.unwrap_or_default();
                 let start = Start {
                     thing: *thing,
                     place: *places.get(*entity).ok()?,
                     world: global.translation(),
-                    parent: parent.unwrap_or(GlobalTransform::IDENTITY).affine(),
+                    parent: parent.affine(),
+                    around,
                 };
-                Some((start, global.rotation()))
+                let turn = turn_of(*entity, &global, &parents, &places);
+                // Another program can have written a place that no number holds in the world.
+                start.world.is_finite().then_some((start, turn))
             });
             starts.collect::<Vec<_>>()
         };
@@ -97,6 +145,23 @@ impl Group {
             all,
             middle: least.midpoint(most),
             turn,
+        })
+    }
+
+    /// Whether every thing that is still there is where it was before a shift.
+    pub(super) fn is_back(&self, world: &World, after: Shift) -> bool {
+        let shown = world.resource::<ShownScene>();
+        self.all.iter().all(|start| {
+            let entity = shown.entity_of(start.thing);
+            let now = entity.and_then(|entity| world.get::<Transform>(entity));
+            now.is_none_or(|now| {
+                now.translation == start.place.translation
+                    && match after {
+                        Shift::Move(_) => true,
+                        Shift::Turn(_) => now.rotation == start.place.rotation,
+                        Shift::Scale(..) => now.scale == start.place.scale,
+                    }
+            })
         })
     }
 
@@ -115,11 +180,12 @@ impl Group {
             if !new.is_finite() {
                 continue;
             }
-            let has_part = document.thing(start.thing).is_some_and(|thing| {
-                let mut parts = thing.parts();
-                parts.any(|part| part.key().raw() == TRANSFORM)
-            });
-            if !has_part {
+            // Somebody else can remove one of them during a drag.
+            let Some(thing) = document.thing(start.thing) else {
+                continue;
+            };
+            let mut parts = thing.parts();
+            if !parts.any(|part| part.key().raw() == TRANSFORM) {
                 edits.push(Edit::AddPart {
                     things: vec![start.thing],
                     part: write_all(&new),
@@ -151,7 +217,13 @@ impl Group {
 
 impl Start {
     /// Returns the place that the thing has afterwards, in what it is in.
+    ///
+    /// A thing inside one that is scaled unevenly can only come near to a turn, because it would have
+    /// to get slanted edges, and `Transform` of Bevy has none.
     fn after(&self, shift: Shift, middle: Vec3) -> Transform {
+        if shift.is_nothing() {
+            return self.place;
+        }
         let into = self.parent.inverse();
         let mut new = self.place;
         let mut go_to = |place: Vec3| new.translation = into.transform_point3(place);
@@ -159,8 +231,13 @@ impl Start {
             Shift::Move(by) => go_to(self.world + by),
             Shift::Turn(by) => {
                 go_to(middle + by * (self.world - middle));
-                let (_, around, _) = self.parent.to_scale_rotation_translation();
-                new.rotation = (around.inverse() * by * around * self.place.rotation).normalize();
+                let by = self.around.inverse() * by * self.around;
+                // A turn looks the other way round in a mirror.
+                let (scale, ..) = self.parent.to_scale_rotation_translation();
+                let mirror = scale.signum();
+                let axis = by.xyz() * mirror * mirror.element_product();
+                let by = Quat::from_vec4(axis.extend(by.w));
+                new.rotation = (by * self.place.rotation).normalize();
             }
             Shift::Scale(by, axes) => {
                 let away = axes.inverse() * (self.world - middle);
@@ -252,6 +329,20 @@ pub(crate) fn duplicate(
         owner.is_none_or(|(owner, _)| !added.contains(&owner))
     };
     done.changes.added.into_iter().filter(is_outer).collect()
+}
+
+/// Removes the things that are still there.
+pub(super) fn remove(world: &mut World, scene: &PathInProject, things: Vec<ThingId>) {
+    let Some(opened) = world.resource::<Scenes>().get(scene) else {
+        return;
+    };
+    let document = opened.scene.document();
+    let mut things = things;
+    things.retain(|thing| document.thing(*thing).is_some());
+    if !things.is_empty() {
+        let command = Command::new(Author::Person, vec![Edit::Remove { things }]);
+        run(world, scene, command, None);
+    }
 }
 
 fn run(

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Marks for what has no body: lights, cameras, and anything else without one that is selected.
+//! Marks for what has no body: lights, cameras, and anything else without one.
 //!
 //! Bevy draws the lines, and how far a selected light reaches. It can also draw what a camera
 //! sees, up to its farthest place. That is a kilometre as a rule and fills the view, so the lines
@@ -21,7 +21,7 @@ use bevy::gizmos::AppGizmoBuilder as _;
 use bevy::gizmos::config::{GizmoConfig, GizmoConfigGroup, GizmoLineConfig};
 use bevy::gizmos::gizmos::Gizmos;
 use bevy::light::gizmos::{LightGizmoColor, LightGizmoConfigGroup, ShowLightGizmo};
-use bevy::math::{Isometry3d, Vec3};
+use bevy::math::{Isometry3d, Quat, Vec3};
 use bevy::reflect::Reflect;
 use bevy::transform::TransformSystems;
 use bevy::transform::components::GlobalTransform;
@@ -118,6 +118,19 @@ impl Pen<'_, '_> {
         let dark = Color::BLACK.with_alpha(0.6);
         self.edges.circle(middle, radius, dark).resolution(16);
     }
+
+    /// A cross along the axes of the thing. Its scale says nothing about the mark.
+    fn cross(&mut self, place: &GlobalTransform, size: f32, color: Color) {
+        let turn = place.rotation();
+        let turn = if turn.is_finite() {
+            turn
+        } else {
+            Quat::IDENTITY
+        };
+        let middle = Isometry3d::new(place.translation(), turn);
+        self.lines.cross(middle, size, color);
+        self.edges.cross(middle, size, Color::BLACK.with_alpha(0.6));
+    }
 }
 
 fn draw(
@@ -150,19 +163,17 @@ fn draw(
                     sight(&mut pen, place, lens, color);
                 }
             }
+            Mark::Empty => pen.cross(place, unit * SIZE, color),
         }
     }
-    // Only a cross shows where something without a body is.
-    let mut bare: Vec<Entity> = things.into_iter().collect();
-    bare.retain(|thing| !marks.contains(*thing) && bodies.parts(*thing).next().is_none());
-    for thing in bare {
+    // What is selected shows where it is, also when the marks are off.
+    let others = things.into_iter().filter(|thing| !marks.contains(*thing));
+    for thing in others.filter(|thing| marks.is_empty(*thing)) {
         if let Some(place) = bodies.place(thing)
             && let Some(unit) = unit_at(view, eye, place)
         {
-            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-                let along = axis * unit * SIZE * 1.5;
-                pen.strip(&[place - along, place + along], COLOUR);
-            }
+            let place = GlobalTransform::from_translation(place);
+            pen.cross(&place, unit * SIZE, COLOUR);
         }
     }
 }

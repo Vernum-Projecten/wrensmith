@@ -16,6 +16,7 @@ use bevy::ecs::schedule::common_conditions::resource_equals;
 use bevy::ecs::system::{Local, Query};
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
+use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::math::{EulerRot, Quat, Vec3};
 use bevy::transform::components::Transform;
 
@@ -41,14 +42,25 @@ impl Default for Speed {
     }
 }
 
+/// Whether the camera looks down when the pointer goes up, as in an aeroplane.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Resource)]
+pub(crate) struct UpIsDown(pub(crate) bool);
+
 pub(super) fn add_to(app: &mut App) {
     // `FreeCameraPlugin` would run in every round, and it turns to straight sides with keys that
     // this app has for something else.
     app.init_resource::<Flight>()
         .init_resource::<Speed>()
+        .init_resource::<UpIsDown>()
         .add_systems(
             RunFixedMainLoop,
-            (take_off, run_freecamera_controller, keep_speed)
+            (
+                take_off,
+                turn_around,
+                run_freecamera_controller,
+                turn_around,
+                keep_speed,
+            )
                 .chain()
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                 .run_if(resource_equals(Flight(true))),
@@ -109,6 +121,14 @@ fn take_off(
         }
     }
     *flew = moves;
+}
+
+/// Turns up and down around for the camera of Bevy, which has no switch for it, and then back for
+/// everybody else.
+fn turn_around(is: Res<UpIsDown>, mut motion: ResMut<AccumulatedMouseMotion>) {
+    if is.0 {
+        motion.delta.y = -motion.delta.y;
+    }
 }
 
 /// Keeps the speed that the wheel gave.

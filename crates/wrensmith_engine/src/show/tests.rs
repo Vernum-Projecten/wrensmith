@@ -73,7 +73,12 @@ fn each_helper_that_changes_is_drawn_and_then_the_view_rests() {
     let mut table = table();
     table.select(&["Box"]);
     table.rest();
-    for kind in [HelperKind::Grid, HelperKind::Lights, HelperKind::Cameras] {
+    for kind in [
+        HelperKind::Grid,
+        HelperKind::Lights,
+        HelperKind::Cameras,
+        HelperKind::Empty,
+    ] {
         for shown in [false, true] {
             let change = ViewChange::Helper { kind, shown };
             change_view(table.app.world_mut(), &[change]).expect("it changes");

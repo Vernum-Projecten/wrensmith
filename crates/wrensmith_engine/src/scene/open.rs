@@ -21,6 +21,7 @@ use super::shown;
 use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
 use crate::select::Selected;
+use crate::tools;
 
 /// The most things that one event names. After more, the app reads the scene again.
 const MOST_NAMED: usize = 10_000;
@@ -145,6 +146,7 @@ pub(crate) fn show_open(world: &mut World, path: &PathInProject) -> bool {
 }
 
 fn put_in_view(world: &mut World, path: &PathInProject) {
+    tools::let_go(world);
     gaze::keep(world);
     let old = world.resource_mut::<Scenes>().shown.replace(path.clone());
     if old.is_some() {
@@ -162,7 +164,11 @@ fn put_in_view(world: &mut World, path: &PathInProject) {
 pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
     let mut scenes = world.resource_mut::<Scenes>();
     let at = scenes.all.iter().position(|opened| opened.path == *path)?;
+    let is_shown = scenes.shown.as_ref() == Some(path);
     let closed = scenes.all.remove(at);
+    if is_shown {
+        tools::let_go(world);
+    }
     world.resource_mut::<Selected>().close(path);
     world.resource_mut::<Kept>().close(path);
     let mut scenes = world.resource_mut::<Scenes>();
@@ -178,6 +184,7 @@ pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
 
 /// Closes every scene, and returns them.
 pub(crate) fn close_all(world: &mut World) -> Vec<Opened> {
+    tools::let_go(world);
     let old = std::mem::take(&mut *world.resource_mut::<Scenes>());
     *world.resource_mut::<Selected>() = Selected::default();
     *world.resource_mut::<Kept>() = Kept::default();

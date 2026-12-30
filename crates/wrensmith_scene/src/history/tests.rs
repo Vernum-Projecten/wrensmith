@@ -148,7 +148,9 @@ fn is_sound(scene: &OpenScene) {
     assert_eq!(tree.weight.parts, read.tree.weight.parts);
     // Nothing stays in memory that no step can bring back.
     let mut known: BTreeSet<ThingId> = tree.all_of(tree.top).into_iter().collect();
-    for held in scene.done.iter().chain(&scene.undone).flat_map(Step::held) {
+    let aside = scene.aside.iter().flat_map(|aside| &aside.undone);
+    let steps = scene.done.iter().chain(&scene.undone).chain(aside);
+    for held in steps.flat_map(Step::held) {
         match held {
             Held::Thing(thing) => known.extend(tree.with_all_in_it(thing)),
             Held::List(list) => known.extend(tree.all_of(list)),
@@ -160,6 +162,7 @@ fn is_sound(scene: &OpenScene) {
 #[derive(Clone, Debug)]
 enum Action {
     Edit(Vec<Random>, Option<u64>),
+    Cancel(u64),
     Undo,
     Redo,
     GoTo(Index),
@@ -205,6 +208,7 @@ fn action() -> impl Strategy<Value = Action> {
     let gesture = prop::option::weighted(0.4, 0_u64..2);
     prop_oneof![
         12 => (edits, gesture).prop_map(|(edits, gesture)| Action::Edit(edits, gesture)),
+        3 => (0_u64..2).prop_map(Action::Cancel),
         3 => Just(Action::Undo),
         2 => Just(Action::Redo),
         1 => any::<Index>().prop_map(Action::GoTo),
@@ -479,9 +483,38 @@ proptest! {
         let mut mirror = Mirror::of(&scene.document);
         // The text after each step that is in the list, and the one before the first.
         let mut texts: BTreeMap<Option<StepId>, String> = BTreeMap::from([(None, text.clone())]);
+        // What there was before the last step began, as a gesture.
+        let mut before = None;
         for action in actions {
+            let is_other_file = matches!(action, Action::ReadAgain(_) | Action::Shuffle(..));
             let done = match action {
-                Action::Edit(randoms, gesture) => run_edit(&mut scene, &randoms, gesture),
+                Action::Edit(randoms, gesture) => {
+                    let steps: Vec<_> = scene.steps().collect();
+                    let old = (steps, scene.document.write(), scene.saved, texts.clone());
+                    let last = scene.next_undo();
+                    let done = run_edit(&mut scene, &randoms, gesture);
+                    if scene.next_undo() != last {
+                        before = gesture.map(|gesture| (gesture, scene.next_undo(), old));
+                    }
+                    done
+                }
+                Action::Cancel(gesture) => {
+                    let steps: Vec<_> = scene.steps().collect();
+                    let now = scene.next_undo();
+                    let done = scene.cancel(Gesture(gesture)).unwrap();
+                    let left: Vec<_> = scene.steps().collect();
+                    if done.is_some() {
+                        let (began, step, old) = before.take().unwrap();
+                        prop_assert_eq!((began, step), (gesture, now));
+                        prop_assert_eq!(left, old.0);
+                        prop_assert_eq!(scene.document.write(), old.1);
+                        prop_assert_eq!(scene.saved, old.2);
+                        texts = old.3;
+                    } else {
+                        prop_assert_eq!(left, steps);
+                    }
+                    done
+                }
                 Action::Undo => scene.undo().unwrap(),
                 Action::Redo => scene.redo().unwrap(),
                 Action::GoTo(index) => {
@@ -524,6 +557,13 @@ proptest! {
                     None
                 }
             };
+            if is_other_file
+                && done.is_some()
+                && let Some((_, _, old)) = &mut before
+            {
+                // No step before the gesture has what is in the file now.
+                old.2 = None;
+            }
             is_sound(&scene);
             if let Some(done) = done {
                 mirror.follow(&scene.document, &done.changes);

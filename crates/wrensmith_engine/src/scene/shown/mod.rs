@@ -85,6 +85,13 @@ impl ShownScene {
         self.entities.contains_key(&entity)
     }
 
+    /// Whether something in the world stands for a thing with a place of its own. A list of others has
+    /// one only for them.
+    pub(crate) fn has_own_place(&self, entity: Entity) -> bool {
+        let thing = self.entities.get(&entity);
+        thing.is_some_and(|thing| !self.lists.contains(thing))
+    }
+
     fn add_files(&self, files: HashSet<UntypedAssetId>) {
         if !files.is_empty() {
             let mut all = self.files.lock().unwrap_or_else(PoisonError::into_inner);

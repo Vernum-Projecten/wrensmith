@@ -23,6 +23,10 @@ const USUAL_HEIGHT: f32 = 600.0;
 /// The least and the most that a view shows from top to bottom, in units of the scene.
 const HEIGHTS: (f32, f32) = (1e-3, 1e6);
 
+/// How far from the middle of the scene the view can look. Farther away the places on a graphics card
+/// are kilometres apart.
+const FARTHEST: f32 = 1e9;
+
 /// From which side the view looks, and the lens for the free look.
 #[derive(Clone, Component, Debug)]
 pub(crate) struct Gaze {
@@ -54,6 +58,16 @@ pub(crate) struct Eye {
 }
 
 impl Look {
+    /// Returns the nearest look that a camera can have.
+    pub(super) fn limited(self) -> Self {
+        let farthest = Vec3::splat(FARTHEST);
+        Self {
+            target: self.target.clamp(-farthest, farthest),
+            turn: self.turn,
+            height: self.height.clamp(HEIGHTS.0, HEIGHTS.1),
+        }
+    }
+
     /// Goes a part of the way to another look.
     pub(crate) fn towards(self, other: Self, part: f32) -> Self {
         Self {

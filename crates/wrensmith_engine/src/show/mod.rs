@@ -41,6 +41,8 @@ pub(crate) struct Shown {
     pub(crate) grid: bool,
     pub(crate) lights: bool,
     pub(crate) cameras: bool,
+    /// The marks of what has nothing to show.
+    pub(crate) empty: bool,
     /// Whether the graphics card can draw the edges of triangles.
     pub(crate) has_wireframe: bool,
 }
@@ -52,6 +54,7 @@ impl Default for Shown {
             grid: true,
             lights: true,
             cameras: true,
+            empty: true,
             has_wireframe: false,
         }
     }
