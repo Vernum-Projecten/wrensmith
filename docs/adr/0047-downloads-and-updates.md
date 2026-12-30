@@ -93,8 +93,9 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
 15. **The app that people have stays working when an update fails.** A test on each system holds that for
     a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
     well and does not start is not covered yet, and is an open point.
-16. **The file manager can hand a folder to the app** (DSK-14). The app takes it since issue 239, and a
-    test with the real package follows when both are on `main`. Wrensmith stands in the list, and the app
+16. **The file manager can hand a folder to the app** (DSK-14). The app takes it since issue 239. On
+    macOS and Ubuntu the installed package got a folder while it was closed and while it ran. Windows
+    follows with the `.msi`. Wrensmith stands in the list, and the app
     never becomes the first choice for folders. macOS gets `CFBundleDocumentTypes` with `public.folder` and the rank Alternate.
     Windows gets "Open with Wrensmith" under `Software\Classes\Directory\shell` of the user. Linux
     gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
