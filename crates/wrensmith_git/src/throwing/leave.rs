@@ -166,7 +166,7 @@ impl Repository {
             if going_on == GoingOn::Patches && !before.by_itself {
                 return Err(Problem::HeadMoved.into());
             }
-            self.lost(&state, before.to.as_ref(), watch)?
+            self.lost_from(&state, before.to.as_ref(), watch)?
         } else {
             Vec::new()
         };
@@ -184,7 +184,7 @@ impl Repository {
     }
 
     /// Lists the commits that nothing leads to after going back.
-    fn lost(
+    fn lost_from(
         &self,
         state: &State,
         to: Option<&CommitId>,
@@ -199,8 +199,19 @@ impl Repository {
             Some(GoingOn::Bisect) => None,
             _ => state.head.branch(),
         };
-        let mut order = Order::look(&["log", "-z", "--no-show-signature", "--format=%H %s"]);
-        order = order.fixed("HEAD").fixed("--not").word(to.word());
+        self.lost(vec![Word::fixed("HEAD")], to, goes_back, watch)
+    }
+
+    /// Lists the commits before these that neither this one nor a branch, a tag or a server has.
+    fn lost(
+        &self,
+        from: Vec<Word>,
+        to: &CommitId,
+        goes_back: Option<&BranchName>,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<LostCommit>, GitError> {
+        let order = Order::look(&["log", "-z", "--no-show-signature", "--format=%H %s"]);
+        let mut order = order.words(from).fixed("--not").word(to.word());
         if let Some(branch) = goes_back {
             order = order.word(Word::behind("--exclude=", branch.foreign()));
         }
@@ -223,6 +234,9 @@ impl Repository {
     /// so this needs a checkpoint of all changed files. Ask the person before, with the files and the
     /// commits of [`Repository::to_leave`].
     ///
+    /// It returns commits that another program made in the very last moment and that went too. Show them, so
+    /// that the person can make a branch for them.
+    ///
     /// # Errors
     ///
     /// Returns [`Problem::ChangedMeanwhile`] when more goes than the person saw,
@@ -234,7 +248,7 @@ impl Repository {
         what: &ToLeave,
         checkpoint: &impl InCheckpoint,
         watch: &Watch<'_>,
-    ) -> Result<(), GitError> {
+    ) -> Result<Vec<LostCommit>, GitError> {
         let Look {
             state,
             going_on,
@@ -261,10 +275,23 @@ impl Repository {
             self.nothing_in_the_way(last, to, None, watch)?;
         }
         for order in orders(&going_on, what.how, &before) {
-            let done = self.run_on_files(order, to, &watch.without_stop())?;
+            let done = self.run_on_files(order.logged(), to, &watch.without_stop())?;
             done.well()?;
         }
-        self.has_left(&going_on, to.or(last), watch)
+        let watch = watch.without_stop();
+        self.has_left(&going_on, to.or(last), &watch)?;
+        let (Some(to), Some(last)) = (to, last) else {
+            return Ok(Vec::new());
+        };
+        let since = self.head_since(last, &watch)?;
+        if since.is_empty() {
+            return Ok(Vec::new());
+        }
+        let known: BTreeSet<&CommitId> = what.commits.iter().map(|lost| &lost.commit).collect();
+        let from = since.iter().map(CommitId::word).collect();
+        let mut late = self.lost(from, to, None, &watch)?;
+        late.retain(|lost| lost.commit != *last && !known.contains(&lost.commit));
+        Ok(late)
     }
 
     /// Git says that everything went well also when it did not go back.

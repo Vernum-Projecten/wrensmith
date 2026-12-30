@@ -9,7 +9,7 @@ use crate::run::Done;
 ///
 /// None of them is promised, so a new text only leads to [`Problem::Other`]. They come from the source
 /// of Git 2.98, curl 8.17 and OpenSSH 10.2.
-const KNOWN: [(&str, Means); 60] = [
+const KNOWN: [(&str, Means); 59] = [
     ("no space left on device", Means::DiskFull),
     ("not enough space on the disk", Means::DiskFull),
     ("disk quota exceeded", Means::DiskFull),
@@ -76,7 +76,6 @@ const KNOWN: [(&str, Means); 60] = [
     (".lock': file exists", Means::Locked),
     ("config: file exists", Means::Locked),
     ("todo': file exists", Means::Locked),
-    ("cannot lock ref", Means::Locked),
 ];
 
 #[derive(Clone, Copy)]

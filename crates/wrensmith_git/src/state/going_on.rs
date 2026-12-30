@@ -7,7 +7,7 @@ use std::path::Path;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
-use super::plan::{picks, unmade};
+use super::plan::{Began, OpenStep, Step, began, picks};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;
@@ -37,8 +37,11 @@ pub enum GoingOn {
     MoreToCome {
         /// Whether they are undone. Otherwise they are copied.
         undoes: bool,
-        /// How many still have to come.
+        /// How many certainly still have to come.
         left: usize,
+        /// The commit before them, when nothing tells whether it is made. The history can have it with
+        /// other changes and another message. See [`Problem::IsItDone`](crate::Problem::IsItDone).
+        unsure: Option<OpenStep>,
     },
     /// The person looks for the commit that broke something, with `git bisect` in a terminal.
     Bisect,
@@ -102,11 +105,18 @@ pub(crate) fn look(
         }
     }
     if let Some(steps) = picks(repository) {
-        let undoes = steps.first().is_some_and(|step| step.undoes);
-        // The first one is done, unless Git was ended in the middle of it.
-        let done = usize::from(unmade(repository, watch)?.is_none());
-        let left = steps.len().saturating_sub(done);
-        return Ok(Some(GoingOn::MoreToCome { undoes, left }));
+        let undoes = steps.first().is_some_and(Step::undoes);
+        let (is_open, unsure) = match began(repository, watch)? {
+            Began::Done => (false, None),
+            Began::Open(_) => (true, None),
+            Began::Unsure(_, step) => (false, Some(step)),
+        };
+        let left = steps.len().saturating_sub(usize::from(!is_open));
+        return Ok(Some(GoingOn::MoreToCome {
+            undoes,
+            left,
+            unsure,
+        }));
     }
     Ok(has("BISECT_LOG").then_some(GoingOn::Bisect))
 }

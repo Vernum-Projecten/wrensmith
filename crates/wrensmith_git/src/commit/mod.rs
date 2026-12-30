@@ -16,6 +16,7 @@ mod marks;
 mod person;
 
 pub(crate) use chosen::{check, whole};
+pub(crate) use log::commits_of_the_app;
 pub(crate) use make::as_paths;
 pub use make::{Committed, LastCommit, NewCommit};
 pub use person::Person;

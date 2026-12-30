@@ -22,7 +22,8 @@ use wrensmith_project::Foreign;
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
-pub(crate) use plan::{Step, rebase_list_with, still_to_come, unmade};
+pub use plan::OpenStep;
+pub(crate) use plan::{Began, Step, began, rebase_list_with, still_to_come};
 
 use crate::names::{BranchName, CommitId, RepoPath};
 use crate::problem::{GitError, Problem};

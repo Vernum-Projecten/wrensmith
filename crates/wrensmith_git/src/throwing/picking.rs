@@ -21,7 +21,11 @@ pub(super) fn picking(
     step: &Step,
     watch: &Watch<'_>,
 ) -> Result<Option<Order>, GitError> {
-    let what = if step.undoes { "revert" } else { "cherry-pick" };
+    let what = if step.undoes() {
+        "revert"
+    } else {
+        "cherry-pick"
+    };
     let mut order = Order::work(&[what]);
     let file = repository.inside().join(OPTIONS);
     if file.exists() {
@@ -35,7 +39,8 @@ pub(super) fn picking(
             order = order.words(words);
         }
     }
-    Ok(Some(order.word(step.commit.word())))
+    let commit = step.commit.as_ref();
+    Ok(commit.map(|commit| order.word(commit.word())))
 }
 
 fn words_for(name: &str, value: &str) -> Option<Vec<Word>> {

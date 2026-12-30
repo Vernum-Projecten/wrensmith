@@ -14,7 +14,8 @@ use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
 use crate::state::{
-    Change, ChangedFile, GoingOn, State, Step, rebase_list_with, still_to_come, unmade,
+    Began, Change, ChangedFile, GoingOn, OpenStep, State, Step, began, rebase_list_with,
+    still_to_come,
 };
 
 /// How far Git came.
@@ -25,6 +26,15 @@ pub enum WentOn {
     ToTheEnd,
     /// The next commit has a conflict in these files.
     Conflicts(Vec<RepoPath>),
+}
+
+/// What the person says about a step of Git.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StepIs {
+    /// The history has it, also when only a part of it was wanted or nothing.
+    Done,
+    /// It is missing, and Git makes it now.
+    Missing,
 }
 
 /// Returns the command of Git that goes on.
@@ -55,7 +65,8 @@ impl Repository {
     /// Returns [`Problem::Conflicts`] when a file is not solved, [`Problem::HasMarks`] when one still has the
     /// marks of a conflict and `marks_can_stay` does not allow it, [`Problem::NothingGoesOn`],
     /// [`Problem::WouldOverwrite`], [`Problem::NothingToCommit`] when a copied commit has nothing left
-    /// ([`Repository::skip`] passes over it), or another problem. For [`GoingOn::Bisect`] it returns
+    /// ([`Repository::skip`] passes over it), [`Problem::IsItDone`] with a question for the person,
+    /// [`Problem::HasChanges`] when changed files stand in the way, or another problem. For [`GoingOn::Bisect`] it returns
     /// [`Problem::GoingOn`], because only `git bisect good` and `git bisect bad` in a terminal go on.
     pub fn go_on(
         &self,
@@ -66,24 +77,67 @@ impl Repository {
         let state = self.plain_state(false, watch)?;
         let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
         let what = command_of(&going_on).ok_or(Problem::GoingOn(going_on))?;
+        let stands_in_files = state.files.iter().any(|file| file.change != Change::New);
         let open = match state.going_on {
-            Some(GoingOn::MoreToCome { .. } | GoingOn::Rebase { .. }) => unmade(self, watch)?,
-            _ => None,
+            Some(GoingOn::MoreToCome { .. }) => began(self, watch)?,
+            // With changed files the person is in the middle of the step.
+            Some(GoingOn::Rebase { .. }) if !stands_in_files => began(self, watch)?,
+            _ => Began::Done,
+        };
+        let open = match open {
+            Began::Done => None,
+            Began::Open(step) => Some(step),
+            Began::Unsure(_, about) => return Err(Problem::IsItDone(about).into()),
         };
         self.put_solved(&state, solved, marks_can_stay, watch)?;
+        self.go_on_with(&state, what, open.as_ref(), watch)
+    }
+
+    /// Goes on after the person said whether the step of [`Problem::IsItDone`] is done.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Problem::ChangedMeanwhile`] when the question is another one by now, and the problems of
+    /// [`Repository::go_on`].
+    pub fn go_on_after(
+        &self,
+        step: &OpenStep,
+        answer: StepIs,
+        watch: &Watch<'_>,
+    ) -> Result<WentOn, GitError> {
+        let state = self.plain_state(false, watch)?;
+        let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
+        let what = command_of(&going_on).ok_or(Problem::GoingOn(going_on))?;
+        let Began::Unsure(line, now) = began(self, watch)? else {
+            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
+        };
+        if now != *step {
+            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
+        }
+        let again = (answer == StepIs::Missing).then_some(&line);
+        self.go_on_with(&state, what, again, watch)
+    }
+
+    fn go_on_with(
+        &self,
+        state: &State,
+        what: &'static str,
+        again: Option<&Step>,
+        watch: &Watch<'_>,
+    ) -> Result<WentOn, GitError> {
         self.person(watch)?;
-        if let Some(step) = &open {
+        if let Some(step) = again {
             let mut coming = still_to_come(self);
-            coming.push(step.commit.clone());
+            coming.extend(step.commit.clone());
             self.nothing_in_the_way_of(&coming, watch)?;
-            if let Some(stopped) = self.make_again(&state, step, watch)? {
+            if let Some(stopped) = self.make_again(state, step, watch)? {
                 return Ok(stopped);
             }
         }
         self.move_on(&[what, "--continue"], watch)
     }
 
-    /// Makes the commit of a step that Git began and did not end, because Git itself passes over it.
+    /// Makes a step that Git began and did not end, because Git itself passes over it.
     ///
     /// Something comes back when a conflict stops it.
     fn make_again(
@@ -151,17 +205,37 @@ impl Repository {
     }
 
     fn why_it_stopped(&self, done: Done, watch: &Watch<'_>) -> Result<WentOn, GitError> {
-        if done.words.raw().contains("is now empty") {
+        // `git commit` inside of it says things in its output, and the letters differ from place to place.
+        let output = String::from_utf8_lossy(&done.output);
+        let said = format!("{}\n{output}", done.words.raw()).to_lowercase();
+        let has = |texts: &[&str]| texts.iter().any(|text| said.contains(text));
+        // The last one is that of `git am`, and of a rebase that uses it.
+        let is_empty = [
+            "is now empty",
+            "nothing to commit",
+            "nothing added to commit",
+            "no changes - did you",
+        ];
+        if has(&is_empty) {
             return Err(GitError::with_words(Problem::NothingToCommit, done.words));
         }
-        if done.words.raw().contains("You have unstaged changes") {
-            let files = self.plain_state(false, watch)?.files.into_iter();
-            let changed = files.filter(|file| file.change != Change::New);
+        let state = self.plain_state(false, watch)?;
+        let is_open = |file: &ChangedFile| matches!(file.change, Change::Conflict(_));
+        // A rebase says the last ones also when Git was ended while it wrote files.
+        let in_the_way = [
+            "you have unstaged changes",
+            "your local changes",
+            "you have staged changes",
+            "you have uncommitted changes",
+            "could not commit staged changes",
+            "you must edit all merge conflicts",
+        ];
+        if has(&in_the_way) && !state.files.iter().any(is_open) {
+            let changed = state.files.into_iter();
+            let changed = changed.filter(|file| file.change != Change::New);
             let changed = changed.map(|file| file.path).collect();
-            return Err(GitError::with_words(
-                Problem::HasChanges(changed),
-                done.words,
-            ));
+            let problem = Problem::HasChanges(changed);
+            return Err(GitError::with_words(problem, done.words));
         }
         let last = self.last(watch)?.ok_or(Problem::NoCommit)?;
         self.after_joining(done, last, watch).map(WentOn::Conflicts)

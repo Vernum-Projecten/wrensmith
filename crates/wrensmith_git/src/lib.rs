@@ -92,8 +92,9 @@ pub use remotes::{AtAddress, Force, Gone, Join, NewCopy, Pulled, PushTarget, Pus
 pub use repository::Repository;
 pub use run::{News, Progress, Step, Watch, Words};
 pub use state::{
-    Apart, Change, ChangedFile, Conflict, FileKind, GoingOn, Head, InIndex, State, Upstream,
+    Apart, Change, ChangedFile, Conflict, FileKind, GoingOn, Head, InIndex, OpenStep, State,
+    Upstream,
 };
 pub use throwing::{
-    InCheckpoint, Leaving, LeftBehind, LeftState, LostCommit, ToLeave, ToThrowAway, WentOn,
+    InCheckpoint, Leaving, LeftBehind, LeftState, LostCommit, StepIs, ToLeave, ToThrowAway, WentOn,
 };

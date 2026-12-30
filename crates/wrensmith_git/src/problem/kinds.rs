@@ -9,7 +9,7 @@ use wrensmith_project::trust::TrustEnded;
 use wrensmith_project::{Foreign, SaveError};
 
 use crate::names::{AddressProblem, BranchName, CommitId, RepoPath};
-use crate::state::GoingOn;
+use crate::state::{GoingOn, OpenStep};
 
 /// What went wrong.
 ///
@@ -64,6 +64,11 @@ pub enum Problem {
     /// Git cannot read the list of submodules in `.gitmodules`. Its words name the line. Correct the file.
     #[error("the list of submodules cannot be read")]
     OddModules,
+    /// Git began with this step and was ended, or somebody made other commits since then. Nothing tells
+    /// whether the step is done, and doing it twice can undo work. Ask the person, and give the answer to
+    /// [`Repository::go_on_after`](crate::Repository::go_on_after). Nothing changed.
+    #[error("nobody knows whether a step of Git is done")]
+    IsItDone(OpenStep),
     /// The repository has no commit yet.
     #[error("the repository has no commit yet")]
     NoCommit,
@@ -289,6 +294,8 @@ pub enum NextStep {
     /// Show what [`Repository::locks`](crate::Repository::locks) finds, and offer to remove a lock that was
     /// left behind. When it finds none, try again.
     LookAtLocks,
+    /// Show the commits since then, and let the person say whether the step is done.
+    SayIfItIsDone,
     /// Wait for the other program and try again.
     TryAgain,
     /// Nothing special helps.
@@ -342,6 +349,7 @@ impl Problem {
             }
             Self::Unreachable | Self::ConnectionBroke => NextStep::CheckNetwork,
             Self::DiskFull => NextStep::MakeRoom,
+            Self::IsItDone(_) => NextStep::SayIfItIsDone,
             Self::Locked => NextStep::LookAtLocks,
             Self::TookTooLong => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,

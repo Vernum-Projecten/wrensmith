@@ -6,7 +6,7 @@
 use std::fs;
 use std::time::Duration;
 
-use wrensmith_git::{GoingOn, Leaving, Problem, Repository, WentOn};
+use wrensmith_git::{GoingOn, Leaving, OpenStep, Problem, Repository, StepIs, WentOn};
 
 use crate::support::{
     Answer, App, Game, file, leave, listed, new_commit, problem, quiet, told, whole,
@@ -47,7 +47,8 @@ fn several_picked_commits_are_not_done_after_the_first() -> Answer {
         going_on,
         GoingOn::MoreToCome {
             undoes: false,
-            left: 2
+            left: 2,
+            unsure: None,
         }
     );
     assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "One");
@@ -300,6 +301,7 @@ fn a_commit_that_a_reset_took_away_is_made_again() -> Answer {
     let all = GoingOn::MoreToCome {
         undoes: false,
         left: 3,
+        unsure: None,
     };
     assert_eq!(repository.state(&quiet())?.going_on, Some(all));
     assert!(matches!(go_on(&repository)?, WentOn::Conflicts(files) if files.len() == 1));
@@ -339,6 +341,7 @@ fn a_commit_that_is_there_is_not_made_again() -> Answer {
     let one = GoingOn::MoreToCome {
         undoes: true,
         left: 1,
+        unsure: None,
     };
     assert_eq!(repository.state(&quiet())?.going_on, Some(one));
     assert_eq!(go_on(&repository)?, WentOn::ToTheEnd);
@@ -428,8 +431,23 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
         }
         // What Git had written of `Two` can stand in the way.
         drop(fs::remove_file(game.folder.join("two")));
-        let went_on = go_on(&repository).map_err(|error| format!("{rebases} {skips}: {error}"))?;
-        assert_eq!(went_on, WentOn::ToTheEnd);
+        let went_on = match repository.go_on(&[], false, &quiet()) {
+            Err(error) => {
+                // Something was committed since Git looked last, so only the person knows it.
+                let Problem::IsItDone(step) = error.problem() else {
+                    return Err(format!("{rebases} {skips}: {}", told(&error)).into());
+                };
+                assert_eq!(step.title, "Two");
+                assert!(!rebases && !skips, "{step:?}");
+                repository.go_on_after(step, StepIs::Missing, &quiet())
+            }
+            went_on => went_on,
+        };
+        assert_eq!(
+            went_on.map_err(|error| told(&error))?,
+            WentOn::ToTheEnd,
+            "{rebases} {skips}"
+        );
         let made = if skips {
             "Three\nTwo\nOurs"
         } else {
@@ -438,5 +456,205 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
         let titles = game.git(&["log", "-5", "--format=%s"])?;
         assert!(titles.starts_with(made), "{rebases} {skips}: {titles}");
     }
+    Ok(())
+}
+
+/// Returns the question whether a step is done.
+fn question(repository: &Repository) -> Result<OpenStep, Box<dyn std::error::Error>> {
+    match problem(repository.go_on(&[], false, &quiet()))? {
+        Problem::IsItDone(step) => Ok(step),
+        other => Err(format!("{other:?}").into()),
+    }
+}
+
+/// The person undoes two commits, and keeps a part of the first one. Undoing it again would take that away.
+#[test]
+fn what_the_person_kept_is_not_undone_a_second_time() -> Answer {
+    // In the app the commit has the name of its step in the log, and in a terminal nobody knows.
+    for in_the_app in [true, false] {
+        let app = App::new()?;
+        let game = app.game()?;
+        for name in ["a", "keep", "b"] {
+            game.write(name, "0\n")?;
+        }
+        game.save("Base")?;
+        game.write("b", "1\n")?;
+        game.save("B")?;
+        game.write("a", "1\n")?;
+        game.write("keep", "1\n")?;
+        game.save("A")?;
+        game.write("a", "2\n")?;
+        game.save("Later")?;
+        let undone = game.git(&["revert", "--no-edit", "HEAD~1", "HEAD~2"]);
+        assert!(undone.is_err());
+        game.write("a", "0\n")?;
+        game.write("keep", "1\n")?;
+        game.git(&["add", "keep"])?;
+        let repository = game.open()?;
+        let went_on = if in_the_app {
+            commit(&repository, "Undo A, but keep one part of it", &["a"])?;
+            repository.go_on(&[], false, &quiet())
+        } else {
+            game.git(&["commit", "--quiet", "--all", "--message", "My own"])?;
+            let step = question(&repository)?;
+            assert_eq!(step.title, "A");
+            let one = GoingOn::MoreToCome {
+                undoes: true,
+                left: 1,
+                unsure: Some(step.clone()),
+            };
+            assert_eq!(repository.state(&quiet())?.going_on, Some(one));
+            repository.go_on_after(&step, StepIs::Done, &quiet())
+        };
+        assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+        assert_eq!(game.read("keep")?, "1\n");
+        assert_eq!(game.read("b")?, "0\n");
+        assert_eq!(game.git(&["rev-list", "--count", "HEAD~2..HEAD"])?, "2");
+    }
+    Ok(())
+}
+
+/// An agent commits several times in one second with one title. After a kill, the first of them looks like
+/// the second one.
+#[test]
+fn a_twin_of_a_commit_does_not_stand_for_it() -> Answer {
+    let mut app = App::new()?;
+    app.set("GIT_AUTHOR_DATE", "1700000000 +0000");
+    let game = app.game()?;
+    game.git(&["switch", "--quiet", "--create", "other"])?;
+    for name in ["src/main.rs", "two", "three"] {
+        game.write(name, "theirs\n")?;
+        game.save("Same")?;
+    }
+    game.git(&["switch", "--quiet", "main"])?;
+    game.write("src/main.rs", "ours\n")?;
+    game.save("Ours")?;
+    assert!(game.git(&["cherry-pick", "other~3..other"]).is_err());
+    game.write("src/main.rs", "both\n")?;
+    let date = game.git(&["log", "-1", "--format=%ad", "other~2"])?;
+    game.git(&["commit", "--quiet", "--all", "--no-edit", "--date", &date])?;
+    // Git writes the list for the next one, and is killed.
+    let list = game.read(".git/sequencer/todo")?;
+    let rest = list.split_once('\n').ok_or("three lines")?.1;
+    game.write(".git/sequencer/todo", rest)?;
+    let repository = game.open()?;
+    let step = question(&repository)?;
+    let went_on = repository.go_on_after(&step, StepIs::Missing, &quiet());
+    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(game.read("two")?, "theirs\n");
+    assert_eq!(game.read("three")?, "theirs\n");
+    Ok(())
+}
+
+/// Nothing is left of the commit then, and that can be a mistake or the wish of the person.
+#[test]
+fn a_reset_in_a_rebase_is_asked_about() -> Answer {
+    for answer in [StepIs::Missing, StepIs::Done] {
+        let app = App::new()?;
+        let game = app.game()?;
+        three_to_pick(&game)?;
+        leave(&game.open()?, false, &Everything).map_err(|error| told(&error))?;
+        game.git(&["switch", "--quiet", "other"])?;
+        assert!(game.git(&["rebase", "main"]).is_err());
+        game.git(&["reset", "--quiet", "--hard"])?;
+        let repository = game.open()?;
+        let step = question(&repository)?;
+        assert_eq!(step.title, "One");
+        let went_on = repository.go_on_after(&step, answer, &quiet());
+        let went_on = went_on.map_err(|error| told(&error))?;
+        if answer == StepIs::Done {
+            assert_eq!(went_on, WentOn::ToTheEnd);
+            continue;
+        }
+        assert!(matches!(went_on, WentOn::Conflicts(files) if files.len() == 1));
+        game.write("src/main.rs", "both\n")?;
+        let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
+        let went_on = repository.go_on(&solved, false, &quiet());
+        assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+        let titles = game.git(&["log", "-4", "--format=%s"])?;
+        assert_eq!(titles, "Three\nTwo\nOne\nOurs");
+    }
+    Ok(())
+}
+
+/// Another program commits after our last look, right before Git goes back.
+#[cfg(unix)]
+#[test]
+fn a_commit_of_the_last_moment_is_named_after_leaving() -> Answer {
+    let mut app = App::new()?;
+    let folder = {
+        let game = app.game()?;
+        three_to_pick(&game)?;
+        leave(&game.open()?, false, &Everything).map_err(|error| told(&error))?;
+        game.git(&["switch", "--quiet", "other"])?;
+        assert!(game.git(&["rebase", "main"]).is_err());
+        game.folder
+    };
+    let flag = app.path("now").display().to_string();
+    app.between(&format!(
+        "case \" $* \" in *' rebase '*) if [ -f '{flag}' ]; then rm '{flag}'\n\
+         new=$(\"$git\" commit-tree 'HEAD^{{tree}}' -p HEAD -m Late < /dev/null)\n\
+         \"$git\" update-ref HEAD $new; fi;; esac"
+    ))?;
+    let game = Game { app: &app, folder };
+    let repository = game.open()?;
+    let what = repository.to_leave(Leaving::GoBack, false, &quiet())?;
+    assert_eq!(what.commits(), []);
+    app.write("now", "")?;
+    let late = repository.leave(&what, &Everything, &quiet());
+    assert_eq!(titles(&late.map_err(|error| told(&error))?), ["Late"]);
+    assert_eq!(game.git(&["branch", "--show-current"])?, "other");
+    Ok(())
+}
+
+/// Git writes over no change of the person, and says so in its own way.
+#[test]
+fn changed_files_in_the_way_of_going_on_are_named() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("two", "base\n")?;
+    game.save("Base")?;
+    three_to_pick(&game)?;
+    game.write("src/main.rs", "both\n")?;
+    game.write("two", "mine\n")?;
+    let repository = game.open()?;
+    let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
+    let stopped = problem(repository.go_on(&solved, false, &quiet()))?;
+    let Problem::HasChanges(files) = stopped else {
+        return Err(format!("{stopped:?}").into());
+    };
+    assert_eq!(
+        files.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["two"]
+    );
+    assert_eq!(game.read("two")?, "mine\n");
+    Ok(())
+}
+
+/// The commit is undone in the history already, so nothing is left to commit.
+#[test]
+fn undoing_a_commit_again_leaves_nothing() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("a", "0\n")?;
+    game.save("Base")?;
+    game.write("a", "1\n")?;
+    game.save("A")?;
+    game.write("b", "1\n")?;
+    game.save("B")?;
+    game.write("a", "2\n")?;
+    game.save("Later")?;
+    assert!(
+        game.git(&["revert", "--no-edit", "HEAD~2", "HEAD~1"])
+            .is_err()
+    );
+    game.write("a", "2\n")?;
+    let repository = game.open()?;
+    let solved = [file(&repository.state(&quiet())?, "a")?.path];
+    let stopped = problem(repository.go_on(&solved, false, &quiet()))?;
+    assert!(matches!(stopped, Problem::NothingToCommit), "{stopped:?}");
+    let went_on = repository.skip(false, &Everything, &quiet());
+    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert!(!game.folder.join("b").exists());
     Ok(())
 }

@@ -131,7 +131,7 @@ impl Repository {
         // The command itself can be stopped, and what comes after it cannot.
         let _unfinished = self.runner().begin()?;
         let order = commit_order(new).with_index(index.file())?;
-        let made = self.make(order, watch)?;
+        let made = self.make(order, None, watch)?;
         // The index of the person does not know the commit yet. The commit is there, so it cannot be
         // stopped any more.
         let watch = watch.without_stop();
@@ -188,8 +188,17 @@ impl Repository {
         }
         self.person(watch)?;
         self.put_into_index(&entries, None, watch)?;
+        let step = match state.going_on {
+            Some(GoingOn::CherryPick) => Some("CHERRY_PICK_HEAD"),
+            Some(GoingOn::Revert) => Some("REVERT_HEAD"),
+            _ => None,
+        };
+        let step = match step {
+            Some(name) => self.commit_at(Word::fixed(name), watch)?,
+            None => None,
+        };
         // This is the index of the person, so it knows also what came in between.
-        let made = self.make(commit_order(new), watch)?;
+        let made = self.make(commit_order(new), step.as_ref(), watch)?;
         Ok(Committed {
             commit: made.commit,
             words: made.words,

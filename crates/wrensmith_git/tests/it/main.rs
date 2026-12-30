@@ -17,6 +17,7 @@ mod commit;
 mod copy;
 #[cfg(target_os = "macos")]
 mod disks;
+mod ended;
 mod killed;
 mod left;
 mod locks;

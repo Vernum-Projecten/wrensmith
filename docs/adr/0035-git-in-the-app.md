@@ -67,6 +67,9 @@ to sign in to GitHub and GitLab.
       tells it, unless that commit ends after our last look. Ours stays in the history and its files on the
       disk. Only a lock on the index would prevent it, for as long as all hooks run, and it would stay when
       the app is killed.
+    - A guard against malware can hold up every move of a file. So a folder in which every file goes for good
+      moves in one step, and the others move side by side. What somebody made in that folder in the last
+      moment goes back. A folder to which a file comes back stays, because a terminal can be open in it.
     - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
       it, and what is written in that short moment can be lost.
     - Everything that comes back is written into that folder first. A full disk and a filter that fails show
@@ -95,9 +98,21 @@ to sign in to GitHub and GitLab.
       made in between, and says that all went well. The app goes back after the yes, and looks afterwards
       whether it is there. For patches only Git knows the way, so there the commits stay.
     - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
-      and also after `git reset --hard`. The app looks for the commit by its author, its time and its title. When
-      it is not certainly there, the app makes it again. At worst that is a conflict that you solved before,
-      for example when you undo several commits and give one of them a message of your own.
+      and also after `git reset --hard`. The app makes such a commit by itself only when nothing was
+      committed since Git looked last (`sequencer/abort-safety`, and `rewritten-list` in a rebase). It goes on
+      by itself when the commit is certainly there: made in the app, or by the same author at the same second
+      and after Git began with it. A title or an author alone proves nothing, because an AI tool can make
+      several commits in one second with one title.
+    - In all other cases the app asks whether the step is done, and shows its commit
+      (`Problem::IsItDone`). Making it a second time could undo what the person decided, and passing over it
+      could lose it. So there is one more question after a commit in a terminal with a message of its own, and
+      after `git reset --hard` in a conflict of a rebase.
+    - After a kill, the changes of a step can lie in the files or the index. Git goes on only without them, so
+      the app names them (`Problem::HasChanges`). When they are thrown away, the app makes the step again.
+      Git 2.34 that was ended in the last moment of a rebase cannot end it any more. Leaving works, and the
+      branch is as it was before.
+    - Another program can commit in the moment in which Git goes back. That commit is on no branch then.
+      `leave` returns it, so the person can make a branch for it.
     - With a conflict in `.gitmodules`, the question about trust reads what both sides name, and the settings
       for submodules come from both versions in the index. A mark that is part of a value still stops it, and so does
       a list where nobody knows what Git reads.

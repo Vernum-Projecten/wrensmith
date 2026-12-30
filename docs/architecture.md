@@ -465,11 +465,13 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   `throw_away` takes that answer. A file that nobody was asked about stops it.
 - **Leaving** a merge, a rebase and the like is the same with `to_leave` and `leave`. `ToLeave` names the files,
   and the commits that no branch has afterwards. `Leaving::KeepWhatIsDone` is there for copied and undone
-  commits and for patches: the commits that are done stay, and only the present one goes.
+  commits and for patches: the commits that are done stay, and only the present one goes. `leave` returns
+  commits that another program made in the last moment. Show them, and offer a branch for them.
 - **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
   commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
-  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. Only a bisect goes on in
-  a terminal.
+  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. With
+  `Problem::IsItDone` nobody knows whether it is done. Show the commit with the last ones of the history, and
+  give the answer of the person to `go_on_after`. Only a bisect goes on in a terminal.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
