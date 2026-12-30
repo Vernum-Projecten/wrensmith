@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use wrensmith_scene::file::Recovery;
-use wrensmith_scene::{Author, Command, Edit, Gesture, HistoryLimits, Holder, OpenScene, Place};
+use wrensmith_scene::{Author, Command, Edit, Gesture, Holder, OpenScene, Place};
 
 /// The bytes that a scene may have.
 const FULL: usize = 16 << 20;
@@ -56,11 +56,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         // Only this much, to see how much memory an open scene takes.
         return Ok(());
     }
-    // The usual list would forget the first of these steps.
-    scene.set_limits(HistoryLimits {
-        steps: 100,
-        bytes: usize::MAX,
-    });
     let written = measure("write as text", || scene.document().write());
     println!("the same bytes: {}", written == text);
     let all = measure("list all things", || scene.document().all_things());
@@ -111,15 +106,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         place: Place::LastIn(Holder::Top),
     });
     measure("move half of the things", || scene.run(&to_top))?;
+    // The list of undo forgets old steps when it is full, so the rest starts again.
+    let mut scene = OpenScene::from_file(&text)?;
     let remove = person(Edit::Remove { things });
     measure("remove all things", || scene.run(&remove))?;
     measure("undo that", || scene.undo())?;
-    measure("undo everything", || scene.go_to(None))?;
     println!("the same bytes: {}", scene.document().write() == text);
-    measure("do everything again", || {
-        let last = scene.steps().last().map(|step| step.id);
-        scene.go_to(last)
-    })?;
+    measure("do it again", || scene.redo())?;
     let recovery = measure("make the recovery data", || Recovery::of(&scene, "a.bsn"));
     println!("{} bytes", recovery.bytes().len());
     let back = measure("bring it back", || Recovery::open(recovery.bytes()))?;

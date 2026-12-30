@@ -31,6 +31,12 @@ pub enum EditError {
     /// The type of a relationship is not written as one.
     #[error("this is no type for a list of things")]
     NotARelationship,
+    /// Another thing has the name that this one would get, and something points to one of the two.
+    #[error("another thing has this name, and something points to one of them")]
+    NameIsTaken(ThingId),
+    /// Something points to the thing by its name, so it cannot go without one.
+    #[error("something points to this thing by its name")]
+    NameIsNeeded(ThingId),
     /// The part has no values, because it is a name or another scene.
     #[error("this part has no values")]
     NoValues,
@@ -79,11 +85,14 @@ impl From<Mistake> for EditError {
 pub enum Step {
     /// The value with this name.
     Name(String),
+    /// The value of a template with this name, which has `@` before it in the file. The component that
+    /// the template makes can have a value with the same name.
+    Property(String),
     /// A value without a name, counted from 0.
     Number(usize),
 }
 
-/// The way to a value in a component, such as `translation.x` or `0.size`.
+/// The way to a value in a component, such as `translation.x`, `0.size` or `@floors`.
 ///
 /// ```
 /// use wrensmith_scene::FieldPath;
@@ -119,6 +128,8 @@ impl std::str::FromStr for FieldPath {
                 Ok(Step::Number(number))
             } else if is_name(step) {
                 Ok(Step::Name(step.to_owned()))
+            } else if let Some(name) = step.strip_prefix('@').filter(|name| is_name(name)) {
+                Ok(Step::Property(name.to_owned()))
             } else {
                 Err(FieldPathError)
             }
@@ -138,6 +149,7 @@ impl fmt::Display for FieldPath {
             }
             match step {
                 Step::Name(name) => f.write_str(name)?,
+                Step::Property(name) => write!(f, "@{name}")?,
                 Step::Number(number) => number.fmt(f)?,
             }
         }

@@ -31,7 +31,8 @@ pub(crate) fn line_indent(text: &str) -> Option<&str> {
     text.rsplit_once('\n').map(|(_, line)| leading(line))
 }
 
-/// Changes the start of each line, and leaves the lines inside a text in quotes alone.
+/// Changes the start of each line, and writes its end as in the file. The lines inside a text in
+/// quotes stay as they are, and those of a block comment only get the end.
 ///
 /// The text can stop in the middle of a line, so the empty space at its end counts as a start.
 pub(crate) fn reindent(text: &str, from: &str, to: &str, newline: &str) -> String {
@@ -40,18 +41,19 @@ pub(crate) fn reindent(text: &str, from: &str, to: &str, newline: &str) -> Strin
     while let Some(found) = next_piece(text, at) {
         let piece = text.get(at..found.end).unwrap_or_default();
         at = found.end;
-        if found.piece != Piece::Space || !piece.contains('\n') {
+        if !piece.contains('\n') || !matches!(found.piece, Piece::Space | Piece::BlockComment) {
             out.push_str(piece);
             continue;
         }
+        let is_space = found.piece == Piece::Space;
         let mut lines = piece.split('\n').peekable();
         out.push_str(lines.next().unwrap_or_default().trim_end_matches('\r'));
         while let Some(line) = lines.next() {
             out.push_str(newline);
             if lines.peek().is_some() {
-                // An empty line stays as it is.
+                // An empty line stays as it is, and so does one of a comment.
                 out.push_str(line.trim_end_matches('\r'));
-            } else if let Some(rest) = line.strip_prefix(from) {
+            } else if let Some(rest) = line.strip_prefix(from).filter(|_| is_space) {
                 out.push_str(to);
                 out.push_str(rest);
             } else {
@@ -97,6 +99,11 @@ mod tests {
         );
         assert_eq!(reindent("\r\n    ", "    ", "\t", "\r\n"), "\r\n\t");
         assert_eq!(reindent("\n", "", "  ", "\n"), "\n  ");
+        let comments = "// a\n/* b\n c */\r\n\"d\ne\"";
+        assert_eq!(
+            reindent(comments, "", "  ", "\r\n"),
+            "// a\r\n  /* b\r\n c */\r\n  \"d\ne\""
+        );
         assert_eq!(reindent("A\n  B", "    ", "", "\n"), "A\n  B");
     }
 

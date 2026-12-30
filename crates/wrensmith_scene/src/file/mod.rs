@@ -192,17 +192,6 @@ impl ToSave {
         }
     }
 
-    /// Saves the scene over whatever is there. Only a person may decide that.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the file cannot be written.
-    pub fn save_over(&self, path: &ProjectPath) -> Result<Saved, SaveSceneError> {
-        let text = self.text.as_bytes();
-        wrensmith_project::save(path.absolute(), text, Access::LikeOtherFiles)?;
-        Ok(self.saved())
-    }
-
     fn saved(&self) -> Saved {
         Saved {
             moment: self.moment,

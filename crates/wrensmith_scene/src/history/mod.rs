@@ -20,21 +20,24 @@ pub(crate) use step::Step;
 pub use step::{StepId, StepView};
 
 /// How much the list of undo may keep.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct HistoryLimits {
-    /// The most steps.
-    pub steps: usize,
+#[derive(Clone, Copy, Debug)]
+struct Limits {
+    steps: usize,
     /// About how many bytes all steps may take. The newest step always stays.
-    pub bytes: usize,
+    bytes: usize,
 }
 
-impl Default for HistoryLimits {
-    fn default() -> Self {
-        Self {
-            steps: 10_000,
-            bytes: 64 << 20,
-        }
-    }
+const LIMITS: Limits = Limits {
+    steps: 10_000,
+    bytes: 64 << 20,
+};
+
+/// The steps of a list of undo, as recovery data holds them.
+pub(crate) struct Steps {
+    /// The oldest step is the first.
+    pub(crate) done: Vec<Step>,
+    /// The step that is done again next is the last.
+    pub(crate) undone: Vec<Step>,
 }
 
 /// What a command, undo or a new look at the file did.
@@ -120,7 +123,7 @@ pub struct OpenScene {
     pub(crate) forgot_unsaved: bool,
     /// The newest step that left the list because it was full.
     pub(crate) forgotten: StepId,
-    limits: HistoryLimits,
+    limits: Limits,
     revision: u64,
 }
 
@@ -152,15 +155,9 @@ impl OpenScene {
             disk: None,
             forgot_unsaved: false,
             forgotten: StepId(0),
-            limits: HistoryLimits::default(),
+            limits: LIMITS,
             revision: 0,
         })
-    }
-
-    /// Sets how much the list of undo may keep, and forgets what is too much now.
-    pub fn set_limits(&mut self, limits: HistoryLimits) {
-        self.limits = limits;
-        self.forget_oldest();
     }
 
     /// Returns the scene.
@@ -338,6 +335,11 @@ impl OpenScene {
                 }
             }
         }
+        if step.name == crate::CommandName::ReadAgain {
+            // The two files can have different line ends.
+            let text = self.document.write();
+            self.document.tree.learn_style(&text);
+        }
         step.set_changes(&self.document.tree, back);
         Ok(step)
     }
@@ -486,8 +488,8 @@ impl OpenScene {
     }
 
     /// Takes steps from recovery data, and tries all of them. Returns false when they do not fit,
-    /// and then keeps none.
-    pub(crate) fn take_steps(&mut self, done: Vec<Step>, undone: Vec<Step>) -> bool {
+    /// and then keeps none, as after [`OpenScene::lose_steps`].
+    pub(crate) fn take_steps(&mut self, Steps { done, undone }: Steps) -> bool {
         let text = self.document.write();
         let (back, all) = (done.len(), done.len().saturating_add(undone.len()));
         let saved = self.saved;
@@ -510,13 +512,18 @@ impl OpenScene {
             self.saved = saved;
             return true;
         }
-        // The steps left their marks on the tree, and only the text can be trusted.
-        if let Ok(document) = Document::read(&text) {
+        self.lose_steps(&text);
+        false
+    }
+
+    /// Keeps only the text of the scene, when the steps are damaged. Nobody knows any more whether
+    /// the file has it, so the scene is unsaved.
+    pub(crate) fn lose_steps(&mut self, text: &str) {
+        if let Ok(document) = Document::read(text) {
             self.document = document;
         }
         (self.done, self.undone, self.saved) = (VecDeque::new(), Vec::new(), None);
         self.forgot_unsaved = true;
-        false
     }
 
     /// Empties the list when it cannot be trusted.

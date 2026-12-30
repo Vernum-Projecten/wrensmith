@@ -135,10 +135,11 @@ impl Work<'_> {
             let has_separator = self.frame(end).is_ok_and(|frame| frame.separator);
             !has_separator && self.ends_open(end)
         });
-        let start = if is_open { "//" } else { "" };
+        // The end of the file may follow a line comment.
+        let ends_the_file = list == self.tree.top && tail.is_empty();
+        let start = if is_open && !ends_the_file { "//" } else { "" };
         let tail = glue(start, tail, newline);
         let tail = tail.strip_prefix(start).unwrap_or(&tail);
-        // Nothing but the end of the file may follow a line comment.
         let tail = if list == self.tree.top {
             tail.to_owned()
         } else {

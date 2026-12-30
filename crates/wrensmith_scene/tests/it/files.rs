@@ -77,7 +77,9 @@ fn a_new_scene_does_not_go_over_a_file_that_is_there() -> Outcome {
         other.to_save().save(&path),
         Err(SaveSceneError::ChangedOutside)
     ));
-    other.to_save().save_over(&path)?;
+    // Only when the person wants it.
+    other.keep_over("#A\n");
+    other.to_save().save(&path)?;
     assert_eq!(read(path.absolute())?, "#B\n");
     Ok(())
 }

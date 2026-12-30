@@ -72,7 +72,7 @@ impl Work<'_> {
                 };
                 fields::set(part.core(), steps, value, style)?
             }
-            None => fields::clear(part.core(), steps)?,
+            None => fields::clear(part.core(), steps, self.tree.newline)?,
         };
         self.set_core(thing, at, &core)
     }

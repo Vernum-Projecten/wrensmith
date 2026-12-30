@@ -1258,14 +1258,14 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 | --- | --- |
 | Open, or read by `wrensmith_bsn` alone | 0.13 s |
 | Write as text | 9 ms |
-| Set one value, the first time | 0.14 ms |
-| A step of a drag, of 1,000 | 4 microseconds, 42 at most |
-| Set a value of all things, and undo | 0.42 s, 0.05 s |
-| Rename or duplicate one thing | 36 ms, 41 ms |
-| Move half of the things | 0.21 s |
-| Remove all things, and undo | 0.17 s, 0.04 s |
-| Read the file again with one new thing | 0.39 s |
-| Make recovery data with all of these steps, and open it | 0.07 s, 0.49 s |
+| Set one value, the first time | 0.1 ms |
+| A step of a drag, of 1,000 | 5 microseconds, 73 at most |
+| Set a value of all things, and undo | 0.43 s, 0.06 s |
+| Rename or duplicate one thing | 68 ms, 49 ms |
+| Move half of the things | 0.24 s |
+| Remove all things, and undo | 0.11 s, 0.05 s |
+| Read the file again with one new thing | 0.43 s |
+| Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 

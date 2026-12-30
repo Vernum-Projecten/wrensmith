@@ -217,6 +217,8 @@ impl Tree {
 
     /// Reads things into a list that belongs to nothing yet.
     pub(crate) fn read_list(&mut self, text: &str, limits: Limits) -> Result<ListId, Mistake> {
+        // Before the text is copied.
+        limits.check_size(text)?;
         let mark = if text.starts_with('\u{feff}') { 3 } else { 0 };
         let before = self.next;
         let mut builder = Builder {

@@ -74,19 +74,22 @@ impl Recovery {
     /// with the scene.
     #[must_use]
     pub fn of(scene: &OpenScene, file: &str) -> Self {
-        let kept = KeptScene::of(scene, file);
+        Self {
+            scene: file.to_owned(),
+            bytes: Self::pack(&KeptScene::of(scene, file)),
+        }
+    }
+
+    pub(super) fn pack(kept: &KeptScene<'_>) -> Vec<u8> {
         // NOTE: `rmp_serde::to_vec`; writing plain data into memory has no way to fail, and an
         // empty answer reads as damaged.
-        let data = rmp_serde::to_vec(&kept).unwrap_or_default();
+        let data = rmp_serde::to_vec(kept).unwrap_or_default();
         let mut bytes = Vec::with_capacity(data.len().saturating_add(64));
         bytes.extend_from_slice(START);
         bytes.extend_from_slice(&VERSION.to_le_bytes());
         bytes.extend_from_slice(&Sha256::digest(&data));
         bytes.extend_from_slice(&data);
-        Self {
-            scene: file.to_owned(),
-            bytes,
-        }
+        bytes
     }
 
     /// Returns the bytes for the file.
@@ -155,8 +158,10 @@ impl Recovery {
         let rest = bytes.strip_prefix(START).ok_or(Damaged)?;
         let (version, rest) = rest.split_first_chunk().ok_or(Damaged)?;
         let version = u32::from_le_bytes(*version);
-        if version > VERSION {
-            return Err(RecoverError::Newer(version));
+        match version {
+            VERSION => {}
+            0 => return Err(Damaged),
+            newer => return Err(RecoverError::Newer(newer)),
         }
         let (sum, data) = rest.split_first_chunk::<32>().ok_or(Damaged)?;
         if *Sha256::digest(data) != *sum {
@@ -165,13 +170,18 @@ impl Recovery {
         // NOTE: `rmp_serde::from_slice`; its answer names a place in these bytes, which helps
         // nobody.
         let kept: KeptScene<'_> = rmp_serde::from_slice(data).map_err(|_error| Damaged)?;
-        let (mut scene, done, undone) = kept.open().map_err(|_damaged| Damaged)?;
-        let lost_steps = done.len().saturating_add(undone.len()) != kept.count_steps()
-            || !scene.take_steps(done, undone);
+        let (mut scene, steps) = kept.open().map_err(|_damaged| Damaged)?;
+        let has_steps = if let Some(steps) = steps {
+            scene.take_steps(steps)
+        } else {
+            let text = scene.document().write();
+            scene.lose_steps(&text);
+            false
+        };
         Ok(Recovered {
             scene,
             file: kept.file.into_owned(),
-            lost_steps,
+            lost_steps: !has_steps,
         })
     }
 

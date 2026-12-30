@@ -116,6 +116,11 @@ line for the log. When Bevy has its loader, the project changes one line, and th
   are in the macro already.
 - A thing that was renamed, moved and changed at once outside the app can come back as a new one. The
   selection then loses it. The scene itself is right.
+- A value such as `Link(#Door)` finds its thing by the name behind `#`, in the whole file. So a rename, a copy
+  or a paste keeps it on the same thing. A rename to a name that is taken is refused when something points to
+  one of the two, and so is taking away a name that something points to.
+- A template can have the values `size` and `@size`. A way to a value names the second with its `@`.
+- An edit writes the line ends that the file has, also for what comes from the clipboard.
 - The crate knows no types. It checks that a value can be read, and the engine checks that it fits. When a
   value is changed inside one that the file leaves out, the engine has to give the whole outer value,
   because only it knows the defaults (`EditError::ValueNotWritten`).

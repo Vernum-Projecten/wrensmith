@@ -13,6 +13,9 @@ use wrensmith_bsn::{Limits, Mistake, PartKind, read_part};
 use super::weight::Weight;
 use crate::text::{Text, large, small, unit_of};
 
+/// The byte order mark, which some programs of Windows write at the start of a file.
+const MARK: char = '\u{feff}';
+
 /// The identity of a thing in an open scene.
 ///
 /// It stays the same when the thing changes, moves, goes and comes back, and it is never given to
@@ -286,7 +289,7 @@ pub(crate) fn key_of(text: &str) -> Option<String> {
 /// A whole scene, with the things that undo can bring back.
 #[derive(Debug)]
 pub(crate) struct Tree {
-    /// Some programs of Windows put it at the start of a file.
+    /// Whether the file starts with a byte order mark.
     pub(crate) mark: bool,
     pub(crate) things: BTreeMap<ThingId, Thing>,
     pub(crate) lists: BTreeMap<ListId, List>,
@@ -372,11 +375,17 @@ impl Tree {
         all
     }
 
+    /// Returns how many bytes the file has.
+    pub(crate) fn length(&self) -> usize {
+        let mark = if self.mark { MARK.len_utf8() } else { 0 };
+        self.weight.bytes.saturating_add(mark)
+    }
+
     /// Writes everything as text, byte for byte as it was read.
     pub(crate) fn write(&self) -> String {
-        let mut out = String::with_capacity(self.weight.bytes.saturating_add(3));
+        let mut out = String::with_capacity(self.length());
         if self.mark {
-            out.push('\u{feff}');
+            out.push(MARK);
         }
         self.write_list(self.top, &mut out);
         out

@@ -18,7 +18,7 @@ use crate::command::{Author, CommandName};
 use crate::document::{
     Change, Document, Frame, Kind, List, ListId, Listed, Part, Thing, ThingId, Tree, Weight,
 };
-use crate::history::{OpenScene, Step, StepId};
+use crate::history::{OpenScene, Step, StepId, Steps};
 use crate::text::Text;
 
 /// An open scene with everything that undo needs.
@@ -378,8 +378,8 @@ impl<'a> KeptScene<'a> {
         }
     }
 
-    /// Puts the scene together again. The steps are not tried yet.
-    pub(super) fn open(&self) -> Result<(OpenScene, Vec<Step>, Vec<Step>), Damaged> {
+    /// Puts the scene together again. The steps are not tried yet. Damaged ones are nothing.
+    pub(super) fn open(&self) -> Result<(OpenScene, Option<Steps>), Damaged> {
         let tree = self.open_tree()?;
         let text = tree.write();
         let read = Document::read(&text).map_err(|_mistake| Damaged)?;
@@ -395,22 +395,17 @@ impl<'a> KeptScene<'a> {
         scene.next_step = self.next_step;
         scene.forgotten = StepId(self.forgotten);
         scene.forgot_unsaved = self.forgot_unsaved;
-        let steps = |steps: &[KeptStep<'_>]| -> Result<Vec<Step>, Damaged> {
+        let open = |steps: &[KeptStep<'_>]| -> Result<Vec<Step>, Damaged> {
             steps.iter().map(KeptStep::open).collect()
         };
         // Without its steps a scene is still worth having.
-        let (done, undone) = match (steps(&self.done), steps(&self.undone)) {
-            (Ok(done), Ok(undone)) if self.has_right_steps() => (done, undone),
-            _ => (Vec::new(), Vec::new()),
+        let steps = match (open(&self.done), open(&self.undone)) {
+            (Ok(done), Ok(undone)) if self.has_right_steps() => Some(Steps { done, undone }),
+            _ => None,
         };
         let count = self.done.len().saturating_add(self.undone.len());
         scene.saved = self.saved.filter(|saved| *saved <= count);
-        Ok((scene, done, undone))
-    }
-
-    /// Returns how many steps should be there.
-    pub(super) const fn count_steps(&self) -> usize {
-        self.done.len().saturating_add(self.undone.len())
+        Ok((scene, steps))
     }
 
     /// Whether every step has a number of its own that is no longer free.
@@ -526,4 +521,31 @@ fn has_same_shape(one: &Tree, other: &Tree) -> bool {
             parts(one, *thing) == parts(other, *same) && depth(one, *thing) == depth(other, *same)
         })
         && things.iter().collect::<BTreeSet<_>>().len() == things.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::command::{Command, Edit};
+    use crate::file::Recovery;
+
+    /// A scene with an edit that the file does not have must not look saved.
+    #[test]
+    fn a_scene_without_its_steps_is_unsaved() {
+        let mut scene = OpenScene::from_file("#A B(1)\n").unwrap();
+        let things = scene.document().all_things();
+        let edit = Edit::Remove { things };
+        scene
+            .run(&Command::new(Author::Person, vec![edit]))
+            .unwrap();
+        let mut kept = KeptScene::of(&scene, "a.bsn");
+        // No step can have this number.
+        kept.next_step = 0;
+        let back = Recovery::open(&Recovery::pack(&kept)).unwrap();
+        assert!(back.lost_steps);
+        assert_eq!(back.scene.document().write(), scene.document().write());
+        assert_eq!(back.scene.steps().count(), 0);
+        assert!(back.scene.has_unsaved_edits());
+        assert!(back.scene.unsaved_edits().and_older);
+    }
 }

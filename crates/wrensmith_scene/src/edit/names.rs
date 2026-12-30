@@ -119,7 +119,9 @@ impl Tree {
     }
 
     /// Goes through the values that point to a thing.
-    fn pointers(&self) -> impl Iterator<Item = (ThingId, usize, String, Range<usize>)> + '_ {
+    pub(crate) fn pointers(
+        &self,
+    ) -> impl Iterator<Item = (ThingId, usize, String, Range<usize>)> + '_ {
         let is_wanted = |part: &Part| {
             !matches!(part.kind, Kind::Name | Kind::List(_)) && part.core().contains('#')
         };
@@ -138,7 +140,8 @@ impl Tree {
     /// Gives the things in a text names that are free, before they come into this scene.
     ///
     /// The values that point to them follow. A name inside a thing only changes when something
-    /// points to it, because then it has to be the only one.
+    /// points to it, because then it has to be the only one. A value that points to nothing in the
+    /// text points to the scene, and stays.
     pub(super) fn with_free_names(&self, text: &str) -> Result<String, Mistake> {
         let mut found = Names::default();
         read_into(text, Limits::default(), &mut found)?;
@@ -148,19 +151,28 @@ impl Tree {
         let mut taken: BTreeSet<String> = self.names().into_keys().collect();
         let mut pointed = self.pointed_names();
         pointed.extend(found.references.iter().map(|(name, _)| name.clone()));
+        // A new name must mean nothing yet, also not to the text and to a value without its thing.
+        let mut known = &taken | &pointed;
+        known.extend(found.things.iter().map(|(name, ..)| name.clone()));
         let (mut places, mut renamed) = (Vec::new(), BTreeMap::new());
         for (name, place, is_outer) in &found.things {
-            if taken.contains(name) && (*is_outer || pointed.contains(name)) {
-                let free = free_name(name, &taken);
+            let is_taken = taken.contains(name) && (*is_outer || pointed.contains(name));
+            let new = if is_taken {
+                let free = free_name(name, &known);
+                known.insert(free.clone());
                 places.push((place.clone(), free.clone()));
-                renamed.entry(name.clone()).or_insert_with(|| free.clone());
-                taken.insert(free);
-            } else if *is_outer {
-                taken.insert(name.clone());
-            }
+                free
+            } else {
+                if *is_outer {
+                    taken.insert(name.clone());
+                }
+                name.clone()
+            };
+            // When the text has a name twice, the first one is meant.
+            renamed.entry(name.clone()).or_insert(new);
         }
         for (name, place) in found.references {
-            if let Some(new) = renamed.get(&name) {
+            if let Some(new) = renamed.get(&name).filter(|new| **new != name) {
                 places.push((place, new.clone()));
             }
         }
@@ -190,6 +202,9 @@ impl Work<'_> {
     ///
     /// A name that is one word stands behind `#`. Any other text stands in the component `Name`
     /// behind it, as Bevy writes it. The values that point to the thing follow the first kind.
+    ///
+    /// A value finds its thing by the first kind only. So the edit is refused when that would make
+    /// one point to two things, or to none.
     pub(crate) fn rename(&mut self, thing: ThingId, name: Option<&str>) -> Result<(), EditError> {
         let name = name.filter(|name| !name.is_empty());
         let parts = &self.thing(thing)?.parts;
@@ -200,6 +215,7 @@ impl Work<'_> {
         let old = short.and_then(|at| parts.get(at)).and_then(name_in);
         match name {
             Some(name) if is_name(name) => {
+                self.check_name(thing, name, old.as_deref())?;
                 self.remove_parts_that(thing, is_name_part)?;
                 let core = format!("#{name}");
                 let is_only = old
@@ -232,10 +248,32 @@ impl Work<'_> {
                 let at = short.map_or(0, |at| at.saturating_add(1));
                 self.insert_part(thing, at, &format!("{NAME}({value})"), None)
             }
-            None => self.remove_parts_that(thing, |part| {
-                matches!(part.kind, Kind::Name) || is_name_part(part)
-            }),
+            None => {
+                let names = self.tree.names();
+                let pointed = self.tree.pointed_names();
+                let own = parts.iter().filter(|part| matches!(part.kind, Kind::Name));
+                let is_needed =
+                    |name: String| names.get(&name) == Some(&1) && pointed.contains(&name);
+                if own.filter_map(name_in).any(is_needed) {
+                    return Err(EditError::NameIsNeeded(thing));
+                }
+                self.remove_parts_that(thing, |part| {
+                    matches!(part.kind, Kind::Name) || is_name_part(part)
+                })
+            }
         }
+    }
+
+    /// Refuses a name of another thing when something points to one of the two.
+    fn check_name(&self, thing: ThingId, new: &str, old: Option<&str>) -> Result<(), EditError> {
+        if old == Some(new) || !self.tree.names().contains_key(new) {
+            return Ok(());
+        }
+        let pointed = self.tree.pointed_names();
+        if pointed.contains(new) || old.is_some_and(|old| pointed.contains(old)) {
+            return Err(EditError::NameIsTaken(thing));
+        }
+        Ok(())
     }
 
     fn remove_parts_that(

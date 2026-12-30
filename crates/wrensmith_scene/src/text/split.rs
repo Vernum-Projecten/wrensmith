@@ -10,11 +10,15 @@ pub(crate) fn has_comment(trivia: &str) -> bool {
 }
 
 /// Puts two pieces of space and comments behind each other. A line comment gets its new line.
+///
+/// A file can stop in the middle of a line end of Windows. Then only the other half comes.
 pub(crate) fn glue(first: &str, second: &str, newline: &str) -> String {
-    let between = if ends_in_line_comment(first) && !starts_new_line(second) {
-        newline
-    } else {
+    let between = if !ends_in_line_comment(first) || starts_new_line(second) {
         ""
+    } else if first.ends_with('\r') {
+        "\n"
+    } else {
+        newline
     };
     format!("{first}{between}{second}")
 }
@@ -97,5 +101,7 @@ mod tests {
         assert_eq!(glue("// a", " B", "\n"), "// a\n B");
         assert_eq!(glue("// a", "\n B", "\n"), "// a\n B");
         assert_eq!(glue("/* a */", "B", "\n"), "/* a */B");
+        assert_eq!(glue("// a", "\r\nB", "\r\n"), "// a\r\nB");
+        assert_eq!(glue("// a\r", "B", "\r\n"), "// a\r\nB");
     }
 }

@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use proptest::prelude::*;
 use proptest::sample::Index;
-use wrensmith_bsn::trivia::next_piece;
+use wrensmith_bsn::trivia::{Piece, next_piece};
 use wrensmith_bsn::{Fields, PartKind, ValueKind};
 use wrensmith_project::Foreign;
 
@@ -38,6 +38,18 @@ fn without_space(text: &str) -> String {
     let (mut out, mut at) = (String::new(), 0);
     while let Some(found) = next_piece(text, at) {
         if !found.piece.is_trivia() {
+            out.push_str(text.get(at..found.end).unwrap());
+        }
+        at = found.end;
+    }
+    out
+}
+
+/// Leaves out the texts in quotes, which have the line ends that somebody gave them.
+fn without_quotes(text: &str) -> String {
+    let (mut out, mut at) = (String::new(), 0);
+    while let Some(found) = next_piece(text, at) {
+        if found.piece != Piece::Quoted {
             out.push_str(text.get(at..found.end).unwrap());
         }
         at = found.end;
@@ -132,7 +144,7 @@ fn is_sound(scene: &OpenScene) {
         .collect()
     };
     assert_eq!(shape(tree), shape(&read.tree), "{text}");
-    assert_eq!(tree.weight.bytes, text.trim_start_matches('\u{feff}').len());
+    assert_eq!(tree.length(), text.len());
     assert_eq!(tree.weight.parts, read.tree.weight.parts);
     // Nothing stays in memory that no step can bring back.
     let mut known: BTreeSet<ThingId> = tree.all_of(tree.top).into_iter().collect();
@@ -217,11 +229,10 @@ fn some_field(part: &wrensmith_bsn::Part<'_>, pick: Index) -> Option<(String, bo
         match fields {
             Fields::None => {}
             Fields::Named { values, .. } => {
-                inside.extend(
-                    values
-                        .iter()
-                        .map(|value| (value.name.to_owned(), &value.value)),
-                );
+                inside.extend(values.iter().map(|value| {
+                    let mark = if value.is_property { "@" } else { "" };
+                    (format!("{mark}{}", value.name), &value.value)
+                }));
             }
             Fields::Listed { values, .. } => {
                 let values = values.iter().enumerate();
@@ -390,7 +401,74 @@ fn run_edit(scene: &mut OpenScene, randoms: &[Random], gesture: Option<u64>) -> 
     }
 }
 
+/// The only thing with a name, if there is one.
+fn the_one(tree: &Tree, name: &str) -> Option<ThingId> {
+    let all = tree.all_of(tree.top).into_iter();
+    let mut found = all.flat_map(|thing| {
+        let parts = tree.things.get(&thing).unwrap().parts.iter();
+        let named = parts.filter(|part| part.core().strip_prefix('#').is_some_and(|it| it == name));
+        named.map(move |_| thing)
+    });
+    found.next().filter(|_| found.next().is_none())
+}
+
+/// What each value that points somewhere means, when only one thing can be meant.
+fn meanings(tree: &Tree) -> Vec<(ThingId, Option<ThingId>)> {
+    let pointers = tree.pointers();
+    pointers
+        .map(|(thing, _, name, _)| (thing, the_one(tree, &name)))
+        .collect()
+}
+
 proptest! {
+    /// A name that comes or changes makes no value point to another thing.
+    #[test]
+    fn values_keep_pointing_to_the_same_things(
+        text in soup::scene(),
+        pasted in soup::scene(),
+        pick: Index,
+        name in "Door[2-3]?",
+        kind in 0_u8..3,
+    ) {
+        let mut scene = OpenScene::from_file(&text).unwrap();
+        let all = scene.document.all_things();
+        if all.is_empty() {
+            return Ok(());
+        }
+        let thing = all[pick.index(all.len())];
+        let before = meanings(&scene.document.tree);
+        let edit = match kind {
+            0 => Edit::Rename { thing, name: Some(name).filter(|name| name != "Door3") },
+            1 => Edit::Duplicate { things: vec![thing] },
+            _ => Edit::Paste { place: Place::LastIn(Holder::Top), things: pasted.clone() },
+        };
+        let Ok(done) = scene.run(&Command::new(Author::Person, vec![edit])) else {
+            return Ok(());
+        };
+        let tree = &scene.document.tree;
+        let after = meanings(tree);
+        let new: BTreeSet<ThingId> = done.changes.added.iter().copied().collect();
+        let old = after.iter().filter(|(thing, _)| !new.contains(thing));
+        for (before, after) in before.iter().zip(old.clone()) {
+            prop_assert!(before.1.is_none() || before == after, "{}", scene.document.write());
+        }
+        prop_assert_eq!(before.len(), old.count());
+        if kind == 2 {
+            // What came in still means what came in.
+            let other = Document::read(&pasted).unwrap().tree;
+            let others: Vec<ThingId> = other.all_of(other.top);
+            let twin = |thing: ThingId| {
+                let place = others.iter().position(|other| *other == thing).unwrap();
+                *new.iter().nth(place).unwrap()
+            };
+            let came = after.iter().filter(|(thing, _)| new.contains(thing));
+            for ((_, inside), (_, after)) in meanings(&other).iter().zip(came) {
+                let inside = inside.map(twin);
+                prop_assert!(inside.is_none() || inside == *after, "{}", scene.document.write());
+            }
+        }
+    }
+
     #[test]
     fn edits_undo_and_crashes_keep_every_byte(
         text in soup::scene(),
@@ -471,6 +549,26 @@ proptest! {
         is_sound(&scene);
     }
 
+    /// Every new line that an edit writes is one as in the rest of the file, whatever comes in.
+    #[test]
+    fn line_ends_stay_those_of_the_file(
+        text in soup::scene(),
+        has_carriage: bool,
+        edits in prop::collection::vec(prop::collection::vec(random(), 1..3), 1..8),
+    ) {
+        let newline = if has_carriage { "\r\n" } else { "\n" };
+        let text = text.replace("\r\n", "\n").replace('\n', newline);
+        // A file with one line has no line ends that could tell.
+        let text = format!("// first{newline}{text}");
+        let mut scene = OpenScene::from_file(&text).unwrap();
+        for randoms in edits {
+            run_edit(&mut scene, &randoms, None);
+            let now = scene.document.write();
+            let bare = without_quotes(&now).replace(newline, "");
+            prop_assert!(!bare.contains(['\r', '\n']), "{:?}", now);
+        }
+    }
+
     /// With a short list, the oldest steps go and the others still work.
     #[test]
     fn a_full_list_forgets_the_oldest(
@@ -478,7 +576,7 @@ proptest! {
         edits in prop::collection::vec(prop::collection::vec(random(), 1..2), 1..12),
     ) {
         let mut scene = OpenScene::from_file(&text).unwrap();
-        scene.set_limits(HistoryLimits { steps: 3, bytes: 1 << 20 });
+        scene.limits = Limits { steps: 3, bytes: 1 << 20 };
         for randoms in edits {
             run_edit(&mut scene, &randoms, None);
             prop_assert!(scene.steps().count() <= 3);
@@ -511,4 +609,46 @@ fn the_name_of_an_author_is_kept() {
     let kept = Recovery::of(&scene, "a.bsn");
     let recovered = Recovery::open(kept.bytes()).unwrap();
     assert_eq!(recovered.scene.steps().next().unwrap().author, author);
+}
+
+#[test]
+fn the_newest_step_stays_in_a_small_list() {
+    let mut scene = OpenScene::from_file("#A Text(\"\")\n").unwrap();
+    scene.limits = Limits {
+        steps: 100,
+        bytes: 1,
+    };
+    for text in ["\"one\"", "\"two\""] {
+        let edit = Edit::SetValue {
+            things: scene.document.all_things(),
+            part: "Text".to_owned(),
+            field: "0".parse().unwrap(),
+            value: text.to_owned(),
+        };
+        scene
+            .run(&Command::new(Author::Person, vec![edit]))
+            .unwrap();
+        assert_eq!(scene.steps().count(), 1);
+    }
+    scene.undo().unwrap();
+    assert_eq!(scene.document.write(), "#A Text(\"one\")\n");
+    // The file has a text that no step leads to any more.
+    assert!(scene.has_unsaved_edits());
+    assert!(scene.unsaved_edits().and_older);
+}
+
+/// Another program can write the file with other line ends, and undo brings the old ones back.
+#[test]
+fn undo_over_another_file_brings_its_line_ends_back() {
+    let mut scene = OpenScene::from_file("#A\n--\n#B\n").unwrap();
+    scene.read_again("#A\r\n--\r\n#B\r\n").unwrap();
+    scene.undo().unwrap();
+    let edit = Edit::Paste {
+        place: Place::LastIn(Holder::Top),
+        things: "#C\nD".to_owned(),
+    };
+    scene
+        .run(&Command::new(Author::Person, vec![edit]))
+        .unwrap();
+    assert_eq!(scene.document.write(), "#A\n--\n#B\n--\n#C\nD\n");
 }

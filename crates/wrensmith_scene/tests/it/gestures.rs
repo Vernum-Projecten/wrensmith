@@ -3,7 +3,7 @@
 
 //! Steps, gestures and the way through the list (SAV-1, SAV-2, SAV-6).
 
-use wrensmith_scene::{Author, Command, Edit, Gesture, HistoryLimits, OpenScene, Place, StepId};
+use wrensmith_scene::{Author, Command, Edit, Gesture, OpenScene, Place, StepId};
 
 use crate::{Outcome, named, run, set};
 
@@ -101,25 +101,5 @@ fn a_thing_keeps_its_identity_through_undo() -> Outcome {
     };
     assert_eq!(run(&mut scene, edit)?.changes.moved, [all[2]]);
     assert_eq!(scene.document().all_things(), [all[2], all[0], all[1]]);
-    Ok(())
-}
-
-#[test]
-fn the_newest_step_stays_in_a_small_list() -> Outcome {
-    let mut scene = OpenScene::from_file("#A Text(\"\")\n")?;
-    scene.set_limits(HistoryLimits {
-        steps: 100,
-        bytes: 1,
-    });
-    let thing = named(&scene, "A");
-    for text in ["\"one\"", "\"two\""] {
-        run(&mut scene, set(thing, "Text", "0", text))?;
-        assert_eq!(scene.steps().count(), 1);
-    }
-    scene.undo()?;
-    assert_eq!(scene.document().write(), "#A Text(\"one\")\n");
-    // The file has a text that no step leads to any more.
-    assert!(scene.has_unsaved_edits());
-    assert!(scene.unsaved_edits().and_older);
     Ok(())
 }

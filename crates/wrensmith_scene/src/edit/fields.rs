@@ -78,15 +78,15 @@ pub(crate) fn has(text: &str, steps: &[Step]) -> bool {
 }
 
 /// Leaves a value out, so that the type or an earlier part gives it.
-pub(crate) fn clear(text: &str, steps: &[Step]) -> Result<String, EditError> {
+pub(crate) fn clear(text: &str, steps: &[Step], newline: &str) -> Result<String, EditError> {
     let part = read_part(text, Limits::default())?;
     let depth = steps.len();
     let (last, outer) = steps.split_last().ok_or(EditError::Nothing)?;
     let inside = inside_of(&part, outer)?;
     let is_missing = || EditError::ValueNotWritten(depth.saturating_sub(1));
     let (at, spans) = match (&inside, last) {
-        (Inside::Named(_, values), Step::Name(name)) => {
-            let at = values.iter().rposition(|value| value.name == name);
+        (Inside::Named(_, values), Step::Name(_) | Step::Property(_)) => {
+            let at = values.iter().rposition(|value| is_at(value, last));
             let spans = values.iter().map(|value| Span {
                 start: value.start,
                 end: end_of(&value.value),
@@ -111,7 +111,7 @@ pub(crate) fn clear(text: &str, steps: &[Step]) -> Result<String, EditError> {
         (Inside::None { .. }, _) => return Err(is_missing()),
         _ => return Err(EditError::WrongStep(depth.saturating_sub(1))),
     };
-    let new = cut(text, &spans, at).ok_or_else(is_missing)?;
+    let new = cut(text, &spans, at, newline).ok_or_else(is_missing)?;
     read_part(&new, Limits::default())?;
     Ok(new)
 }
@@ -131,7 +131,7 @@ impl Span {
 }
 
 /// Cuts a value out, with its comma and the comment behind it.
-fn cut(text: &str, spans: &[Span], at: usize) -> Option<String> {
+fn cut(text: &str, spans: &[Span], at: usize, newline: &str) -> Option<String> {
     let span = *spans.get(at)?;
     let mut end = behind_comment(text, span.end_with_comma());
     let mut start = span.start;
@@ -139,7 +139,7 @@ fn cut(text: &str, spans: &[Span], at: usize) -> Option<String> {
     let kept = before.trim_end_matches([' ', '\t', '\r', '\n']);
     let rest = text.get(end..)?;
     // The space before it goes too, unless a line comment needs its new line.
-    if glue(kept, rest, "\n").len() == kept.len().saturating_add(rest.len()) {
+    if glue(kept, rest, newline).len() == kept.len().saturating_add(rest.len()) {
         start = kept.len();
     } else {
         let rest_of_line = rest.trim_start_matches([' ', '\t']);
@@ -156,7 +156,7 @@ fn cut(text: &str, spans: &[Span], at: usize) -> Option<String> {
     }
     let tail = text.get(end..)?;
     Some(if ends_in_line_comment(&head) {
-        glue(&head, tail, "\n")
+        glue(&head, tail, newline)
     } else {
         head + tail
     })
@@ -233,6 +233,15 @@ fn fields_of<'v, 't>(fields: &'v Fields<'t>, end: usize) -> Inside<'v, 't> {
     }
 }
 
+/// Whether a step means this value. A template can have a `size` and a `@size`.
+fn is_at(value: &NamedValue<'_>, step: &Step) -> bool {
+    match step {
+        Step::Name(name) => !value.is_property && value.name == name,
+        Step::Property(name) => value.is_property && value.name == name,
+        Step::Number(_) => false,
+    }
+}
+
 fn step<'v, 't>(
     inside: Inside<'v, 't>,
     step: &'v Step,
@@ -240,8 +249,8 @@ fn step<'v, 't>(
 ) -> Result<Place<'v, 't>, EditError> {
     let found = match (&inside, step) {
         // The last one counts for Bevy.
-        (Inside::Named(_, values), Step::Name(name)) => {
-            let value = values.iter().rfind(|value| value.name == name);
+        (Inside::Named(_, values), Step::Name(_) | Step::Property(_)) => {
+            let value = values.iter().rfind(|value| is_at(value, step));
             value.map(|value| &value.value)
         }
         (Inside::Listed(_, values), Step::Number(number)) => {
@@ -270,6 +279,7 @@ fn add(
 ) -> Option<String> {
     let written = |value: &str| match step {
         Step::Name(name) => format!("{name}: {value}"),
+        Step::Property(name) => format!("@{name}: {value}"),
         Step::Number(_) => value.to_owned(),
     };
     let (brackets, count, last) = match inside {
@@ -277,7 +287,7 @@ fn add(
             let (head, tail) = text.split_at_checked(*end)?;
             let value = written(&fit(value, text, *end, style));
             return match step {
-                Step::Name(_) => Some(format!("{head} {{ {value} }}{tail}")),
+                Step::Name(_) | Step::Property(_) => Some(format!("{head} {{ {value} }}{tail}")),
                 Step::Number(0) => Some(format!("{head}({value}){tail}")),
                 Step::Number(_) => None,
             };
@@ -345,7 +355,7 @@ fn add_first(
     let head = head.trim_end_matches([' ', '\t']);
     let value = written(&fit(value, text, brackets.start, style));
     Some(match step {
-        Step::Name(_) => format!("{head} {value} {tail}"),
+        Step::Name(_) | Step::Property(_) => format!("{head} {value} {tail}"),
         Step::Number(_) => format!("{head}{value}{tail}"),
     })
 }
@@ -375,7 +385,7 @@ mod tests {
             ("A { x : 0x10 , y: 2 }", "x", "3", "A { x : 3 , y: 2 }"),
             ("A(1, B { c: 2 })", "1.c", "-1.5", "A(1, B { c: -1.5 })"),
             ("A { x: 1, x: 2 }", "x", "3", "A { x: 1, x: 3 }"),
-            ("@v::A{@x:1}", "x", "2", "@v::A{@x:2}"),
+            ("@v::A{@x:1}", "@x", "2", "@v::A{@x:2}"),
             ("A((1, 2))", "0.1", " 3 // three", "A((1, 3))"),
             ("A{x:1}", "x", "::b::C", "A{x: ::b::C}"),
         ] {
@@ -459,11 +469,14 @@ mod tests {
             ("A { // a\n x: 1, y: 2 }", "x", "A { // a\n y: 2 }"),
             ("A { // a\n x: 1 }", "x", "A { // a\n }"),
         ] {
-            assert_eq!(clear(text, &steps(path)).unwrap(), new, "{text}");
+            assert_eq!(clear(text, &steps(path), "\n").unwrap(), new, "{text}");
         }
-        assert_eq!(clear("A(1, 2)", &steps("0")), Err(EditError::NotTheLast));
         assert_eq!(
-            clear("A { x: 1 }", &steps("y")),
+            clear("A(1, 2)", &steps("0"), "\n"),
+            Err(EditError::NotTheLast)
+        );
+        assert_eq!(
+            clear("A { x: 1 }", &steps("y"), "\n"),
             Err(EditError::ValueNotWritten(0))
         );
     }

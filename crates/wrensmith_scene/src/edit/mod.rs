@@ -58,7 +58,7 @@ impl<'a> Work<'a> {
     ) -> Result<(T, Vec<Change>, Changes), EditError> {
         let limits = Limits::default();
         let weight = self.tree.weight;
-        let is_too_large = weight.bytes > limits.bytes || weight.parts > limits.parts;
+        let is_too_large = self.tree.length() > limits.bytes || weight.parts > limits.parts;
         let reason = match outcome {
             Ok(answer) if !is_too_large => {
                 let changes = self.seen.sum_up(self.tree);

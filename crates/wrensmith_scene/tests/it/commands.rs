@@ -251,6 +251,135 @@ fn a_new_name_is_followed_by_what_points_to_it() {
     );
 }
 
+/// Bevy looks a name up in the whole file, so two things with one name would be mixed up.
+#[test]
+fn a_name_that_is_pointed_to_stays_the_only_one() {
+    let text = "#A -- #B -- L(#A) -- M(#B)\n";
+    for (old, new) in [("A", "B"), ("B", "A")] {
+        let error = refused(text, |scene| Edit::Rename {
+            thing: named(scene, old),
+            name: Some(new.to_owned()),
+        });
+        assert!(matches!(error, EditError::NameIsTaken(_)), "{error:?}");
+    }
+    // Only one of the two is pointed to, and nobody could say any more which.
+    for text in ["#A -- #B -- L(#A)", "#A -- #B -- L(#B)"] {
+        let error = refused(text, |scene| Edit::Rename {
+            thing: named(scene, "A"),
+            name: Some("B".to_owned()),
+        });
+        assert!(matches!(error, EditError::NameIsTaken(_)), "{error:?}");
+    }
+    check(
+        "#A -- #B -- C",
+        |scene| Edit::Rename {
+            thing: named(scene, "A"),
+            name: Some("B".to_owned()),
+        },
+        "#B -- #B -- C",
+    );
+    let error = refused("#A B -- L(#A)", |scene| Edit::Rename {
+        thing: named(scene, "A"),
+        name: None,
+    });
+    assert!(matches!(error, EditError::NameIsNeeded(_)), "{error:?}");
+}
+
+#[test]
+fn what_is_pasted_keeps_pointing_to_the_same_things() {
+    for (before, pasted, after) in [
+        // `Door2` is free in the scene, and comes with the text.
+        (
+            "#Door",
+            "#A L(#Door2) Children [ #Door2 ] -- #Door M(#Door)",
+            "#Door\n--\n#A L(#Door2) Children [ #Door2 ]\n--\n#Door3 M(#Door3)",
+        ),
+        // The first of two keeps its name, so what points to it stays.
+        ("B", "#A L(#A) -- #A", "B\n--\n#A L(#A)\n--\n#A2"),
+        // Nothing has the name `A2`, and something already looks for it.
+        ("#A L(#A2)", "#A", "#A L(#A2)\n--\n#A3"),
+    ] {
+        check(before, |_| paste(Place::LastIn(Holder::Top), pasted), after);
+    }
+}
+
+#[test]
+fn a_value_of_the_template_is_not_that_of_the_component() {
+    let set =
+        |field: &'static str| move |scene: &OpenScene| set(named(scene, "A"), "@House", field, "9");
+    let text = "#A @House { size: 1, @size: 3 }";
+    check(text, set("size"), "#A @House { size: 9, @size: 3 }");
+    check(text, set("@size"), "#A @House { size: 1, @size: 9 }");
+    check(
+        "#A @House { @size: 3 }",
+        set("size"),
+        "#A @House { @size: 3, size: 9 }",
+    );
+    check("#A @House", set("@size"), "#A @House { @size: 9 }");
+    for (field, after) in [
+        ("size", "#A @House { @size: 3 }"),
+        ("@size", "#A @House { size: 1 }"),
+    ] {
+        check(
+            text,
+            |scene| Edit::ResetValue {
+                things: vec![named(scene, "A")],
+                part: "@House".to_owned(),
+                field: field.parse().unwrap(),
+            },
+            after,
+        );
+    }
+}
+
+/// Some programs of Windows write three bytes at the start of a file, and they count too.
+#[test]
+fn a_scene_with_a_byte_order_mark_stays_readable() {
+    let scene = |length: usize| format!("\u{feff}#A B(\"{}\")", "x".repeat(length));
+    let most = (16 << 20) - scene(0).len();
+    let to = |length: usize| {
+        move |scene: &OpenScene| {
+            set(
+                named(scene, "A"),
+                "B",
+                "0",
+                &format!("\"{}\"", "x".repeat(length)),
+            )
+        }
+    };
+    check(&scene(1), to(most), &scene(most));
+    assert_eq!(refused(&scene(1), to(most + 1)), EditError::SceneTooLarge);
+}
+
+#[test]
+fn a_file_of_windows_keeps_its_line_ends() {
+    let text = "#A // one\r\nX { // values\r\n  a: 1, // x\r\n  b: 2 // y\r\n}\r\n--\r\n#B // last";
+    check(
+        text,
+        |scene| Edit::Duplicate {
+            things: vec![named(scene, "A")],
+        },
+        &text.replace(
+            "#B",
+            "#A2 // one\r\nX { // values\r\n  a: 1, // x\r\n  b: 2 // y\r\n}\r\n--\r\n#B",
+        ),
+    );
+    check(
+        text,
+        |_| paste(Place::LastIn(Holder::Top), "#C /* a\nb */\nD"),
+        &format!("{text}\r\n--\r\n#C /* a\r\nb */\r\nD"),
+    );
+    check(
+        text,
+        |scene| Edit::ResetValue {
+            things: vec![named(scene, "A")],
+            part: "X".to_owned(),
+            field: "a".parse().unwrap(),
+        },
+        &text.replace("  a: 1, // x\r\n", ""),
+    );
+}
+
 #[test]
 fn a_thing_moves_with_everything_in_it() {
     check(
