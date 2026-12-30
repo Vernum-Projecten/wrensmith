@@ -68,14 +68,18 @@ mod tests {
     use std::fs;
     use std::time::{Duration, SystemTime};
 
-    use wrensmith_project::settings::SettingsFiles;
-    use wrensmith_project::{Build, Folders, Stamp};
+    use wrensmith_project::Stamp;
 
-    use super::{Files, Seen};
+    use super::Seen;
 
     #[cfg(unix)]
     #[test]
     fn a_change_of_the_file_behind_a_link_is_a_change() {
+        use wrensmith_project::settings::SettingsFiles;
+        use wrensmith_project::{Build, Folders};
+
+        use super::Files;
+
         let around = tempfile::tempdir().unwrap();
         let folders = Folders::inside(around.path(), Build::Release);
         let folder = folders.settings().to_owned();
