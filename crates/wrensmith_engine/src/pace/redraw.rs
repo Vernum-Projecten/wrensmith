@@ -6,13 +6,14 @@ use std::any::TypeId;
 use bevy::app::{App, First, Last};
 use bevy::asset::{Asset, AssetEvent};
 use bevy::camera::ClearColor;
-use bevy::camera::primitives::CascadesFrusta;
+use bevy::camera::primitives::{Aabb, CascadesFrusta};
 use bevy::camera::visibility::{
-    CascadesVisibleEntities, CubemapVisibleEntities, VisibleEntities, VisibleMeshEntities,
+    CascadesVisibleEntities, CubemapVisibleEntities, DynamicSkinnedMeshBounds, VisibleEntities,
+    VisibleMeshEntities,
 };
 use bevy::core_pipeline::prepass::PreviousViewData;
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
-use bevy::ecs::component::ComponentId;
+use bevy::ecs::component::{ComponentId, ComponentInfo};
 use bevy::ecs::message::{
     MessageReader, MessageRegistry, MessageUpdateSystems, ShouldUpdateMessages,
 };
@@ -159,9 +160,15 @@ fn notice_things(world: &World, ticks: SystemChangeTick, mut seen: Local<Seen>) 
         changed |= seen.count != count;
         seen.count = count;
         let watched = seen.watched.get_or_insert_with(|| {
+            // Bevy works out the box around a model with a skeleton from its joints in each round.
+            // They have a place, so they are watched themselves.
+            let has_skeleton = world.component_id::<DynamicSkinnedMeshBounds>();
+            let has_skeleton = has_skeleton.is_some_and(|mark| archetype.contains(mark));
+            let is_box = |kind| has_skeleton && kind == Some(TypeId::of::<Aabb>());
             let is_watched = |id: &ComponentId| {
                 let about = world.components().get_info(*id);
-                about.is_some_and(|about| !is_worked_out(about.type_id()))
+                let kind = about.map(ComponentInfo::type_id);
+                kind.is_some_and(|kind| !is_worked_out(kind) && !is_box(kind))
             };
             archetype.iter_components().filter(is_watched).collect()
         });
