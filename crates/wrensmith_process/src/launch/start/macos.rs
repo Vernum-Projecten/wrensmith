@@ -104,7 +104,7 @@ pub(in crate::launch) fn start(
     drop(files);
 
     let id = u32::try_from(pid.as_raw()).map_err(io::Error::other)?;
-    hand_over(id, order, our_order, our_answer).map_err(|error| {
+    hand_over(id, app, order, our_order, our_answer).map_err(|error| {
         // A number of the system is about the program, and not about the app.
         if error.raw_os_error().is_some() {
             error

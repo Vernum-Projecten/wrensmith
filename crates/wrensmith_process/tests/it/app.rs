@@ -141,17 +141,20 @@ mod on_macos {
     #[test]
     fn an_app_that_hangs_does_not_hold_up_the_start_for_ever() -> Answer {
         let app = App::new()?;
-        let file = app.program("Wrensmith", "exec sleep 1000")?;
-        let programs = open(&app, &file)?;
+        let limit = std::time::Duration::from_secs(5);
+        let mut setup = app.setup();
+        setup.app = app.program("Wrensmith", "exec sleep 1000")?;
+        setup.start_limit = limit;
         let begin = std::time::Instant::now();
+        let programs = Programs::open(setup)?;
         let started = programs.start(app.start("/usr/bin/true")?);
         assert!(
             matches!(&started, Err(StartError::DidNotStart { error, .. })
                 if error.to_string().contains("in time")),
             "{started:?}"
         );
-        // It took four times the limit of one start, which is 30 seconds.
-        assert!(begin.elapsed() < std::time::Duration::from_secs(150));
+        // The guard, both tries of the shell and the program would need four times the limit.
+        assert!(begin.elapsed() < limit * 3, "{:?}", begin.elapsed());
         Ok(())
     }
 

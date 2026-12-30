@@ -4,6 +4,16 @@
 #[cfg(target_os = "macos")]
 use std::fs::{File, Metadata};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+#[cfg(unix)]
+use super::patience::Patience;
+
+/// How long the app may usually take to become a program. It takes about 10 ms.
+///
+/// A computer that stands still can take much longer. 10 seconds were not enough for a Mac under full load
+/// with a guard against malware, and then a command fails that has nothing wrong.
+pub(crate) const START_LIMIT: Duration = Duration::from_secs(30);
 
 /// Is the program file of the app.
 ///
@@ -14,6 +24,8 @@ pub(crate) struct App {
     path: PathBuf,
     #[cfg(target_os = "macos")]
     file: Option<File>,
+    #[cfg(unix)]
+    patience: Patience,
 }
 
 impl App {
@@ -23,7 +35,21 @@ impl App {
             // NOTE: without it a move is not followed, and the start says why it failed.
             #[cfg(target_os = "macos")]
             file: File::open(path).ok(),
+            #[cfg(unix)]
+            patience: Patience::new(START_LIMIT),
         }
+    }
+
+    /// Sets how long a start waits for the app.
+    #[cfg(unix)]
+    pub(crate) fn with_limit(self, limit: Duration) -> Self {
+        let patience = Patience::new(limit);
+        Self { patience, ..self }
+    }
+
+    #[cfg(unix)]
+    pub(crate) const fn patience(&self) -> &Patience {
+        &self.patience
     }
 
     /// Returns where the app is now, or where it was when nobody knows.

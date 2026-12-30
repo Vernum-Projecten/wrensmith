@@ -66,13 +66,17 @@ pub struct Setup {
     /// Programs wait at most a second longer for it, also when the shell does not even start.
     /// Then they get the environment of the app. An answer that comes later still counts.
     pub shell_limit: Duration,
+    /// How long the app may take to become a program, on macOS, and on Linux for a terminal.
+    ///
+    /// When its file hangs, the starts soon after the first one wait for a tenth of this.
+    pub start_limit: Duration,
     /// Whether to ask the system for the present environment of the user: the login shell, or the
     /// registry on Windows. Without it, programs get [`Setup::environment`] as it is.
     pub asks_the_system: bool,
 }
 
 impl Setup {
-    /// Asks the system, with the usual time limit of 15 seconds for the shell.
+    /// Asks the system, with the usual limits: 15 seconds for the shell, and 30 for the app.
     #[must_use]
     pub fn new(environment: Environment, app: PathBuf, records: PathBuf) -> Self {
         Self {
@@ -80,6 +84,7 @@ impl Setup {
             app,
             records,
             shell_limit: Duration::from_secs(15),
+            start_limit: crate::launch::START_LIMIT,
             asks_the_system: true,
         }
     }

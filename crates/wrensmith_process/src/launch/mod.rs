@@ -18,13 +18,15 @@ mod app;
 mod channel;
 mod kept;
 mod life;
+#[cfg(unix)]
+mod patience;
 mod spawn;
 mod start;
 mod text;
 
-pub(crate) use app::App;
 #[cfg(unix)]
 pub(crate) use app::AppProblem;
+pub(crate) use app::{App, START_LIMIT};
 pub(crate) use channel::Channel;
 pub use channel::{Input, Output, Pipe, PipeWriter};
 pub use kept::{Kept, KeptText};
