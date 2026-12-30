@@ -44,6 +44,22 @@ holds what Bevy does not have.
 | [farcaster](https://github.com/behzade/farcaster), an agent workspace | GPL-3.0 |
 | [bevy-gpui](https://github.com/r4ai/bevy-gpui), Bevy in GPUI | No licence found |
 
+## Looked at for opening and building a project
+
+Read on 2026-12-30. No code was copied.
+
+| Part | Used | Not used, and why |
+| --- | --- | --- |
+| `Cargo.toml` | `toml_edit`, which we had | `cargo_toml` 1.0 refuses the whole file for one value that it does not know. We need a few fields, also from a project for a later Cargo |
+| `Cargo.lock` | `toml_edit` and `semver` | `cargo-lock` 11 also refuses what it does not know. We need three fields of a few packages |
+| Members of a workspace | `glob`, for the same patterns as Cargo | `cargo metadata` can start a program that the project names |
+| Settings of Git | `gix-config` | `git config` is Git, which may not run before trust |
+| Messages of a build | `cargo_metadata`, which the Cargo Book names | |
+| Finding Visual Studio | `vswhere`, from Microsoft | `find-msvc-tools` of the Rust project starts `vswhere` itself, and only `wrensmith_process` may |
+| Rules for names | The lists of `cargo new`, written again | `cargo-util-schemas` has only the check of the signs. The lists stand inside Cargo itself |
+| Templates in the app | `include_bytes!` and a build script of 50 lines | `include_dir` 0.7.4 had its last release in June 2024, and does not notice a new file on the stable compiler |
+| The start of a game | The examples of Bevy 0.20.1, for the form of the code | `bevy_new_2d` and `bevy_new_3d` are whole games with menus and sounds, and need `cargo generate` |
+
 ## What this changes
 
 - **Terminal:** condr uses Ghostty's terminal core, which needs the Zig compiler to

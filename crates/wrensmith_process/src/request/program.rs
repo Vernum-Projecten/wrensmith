@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use super::word::UserChoice;
+use super::word::{RequestError, UserChoice};
 
 /// Says which program to start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +32,22 @@ impl Program {
     #[must_use]
     pub fn beside_the_app(name: &'static str) -> Self {
         Self(Which::BesideTheApp(name))
+    }
+
+    /// Names a program that the system keeps at a fixed place, such as `/usr/bin/xcrun`.
+    ///
+    /// The path stands in our own code or starts with a folder that the system names. It never
+    /// comes from a project.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RequestError::NotAbsolute`] when the path is not a full one.
+    pub fn of_the_system(path: &Path) -> Result<Self, RequestError> {
+        if path.is_absolute() {
+            Ok(Self(Which::At(path.into())))
+        } else {
+            Err(RequestError::NotAbsolute(path.into()))
+        }
     }
 
     /// Takes the program that the user chose: a full path, or a name to look for.

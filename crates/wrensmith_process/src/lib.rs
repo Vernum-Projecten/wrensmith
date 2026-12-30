@@ -12,17 +12,23 @@
 //!
 //! ```
 //! use wrensmith_process::{Folder, Output, Program, Start, Word};
-//! use wrensmith_project::ProjectRoot;
+//! use wrensmith_project::trust::TrustedProject;
 //!
-//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! # let folder = std::env::temp_dir();
-//! let project = ProjectRoot::open(folder)?;
-//! let build = Start::new(Program::named("cargo"), Folder::project(&project))
-//!     .argument(Word::fixed("build"))
-//!     .output(Output::Keep { bytes: 1_000_000 });
-//! # drop(build);
-//! # Ok(())
-//! # }
+//! fn build(project: &TrustedProject) -> Start {
+//!     Start::new(Program::named("cargo"), Folder::project(project))
+//!         .argument(Word::fixed("build"))
+//!         .output(Output::Keep { bytes: 1_000_000 })
+//! }
+//! ```
+//!
+//! Nothing runs in a project that the user does not trust:
+//!
+//! ```compile_fail,E0308
+//! # use wrensmith_process::Folder;
+//! # use wrensmith_project::ProjectRoot;
+//! fn sneak_in(project: &ProjectRoot) -> Folder {
+//!     Folder::project(project)
+//! }
 //! ```
 //!
 //! Text that was read while the app runs, such as a setting of a project, does not fit:

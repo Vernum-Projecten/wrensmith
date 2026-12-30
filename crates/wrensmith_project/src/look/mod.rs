@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Looks at a folder that somebody wants to open, without running anything of it.
+//!
+//! Cargo, `rustc`, `rust-analyzer` and Git can all start programs that a project names, and so
+//! can `cargo metadata`. So this reads `Cargo.toml` and `Cargo.lock` itself. The parser is the
+//! one that Cargo uses, and what this code does not know it leaves alone.
+//!
+//! - `read`: reads one file, never outside the folder and never too much
+//! - `manifest`: what a `Cargo.toml` says
+//! - `members`: the packages of a workspace and the local packages that they use
+//! - `version`: which Bevy a game gets, and whether it fits
+//! - `found`: puts it together
+
+mod found;
+mod manifest;
+mod members;
+pub(crate) mod read;
+mod version;
+
+pub use found::{Found, Game, LocalCode, Look, NoGame};
+pub use read::{FileProblem, FileProblemKind};
+pub use version::{BevyInUse, BevySource, BevyVersion, Extent, Support};
+
+use std::path::Path;
+
+use crate::path::{PathError, ProjectRoot};
+
+/// Looks at a folder. Nothing of it runs, and nothing in it changes.
+///
+/// It reads files, so call it in a background task.
+///
+/// # Errors
+///
+/// Returns an error when the folder itself is missing, cannot be read or is a file. Everything
+/// that is wrong inside it stands in the [`Look`].
+pub fn look_at(folder: &Path) -> Result<Look, PathError> {
+    Ok(found::look(ProjectRoot::open(folder)?))
+}

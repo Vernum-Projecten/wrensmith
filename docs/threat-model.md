@@ -18,8 +18,8 @@ cannot make untrusted code safe.
 
 | Id | Threat | Planned defence |
 | --- | --- | --- |
-| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. |
-| T-2 | A project ships an MCP file or AI instructions that attack the user. | The trust prompt lists these files. Vendor approval prompts stay on. |
+| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. Running a program in a project takes a proof of trust, which the compiler checks (ADR 0037). |
+| T-2 | A project ships an MCP file or AI instructions that attack the user. | The trust prompt lists these files, also ones in the folder of a tool that we do not know. A new one is reported later. Vendor approval prompts stay on. |
 | T-3 | Text in an asset, log or web page steers the AI. | Tool results are marked as data. Risky actions keep the vendor's approval step. |
 | T-4 | A web page or other local program calls the control endpoint. | Wrensmith's endpoint is a socket or named pipe that only the user can open. |
 | T-5 | Copied code brings a flaw or a licence problem. | Its origin and commit are recorded, it gets tests and review (ADR 0014). |
@@ -33,12 +33,19 @@ cannot make untrusted code safe.
 | T-13 | Another user of the computer reads the pictures of the game from shared memory. | The memory gets a random name and only the user can open it. |
 | T-14 | An AI tool does more than the user wants. | Rights per kind of action, for all tools. Going back to a checkpoint stays with the user. |
 | T-15 | Our Git setting for merging scenes runs a program in someone else's project. | It is set only after asking, and starts only our own installed program. |
-| T-16 | An adapter file in a downloaded project starts a harmful program. | Adapters come with the app or from the user's own settings folder. One in a project counts only after the trust prompt, which shows its command. |
+| T-16 | An adapter file in a downloaded project starts a harmful program. | Adapters come with the app or from the user's own settings folder. One in a project counts only after the trust prompt, which shows its command. A change asks again. |
 | T-17 | A text from an agent, an add-on or a project shows a picture from the internet, and so tells a server who reads it. | `TextView` fetches such pictures by itself, so the app gives it a loader that only opens files of the project. |
 | T-18 | A project holds a program with the name of a tool, such as `git.exe`, and the app starts that one. | Programs are looked for in the user's `PATH` only, and never in the project or the current folder. On Windows a batch file does not look there either. |
 | T-19 | A file name or a text with a sign such as `&` runs a command in a batch file on Windows (CVE-2024-24576). | Arguments are a list. The standard library quotes them for a batch file, and what cannot be quoted is refused. |
+| T-20 | A trusted project names another program later, in `.cargo/config.toml`, `rust-toolchain.toml` or `rust-analyzer.toml`, for example after a pull. | The app compares these settings with what the user saw, when a project opens and before each build, and asks again. |
+| T-21 | A folder above the project holds a `.cargo/config.toml` of someone else, as in `C:\` where every user can write. | The trust prompt shows it with its full path. The user's own Cargo folder is left out. |
+| T-22 | The address of a Git server holds a password or a key, and the prompt or a log shows it. | The app shows the server and the path only. Values of settings never reach a log. |
 
 ## Accepted risk
+
+Code that comes into a trusted project with a pull runs without a new question. A build script can do
+nothing that the game cannot do, and asking after each change would teach people to agree without
+reading.
 
 An AI tool the user approves has the rights that tool asks for. Wrensmith does
 not sandbox it. Vendor sandboxes, where they exist, remain under the user's

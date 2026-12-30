@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use wrensmith_project::trust::TrustedProject;
 use wrensmith_project::{PathError, ProjectRoot, readable};
 
 use super::word::RequestError;
@@ -18,9 +19,12 @@ pub struct Folder {
 
 impl Folder {
     /// Runs the program in the root of a project.
+    ///
+    /// Many programs read settings from the folder that they run in, and Cargo and Git start
+    /// others that such a setting names. So this asks for the proof that the user trusts it.
     #[must_use]
-    pub fn project(root: &ProjectRoot) -> Self {
-        Self::of(root, root.folder())
+    pub fn project(project: &TrustedProject) -> Self {
+        Self::root(project.root())
     }
 
     /// Runs the program in a folder inside a project.
@@ -29,11 +33,15 @@ impl Folder {
     ///
     /// Returns [`PathError::Outside`] when the folder leaves the project, also through a link,
     /// and another [`PathError`] when the system cannot tell.
-    pub fn inside_project(root: &ProjectRoot, folder: &Path) -> Result<Self, PathError> {
+    pub fn inside_project(project: &TrustedProject, folder: &Path) -> Result<Self, PathError> {
+        let root = project.root();
         Ok(Self::of(root, root.resolve(folder)?.absolute()))
     }
 
     /// Runs the program in a folder that belongs to no project.
+    ///
+    /// The compiler cannot see whether that is true. For a folder of a project use
+    /// [`Folder::project`], which asks for the proof of trust.
     ///
     /// # Errors
     ///
@@ -47,6 +55,11 @@ impl Folder {
         } else {
             Err(RequestError::NotAbsolute(path.into()))
         }
+    }
+
+    /// For a command of a project, which has a proof of its own.
+    pub(super) fn root(root: &ProjectRoot) -> Self {
+        Self::of(root, root.folder())
     }
 
     fn of(root: &ProjectRoot, folder: &Path) -> Self {

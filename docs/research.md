@@ -816,6 +816,56 @@ names the font of the website only. No installer exists yet. <https://openfontli
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
 set them. GPUI Kit uses the same crate, so it adds nothing to the build.
 
+## Opening, making and building a project
+
+Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`semver`](https://docs.rs/semver/1.0.28/semver/) | 1.0.28 | MIT or Apache-2.0 | Versions as Cargo reads them. David Tolnay | High, and Cargo uses it too |
+| [`glob`](https://docs.rs/glob/0.3.4/glob/) | 0.3.4 | MIT or Apache-2.0 | The patterns of a workspace. The Rust project | One function |
+| [`gix-config`](https://docs.rs/gix-config/0.63.0/gix_config/) | 0.63.0 | MIT or Apache-2.0 | Reads the settings of Git without Git. The `gitoxide` project | One file |
+| [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
+
+- Cargo reads settings in the folder where it runs and in every folder above. An `include` key brings
+  in more files. Variables count more than files.
+  <https://doc.rust-lang.org/cargo/reference/config.html>
+- `--message-format=json` has compiler messages, finished parts, build scripts and the end. It has no
+  number of all parts. <https://doc.rust-lang.org/cargo/reference/external-tools.html> With
+  `CARGO_TERM_PROGRESS_WHEN=always` and a width, Cargo draws `Building [==> ] 5/16: name` also when
+  nobody sees it. We tried it with 1.101.
+- Without a network, Cargo ends with 101 and a line such as `[6] Could not resolve hostname`. The
+  number is that of curl. <https://curl.se/libcurl/c/libcurl-errors.html>
+- `RUSTUP_AUTO_INSTALL=0` keeps `rustup` from downloading a toolchain.
+  <https://rust-lang.github.io/rustup/environment-variables.html>
+- `rust-analyzer.toml` in a project can replace the commands that `rust-analyzer` runs.
+  <https://rust-analyzer.github.io/book/configuration.html>
+- `vswhere.exe` has a fixed place since Visual Studio 2017 15.2. <https://github.com/microsoft/vswhere>
+- Bevy names the libraries for each Linux.
+  <https://github.com/bevyengine/bevy/blob/v0.20.1/docs/linux_dependencies.md> It advises
+  `opt-level = 1` for your own code, 3 for the rest, and `dynamic_linking` for faster builds that you
+  never give to others. <https://bevy.org/learn/quick-start/getting-started/setup/>
+- Bevy also advises another linker. It has to be installed first, and a new project has to build
+  without that, so the templates do not set one.
+
+Files that AI tools read in a project:
+
+| Tool | Can start programs | Only texts | Page |
+| --- | --- | --- | --- |
+| Claude Code | `.mcp.json`, most of `.claude/` | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules` | <https://code.claude.com/docs/en/claude-directory> |
+| Codex | `.codex/config.toml`, `.codex/hooks.json`, `.codex/rules` | `AGENTS.override.md`, `AGENTS.md` | <https://learn.chatgpt.com/docs/config-file/config-advanced> |
+| Antigravity | `.agents/mcp_config.json`, `.agents/hooks.json` | `AGENTS.md`, `GEMINI.md` | <https://antigravity.google/docs/hooks> |
+| Gemini CLI | `.gemini/settings.json` | `GEMINI.md` | <https://geminicli.com/docs/reference/configuration/> |
+| GitHub Copilot | `.mcp.json`, `.github/mcp.json`, `.github/hooks`, `.github/copilot` | `.github/copilot-instructions.md`, `AGENTS.md` | <https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference> |
+| OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `AGENTS.md` | <https://opencode.ai/docs/plugins/> |
+| Cursor | `.cursor/mcp.json` | `.cursorrules` | <https://docs.grok.com/build/agents-window/mcp> |
+
+`.cursorrules`, `.github/agents` and `.github/skills` come from general knowledge or a list of
+others. We show them, and found no page of the maker on the day above that confirms the exact names.
+
+Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
+project gets one file for all tools. <https://code.claude.com/docs/en/memory>
+
 ## Still to verify
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0

@@ -16,6 +16,9 @@ use wrensmith_process::{
     Environment, Folder, Kept, Output, Program, Programs, RequestError, Running, Setup, Start,
     StartError, UserChoice, Word,
 };
+use wrensmith_project::look::look_at;
+use wrensmith_project::trust::{OwnFolders, TrustFile, TrustQuestion, TrustedProject};
+use wrensmith_project::{Build, Folders};
 
 pub(crate) type Answer = Result<(), Box<dyn Error>>;
 
@@ -132,6 +135,13 @@ impl App {
         assert_eq!(said(running.output()), "held\n");
         Ok(running)
     }
+}
+
+/// Trusts a folder, as somebody who pressed the button.
+pub(crate) fn trusted(app: &App, folder: &Path) -> Result<TrustedProject, Box<dyn Error>> {
+    let folders = Folders::inside(&app.path("app data"), Build::Release);
+    let question = TrustQuestion::about(&look_at(folder)?, &OwnFolders::default());
+    Ok(TrustFile::new(&folders).user_trusts(&question).project)
 }
 
 /// A shell that sets a `PATH` of its own and then does what it is told.

@@ -11,7 +11,7 @@ use wrensmith_process::{
     EnvironmentProblem, FindError, Origin, Program, Programs, ShellError, Source, StartError,
 };
 
-use crate::support::{ANSWERS, Answer, App, HELPER, LONG, is_freed};
+use crate::support::{ANSWERS, Answer, App, HELPER, LONG, is_freed, trusted};
 
 /// Opens the app and returns it with the first answer.
 fn answered(app: &App, limit: Duration) -> Result<(Programs, Origin), String> {
@@ -223,9 +223,7 @@ fn a_tool_inside_the_project_is_not_used() -> Answer {
     let programs = app.open()?;
     let start = wrensmith_process::Start::new(
         Program::named("git"),
-        wrensmith_process::Folder::project(&wrensmith_project::ProjectRoot::open(
-            app.path("game"),
-        )?),
+        wrensmith_process::Folder::project(&trusted(&app, &app.path("game"))?),
     );
     assert!(matches!(
         programs.start(start),

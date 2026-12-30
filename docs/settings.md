@@ -91,6 +91,34 @@ and you can delete the `.wrensmith` folder of a project without losing a setting
 The old file stays where it is, and the app can show you the files whose project is gone. A
 project on a disk that is not connected looks the same, so nothing is removed by itself.
 
+## The id of a project
+
+A project that you make or trust gets an id in its `wrensmith.toml`:
+
+```toml
+version = 1
+
+[project]
+id = "3f0c6b1e9a7d4c52b8e1f6a09d3c7e45"
+```
+
+Leave it as it is, and keep it in Git. With the folder it finds what the app remembers about the
+project on this computer.
+
+## What the app remembers
+
+These files stand in the folder for window places and other things. You can delete them.
+
+| File | Holds | Without it |
+| --- | --- | --- |
+| `windows.toml` | Where your windows were | They open where they like |
+| `recent.toml` | The last 100 projects that you opened | The list starts empty |
+| `trust.toml` | The projects that you trust | The app asks again for each one |
+
+`trust.toml` has the folder and the id of each project, a code that follows from the programs that
+its settings name, and the names of its files for AI tools. When such a program changes, the app
+asks again.
+
 ## What the app does with your files
 
 - It changes only the setting that you change. Your comments, the order and settings that it

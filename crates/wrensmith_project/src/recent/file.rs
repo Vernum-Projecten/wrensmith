@@ -1,0 +1,208 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::path::{Path, PathBuf};
+
+use jiff::{Timestamp, Unit};
+use toml_edit::{ArrayOfTables, Datetime, Item, Table, value};
+
+use super::place::{self, ProjectPlace};
+use crate::document::{self, ChangeError, Changed};
+use crate::folders::Folders;
+use crate::kept::{self, FIRST, ListError};
+use crate::path::ProjectRoot;
+use crate::save::{Access, ChangeLock, StillHeld};
+
+/// The list in the file, with the project that was opened last at the end.
+const PROJECTS: &str = "project";
+
+/// This many projects are remembered. Menus show fewer.
+const MOST: usize = 100;
+
+/// A project that was opened before.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecentProject {
+    /// Its folder, as a person writes it.
+    pub folder: PathBuf,
+    /// The name of the game when it was opened last. It comes from the project.
+    pub name: String,
+    /// When it was opened last, or nothing when the file does not say it.
+    pub opened: Option<Timestamp>,
+}
+
+impl RecentProject {
+    /// Looks whether the folder is there now.
+    ///
+    /// This waits when the folder is on a network drive that does not answer. So show the list
+    /// first, and then ask for each project in a background task of its own.
+    #[must_use]
+    pub fn place(&self) -> ProjectPlace {
+        place::look(&self.folder)
+    }
+}
+
+/// The file `recent.toml` in the data folder.
+///
+/// Every call reads or writes it, so make them in a background task. One change waits for the
+/// other, also when another window or another app makes it.
+#[derive(Debug)]
+pub struct RecentFile {
+    path: PathBuf,
+    lock: ChangeLock,
+}
+
+impl RecentFile {
+    /// Names the file. This does not read it.
+    #[must_use]
+    pub fn new(folders: &Folders) -> Self {
+        Self {
+            path: folders.data().join("recent.toml"),
+            lock: ChangeLock::new(folders, "recent"),
+        }
+    }
+
+    /// Reads the list, with the project that was opened last at the start.
+    ///
+    /// It looks at no folder of a project, so it is fast. No file is an empty list, and an entry
+    /// that makes no sense is left out.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when there is a file and nothing in it can be used.
+    pub fn read(&self) -> Result<Vec<RecentProject>, ListError> {
+        let Some(document) = kept::read(&self.path, FIRST)? else {
+            return Ok(Vec::new());
+        };
+        let projects = document.get(PROJECTS).and_then(Item::as_array_of_tables);
+        let mut projects: Vec<RecentProject> =
+            projects.into_iter().flatten().filter_map(entry).collect();
+        // The order in the file counts and not the time, because a clock can go back.
+        projects.reverse();
+        Ok(projects)
+    }
+
+    /// Puts a project at the start of the list. `now` is the time of the clock.
+    ///
+    /// A project whose folder has a name that is no Unicode is not remembered.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read or saved.
+    pub fn opened(
+        &self,
+        root: &ProjectRoot,
+        name: &str,
+        now: Timestamp,
+    ) -> Result<Changed, ChangeError> {
+        if root.unreadable().is_some() {
+            return Ok(Changed::default());
+        }
+        let folder = root.readable();
+        let opened = now
+            .round(Unit::Second)
+            .unwrap_or(now)
+            .to_string()
+            .parse::<Datetime>();
+        self.change(&|projects| {
+            let mut kept: Vec<Table> = projects
+                .iter()
+                .filter(|table| folder_of(table).is_none_or(|other| !is_same(root, other)))
+                .cloned()
+                .collect();
+            let mut new = projects
+                .iter()
+                .find(|table| folder_of(table) == Some(&folder))
+                .cloned()
+                // What a later version added to the entry stays.
+                .unwrap_or_default();
+            new.insert("folder", value(folder.as_str()));
+            new.insert("name", value(name));
+            match &opened {
+                Ok(opened) => drop(new.insert("opened", value(*opened))),
+                // A year that TOML cannot write. The place in the list still tells the order.
+                Err(_) => drop(new.remove("opened")),
+            }
+            kept.push(new);
+            let too_many = kept.len().saturating_sub(MOST);
+            kept.drain(..too_many);
+            kept
+        })
+    }
+
+    /// Takes a project out of the list. The project itself stays as it is.
+    ///
+    /// `folder` is [`RecentProject::folder`], also when it is gone.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read or saved.
+    pub fn remove(&self, folder: &Path) -> Result<Changed, ChangeError> {
+        self.change(&|projects| {
+            projects
+                .iter()
+                .filter(|table| folder_of(table).map(Path::new) != Some(folder))
+                .cloned()
+                .collect()
+        })
+    }
+
+    fn change(&self, edit: &dyn Fn(&ArrayOfTables) -> Vec<Table>) -> Result<Changed, ChangeError> {
+        let held = self.lock.hold();
+        let _held = held.map_err(|StillHeld| ChangeError::Busy(self.path.clone()))?;
+        document::change(&self.path, FIRST, Access::OnlyUser, &|document| {
+            let item = document
+                .entry(PROJECTS)
+                .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()));
+            let empty = ArrayOfTables::new();
+            let mut projects = ArrayOfTables::new();
+            for mut table in edit(item.as_array_of_tables().unwrap_or(&empty)) {
+                // The order in the file follows the old positions of the tables, so forget those.
+                table.set_position(None);
+                projects.push(table);
+            }
+            *item = Item::ArrayOfTables(projects);
+            Ok(())
+        })
+    }
+}
+
+fn folder_of(table: &Table) -> Option<&str> {
+    table.get("folder")?.as_str()
+}
+
+/// Whether an entry names the folder of this project, also when it does so in another way.
+fn is_same(root: &ProjectRoot, other: &str) -> bool {
+    // Only a path that differs in capitals or a link can mean the same folder, so a disk that
+    // does not answer is not asked for every entry.
+    let end = |path: &Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().to_lowercase())
+    };
+    let other = Path::new(other);
+    if other == Path::new(&root.readable()) {
+        return true;
+    }
+    end(other) == end(root.folder())
+        && other
+            .canonicalize()
+            .is_ok_and(|other| other == root.folder())
+}
+
+fn entry(table: &Table) -> Option<RecentProject> {
+    let folder = PathBuf::from(folder_of(table)?);
+    let name = table.get("name").and_then(Item::as_str);
+    Some(RecentProject {
+        name: name.map_or_else(
+            || {
+                let name = folder.file_name().unwrap_or(folder.as_os_str());
+                name.to_string_lossy().into_owned()
+            },
+            ToOwned::to_owned,
+        ),
+        opened: table
+            .get("opened")
+            .and_then(Item::as_datetime)
+            .and_then(|opened| opened.to_string().parse().ok()),
+        folder,
+    })
+}

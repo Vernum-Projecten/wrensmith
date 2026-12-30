@@ -20,7 +20,7 @@ and comparing with Unity, Unreal Engine, Godot and VS Code showed which ones wer
    old one working.
 2. A project gets an id in `wrensmith.toml`. Together with the folder it finds the layout,
    checkpoints and trust of that project. A copy or a clone in another folder has to be
-   trusted again.
+   trusted again. [ADR 0037](0037-open-trust-and-create.md) says which changes ask again.
 
 ### Folders
 

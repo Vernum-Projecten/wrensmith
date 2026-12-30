@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Making a project from a template, whole or not at all (PRJ-1).
+//!
+//! `wrensmith_build` builds and runs what comes out of it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use proptest::prelude::{ProptestConfig, prop_assert, proptest};
+use wrensmith_project::bevy;
+use wrensmith_project::create::{
+    CreateError, Kind, NameError, NewProject, PlaceProblem, ProjectName, Template, templates,
+};
+use wrensmith_project::look::{Found, Support, look_at};
+
+use crate::{Outcome, link, write};
+
+fn new<'a>(
+    name: &str,
+    parent: &'a Path,
+    template: &'a Template,
+) -> Result<NewProject<'a>, NameError> {
+    Ok(NewProject {
+        name: ProjectName::new(name)?,
+        parent,
+        template,
+        instructions_for_ai: true,
+    })
+}
+
+/// Returns every name in a folder, also the hidden ones.
+fn names(folder: &Path) -> std::io::Result<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        names.push(entry?.file_name().to_string_lossy().into_owned());
+    }
+    names.sort();
+    Ok(names)
+}
+
+#[test]
+fn every_template_makes_a_project_that_the_app_can_open() -> Outcome {
+    let templates = templates()?;
+    let ids: Vec<_> = templates.iter().map(Template::id).collect();
+    assert_eq!(ids, ["empty-3d", "empty-2d"]);
+    let kinds: Vec<_> = templates.iter().map(Template::kind).collect();
+    assert_eq!(kinds, [Kind::ThreeD, Kind::TwoD]);
+    for template in &templates {
+        let around = tempfile::tempdir()?;
+        // The folder for all games does not exist on the first day.
+        let games = around.path().join("my games");
+        let created = new("my-island", &games, template)?.create()?;
+        assert_eq!(names(&games)?, ["my-island"]);
+        assert_eq!(
+            names(created.root().folder())?,
+            [
+                ".gitignore",
+                "AGENTS.md",
+                "Cargo.toml",
+                "src",
+                "wrensmith.toml"
+            ]
+        );
+        for file in ["Cargo.toml", "AGENTS.md", "src/main.rs", "wrensmith.toml"] {
+            let text = fs::read_to_string(created.root().folder().join(file))?;
+            assert!(
+                !text.contains("{{") && !text.contains("SPDX"),
+                "{file}: {text}"
+            );
+        }
+        let look = look_at(created.root().folder())?;
+        assert_eq!(look.problems, []);
+        assert_eq!(look.code.build_scripts, Vec::<PathBuf>::new());
+        let Found::Game(game) = look.found else {
+            return Err(format!("{:?}", look.found).into());
+        };
+        assert_eq!(game.name, "my-island");
+        assert_eq!(game.bevy.support, Support::Supported);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_instructions_for_ai_are_a_choice() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let templates = templates()?;
+    let mut project = new("quiet", around.path(), templates.first().ok_or("none")?)?;
+    project.instructions_for_ai = false;
+    let created = project.create()?;
+    assert!(!names(created.root().folder())?.contains(&"AGENTS.md".to_owned()));
+    Ok(())
+}
+
+#[test]
+fn an_empty_folder_is_used_and_a_full_one_is_left_alone() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let templates = templates()?;
+    let template = templates.first().ok_or("none")?;
+    fs::create_dir_all(around.path().join("empty"))?;
+    new("empty", around.path(), template)?.create()?;
+    write(&around.path().join("full/notes.txt"), "mine")?;
+    write(&around.path().join("a-file"), "mine")?;
+    link(&around.path().join("full"), &around.path().join("a-link"))?;
+    for name in ["full", "a-file", "a-link", "empty"] {
+        let refused = new(name, around.path(), template)?.create();
+        assert!(
+            matches!(refused, Err(CreateError::Place(PlaceProblem::Taken(_)))),
+            "{name}: {refused:?}"
+        );
+    }
+    assert_eq!(names(&around.path().join("full"))?, ["notes.txt"]);
+    assert_eq!(names(around.path())?, ["a-file", "a-link", "empty", "full"]);
+    Ok(())
+}
+
+#[test]
+fn a_place_that_cannot_hold_a_project_is_explained() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let templates = templates()?;
+    let template = templates.first().ok_or("none")?;
+    let project = new("game", Path::new("games"), template)?;
+    assert!(matches!(project.check(), Err(PlaceProblem::NotAbsolute(_))));
+    let file = around.path().join("file");
+    fs::write(&file, "mine")?;
+    let below = file.join("deeper");
+    for parent in [&file, &below] {
+        let refused = new("game", parent, template)?.create();
+        assert!(
+            matches!(&refused, Err(CreateError::Place(PlaceProblem::NotAFolder(path))) if *path == file),
+            "{refused:?}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn without_rights_nothing_is_left() -> Outcome {
+    use std::os::unix::fs::PermissionsExt as _;
+    let around = tempfile::tempdir()?;
+    let closed = around.path().join("closed");
+    fs::create_dir_all(&closed)?;
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o555))?;
+    let may_write_anywhere = fs::write(closed.join("probe"), "").is_ok();
+    let templates = templates()?;
+    let template = templates.first().ok_or("none")?;
+    for parent in [closed.clone(), closed.join("games")] {
+        let refused = new("game", &parent, template)?.create();
+        if !may_write_anywhere {
+            assert!(
+                matches!(
+                    refused,
+                    Err(CreateError::Place(PlaceProblem::NoRights { .. }))
+                ),
+                "{refused:?}"
+            );
+        }
+    }
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755))?;
+    if !may_write_anywhere {
+        assert_eq!(names(&closed)?, [""; 0]);
+    }
+    Ok(())
+}
+
+/// The system makes the first folder above the project, and then refuses the second.
+#[test]
+fn folders_above_a_failed_project_go_again() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let parent = around.path().join("made").join("x".repeat(300));
+    let templates = templates()?;
+    let refused = new("game", &parent, &templates[0])?.create();
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(names(around.path())?, [""; 0]);
+    Ok(())
+}
+
+/// The permissions are those that the user gives to every new folder.
+#[cfg(unix)]
+#[test]
+fn a_project_has_ordinary_permissions() -> Outcome {
+    use std::os::unix::fs::PermissionsExt as _;
+    let around = tempfile::tempdir()?;
+    fs::create_dir_all(around.path().join("ordinary"))?;
+    let templates = templates()?;
+    let created = new("game", around.path(), templates.first().ok_or("none")?)?.create()?;
+    let mode = |path: &Path| path.metadata().map(|found| found.permissions().mode());
+    assert_eq!(
+        mode(created.root().folder())?,
+        mode(&around.path().join("ordinary"))?
+    );
+    Ok(())
+}
+
+#[test]
+fn what_a_crash_left_is_removed_and_nothing_else() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let old = SystemTime::now() - Duration::from_hours(3);
+    for name in [".wrensmith-new-old", ".wrensmith-new-fresh", "old"] {
+        let folder = around.path().join(name);
+        write(&folder.join("src/main.rs"), "")?;
+        #[cfg(unix)]
+        if name.ends_with("old") {
+            fs::File::open(&folder)?.set_modified(old)?;
+        }
+        #[cfg(windows)]
+        if name.ends_with("old") {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            // A folder only opens with this flag, FILE_FLAG_BACKUP_SEMANTICS.
+            let mut options = fs::OpenOptions::new();
+            let folder = options
+                .write(true)
+                .custom_flags(0x0200_0000)
+                .open(&folder)?;
+            folder.set_modified(old)?;
+        }
+    }
+    let templates = templates()?;
+    new("game", around.path(), templates.first().ok_or("none")?)?.create()?;
+    assert_eq!(
+        names(around.path())?,
+        [".wrensmith-new-fresh", "game", "old"]
+    );
+    Ok(())
+}
+
+#[test]
+fn names_follow_the_rules_of_cargo_and_windows() {
+    for (name, error) in [
+        ("", NameError::Empty),
+        ("my island", NameError::Sign(' ')),
+        ("../out", NameError::Sign('.')),
+        ("a/b", NameError::Sign('/')),
+        ("é", NameError::Sign('é')),
+        ("{{bevy}}", NameError::Sign('{')),
+        ("2048", NameError::Start),
+        ("-game", NameError::Start),
+        ("_", NameError::Start),
+        ("match", NameError::WordOfRust),
+        ("Self", NameError::WordOfRust),
+        ("gen", NameError::WordOfRust),
+        ("test", NameError::Taken),
+        ("deps", NameError::Taken),
+        ("bevy", NameError::Taken),
+        ("Std", NameError::Taken),
+        ("con", NameError::KeptByWindows),
+        ("COM1", NameError::KeptByWindows),
+    ] {
+        assert_eq!(ProjectName::new(name), Err(error), "{name}");
+    }
+    assert_eq!(ProjectName::new(&"a".repeat(65)), Err(NameError::TooLong));
+    for name in ["a", "my-island", "my_island", "Game2", "com10", "console"] {
+        assert!(ProjectName::new(name).is_ok(), "{name}");
+    }
+}
+
+#[test]
+fn what_somebody_types_becomes_a_name() {
+    for (text, name) in [
+        ("My Island", Some("my-island")),
+        ("  2048: the game! ", Some("the-game")),
+        ("Zoë's farm", Some("zo-s-farm")),
+        ("match", Some("match-game")),
+        ("con", Some("con-game")),
+        ("島", None),
+        ("", None),
+    ] {
+        assert_eq!(ProjectName::suggested(text).as_deref(), name, "{text}");
+    }
+}
+
+/// Cargo itself accepts every name that we accept.
+#[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test asks the real Cargo for its opinion"
+)]
+fn cargo_accepts_our_names() -> Outcome {
+    let around = tempfile::tempdir()?;
+    for name in [
+        "a",
+        "my-island",
+        "my_island",
+        "Game2",
+        "com10",
+        "console",
+        "gen-game",
+    ] {
+        ProjectName::new(name)?;
+        let cargo = std::process::Command::new(env!("CARGO"))
+            .args(["new", "--vcs", "none", "--quiet", name])
+            .current_dir(around.path())
+            .output()?;
+        assert!(cargo.status.success(), "{name}");
+    }
+    Ok(())
+}
+
+/// The list of what Bevy has is for the same version as the templates.
+#[test]
+fn there_is_a_list_of_values_for_the_supported_bevy() {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/bevy");
+    let list = data.join(format!("{}.json", bevy::SUPPORTED));
+    assert!(list.is_file(), "{}", list.display());
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(500))]
+
+    #[test]
+    fn a_suggestion_is_always_a_good_name(text in ".{0,90}") {
+        if let Some(name) = ProjectName::suggested(&text) {
+            prop_assert!(ProjectName::new(&name).is_ok(), "{}", name);
+        }
+    }
+}

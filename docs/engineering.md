@@ -40,6 +40,7 @@ flowchart TB
   DESK["wrensmith_desktop"]
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
+  BUILD["wrensmith_build"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -59,6 +60,9 @@ flowchart TB
   PROC --> PRJ
   APP --> PRJ
   APP --> PROC
+  APP --> BUILD
+  BUILD --> PROC
+  BUILD --> PRJ
   TERM --> PROC
   AG --> PROC
   LSP --> PROC
@@ -70,8 +74,12 @@ flowchart TB
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
-- `wrensmith_project` holds the shared types: project paths, settings and
-  versions. Every file of the user is saved through its one safe function.
+- `wrensmith_project` holds the shared types: project paths, settings, the supported
+  version of Bevy, trust and templates. Every file of the user is saved through its one safe
+  function. It starts no program.
+- `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
+  and the build of a game. A function that runs something in a project takes a
+  `TrustedProject`, which only an answer of the user gives.
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
