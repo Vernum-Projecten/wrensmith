@@ -186,7 +186,7 @@ fn letters_have_a_largest_size() -> Outcome {
         // Two screens in one: the same letters have twice the points.
         let input = running.engine.input(view(128, 128, 16.0));
         running.wait_for_picture(input, |_| true)?;
-        running.settle();
+        running.settle()?;
         assert!(!matches!(running.news(), Some(News::Gone { .. })));
     }
     Ok(())

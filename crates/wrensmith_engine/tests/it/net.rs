@@ -4,7 +4,7 @@
 //! The net below the limits, with files that no limit knows.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use bevy::asset::{AssetLoader, LoadContext};
 use bevy::image::Image;
 use bevy::reflect::TypePath;
 use bevy::tasks::block_on;
-use image::{GrayImage, ImageFormat};
+use image::{GrayImage, ImageFormat, Rgba, RgbaImage};
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{Event, Reason, ReasonCode};
 
@@ -23,6 +23,21 @@ use crate::app_side::{
 };
 use crate::ending::start_part;
 use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
+
+/// What the two readers below write when they have a file.
+const BEGINS: &str = "a reader begins";
+
+fn tell_that_it_begins() -> io::Result<()> {
+    io::stderr().write_all(format!("{BEGINS}\n").as_bytes())
+}
+
+/// Waits until readers keep all four threads of Bevy for files.
+fn wait_for_readers(running: &Running) -> Outcome {
+    for _ in 0..4 {
+        running.process.wait_for_line(BEGINS)?;
+    }
+    Ok(())
+}
 
 /// Never gets to the end of a file, and cannot be stopped.
 #[derive(TypePath)]
@@ -43,6 +58,7 @@ impl AssetLoader for Endless {
         (): &(),
         _: &mut LoadContext<'_>,
     ) -> io::Result<Image> {
+        tell_that_it_begins()?;
         loop {
             thread::sleep(Duration::from_secs(1));
         }
@@ -77,6 +93,7 @@ impl AssetLoader for Slow {
         (): &(),
         _: &mut LoadContext<'_>,
     ) -> io::Result<Image> {
+        tell_that_it_begins()?;
         thread::sleep(Self::TIME);
         Ok(Image::default())
     }
@@ -189,7 +206,7 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;
-    running.settle();
+    wait_for_readers(&running)?;
     running.load("assets/good.bsn")?;
     let asked = Instant::now();
     let Event::Problem { file, reason, .. } = running.hear_problem("start again")? else {
@@ -213,7 +230,7 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;
-    running.settle();
+    wait_for_readers(&running)?;
     running.load("assets/small.bsn")?;
     let until = Instant::now() + Slow::TIME;
     while Instant::now() < until {
@@ -271,6 +288,108 @@ fn files_that_do_not_fit_in_memory_are_left_out() -> Outcome {
     Ok(())
 }
 
+/// A `.glb` file with so many pictures of this kind inside.
+fn model_with(picture: &[u8], pictures: usize) -> Vec<u8> {
+    let list = |one: &dyn Fn(usize) -> String| {
+        let all: Vec<String> = (0..pictures).map(one).collect();
+        all.join(",")
+    };
+    let size = picture.len();
+    let mut text = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{}}],
+        "materials":[{}],"textures":[{}],"images":[{}],"bufferViews":[{}],"buffers":[{{"byteLength":{}}}]}}"#,
+        list(&|at| format!(
+            r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":{at}}}}}}}"#
+        )),
+        list(&|at| format!(r#"{{"source":{at}}}"#)),
+        list(&|at| format!(r#"{{"bufferView":{at},"mimeType":"image/png"}}"#)),
+        list(&|at| format!(
+            r#"{{"buffer":0,"byteOffset":{},"byteLength":{size}}}"#,
+            at * size
+        )),
+        pictures * size
+    )
+    .into_bytes();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut data = picture.repeat(pictures);
+    data.resize(data.len().next_multiple_of(4), 0);
+    let number = |length: usize| u32::try_from(length).unwrap_or(u32::MAX).to_le_bytes();
+    let all = number(12 + 8 + text.len() + 8 + data.len());
+    let parts: [&[u8]; 9] = [
+        b"glTF",
+        &2_u32.to_le_bytes(),
+        &all,
+        &number(text.len()),
+        b"JSON",
+        &text,
+        &number(data.len()),
+        b"BIN\0",
+        &data,
+    ];
+    parts.concat()
+}
+
+/// The reader of models holds the file three times, and that counts when its pictures pack badly.
+#[test]
+fn a_model_that_packs_badly_does_not_end_the_engine() -> Outcome {
+    let project = project("none", 0)?;
+    let mut seed = 7_u32;
+    let noise = RgbaImage::from_fn(2048, 2048, |_, _| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        Rgba(seed.to_le_bytes())
+    });
+    let mut picture = io::Cursor::new(Vec::new());
+    noise.write_to(&mut picture, ImageFormat::Png)?;
+    project.write("assets/m.glb", model_with(picture.get_ref(), 31))?;
+    let model = "bevy_world_serialization::components::WorldAssetRoot(\"m.glb#Scene0\")";
+    project.write("assets/a.bsn", format!("#A {TRANSFORM} {model}"))?;
+    let running = let_in(start_part("never reads to the end", |engine| {
+        engine.env("WRENSMITH_ENGINE_MEMORY", "3000");
+    })?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { file, .. } = running.hear_problem("may not take so much")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(file, Some(scene("assets/m.glb")));
+    running.load("assets/good.bsn")?;
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    Ok(())
+}
+
+/// Bevy keeps the model for the second scene, and does not try its picture again.
+#[test]
+fn the_next_scene_with_the_same_model_tells_what_it_lacks() -> Outcome {
+    let project = project("none", 0)?;
+    let model = fs::read_to_string(project.path("assets/models/cube.gltf"))?;
+    let texture = r#""baseColorTexture": { "index": 0 }, "metallicFactor""#;
+    let model = model.replace(r#""metallicFactor""#, texture);
+    let lists = r#""images": [{ "uri": "no.png" }], "textures": [{ "source": 0 }], "accessors""#;
+    let model = model.replace(r#""accessors""#, lists);
+    project.write("assets/models/cube.gltf", model)?;
+    project.write("assets/b.bsn", deep_scene(1)?)?;
+    let running = let_in(start_part("never reads to the end", |_| {})?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    for scene_of in [
+        "assets/a.bsn",
+        "assets/b.bsn",
+        "assets/a.bsn",
+        "assets/a.bsn",
+    ] {
+        running.load(scene_of)?;
+        let Event::Problem { file, .. } = running.hear_problem("it is not there")? else {
+            return Err("no problem".into());
+        };
+        assert_eq!(file, Some(scene("assets/models/no.png")), "{scene_of}");
+    }
+    Ok(())
+}
+
 #[test]
 fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
     // Drawing without a graphics card takes more than 1000 on Windows.
@@ -305,7 +424,7 @@ fn the_scene_that_the_graphics_card_refuses_is_named() -> Outcome {
     running.load("assets/good.bsn")?;
     running.load("assets/a.bsn")?;
     // The first pictures came long ago, so nothing but the name tells which scene it is.
-    running.settle();
+    running.settle()?;
     running.engine.input(pointer(5.0, 5.0));
     let Event::Problem { file, reason, .. } = running.hear_problem("graphics card refused")? else {
         return Err("no problem".into());
