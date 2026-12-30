@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use crate::names::{RepoPath, as_pathspecs};
+use crate::names::RepoPath;
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Order, Watch};
@@ -134,6 +135,8 @@ impl Repository {
     }
 
     /// Makes an index say about these paths what the last commit says.
+    ///
+    /// `git reset` compares every path with every change, so 200,000 files would take minutes.
     pub(crate) fn reset_in_index(
         &self,
         paths: &[RepoPath],
@@ -143,14 +146,38 @@ impl Repository {
         if paths.is_empty() {
             return Ok(());
         }
-        let words = [
-            "reset",
-            "--quiet",
-            "--pathspec-from-file=-",
-            "--pathspec-file-nul",
-        ];
-        let order = Order::work(&words).input(as_pathspecs(paths));
+        let mut gone: BTreeSet<Vec<u8>> = paths.iter().map(RepoPath::to_git).collect();
+        let mut before = Vec::new();
+        if self.last(watch)?.is_some() {
+            // Each line is what `--index-info` reads: `<mode> <type> <number>`, a tab and the path.
+            // https://git-scm.com/docs/git-update-index#_using_index_info
+            let list = self.ask(Order::look(&["ls-tree", "-r", "-z", "HEAD"]), watch)?;
+            for line in list.split(|byte| *byte == 0) {
+                let path = line.splitn(2, |byte| *byte == b'\t').nth(1);
+                if path.is_some_and(|path| gone.remove(path)) {
+                    before.extend(line);
+                    before.push(0);
+                }
+            }
+        }
+        let nothing = self.no_content();
+        let mut lines = Vec::new();
+        // What goes comes first, because a folder can take the place of a file.
+        for path in gone {
+            lines.extend(format!("0 {nothing}\t").into_bytes());
+            lines.extend(path);
+            lines.push(0);
+        }
+        lines.extend(before);
+        let order = Order::work(&["update-index", "-z", "--index-info"]).input(lines);
         self.patiently(&on(order, index)?, watch).map(drop)
+    }
+
+    /// Lets the index of the person know the time and size of each file again, so that Git reads them only
+    /// once. Git says with a failure that files have changes.
+    pub(crate) fn refresh_index(&self, watch: &Watch<'_>) -> Result<(), GitError> {
+        let order = Order::work(&["update-index", "-q", "--refresh"]);
+        self.run(order, watch).map(drop)
     }
 
     /// Runs a short command again when another program holds the index at this moment. A code editor asks

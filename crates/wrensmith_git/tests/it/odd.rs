@@ -9,113 +9,11 @@ use std::time::Duration;
 
 use wrensmith_git::{BranchName, Change, GoingOn, Gone, Place, Problem, WentOn, WithoutBranch};
 
+use crate::picks::three_to_pick;
 use crate::support::{
-    Answer, App, Game, file, listed, new_commit, problem, quiet, throw, told, whole,
+    Answer, App, file, leave, listed, new_commit, problem, quiet, throw, told, whole,
 };
 use crate::throwing::Everything;
-
-/// Makes a branch `other` with three commits. The first one has a conflict with the open branch.
-fn three_to_pick(game: &Game<'_>) -> Answer {
-    game.git(&["switch", "--quiet", "--create", "other"])?;
-    game.write("src/main.rs", "theirs\n")?;
-    game.save("One")?;
-    game.write("two", "2\n")?;
-    game.save("Two")?;
-    game.write("three", "3\n")?;
-    game.save("Three")?;
-    game.git(&["switch", "--quiet", "main"])?;
-    game.write("src/main.rs", "ours\n")?;
-    game.save("Ours")?;
-    assert!(game.git(&["cherry-pick", "other~3..other"]).is_err());
-    Ok(())
-}
-
-#[test]
-fn several_picked_commits_are_not_done_after_the_first() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    three_to_pick(&game)?;
-    let repository = game.open()?;
-    game.write("src/main.rs", "both\n")?;
-    let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
-    let committed = repository.commit(&new_commit("One", what), &quiet());
-    committed.map_err(|error| told(&error))?;
-    let going_on = repository
-        .state(&quiet())?
-        .going_on
-        .ok_or("two are missing")?;
-    assert_eq!(
-        going_on,
-        GoingOn::MoreToCome {
-            undoes: false,
-            left: 2
-        }
-    );
-    assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "One");
-    let went_on = repository.go_on(&[], false, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
-    assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "Three\nTwo\nOne");
-    assert_eq!(repository.state(&quiet())?.going_on, None);
-    Ok(())
-}
-
-/// Leaving in between keeps the commits that are done.
-#[test]
-fn the_rest_of_the_picked_commits_can_be_left_out() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    three_to_pick(&game)?;
-    let repository = game.open()?;
-    game.write("src/main.rs", "both\n")?;
-    let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
-    repository.commit(&new_commit("One", what), &quiet())?;
-    assert_eq!(repository.what_leaving_changes(&quiet())?, []);
-    repository
-        .leave(false, &Everything, &quiet())
-        .map_err(|error| told(&error))?;
-    assert_eq!(repository.state(&quiet())?.going_on, None);
-    assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "One");
-    Ok(())
-}
-
-/// The person takes the own side everywhere, and then nothing of the picked commit is left.
-#[test]
-fn a_picked_commit_without_anything_is_passed_over() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    three_to_pick(&game)?;
-    let repository = game.open()?;
-    game.write("src/main.rs", "ours\n")?;
-    let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
-    let empty = problem(repository.go_on(&solved, false, &quiet()))?;
-    assert!(matches!(empty, Problem::NothingToCommit), "{empty:?}");
-    let went_on = repository.skip(false, &Everything, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
-    assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "Three\nTwo\nOurs");
-    Ok(())
-}
-
-/// A later commit brings a file that Git ignores, and somebody has one of their own there.
-#[test]
-fn going_on_writes_over_no_file() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    three_to_pick(&game)?;
-    game.write(".git/info/exclude", "three\n")?;
-    game.write("three", "mine\n")?;
-    game.write("src/main.rs", "both\n")?;
-    let repository = game.open()?;
-    let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
-    let went_on = problem(repository.go_on(&solved, false, &quiet()))?;
-    assert!(matches!(went_on, Problem::WouldOverwrite(files) if files.len() == 1));
-    assert_eq!(game.read("three")?, "mine\n");
-    fs::remove_file(game.folder.join("three"))?;
-    assert_eq!(
-        repository.go_on(&solved, false, &quiet())?,
-        WentOn::ToTheEnd
-    );
-    Ok(())
-}
 
 #[test]
 fn a_merge_with_a_file_that_was_staged_and_changed_again_can_be_left() -> Answer {
@@ -132,12 +30,10 @@ fn a_merge_with_a_file_that_was_staged_and_changed_again_can_be_left() -> Answer
     game.git(&["add", "new"])?;
     game.write("new", "on the disk\n")?;
     let repository = game.open()?;
-    let left = problem(repository.leave(false, &Everything, &quiet()))?;
+    let left = problem(leave(&repository, false, &Everything))?;
     assert!(matches!(left, Problem::IndexHasMore(files) if files.len() == 1));
     assert_eq!(game.read("new")?, "on the disk\n");
-    repository
-        .leave(true, &Everything, &quiet())
-        .map_err(|error| told(&error))?;
+    leave(&repository, true, &Everything).map_err(|error| told(&error))?;
     let state = repository.state(&quiet())?;
     assert_eq!((state.going_on, state.files), (None, Vec::new()));
     assert_eq!(game.read("src/main.rs")?, "ours\n");
@@ -158,6 +54,39 @@ fn marks_in_the_index_are_asked_about_before_going_on() -> Answer {
     assert!(matches!(asked, Problem::HasMarks(files) if files.len() == 1));
     let went_on = repository.go_on(&[], true, &quiet());
     assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    Ok(())
+}
+
+/// Somebody added the file with the marks, and solved it on the disk only. Git commits the index.
+#[test]
+fn marks_that_only_the_index_has_are_found() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    three_to_pick(&game)?;
+    game.git(&["add", "src/main.rs"])?;
+    game.write("src/main.rs", "solved\n")?;
+    let repository = game.open()?;
+    let asked = problem(repository.go_on(&[], false, &quiet()))?;
+    assert!(matches!(asked, Problem::HasMarks(files) if files.len() == 1));
+    let asked = problem(repository.commit(&new_commit("One", Vec::new()), &quiet()))?;
+    assert!(matches!(asked, Problem::HasMarks(files) if files.len() == 1));
+    let mut chosen = new_commit(
+        "One",
+        whole(&repository.state(&quiet())?, &["src/main.rs"])?,
+    );
+    chosen.index_can_go = true;
+    repository.commit(&chosen, &quiet())?;
+    assert_eq!(game.committed("src/main.rs")?, "solved");
+    // The other way round nothing has to be asked: the marks are only on the disk.
+    game.git(&["cherry-pick", "--quit"])?;
+    game.git(&["reset", "--quiet", "--hard", "HEAD~1"])?;
+    assert!(game.git(&["cherry-pick", "other~2"]).is_err());
+    let marked = game.read("src/main.rs")?;
+    game.write("src/main.rs", "solved\n")?;
+    game.git(&["add", "src/main.rs"])?;
+    game.write("src/main.rs", marked)?;
+    repository.commit(&new_commit("One", Vec::new()), &quiet())?;
+    assert_eq!(game.committed("src/main.rs")?, "solved");
     Ok(())
 }
 
@@ -373,5 +302,34 @@ fn a_conflict_in_the_list_of_submodules_blocks_nothing() -> Answer {
     let what = whole(&before.state(&quiet())?, &[".gitmodules"])?;
     let committed = before.commit(&new_commit("Both", what), &quiet());
     committed.map_err(|error| told(&error))?;
+    Ok(())
+}
+
+/// Somebody added the list with the marks still in it, so no version of a side is there any more.
+#[test]
+fn a_list_of_submodules_with_marks_in_the_index_can_be_left() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let list = |name: &str| format!("[submodule \"{name}\"]\n\tpath = {name}\n\turl = ../{name}\n");
+    game.git(&["switch", "--quiet", "--create", "other"])?;
+    game.write(".gitmodules", list("a"))?;
+    game.save("A")?;
+    game.git(&["switch", "--quiet", "main"])?;
+    game.write(".gitmodules", list("b"))?;
+    game.save("B")?;
+    assert!(game.git(&["merge", "other"]).is_err());
+    game.git(&["add", ".gitmodules"])?;
+    let repository = game.open()?;
+    leave(&repository, false, &Everything).map_err(|error| told(&error))?;
+    assert_eq!(repository.state(&quiet())?.going_on, None);
+    assert_eq!(game.read(".gitmodules")?, list("b"));
+    // One that nobody can read has a problem of its own.
+    game.write(".gitmodules", "[submodule\n")?;
+    game.git(&["add", ".gitmodules"])?;
+    game.write(".gitmodules", list("b"))?;
+    game.write("other", "x\n")?;
+    let what = whole(&repository.state(&quiet())?, &["other"])?;
+    let made = problem(repository.commit(&new_commit("Other", what), &quiet()))?;
+    assert!(matches!(made, Problem::OddModules), "{made:?}");
     Ok(())
 }

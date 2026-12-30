@@ -92,4 +92,6 @@ pub use run::{News, Progress, Step, Watch, Words};
 pub use state::{
     Apart, Change, ChangedFile, Conflict, FileKind, GoingOn, Head, InIndex, State, Upstream,
 };
-pub use throwing::{InCheckpoint, LeftBehind, LeftState, ToThrowAway, WentOn};
+pub use throwing::{
+    InCheckpoint, Leaving, LeftBehind, LeftState, LostCommit, ToLeave, ToThrowAway, WentOn,
+};

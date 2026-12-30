@@ -39,16 +39,22 @@ impl Lines {
             return;
         }
         self.words.push_str(&text);
-        if self.words.len() > MOST {
-            let mut cut = self.words.len().saturating_sub(MOST);
-            while !self.words.is_char_boundary(cut) {
-                cut = cut.saturating_add(1);
-            }
-            drop(self.words.drain(..cut));
-            self.lost = self
-                .lost
-                .saturating_add(u64::try_from(cut).unwrap_or(u64::MAX));
+        // Cutting moves all that stays, so it does not happen for every line.
+        if self.words.len() > MOST.saturating_mul(2) {
+            self.cut();
         }
+    }
+
+    /// Takes away what is too much at the start.
+    fn cut(&mut self) {
+        let mut cut = self.words.len().saturating_sub(MOST);
+        while !self.words.is_char_boundary(cut) {
+            cut = cut.saturating_add(1);
+        }
+        drop(self.words.drain(..cut));
+        self.lost = self
+            .lost
+            .saturating_add(u64::try_from(cut).unwrap_or(u64::MAX));
     }
 
     /// Returns the words, and how many bytes are missing before them.
@@ -56,6 +62,7 @@ impl Lines {
         if !self.line.is_empty() {
             self.finish_line(&mut |_progress| {});
         }
+        self.cut();
         (self.words, self.lost)
     }
 }
@@ -83,9 +90,24 @@ mod tests {
         }
     }
 
+    /// A hook can show the output of a whole build. That was slow when every line moved all that stays.
+    #[test]
+    fn many_short_lines_take_no_time() {
+        let text = "a short line of a build\n".repeat(1_000_000);
+        let start = std::time::Instant::now();
+        let mut kept = Lines::default();
+        kept.add(text.as_bytes(), |_| {});
+        let (words, lost) = kept.finish();
+        assert_eq!(words.len(), MOST);
+        assert_eq!(lost, u64::try_from(text.len() - MOST).unwrap_or_default());
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+    }
+
     proptest! {
         #[test]
-        fn words_have_a_limit(lines in prop::collection::vec("[é€a-z]{0,2000}", 0..200)) {
+        fn words_have_a_limit(lines in prop::collection::vec(("[é€a-z]{1,4}", 0..1_500_usize), 0..200)) {
+            let lines: Vec<String> = lines.iter().map(|(part, times)| part.repeat(*times)).collect();
             let text = lines.join("\n");
             let mut kept = Lines::default();
             kept.add(text.as_bytes(), |_| {});

@@ -7,6 +7,7 @@ use std::path::Path;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
+use super::plan::{picks, unmade};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;
@@ -31,8 +32,8 @@ pub enum GoingOn {
     CherryPick,
     /// A commit is undone with a new one. A commit ends it.
     Revert,
-    /// Several commits are copied or undone. The one before is done, and others still have to come.
-    /// [`Repository::go_on`] makes them.
+    /// Several commits are copied or undone, and nothing holds up the next one. [`Repository::go_on`] makes
+    /// those that still have to come.
     MoreToCome {
         /// Whether they are undone. Otherwise they are copied.
         undoes: bool,
@@ -100,74 +101,62 @@ pub(crate) fn look(
             return Ok(Some(what));
         }
     }
-    if let Some((undoes, commits)) = picks(repository) {
-        // The first one is that which is done.
-        let left = commits.len().saturating_sub(1);
+    if let Some(steps) = picks(repository) {
+        let undoes = steps.first().is_some_and(|step| step.undoes);
+        // The first one is done, unless Git was ended in the middle of it.
+        let done = usize::from(unmade(repository, watch)?.is_none());
+        let left = steps.len().saturating_sub(done);
         return Ok(Some(GoingOn::MoreToCome { undoes, left }));
     }
     Ok(has("BISECT_LOG").then_some(GoingOn::Bisect))
 }
 
-/// Reads the list of commits that are copied or undone, with the present one, and says whether they are
-/// undone.
-///
-/// Git's own prompt for a shell reads the same file.
-fn picks(repository: &Repository) -> Option<(bool, Vec<CommitId>)> {
-    let text = fs::read(repository.inside().join("sequencer/todo")).ok()?;
-    let text = String::from_utf8_lossy(&text);
-    let first = text.lines().find(|line| !line.starts_with('#'))?;
-    Some((first.starts_with("revert "), numbers_in(&text)))
+/// Where Git goes when the person leaves.
+#[derive(Debug)]
+pub(crate) struct Before {
+    /// The commit, when that is another one than the last.
+    pub(crate) to: Option<CommitId>,
+    /// Whether Git itself goes there. It does not when `HEAD` moved since its last step.
+    pub(crate) by_itself: bool,
 }
 
-/// Returns the commits that Git still makes when the person goes on. They have short numbers.
-pub(crate) fn still_to_come(repository: &Repository) -> Vec<CommitId> {
-    let folder = repository.inside();
-    let plans = ["sequencer/todo", "rebase-merge/git-rebase-todo"];
-    let plans = plans
-        .iter()
-        .filter_map(|plan| fs::read(folder.join(plan)).ok());
-    plans
-        .flat_map(|plan| numbers_in(&String::from_utf8_lossy(&plan)))
-        .collect()
-}
-
-/// Reads lines such as `pick 7c49aba Title` and `merge -C 7c49aba name # Title`.
-///
-/// <https://git-scm.com/docs/git-rebase#_interactive_mode>
-fn numbers_in(plan: &str) -> Vec<CommitId> {
-    let lines = plan.lines().filter(|line| !line.starts_with('#'));
-    let numbers = lines.filter_map(|line| {
-        let mut words = line
-            .split(' ')
-            .skip(1)
-            .filter(|word| !word.starts_with('-'));
-        words.next().and_then(CommitId::read_short)
-    });
-    numbers.collect()
-}
-
-/// Returns the commit that leaving goes back to, when that is another one than the last.
+/// Returns the commit that leaving goes back to.
 pub(crate) fn before(
     repository: &Repository,
     going_on: &GoingOn,
     watch: &Watch<'_>,
-) -> Result<Option<CommitId>, GitError> {
-    let files: &[&str] = match going_on {
-        // Leaving in between keeps what is done.
-        GoingOn::Merge | GoingOn::MoreToCome { .. } => &[],
-        GoingOn::Rebase { .. } => &["rebase-merge/orig-head", "rebase-apply/orig-head"],
-        GoingOn::Patches => return repository.commit_at(Word::fixed("ORIG_HEAD^{commit}"), watch),
-        GoingOn::CherryPick | GoingOn::Revert => &["sequencer/head"],
+) -> Result<Before, GitError> {
+    let (files, safety): (&[&str], _) = match going_on {
+        GoingOn::Merge => (&[], None),
+        GoingOn::Rebase { .. } => (&["rebase-merge/orig-head", "rebase-apply/orig-head"], None),
+        GoingOn::Patches => (&[], Some("rebase-apply/abort-safety")),
+        GoingOn::CherryPick | GoingOn::Revert | GoingOn::MoreToCome { .. } => {
+            (&["sequencer/head"], Some("sequencer/abort-safety"))
+        }
         // The name of a branch, or a commit.
-        GoingOn::Bisect => &["BISECT_START"],
+        GoingOn::Bisect => (&["BISECT_START"], None),
     };
-    let mut names = files
-        .iter()
-        .filter_map(|name| text(&repository.inside().join(name)));
-    names.next().map_or(Ok(None), |name| {
-        let name = Foreign::<String>::from(format!("{name}^{{commit}}"));
-        repository.commit_at(Word::name(&name)?, watch)
-    })
+    let read = |name: &str| text(&repository.inside().join(name));
+    // This one is no file with the newer way to keep branches.
+    let name = match going_on {
+        GoingOn::Patches => Some("ORIG_HEAD".to_owned()),
+        _ => files.iter().find_map(|name| read(name)),
+    };
+    let to = match name {
+        Some(name) => {
+            let name = Foreign::<String>::from(format!("{name}^{{commit}}"));
+            repository.commit_at(Word::name(&name)?, watch)?
+        }
+        None => None,
+    };
+    let by_itself = match safety.and_then(read) {
+        Some(safety) => {
+            let safety = CommitId::read(&safety).filter(|safety| !safety.is_nothing());
+            safety == repository.last(watch)?
+        }
+        None => true,
+    };
+    Ok(Before { to, by_itself })
 }
 
 /// Reads one short line. Git can remove such a file at any moment.
@@ -175,17 +164,4 @@ fn text(file: &Path) -> Option<String> {
     let is_short = fs::metadata(file).is_ok_and(|file| file.is_file() && file.len() < MOST);
     let text = is_short.then(|| fs::read(file).ok())??;
     Some(String::from_utf8_lossy(&text).trim().to_owned())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_commits_of_a_plan_are_read() {
-        let plan = "label onto\n\nreset onto\npick 7c49aba One\nmerge -C 989cebd side # Join\n\
-                    # pick aaaaaaa\nexec make\nrevert dbc9385 Three\n";
-        let numbers: Vec<String> = numbers_in(plan).iter().map(ToString::to_string).collect();
-        assert_eq!(numbers, ["7c49aba", "989cebd", "dbc9385"]);
-    }
 }

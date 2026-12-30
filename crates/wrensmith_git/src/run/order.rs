@@ -108,6 +108,12 @@ impl Order {
         Ok(self)
     }
 
+    /// Sets a variable for the command.
+    pub(crate) fn with(mut self, name: &'static str, value: Word) -> Self {
+        self.environment.push((name, value));
+        self
+    }
+
     /// Gives the command something to read.
     pub(crate) fn input(mut self, input: Vec<u8>) -> Self {
         self.input = input;

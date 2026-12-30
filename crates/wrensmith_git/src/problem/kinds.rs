@@ -58,6 +58,12 @@ pub enum Problem {
     /// Nothing goes on that could be ended.
     #[error("nothing goes on in this repository")]
     NothingGoesOn,
+    /// Another program made a commit in between, so Git did not go back, or stopped halfway. Look again.
+    #[error("another commit came in between, and Git did not go back")]
+    HeadMoved,
+    /// Git cannot read the list of submodules in `.gitmodules`. Its words name the line. Correct the file.
+    #[error("the list of submodules cannot be read")]
+    OddModules,
     /// The repository has no commit yet.
     #[error("the repository has no commit yet")]
     NoCommit,
@@ -309,6 +315,7 @@ impl Problem {
             Self::ChangedMeanwhile(_)
             | Self::NoSuchPlace
             | Self::ServerMoved
+            | Self::HeadMoved
             | Self::Crossed(_) => NextStep::LookAgain,
             Self::NoIdentity => NextStep::SayWhoYouAre,
             Self::HasChanges(_) => NextStep::CommitFirst,
@@ -320,9 +327,12 @@ impl Problem {
             Self::ServerHasMore => NextStep::Pull,
             Self::FileTooLarge => NextStep::UseLfs,
             Self::Address(_) | Self::NotThere | Self::FolderTaken(_) => NextStep::CheckAddress,
-            Self::Hook(_) | Self::ServerRefused(_) | Self::Signing | Self::Other => {
-                NextStep::ReadTheWords
-            }
+            Self::Hook(_)
+            | Self::ServerRefused(_)
+            | Self::Signing
+            | Self::OddModules
+            | Self::Filter { is_lfs: false }
+            | Self::Other => NextStep::ReadTheWords,
             Self::SignIn | Self::NotAnswered | Self::ServerKey | Self::Certificate => {
                 NextStep::CheckSignIn
             }
@@ -330,7 +340,6 @@ impl Problem {
             Self::DiskFull => NextStep::MakeRoom,
             Self::Locked | Self::TookTooLong => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,
-            Self::Filter { is_lfs: false } => NextStep::ReadTheWords,
             Self::NoFiles
             | Self::Stopped
             | Self::DidNotStart(_)

@@ -88,10 +88,19 @@ to sign in to GitHub and GitLab.
     picked commits, or leaves them. A bisect goes on in a terminal, and the app can leave it.
     - A conflict from a stash belongs to nothing that goes on. Its files are committed or thrown away one by
       one, and Git keeps the stash.
-    - No file with the marks of a conflict is committed without a question, also when somebody added it to the
-      index in a terminal.
+    - No file with the marks of a conflict is committed without a question. The app reads the version that the
+      commit gets, which can be another one in the index than on the disk.
+    - Leaving names every commit that no branch, tag or server has afterwards, also those that the person made
+      in between. A new one after the question stops it. Git itself does not go back over a commit that was
+      made in between, and says that all went well. The app goes back after the yes, and looks afterwards
+      whether it is there. For patches only Git knows the way, so there the commits stay.
+    - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
+      and also after `git reset --hard`. The app looks for the commit by its author, its time and its title. When
+      it is not certainly there, the app makes it again. At worst that is a conflict that you solved before,
+      for example when you undo several commits and give one of them a message of your own.
     - With a conflict in `.gitmodules`, the question about trust reads what both sides name, and the settings
-      for submodules come from both versions in the index. A mark that is part of a value still stops it.
+      for submodules come from both versions in the index. A mark that is part of a value still stops it, and so does
+      a list where nobody knows what Git reads.
     - A normal end of the app waits for a step that would leave files of two versions. When the app is killed
       in a switch, both kinds of files stay, and the app shows them as changes.
 

@@ -7,19 +7,24 @@
 //! - `aside`: keeps the files that go, until everything is done
 //! - `note`: remembers our folders in the data of the app, and locks them
 //! - `left`: what is still there after the app was ended in the middle
-//! - `leave`: leaving a merge, a rebase and the like, and going on with it
+//! - `leave`: leaving a merge, a rebase and the like
+//! - `going_on`: going on with one, or passing over a commit
+//! - `picking`: the command that makes a commit again after Git was ended
 
 mod aside;
+mod going_on;
 mod leave;
 mod left;
 mod note;
+mod picking;
 mod plan;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use self::aside::Aside;
-pub use self::leave::WentOn;
+pub use self::going_on::WentOn;
+pub use self::leave::{Leaving, LostCommit, ToLeave};
 pub use self::left::{LeftBehind, LeftState};
 use self::plan::Plan;
 pub use self::plan::ToThrowAway;
@@ -217,10 +222,7 @@ impl Repository {
             }
         }
         if !plan.back.is_empty() {
-            // Now Git knows the time and size of these files, and reads them only once. It says with a
-            // failure that others have changes.
-            let order = Order::work(&["update-index", "-q", "--refresh"]);
-            drop(self.run(order, watch)?);
+            self.refresh_index(watch)?;
         }
         if taken.is_empty() {
             Ok(())

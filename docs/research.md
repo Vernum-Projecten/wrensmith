@@ -1151,6 +1151,11 @@ Git 2.54:
   manual of macOS, and `MoveFileExW` without a flag on Windows
   (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
   library has only `std::fs::rename`, which replaces.
+- Git 2.34.1 and 2.98.0 write the list `sequencer/todo` for the next commit before they write
+  `sequencer/abort-safety`, so after a kill the two can disagree. `cherry-pick --continue` always passes over
+  the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
+  `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
+  2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes

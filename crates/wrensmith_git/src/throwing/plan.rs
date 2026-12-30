@@ -20,6 +20,7 @@ use crate::state::{Change, ChangedFile, FileKind, InIndex};
 pub struct ToThrowAway {
     choices: Vec<Choice>,
     index_can_go: bool,
+    /// In the order of their paths.
     goes: Vec<RepoPath>,
     comes_back: Vec<RepoPath>,
 }
@@ -47,7 +48,7 @@ impl ToThrowAway {
     }
 
     pub(super) fn names(&self, path: &RepoPath) -> bool {
-        self.goes.contains(path)
+        self.goes.binary_search(path).is_ok()
     }
 }
 

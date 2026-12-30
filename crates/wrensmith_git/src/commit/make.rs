@@ -7,7 +7,7 @@ use std::fs;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
-use super::chosen::{are_marks_in, check, whole, with_marks};
+use super::chosen::{check, whole};
 use crate::changes::{Choice, ChosenLines, HowMuch};
 use crate::index::{Entry, PrivateIndex};
 use crate::names::{CommitId, RepoPath};
@@ -103,14 +103,6 @@ impl Repository {
         } else {
             check(&state, &new.what, new.index_can_go)?
         };
-        if !new.marks_can_stay {
-            no_marks(
-                chosen
-                    .iter()
-                    .filter(|(_, choice)| matches!(choice, Choice::Whole(_))),
-                self,
-            )?;
-        }
         self.person(watch)?;
 
         let index = PrivateIndex::copy_of(self)?;
@@ -120,11 +112,14 @@ impl Repository {
             match choice {
                 Choice::Whole(_) => entries.extend(whole(file)),
                 Choice::Lines(lines) => {
-                    entries.extend(self.with_lines(file, lines, new.marks_can_stay, watch)?);
+                    entries.extend(self.with_lines(file, lines, watch)?);
                 }
             }
         }
         self.put_into_index(&entries, Some(&index), watch)?;
+        if !new.marks_can_stay {
+            self.no_marks_in(&index, watch)?;
+        }
         if !only_the_message && self.is_like_the_last(&state, &index, watch)? {
             return Err(Problem::NothingToCommit.into());
         }
@@ -187,22 +182,11 @@ impl Repository {
             open.sort();
             return Err(Problem::Conflicts(open).into());
         }
+        let entries: Vec<Entry> = chosen.iter().flat_map(|(file, _)| whole(file)).collect();
         if !new.marks_can_stay {
-            // Somebody can have put a file into the index with the marks still in it.
-            let in_index = state
-                .files
-                .iter()
-                .filter(|file| file.index != InIndex::Nothing);
-            let all = chosen.iter().map(|(file, _)| *file).chain(in_index);
-            let mut marked = with_marks(all, self.top());
-            marked.sort();
-            marked.dedup();
-            if !marked.is_empty() {
-                return Err(Problem::HasMarks(marked).into());
-            }
+            self.no_marks_with(&entries, watch)?;
         }
         self.person(watch)?;
-        let entries: Vec<Entry> = chosen.iter().flat_map(|(file, _)| whole(file)).collect();
         self.put_into_index(&entries, None, watch)?;
         // This is the index of the person, so it knows also what came in between.
         let made = self.make(commit_order(new), watch)?;
@@ -222,6 +206,7 @@ impl Repository {
     ) -> Result<(), GitError> {
         let ours = self.paths_between(before, commit, watch)?;
         self.reset_in_index(&ours, None, watch)?;
+        self.refresh_index(watch)?;
         // A commit of the whole index that came before this line does not have our files.
         let last = self.last(watch)?.ok_or(Problem::StrangeAnswer)?;
         if last == *commit {
@@ -264,7 +249,6 @@ impl Repository {
         &self,
         file: &ChangedFile,
         lines: &ChosenLines,
-        marks_can_stay: bool,
         watch: &Watch<'_>,
     ) -> Result<Vec<Entry>, GitError> {
         if lines.all() == HowMuch::Nothing {
@@ -287,9 +271,6 @@ impl Repository {
             None => Vec::new(),
         };
         let content = lines.added_to(&old).ok_or_else(gone)?;
-        if !marks_can_stay && are_marks_in(&mut content.as_slice()) {
-            return Err(Problem::HasMarks(vec![file.path.clone()]).into());
-        }
         if changes.new.is_none() && lines.all() == HowMuch::All {
             return Ok(vec![Entry::Nothing(file.path.clone())]);
         }
@@ -384,19 +365,6 @@ impl Repository {
         let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
         let text = lines.join("\n").trim().to_owned();
         Ok((!text.is_empty()).then(|| text.into()))
-    }
-}
-
-/// Makes sure that no file still has the marks of a conflict.
-fn no_marks<'a>(
-    chosen: impl Iterator<Item = &'a (&'a ChangedFile, &'a Choice)>,
-    repository: &Repository,
-) -> Result<(), GitError> {
-    let marked = with_marks(chosen.map(|(file, _)| *file), repository.top());
-    if marked.is_empty() {
-        Ok(())
-    } else {
-        Err(Problem::HasMarks(marked).into())
     }
 }
 

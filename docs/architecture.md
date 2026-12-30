@@ -433,11 +433,14 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Choosing lines.** `ChosenLines` has the ticks for the parts and lines of one file. A commit is made
   in a private copy of the index, so what somebody put into the index with another tool stays there.
 - **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
-  `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
-  `what_leaving_changes` and `leave`.
+  `throw_away` takes that answer. A file that nobody was asked about stops it.
+- **Leaving** a merge, a rebase and the like is the same with `to_leave` and `leave`. `ToLeave` names the files,
+  and the commits that no branch has afterwards. `Leaving::KeepWhatIsDone` is there for copied and undone
+  commits and for patches: the commits that are done stay, and only the present one goes.
 - **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
-  commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, `skip` passes over one commit,
-  and `leave` goes back. Only a bisect goes on in a terminal.
+  commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
+  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. Only a bisect goes on in
+  a terminal.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
 - **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only

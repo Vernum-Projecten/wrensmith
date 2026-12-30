@@ -650,23 +650,31 @@ fn all(file: &File) -> impl Iterator<Item = (String, String, String)> {
     })
 }
 
-/// Takes the marks of a conflict out, so that what both sides name is there.
+/// Takes the marks of a conflict out of a settings file, so that what both sides name is there.
 ///
-/// A line can go on in the next one with a `\` at its end, and then a mark would be a part of a value.
-/// Nothing comes back for that. <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
-fn both_sides(text: &str) -> Option<String> {
+/// Nothing comes back when a mark could be a part of something else, because nobody knows then what the file
+/// names: a line that goes on in the next one with a `\` at its end, a line end in the middle of a mark,
+/// or a setting before the first section.
+/// <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
+#[must_use]
+pub fn both_sides(text: &str) -> Option<String> {
     let is_mark = |line: &str| {
         let sides = ["<<<<<<< ", "||||||| ", ">>>>>>> "];
         line == "=======" || line == "|||||||" || sides.iter().any(|side| line.starts_with(side))
     };
     let mut both = String::new();
-    let mut goes_on = false;
+    let (mut goes_on, mut has_section) = (false, false);
     for line in text.lines() {
         if is_mark(line) {
-            if goes_on {
+            if goes_on || line.contains('\r') {
                 return None;
             }
             continue;
+        }
+        let start = line.trim_start();
+        has_section |= start.starts_with('[');
+        if !has_section && !start.is_empty() && !start.starts_with(['#', ';']) {
+            return None;
         }
         goes_on = line.ends_with('\\');
         both.push_str(line);
@@ -675,7 +683,11 @@ fn both_sides(text: &str) -> Option<String> {
     Some(both)
 }
 
+/// Reads a settings file of Git. One with a zero is not read, because Git ends a value there.
 pub(super) fn parse(text: &str) -> Option<File> {
+    if text.contains('\0') {
+        return None;
+    }
     // NOTE: `gix-config` 0.63; this form reads no other file and starts no program.
     let options = init::Options::default();
     File::from_bytes_no_includes(text.as_bytes(), Metadata::api(), options).ok()
