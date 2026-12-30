@@ -86,7 +86,8 @@ pub enum SaveError {
 
 /// What [`save_if`] did.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Saving {
+pub enum Saving {
+    /// The new file is there.
     Saved,
     /// The check just before the replacement said no, and the old file stayed.
     Stopped,
@@ -121,9 +122,15 @@ pub fn create_private_folder(folder: &Path) -> io::Result<()> {
     builder.create(folder)
 }
 
-/// Like [`save`], and asks `last_look` just before the old file goes. An error or `false`
-/// leaves the old file.
-pub(crate) fn save_if<E: From<SaveError>>(
+/// Like [`save`], and asks `last_look` just before the old file goes.
+///
+/// So a caller can notice that another program changed the file in the meantime.
+///
+/// # Errors
+///
+/// Returns an error like [`save`], or the one of `last_look`. An error or `false` leaves the old
+/// file.
+pub fn save_if<E: From<SaveError>>(
     path: &Path,
     contents: &[u8],
     access: Access,

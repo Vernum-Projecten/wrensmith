@@ -1,0 +1,539 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! An open scene with its list of undo.
+
+mod step;
+#[cfg(test)]
+mod tests;
+
+use std::collections::VecDeque;
+
+use wrensmith_bsn::Mistake;
+
+use crate::command::Command;
+use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId};
+use crate::edit::{EditError, Work};
+use crate::file::Fingerprint;
+use crate::reload;
+pub(crate) use step::Step;
+pub use step::{StepId, StepView};
+
+/// How much the list of undo may keep.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HistoryLimits {
+    /// The most steps.
+    pub steps: usize,
+    /// About how many bytes all steps may take. The newest step always stays.
+    pub bytes: usize,
+}
+
+impl Default for HistoryLimits {
+    fn default() -> Self {
+        Self {
+            steps: 10_000,
+            bytes: 64 << 20,
+        }
+    }
+}
+
+/// What a command, undo or a new look at the file did.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Done {
+    /// The step in the list of undo, or nothing when all of it was so already.
+    pub step: Option<StepId>,
+    /// What the engine has to look at again.
+    pub changes: Changes,
+}
+
+/// An edit of a command was refused. Nothing changed, also not by the other edits.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("edit {} of the command was refused", .edit.saturating_add(1))]
+pub struct CommandError {
+    /// Which edit it was, counted from 0.
+    pub edit: usize,
+    /// Why.
+    #[source]
+    pub reason: EditError,
+}
+
+/// Edits that are not in the file stand in the way of what is there now.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[error("{} unsaved edits are in the way", .edits.len())]
+pub struct InTheWay {
+    /// The steps that the file does not have. After undo behind a save, these are the steps that
+    /// the file has and the scene does not.
+    pub edits: Vec<StepView>,
+    /// Whether there were more, which left the list of undo because it was full.
+    pub and_older: bool,
+}
+
+/// A reason why a changed file was not taken. The scene is as it was.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ReadAgainError {
+    /// The file is no scene now. Another program may still be writing it.
+    #[error("the file on the disk is no scene")]
+    NoScene(#[from] Mistake),
+    /// There are unsaved edits. The person decides.
+    #[error(transparent)]
+    InTheWay(#[from] InTheWay),
+    /// The two scenes together are too large, or undo is broken.
+    #[error("the file on the disk cannot take the place of this scene")]
+    Refused(#[from] EditError),
+}
+
+/// A scene that people and AI work on.
+///
+/// Only commands change it, and each can be undone and done again.
+///
+/// ```
+/// use wrensmith_scene::{Author, Command, Edit, OpenScene};
+///
+/// let mut scene = OpenScene::from_file("#Door\nSize(1)\n")?;
+/// let door = scene.document().all_things()[0];
+/// let edit = Edit::SetValue {
+///     things: vec![door],
+///     part: "Size".to_owned(),
+///     field: "0".parse()?,
+///     value: "2".to_owned(),
+/// };
+/// scene.run(&Command::new(Author::Person, vec![edit]))?;
+/// assert_eq!(scene.document().write(), "#Door\nSize(2)\n");
+/// scene.undo()?;
+/// assert!(!scene.has_unsaved_edits());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug)]
+pub struct OpenScene {
+    pub(crate) document: Document,
+    /// The oldest step is the first.
+    pub(crate) done: VecDeque<Step>,
+    /// The step that is done again next is the last.
+    pub(crate) undone: Vec<Step>,
+    pub(crate) next_step: u64,
+    /// How many steps were done when the scene was last the same as its file. Nothing when no
+    /// step leads there any more.
+    pub(crate) saved: Option<usize>,
+    /// What the file had when it was last read or written. Nothing when there is no file.
+    pub(crate) disk: Option<Fingerprint>,
+    pub(crate) forgot_unsaved: bool,
+    /// The newest step that left the list because it was full.
+    pub(crate) forgotten: StepId,
+    limits: HistoryLimits,
+    revision: u64,
+}
+
+impl OpenScene {
+    /// Opens the text of a file that was just read.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first mistake with its line.
+    pub fn from_file(text: &str) -> Result<Self, Mistake> {
+        let mut scene = Self::new(text)?;
+        scene.disk = Some(Fingerprint::of(text.as_bytes()));
+        scene.saved = Some(0);
+        Ok(scene)
+    }
+
+    /// Starts a scene that has no file yet, so it counts as unsaved.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first mistake with its line.
+    pub fn new(text: &str) -> Result<Self, Mistake> {
+        Ok(Self {
+            document: Document::read(text)?,
+            done: VecDeque::new(),
+            undone: Vec::new(),
+            next_step: 1,
+            saved: None,
+            disk: None,
+            forgot_unsaved: false,
+            forgotten: StepId(0),
+            limits: HistoryLimits::default(),
+            revision: 0,
+        })
+    }
+
+    /// Sets how much the list of undo may keep, and forgets what is too much now.
+    pub fn set_limits(&mut self, limits: HistoryLimits) {
+        self.limits = limits;
+        self.forget_oldest();
+    }
+
+    /// Returns the scene.
+    #[must_use]
+    pub const fn document(&self) -> &Document {
+        &self.document
+    }
+
+    /// Returns a number that changes with every change of the scene or its list of undo. With it a
+    /// caller knows whether the recovery data is still the newest.
+    #[must_use]
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    const fn count_revision(&mut self) {
+        self.revision = self.revision.saturating_add(1);
+    }
+
+    /// Whether the scene differs from its file, or has none.
+    ///
+    /// Undo back to the last save makes this false again.
+    #[must_use]
+    pub fn has_unsaved_edits(&self) -> bool {
+        self.saved != Some(self.done.len())
+    }
+
+    /// Carries out a command as one step.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first edit that was refused. Then nothing changed.
+    pub fn run(&mut self, command: &Command) -> Result<Done, CommandError> {
+        let mut work = Work::start(&mut self.document.tree);
+        let mut edit = 0;
+        let mut run = || {
+            let mut things: Vec<ThingId> = Vec::new();
+            for (place, wanted) in command.edits.iter().enumerate() {
+                edit = place;
+                things.extend(work.run(wanted)?);
+            }
+            if command.edits.is_empty() {
+                return Err(EditError::Nothing);
+            }
+            Ok(things)
+        };
+        let outcome = run();
+        let (things, back, changes) = work
+            .finish(outcome)
+            .map_err(|reason| CommandError { edit, reason })?;
+        if back.is_empty() {
+            return Ok(Done::default());
+        }
+        Ok(Done {
+            step: Some(self.remember(command, things, back)),
+            changes,
+        })
+    }
+
+    /// Puts a step into the list, or adds it to the gesture that goes on.
+    fn remember(&mut self, command: &Command, things: Vec<ThingId>, back: Vec<Change>) -> StepId {
+        self.forget_undone();
+        self.count_revision();
+        let is_saved = self.saved == Some(self.done.len());
+        let tree = &self.document.tree;
+        if let Some(last) = self.done.back_mut()
+            && !is_saved
+            && last.goes_on(command)
+        {
+            last.add(tree, things, back);
+            let id = last.id;
+            self.forget_oldest();
+            return id;
+        }
+        let id = StepId(self.next_step);
+        self.next_step = self.next_step.saturating_add(1);
+        let step = Step::new(tree, id, command, things, back);
+        self.done.push_back(step);
+        self.forget_oldest();
+        id
+    }
+
+    /// Takes the last step back. Nothing happens when there is none.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the list does not fit the scene, which is a mistake in Wrensmith.
+    /// The scene stays as it was, and the list is emptied.
+    pub fn undo(&mut self) -> Result<Option<Done>, Broken> {
+        let mut seen = Seen::default();
+        let step = self.step_back(&mut seen)?;
+        Ok(self.sum_up(step, seen))
+    }
+
+    /// Does the step again that was taken back last. Nothing happens when there is none.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`OpenScene::undo`].
+    pub fn redo(&mut self) -> Result<Option<Done>, Broken> {
+        let mut seen = Seen::default();
+        let step = self.step_on(&mut seen)?;
+        Ok(self.sum_up(step, seen))
+    }
+
+    /// Goes to the moment right after a step, or before the first one of the list.
+    ///
+    /// Nothing happens when the step is not in the list.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`OpenScene::undo`].
+    pub fn go_to(&mut self, step: Option<StepId>) -> Result<Option<Done>, Broken> {
+        let mut seen = Seen::default();
+        let is_it = |found: &Step| Some(found.id) == step;
+        let back = match step {
+            None => Some(self.done.len()),
+            Some(_) => self.done.iter().rev().position(is_it),
+        };
+        let mut last = None;
+        if let Some(count) = back {
+            for _ in 0..count {
+                last = self.step_back(&mut seen)?;
+            }
+        } else if let Some(count) = self.undone.iter().rev().position(is_it) {
+            for _ in 0..=count {
+                last = self.step_on(&mut seen)?;
+            }
+        }
+        Ok(self.sum_up(last, seen))
+    }
+
+    fn sum_up(&mut self, step: Option<StepId>, seen: Seen) -> Option<Done> {
+        step?;
+        self.count_revision();
+        Some(Done {
+            step,
+            changes: seen.sum_up(&self.document.tree),
+        })
+    }
+
+    fn step_back(&mut self, seen: &mut Seen) -> Result<Option<StepId>, Broken> {
+        let Some(step) = self.done.pop_back() else {
+            return Ok(None);
+        };
+        let step = self.turn(step, seen)?;
+        let id = step.id;
+        self.undone.push(step);
+        Ok(Some(id))
+    }
+
+    fn step_on(&mut self, seen: &mut Seen) -> Result<Option<StepId>, Broken> {
+        let Some(step) = self.undone.pop() else {
+            return Ok(None);
+        };
+        let step = self.turn(step, seen)?;
+        let id = step.id;
+        self.done.push_back(step);
+        Ok(Some(id))
+    }
+
+    /// Applies the changes of a step, and gives it their opposites.
+    fn turn(&mut self, mut step: Step, seen: &mut Seen) -> Result<Step, Broken> {
+        let tree = &mut self.document.tree;
+        let mut back = Vec::with_capacity(step.changes.len());
+        for change in std::mem::take(&mut step.changes).into_iter().rev() {
+            match tree.apply(change, seen) {
+                Ok(change) => back.push(change),
+                Err(broken) => {
+                    for change in back.into_iter().rev() {
+                        tree.apply(change, seen)?;
+                    }
+                    self.forget_all();
+                    return Err(broken);
+                }
+            }
+        }
+        step.set_changes(&self.document.tree, back);
+        Ok(step)
+    }
+
+    /// Returns the steps, from the oldest to the newest. Those that were taken back come last.
+    pub fn steps(&self) -> impl Iterator<Item = StepView> + '_ {
+        let done = self.done.iter().map(|step| step.view(true));
+        let undone = self.undone.iter().rev().map(|step| step.view(false));
+        done.chain(undone)
+    }
+
+    /// Returns the steps between the file and the scene.
+    #[must_use]
+    pub fn unsaved_edits(&self) -> InTheWay {
+        let now = self.done.len();
+        let edits = match self.saved {
+            Some(saved) if saved > now => {
+                let missing = self.undone.iter().rev().take(saved.saturating_sub(now));
+                missing.map(|step| step.view(false)).collect()
+            }
+            saved => {
+                let new = self.done.iter().skip(saved.unwrap_or_default());
+                new.map(|step| step.view(true)).collect()
+            }
+        };
+        InTheWay {
+            edits,
+            and_older: self.saved.is_none() && self.forgot_unsaved,
+        }
+    }
+
+    /// Takes a new text of the file when nothing is unsaved, as one step that can be undone.
+    ///
+    /// A thing that is the same in both keeps its identity, also when it moved or changed a
+    /// little.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text is no scene, or when unsaved edits are in the way.
+    pub fn read_again(&mut self, text: &str) -> Result<Done, ReadAgainError> {
+        // A broken file stands in the way of nothing.
+        let other = Document::read(text)?;
+        if self.has_unsaved_edits() {
+            return Err(self.unsaved_edits().into());
+        }
+        self.take_other(text, &other)
+    }
+
+    /// Takes a new text of the file also over unsaved edits. Undo brings them back.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text is no scene.
+    pub fn read_again_over_edits(&mut self, text: &str) -> Result<Done, ReadAgainError> {
+        let other = Document::read(text)?;
+        self.take_other(text, &other)
+    }
+
+    fn take_other(&mut self, text: &str, other: &Document) -> Result<Done, ReadAgainError> {
+        let mut work = Work::start(&mut self.document.tree);
+        let outcome = reload::follow(&mut work, &other.tree);
+        let (things, back, changes) = work.finish(outcome)?;
+        let mut done = Done::default();
+        if !back.is_empty() {
+            self.document.tree.learn_style(text);
+            let command = Command::new(crate::Author::AnotherProgram, Vec::new())
+                .named(crate::CommandName::ReadAgain);
+            done.step = Some(self.remember(&command, things, back));
+            done.changes = changes;
+        }
+        self.is_saved_as(Fingerprint::of(text.as_bytes()));
+        Ok(done)
+    }
+
+    /// Notes that the scene, as it is now, is what the file has.
+    pub(crate) fn is_saved_as(&mut self, disk: Fingerprint) {
+        self.saved = Some(self.done.len());
+        self.disk = Some(disk);
+        self.forgot_unsaved = false;
+        self.count_revision();
+    }
+
+    /// Returns the last step that is done, also when it left the list.
+    pub(crate) fn moment(&self) -> StepId {
+        self.done.back().map_or(self.forgotten, |step| step.id)
+    }
+
+    /// Notes that the file has the scene as it was right after a step.
+    pub(crate) fn is_saved_at(&mut self, moment: StepId, disk: Fingerprint) {
+        let steps = self.done.iter().chain(self.undone.iter().rev());
+        let place = steps.map(|step| step.id).position(|id| id == moment);
+        self.saved = match place {
+            Some(place) => Some(place.saturating_add(1)),
+            None => (moment == self.forgotten).then_some(0),
+        };
+        self.disk = Some(disk);
+        self.forgot_unsaved = false;
+        self.count_revision();
+    }
+
+    /// Notes that no file has any state of this scene.
+    pub(crate) fn is_nowhere(&mut self) {
+        (self.saved, self.disk) = (None, None);
+        self.count_revision();
+    }
+
+    /// Makes the next command a step of its own.
+    pub(crate) fn end_gesture(&mut self) {
+        if let Some(step) = self.done.back_mut() {
+            step.gesture = None;
+        }
+    }
+
+    fn forget_step(&mut self, step: &Step) {
+        for held in step.held() {
+            self.document.tree.forget_held(held);
+        }
+    }
+
+    /// Forgets the steps that could be done again. A new edit goes another way.
+    fn forget_undone(&mut self) {
+        for step in std::mem::take(&mut self.undone) {
+            self.forget_step(&step);
+        }
+        if self.saved.is_some_and(|saved| saved > self.done.len()) {
+            self.saved = None;
+        }
+    }
+
+    fn forget_oldest(&mut self) {
+        let mut memory: usize = self.done.iter().map(Step::memory).sum();
+        while self.done.len() > 1
+            && (self.done.len() > self.limits.steps || memory > self.limits.bytes)
+        {
+            let Some(step) = self.done.pop_front() else {
+                break;
+            };
+            memory = memory.saturating_sub(step.memory());
+            self.forget_step(&step);
+            self.forgotten = step.id;
+            self.saved = self.saved.and_then(|saved| saved.checked_sub(1));
+            if self.saved.is_none() {
+                self.forgot_unsaved = true;
+            }
+        }
+    }
+
+    /// Takes steps from recovery data, and tries all of them. Returns false when they do not fit,
+    /// and then keeps none.
+    pub(crate) fn take_steps(&mut self, done: Vec<Step>, undone: Vec<Step>) -> bool {
+        let text = self.document.write();
+        let (back, all) = (done.len(), done.len().saturating_add(undone.len()));
+        let saved = self.saved;
+        (self.done, self.undone) = (done.into(), undone);
+        let mut seen = Seen::default();
+        let mut try_all = || {
+            for _ in 0..back {
+                self.step_back(&mut seen)?;
+            }
+            for _ in 0..all {
+                self.step_on(&mut seen)?;
+            }
+            for _ in back..all {
+                self.step_back(&mut seen)?;
+            }
+            Ok::<_, Broken>(())
+        };
+        let fits = try_all().is_ok() && self.document.write() == text;
+        if fits {
+            self.saved = saved;
+            return true;
+        }
+        // The steps left their marks on the tree, and only the text can be trusted.
+        if let Ok(document) = Document::read(&text) {
+            self.document = document;
+        }
+        (self.done, self.undone, self.saved) = (VecDeque::new(), Vec::new(), None);
+        self.forgot_unsaved = true;
+        false
+    }
+
+    /// Empties the list when it cannot be trusted.
+    fn forget_all(&mut self) {
+        let steps: Vec<Step> = self.done.drain(..).chain(self.undone.drain(..)).collect();
+        for held in steps.iter().flat_map(Step::held) {
+            if let Held::Thing(thing) = held
+                && self.document.tree.is_here(thing)
+            {
+                continue;
+            }
+            self.document.tree.forget_held(held);
+        }
+        self.forgotten = StepId(self.next_step);
+        self.next_step = self.next_step.saturating_add(1);
+        self.saved = None;
+        self.forgot_unsaved = true;
+        self.count_revision();
+    }
+}

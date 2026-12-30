@@ -1,0 +1,476 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What each command makes of the text (ADR 0020, SCN-7, SCN-8). Undo has to bring back the first
+//! text every time.
+
+use wrensmith_scene::{
+    Author, Command, CommandName, Edit, EditError, Holder, MistakeKind, OpenScene, Place,
+};
+
+use crate::{children_of, named, paste, run, set};
+
+const SCENE: &str = "\
+// Copyright: nobody
+
+#Town
+Children [
+    // the inn
+    #Inn Size(1)
+    --
+    #Mill
+    Link(#Inn)
+    Children [
+        #Wheel // it turns
+        Turning {
+            speed: 1.5, // slow
+        }
+    ]
+]
+";
+
+/// Runs an edit, compares the text, and takes the edit back and does it again.
+fn check(before: &str, edit: impl FnOnce(&OpenScene) -> Edit, after: &str) {
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let edit = edit(&scene);
+    let done = run(&mut scene, edit).unwrap();
+    assert!(done.step.is_some());
+    assert_eq!(scene.document().write(), after);
+    scene.undo().unwrap();
+    assert_eq!(scene.document().write(), before);
+    assert!(!scene.has_unsaved_edits());
+    scene.redo().unwrap();
+    assert_eq!(scene.document().write(), after);
+}
+
+fn refused(before: &str, edit: impl FnOnce(&OpenScene) -> Edit) -> EditError {
+    let mut scene = OpenScene::from_file(before).unwrap();
+    let edit = edit(&scene);
+    let error = run(&mut scene, edit).unwrap_err();
+    assert_eq!(scene.document().write(), before);
+    assert_eq!(scene.steps().count(), 0);
+    error.reason
+}
+
+#[test]
+fn a_value_deep_in_a_component_changes_alone() {
+    check(
+        SCENE,
+        |scene| set(named(scene, "Wheel"), "Turning", "speed", "-2"),
+        &SCENE.replace("speed: 1.5", "speed: -2"),
+    );
+    check(
+        SCENE,
+        |scene| set(named(scene, "Wheel"), "Turning", "axis", "Vec3 {\n    x: 1.0,\n}"),
+        &SCENE.replace(
+            "speed: 1.5, // slow\n",
+            "speed: 1.5, // slow\n            axis: Vec3 {\n                x: 1.0,\n            },\n",
+        ),
+    );
+}
+
+/// Bevy puts the patches of one type over each other.
+#[test]
+fn the_part_that_has_the_value_is_changed() {
+    let text = "#A Size { x: 1, y: 1 } Size { x: 2 }\n";
+    check(
+        text,
+        |scene| set(named(scene, "A"), "Size", "x", "3"),
+        "#A Size { x: 1, y: 1 } Size { x: 3 }\n",
+    );
+    check(
+        text,
+        |scene| set(named(scene, "A"), "Size", "y", "3"),
+        "#A Size { x: 1, y: 3 } Size { x: 2 }\n",
+    );
+    check(
+        text,
+        |scene| set(named(scene, "A"), "Size", "z", "3"),
+        "#A Size { x: 1, y: 1 } Size { x: 2, z: 3 }\n",
+    );
+}
+
+#[test]
+fn a_value_is_left_out() {
+    let reset = |scene: &OpenScene| Edit::ResetValue {
+        things: vec![named(scene, "Inn")],
+        part: "Size".to_owned(),
+        field: "0".parse().unwrap(),
+    };
+    check(SCENE, reset, &SCENE.replace("Size(1)", "Size()"));
+}
+
+#[test]
+fn a_thing_goes_with_its_comment_and_everything_in_it() {
+    check(
+        SCENE,
+        |scene| Edit::Remove {
+            things: vec![named(scene, "Inn"), named(scene, "Wheel")],
+        },
+        "\
+// Copyright: nobody
+
+#Town
+Children [
+    #Mill
+    Link(#Inn)
+    Children [
+    ]
+]
+",
+    );
+    // The words at the start of the file belong to nobody.
+    check(
+        SCENE,
+        |scene| Edit::Remove {
+            things: vec![named(scene, "Town"), named(scene, "Wheel")],
+        },
+        "// Copyright: nobody\n",
+    );
+}
+
+#[test]
+fn a_new_thing_stands_like_the_others() {
+    let door = "#Door\nSize(2)";
+    check(
+        SCENE,
+        |scene| paste(Place::LastIn(children_of(named(scene, "Town"))), door),
+        &SCENE.replace(
+            "        }\n    ]\n",
+            "        }\n    ]\n    --\n    #Door\n    Size(2)\n",
+        ),
+    );
+    check(
+        SCENE,
+        |scene| paste(Place::Before(named(scene, "Inn")), door),
+        &SCENE.replace(
+            "    // the inn\n",
+            "    #Door\n    Size(2)\n    --\n    // the inn\n",
+        ),
+    );
+    check(
+        SCENE,
+        |scene| paste(Place::FirstIn(children_of(named(scene, "Inn"))), door),
+        &SCENE.replace(
+            "#Inn Size(1)\n",
+            "#Inn Size(1)\n    Children [\n        #Door\n        Size(2)\n    ]\n",
+        ),
+    );
+    check(
+        "#A Children [#B]",
+        |scene| paste(Place::After(named(scene, "B")), "#C D"),
+        "#A Children [#B -- #C D]",
+    );
+    check("", |_| paste(Place::LastIn(Holder::Top), "#A"), "#A\n");
+    check(
+        "// Copyright: nobody\n",
+        |_| paste(Place::LastIn(Holder::Top), "#A"),
+        "// Copyright: nobody\n\n#A\n",
+    );
+    check(
+        "#A\r\nB {\r\n\tx: 1\r\n}\r\n",
+        |scene| paste(Place::LastIn(children_of(named(scene, "A"))), "#C\nD"),
+        "#A\r\nB {\r\n\tx: 1\r\n}\r\nChildren [\r\n\t#C\r\n\tD\r\n]\r\n",
+    );
+}
+
+#[test]
+fn a_copy_gets_a_name_and_points_to_itself() {
+    let text = "#Door Children [ #Lock Link(#Door) -- #Key ]\n--\nLink(#Door)\n";
+    check(
+        text,
+        |scene| Edit::Duplicate {
+            things: vec![named(scene, "Door")],
+        },
+        "#Door Children [ #Lock Link(#Door) -- #Key ]\n--\n\
+         #Door2 Children [ #Lock Link(#Door2) -- #Key ]\n--\nLink(#Door)\n",
+    );
+}
+
+#[test]
+fn what_was_cut_keeps_its_name() {
+    let mut scene = OpenScene::from_file(SCENE).unwrap();
+    let mill = named(&scene, "Mill");
+    let copy = scene.document().copy(&[mill]);
+    assert!(copy.starts_with("#Mill\nLink(#Inn)\nChildren [\n    #Wheel"));
+    let cut = Command::new(Author::Person, vec![Edit::Remove { things: vec![mill] }]);
+    scene.run(&cut.named(CommandName::Cut)).unwrap();
+    run(&mut scene, paste(Place::LastIn(Holder::Top), &copy)).unwrap();
+    assert!(
+        scene
+            .document()
+            .write()
+            .ends_with(&format!("]\n--\n{copy}\n"))
+    );
+    let names: Vec<CommandName> = scene.steps().map(|step| step.name).collect();
+    assert_eq!(names, [CommandName::Cut, CommandName::Paste]);
+}
+
+#[test]
+fn a_new_name_is_followed_by_what_points_to_it() {
+    let rename = |name: &'static str| {
+        move |scene: &OpenScene| Edit::Rename {
+            thing: named(scene, "Inn"),
+            name: Some(name.to_owned()),
+        }
+    };
+    check(SCENE, rename("Pub"), &SCENE.replace("#Inn", "#Pub"));
+    // A name with a space cannot stand behind `#`. Bevy wants it in its component.
+    check(
+        SCENE,
+        rename("The \"Red\" Inn"),
+        &SCENE.replace(
+            "#Inn Size",
+            "#Inn bevy_ecs::name::Name(\"The \\\"Red\\\" Inn\") Size",
+        ),
+    );
+    check(
+        "#A Name(\"Long one\") B\n",
+        |scene| Edit::Rename {
+            thing: named(scene, "Long one"),
+            name: Some("C".to_owned()),
+        },
+        "#C B\n",
+    );
+    check(
+        "#A B\n",
+        |scene| Edit::Rename {
+            thing: named(scene, "A"),
+            name: None,
+        },
+        "B\n",
+    );
+    // Two things have the name, so nobody knows which one is meant.
+    check(
+        "#A -- #A -- Link(#A)",
+        |scene| Edit::Rename {
+            thing: named(scene, "A"),
+            name: Some("B".to_owned()),
+        },
+        "#B -- #A -- Link(#A)",
+    );
+}
+
+#[test]
+fn a_thing_moves_with_everything_in_it() {
+    check(
+        SCENE,
+        |scene| Edit::Move {
+            things: vec![named(scene, "Wheel")],
+            place: Place::After(named(scene, "Town")),
+        },
+        "\
+// Copyright: nobody
+
+#Town
+Children [
+    // the inn
+    #Inn Size(1)
+    --
+    #Mill
+    Link(#Inn)
+    Children [
+    ]
+]
+--
+#Wheel // it turns
+Turning {
+    speed: 1.5, // slow
+}
+",
+    );
+    let text = "#A -- #B -- #C -- #D\n";
+    let several = |scene: &OpenScene| Edit::Move {
+        things: vec![named(scene, "D"), named(scene, "B")],
+        place: Place::FirstIn(Holder::Top),
+    };
+    check(text, several, "#B -- #D -- #A -- #C\n");
+}
+
+#[test]
+fn a_thing_does_not_move_into_itself() {
+    let into = |scene: &OpenScene, thing: &str, place: Place| Edit::Move {
+        things: vec![named(scene, thing)],
+        place,
+    };
+    for (thing, holder) in [("Town", "Wheel"), ("Mill", "Mill")] {
+        let error = refused(SCENE, |scene| {
+            let holder = children_of(named(scene, holder));
+            into(scene, thing, Place::LastIn(holder))
+        });
+        assert_eq!(error, EditError::IntoItself);
+    }
+    let error = refused(SCENE, |scene| {
+        into(scene, "Town", Place::Before(named(scene, "Wheel")))
+    });
+    assert_eq!(error, EditError::IntoItself);
+}
+
+#[test]
+fn a_move_to_the_same_place_is_no_step() {
+    let mut scene = OpenScene::from_file(SCENE).unwrap();
+    let (inn, mill) = (named(&scene, "Inn"), named(&scene, "Mill"));
+    let edit = Edit::Move {
+        things: vec![inn],
+        place: Place::Before(mill),
+    };
+    assert_eq!(run(&mut scene, edit).unwrap().step, None);
+    assert_eq!(scene.document().write(), SCENE);
+}
+
+#[test]
+fn parts_come_and_go() {
+    let add = |part: &'static str| {
+        move |scene: &OpenScene| Edit::AddPart {
+            things: vec![named(scene, "Mill")],
+            part: part.to_owned(),
+        }
+    };
+    check(
+        SCENE,
+        add("village::Mill {\n    sails: 4\n}"),
+        &SCENE.replace(
+            "Link(#Inn)\n",
+            "Link(#Inn)\n    village::Mill {\n        sails: 4\n    }\n",
+        ),
+    );
+    check(
+        SCENE,
+        add("@Building"),
+        &SCENE.replace("#Mill\n", "#Mill\n    @Building\n"),
+    );
+    check(
+        SCENE,
+        add(":\"mill.bsn\""),
+        &SCENE.replace("#Mill\n", ":\"mill.bsn\"\n    #Mill\n"),
+    );
+    check(
+        SCENE,
+        |scene| Edit::RemovePart {
+            things: vec![named(scene, "Mill")],
+            part: "Link".to_owned(),
+        },
+        &SCENE.replace("    Link(#Inn)\n", ""),
+    );
+    check(
+        SCENE,
+        |scene| Edit::RemovePart {
+            things: vec![named(scene, "Town")],
+            part: "Children".to_owned(),
+        },
+        "// Copyright: nobody\n\n#Town\n",
+    );
+    check(
+        SCENE,
+        |scene| Edit::ReplacePart {
+            things: vec![named(scene, "Wheel")],
+            part: "Turning".to_owned(),
+            new: "Broken".to_owned(),
+        },
+        &SCENE.replace(
+            "Turning {\n            speed: 1.5, // slow\n        }",
+            "Broken",
+        ),
+    );
+    // A thing without parts still needs its place in the list.
+    check(
+        "A Children [ B ]",
+        |scene| Edit::RemovePart {
+            things: vec![scene.document().all_things()[1]],
+            part: "B".to_owned(),
+        },
+        "A Children [ -- ]",
+    );
+}
+
+#[test]
+fn a_component_is_there_only_once() {
+    let error = refused(SCENE, |scene| Edit::AddPart {
+        things: vec![named(scene, "Mill"), named(scene, "Inn")],
+        part: "Size(3)".to_owned(),
+    });
+    assert!(matches!(error, EditError::PartIsThere(_)));
+}
+
+#[test]
+fn a_wrong_text_changes_nothing_and_has_its_line() {
+    let error = refused(SCENE, |scene| {
+        paste(Place::After(named(scene, "Town")), "#A\nB {\n  c\n}")
+    });
+    let EditError::Text(mistake) = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!(
+        (mistake.kind, mistake.line),
+        (MistakeKind::FieldWithoutValue, 3)
+    );
+    for part in ["", "A B", "#A", "Children [ A ]", "{ code() }"] {
+        let error = refused(SCENE, |scene| Edit::AddPart {
+            things: vec![named(scene, "Mill")],
+            part: part.to_owned(),
+        });
+        assert!(
+            matches!(error, EditError::Text(_) | EditError::NotAPart),
+            "{part}"
+        );
+    }
+    let error = refused(SCENE, |scene| {
+        set(named(scene, "Wheel"), "Turning", "speed", "1 } B {")
+    });
+    assert!(matches!(error, EditError::Text(_)));
+    let error = refused(SCENE, |scene| {
+        set(named(scene, "Wheel"), "Turning", "axis.x", "1")
+    });
+    assert_eq!(error, EditError::ValueNotWritten(0));
+}
+
+#[test]
+fn a_command_counts_whole_or_not_at_all() {
+    let mut scene = OpenScene::from_file(SCENE).unwrap();
+    let (inn, mill) = (named(&scene, "Inn"), named(&scene, "Mill"));
+    let edits = vec![
+        Edit::Duplicate { things: vec![mill] },
+        Edit::Remove { things: vec![inn] },
+        set(inn, "Size", "0", "2"),
+    ];
+    let error = scene.run(&Command::new(Author::Person, edits)).unwrap_err();
+    assert_eq!(error.edit, 2);
+    assert_eq!(error.reason, EditError::NoThing(inn));
+    assert_eq!(scene.document().write(), SCENE);
+    assert_eq!(scene.steps().count(), 0);
+}
+
+#[test]
+fn a_scene_does_not_grow_beyond_what_can_be_read() {
+    let deep = format!("{}#In{}", "#A Children [ ".repeat(255), " ]".repeat(255));
+    let error = refused(&deep, |scene| {
+        paste(Place::LastIn(children_of(named(scene, "In"))), "B(C(1))")
+    });
+    assert_eq!(error, EditError::TooDeep);
+    let large = format!("#A Text(\"{}\")", "x".repeat((16 << 20) - 20));
+    let error = refused(&large, |scene| {
+        set(named(scene, "A"), "Text", "1", "\"0123456789\"")
+    });
+    assert_eq!(error, EditError::SceneTooLarge);
+}
+
+#[test]
+fn a_step_says_who_did_what() {
+    let mut scene = OpenScene::from_file(SCENE).unwrap();
+    let wheel = named(&scene, "Wheel");
+    let author = Author::Agent {
+        tool: "claude".into(),
+        task: "turn faster".into(),
+    };
+    let edit = set(wheel, "Turning", "speed", "3");
+    scene
+        .run(&Command::new(author.clone(), vec![edit]))
+        .unwrap();
+    let step = scene.steps().next().unwrap();
+    assert_eq!(step.name, CommandName::SetValue);
+    assert_eq!(step.author, author);
+    assert_eq!(step.things, [wheel]);
+    assert_eq!(step.subject.unwrap().raw(), "Wheel");
+    assert_eq!(step.detail.unwrap().raw(), "Turning.speed");
+    assert!(step.is_done);
+}

@@ -12132,6 +12132,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_scene"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "rmp-serde",
+ "serde",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.27",
+ "wrensmith_bsn",
+ "wrensmith_project",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
