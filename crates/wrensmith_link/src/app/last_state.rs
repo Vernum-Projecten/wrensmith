@@ -24,6 +24,8 @@ pub struct LastState {
     view: Option<ViewSize>,
     /// The scenes that were loaded a moment ago.
     fresh: Vec<Fresh>,
+    /// The scene that the engine named as the reason for its end.
+    blamed: Option<PathInProject>,
 }
 
 /// How a question ended in the engine.
@@ -120,14 +122,19 @@ impl LastState {
     /// [`Engine::open_again`](super::Engine::open_again) asks for one after the other, and after
     /// a crash in there only one is left.
     ///
-    /// A scene that crashes the engine later is not in here, for example when one of its models
-    /// arrives after the first picture. Nobody knows then which one it was.
+    /// When the engine could still say which scene it was, that is the only one, also long after its
+    /// first picture. Any other scene that crashes the engine later is not in here.
     pub fn suspects(&self) -> impl Iterator<Item = &PathInProject> {
+        let blamed = self.blamed.as_ref();
+        let blamed = blamed.filter(|blamed| self.scenes().any(|scene| scene == *blamed));
         let is_fresh = |path: &PathInProject| self.fresh.iter().any(|fresh| fresh.scene == *path);
         self.after
             .scenes
             .iter()
-            .filter(move |scene| scene.loading || is_fresh(&scene.path))
+            .filter(move |scene| match blamed {
+                Some(blamed) => scene.path == *blamed,
+                None => scene.loading || is_fresh(&scene.path),
+            })
             .map(|scene| &scene.path)
     }
 
@@ -135,6 +142,11 @@ impl LastState {
     #[must_use]
     pub const fn view(&self) -> Option<ViewSize> {
         self.view
+    }
+
+    /// Notes that the engine ends because of this scene.
+    pub(super) fn blame(&mut self, scene: PathInProject) {
+        self.blamed = Some(scene);
     }
 
     pub(super) fn set_view(&mut self, view: ViewSize) {

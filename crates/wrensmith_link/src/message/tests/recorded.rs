@@ -209,7 +209,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 30] = [
+const REASONS: [ReasonCode; 41] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -218,6 +218,13 @@ const REASONS: [ReasonCode; 30] = [
     ReasonCode::FileOfUnknownKind,
     ReasonCode::PartMissing,
     ReasonCode::ModelTooDeep,
+    ReasonCode::ModelNotATree,
+    ReasonCode::ModelTooLarge,
+    ReasonCode::PictureTooLarge,
+    ReasonCode::PictureTooLong,
+    ReasonCode::PictureOfWrongShape,
+    ReasonCode::FileTakesLong,
+    ReasonCode::FileNeverEnds,
     ReasonCode::WorldOfBevy,
     ReasonCode::NotAFile,
     ReasonCode::NotAScene,
@@ -232,9 +239,13 @@ const REASONS: [ReasonCode; 30] = [
     ReasonCode::Templates,
     ReasonCode::OtherScenes,
     ReasonCode::ValueRefused,
+    ReasonCode::TextTooLarge,
+    ReasonCode::OtherRelationships,
+    ReasonCode::MoreProblems,
     ReasonCode::SecondWindow,
     ReasonCode::DrawnByTheProcessor,
     ReasonCode::EngineBroke,
+    ReasonCode::MemoryFull,
     ReasonCode::GraphicsLost,
     ReasonCode::GraphicsHang,
     ReasonCode::GraphicsMemoryFull,
@@ -273,7 +284,7 @@ fn from_the_engine() -> Vec<Sample> {
             Kind::Event,
             &Event::Preparing { goes_on: true },
         ),
-        sample("reasons", Kind::Event, &REASONS),
+        sample("reasons", Kind::Event, &REASONS.to_vec()),
         refusal("not_understood", Refusal::NotUnderstood),
         refusal("not_answered", Refusal::NotAnswered),
         refusal("cancelled", Refusal::Cancelled),

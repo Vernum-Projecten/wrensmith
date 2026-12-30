@@ -10,7 +10,9 @@ use super::{
 };
 use crate::app::AskError;
 use crate::app::waits::Task;
-use crate::message::{CloseProject, Done, Leaving, Refusal};
+use crate::message::{
+    CloseProject, Done, Event, Leaving, LoadScene, PathInProject, Reason, ReasonCode, Refusal, Text,
+};
 use crate::queue::Next;
 use crate::wire::{LARGEST_MESSAGE, Reader, Rubbish};
 
@@ -187,5 +189,35 @@ fn an_engine_that_does_not_get_to_its_messages_is_silent_until_it_does() -> Outc
     puppet.say(Kind::Pong, number, &())?;
     assert_eq!(hear(&engine), Some(News::Answering));
     assert!(puppet.hear(Kind::Ping)? > number, "it asks again");
+    Ok(())
+}
+
+/// Long after the first picture nobody could know this without a word from the engine.
+#[test]
+fn the_scene_that_the_engine_blames_is_the_only_suspect() -> Outcome {
+    let (app, engine) = meet(NO_PULSE)?;
+    let scene = |name: &str| PathInProject::try_from(name.to_owned());
+    for name in ["a.bsn", "b.bsn"] {
+        let scene = scene(name)?;
+        let answer = app.ask(LoadScene { scene }, LONG);
+        engine.say(Kind::Answer, engine.hear(Kind::Question)?, &Done::new())?;
+        answer.wait()?;
+    }
+    let problem = |file, code| {
+        let (text, reason) = (Text::shortened("it stops"), Some(Reason::new(code)));
+        let file = Some(file);
+        engine.say(Kind::Event, 0, &Event::Problem { file, text, reason })
+    };
+    // Most problems do not end the engine.
+    problem(scene("b.bsn")?, ReasonCode::UnknownComponents)?;
+    problem(scene("a.bsn")?, ReasonCode::MemoryFull)?;
+    drop(engine);
+    let state = loop {
+        if let News::Gone { state, .. } = hear(&app).ok_or("no end")? {
+            break state;
+        }
+    };
+    let suspects: Vec<_> = state.suspects().collect();
+    assert_eq!(suspects, [&scene("a.bsn")?]);
     Ok(())
 }

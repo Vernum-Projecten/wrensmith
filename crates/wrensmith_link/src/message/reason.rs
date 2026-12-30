@@ -49,6 +49,20 @@ impl Reason {
     }
 }
 
+impl ReasonCode {
+    /// Whether the scene that the problem names ended the engine. After the next start it would do
+    /// that again.
+    pub(crate) const fn blames_the_scene(self) -> bool {
+        matches!(
+            self,
+            Self::FileNeverEnds
+                | Self::MemoryFull
+                | Self::GraphicsMemoryFull
+                | Self::GraphicsFailed
+        )
+    }
+}
+
 /// The kinds of problems that the engine knows.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -70,6 +84,23 @@ pub enum ReasonCode {
     PartMissing,
     /// The parts of a model stand too deep inside each other. Its value is the limit.
     ModelTooDeep,
+    /// Two parts of a model hold the same part, or one holds itself. Every part has one place.
+    ModelNotATree,
+    /// The model unpacks to too much, or its numbers do not fit its data. Its value is the limit in
+    /// MiB.
+    ModelTooLarge,
+    /// The picture unpacks to too much. Its value is the limit in MiB.
+    PictureTooLarge,
+    /// A side of the picture is too long for the graphics card. Its value is the longest one.
+    PictureTooLong,
+    /// The picture has another shape than its place needs. Its values are the component, and
+    /// `cube`, `volume` or `flat` for the shape that it needs.
+    PictureOfWrongShape,
+    /// The engine reads this file for a long time. Its value is how many seconds.
+    FileTakesLong,
+    /// The engine cannot stop reading these files of an earlier scene, so it starts again. Its
+    /// values are their names.
+    FileNeverEnds,
     /// The file is a world of Bevy, which the engine does not show.
     WorldOfBevy,
     /// The place in the project is no file.
@@ -98,12 +129,23 @@ pub enum ReasonCode {
     OtherScenes,
     /// A value in the scene does not fit. Its value is what the reader said.
     ValueRefused,
+    /// The letters of a text are too large, so the view shows them smaller. Its value is the
+    /// largest size.
+    TextTooLarge,
+    /// The engine shows these relationships as if they were `Children`, and cannot save the scene.
+    /// Its values are their names.
+    OtherRelationships,
+    /// The scene has more problems than the engine tells.
+    MoreProblems,
     /// The scene has a main window, and the view has one of its own.
     SecondWindow,
     /// The processor draws, because nothing else can.
     DrawnByTheProcessor,
     /// The engine has a mistake and stopped.
     EngineBroke,
+    /// The engine took too much of the memory of the computer and stopped. Its first value is the
+    /// limit in MiB, and the others are the files that it read.
+    MemoryFull,
     /// The connection to the graphics card was lost.
     GraphicsLost,
     /// The graphics card does not answer.
