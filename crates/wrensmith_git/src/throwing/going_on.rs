@@ -267,11 +267,13 @@ impl Repository {
         let output = String::from_utf8_lossy(&done.output);
         let said = format!("{}\n{output}", done.words.raw()).to_lowercase();
         let has = |texts: &[&str]| texts.iter().any(|text| said.contains(text));
-        // The last one is that of `git am`, and of a rebase that uses it.
+        // The third one comes beside other changed files. The last one is that of `git am`, and of a rebase
+        // that uses it.
         let is_empty = [
             "is now empty",
             "nothing to commit",
             "nothing added to commit",
+            "no changes added to commit",
             "no changes - did you",
         ];
         if has(&is_empty) {
@@ -279,16 +281,17 @@ impl Repository {
         }
         let state = self.plain_state(false, watch)?;
         let is_open = |file: &ChangedFile| matches!(file.change, Change::Conflict(_));
-        // A rebase says the last ones also when Git was ended while it wrote files.
+        // A rebase says these also when Git was ended while it wrote files.
         let in_the_way = [
             "you have unstaged changes",
             "your local changes",
             "you have staged changes",
             "you have uncommitted changes",
-            "could not commit staged changes",
             "you must edit all merge conflicts",
         ];
-        if has(&in_the_way) && !state.files.iter().any(is_open) {
+        // Git says this one after every reason, such as a signature that failed.
+        let has_no_reason = has(&["could not commit staged changes"]) && !GitError::is_known(&done);
+        if (has(&in_the_way) || has_no_reason) && !state.files.iter().any(is_open) {
             let changed = state.files.into_iter();
             let changed = changed.filter(|file| file.change != Change::New);
             let changed = changed.map(|file| file.path).collect();

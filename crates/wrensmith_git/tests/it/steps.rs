@@ -334,27 +334,24 @@ fn a_killed_label_is_written_again() -> Answer {
 
 #[test]
 fn a_killed_fixup_is_not_taken_for_done() -> Answer {
-    let app = App::new()?;
+    let mut app = App::new()?;
+    app.set("GIT_AUTHOR_DATE", "1700000000 +0000");
     let game = app.game()?;
-    rebase_with(&game, "pick {1}\nbreak\nfixup {2}\npick {3}\n")?;
+    rebase_with(&game, "pick {2}\nbreak\nfixup {1}\npick {3}\n")?;
     begin_the_next(&game)?;
+    // Without the stop, Git notes the commit before a `fixup` in another list.
+    let made = game.read(".git/rebase-merge/rewritten-list")?;
+    let old = made.split(' ').next().ok_or("a commit")?;
+    game.write(".git/rebase-merge/rewritten-pending", format!("{old}\n"))?;
+    fs::remove_file(game.folder.join(".git/rebase-merge/rewritten-list"))?;
     let repository = game.open()?;
-    let went_on = match repository.go_on(&[], false, &quiet()) {
-        Err(error) => {
-            let Problem::IsItDone(step) = error.problem() else {
-                return Err(told(&error).into());
-            };
-            assert_eq!(
-                (step.title.raw().as_str(), step.does),
-                ("two", StepDoes::JoinsCommits)
-            );
-            repository.go_on_after(step, StepIs::Missing, &quiet())
-        }
-        went_on => went_on,
-    };
+    let step = question(&repository)?;
+    let title = step.title.raw().as_str();
+    assert_eq!((title, step.does), ("one", StepDoes::JoinsCommits));
+    let went_on = repository.go_on_after(&step, StepIs::Missing, &quiet());
     assert_eq!(missed(&went_on.map_err(|error| told(&error))?)?, [""; 0]);
-    assert_eq!(game.git(&["log", "-2", "--format=%s"])?, "three\none");
-    assert_eq!(game.read("two")?, "1\n");
+    assert_eq!(game.git(&["log", "-2", "--format=%s"])?, "three\ntwo");
+    assert_eq!(game.read("one")?, "1\n");
     Ok(())
 }
 
@@ -443,7 +440,9 @@ fn leaving_stands_in_the_log() -> Answer {
     game.write("src/main.rs", "both\n")?;
     let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
     repository.commit(&new_commit("One", what), &quiet())?;
+    // Git adds to a log that is there, and begins none.
     game.git(&["config", "core.logAllRefUpdates", "false"])?;
+    fs::remove_dir_all(game.folder.join(".git/logs"))?;
     let what = repository.to_leave(Leaving::GoBack, false, &quiet())?;
     let left = repository.leave(&what, &Everything, &quiet());
     left.map_err(|error| told(&error))?;
@@ -503,6 +502,92 @@ fn staged_files_stop_a_rebase_by_their_names() -> Answer {
         "{files:?}"
     );
     assert_eq!(game.read("mine")?, "m\n");
+    Ok(())
+}
+
+/// The person changes a file without a word to Git, in a rebase that waits.
+#[test]
+fn changed_files_stop_a_rebase_by_their_names() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    rebase_with(&game, "pick {1}\nbreak\npick {2}\npick {3}\n")?;
+    game.write("one", "changed\n")?;
+    let stopped = problem(game.open()?.go_on(&[], false, &quiet()))?;
+    let Problem::HasChanges(files) = stopped else {
+        return Err(format!("{stopped:?}").into());
+    };
+    let files: Vec<String> = files.iter().map(ToString::to_string).collect();
+    assert_eq!(files, ["one"]);
+    Ok(())
+}
+
+/// Git stopped to let the person change a commit. They made another one, and began with the next.
+#[test]
+fn staged_files_after_an_own_commit_stop_a_rebase() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    rebase_with(&game, "edit {2}\npick {1}\npick {3}\n")?;
+    game.write("own", "1\n")?;
+    game.save("Own")?;
+    game.write("own", "2\n")?;
+    game.git(&["add", "own"])?;
+    let stopped = problem(game.open()?.go_on(&[], false, &quiet()))?;
+    let Problem::HasChanges(files) = stopped else {
+        return Err(format!("{stopped:?}").into());
+    };
+    let files: Vec<String> = files.iter().map(ToString::to_string).collect();
+    assert_eq!(files, ["own"]);
+    Ok(())
+}
+
+/// Git says then that it could not commit, and the reason before that.
+#[test]
+fn a_signature_that_fails_in_a_rebase_is_named() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    rebasing(&game)?;
+    game.git(&["config", "gpg.program", "false"])?;
+    // Git writes this when a rebase begins with `commit.gpgSign`.
+    game.write(".git/rebase-merge/gpg_sign_opt", "-S\n")?;
+    game.write("src/main.rs", "both\n")?;
+    let repository = game.open()?;
+    let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
+    let stopped = problem(repository.go_on(&solved, false, &quiet()))?;
+    assert!(matches!(stopped, Problem::Signing), "{stopped:?}");
+    Ok(())
+}
+
+/// Git says something else for each, depending on what lies beside it.
+#[test]
+fn a_step_with_nothing_left_beside_other_work_is_told() -> Answer {
+    for (undoes, beside) in [(true, "new"), (true, "b"), (false, "new"), (false, "b")] {
+        let app = App::new()?;
+        let game = app.game()?;
+        for (name, text) in [
+            ("a", "0\n"),
+            ("b", "0\n"),
+            ("a", "1\n"),
+            ("c", "1\n"),
+            ("a", "2\n"),
+        ] {
+            game.write(name, text)?;
+            game.save(&format!("{name} {text}"))?;
+        }
+        let stopped = if undoes {
+            game.git(&["revert", "--no-edit", "HEAD~2", "HEAD~1"])
+        } else {
+            game.git(&["cherry-pick", "HEAD~2", "HEAD~1"])
+        };
+        assert!(stopped.is_err());
+        game.write("a", "2\n")?;
+        game.write(beside, "mine\n")?;
+        let repository = game.open()?;
+        let solved = [file(&repository.state(&quiet())?, "a")?.path];
+        let stopped = problem(repository.go_on(&solved, false, &quiet()))?;
+        let is_told = matches!(stopped, Problem::NothingToCommit);
+        assert!(is_told, "{undoes} {beside}: {stopped:?}");
+        assert_eq!(game.read(beside)?, "mine\n");
+    }
     Ok(())
 }
 
