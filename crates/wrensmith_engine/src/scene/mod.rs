@@ -10,8 +10,10 @@
 
 mod document;
 mod files;
+mod limits;
 mod open;
 mod problems;
+mod refused;
 mod shown;
 #[cfg(test)]
 mod tests;
@@ -55,5 +57,6 @@ impl Plugin for ScenePlugin {
             .init_resource::<Scenes>()
             .init_resource::<ShownScene>();
         problems::add_to(app);
+        refused::add_to(app);
     }
 }

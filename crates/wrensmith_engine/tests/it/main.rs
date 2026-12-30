@@ -15,6 +15,7 @@
 
 mod app_side;
 mod ending;
+mod hostile;
 mod joining;
 mod measure;
 mod pictures;

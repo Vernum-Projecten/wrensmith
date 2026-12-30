@@ -11,9 +11,15 @@ use jackdaw_bsn::{BsnPatch, SceneBsnAst, parse_bsn_text};
 use wrensmith_link::message::{PathInProject, Refusal, Text};
 use wrensmith_project::{PathError, ProjectRoot};
 
-/// The deepest brackets in a scene. The reader and the things that are made from it call
+use super::limits::{LARGEST_SCENE, read_at_most};
+
+/// The deepest brackets in a scene, also the ones of a type inside a type. The reader and the things that are made from it call
 /// themselves for each one, and a file could otherwise use up the memory for that.
 const DEEPEST: usize = 256;
+
+/// The most things, names and components in a scene. The reader needs about 400 bytes for each, and
+/// the smallest one takes three signs in the file. Ordinary things have four or five.
+const MOST_PARTS: usize = 1_000_000;
 
 /// A scene as it stands in its file.
 pub(crate) struct Document {
@@ -44,7 +50,7 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
         Ok(_) => {}
         Err(error) => return Err(refuse_file(&error)),
     }
-    let bytes = std::fs::read(file).map_err(|error| refuse_file(&error))?;
+    let bytes = read_at_most(file, LARGEST_SCENE).map_err(|error| refuse_file(&error))?;
     let text = std::str::from_utf8(&bytes).map_err(|error| {
         let before = bytes.get(..error.valid_up_to()).unwrap_or_default();
         let problem = Text::shortened("The file is not text in UTF-8.");
@@ -56,10 +62,7 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
 /// Turns the text of a scene into a document.
 pub(crate) fn parse(text: &str) -> Result<Document, Refusal> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    if let Some(line) = too_deep(text) {
-        let problem = format!("The scene has more than {DEEPEST} brackets inside each other.");
-        return Err(unreadable(Text::shortened(&problem), Some(line)));
-    }
+    check_size(text)?;
     match parse_bsn_text(text) {
         Ok(syntax) => Ok(Document { syntax }),
         Err(error) => {
@@ -131,25 +134,49 @@ fn line_after(text: &[u8]) -> u32 {
     u32::try_from(lines).unwrap_or(u32::MAX)
 }
 
-/// Returns the line where the brackets become too deep.
+/// Refuses a scene that would take too much memory, with the line where it goes too far.
 ///
 /// The signs come from the reader itself, so a bracket in a text or a comment does not count.
-fn too_deep(text: &str) -> Option<u32> {
+fn check_size(text: &str) -> Result<(), Refusal> {
     use jackdaw_bsn::syntax::lex::Token;
-    let mut depth = 0_usize;
+    let too_much = |problem: &str, line| Err(unreadable(Text::shortened(problem), Some(line)));
+    let (mut depth, mut inside, mut parts) = (0_usize, 0_usize, 0_usize);
+    let mut in_path = false;
     for sign in Span::from(text) {
         // The reader finds this mistake again and explains it.
-        let sign = sign.ok()?;
-        match sign.token {
-            Token::LBrace | Token::LBracket | Token::LParen => depth = depth.saturating_add(1),
-            Token::RBrace | Token::RBracket | Token::RParen => depth = depth.saturating_sub(1),
+        let Ok(sign) = sign else {
+            return Ok(());
+        };
+        let token = &sign.token;
+        if matches!(token, Token::LBrace | Token::LParen | Token::Less) {
+            inside = inside.saturating_add(1);
+        }
+        match token {
+            Token::LBrace | Token::LBracket | Token::LParen | Token::Less => {
+                depth = depth.saturating_add(1);
+            }
+            Token::RBrace | Token::RBracket | Token::RParen | Token::Greater => {
+                depth = depth.saturating_sub(1);
+            }
+            // Each thing, name and component is one, and what is in a component is part of it.
+            Token::DoubleMinus => parts = parts.saturating_add(1),
+            Token::Ident(_) if inside == 0 && !in_path => parts = parts.saturating_add(1),
             _ => {}
         }
+        if matches!(token, Token::RBrace | Token::RParen | Token::Greater) {
+            inside = inside.saturating_sub(1);
+        }
+        in_path = matches!(token, Token::DoubleColon);
         if depth > DEEPEST {
-            return Some(sign.span.line);
+            let problem = format!("The scene has more than {DEEPEST} brackets inside each other.");
+            return too_much(&problem, sign.span.line);
+        }
+        if parts > MOST_PARTS {
+            let problem = format!("The scene has more than {MOST_PARTS} things and components.");
+            return too_much(&problem, sign.span.line);
         }
     }
-    None
+    Ok(())
 }
 
 impl Document {

@@ -13,6 +13,7 @@ use bevy::log::LogPlugin;
 use bevy::render::RenderPlugin;
 use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
+use bevy::tasks::{IoTaskPool, TaskPoolBuilder, available_parallelism};
 use bevy::utils::default;
 use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
@@ -25,8 +26,26 @@ use crate::questions::QuestionPlugin;
 use crate::scene::ScenePlugin;
 use crate::view::ViewPlugin;
 
+/// The stack of a thread that reads files. The reader of models calls itself for each part inside
+/// another one, and the usual 2 MiB are too few for the deepest model that we let in.
+const STACK_FOR_FILES: usize = 16 * 1024 * 1024;
+
+/// Makes the threads that read files before Bevy does, which has no setting for their stack. They
+/// are as many as Bevy would make.
+fn start_file_threads() {
+    let threads = available_parallelism().div_ceil(4).clamp(1, 4);
+    IoTaskPool::get_or_init(|| {
+        TaskPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name("IO Task Pool".to_owned())
+            .stack_size(STACK_FOR_FILES)
+            .build()
+    });
+}
+
 /// Builds the Bevy app of the engine.
 pub(super) fn app(graphics: Graphics, pictures: Sender<Copied>) -> App {
+    start_file_threads();
     let mut app = App::new();
     // Before the plugins, because the asset server asks for its sources when it is made.
     app.add_plugins(ScenePlugin::sources());

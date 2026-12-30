@@ -33,13 +33,31 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    in the document. The user hears which parts those are.
 4. **Only the shown scene is in the world.** Other open scenes wait as documents. So two scenes
    never mix, and showing one again needs no file.
-5. **Limits come before reading.** The reader calls itself for each bracket and has no limit, so
-   more than 256 brackets inside each other are refused, with the line.
-6. **Files of a scene come from `assets` in the project,** as in a game made with Bevy. A path or
+5. **Limits come before reading.** The reader calls itself for each bracket, also for a type
+   inside a type (`A<B<C>>`), and has no limit. So these are refused, with the line where it is
+   known:
+
+   | What | Limit | Why |
+   | --- | --- | --- |
+   | Brackets inside each other | 256 | A file could use up the stack, and that ends the engine |
+   | Things, names and components | 1,000,000 | The reader needs about 400 bytes for each |
+   | A scene file | 16 MiB | A hundred thousand ordinary things take 490 MB in the engine |
+   | Any other file | 2 GiB | The largest picture of a graphics card is as large |
+   | Parts of a model inside each other | 256 | The reader of Bevy calls itself for each one |
+
+6. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
+   left out of the view, stays in the document, and the user hears which file it is. We ran three
+   faults: a world that names itself grows for ever, a resource in it stays after the scene and
+   the project are closed, and a type in it that is no component makes Bevy panic. A `.bsn` file
+   and a glTF model cannot do these three. A scene can also not take over the main window.
+7. **Files of a scene come from `assets` in the project,** as in a game made with Bevy. A path or
    a link that leads out of the project is refused, and the user hears it.
 
 ## Consequences
 
+- A game that uses `.scn.ron` files runs as before, and the view lacks what they hold. That
+  changes when Bevy checks such a file before it makes the things in it: no file inside itself, no
+  resources unless asked for, and an error for a type that is no component. Then point 6 can go.
 - A scene opens without the code of the game. Things that only this code draws are missing in the
   view until the engine knows the types of the project. ADR 0025 and
   [ADR 0023](0023-extending.md) decide how that happens.

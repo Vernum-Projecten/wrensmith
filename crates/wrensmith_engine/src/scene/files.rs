@@ -14,6 +14,8 @@ use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_project::{PathError, ProjectRoot};
 
+use super::limits::{LARGEST_FILE, check_model, read_at_most};
+
 /// The folder where a game made with Bevy keeps its files.
 pub(super) const ASSETS: &str = "assets";
 
@@ -71,7 +73,9 @@ impl Files {
         {
             return Err(missing());
         }
-        let bytes = std::fs::read(&place).map_err(|error| not_there(error, path))?;
+        let bytes = read_at_most(&place, LARGEST_FILE)
+            .and_then(|bytes| check_model(&bytes).map(|()| bytes))
+            .map_err(|error| not_there(error, path))?;
         Ok(VecReader::new(bytes))
     }
 }

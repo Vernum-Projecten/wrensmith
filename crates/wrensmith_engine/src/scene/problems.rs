@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use bevy::app::{App, Update};
 use bevy::asset::io::AssetReaderError;
-use bevy::asset::{AssetLoadError, UntypedAssetLoadFailedEvent};
+use bevy::asset::{AssetLoadError, AssetPath, UntypedAssetLoadFailedEvent};
 use bevy::ecs::change_detection::ResMut;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
@@ -20,6 +20,7 @@ use wrensmith_link::message::{Event, PathInProject, Text};
 
 use super::document::describe;
 use super::files::ASSETS;
+use super::refused::NO_WORLDS;
 
 /// The most problems of one scene. After so many, the user knows enough.
 const MOST: usize = 100;
@@ -71,8 +72,8 @@ fn note_missing_files(
     mut problems: ResMut<Problems>,
 ) {
     for failure in failures.read() {
-        let path = failure.path.path().to_string_lossy().replace('\\', "/");
-        let file = PathInProject::try_from(format!("{ASSETS}/{path}")).ok();
+        let path = failure.path.path().to_string_lossy();
+        let file = file_of(&failure.path);
         let text = explain(&failure.error);
         warn!("a file of the scene cannot be used");
         // A path that leads nowhere in the project is only in the text.
@@ -85,6 +86,12 @@ fn note_missing_files(
     }
 }
 
+/// Returns where a file of the scene is in the project.
+pub(super) fn file_of(path: &AssetPath<'_>) -> Option<PathInProject> {
+    let path = path.path().to_string_lossy().replace('\\', "/");
+    PathInProject::try_from(format!("{ASSETS}/{path}")).ok()
+}
+
 fn explain(error: &AssetLoadError) -> String {
     match error {
         AssetLoadError::AssetReaderError(AssetReaderError::NotFound(_)) => {
@@ -94,6 +101,19 @@ fn explain(error: &AssetLoadError) -> String {
             if error.kind() == ErrorKind::PermissionDenied =>
         {
             format!("The scene uses this file, and it may not: {error}.")
+        }
+        AssetLoadError::AssetReaderError(AssetReaderError::Io(error))
+            if matches!(
+                error.kind(),
+                ErrorKind::FileTooLarge | ErrorKind::InvalidData
+            ) =>
+        {
+            format!("The view leaves this file out. {error}")
+        }
+        AssetLoadError::AssetLoaderError(error)
+            if error.error().to_string().trim_end() == NO_WORLDS =>
+        {
+            NO_WORLDS.to_owned()
         }
         // The text of Bevy also names its own part that failed.
         AssetLoadError::AssetLoaderError(error) => {

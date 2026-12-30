@@ -108,9 +108,27 @@ fn a_scene_that_goes_too_deep_is_refused() {
     assert!(problem.contains("256 brackets"), "{problem}");
     assert_eq!(line, Some(2));
     drop(document(&nested(200)));
+    // A type inside a type is a bracket too.
+    let types = |depth: usize| format!("#A\n{}b{}", "a<".repeat(depth), ">".repeat(depth));
+    let (problem, line) = mistake(&types(100_000));
+    assert!(problem.contains("256 brackets"), "{problem}");
+    assert_eq!(line, Some(2));
+    drop(document(&types(200)));
     // These brackets are only text.
     drop(document(&format!("#A // {}", "[".repeat(1000))));
     drop(document(&format!("a::B {{ v: \"{}\" }}", "[".repeat(1000))));
+}
+
+#[test]
+fn a_scene_with_far_too_many_things_is_refused() {
+    for many in ["a--", "a ", "#a--"] {
+        let (problem, line) = mistake(&format!("#A\n{}", many.repeat(1_100_000)));
+        assert!(problem.contains("1000000 things"), "{problem}");
+        assert_eq!(line, Some(2));
+    }
+    // A component counts as one, whatever is in it.
+    let values = "x::Y { a: b::C(d, e), f: [g, h] } --\n".repeat(300);
+    drop(document(&values));
 }
 
 /// The deepest scene is also made and closed, on a stack as small as the one that Windows gives

@@ -11541,6 +11541,8 @@ dependencies = [
  "bevy",
  "jackdaw_bsn",
  "log",
+ "serde",
+ "serde_json",
  "tempfile",
  "tracing",
  "tracing-subscriber",
