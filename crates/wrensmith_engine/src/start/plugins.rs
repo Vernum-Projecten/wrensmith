@@ -14,7 +14,7 @@ use bevy::render::RenderPlugin;
 use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
 use bevy::render::settings::RenderCreation;
-use bevy::tasks::{IoTaskPool, TaskPoolBuilder, available_parallelism};
+use bevy::tasks::{IoTaskPool, TaskPoolBuilder};
 use bevy::utils::default;
 use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
@@ -23,20 +23,20 @@ use crate::input::InputPlugin;
 use crate::pace::{Breakage, PacePlugin};
 use crate::picture::{Copied, PicturePlugin};
 use crate::questions::QuestionPlugin;
-use crate::scene::ScenePlugin;
+use crate::scene::{FILE_THREADS, Files, ScenePlugin};
 use crate::view::ViewPlugin;
 
 /// The stack of a thread that reads files. The reader of models calls itself for each part inside
 /// another one, and the usual 2 MiB are too few for the deepest model that we let in.
 const STACK_FOR_FILES: usize = 16 * 1024 * 1024;
 
-/// Makes the threads that read files before Bevy does, which has no setting for their stack. They
-/// are as many as Bevy would make.
+/// Makes the threads that read files before Bevy does, which has no setting for their stack. Bevy
+/// makes four on most computers too, and only one with few cores, where a single slow file would
+/// stop all others.
 fn start_file_threads() {
-    let threads = available_parallelism().div_ceil(4).clamp(1, 4);
     IoTaskPool::get_or_init(|| {
         TaskPoolBuilder::new()
-            .num_threads(threads)
+            .num_threads(FILE_THREADS)
             .thread_name("IO Task Pool".to_owned())
             .stack_size(STACK_FOR_FILES)
             .build()
@@ -44,11 +44,11 @@ fn start_file_threads() {
 }
 
 /// Builds the Bevy app of the engine.
-pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>) -> App {
+pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Files) -> App {
     start_file_threads();
     let mut app = App::new();
     // Before the plugins, because the asset server asks for its sources when it is made.
-    app.add_plugins(ScenePlugin::sources());
+    app.add_plugins(ScenePlugin::sources(files));
     app.add_plugins(
         DefaultPlugins
             .build()

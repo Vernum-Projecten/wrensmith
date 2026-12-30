@@ -60,19 +60,35 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    refuses to draw anything then. Letters have at most a size of 1024, and 2048 points of the
    screen: the widest signs are eight times as wide as high, and 16384 is the longest side of a
    picture.
-6. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
+6. **A net stands below the limits,** because files find new ways to ask for too much. A thread of
+   its own looks at two things, also while the main loop is busy:
+
+   | What it sees | What happens | Why this number |
+   | --- | --- | --- |
+   | The engine has more than half of the memory of the computer, or of its container | It says so and ends, with the scene and the files that it was reading | The other half is for the system, the app, the tools of the user and the compiler |
+   | It has more than a quarter, and less than a sixteenth is left for all programs | The same | Systems begin to move memory to the disk, and everything becomes slow |
+   | A file of the scene is read for 10 seconds | The user hears which one, and the rest of the scene goes on | Large files take a few seconds |
+   | Files of an earlier scene keep all four threads for files for 5 seconds, and a new scene waits | It says that it has to start again, and ends | A start takes about as long |
+   | A file of an earlier scene is read for a minute | The same | It costs a core of the computer |
+
+   Bevy cannot stop a loader, so only a new process gets rid of one. The app opens everything again
+   but the scene that the engine named (`LastState::suspects`). The thread looks once a second, and
+   up to every 50 ms when the engine could reach a limit before that. It counts with 8 GB a second.
+   A single step that takes more in that time is not caught. `sysinfo` gives the numbers, so we
+   have no `unsafe` for it. `WRENSMITH_ENGINE_MEMORY` lowers the limit, in MiB, and cannot raise it.
+7. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
    left out of the view, stays in the document, and the user hears which file it is. We ran three
    faults: a world that names itself grows for ever, a resource in it stays after the scene and
    the project are closed, and a type in it that is no component makes Bevy panic. A `.bsn` file
    and a glTF model cannot do these three. A scene can also not take over the main window.
-7. **Files of a scene come from `assets` in the project,** as in a game made with Bevy. A path or
+8. **Files of a scene come from `assets` in the project,** as in a game made with Bevy. A path or
    a link that leads out of the project is refused, and the user hears it.
 
 ## Consequences
 
 - A game that uses `.scn.ron` files runs as before, and the view lacks what they hold. That
   changes when Bevy checks such a file before it makes the things in it: no file inside itself, no
-  resources unless asked for, and an error for a type that is no component. Then point 6 can go.
+  resources unless asked for, and an error for a type that is no component. Then point 7 can go.
 - A scene opens without the code of the game. Things that only this code draws are missing in the
   view until the engine knows the types of the project. ADR 0025 and
   [ADR 0023](0023-extending.md) decide how that happens.

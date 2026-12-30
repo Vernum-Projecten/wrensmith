@@ -19,6 +19,7 @@ mod hostile;
 mod joining;
 mod limits;
 mod measure;
+mod net;
 mod pictures;
 mod project;
 mod scenes;

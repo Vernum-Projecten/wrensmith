@@ -86,8 +86,14 @@ Read on 30 December 2026 on crates.io and in the source.
 | --- | --- | --- | --- | --- |
 | [`bevy`](https://docs.rs/bevy/0.20.1/bevy/) | 0.20.1 | MIT or Apache-2.0 | Draws, with 12 of its features. The Bevy project | It is the engine |
 | [`jackdaw_bsn`](https://docs.rs/jackdaw_bsn/0.20.2/jackdaw_bsn/) | 0.20.2 | MIT or Apache-2.0 | Reads `.bsn`. An internal crate of Jackdaw | One folder, when Bevy has its own reader |
+| [`image`](https://docs.rs/image/0.25.10/image/), [`ktx2`](https://docs.rs/ktx2/0.5.0/ktx2/), [`base64`](https://docs.rs/base64/0.23.1/base64/) and [`percent-encoding`](https://docs.rs/percent-encoding/2.3.2/percent_encoding/) | 0.25.10, 0.5.0, 0.23.1, 2.3.2 | MIT or Apache-2.0, and `ktx2` Apache-2.0 only | Measure pictures, also inside a model. Bevy brings all four, so nothing new is compiled | Some lines |
+| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | Tells how much memory the engine and the computer have. Guillaume Gomez | One file |
 | [`log`](https://docs.rs/log/0.4.35/log/) | 0.4.35 | MIT or Apache-2.0 | Hears the warnings of `jackdaw_bsn`. The Rust project | Some lines |
 
+- `ImageReader` of the crate `image` has limits (`image::Limits`), and Bevy 0.20.1 turns them off
+  with `no_limits()`. `ImageLoaderSettings` has no way to turn them on, and models do not use it.
+- `sysinfo` lists every process of the computer for each look on Windows, and one look at one
+  process took 0.05 ms on an Apple M5 Pro.
 - `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
   `deny.toml` allows it.
 - `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.

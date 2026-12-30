@@ -60,6 +60,6 @@ fn limit_letters(
              The scene keeps its own."
         );
         let trouble = Trouble::new(ReasonCode::TextTooLarge, text);
-        problems.add(files.scene(), trouble.with(&largest.to_string()));
+        problems.add(files.loading().shown(), trouble.with(&largest.to_string()));
     }
 }

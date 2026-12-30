@@ -16,10 +16,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use bevy::app::{App, Startup, Update};
+use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
+use bevy::render::render_resource::{
+    Extent3d, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages,
+};
 use bevy::render::renderer::RenderDevice;
 use bevy::tasks::block_on;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
@@ -28,6 +32,7 @@ use wrensmith_link::message::{End, Event, Input, Key, Leaving};
 
 use crate::ENGINE;
 use crate::app_side::{LONG, Outcome, Process, Running, let_in, press, start, view};
+use crate::net;
 use crate::project::{Project, flat_scene};
 
 const PART: &str = "WRENSMITH_ENGINE_PART";
@@ -44,7 +49,10 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
         match part.as_str() {
             "panics" => app.add_systems(Update, panic_on_a_key),
             "tells its folder" => app.add_systems(Startup, tell_folder),
+            "never reads to the end" => app.register_asset_loader(net::Endless),
+            "is hungry" => app.register_asset_loader(net::Hungry),
             "hangs" => app.add_systems(Update, hang_on_a_key),
+            "asks too much of the card" => app.add_systems(Update, ask_too_much_on_a_key),
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
             _ => app.add_systems(Update, fail_on_a_key),
         };
@@ -81,6 +89,25 @@ fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDev
     }
 }
 
+fn ask_too_much_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDevice>) {
+    if keys.just_pressed(KeyCode::KeyX) {
+        device.create_texture(&TextureDescriptor {
+            label: None,
+            size: Extent3d {
+                width: 1_000_000,
+                height: 1_000_000,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+    }
+}
+
 fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {
     if keys.pressed(KeyCode::KeyX) {
         return Err("a secret of the project".into());
@@ -89,7 +116,10 @@ fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {
 }
 
 #[expect(clippy::disallowed_types, reason = "a test starts a process")]
-fn start_part(part: &str, prepare: impl FnOnce(&mut std::process::Command)) -> Outcome<Process> {
+pub(crate) fn start_part(
+    part: &str,
+    prepare: impl FnOnce(&mut std::process::Command),
+) -> Outcome<Process> {
     let program = env::current_exe()?;
     let program = program.to_str().ok_or("the path of the test")?;
     Ok(Process::start(program, |engine| {
@@ -112,7 +142,7 @@ fn start_with(part: &str) -> Outcome<Running> {
     Ok(running)
 }
 
-fn press_x(running: &Running) {
+pub(crate) fn press_x(running: &Running) {
     let key = Key::of("x").expect("a key");
     let (down, again) = (true, false);
     running.engine.input(Input::Key { key, down, again });

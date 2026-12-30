@@ -46,7 +46,7 @@ impl ShownScene {
 
 /// Makes the things of a scene, and lets the view look at them.
 pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Document) {
-    world.resource::<Files>().set_scene(Some(path.clone()));
+    world.resource::<Files>().loading().show(Some(path.clone()));
     let left_out = LeftOut::find(world, &mut document);
     // The reader says nothing about these, because we do.
     world.insert_resource(DocumentOnlyTypes::new(
@@ -85,7 +85,7 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
 
 /// Removes the things of the scene in the view, and returns its document.
 pub(super) fn take(world: &mut World) -> Document {
-    world.resource::<Files>().set_scene(None);
+    world.resource::<Files>().loading().show(None);
     let shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
     for root in shown.roots {
         // Something in the scene may have removed it already.

@@ -116,7 +116,8 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             }
             let path = question.scene.clone();
             let files = world.resource::<Files>();
-            let read = move || scene::read(&path, &project);
+            let loading = files.loading().clone();
+            let read = move || loading.read_scene(&path, || scene::read(&path, &project));
             let reading = Reading::start(question, reply, files, read);
             questions.reading = reading.map(Answering::LoadScene);
         }

@@ -44,7 +44,7 @@ fn app() -> App {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
-        ScenePlugin::sources(),
+        ScenePlugin::sources(Files::default()),
         ScenePlugin::assets(),
         TransformPlugin,
         ViewPlugin,

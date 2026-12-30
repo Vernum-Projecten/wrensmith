@@ -1,0 +1,266 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The net below all limits: the engine looks at its own memory and at files that never end.
+//!
+//! It runs on a thread of its own, because the main loop can be in a round that takes it all.
+
+use std::env;
+use std::process;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+use tracing::{info, warn};
+use wrensmith_link::engine::Link;
+use wrensmith_link::message::{PathInProject, ReasonCode};
+
+use crate::scene::{Loading, SLOW, Stuck};
+use crate::trouble::Trouble;
+
+/// Lowers the limit for the memory of the engine, in MiB. It cannot raise it.
+const LOWER: &str = "WRENSMITH_ENGINE_MEMORY";
+
+const MEBIBYTE: u64 = 1024 * 1024;
+
+/// How fast the engine can fill memory with all its threads, in one second. It decides how long
+/// the watch may look away.
+const FASTEST: u64 = 8 * 1024 * MEBIBYTE;
+
+/// The shortest and the longest time between two looks. A look costs up to some milliseconds on
+/// Windows, which lists every process for it.
+const OFTEN: Duration = Duration::from_millis(50);
+const SELDOM: Duration = Duration::from_secs(1);
+
+/// The most names of files in one message.
+const MOST_NAMES: usize = 5;
+
+/// Looks until `stop` is closed, or until the engine has to end. Then it returns the reason, and
+/// the scene that caused it.
+pub(super) fn watch(
+    link: &Link,
+    loading: &Loading,
+    stop: &Receiver<()>,
+) -> Option<(Trouble, Option<PathInProject>)> {
+    let mut memory = Memory::new();
+    let mut pause = OFTEN;
+    loop {
+        if stop.recv_timeout(pause) != Err(RecvTimeoutError::Timeout) {
+            return None;
+        }
+        pause = SELDOM;
+        if let Some(memory) = &mut memory {
+            let (use_, limits) = (memory.look(), memory.limits);
+            if let Some(limit) = limits.broken_by(use_) {
+                let (scene, files) = loading.culprit();
+                return Some((explain_memory(limit, &files), scene));
+            }
+            pause = limits.pause(use_);
+        }
+        let now = Instant::now();
+        loading.tell_slow(now, |file| {
+            let place = PathInProject::try_from(file.to_owned()).ok();
+            link.tell(explain_slow().into_event(place)).is_ok()
+        });
+        if let Some(Stuck { scene, files }) = loading.find_stuck(now) {
+            return Some((explain_stuck(&files), scene));
+        }
+    }
+}
+
+fn explain_memory(limit: u64, files: &[String]) -> Trouble {
+    let limit = (limit >> 20_u32).to_string();
+    let reads = match list(files) {
+        names if names.is_empty() => String::new(),
+        names => format!(" It was reading these files: {names}."),
+    };
+    let text = format!(
+        "The engine took more than {limit} MiB of the memory of this computer, so it stopped \
+         before the other programs suffer.{reads}"
+    );
+    let trouble = Trouble::new(ReasonCode::MemoryFull, text).with(&limit);
+    add_names(trouble, files)
+}
+
+fn explain_slow() -> Trouble {
+    let seconds = SLOW.as_secs().to_string();
+    let text = format!(
+        "The engine has read this file for {seconds} seconds and is not done. The rest of the \
+         scene goes on without it."
+    );
+    Trouble::new(ReasonCode::FileTakesLong, text).with(&seconds)
+}
+
+fn explain_stuck(files: &[String]) -> Trouble {
+    let text = format!(
+        "The engine cannot stop reading files of an earlier scene, so it has to start again: {}.",
+        list(files)
+    );
+    add_names(Trouble::new(ReasonCode::FileNeverEnds, text), files)
+}
+
+fn list(files: &[String]) -> String {
+    let names: Vec<&str> = files.iter().map(String::as_str).take(MOST_NAMES).collect();
+    names.join(", ")
+}
+
+fn add_names(trouble: Trouble, files: &[String]) -> Trouble {
+    let names = files.iter().take(MOST_NAMES);
+    names.fold(trouble, |trouble, name| trouble.with(name))
+}
+
+/// What the system says about memory.
+struct Memory {
+    system: System,
+    engine: Pid,
+    limits: Limits,
+}
+
+impl Memory {
+    /// Returns nothing where the system does not tell. The engine then works without this net.
+    fn new() -> Option<Self> {
+        let mut system = System::new()
+            .inspect_err(|error| warn!(%error, "the memory cannot be watched"))
+            .ok()?;
+        system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        // A container can have less than its computer.
+        let group = system.cgroup_limits().map(|group| group.total_memory);
+        let group = group.filter(|group| *group > 0).unwrap_or(u64::MAX);
+        let total = system.total_memory().min(group);
+        if total == 0 {
+            warn!("the system does not say how much memory it has");
+            return None;
+        }
+        let lower = env::var(LOWER).ok().and_then(|lower| lower.parse().ok());
+        let limits = Limits::of(total, lower);
+        info!(mebibytes = limits.most >> 20_u32, "the most memory");
+        Some(Self {
+            system,
+            engine: Pid::from_u32(process::id()),
+            limits,
+        })
+    }
+
+    fn look(&mut self) -> Use {
+        let engine = [self.engine];
+        self.system
+            .refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&engine),
+            false,
+            ProcessRefreshKind::nothing().with_memory(),
+        );
+        let process = self.system.process(self.engine);
+        let total = self.system.total_memory();
+        Use {
+            engine: process.map_or(0, sysinfo::Process::memory),
+            left: total.saturating_sub(self.system.used_memory()),
+        }
+    }
+}
+
+/// How much memory the engine has, and how much the whole computer has left.
+#[derive(Clone, Copy)]
+struct Use {
+    engine: u64,
+    left: u64,
+}
+
+/// How much the engine may take.
+#[derive(Clone, Copy)]
+struct Limits {
+    /// Half of the computer. The other half is for the system, the app, the tools of the user
+    /// and the compiler, and a scene of a hundred thousand things takes less than 500 MiB.
+    most: u64,
+    /// A quarter of the computer, which counts when there is nearly none left for all.
+    most_when_full: u64,
+    /// A sixteenth of the computer. With less left, systems start to move memory to the disk.
+    full: u64,
+}
+
+impl Limits {
+    fn of(total: u64, lower: Option<u64>) -> Self {
+        let lower = lower.map_or(u64::MAX, |lower| lower.saturating_mul(MEBIBYTE));
+        Self {
+            most: (total >> 1_u32).min(lower),
+            most_when_full: (total >> 2_u32).min(lower),
+            full: total >> 4_u32,
+        }
+    }
+
+    /// Returns the limit that the engine is beyond.
+    fn broken_by(self, now: Use) -> Option<u64> {
+        if now.engine > self.most {
+            return Some(self.most);
+        }
+        let is_full = now.left < self.full;
+        (is_full && now.engine > self.most_when_full).then_some(self.most_when_full)
+    }
+
+    /// Returns how long the engine needs at least to reach a limit.
+    fn pause(self, now: Use) -> Duration {
+        let own = self.most.saturating_sub(now.engine);
+        let until_full = now.left.saturating_sub(self.full);
+        let until_quarter = self.most_when_full.saturating_sub(now.engine);
+        let room = own.min(until_full.max(until_quarter));
+        let milliseconds = room.saturating_mul(1000).checked_div(FASTEST);
+        Duration::from_millis(milliseconds.unwrap_or(0)).clamp(OFTEN, SELDOM)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use super::{Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use};
+
+    const GIBIBYTE: u64 = 1024 * MEBIBYTE;
+
+    fn uses(engine: u64, left: u64) -> Use {
+        Use { engine, left }
+    }
+
+    #[test]
+    fn the_engine_takes_half_of_the_computer_at_most() {
+        let limits = Limits::of(16 * GIBIBYTE, None);
+        let most = 8 * GIBIBYTE;
+        assert_eq!(limits.broken_by(uses(most, 7 * GIBIBYTE)), None);
+        let broken = limits.broken_by(uses(most + 1, 7 * GIBIBYTE));
+        assert_eq!(broken, Some(most));
+        // Other programs can fill the computer too, and that is no fault of a small engine.
+        assert_eq!(limits.broken_by(uses(GIBIBYTE, 0)), None);
+        let broken = limits.broken_by(uses(5 * GIBIBYTE, 0));
+        assert_eq!(broken, Some(4 * GIBIBYTE));
+        let lower = Limits::of(16 * GIBIBYTE, Some(100));
+        assert!(lower.broken_by(uses(101 * MEBIBYTE, most)).is_some());
+        let higher = Limits::of(16 * GIBIBYTE, Some(1_000_000));
+        assert!(higher.broken_by(uses(most + 1, most)).is_some());
+    }
+
+    #[test]
+    fn the_watch_looks_more_often_near_a_limit() {
+        let limits = Limits::of(32 * GIBIBYTE, None);
+        let free = 20 * GIBIBYTE;
+        assert_eq!(limits.pause(uses(GIBIBYTE, free)), SELDOM);
+        assert_eq!(limits.pause(uses(16 * GIBIBYTE, free)), OFTEN);
+        assert_eq!(limits.pause(uses(9 * GIBIBYTE, GIBIBYTE)), OFTEN);
+        let between = limits.pause(uses(12 * GIBIBYTE, free));
+        assert!(between > OFTEN && between < SELDOM, "{between:?}");
+    }
+
+    #[test]
+    fn the_system_tells_about_this_process() {
+        let mut memory = Memory::new().expect("a system that tells");
+        let own = memory.look();
+        assert!(own.engine > MEBIBYTE, "{} bytes", own.engine);
+        assert!(own.left > 0);
+        let start = Instant::now();
+        for _ in 0..100 {
+            memory.look();
+        }
+        println!("100 looks took {:?}", start.elapsed());
+        let more = vec![1_u8; 100 * 1024 * 1024];
+        let grown = memory.look().engine.saturating_sub(own.engine);
+        assert!(grown > 80 * MEBIBYTE, "{grown} bytes for {}", more.len());
+    }
+}

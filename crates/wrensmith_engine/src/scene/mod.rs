@@ -12,6 +12,7 @@ mod document;
 mod files;
 mod letters;
 mod limits;
+mod loading;
 mod model;
 mod open;
 mod picture;
@@ -30,6 +31,7 @@ use bevy::utils::default;
 pub(crate) use document::parse;
 pub(crate) use document::{Document, explain_path, read};
 pub(crate) use files::Files;
+pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Stuck};
 pub(crate) use open::{Scenes, add, close, close_all, show_open};
 pub(crate) use problems::{Problems, ReaderWords};
 pub(crate) use shown::ShownScene;
@@ -38,8 +40,8 @@ pub(crate) struct ScenePlugin;
 
 impl ScenePlugin {
     /// Makes the files of the project the ones that Bevy loads. Add it before [`AssetPlugin`].
-    pub(crate) const fn sources() -> impl Plugin {
-        files::SourcePlugin
+    pub(crate) const fn sources(files: Files) -> impl Plugin {
+        files::SourcePlugin(files)
     }
 
     pub(crate) fn assets() -> AssetPlugin {

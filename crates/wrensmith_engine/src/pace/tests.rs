@@ -36,6 +36,7 @@ use bevy::world_serialization::DynamicWorldRoot;
 use super::Redraw;
 use super::redraw::is_worked_out;
 use crate::picture::Outlook;
+use crate::scene::Files;
 use crate::start::plugins;
 
 pub(super) const READY: Outlook = Outlook {
@@ -50,7 +51,8 @@ pub(super) fn engine() -> App {
         ..default()
     };
     let nowhere = channel().0;
-    let mut app = plugins::app(RenderCreation::Automatic(Box::new(settings)), nowhere);
+    let graphics = RenderCreation::Automatic(Box::new(settings));
+    let mut app = plugins::app(graphics, nowhere, Files::default());
     app.finish();
     app.cleanup();
     // Bevy loads its own shaders on other threads, and each one that arrives asks for a picture.

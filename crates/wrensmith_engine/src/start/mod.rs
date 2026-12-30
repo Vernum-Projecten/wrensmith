@@ -7,6 +7,7 @@ mod crash;
 mod graphics;
 mod log;
 pub(crate) mod plugins;
+mod watch;
 
 use std::env;
 use std::io::{self, IsTerminal as _, Write as _};
@@ -20,7 +21,7 @@ use bevy::app::App;
 use tracing::{error, info, warn};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Handle, Introduction, Link};
-use wrensmith_link::message::{Leaving, ReasonCode};
+use wrensmith_link::message::{Leaving, PathInProject, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
@@ -97,12 +98,13 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     };
     info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
     end_with_the_app(link.handle());
-    let ended = work(&link, graphics, more);
+    let files = Files::default();
+    let ended = work(&link, graphics, &files, more);
     info!("the engine ends: {ended:?}");
     match ended {
         Ended::Asked => ExitCode::SUCCESS,
         Ended::Gone(_) => ExitCode::FAILURE,
-        Ended::Broken(why) => crash(&link, why),
+        Ended::Broken(why) => crash(&link, why, files.loading().culprit().0),
     }
 }
 
@@ -141,25 +143,41 @@ fn introduction() -> Result<Introduction, impl std::error::Error> {
     })
 }
 
-/// Runs Bevy beside the thread that hands over the pictures.
-fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> Ended {
+/// Runs Bevy beside the thread that hands over the pictures and the one that watches the memory.
+fn work(
+    link: &Link,
+    graphics: Graphics,
+    files: &Files,
+    more: impl FnOnce(&mut App) + Send,
+) -> Ended {
     let device = graphics.device();
     let card = CardWatch::new(device.clone());
     // A panic ends the process here, on both threads. The scope would wait for the other one,
     // which can wait for the graphics card, and an engine without pictures is of no use.
-    let stop = || -> ! { crash(link, card.explain_panic()) };
+    let culprit = || files.loading().culprit().0;
+    let stop = || -> ! { crash(link, card.explain_panic(), culprit()) };
     let (copied, pictures) = channel();
+    let (working, no_longer) = channel();
     thread::scope(|scope| {
+        // Dropping it ends the watch, so it goes before the scope waits for that.
+        let _working = working;
         let hand_over = move || {
             let work = AssertUnwindSafe(|| picture::hand_over(&device, &pictures, link));
             match panic::catch_unwind(work) {
                 Ok(Ok(())) => {}
-                Ok(Err(why)) => crash(link, why),
+                Ok(Err(why)) => crash(link, why, culprit()),
                 Err(_) => stop(),
             }
         };
-        let sender = thread::Builder::new().name("pictures".to_owned());
-        if let Err(error) = sender.spawn_scoped(scope, hand_over) {
+        let watch = move || {
+            if let Some((why, scene)) = watch::watch(link, files.loading(), &no_longer) {
+                crash(link, why, scene);
+            }
+        };
+        let named = |name: &str| thread::Builder::new().name(name.to_owned());
+        let started = named("pictures").spawn_scoped(scope, hand_over);
+        let started = started.and_then(|_| named("watch").spawn_scoped(scope, watch));
+        if let Err(error) = started {
             let problem = format!("The system gives the engine no thread: {error}");
             let trouble = Trouble::new(ReasonCode::SystemRefused, problem);
             return Ended::Broken(trouble.with(&error.to_string()));
@@ -167,9 +185,8 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
             let longest_side = graphics.longest_side();
-            let mut app = plugins::app(graphics.into_creation(), copied);
+            let mut app = plugins::app(graphics.into_creation(), copied, files.clone());
             more(&mut app);
-            let files = app.world().resource::<Files>();
             files.tell_main_loop(link.handle());
             files.tell_longest_side(longest_side);
             if software {
@@ -193,10 +210,11 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
 
 /// Tells the app what happened, and ends the process while the connection is still open.
 ///
-/// Dropping the link would say goodbye, and the app would take that for a good end.
-fn crash(link: &Link, why: Trouble) -> ! {
+/// Dropping the link would say goodbye, and the app would take that for a good end. The scene is
+/// the one that the engine worked for.
+fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
     error!("the engine stops: {}", why.text);
-    if link.tell(why.into_event(None)).is_ok() && !link.flush(LAST_WORDS) {
+    if link.tell(why.into_event(scene)).is_ok() && !link.flush(LAST_WORDS) {
         warn!("the app does not hear why");
     }
     #[expect(

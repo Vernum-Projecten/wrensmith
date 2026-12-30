@@ -105,7 +105,7 @@ camera of the view are not built, and the app does not start the engine yet.
 | The app asks for the end | An answer, then `Left(Asked)` | 0 |
 | The app is gone | Nothing. The engine ends by itself, at the latest after a second, also in the middle of its work | 1 |
 | Nothing can draw | `Left(NoGraphics)` | 1 |
-| A panic, or a lost graphics card | A `Problem` when it can still be sent, then `Lost` | 101 |
+| A panic, a graphics card that refuses or is lost, too much memory, or files that never end | A `Problem` with the scene when it can still be sent, then `Lost` | 101 |
 
 The app has to read the standard error of the engine all the time, or the engine stops when that
 is full.
@@ -144,8 +144,9 @@ sequenceDiagram
 - **When the engine dies,** every open question ends at once. The app knows which project and
   scenes were open. The next engine opens the scenes again one after the other, each after a
   picture of the one before. So a scene that crashes it again is known, and the user can leave it
-  closed (Q-12, Q-19). A scene that crashes the engine later, for example when a model arrives
-  after the first picture, is not found this way.
+  closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
+  refuses it or the memory runs out, only that one is left closed. A scene that makes the engine
+  panic after its first picture is not found.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.

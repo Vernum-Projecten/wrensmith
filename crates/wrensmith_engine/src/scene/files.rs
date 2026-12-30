@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use bevy::app::{App, Plugin};
 use bevy::asset::io::{
@@ -13,10 +13,10 @@ use bevy::asset::{AssetApp as _, AssetPath};
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
-use wrensmith_link::message::PathInProject;
 use wrensmith_project::{PathError, ProjectRoot};
 
 use super::limits::{LARGEST_FILE, read_at_most};
+use super::loading::{Content, Loading};
 use super::model::{Beside, check_model};
 use super::picture::check_picture;
 
@@ -33,8 +33,7 @@ struct Shared {
     /// Lets the main loop come round when something was read.
     main_loop: OnceLock<Handle>,
     longest_side: OnceLock<u32>,
-    /// The scene in the view.
-    scene: Mutex<Option<PathInProject>>,
+    loading: Loading,
 }
 
 /// The files that a model names, which stand beside it.
@@ -86,15 +85,9 @@ impl Files {
         drop(self.0.main_loop.set(main_loop));
     }
 
-    /// Notes which scene is in the view.
-    pub(super) fn set_scene(&self, scene: Option<PathInProject>) {
-        *self.0.scene.lock().unwrap_or_else(PoisonError::into_inner) = scene;
-    }
-
-    /// Returns the scene in the view, also for another thread while the main loop is busy.
-    pub(crate) fn scene(&self) -> Option<PathInProject> {
-        let scene = self.0.scene.lock();
-        scene.unwrap_or_else(PoisonError::into_inner).clone()
+    /// What is being loaded, for every thread.
+    pub(crate) fn loading(&self) -> &Loading {
+        &self.0.loading
     }
 
     /// Says that something was read. The main loop rests between two rounds and would find it
@@ -182,9 +175,11 @@ fn meta_of(path: &Path) -> PathBuf {
 )]
 impl AssetReader for Files {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
+        let name = path.to_string_lossy().replace('\\', "/");
+        let underway = self.loading().begins(format!("{ASSETS}/{name}"));
         let read = self.read_all(path);
         self.have_news();
-        read
+        read.map(|bytes| Content::new(bytes, underway))
     }
 
     async fn read_meta<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
@@ -220,11 +215,11 @@ fn is_hidden_or_settings(path: &Path) -> bool {
 
 /// Bevy asks for its sources of files when it is built, and a project opens later. So the source
 /// stays, and looks up the project each time.
-pub(super) struct SourcePlugin;
+pub(super) struct SourcePlugin(pub(super) Files);
 
 impl Plugin for SourcePlugin {
     fn build(&self, app: &mut App) {
-        let files = Files::default();
+        let files = self.0.clone();
         let source = files.clone();
         app.insert_resource(files).register_asset_source(
             AssetSourceId::Default,

@@ -125,13 +125,11 @@ impl LastState {
     /// When the engine could still say which scene it was, that is the only one, also long after its
     /// first picture. Any other scene that crashes the engine later is not in here.
     pub fn suspects(&self) -> impl Iterator<Item = &PathInProject> {
-        let blamed = self.blamed.as_ref();
-        let blamed = blamed.filter(|blamed| self.scenes().any(|scene| scene == *blamed));
         let is_fresh = |path: &PathInProject| self.fresh.iter().any(|fresh| fresh.scene == *path);
         self.after
             .scenes
             .iter()
-            .filter(move |scene| match blamed {
+            .filter(move |scene| match &self.blamed {
                 Some(blamed) => scene.path == *blamed,
                 None => scene.loading || is_fresh(&scene.path),
             })
