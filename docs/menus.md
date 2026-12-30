@@ -25,7 +25,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
-| About Wrensmith, the About panel of macOS itself | | Version, system and licences | 1 |
+| About Wrensmith | | Version, system and licences, to copy | 1 |
 | Check for updates… | | Q-3, Q-7 | 1 |
 | Settings… | `Mod+,` | DSK-8 | 1 |
 | Services, Hide, Hide others, Show all | System | DSK-1 | 1 |
@@ -237,7 +237,6 @@ has "Start using Git…".
 | Report a problem… (the list of known problems until DSK-16 works) | DSK-16 | 1 |
 | Website | | 1 |
 | Show the logs | Q-15 | 1 |
-| Copy version and system | DSK-16 | 1 |
 | Check for updates… (Windows and Linux) | Q-3, Q-7 | 1 |
 | About Wrensmith (Windows and Linux) | Version, system and licences, to copy | 1 |
 
@@ -250,7 +249,7 @@ same. The name is that of the key context in the code.
 | --- | --- | --- |
 | `Message` | `Escape` | Closes the message |
 | `NewProject` | `Escape` | Goes back to the projects without making one |
-| `AboutWindow` (Windows and Linux) | `Escape` | Closes the About window |
+| `AboutWindow` | `Escape` | Closes the About window |
 | `AlreadyOpen` | `Escape` | Closes the window that says that the app is open already |
 
 The arrow and page keys scroll long text beside the buttons of a message.

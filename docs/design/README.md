@@ -265,17 +265,13 @@ About stands first and alone, with "Check for updates…" below it. Requirements
 
 ![The Wrensmith menu screen on macOS: About, Check for updates, Settings and the items of the system](app-menu.jpg)
 
-### About on macOS
+### About Wrensmith
 
-The About panel of macOS itself, with our logo, versions and links. Its text can be selected.
+One window of our own on every system, with the title bar of that system. "Copy" takes the text without names or folders.
 
-![About screen on macOS: the panel of the system over the editor](about.jpg)
+![About screen on macOS: the logo, the versions, the system, the graphics card and links](about.jpg)
 
-### About on Windows and Linux
-
-A window of our own, because these systems have none for it. "Copy" takes the text without names or folders.
-
-![About screen on Windows: the logo, the versions, the system, the graphics card and links](about-windows.jpg)
+![About screen on Windows: the same window with the title bar of Windows](about-windows.jpg)
 
 ## Set up the game
 
