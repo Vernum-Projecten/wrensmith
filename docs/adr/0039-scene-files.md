@@ -59,6 +59,10 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    have such parts, so the view shows what the game shows. At night a test shows every model of
    the examples of Bevy. None may be refused, and the view has to come to rest with each one.
 
+   In glTF each part has one place. Bevy also draws a part with more of them, and Kenney's models
+   have such parts, so the view shows what the game shows. At night a test shows every model of
+   the examples of Bevy. None may be refused, and the view has to come to rest with each one.
+
    The size of a picture stands in its first bytes. Bevy 0.20.1 turns the limits of the crate
    `image` off, so the engine reads these bytes itself, for PNG, JPEG, HDR and KTX2, and inside a
    model too. For a model it uses the parser that Bevy brings along (`bevy::gltf::gltf`).
