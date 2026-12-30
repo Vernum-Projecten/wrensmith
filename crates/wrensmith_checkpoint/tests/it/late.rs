@@ -5,7 +5,7 @@ use std::fs;
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_checkpoint::{Progress, Step, StoreError, Why, WhyKept, Work};
 
@@ -296,7 +296,8 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
     Ok(())
 }
 
-/// Here it changes after each time that it was read, so it never stands still.
+/// Here it changes after each time that it was read, so it never stands still. It stands for a program that
+/// saves all the time, and each time as a whole beside the file, so no state of it is there twice.
 #[test]
 fn a_file_that_never_stands_still_is_told() -> Answer {
     let world = World::new()?;
@@ -305,8 +306,10 @@ fn a_file_that_never_stands_still_is_told() -> Answer {
     let path = world.game().join("log");
     let count = std::sync::atomic::AtomicU64::new(0);
     let goes_on = || {
+        // Several threads ask, so each one saves in a place of its own.
         let count = count.fetch_add(1, Ordering::Relaxed);
-        fs::write(&path, format!("{count}")).is_ok()
+        let beside = world.path(&format!("log {count}"));
+        fs::write(&beside, format!("{count}")).is_ok() && fs::rename(beside, &path).is_ok()
     };
     let new = wrensmith_checkpoint::NewCheckpoint {
         now: SystemTime::now(),
@@ -322,6 +325,45 @@ fn a_file_that_never_stands_still_is_told() -> Answer {
     let restored = world.restore(made.id)?;
     assert!(restored.removed.is_empty(), "{restored:?}");
     assert!(path.exists());
+    Ok(())
+}
+
+/// Many programs empty a file before they write it, and both looks at a fresh file can fall in between.
+#[test]
+fn a_file_that_is_empty_while_it_is_saved_is_not_recorded_empty() -> Answer {
+    const TEXT: &[u8] = b"the whole text";
+    // A save that takes longer than this is no longer one moment, and a busy computer makes one so.
+    const MOMENT: Duration = Duration::from_millis(12);
+    let start = Instant::now();
+    let mut quick = 0;
+    while quick < 10 && start.elapsed() < Duration::from_secs(60) {
+        let world = World::new()?;
+        world.write("scene", TEXT)?;
+        let checkpoints = world.open()?;
+        let path = world.game().join("scene");
+        let (made, took) = std::thread::scope(|scope| {
+            let begin = Instant::now();
+            let emptied = fs::File::create(&path);
+            let saves = scope.spawn(move || -> std::io::Result<Duration> {
+                std::thread::sleep(Duration::from_millis(8));
+                emptied?.write_all(TEXT)?;
+                Ok(begin.elapsed())
+            });
+            let new = wrensmith_checkpoint::NewCheckpoint {
+                now: SystemTime::now(),
+                ..asked("one")
+            };
+            (checkpoints.record(new, &quiet()), saves.join())
+        });
+        if took.map_err(|_panic| "the program ended")?? > MOMENT {
+            continue;
+        }
+        quick += 1;
+        let id = made?.checkpoint.id;
+        let file = checkpoints.file(id, "scene".as_ref(), 99, &quiet())?;
+        assert_eq!(file.as_deref(), Some(TEXT));
+    }
+    assert!(quick > 0, "no save was quick enough");
     Ok(())
 }
 

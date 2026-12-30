@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 /// FAT keeps the moment of a change in steps of two seconds.
 const COARSEST: Duration = Duration::from_secs(2);
 
+/// In so many nanoseconds a program empties a small file and fills it again.
+const SAVES: i128 = 20_000_000;
+
 /// What the system says about a file without reading it.
 ///
 /// On macOS and Linux each change of the content changes this, and no program can set `changed` back.
@@ -62,6 +65,16 @@ impl Stamp {
     pub(crate) fn is_settled(&self, now: SystemTime) -> bool {
         let last = nanoseconds(now.checked_sub(COARSEST).unwrap_or(UNIX_EPOCH));
         self.modified < last && self.changed < last
+    }
+
+    /// Says whether the file changed so short ago that a program can still be in the middle of a save.
+    ///
+    /// Many empty the file first and write then. A moment that is still to come says nothing, because the
+    /// clock of a disk on the network can be another one.
+    pub(crate) fn is_just_written(&self, now: SystemTime) -> bool {
+        let now = nanoseconds(now);
+        let ages = [self.modified, self.changed].map(|moment| now.saturating_sub(moment));
+        ages.iter().any(|age| (0..SAVES).contains(age))
     }
 }
 

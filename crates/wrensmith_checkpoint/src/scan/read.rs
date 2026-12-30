@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tempfile::TempPath;
 use wrensmith_project::{Links, open_real_file};
@@ -136,12 +136,17 @@ fn read_file(
         let read = read_once(place, &full, keeps, work)?;
         let now = Stamp::of(&full.symlink_metadata()?);
         if now == read.stamp && read.size == read.stamp.size {
-            // Two changes in one moment have the same stamp, so a fresh file is read twice.
+            // Two changes in one moment have the same stamp, so a fresh file is read twice. Both can fall
+            // into the moment in which a program emptied the file to save it, so that has to be over.
             let is_sure = place.now.is_none_or(|now| read.stamp.is_settled(now));
-            if is_sure || before == Some(read.hash) {
+            let is_calm = !read.stamp.is_just_written(SystemTime::now());
+            if is_sure || is_calm && before == Some(read.hash) {
                 return Ok(read);
             }
             before = Some(read.hash);
+            if !is_calm {
+                thread::sleep(Duration::from_millis(pause));
+            }
         } else {
             before = None;
             thread::sleep(Duration::from_millis(pause));
