@@ -155,7 +155,6 @@ fn above(file: &impl AsFd) -> io::Result<OwnedFd> {
 /// by the system, so each round here needs a new process.
 #[cfg(test)]
 mod tests {
-    use std::process::Stdio;
     use std::thread;
     use std::time::Duration;
 
@@ -177,15 +176,18 @@ mod tests {
     fn every_program_starts_while_a_watch_on_files_begins() {
         let me = std::env::current_exe().expect("this program");
         let round = || {
-            std::process::Command::new(&me)
+            let output = std::process::Command::new(&me)
                 .args(["--exact", "launch::start::macos::tests::one_round"])
                 .args(["--ignored", "--nocapture"])
-                .stderr(Stdio::null())
                 .output()
-                .is_ok_and(|output| {
-                    let said = String::from_utf8_lossy(&output.stdout);
-                    output.status.success() && said.contains("1 passed")
-                })
+                .expect("a round");
+            let said = String::from_utf8_lossy(&output.stdout);
+            let is_well = output.status.success() && said.contains("1 passed");
+            if !is_well {
+                let errors = String::from_utf8_lossy(&output.stderr);
+                eprintln!("{}\n{said}\n{errors}", output.status);
+            }
+            is_well
         };
         let failed: usize = thread::scope(|scope| {
             let rounds: Vec<_> = (0..AT_ONCE)
