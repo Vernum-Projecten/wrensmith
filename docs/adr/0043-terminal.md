@@ -20,7 +20,7 @@ pause, and work with a keyboard, an input method and a screen reader.
    add it. The [threat model](../threat-model.md#what-a-program-in-the-terminal-may-do) has the list.
 2. **A program never reaches the clipboard, not even to write.** Most terminals allow writing. A
    command that a program puts there runs with the next paste. You copy with the mouse, or with the
-   keys for it.
+   keys for it. The owner decided this on 30 December 2026.
 3. **Titles do nothing.** The app names a terminal after what the person started.
 4. **An address opens only after a question** that shows the whole address and its host. Only `http`,
    `https` and `mailto` count.
@@ -48,7 +48,7 @@ pause, and work with a keyboard, an input method and a screen reader.
 
 ## Consequences
 
-- A tool that copies with OSC 52, for example over SSH, does not reach the clipboard. A setting with a
-  question can come when people miss it, and changes this record.
+- A tool that copies with OSC 52, for example over SSH, does not reach the clipboard. You
+  select the text and copy it yourself.
 - Text from right to left stands in the order of the cells, as in most terminals.
 - A line of tests holds each rule: every byte stream that `proptest` makes up runs through the guard.
