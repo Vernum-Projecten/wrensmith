@@ -99,9 +99,11 @@ impl Projects {
         open.find(|open| open.project == *project)?.window
     }
 
-    /// Whether a window belongs to a project.
-    pub(crate) fn has_project(&self, window: AnyWindowHandle) -> bool {
-        self.open.iter().any(|open| open.window == Some(window))
+    /// Returns the project that a window belongs to.
+    pub(crate) fn project_of(&self, window: AnyWindowHandle) -> Option<&Entity<Project>> {
+        let mut open = self.open.iter();
+        let found = open.find(|open| open.window == Some(window));
+        found.map(|open| &open.project)
     }
 
     /// Returns the name of the project whose build stopped, because its window was closed.

@@ -41,6 +41,10 @@ pub(crate) struct ShownScene {
 }
 
 impl ShownScene {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.roots.is_empty()
+    }
+
     /// Whether a thing belongs to the scene, also when a model in the scene brought it along.
     pub(crate) fn contains(&self, thing: Entity, parents: &Query<&ChildOf>) -> bool {
         let top = parents.iter_ancestors(thing).last().unwrap_or(thing);

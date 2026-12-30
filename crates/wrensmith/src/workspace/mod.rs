@@ -117,6 +117,8 @@ impl Workspace {
             // keyboard reaches them. It does not reach the buttons of GPUI Kit for this.
             kit.set_panel_style(PanelStyle::TabBar, cx);
             kit.set_toggle_button_visible(false, cx);
+            // Only the tab of a file can close.
+            kit.set_close_button_visible(true, cx);
         }
         let mut this = Self {
             owner,
@@ -171,7 +173,8 @@ impl Workspace {
 
     /// Puts every panel where the layout says.
     fn load(&mut self, mut state: Arrangement, window: &mut Window, cx: &mut Context<Self>) {
-        state.panels = shape::complete(state.panels, self.slots.kinds());
+        let open = self.slots.documents(cx);
+        state.panels = shape::complete(state.panels, self.slots.kinds(), &open);
         self.sides = wanted(&state);
         self.applied = None;
         let loaded = self

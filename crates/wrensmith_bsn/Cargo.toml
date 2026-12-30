@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_bsn"
+description = "Reads the text of a Bevy scene file, with limits and with the line of each mistake"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+# A game loads its scenes with this too, so it uses none of our other crates and stays small.
+[dependencies]
+thiserror.workspace = true
+unicode-ident.workspace = true
+
+[dev-dependencies]
+# The reader of Bevy, which the tests hold ours against, needs these two.
+memchr.workspace = true
+nom.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

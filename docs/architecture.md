@@ -113,7 +113,7 @@ is full.
 ### Messages and pictures
 
 `wrensmith_link` connects the two ([ADR 0012](adr/0012-process-protocol.md),
-[ADR 0037](adr/0037-pictures-without-shared-memory.md)). It is built. The engine uses it, and the app does not yet.
+[ADR 0037](adr/0037-pictures-without-shared-memory.md)). Both use it.
 
 ```mermaid
 sequenceDiagram
@@ -145,13 +145,22 @@ sequenceDiagram
   scenes were open. The next engine opens the scenes again one after the other, each after a
   picture of the one before. So a scene that crashes it again is known, and the user can leave it
   closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
-  refuses it or the memory runs out, only that one is left closed. A scene that makes the engine
+  refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
+  the engine, one end can be chance: the system or a person can end a program at any moment. So the
+  app opens the scene once more, and leaves it closed when the engine ends a second time before a
+  picture shows the scene. A scene that makes the engine
   panic after its first picture is not found.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
 - **When either side sends rubbish,** the connection ends and says what was wrong. A message that
   is only unknown, as from a newer version, is refused, and the connection stays.
+
+**In the app,** each project window has one engine. It starts with the first scene that somebody
+looks at, and ends with the window or with the trust in the project. The app asks for the scene of
+the tab in front only, so a crash has one suspect. A tab that nobody sees takes no pictures, and
+gives back the memory of its last one. GPUI gets each picture without a copy, in the pixels that the
+panel covers. While a panel changes size, the last picture fills it until the next one comes.
 
 ### Agent terminal
 
@@ -239,6 +248,23 @@ what they may do. The app starts it with the project.
 Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo.md)).
 The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
 palette and the MCP tools come from the same register.
+
+The crate `wrensmith_scene` does this for scenes, without Bevy
+([ADR 0042](adr/0042-scene-document.md)). The engine does not use it yet.
+
+- **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
+  the text in one place.
+- **A thing** has a number that stays the same through edits, undo, a crash and a file that is read
+  again. It never stands in the file.
+- **After each command** the engine hears which things came, moved, changed and went, and brings the
+  world of Bevy along.
+- **Each open scene** has its list of steps, with names and authors. A drag is one step. The list has a limit
+  for memory.
+- **A crash** loses nothing that was written as recovery data, in the data folder of the user.
+- **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
+
+`wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
+with it too.
 
 ### Changes while the game runs
 
@@ -469,6 +495,8 @@ sequenceDiagram
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
+| `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |

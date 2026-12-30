@@ -219,5 +219,6 @@ fn the_scene_that_the_engine_blames_is_the_only_suspect() -> Outcome {
     };
     let suspects: Vec<_> = state.suspects().collect();
     assert_eq!(suspects, [&scene("a.bsn")?]);
+    assert_eq!(state.blamed(), Some(&scene("a.bsn")?));
     Ok(())
 }

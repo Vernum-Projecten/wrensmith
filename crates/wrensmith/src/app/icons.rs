@@ -13,6 +13,7 @@ icon_assets!(
     [
         Circle,
         CircleQuestionMark,
+        Clapperboard,
         CodeXml,
         FolderX,
         GitBranch,

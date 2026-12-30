@@ -19,14 +19,17 @@ use super::Workspace;
 use super::tree::Abilities;
 use crate::language::Text;
 use crate::layouts::shape;
+use crate::panels::documents::{DOCUMENT_CONTEXT, SetSeen, Shown, Tab};
 use crate::panels::{
-    Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower, NextTab,
-    PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
+    CloseTab, Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower,
+    NextTab, PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
 };
 
 /// What stands in a place for a panel.
 pub(super) enum What {
     Panel(PanelKind),
+    /// A file, which a person can close.
+    Document(Tab),
     /// A panel that this app does not have. It keeps its place, and nobody sees it.
     Gone(PanelState),
 }
@@ -36,6 +39,9 @@ pub(super) struct Slot {
     what: What,
     /// Built when the panel is shown for the first time.
     content: Option<Content>,
+    /// Hears whether a person sees the content.
+    set_seen: Option<SetSeen>,
+    is_seen: bool,
     is_shown: bool,
     /// There is room for the part that it is in.
     fits: bool,
@@ -57,6 +63,8 @@ impl Slot {
         Self {
             what,
             content: None,
+            set_seen: None,
+            is_seen: false,
             is_shown: false,
             fits: true,
             abilities: Abilities::default(),
@@ -94,13 +102,29 @@ impl Slot {
     /// Shows the panel in its place, or hides it. Its view stays.
     pub(super) fn show(&mut self, is_shown: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.is_shown = is_shown;
-        if is_shown
-            && self.content.is_none()
-            && let What::Panel(kind) = &self.what
-        {
-            self.content = Some(kind.build(window, cx));
+        if is_shown && self.content.is_none() {
+            match &self.what {
+                What::Panel(kind) => self.content = kind.build(window, cx),
+                What::Document(tab) => {
+                    if let Some(Shown { content, set_seen }) = tab.build(window, cx) {
+                        self.content = Some(content);
+                        self.set_seen = Some(set_seen);
+                    }
+                }
+                What::Gone(_) => {}
+            }
         }
         cx.notify();
+    }
+
+    /// Notes whether the panel is the one in front of its tabs, and in a part that is open.
+    pub(super) fn set_seen(&mut self, is_seen: bool, window: &mut Window, cx: &mut App) {
+        if self.is_seen != is_seen {
+            self.is_seen = is_seen;
+            if let Some(set_seen) = &self.set_seen {
+                set_seen(is_seen, window, cx);
+            }
+        }
     }
 
     /// Takes over what can be done with the panel now.
@@ -111,16 +135,22 @@ impl Slot {
         }
     }
 
-    pub(super) fn name(&self) -> &'static str {
+    pub(super) fn name(&self) -> SharedString {
         match &self.what {
-            What::Panel(kind) => kind.name(),
-            What::Gone(_) => "gone",
+            What::Panel(kind) => kind.name().into(),
+            What::Document(tab) => tab.name.clone(),
+            What::Gone(state) => state.panel_name.clone().into(),
         }
     }
 
-    fn name_in_tabs(&self) -> Option<Text> {
+    pub(super) const fn is_document(&self) -> bool {
+        matches!(self.what, What::Document(_))
+    }
+
+    fn title_in_tabs(&self) -> Option<SharedString> {
         match &self.what {
-            What::Panel(kind) => Some(kind.title()),
+            What::Panel(kind) => Some(kind.title().into()),
+            What::Document(tab) => Some(tab.title.clone()),
             What::Gone(_) => None,
         }
     }
@@ -136,36 +166,36 @@ impl Focusable for Slot {
 }
 
 impl BasePanel for Slot {
+    /// GPUI Kit takes only names that never change. Ours go through [`dump`](Self::dump).
     fn panel_name(&self) -> &'static str {
-        self.name()
+        "slot"
     }
 
     fn visible(&self, _: &App) -> bool {
         self.is_there()
     }
 
-    /// Closing would forget the place. Hiding keeps it.
+    /// Closing would forget the place of a panel. Hiding keeps it.
     fn closable(&self, _: &App) -> bool {
-        false
+        self.is_document()
     }
 
     fn dump(&self, _: &App) -> PanelState {
         match &self.what {
             What::Gone(state) => state.clone(),
-            What::Panel(_) => shape::panel(self.name(), self.is_shown),
+            What::Panel(_) | What::Document(_) => shape::panel(&self.name(), self.is_shown),
         }
     }
 }
 
 impl Panel for Slot {
     fn tab_name(&self, _: &App) -> Option<SharedString> {
-        self.name_in_tabs().map(SharedString::from)
+        self.title_in_tabs()
     }
 
     /// Stands beside the pointer while a person carries the panel.
     fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let title = self.name_in_tabs().map(SharedString::from);
-        Label::new(title.unwrap_or_default()).id("carried")
+        Label::new(self.title_in_tabs().unwrap_or_default()).id("carried")
     }
 
     /// Our buttons take the place of this one, because its name is not that of our command.
@@ -180,11 +210,8 @@ impl Panel for Slot {
     /// The buttons at the end of the tabs. The menu button of GPUI Kit has no name for a screen
     /// reader, so both are ours.
     fn title_suffix(&mut self, _: &mut Window, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let What::Panel(kind) = &self.what else {
-            return None;
-        };
-        let name = kind.name();
-        let more = Text::new("panel.more").with(&[("name", &SharedString::from(kind.title()))]);
+        let name = self.name();
+        let more = Text::new("panel.more").with(&[("name", &self.title_in_tabs()?)]);
         let is_filling = self.abilities.is_filling;
         // The middle has a button for this, as in the designs. The menu has it for every panel.
         let has_fill = is_filling || self.abilities.side == Some(Side::Middle);
@@ -202,9 +229,11 @@ impl Panel for Slot {
                 .selected(is_filling)
                 .on_click(move |_, window, cx| {
                     // Fails when the window is closing.
-                    drop(workspace.update(cx, |it, cx| it.fill(name, window, cx)));
+                    drop(workspace.update(cx, |it, cx| it.fill(&name, window, cx)));
                 })
         });
+        // GPUI Kit has a menu of its own in the bar of a tab that can close.
+        let has_menu = is_filling || !self.is_document();
         // GPUI Kit names the button for hidden tabs "more". Two with one name share one menu.
         let menu = Button::new("panel-menu")
             .icon(IconName::Ellipsis)
@@ -217,7 +246,7 @@ impl Panel for Slot {
                 .flex_row_dir(cx)
                 .gap_1()
                 .children(fill.map(look))
-                .child(
+                .children(has_menu.then(|| {
                     look(menu)
                         .dropdown_menu(move |menu, _, cx| {
                             let Some(slot) = slot.upgrade() else {
@@ -225,15 +254,39 @@ impl Panel for Slot {
                             };
                             slot.read(cx).menu(menu, cx)
                         })
-                        .anchor(Anchor::TopRight),
-                ),
+                        .anchor(Anchor::TopRight)
+                })),
         )
+    }
+
+    /// Fills the menu of a tab that can close. GPUI Kit adds that command itself.
+    fn dropdown_menu(
+        &mut self,
+        menu: PopupMenu,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> PopupMenu {
+        if self.is_document() {
+            self.moves(menu, cx)
+        } else {
+            menu
+        }
     }
 }
 
 impl Slot {
     /// Fills the menu with what can be done with the panel.
     fn menu(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
+        let menu = self.moves(menu, cx).separator();
+        if self.is_document() {
+            menu.menu(Text::new("menu.file.close_tab"), Box::new(CloseTab))
+        } else {
+            menu.menu(Text::new("panel.hide"), Box::new(Hide))
+        }
+    }
+
+    /// Fills the menu with the places where the panel can go.
+    fn moves(&self, menu: PopupMenu, cx: &App) -> PopupMenu {
         let Abilities {
             side: Some(side),
             is_filling,
@@ -272,8 +325,6 @@ impl Slot {
             .into_iter()
             .filter(|(to, ..)| *to != side)
             .fold(menu, |menu, (_, text, action)| menu.menu(text, action))
-            .separator()
-            .menu(Text::new("panel.hide"), Box::new(Hide))
     }
 }
 
@@ -282,34 +333,35 @@ impl Slot {
     ///
     /// An action without a handler shows as not available in every menu.
     pub(super) fn handle<E: InteractiveElement + FluentBuilder>(&self, element: E) -> E {
-        let What::Panel(kind) = &self.what else {
+        if matches!(self.what, What::Gone(_)) {
             return element;
-        };
-        let name = kind.name();
+        }
+        let name = self.name();
         let abilities = self.abilities;
         // The handlers do not borrow the slot, because the workspace reads it.
-        let on = |act: fn(&mut Workspace, &'static str, &mut Window, &mut Context<Workspace>)| {
-            let workspace = self.workspace.clone();
+        let on = |act: fn(&mut Workspace, &str, &mut Window, &mut Context<Workspace>)| {
+            let (workspace, name) = (self.workspace.clone(), name.clone());
             move |window: &mut Window, cx: &mut App| {
                 // Fails when the window is closing.
-                drop(workspace.update(cx, |workspace, cx| act(workspace, name, window, cx)));
+                drop(workspace.update(cx, |workspace, cx| act(workspace, &name, window, cx)));
             }
         };
         let to = |side: Side| {
-            let workspace = self.workspace.clone();
+            let (workspace, name) = (self.workspace.clone(), name.clone());
             move |window: &mut Window, cx: &mut App| {
-                drop(workspace.update(cx, |it, cx| it.move_to(name, side, window, cx)));
+                drop(workspace.update(cx, |it, cx| it.move_to(&name, side, window, cx)));
             }
         };
         let resize = |axis: Axis, grows: bool| {
-            let workspace = self.workspace.clone();
+            let (workspace, name) = (self.workspace.clone(), name.clone());
             move |window: &mut Window, cx: &mut App| {
-                drop(workspace.update(cx, |it, cx| it.resize(name, axis, grows, window, cx)));
+                drop(workspace.update(cx, |it, cx| it.resize(&name, axis, grows, window, cx)));
             }
         };
         let side = abilities.side;
         let (width, height) = abilities.can_change;
         let hide = on(Workspace::hide);
+        let close = on(Workspace::close);
         let fill = on(Workspace::fill);
         let next = on(|it, name, window, cx| it.turn(name, true, window, cx));
         let previous = on(|it, name, window, cx| it.turn(name, false, window, cx));
@@ -319,9 +371,16 @@ impl Slot {
         let narrower = resize(Axis::Horizontal, false);
         let taller = resize(Axis::Vertical, true);
         let shorter = resize(Axis::Vertical, false);
+        let is_document = self.is_document();
         element
             .key_context("Panel")
-            .on_action(move |_: &Hide, window, cx| hide(window, cx))
+            .when(is_document, |this| {
+                this.key_context(DOCUMENT_CONTEXT)
+                    .on_action(move |_: &CloseTab, window, cx| close(window, cx))
+            })
+            .when(!is_document, |this| {
+                this.on_action(move |_: &Hide, window, cx| hide(window, cx))
+            })
             .on_action(move |_: &FillWindow, window, cx| fill(window, cx))
             .when(abilities.has_neighbours, |this| {
                 this.on_action(move |_: &NextTab, window, cx| next(window, cx))
@@ -360,12 +419,12 @@ impl Render for Slot {
             .track_focus(&focus)
             .bg(cx.theme().background)
             .children(self.content.as_ref().map(|content| content.view.clone()));
-        let What::Panel(kind) = &self.what else {
+        let Some(title) = self.title_in_tabs() else {
             return base;
         };
         self.handle(base)
             .role(Role::TabPanel)
-            .aria_label(SharedString::from(kind.title()))
+            .aria_label(title)
             .border_1()
             .border_color(cx.theme().transparent)
             .focus_visible(|style| style.border_color(cx.theme().ring))

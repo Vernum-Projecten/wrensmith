@@ -6,13 +6,13 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::dock::{BasePanelView, PanelId, PanelState, panel_handle};
-use gpui_kit::{App, AppContext, Entity, WeakEntity, Window};
+use gpui_kit::component::dock::{BasePanelView, DockArea, PanelId, PanelState, panel_handle};
+use gpui_kit::{App, AppContext, Entity, SharedString, WeakEntity, Window};
 
 use super::Workspace;
 use super::slot::{Slot, What};
 use crate::layouts::shape;
-use crate::panels::PanelKind;
+use crate::panels::{PanelKind, documents};
 
 /// The places for panels of one window, by the name of the panel.
 ///
@@ -52,6 +52,20 @@ impl Slots {
         self.0.known.borrow().values().cloned().collect()
     }
 
+    /// Returns the names of the open files.
+    pub(super) fn documents(&self, cx: &App) -> Vec<SharedString> {
+        let all = self.all();
+        let documents = all.iter().map(|slot| slot.read(cx));
+        let documents = documents.filter(|slot| slot.is_document());
+        documents.map(Slot::name).collect()
+    }
+
+    /// Forgets the files whose tab a person closed.
+    pub(super) fn forget_closed(&self, area: &DockArea, cx: &App) {
+        let mut known = self.0.known.borrow_mut();
+        known.retain(|_, slot| !slot.read(cx).is_document() || area.panel(id(slot)).is_some());
+    }
+
     /// Returns the place that a layout asks for, shown or hidden as the layout says.
     pub(super) fn build(
         &self,
@@ -62,10 +76,9 @@ impl Slots {
         let name = state.panel_name.as_str();
         let slot = self.get(name).unwrap_or_else(|| {
             let kind = self.0.kinds.iter().find(|kind| kind.name() == name);
-            let what = match kind {
-                Some(kind) => What::Panel(kind.clone()),
-                None => What::Gone(state.clone()),
-            };
+            let what = kind.map(|kind| What::Panel(kind.clone()));
+            let what = what.or_else(|| documents::find(name, cx).map(What::Document));
+            let what = what.unwrap_or_else(|| What::Gone(state.clone()));
             let slot = cx.new(|cx| Slot::new(what, self.0.workspace.clone(), cx));
             let mut known = self.0.known.borrow_mut();
             known.insert(name.to_owned(), slot.clone());

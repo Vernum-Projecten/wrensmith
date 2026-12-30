@@ -10,8 +10,8 @@ use wrensmith_link::app::{
     AskError, Engine, Gone, LastState, MOST_QUESTIONS, News, Pending, Pulse,
 };
 use wrensmith_link::message::{
-    CloseScene, Done, End, Event, Input, Leaving, LoadScene, OpenProject, PathInProject, Refusal,
-    Text,
+    CloseScene, Done, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
+    Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -65,7 +65,7 @@ impl Game {
         Ok(engine.state())
     }
 
-    pub(crate) fn load(&self, engine: &Engine, name: &str, limit: Duration) -> Pending<Done> {
+    pub(crate) fn load(&self, engine: &Engine, name: &str, limit: Duration) -> Pending<Loaded> {
         let scene = self.path(name);
         engine.ask(LoadScene { scene }, limit)
     }
@@ -84,7 +84,7 @@ fn a_project_and_its_scenes_open_and_the_engine_ends_in_good_order() -> Outcome 
     let closed = engine.ask(CloseScene { scene }, LONG);
     assert_eq!(missing.wait(), Err(Refusal::SceneNotFound.into()));
     assert_eq!(closed.wait(), Err(Refusal::SceneNotOpen.into()));
-    assert_eq!(loaded.wait(), Ok(Done::new()));
+    assert_eq!(loaded.wait(), Ok(Loaded::new(false)));
     assert_eq!(opened.wait(), Ok(Done::new()));
     assert_eq!(early.wait(), Err(Refusal::NoProject.into()));
 
@@ -122,7 +122,10 @@ fn a_question_that_takes_too_long_is_taken_back() -> Outcome {
     drop(dropped);
     assert_eq!(process.hear()?, "cancelled");
     // The engine goes on with the next one.
-    assert_eq!(game.load(&engine, "one.bsn", LONG).wait(), Ok(Done::new()));
+    assert_eq!(
+        game.load(&engine, "one.bsn", LONG).wait(),
+        Ok(Loaded::new(false))
+    );
     let long = game.path("long.bsn");
     assert!(engine.state().suspects().all(|scene| *scene != long));
     Ok(())
