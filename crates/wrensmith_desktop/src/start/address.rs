@@ -82,7 +82,7 @@ pub(super) fn listen(_: &Path, folders: &Folders) -> io::Result<(Listener, Strin
 
     let id = folders.build().app_id();
     let name = format!(r"\\.\pipe\{id}-{}{}", random_name()?, random_name()?);
-    let rule = super::windows_access::only_this_user();
+    let rule = wrensmith_link::channel::rights::only_this_user();
     let rule = U16CString::from_str(rule).map_err(io::Error::other)?;
     let listener = ListenerOptions::new()
         .name(name.as_str().to_fs_name::<GenericFilePath>()?)

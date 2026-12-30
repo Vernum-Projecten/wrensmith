@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::fmt;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use super::{PathInProject, ProjectFolder};
+use crate::engine::{Reply, ReplySlip};
+
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// Something that the app asks, and that the engine answers once.
+pub trait Question: sealed::Sealed + Clone + fmt::Debug + Send + 'static {
+    /// The name on the wire, which never changes.
+    const NAME: &'static str;
+
+    /// What the engine gives when it worked.
+    type Answer: Serialize + DeserializeOwned + fmt::Debug + Send + 'static;
+
+    #[doc(hidden)]
+    fn into_any(self) -> AnyQuestion;
+}
+
+/// Lists every question with its answer and its name on the wire.
+macro_rules! questions {
+    ($($question:ident => $answer:ty, $name:literal;)*) => {
+        /// The names of all questions that this version knows.
+        pub const QUESTIONS: &[&str] = &[$($name),*];
+
+        /// Any question, as it goes to the engine.
+        #[doc(hidden)]
+        #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+        #[allow(clippy::exhaustive_enums, unreachable_pub, reason = "hidden, only for `Question`")]
+        pub enum AnyQuestion {
+            $(#[serde(rename = $name)] $question($question),)*
+        }
+
+        /// A question that waits for its answer.
+        #[derive(Debug)]
+        #[non_exhaustive]
+        pub enum Asked {
+            $(
+                #[doc = concat!("The app asks for [`", stringify!($question), "`].")]
+                $question($question, Reply<$question>),
+            )*
+        }
+
+        pub(crate) fn reply_to(question: AnyQuestion, slip: ReplySlip) -> Asked {
+            match question {
+                $(AnyQuestion::$question(question) => {
+                    Asked::$question(question, Reply::new(slip))
+                })*
+            }
+        }
+
+        $(
+            impl sealed::Sealed for $question {}
+
+            impl Question for $question {
+                const NAME: &'static str = $name;
+                type Answer = $answer;
+
+                fn into_any(self) -> AnyQuestion {
+                    AnyQuestion::$question(self)
+                }
+            }
+        )*
+    };
+}
+
+questions! {
+    OpenProject => Done, "open_project";
+    CloseProject => Done, "close_project";
+    LoadScene => Done, "load_scene";
+    CloseScene => Done, "close_scene";
+    End => Done, "end";
+}
+
+/// It worked, and there is nothing more to say.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct Done {}
+
+impl Done {
+    /// Says that it worked.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {}
+    }
+}
+
+/// Opens a project. The one that is open closes first with its scenes, also when the new one
+/// cannot be opened.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct OpenProject {
+    /// Its folder.
+    pub folder: ProjectFolder,
+}
+
+/// Closes the project and its scenes. It works too when none is open.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CloseProject {}
+
+/// Opens a scene and shows it in the view. A scene that is open already is shown again.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LoadScene {
+    /// The file of the scene.
+    pub scene: PathInProject,
+}
+
+/// Closes a scene. When it is the one in the view, the view is empty afterwards.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct CloseScene {
+    /// The file of the scene.
+    pub scene: PathInProject,
+}
+
+/// Ends the engine in good order. It answers, says goodbye and ends its process.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct End {}

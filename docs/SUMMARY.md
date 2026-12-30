@@ -63,3 +63,4 @@
   - [0034: One project can hold 2D and 3D](adr/0034-2d-and-3d.md)
   - [0035: Git is a full part of the app](adr/0035-git-in-the-app.md)
   - [0036: Follow Bevy](adr/0036-follow-bevy.md)
+  - [0037: Pictures go over a socket of their own](adr/0037-pictures-without-shared-memory.md)

@@ -24,8 +24,9 @@ tracing-subscriber.workspace = true
 wrensmith_project.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-sysinfo.workspace = true
 widestring.workspace = true
+# Who may open a pipe.
+wrensmith_link.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

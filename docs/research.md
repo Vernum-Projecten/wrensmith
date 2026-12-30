@@ -79,7 +79,7 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`getrandom`](https://docs.rs/getrandom/0.4.4/getrandom/) | 0.4.4 | MIT or Apache-2.0 | A name for the socket that nobody can guess. The `rust-random` project | One line |
 | [`rustix`](https://docs.rs/rustix/1.1.7/rustix/) | 1.1.7 | Apache-2.0 or MIT | The plain `fsync` on macOS, without `unsafe` in our code. The Bytecode Alliance | One line |
 | [`sha2`](https://docs.rs/sha2/0.11.3/sha2/) | 0.11.3 | MIT or Apache-2.0 | The code in the name of a settings file, which has to stay the same for ever. The `RustCrypto` project | One line |
-| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file |
+| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
 | [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Tells that a settings file changed. The `notify-rs` project | One file, `preferences/watch.rs` |
@@ -186,6 +186,67 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
     names no key with `Ctrl+Shift` and F5 to F8.
   - So the size of a panel changes with `Ctrl+Shift`, or `Command+Shift`, and F5 to F8. A person
     can give these keys to something else, and other desktops were not looked at.
+
+### Messages and pictures between processes
+
+Read on 2026-12-30 on crates.io, docs.rs and in the source of each version, for `wrensmith_link`.
+[ADR 0037](adr/0037-pictures-without-shared-memory.md) has the measurements.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`rmp-serde`](https://docs.rs/rmp-serde/1.3.1/rmp_serde/) | 1.3.1 | MIT | Writes and reads the messages as MessagePack, with a limit for depth. Kornel Lesiński and Evgeny Safronov, last release December 2025 | One file, and a new version of the protocol |
+| [`semver`](https://docs.rs/semver/1.0.28/semver/) | 1.0.28 | MIT or Apache-2.0 | Versions of the app, the engine and Bevy. David Tolnay | Some lines |
+| [`rustix`](https://docs.rs/rustix/1.1.7/rustix/net/sockopt/) | 1.1.7 | Apache-2.0 or MIT | How much a Unix socket holds, which the standard library cannot set. The Bytecode Alliance | Two lines |
+| [`interprocess`](https://docs.rs/interprocess/2.4.11/interprocess/os/windows/named_pipe/) | 2.4.11 | 0BSD or Apache-2.0 | Named pipes, on Windows only | One file |
+| [`dhat`](https://docs.rs/dhat/0.3.3/dhat/) | 0.3.3 | MIT or Apache-2.0 | Counts memory in one test. Nicholas Nethercote. Last release February 2024, and it is in no program of ours | One test |
+
+- The standard library has Unix sockets, with time limits and a way to end a wait. So
+  `interprocess` is not needed there.
+  <https://doc.rust-lang.org/std/os/unix/net/struct.UnixStream.html>
+- macOS gives a Unix socket 8 KiB of room, which is far too little for pictures. `sysctl
+  net.local.stream.sendspace` shows it. Linux counts only the room of the sender, and says that
+  portable programs should not trust the rights of a socket file. The folder protects it.
+  <https://man7.org/linux/man-pages/man7/unix.7.html>
+- A named pipe keeps its data in memory of the system that cannot be swapped out, and grows when
+  a write is larger than its buffer. So we write pieces of 1 MiB. Without rights of its own, a
+  pipe can be read by everyone on the computer.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createnamedpipea>
+- `interprocess` opens pipes in overlapped mode, so one thread can read while another writes.
+  Nothing in it ends a read of another thread. So both sides say goodbye, and the engine closes
+  first.
+- When every instance of a named pipe is taken, `CreateFile` says that the pipe is busy, also
+  when nobody will make a new one. `connect_by_path` of `interprocess` then waits without a limit,
+  so we use the way with one. `PIPE_NOWAIT` is only there for old programs, and we use it for the
+  greeting alone, because nothing else in the library limits a read.
+  <https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-client>
+  <https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-setnamedpipehandlestate>
+- The standard library does not say whether an `Instant` counts sleep. On Windows it does, because
+  the counter below it does. <https://doc.rust-lang.org/std/time/struct.Instant.html>
+  <https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps>
+- `Condvar::wait_timeout` of Rust 1.101 ends at a step of the clock on Windows.
+  `std::thread::sleep` uses `CreateWaitableTimerExW` with
+  `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` there, which is for waits of a few milliseconds and
+  exists since Windows 10 1803. winit 0.30.13 uses the same timer for its loop, Bevy 0.20.1 calls
+  `sleep` in `ScheduleRunnerPlugin`, and GPUI 0.3.0 raises the steps with `timeBeginPeriod`. That
+  call counts for one process since Windows 10 2004, can keep the processor from saving power, and
+  promises nothing on Windows 11 for a program with a hidden window. We use `sleep`, in a thread
+  that wakes the engine. `polling` 3.12.0 can end a wait early, and counts in whole
+  milliseconds of the same clock. Read in the source of each version.
+  <https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createwaitabletimerexw>
+  <https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod>
+- Shared memory is `memfd_create` on Linux, `shm_open` on macOS and `CreateFileMapping` on
+  Windows. On Linux the other process can shorten it, which ends the reader with `SIGBUS`, unless
+  the memory is sealed. <https://man7.org/linux/man-pages/man2/memfd_create.2.html>,
+  <https://learn.microsoft.com/en-us/windows/win32/memory/creating-named-shared-memory>
+- `memmap2` marks every way to map a file `unsafe`, because another process can change it.
+  <https://docs.rs/memmap2/0.9.12/memmap2/struct.MmapOptions.html>
+- `BufferView` of wgpu 30.0.2, which Bevy 0.20.1 uses, is `AsRef<[u8]>` and `Send`, so the engine can hand the memory of the
+  graphics card to the thread that sends. <https://docs.rs/wgpu/30.0.2/wgpu/struct.BufferView.html>
+  **Not run yet.**
+- GPUI 0.3.0 tells which sign a key has, and not where the key is. On a French keyboard the keys
+  W, A, S and D are at other places, and a game cannot know that.
+- `subtle` would compare the token. Our own three lines do it, because only programs of the same
+  user can try, and a wrong one loses its connection.
 
 ## Interface frameworks
 

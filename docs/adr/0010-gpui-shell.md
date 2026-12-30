@@ -35,7 +35,8 @@ The game already works this way in Jackdaw: it runs without a window and sends
 frames over a local channel. S1 tests this for the
 editor's 3D view.
 
-Frames first travel through main memory, which works the same on every system.
+Frames first travel through main memory, which works the same on every system
+([ADR 0037](0037-pictures-without-shared-memory.md) says how).
 Sharing them on the graphics card comes later if measurements ask for it. GPUI
 0.3.0 accepts such shared frames on macOS only.
 
