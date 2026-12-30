@@ -59,6 +59,8 @@ toml_edit = "0.25.22"
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 # `tracing-log` brings what the reader of scenes writes with the crate `log`.
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std", "tracing-log"] }
+# The version of Bevy. With `std`, a mistake in one shader is not mixed up with those of other threads.
+wgpu = { version = "=30.0.2", default-features = false, features = ["std"] }
 widestring = "1.2"
 win32job = "2.1"
 winapi-util = "0.1.11"

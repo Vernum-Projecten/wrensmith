@@ -94,6 +94,10 @@ Read on 30 December 2026 on crates.io and in the source.
   with `no_limits()`. `ImageLoaderSettings` has no way to turn them on, and models do not use it.
 - `sysinfo` lists every process of the computer for each look on Windows, and one look at one
   process took 0.05 ms on an Apple M5 Pro.
+- `wgpu` 30.0.2 keeps the scopes that catch errors for each thread only with its feature `std`, and
+  Bevy 0.20.1 leaves that out. An error of any thread then counts for the shader that Bevy makes at
+  that moment: the shader is refused for good, and the error is lost. We ran it with llvmpipe. The
+  engine turns `std` on. <https://docs.rs/wgpu/30.0.2/wgpu/struct.Device.html#method.push_error_scope>
 - `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
   `deny.toml` allows it.
 - `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.

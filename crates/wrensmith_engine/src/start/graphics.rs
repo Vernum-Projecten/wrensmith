@@ -140,9 +140,8 @@ impl CardWatch {
         });
         let refused = Arc::clone(&self.refused);
         device.on_uncaptured_error(Arc::new(move |why| {
-            // The type of this value is not handed on by Bevy, and its text can name things of
-            // the project.
-            let is_full = format!("{why:?}").starts_with("OutOfMemory");
+            // Its text can name things of the project, so it stays out of the log.
+            let is_full = matches!(why, wgpu::Error::OutOfMemory { .. });
             error!(is_full, "the graphics card refused something");
             refused.get_or_init(|| {
                 if is_full {

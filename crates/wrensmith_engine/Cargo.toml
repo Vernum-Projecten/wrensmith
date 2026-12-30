@@ -24,6 +24,7 @@ serde_json.workspace = true
 sysinfo.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+wgpu.workspace = true
 wrensmith_link.workspace = true
 wrensmith_project.workspace = true
 

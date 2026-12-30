@@ -93,8 +93,9 @@ fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDev
 
 /// When the pointer moves, because nothing is drawn for that.
 ///
-/// Bevy catches the mistakes in a shader on the thread that makes it, and that thread can run this
-/// system meanwhile. So the mistake comes from a thread of its own.
+/// Bevy listens for mistakes in a shader on the thread that makes it, and that thread can run this
+/// system meanwhile. So this one comes from a thread of its own. Without the feature `std` of wgpu,
+/// Bevy would take it for a mistake in the shader, and nobody would hear of it.
 fn ask_too_much(mut moves: MessageReader<CursorMoved>, device: Res<RenderDevice>) {
     if moves.read().next().is_none() {
         return;
