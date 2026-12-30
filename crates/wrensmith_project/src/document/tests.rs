@@ -14,7 +14,7 @@ use toml_edit::{DocumentMut, value};
 
 use super::change::Before;
 use super::formats::{PROJECT, SETTINGS, WINDOWS};
-use super::{BrokenReason, ChangeError, Format, Found, LARGEST, change, read};
+use super::{BrokenReason, ChangeError, Format, Found, LARGEST, change, nothing_is_there, read};
 use crate::save::Access;
 
 type Outcome = Result<(), Box<dyn Error>>;
@@ -248,4 +248,21 @@ fn each_kind_of_file_has_its_own_version() {
     assert_eq!(SETTINGS.current(), 1);
     assert_eq!(PROJECT.current(), 1);
     assert_eq!(WINDOWS.current(), 1);
+}
+
+#[test]
+fn a_file_in_place_of_the_folder_is_an_error_on_every_system() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folder = around.path().join("settings");
+    // Nothing is there yet, however many folders are missing.
+    nothing_is_there(&folder.join("a.toml"))?;
+    nothing_is_there(&folder.join("deep/er/a.toml"))?;
+    fs::write(&folder, "in the way")?;
+    for path in ["a.toml", "deep/er/a.toml"] {
+        let path = folder.join(path);
+        let kind = nothing_is_there(&path).map_err(|error| error.kind());
+        assert_eq!(kind, Err(std::io::ErrorKind::NotADirectory));
+        assert!(matches!(read(&path, SETTINGS), Found::Unreadable(_)));
+    }
+    Ok(())
 }

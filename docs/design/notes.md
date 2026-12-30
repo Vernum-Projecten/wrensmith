@@ -119,7 +119,8 @@ line when it has the focus. With strong contrast every field has an edge of more
   the editor.
 - **Build error:** the message stands below the code, and the bar in the 3D view is an `Alert`
   in that view. A `Notification` would cover the panel below.
-- **MCP server:** the title and the server buttons stay, and the rest scrolls.
+- **MCP server:** the title and the server buttons stay, and the rest scrolls. Without
+  connections it says that a tool connects by itself when it starts in the project.
 - **Make a model:** the remove button of a picture shows only under the mouse in `Attachment`.
   We add a visible way.
 - **Draw:** "Add a thing from the scene" is the way without a mouse.

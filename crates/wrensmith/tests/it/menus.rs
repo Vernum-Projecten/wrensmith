@@ -3,7 +3,7 @@
 
 //! The menus hold only what works, and every system gets its own shortcuts.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::{
@@ -150,13 +150,24 @@ fn no_place_and_no_shortcut_is_used_twice() {
         let places: BTreeSet<_> = menus.items().iter().map(Item::place).collect();
         assert_eq!(places.len(), menus.items().len(), "{system:?}");
 
+        // The keys of a part count only there, but never take those of the whole window.
         let mut seen = BTreeSet::new();
+        let mut contexts = BTreeMap::new();
         for shortcut in menus.shortcuts() {
             // The same keys can be written in another order.
             let keys = Keystroke::parse_with_os(shortcut.keys(), system)
                 .unwrap()
                 .unparse(system);
-            assert!(seen.insert(keys.clone()), "{system:?}: {keys}");
+            let context = shortcut.context();
+            assert!(
+                seen.insert((context, keys.clone())),
+                "{system:?}: {context}: {keys}"
+            );
+            contexts.entry(keys).or_insert_with(Vec::new).push(context);
+        }
+        for (keys, contexts) in contexts {
+            let whole = contexts.contains(&WINDOW_CONTEXT);
+            assert!(!whole || contexts.len() == 1, "{system:?}: {keys}");
         }
     }
 }
@@ -179,16 +190,56 @@ fn shortcuts_use_the_modifier_of_the_system() {
 }
 
 #[test]
-fn every_shortcut_belongs_to_an_item() {
+fn every_shortcut_of_the_whole_window_belongs_to_an_item() {
     for system in SYSTEMS {
         let menus = menus(system);
-        for shortcut in menus.shortcuts() {
+        let whole = menus.shortcuts().iter();
+        let whole = whole.filter(|shortcut| shortcut.context() == WINDOW_CONTEXT);
+        for shortcut in whole {
             let found = menus.items().iter().any(|item| {
                 item.action()
                     .is_some_and(|action| action.partial_eq(shortcut.action()))
             });
             assert!(found, "{system:?}: {}", shortcut.keys());
         }
+    }
+}
+
+/// No menu shows the keys of a part, so the page about the menus is where they are found.
+#[test]
+fn every_shortcut_of_a_part_stands_in_the_documentation() {
+    let page = include_str!("../../../../docs/menus.md");
+    let written: BTreeSet<_> = page
+        .lines()
+        .skip_while(|line| *line != "## Keys of a part")
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| {
+            let mut cells = line.split('|').skip(1);
+            let name = |cell: &str| {
+                Some(
+                    cell.trim()
+                        .strip_prefix('`')?
+                        .strip_suffix('`')?
+                        .to_lowercase(),
+                )
+            };
+            Some((name(cells.next()?)?, name(cells.next()?)?))
+        })
+        .collect();
+    for system in SYSTEMS {
+        let menus = menus(system);
+        let of_parts = menus.shortcuts().iter();
+        let of_parts: BTreeSet<_> = of_parts
+            .filter(|shortcut| shortcut.context() != WINDOW_CONTEXT)
+            .map(|shortcut| {
+                (
+                    shortcut.context().to_lowercase(),
+                    shortcut.keys().to_owned(),
+                )
+            })
+            .collect();
+        assert_eq!(of_parts, written, "{system:?}");
     }
 }
 

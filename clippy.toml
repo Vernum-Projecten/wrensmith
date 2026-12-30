@@ -42,6 +42,7 @@ disallowed-methods = [
 
 # Programs are only started by `wrensmith_process`, which finds them without the project folder
 # and ends them with the app. A test, an example or a build script may have an exception.
+# So has `process/signals.rs`, which asks a shell of the system a question about the app itself.
 disallowed-types = [
   { path = "std::process::Command", reason = "start programs with `wrensmith_process::Programs`" },
   { path = "std::os::unix::process::CommandExt", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },

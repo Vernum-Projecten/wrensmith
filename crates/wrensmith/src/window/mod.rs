@@ -4,6 +4,8 @@
 //! What every window of the app has in common, and the commands that act on a window.
 
 mod main_window;
+pub(crate) mod places;
+pub(crate) mod reading;
 
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::{

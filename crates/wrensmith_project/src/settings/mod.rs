@@ -22,11 +22,11 @@ mod value;
 
 pub use files::{SetError, SettingsFiles};
 pub use level::{Level, Place, Reach};
-pub use problem::{Kind, Problem, ProblemKind, ValueProblem};
+pub use problem::{Kind, Problem, ProblemKind, ValueMark, ValueProblem};
 pub use projects::{ProjectFile, ProjectFolder};
 use setting::Check;
 pub use setting::{Setting, Settings};
-pub use value::{Language, LanguageTag, TextSize, Theme};
+pub use value::{Contrast, Language, LanguageTag, TextSize, Theme};
 
 /// Light or dark, or as the system is.
 pub const THEME: Setting<Theme> = Setting::new(
@@ -35,6 +35,15 @@ pub const THEME: Setting<Theme> = Setting::new(
     || Theme::System,
     value::read_theme,
     |theme| theme.name().into(),
+);
+
+/// How far text and edges stand out from what is behind them.
+pub const CONTRAST: Setting<Contrast> = Setting::new(
+    "interface.contrast",
+    Reach::EveryLevel,
+    || Contrast::Normal,
+    value::read_contrast,
+    |contrast| contrast.name().into(),
 );
 
 /// The size of the whole interface, code and terminal included.
@@ -69,4 +78,4 @@ pub const CHECK_FOR_UPDATES: Setting<bool> = Setting::new(
 );
 
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 4] = [&THEME, &TEXT_SIZE, &LANGUAGE, &CHECK_FOR_UPDATES];
+const ALL: [&dyn Check; 5] = [&THEME, &CONTRAST, &TEXT_SIZE, &LANGUAGE, &CHECK_FOR_UPDATES];

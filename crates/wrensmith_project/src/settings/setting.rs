@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use toml_edit::{Item, TableLike, Value};
 
-use super::{Kind, Level, Problem, ProblemKind, Reach, ValueProblem};
+use super::{Kind, Level, Problem, ProblemKind, Reach, ValueMark, ValueProblem};
 
 /// One setting: its permanent name, who may set it, and how it is written.
 #[derive(Clone, Copy, Debug)]
@@ -53,26 +53,35 @@ impl<T> Setting<T> {
     /// Reads the value at one level, or finds that the level does not have it.
     fn at(&self, level: Level, table: &dyn TableLike) -> Result<Option<T>, ProblemKind> {
         let setting = self.name;
-        let wrong = |reason| ProblemKind::Value { setting, reason };
-        let Some(item) = find(table, self.name).map_err(wrong)? else {
+        let wrong = |reason, item| ProblemKind::Value {
+            setting,
+            reason,
+            mark: ValueMark::of(item),
+        };
+        let Some(item) = find(table, self.name)
+            .map_err(|in_the_way| wrong(ValueProblem::WrongKind(Kind::Table), in_the_way))?
+        else {
             return Ok(None);
         };
         if !self.reach.allows(level) {
             return Err(ProblemKind::NotAllowed { setting });
         }
-        (self.read)(item).map(Some).map_err(wrong)
+        (self.read)(item)
+            .map(Some)
+            .map_err(|reason| wrong(reason, item))
     }
 }
 
-/// Follows a name such as `interface.theme` through the tables.
-fn find<'a>(table: &'a dyn TableLike, name: &str) -> Result<Option<&'a Item>, ValueProblem> {
+/// Follows a name such as `interface.theme` through the tables. Something else than a table on
+/// the way is an error.
+fn find<'a>(table: &'a dyn TableLike, name: &str) -> Result<Option<&'a Item>, &'a Item> {
     match name.split_once('.') {
         None => Ok(table.get(name)),
         Some((first, rest)) => match table.get(first) {
             None => Ok(None),
             Some(item) => {
                 let inner = item.as_table_like();
-                find(inner.ok_or(ValueProblem::WrongKind(Kind::Table))?, rest)
+                find(inner.ok_or(item)?, rest)
             }
         },
     }

@@ -70,7 +70,7 @@ Six things to know for every component:
 | Names with values, only to read | `DescriptionList` | |
 | Lines and bars that you look at | `Chart` | No clicks and no keyboard |
 | Progress, first build, background work | `Progress`, `Stepper`, `Spinner` | |
-| A message for the whole window | `Notification` | It can also go to the system |
+| A message for the whole window | `Notification`, through our `messages` | One at a time. Its words are in a `LiveRegion`, because a `Notification` alone is not spoken. It can also go to the system |
 | A message in one panel | `Alert` | |
 | Two buttons before something is lost | `AlertDialog` | |
 | More choices or content | `Dialog` | It puts the focus on the first control, so we set the focus ourselves |

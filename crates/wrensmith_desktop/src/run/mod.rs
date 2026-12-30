@@ -14,6 +14,7 @@ mod id;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use wrensmith_project::{Folders, create_private_folder};
@@ -23,6 +24,10 @@ pub use id::RunId;
 
 /// The end of the name of a marker.
 const RUNNING: &str = "running";
+
+/// The end of the name of a marker that a run left on purpose: it came to its end, and a part
+/// of it had stopped before.
+const PROBLEM: &str = "problem";
 
 /// The end of the name of a marker that has no lock yet.
 const STARTING: &str = "starting";
@@ -47,6 +52,7 @@ pub struct Run {
     id: RunId,
     marker: PathBuf,
     logs: PathBuf,
+    failed: AtomicBool,
     /// Holds the lock.
     _file: File,
 }
@@ -68,6 +74,7 @@ impl Run {
             id,
             marker,
             logs: folders.logs().to_owned(),
+            failed: AtomicBool::new(false),
             _file: file,
         })
     }
@@ -78,7 +85,12 @@ impl Run {
         &self.id
     }
 
-    /// Notes that this run ends well.
+    /// Notes that this run failed. Whatever ends it now, the next start finds a [`BadEnd`].
+    pub fn fail(&self) {
+        self.failed.store(true, Ordering::Release);
+    }
+
+    /// Notes that this run ends well, unless it [failed](Run::fail).
     ///
     /// Call it as the last step, from every place where the app or the system ends the
     /// process in an orderly way. On macOS nothing after `quit` runs, so call it before.
@@ -88,10 +100,24 @@ impl Run {
     /// Returns an error when the marker cannot be removed. The next start then takes this
     /// run for a crash.
     pub fn end(&self) -> io::Result<()> {
+        if self.failed.load(Ordering::Acquire) {
+            return Ok(());
+        }
         match fs::remove_file(&self.marker) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
             other => other,
         }
+    }
+
+    /// Notes that this run ends well, and that the user does not know yet that a part of it
+    /// stopped. The next start finds it as a [`BadEnd`]. Call it in place of [`Run::end`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the marker cannot get its other name. The next start then takes
+    /// this run for a crash.
+    pub fn end_with_problem(&self) -> io::Result<()> {
+        fs::rename(&self.marker, self.marker.with_extension(PROBLEM))
     }
 
     /// Finds the runs that ended badly and were not [dismissed](BadEnd::dismiss), the newest
@@ -114,6 +140,10 @@ impl Run {
                 self.remove_when_old(&marker);
             } else if has_end(RUNNING) && is_abandoned(&marker) {
                 ends.push(BadEnd::new(id, marker, &self.logs));
+            } else if has_end(PROBLEM) {
+                let mut end = BadEnd::new(id, marker, &self.logs);
+                end.came_to_its_end = true;
+                ends.push(end);
             }
         }
         ends.sort_by(|one, other| other.id.cmp(&one.id));
@@ -168,6 +198,7 @@ pub struct BadEnd {
     marker: PathBuf,
     reports: Vec<PathBuf>,
     logs: Vec<PathBuf>,
+    came_to_its_end: bool,
 }
 
 impl BadEnd {
@@ -177,6 +208,7 @@ impl BadEnd {
             marker,
             reports: Vec::new(),
             logs: Vec::new(),
+            came_to_its_end: false,
         };
         // NOTE: our own design; without a readable folder there is nothing to offer, and the
         // bad end itself is still worth telling.
@@ -196,6 +228,12 @@ impl BadEnd {
     #[must_use]
     pub const fn id(&self) -> &RunId {
         &self.id
+    }
+
+    /// Whether the app went on until someone ended it, and only a part of it had stopped.
+    #[must_use]
+    pub const fn came_to_its_end(&self) -> bool {
+        self.came_to_its_end
     }
 
     /// Returns the crash reports. There is none when the process was killed or crashed

@@ -262,11 +262,12 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | AI-9 | Must | Show when an AI changes the scene or controls the game, and offer a stop. |
 | AI-10 | Must | Ask before writing an MCP file, and show the change. |
 | AI-11 | Should | Give new projects an instruction file that tells an AI the Bevy version and conventions. |
-| AI-12 | Must | Treat all AI tools the same. One panel shows each tool's state and chooses the one for new tasks. No fixed part of the window names a vendor. |
-| AI-13 | Must | Show the state of the MCP server with one button in the status bar. It opens the panel with the connected tools, and offers to start the server again or stop it. |
+| AI-12 | Must | Treat all AI tools the same. One page in the settings shows each tool's state and chooses the one for new tasks. No fixed part of the window names a vendor. |
+| AI-13 | Must | Show the state of the MCP server with one button in the status bar. The button also says how many connections there are. It opens the panel with the connections, and offers to start the server again or stop it. |
 | AI-14 | Must | Set what AI tools may do per kind of action: look, change the scene, play. Going back to a checkpoint is always up to the user. |
 | AI-15 | Should | Connect another program to the MCP server. |
 | AI-16 | Must | Work with an AI model on the user's own computer, through a tool that supports one. |
+| AI-17 | Must | Show each connection to the MCP server by itself: the name that the tool gives, where it was started and what it did last. The user can end one connection and keep the others. |
 
 ### Blender
 

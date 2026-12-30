@@ -16,9 +16,9 @@ An AI made the drawings and the game scene in them, see the
 
 ### Home
 
-Projects, what waits for you, and the state of this computer. Requirements: PRJ-2, FST-1, DSK-5.
+Projects, what waits for you, and first steps. When this computer misses something that a build needs, a card at the top says what. Requirements: PRJ-2, FST-1, DSK-5.
 
-![Home screen: projects, what waits for you, and the state of this computer](home.jpg)
+![Home screen: projects, what waits for you, and first steps](home.jpg)
 
 ### New project
 
@@ -214,6 +214,12 @@ Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
 
 ![Settings screen: theme, text size, language and privacy](settings.jpg)
 
+### AI tools
+
+The AI tools on this computer, and the one for new tasks. Requirements: AI-2, AI-7, AI-12, AI-16.
+
+![AI tools screen: the AI tools on this computer, and the one for new tasks](ai-tools.jpg)
+
 ### Windows
 
 The menus inside the window and the window buttons at the right. Requirements: DSK-2, DSK-3, Q-1.
@@ -362,9 +368,9 @@ Every step with its author. Requirements: SAV-1, SAV-6.
 
 ### MCP server
 
-The MCP server, every AI tool, and what AI tools may do. Requirements: AI-2, AI-12 to AI-15.
+What is connected to the MCP server, what each connection did last, and what they may do. Requirements: AI-13 to AI-15, AI-17.
 
-![MCP server screen: the MCP server, every AI tool, and what AI tools may do](ai-tools.jpg)
+![MCP server screen: two connections with what they did last, and what they may do](mcp-server.jpg)
 
 ### Profiler
 

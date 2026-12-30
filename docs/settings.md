@@ -7,7 +7,8 @@ You can change settings in the app or in a text file. The files are
 [TOML](https://toml.io), so you can read them, compare them and keep them in Git. This page
 says where they are and what you can write in them.
 
-> The code for these files exists and is tested. The settings window is still being built.
+> The app reads and writes your own settings and the places of its windows. The settings window
+> and opening a project are still being built, so the two levels of a project do not count yet.
 
 ## Where the files are
 
@@ -45,6 +46,7 @@ project that tries is reported, and the value does not count.
 | Name | Values | Default | A project may set it |
 | --- | --- | --- | --- |
 | `interface.theme` | `"system"`, `"light"`, `"dark"` | `"system"` | Yes |
+| `interface.contrast` | `"normal"`, `"strong"` | `"normal"` | Yes |
 | `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Yes |
 | `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | No |
 | `updates.check` | `true`, `false` | `true` | No |
@@ -99,9 +101,19 @@ project on a disk that is not connected looks the same, so nothing is removed by
   file or the new one, whole.
 - If `settings.toml` is a symbolic link, it stays one.
 - A read-only file is not changed.
+- When you save the file in a text editor, the app shows the change soon after your system
+  reports it. On a busy computer that report can take some seconds, or not come at all. The app
+  always looks again when you return to its window.
+
+**A choice cannot be saved.** The app says why and what you can do, and offers to try again. What
+you chose counts until you quit, or until the file gets another value for that setting.
 
 **A value is wrong.** Only that setting falls back to the next lower level, and the app says
 which one it is and why.
+
+**The file cannot be read.** The app says what stands in the way, such as a missing permission, a
+folder with that name or a file of more than 4 MB. The settings that it read before keep
+counting, and what you chose in the meantime stays.
 
 **The file is broken.** The app says so, uses the other levels and does not touch the file, so
 you can repair it. If you change a setting in the app first, the broken file is copied to
@@ -116,6 +128,35 @@ The app never changes a broken `wrensmith.toml`, because Git may be in the middl
 A file without `version` counts as version 1. The version in `wrensmith.toml` belongs to the
 whole file, and not only to the settings in it.
 
+## Window places
+
+The first time, the main window opens in the middle of the main screen and fits on it. On
+Linux with Wayland, the system decides both, because apps cannot ask it for the main screen. After
+that, the main window and the About window open where they were, with the same size, also when they
+were maximised or in full screen. If the screen is gone or became smaller, the window opens on
+a screen that is there and fits on it. The old place stays in the file until you move the window,
+so it counts again when the screen is back. The app writes the place half a second after you stop
+moving the window, and when the window closes.
+
+- **macOS** does not tell the app that a window is zoomed. It opens with the same size as a
+  normal window.
+- **Linux with Wayland** does not tell an app where its windows are, so only the size and the
+  screen are kept, and the system chooses the place.
+
+## Opening the app twice
+
+There is one Wrensmith at a time for each person, so two of them can never change the same file.
+Starting it again brings the open one to the front. On Wayland the system may only mark the
+window, because the app cannot pass on the permission to come forward. If the open app does not
+answer within five seconds, a small window says so and how to end it. When the open app is just
+ending, the new one waits for that and then opens.
+
+## When the window cannot open
+
+This can happen with a broken driver of the graphics card. macOS and Windows show a message box,
+and Linux shows a notification. It also says when a log was saved. The next start that works
+says it once more and offers that log.
+
 ## Logs and crash reports
 
 They stay on your computer, and nothing sends them. All of them together take at most 50 MiB,
@@ -126,6 +167,16 @@ link or is written with other capitals.
 
 A crash report has the version, the system, the place in the code and how the program came
 there. It leaves out the text of the error, because that can hold a part of your work.
+
+**After a crash** the next start says so once, also when there were more crashes. The message can
+show the report in your file manager, or the log if there is no report. It comes back at the next
+start until you close it.
+
+**When only a part stops** and the app goes on, a message says so at once, with the report. If you
+quit without closing it, the next start says it.
+
+**`nohup`** works on macOS and Linux: an app that you start with it goes on when the terminal
+closes.
 
 The names start with the date and time of the start in UTC:
 

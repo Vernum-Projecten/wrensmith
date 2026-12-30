@@ -90,3 +90,32 @@ fn a_folder_that_cannot_be_used_is_an_error_and_no_panic() -> Outcome {
     assert!(Run::begin(&folders, RunId::new(clock(), 1)).is_err());
     Ok(())
 }
+
+#[test]
+fn a_run_that_failed_is_told_however_it_ends() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let run = Run::begin(&folders, RunId::new(clock(), 7))?;
+    run.fail();
+    // The system can still ask for the end while a message box is open.
+    run.end()?;
+    let id = run.id().to_string();
+    drop(run);
+    assert_eq!(bad_ends(&folders, 8)?, [id]);
+    Ok(())
+}
+
+#[test]
+fn a_run_that_ended_after_a_problem_is_told_until_it_is_dismissed() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let folders = Folders::inside(around.path(), Build::Release);
+    let run = Run::begin(&folders, RunId::new(clock(), 7))?;
+    run.end_with_problem()?;
+    drop(run);
+    let next = Run::begin(&folders, RunId::new(clock(), 8))?;
+    let end = next.earlier_bad_ends()?.pop().ok_or("no bad end")?;
+    assert!(end.came_to_its_end());
+    end.dismiss()?;
+    assert_eq!(next.earlier_bad_ends()?.len(), 0);
+    Ok(())
+}

@@ -1,0 +1,308 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! A window opens where it was.
+
+#![expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+
+use std::fs;
+use std::path::Path;
+
+use gpui_kit::{
+    AnyWindowHandle, AppContext, Context, Entity, IntoElement, Render, TestAppContext, Window,
+    WindowBounds, WindowOptions, div, point, px, size,
+};
+use wrensmith_project::window_place::{
+    Rect, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
+};
+
+use super::remembered::QUIET;
+use super::{Before, Remembered, Which, connect, restore, screens};
+use crate::process::tests::{folders, start_app};
+use crate::{About, CloseWindow};
+
+fn saved(around: &Path) -> WindowPlaces {
+    WindowFile::new(&folders(around)).read().unwrap()
+}
+
+fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
+    Rect::new(x, y, width, height).unwrap()
+}
+
+/// Saves a place on the screen that the tests have, or on one that is gone.
+fn save(around: &Path, which: Which, bounds: Rect, mode: WindowMode, cx: &mut TestAppContext) {
+    let screen = cx.update(|cx| screens::all(cx).remove(0));
+    let place = WindowPlace {
+        bounds,
+        mode,
+        screen_id: screen.id,
+        screen_bounds: screen.bounds,
+    };
+    let file = WindowFile::new(&folders(around));
+    file.save(which.owner(), &place).unwrap();
+}
+
+fn bounds(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    cx.update_window(window, |_, window, _| window.bounds())
+        .unwrap()
+}
+
+#[gpui_kit::test]
+fn a_move_is_saved_when_the_window_stands_still(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    let file = around.path().join("data/windows.toml");
+    // Nobody moved anything yet, or the first place settled.
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    let before = fs::read_to_string(&file).unwrap_or_default();
+    for step in 0..50_u16 {
+        let width = px(900. + f32::from(step));
+        cx.simulate_window_resize(window, size(width, px(600.)));
+        cx.executor().advance_clock(QUIET / 10);
+        cx.run_until_parked();
+        assert_eq!(fs::read_to_string(&file).unwrap_or_default(), before);
+    }
+    cx.executor().advance_clock(QUIET);
+    cx.run_until_parked();
+    let places = saved(around.path());
+    let place = places.get(WindowOwner::App).unwrap();
+    assert!((place.bounds.width() - 949.).abs() < 0.01, "{place:?}");
+    assert_eq!(places.get(WindowOwner::About), None);
+}
+
+#[gpui_kit::test]
+fn both_windows_open_where_they_were(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let main = rect(100., 120., 1000., 700.);
+    let about = rect(300., 320., 500., 450.);
+    save(around.path(), Which::Main, main, WindowMode::Normal, cx);
+    save(around.path(), Which::About, about, WindowMode::Normal, cx);
+    let before = fs::read(around.path().join("data/windows.toml")).unwrap();
+    let window = start_app(around.path(), cx);
+    assert_eq!(bounds(window, cx), screens::bounds(&main));
+    cx.update(|cx| cx.dispatch_action(&About));
+    cx.run_until_parked();
+    let other = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    assert_eq!(bounds(other, cx), screens::bounds(&about));
+    // Opening alone is no move.
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    cx.quit();
+    assert_eq!(
+        fs::read(around.path().join("data/windows.toml")).unwrap(),
+        before
+    );
+}
+
+#[gpui_kit::test]
+fn the_last_move_is_saved_when_the_window_or_the_app_ends(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start_app(around.path(), cx);
+    cx.update(|cx| cx.dispatch_action(&About));
+    cx.run_until_parked();
+    let about = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    cx.simulate_window_resize(about, size(px(555.), px(444.)));
+    cx.dispatch_action(about, CloseWindow);
+    cx.run_until_parked();
+    let places = saved(around.path());
+    let place = places.get(WindowOwner::About).unwrap();
+    assert!((place.bounds.width() - 555.).abs() < 0.01, "{place:?}");
+    // The same run opens it there again.
+    cx.update(|cx| cx.dispatch_action(&About));
+    cx.run_until_parked();
+    let about = cx.windows().into_iter().find(|one| *one != window).unwrap();
+    assert_eq!(bounds(about, cx).size, size(px(555.), px(444.)));
+
+    cx.simulate_window_resize(window, size(px(1111.), px(777.)));
+    cx.quit();
+    let places = saved(around.path());
+    let place = places.get(WindowOwner::App).unwrap();
+    assert!((place.bounds.width() - 1111.).abs() < 0.01, "{place:?}");
+}
+
+#[gpui_kit::test]
+fn a_full_screen_window_keeps_the_size_that_it_returns_to(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let normal = rect(100., 120., 1000., 700.);
+    save(around.path(), Which::Main, normal, WindowMode::Normal, cx);
+    let window = start_app(around.path(), cx);
+    cx.update_window(window, |_, window, _| window.toggle_fullscreen())
+        .unwrap();
+    cx.run_until_parked();
+    // The system gives it the size of the screen.
+    cx.simulate_window_resize(window, size(px(1920.), px(1080.)));
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    let places = saved(around.path());
+    let place = places.get(WindowOwner::App).unwrap();
+    assert_eq!(place.mode, WindowMode::FullScreen);
+    assert_eq!(place.bounds, normal);
+    cx.quit();
+    let mut next = cx.new_app();
+    let window = start_app(around.path(), &mut next);
+    let full = next.update_window(window, |_, window, _| window.is_fullscreen());
+    assert!(full.unwrap());
+}
+
+/// The screens of the test have one size, so the files hold the others.
+#[gpui_kit::test]
+fn a_window_fits_on_the_screen_that_is_there(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let gone = |bounds, screen_bounds, mode| WindowPlace {
+        bounds,
+        mode,
+        screen_id: "gone".to_owned(),
+        screen_bounds,
+    };
+    let office = rect(1920., -200., 3840., 2160.);
+    let file = WindowFile::new(&folders(around.path()));
+    file.save(
+        WindowOwner::App,
+        &gone(
+            rect(2500., 300., 3000., 1900.),
+            office,
+            WindowMode::Maximized,
+        ),
+    )
+    .unwrap();
+    // The same place on a screen with another scale, which so has another size.
+    file.save(
+        WindowOwner::About,
+        &gone(rect(2300., 1300., 480., 440.), office, WindowMode::Normal),
+    )
+    .unwrap();
+    cx.update(|cx| {
+        crate::start(cx);
+        super::connect(super::Before::read(&folders(around.path())), cx);
+        let smallest = Some(size(px(800.), px(500.)));
+        let options = || WindowOptions {
+            window_min_size: smallest,
+            ..WindowOptions::default()
+        };
+        let main = restore(Which::Main, options(), cx);
+        let Some(WindowBounds::Maximized(bounds)) = main.window_bounds else {
+            panic!("{:?}", main.window_bounds);
+        };
+        assert_eq!(bounds.origin, point(px(0.), px(0.)));
+        assert_eq!(bounds.size, size(px(1920.), px(1080.)));
+        assert_eq!(main.display_id, cx.primary_display().map(|main| main.id()));
+        let about = restore(Which::About, options(), cx);
+        let bounds = about.window_bounds.unwrap().get_bounds();
+        assert!(bounds.right() <= px(1920.) && bounds.bottom() <= px(1080.));
+        assert_eq!(
+            bounds.size,
+            size(px(800.), px(500.)),
+            "never below the smallest"
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn a_file_that_cannot_be_read_opens_the_window_in_the_middle(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    fs::create_dir_all(around.path().join("data")).unwrap();
+    fs::write(around.path().join("data/windows.toml"), "[[window").unwrap();
+    let window = start_app(around.path(), cx);
+    assert_eq!(bounds(window, cx).size, size(px(1440.), px(900.)));
+    assert_eq!(crate::messages::tests::open_topics(cx), []);
+}
+
+/// The screen of the office is gone at home, and is there again tomorrow.
+#[gpui_kit::test]
+fn a_place_on_a_screen_that_is_gone_stays_until_the_window_moves(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let place = WindowPlace {
+        // Smaller than the window may be now, so it opens with another size.
+        bounds: rect(2500., 300., 700., 400.),
+        mode: WindowMode::Normal,
+        screen_id: "gone".to_owned(),
+        screen_bounds: rect(1920., -200., 3840., 2160.),
+    };
+    let file = WindowFile::new(&folders(around.path()));
+    file.save(WindowOwner::App, &place).unwrap();
+    let window = start_app(around.path(), cx);
+    let size_now = bounds(window, cx).size;
+    assert_eq!(size_now, size(px(800.), px(500.)));
+    // Coming to the front reports the same place again.
+    cx.simulate_window_resize(window, size_now);
+    cx.executor().advance_clock(QUIET * 2);
+    cx.run_until_parked();
+    assert_eq!(saved(around.path()).get(WindowOwner::App), Some(&place));
+    // A person moves it, and back again.
+    for width in [900., 800.] {
+        cx.simulate_window_resize(window, size(px(width), px(500.)));
+        cx.executor().advance_clock(QUIET * 2);
+        cx.run_until_parked();
+        let places = saved(around.path());
+        let saved = places.get(WindowOwner::App).unwrap();
+        assert!((saved.bounds.width() - width).abs() < 0.01, "{saved:?}");
+    }
+}
+
+/// A window that is followed like the main one.
+struct Followed {
+    _place: Option<Entity<Remembered>>,
+}
+
+impl Render for Followed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+/// The real systems first make an ordinary window, and enlarge it a moment later.
+#[gpui_kit::test]
+fn a_window_that_was_enlarged_later_can_become_normal_again(cx: &mut TestAppContext) {
+    // A person can leave full screen at once, or after the place was saved.
+    for wait in [true, false] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        cx.executor().allow_parking();
+        let around = tempfile::tempdir().unwrap();
+        let normal = rect(100., 120., 1000., 700.);
+        save(
+            around.path(),
+            Which::Main,
+            normal,
+            WindowMode::FullScreen,
+            cx,
+        );
+        let before = Before::read(&folders(around.path()));
+        let normally = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(screens::bounds(&normal))),
+            ..WindowOptions::default()
+        };
+        cx.update(|cx| {
+            crate::start(cx);
+            connect(before, cx);
+            gpui_kit::open_window(normally, cx, |window, cx| {
+                cx.new(|cx| Followed {
+                    _place: Remembered::new(Which::Main, window, cx),
+                })
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        let mode = |around: &Path| saved(around).get(WindowOwner::App).unwrap().mode;
+        for (expected, size) in [
+            (WindowMode::FullScreen, size(px(1920.), px(1080.))),
+            (WindowMode::Normal, size(px(1000.), px(700.))),
+        ] {
+            cx.update_window(window, |_, window, _| window.toggle_fullscreen())
+                .unwrap();
+            cx.simulate_window_resize(window, size);
+            cx.run_until_parked();
+            if wait || expected == WindowMode::Normal {
+                cx.executor().advance_clock(QUIET * 2);
+                cx.run_until_parked();
+                assert_eq!(mode(around.path()), expected, "{wait}");
+            }
+        }
+        cx.quit();
+    }
+}

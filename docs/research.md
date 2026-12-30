@@ -79,8 +79,14 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`getrandom`](https://docs.rs/getrandom/0.4.4/getrandom/) | 0.4.4 | MIT or Apache-2.0 | A name for the socket that nobody can guess. The `rust-random` project | One line |
 | [`rustix`](https://docs.rs/rustix/1.1.7/rustix/) | 1.1.7 | Apache-2.0 or MIT | The plain `fsync` on macOS, without `unsafe` in our code. The Bytecode Alliance | One line |
 | [`sha2`](https://docs.rs/sha2/0.11.3/sha2/) | 0.11.3 | MIT or Apache-2.0 | The code in the name of a settings file, which has to stay the same for ever. The `RustCrypto` project | One line |
-| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe. Guillaume Gomez | One small file |
+| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
+| [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
+| [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Tells that a settings file changed. The `notify-rs` project | One file, `preferences/watch.rs` |
+| [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
+| [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
+| [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` and `MessageBox` without `unsafe` in our code. One person | Two lines |
+| [`objc2-app-kit`](https://docs.rs/objc2-app-kit/0.3.2/objc2_app_kit/), [`objc2-foundation`](https://docs.rs/objc2-foundation/0.3.2/objc2_foundation/), [`objc2`](https://docs.rs/objc2/0.6.5/objc2/) | 0.3.2, 0.3.2, 0.6.5 | MIT; `objc2-app-kit` also Zlib or Apache-2.0 | `NSAlert` without `unsafe` in our code. GPUI has them already, so they add no crate to the build. The `objc2` project | One function in `app/alert.rs` |
 
 - `tracing-appender` 0.2.6 starts a new file by time only. Its builder can keep the last
   files by number, and has no limit in bytes, for one file or for all together. So the
@@ -111,6 +117,53 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   administrator, start it again as usual, and look whether the first one takes the project.
 - [`AllowSetForegroundWindow`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-allowsetforegroundwindow)
   has to be called by the second process, and before the first one tries to come to the front.
+- What GPUI 0.3.0 tells an app about its end, read in its source on 2026-12-29:
+  - **macOS:** quitting, logging out and shutting down all come through
+    `applicationWillTerminate`, and the process ends right after our last function.
+  - **Windows:** `WM_ENDSESSION` runs the same function and then ends the process.
+  - **Linux:** GPUI hears no signal. When the display server goes away, its loop ends and the
+    function runs. So a thread of ours listens for SIGHUP, SIGINT and SIGTERM.
+  - All three give that function 200 milliseconds for work in the background, so we save
+    before it returns.
+- A message box when no window opens, read on 2026-12-30:
+  - **macOS and Windows** have one of their own that needs nothing of GPUI:
+    [`NSAlert`](https://developer.apple.com/documentation/appkit/nsalert) and
+    [`MessageBoxW`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-messageboxw),
+    which can stand alone without an owner window. The box of macOS was tried in the real app.
+    **The one of Windows was only compiled.**
+  - **Linux** has none that every desktop shares. The
+    [notifications of freedesktop.org](https://specifications.freedesktop.org/notification-spec/latest/)
+    come closest, and GPUI sends them. **This was only compiled.**
+  - [`rfd`](https://docs.rs/rfd/0.18.0/rfd/) 0.18.0 (MIT) has all three. We do not use it: on
+    Linux its message box needs the program `zenity`, which a computer may lack, and for the
+    other two we have the calls already.
+- `nohup` starts a program with SIGHUP ignored, and
+  [POSIX.1-2024](https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html) keeps an
+  ignored signal ignored in a program that is started. Asking the system for it needs `unsafe`
+  code. So we start `/bin/sh`, which inherits the same, and let it send itself the signal.
+- A panic in the background of GPUI 0.3.0, read in its source on 2026-12-30: macOS and Windows end
+  the process, because the panic reaches a function of the system. On Linux only that thread
+  ends, and on every system the same holds for a thread that we start.
+- A task of GPUI 0.3.0 that is detached and outlives its app panics with "app was released before
+  async operation completed" (`async_context.rs`). A task that the app holds is cancelled with it,
+  so ours are kept by `tasks::keep` or by their owner.
+- Full screen on a real system: GPUI 0.3.0 can first make an ordinary window and enlarge it a
+  moment later, so the first measure of a window is not yet how it was asked for.
+- Ending an app on Windows from outside: GPUI 0.3.0 has a hidden window for its own messages. It
+  passes `WM_CLOSE` on to the system, which removes that window (`platform.rs` of
+  `gpui_platform_windows`). `taskkill` without `/F` can send it there, and then the app stays
+  without a window. Read in the source on 2026-12-30, and **not seen on a computer yet**.
+- Wayland with a scale such as 150 percent: GPUI 0.3.0 measures the screen of a window with the
+  real scale, and the screens in its list with the next whole number. We always take the screen
+  from the list. **No such screen was tried,** a test has the numbers.
+- A change of a settings file, measured on 2026-12-29 on macOS 27 with a development build: the
+  app needs 0.11 seconds after the system reports it. The system itself took 0.02 to 0.8 seconds,
+  and once 3.9, while other programs kept its `fseventsd` busy. A second round on 2026-12-29 saw the
+  change within a second in 10 of 16 tries. So we promise no time.
+- A Wayland system lets an app come forward with a token in `XDG_ACTIVATION_TOKEN`. GPUI 0.3.0
+  uses one only for the first window of a process, and `activate` takes none. So a second
+  start cannot pass its token on, and the system may only mark the window.
+  <https://wayland.app/protocols/xdg-activation-v1>
 - Since Rust 1.89 the standard library can lock a file. The system lets go of the lock when a
   process ends. <https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock>
 - Linux programs ignore an XDG variable that is empty or holds a relative path, and make a
@@ -427,6 +480,22 @@ This is a reading of public pages by a developer. It is no legal advice.
 - MCP servers for one project go in `.agents/mcp_config.json`.
   <https://antigravity.google/docs/mcp/>
 
+## Connections to an MCP server
+
+Read on 30 December 2026, for version 2026-07-28 of the Model Context Protocol.
+
+- With standard input and output, the client starts the server as a program of its own.
+  <https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>
+- A local server like that typically serves one client.
+  <https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture>
+- The protocol keeps nothing between requests, and a server must not take a connection or a
+  process for one conversation.
+  <https://modelcontextprotocol.io/specification/2026-07-28/basic/index>
+- Clients should give their name and version in `io.modelcontextprotocol/clientInfo` of each request.
+  It is meant for showing and for logs, so it is a name to show and no proof of who it is.
+- Older clients begin with `initialize`. The specification says how a client finds out which of
+  the two a server speaks. Which one each AI tool uses has to be tested.
+
 ## Windows
 
 Read on 29 December 2026, mostly through search summaries. Nothing was run on Windows.
@@ -630,6 +699,20 @@ Read on 2026-12-29 for ADR 0030.
 - GitHub Pages has a soft limit of 100 GB a month.
   <https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits>
 
+## Several windows
+
+Read on 30 December 2026.
+
+- GPUI Kit opens each window with `gpui_kit::open_window`. Every window has its own focus, menus
+  and messages, and the windows can share data. <https://gpui-kit.com/docs/multi-window>
+- GPUI 0.3.0 has `WindowKind::Normal`, `Floating` and `Dialog`. A `Dialog` blocks the window under
+  it. `WindowOptions` has `is_minimizable` (`src/platform.rs`).
+- GPUI Kit has a component for settings with pages, groups and a search.
+  <https://gpui-kit.com/component/settings>
+- Apple: Settings in the app menu opens a settings window, with its buttons to minimize and
+  maximize dimmed.
+  <https://developer.apple.com/design/human-interface-guidelines/settings>
+
 ## Languages
 
 Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
@@ -648,6 +731,33 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
   <https://github.com/longbridge/rust-i18n>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
+
+## Places of windows
+
+Read on 2026-12-29 in the source of GPUI 0.3.0 and on the pages of GPUI Kit about
+[one window](https://gpui-kit.com/docs/window/) and
+[more windows](https://gpui-kit.com/docs/multi-window/).
+
+- `window_bounds()` is what an app saves. `inner_window_bounds()` leaves out the shadow that an
+  app draws on Linux, and opening does not add it again, so a window would shrink at every start.
+- On macOS the place counts the title bar and opening does not. We save the size of the content.
+- macOS reports a zoomed window as a normal one. Places count from the corner of each screen.
+- X11 reports full screen as a normal window, so we ask `is_fullscreen()`. A maximised window has
+  the size of the screen, so we keep the size that it had before.
+- X11 gives every screen the same id, and Wayland gives some none. We then compare their sizes.
+- Wayland tells no app where its windows are, and takes no place for them.
+- `native_window_state()` keeps the Space of a window on macOS. We do not use it: the other two
+  systems have nothing like it, and it is a block of bytes in a file that people can read.
+
+## Messages and screen readers
+
+Tried on 2026-12-29 with GPUI Kit 1.2.0, and read on its page about
+[accessibility](https://gpui-kit.com/docs/accessibility/).
+
+- A `Notification` has the role of an alert, and nothing in it is marked as live. The page says
+  that a role alone does not make a system speak. So the words of our messages are in a
+  `LiveRegion`. **No screen reader was tried yet.**
+- The close button of a `Notification` only shows under the mouse. Ours is always visible.
 
 ## Look and fonts
 

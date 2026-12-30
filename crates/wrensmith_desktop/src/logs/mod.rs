@@ -118,6 +118,14 @@ impl Logs {
         self.shared.problem()
     }
 
+    /// Waits for the lines so far, at most for `limit`, and says whether the last one is in a
+    /// file. Only then can the app tell the user about a log.
+    #[must_use]
+    pub fn is_saved(&self, limit: Duration) -> bool {
+        self.flusher.flush(limit);
+        self.shared.has_lines() && self.problem().is_none()
+    }
+
     /// Returns a handle that a crash uses to write the last lines.
     #[must_use]
     pub fn flusher(&self) -> LogFlusher {

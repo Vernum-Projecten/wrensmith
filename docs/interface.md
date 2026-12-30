@@ -16,7 +16,8 @@ the current selection.
 ## Look
 
 The app has four themes of its own: light and dark, each with a normal and a strong contrast.
-It offers no other themes. View changes all of it, and every window follows at once.
+It offers no other themes. View changes all of it, every window follows at once, and the choice
+stands in the [settings](settings.md) for the next start.
 
 | Choice | Values | From the start |
 | --- | --- | --- |
@@ -65,11 +66,33 @@ name cannot take their place. Both come with the app, so it looks the same every
 Each system adds its own fonts for Chinese, Japanese, Korean, Arabic, Hebrew and emoji. A Linux
 without such a font shows boxes, so our Linux packages will ask for the Noto fonts.
 
+## Messages of the app
+
+What the app itself has to say stands in one card at the top right of the main window. It never
+takes the focus and never goes away by itself.
+
+- **One at a time.** The most important one comes first: a choice that was not saved, then a
+  part that stopped, then the settings file, then the start, then an earlier crash. The card says how many follow.
+- **It says what to do,** and offers it as a button where the app can help: try again, show the
+  file, show the report. Close is always there. Tab reaches each button, and Escape closes.
+  When large text does not fit, the arrow and page keys scroll it, and the buttons stay.
+  Closing gives the focus back to where it was.
+- **It goes when it is no longer true,** such as after you repair the file.
+- **A closed message does not come back** for the same problem. When one of two wrong values is
+  repaired, the other one stays silent. Another wrong value is a new problem, and the message
+  then names only that one.
+- A screen reader says the words when the card appears.
+
+The list of GPUI Kit around the card is a stop of the Tab key that shows nothing. We take it out
+of the order, because it only helps when several notifications lie on each other.
+
+A view gives a message with `messages::show`, and takes it back with `messages::withdraw`.
+
 ## Main window
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 95 screens and the logo, and
+[screen designs](design/README.md) show 96 screens and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text
@@ -82,10 +105,10 @@ game maker finds things where they expect them. The
 |           |              3D view               | Every component |
 |           |        [selected] + message box    | of the entity   |
 +-----------+------------------------------------+                 |
-| Assets | Console | Problems | Profiler         |                 |
+| Assets | Console | Problems                    |                 |
 | folders | previews of every asset             | Add component   |
 +------------------------------------------------+-----------------+
-| Saved            Errors  Warnings  Git branch  [MCP *]           |
+| [Work] Saved     Errors  Warnings  Git branch  [MCP 1 *]         |
 +------------------------------------------------------------------+
 ```
 
@@ -107,18 +130,32 @@ game maker finds things where they expect them. The
   few words what each one is for. **Add** puts something in the scene.
 - **A full page,** such as Git or the project settings, is a tab too. Your scene stays open
   beside it.
+- **The settings are a window of their own.** You can move it beside the editor, and both keep
+  working, so a new theme or text size shows at once in the editor. There is one settings window
+  for the whole app, also with several projects open. Choosing Settings again brings it to the
+  front. It has a Close button, cannot be minimized, and remembers its place. A project's
+  settings belong to that project, so they stay a tab in its window.
+- **Each open project has its own window.** A question that needs an answer first is a dialog
+  inside the window that it is about.
+- **One place and one name.** A thing stands in one panel or page, and its tab, title and menu
+  item have the same name. The profiler and Git are pages, so they are not in the list of
+  panels. What an agent does is in the Agent tab.
 - **The message box** appears beside a selection and carries it to the agent. It
   closes with Escape and never hides the selected thing.
 - **The Agent tab** holds the vendor's CLI and the list of changes to check.
-- **The MCP button** at the bottom right is the MCP logo with a status dot: green when the
-  server runs, amber while it starts, a red cross when it has stopped, and an empty circle when no AI tool is
-  installed. Its tooltip and
-  its label for screen readers say the same. It opens a panel with the server, every AI
-  tool on this computer, and what AI tools may do. A question from an agent appears beside
-  the button as text. No vendor's name is in the bar.
+- **The MCP button** at the bottom right is the MCP logo with the number of connections and a
+  status dot: green when the server runs, amber while it starts, a red cross when it has
+  stopped. Without connections there is no number. Its tooltip and its label for screen readers
+  say the same. A question from an agent appears beside the button as text. No vendor's name is
+  in the bar.
+- **The MCP panel** shows what is connected now. The same tool open twice is two connections. Each
+  one has its name, where it was started, what it did last and a way to end it. Below them stands
+  what connections may do. Which AI tools are on this computer, and which one gets new tasks, is a
+  page in the settings.
 - **After a change** the status bar says whether it went into the running game or needed
   a restart ([ADR 0025](adr/0025-hot-reload.md)).
-- **Saved** at the bottom left opens the list of background work and messages.
+- **Background work** has a button at the bottom left. It says how much is running, and opens
+  the list of work and messages. Beside it stands if your work is saved.
 - **A yellow dot** marks what the agent changed and you have not checked yet. Its
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
@@ -214,7 +251,8 @@ look different.
 | Code | Change code beside the running game | Save |
 | Check the changes | Check what the agent did | Accept or go back |
 | Checkpoints | See and return to an earlier state | Go back |
-| MCP server | See the server, and choose an AI tool | Use this |
+| MCP server | See what is connected and what it did | End a connection |
+| AI tools, in the settings | Choose the AI tool for new tasks | Choose one |
 | Background work | See background work and messages | Answer or stop |
 | Project settings | Set up the game: controls, languages, saved games, add-ons | Applies at once |
 | Undo history | Go to an earlier step | Click a step |

@@ -5,9 +5,10 @@
 
 use gpui_kit::{Action, App, actions};
 
-use super::{Brightness, Contrast, InterfaceSize, Look, look, set_look};
+use super::{Brightness, Contrast, InterfaceSize, Look, look};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, State, WINDOW_CONTEXT};
+use crate::preferences;
 
 actions!(
     wrensmith,
@@ -50,7 +51,7 @@ fn on<A: Action>(cx: &mut App, change: impl Fn(&A, &mut Look) + 'static) {
     cx.on_action(move |action: &A, cx| {
         let mut chosen = look(cx);
         change(action, &mut chosen);
-        set_look(chosen, cx);
+        preferences::choose(chosen, cx);
     });
 }
 
