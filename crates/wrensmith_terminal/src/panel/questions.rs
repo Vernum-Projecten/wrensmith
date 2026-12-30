@@ -77,16 +77,23 @@ impl TerminalPanel {
             }
             [address] => self.ask_to_open(address, window, cx),
             _ => {
+                let this = cx.weak_entity();
                 window.open_dialog(cx, move |dialog, _, cx| {
                     let buttons = addresses.iter().enumerate().map(|(number, address)| {
                         let open = address.clone();
+                        let this = this.clone();
                         Button::new(("terminal-address", number))
                             .outline()
                             .w_full()
                             .label(SharedString::from(address.as_str().to_owned()))
                             .on_click(move |_, window, cx| {
                                 window.close_dialog(cx);
-                                cx.open_url(open.as_str());
+                                // The button has no room for a long address, so its host can be
+                                // out of sight.
+                                // NOTE: a terminal that was closed opens nothing.
+                                drop(this.update(cx, |this, cx| {
+                                    this.ask_to_open(&open, window, cx);
+                                }));
                             })
                     });
                     dialog

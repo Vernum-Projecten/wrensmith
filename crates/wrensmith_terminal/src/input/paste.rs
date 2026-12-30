@@ -20,6 +20,10 @@ pub(crate) enum Pasted {
 
 /// Prepares text of the clipboard, which can come from any web page.
 ///
+/// `agreed` says that it may run: the person said so, or the program with the keyboard is known to
+/// tell pasted text from typed text. A sequence alone does not say it, because a file that is shown
+/// can hold one.
+///
 /// Control characters never go to the program, because a page can hide them in the text that
 /// somebody copies. A line that ends would run in a shell that does not know pasting, so the
 /// person has to agree first.
@@ -34,7 +38,7 @@ pub(crate) fn prepare(text: &str, modes: Modes, agreed: bool) -> Pasted {
         .chars()
         .filter(|sign| !sign.is_control() || matches!(sign, '\n' | '\t'))
         .collect();
-    if text.contains('\n') && !modes.knows_pasting() && !agreed {
+    if text.contains('\n') && !agreed {
         return Pasted::WouldRun(text);
     }
     // The Enter key sends this, and programs expect it from pasting too.
@@ -78,12 +82,19 @@ mod tests {
         );
     }
 
+    /// Any file that is shown can hold the sequence.
+    #[test]
+    fn the_sequence_alone_lets_nothing_run() {
+        let asked = prepare("ls\n", modes("\x1b[?2004h"), false);
+        assert_eq!(asked, Pasted::WouldRun("ls\n".into()));
+    }
+
     #[test]
     fn nothing_leaves_the_marks_around_pasted_text() {
         let knows = modes("\x1b[?2004h");
         let text = "a\x1b[201~\nevil\u{9b}201~\x03\x07\tb";
         assert_eq!(
-            prepare(text, knows, false),
+            prepare(text, knows, true),
             Pasted::Ready(b"\x1b[200~a[201~\revil201~\tb\x1b[201~".to_vec())
         );
     }

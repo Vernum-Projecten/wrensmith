@@ -84,6 +84,7 @@ impl TerminalPanel {
         let is_marking = self.frame.as_ref().is_some_and(|frame| frame.is_marking);
         let sentence = match self.state.sentence(&self.run.name) {
             Some(sentence) => sentence,
+            None if self.typing.is_deaf => Words::new("terminal.state.deaf").into(),
             None if is_marking => Words::new("terminal.state.marking").into(),
             None => return None,
         };

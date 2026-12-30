@@ -25,8 +25,17 @@ pause, and work with a keyboard, an input method and a screen reader.
 4. **An address opens only after a question** that shows the whole address and its host. Only `http`,
    `https` and `mailto` count.
 5. **An answer to a program holds numbers and fixed forms only,** and never text that a program chose.
-6. **A paste that runs by itself asks first.** That is one with the end of a line, for a program
-   that did not say that it knows pasted text.
+6. **A paste that runs by itself asks first.** That is one with the end of a line, unless it is certain
+   that the program with the keyboard can tell pasted text from typed text. A program says so with a
+   sequence, and a file that `cat` shows can hold the same one. So the sequence counts only:
+
+   - for the group of processes that has the keyboard (`tcgetpgrp`), and until that group leaves
+   - when nobody pressed Enter since that group came, so that it cannot be the output of a command. A
+     shell says it before its first prompt, and an AI tool when it starts.
+
+   Windows does not tell which program has the keyboard. There only the program that the app itself
+   started counts, by the second rule. An AI tool that you start from a shell on Windows asks at each
+   paste of several lines, and so does a server that wants a password before its shell comes.
 7. **`wrensmith_process` opens the pseudo-terminal.** A program there has an owner and ends with the app
    like every other one, on macOS without `fork`. On Windows the core opens ConPTY, because the same
    without `unsafe` code of ours does not exist.
@@ -51,4 +60,8 @@ pause, and work with a keyboard, an input method and a screen reader.
 - A tool that copies with OSC 52, for example over SSH, does not reach the clipboard. You
   select the text and copy it yourself.
 - Text from right to left stands in the order of the cells, as in most terminals.
+- Hidden text (SGR 8) is not kept, so nobody copies it by accident. A line that `alacritty_terminal`
+  would show as hidden has spaces there.
+- On Windows we live with what the core does: a variable is emptied and not removed, and a closed
+  terminal leaves one waiting thread and its handles behind until the app ends.
 - A line of tests holds each rule: every byte stream that `proptest` makes up runs through the guard.

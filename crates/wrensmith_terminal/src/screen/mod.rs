@@ -57,6 +57,9 @@ use crate::look::Palette;
 /// How often the places that a search found are counted while a program writes.
 const COUNT_AGAIN: Duration = Duration::from_millis(250);
 
+/// How often the signs that a program repeats may fill the screen at once.
+const SCREENS_AT_ONCE: usize = 64;
+
 /// The smallest screen that `alacritty_terminal` can hold a wide sign on.
 const LEAST_COLUMNS: u16 = 2;
 
@@ -72,6 +75,10 @@ pub(crate) struct Screen {
     pixels: (u16, u16),
     search: Option<Search>,
     counted: Option<Instant>,
+    /// How many bytes came since the screen last changed. They wait while a program says that it is
+    /// not done.
+    waiting: usize,
+    asked_for_pasting: bool,
 }
 
 impl Screen {
@@ -93,11 +100,15 @@ impl Screen {
             pixels: (size.width, size.height),
             search: None,
             counted: None,
+            waiting: 0,
+            asked_for_pasting: false,
         }
     }
 
     /// Takes what the program wrote.
     pub(crate) fn feed(&mut self, bytes: &[u8]) {
+        self.waiting = self.waiting.saturating_add(bytes.len());
+        let signs = self.most_signs();
         let mut guard = Guard {
             term: &mut self.term,
             keyboards: &mut self.keyboards,
@@ -105,9 +116,27 @@ impl Screen {
             budget: &mut self.budget,
             palette: &self.palette,
             pixels: self.pixels,
+            signs,
+            asked_for_pasting: &mut self.asked_for_pasting,
         };
         self.limiter
             .feed(bytes, |part| self.parser.advance(&mut guard, part));
+        if self.waits_until().is_none() {
+            self.waiting = 0;
+        }
+    }
+
+    /// Returns how many signs the bytes that wait may write: one each, and the whole screen many
+    /// times over with signs that are repeated.
+    fn most_signs(&self) -> usize {
+        let cells = self.term.columns().saturating_mul(self.term.screen_lines());
+        self.waiting
+            .saturating_add(cells.saturating_mul(SCREENS_AT_ONCE))
+    }
+
+    /// Says whether the program asked to hear what is pasted, since the last time.
+    pub(crate) fn takes_pasting(&mut self) -> bool {
+        std::mem::take(&mut self.asked_for_pasting)
     }
 
     /// Returns when the screen has to change, although the program did not say that it is done.
@@ -117,6 +146,8 @@ impl Screen {
 
     /// Shows what came after a program asked to wait with it.
     pub(crate) fn wait_no_longer(&mut self) {
+        let signs = self.most_signs();
+        self.waiting = 0;
         let mut guard = Guard {
             term: &mut self.term,
             keyboards: &mut self.keyboards,
@@ -124,6 +155,8 @@ impl Screen {
             budget: &mut self.budget,
             palette: &self.palette,
             pixels: self.pixels,
+            signs,
+            asked_for_pasting: &mut self.asked_for_pasting,
         };
         self.parser.stop_sync(&mut guard);
     }

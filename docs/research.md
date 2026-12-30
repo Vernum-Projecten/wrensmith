@@ -891,6 +891,18 @@ What other terminals let a program do, by their own documentation:
   in the terminal sends the unfinished word. <https://gpui-kit.com/docs/test/>
 - `vte` 0.15 writes a sequence that it does not know to the log at the level `debug`. The logs of the
   app only take events of our own crates, so that text stays out of them.
+- `ClosePseudoConsole` waits before Windows 11 24H2 (build 26100) until the output is read, and
+  Microsoft says to read on in another thread. Since then it returns at once, and the
+  program may still write and save its work.
+  <https://learn.microsoft.com/en-us/windows/console/closepseudoconsole>
+- `alacritty_terminal` 0.26 puts its reader and that call into one value, so we take the reader out
+  before it is dropped. It panics when Windows refuses a size, cannot start a program stopped, and does
+  not close its copies of the two pipes.
+- `portable-pty` 0.9.0 would drain and resize better. It cannot pass the line of a batch file as it
+  is, switches on two flags of ConPTY that Microsoft does not document, and writes the command line
+  to the log when a start fails. Its last release is from February 2025.
+- An empty screen that is cleared leaves an empty line above it in `alacritty_terminal`. Windows clears
+  the screen before the first word of each program, so we skip that.
 - `alacritty_terminal` 0.26 asks Windows for a `conpty.dll` before it uses the one of the system.
   Windows looks in the folder of the app, its own folders, the current folder and `PATH`.
   <https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order>

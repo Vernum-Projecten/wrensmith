@@ -5,6 +5,7 @@
 //!
 //! - `activity`: whether the program is busy or quiet
 //! - `owner`: the thread that has the screen, and nobody else touches it
+//! - `pasting`: which program can tell pasted text from typed text
 //! - `pipes`: the threads that read, write and wait for the end
 //!
 //! The interface sends a [`Command`] and gets frames and a [`Happening`]. A frame is only made
@@ -13,6 +14,7 @@
 
 mod activity;
 mod owner;
+mod pasting;
 mod pipes;
 
 use std::fmt;
@@ -100,6 +102,8 @@ pub(crate) enum Happening {
     /// The person has to agree with this text first.
     PasteWouldRun(String),
     PasteTooLong,
+    /// The program does not read, so typed text is lost. Or it is no longer lost.
+    Deaf(bool),
 }
 
 /// Is what reaches the thread with the screen.

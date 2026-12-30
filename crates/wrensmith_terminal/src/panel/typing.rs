@@ -23,6 +23,8 @@ pub(super) struct Typing {
     pub(super) composing: Option<SharedString>,
     /// When the person last pressed a key.
     pub(super) last: Option<Instant>,
+    /// The program does not read, and typed text is lost.
+    pub(super) is_deaf: bool,
 }
 
 impl TerminalPanel {

@@ -24,6 +24,8 @@ terminal:
     could_not_start: "%{name} could not start"
     start_again: "Start again"
     try_again: "Try again"
+    # Shown when a program takes no text for so long that new text is thrown away.
+    deaf: "The program does not read. What you type now is lost."
     # Shown while the arrow keys select text.
     marking: "Arrow keys move, Shift selects, Enter copies, Escape ends"
   why:

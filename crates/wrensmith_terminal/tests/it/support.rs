@@ -150,10 +150,30 @@ pub(crate) fn show_raw(
         .argument(Word::path(&file)?))
 }
 
+/// Describes a shell that shows a prompt and does not know pasting.
+#[cfg(unix)]
+pub(crate) fn shell(folder: &std::path::Path) -> Result<Start, Box<dyn Error>> {
+    let shell = Program::of_the_system(std::path::Path::new("/bin/sh"))?;
+    Ok(Start::new(shell, Folder::elsewhere(folder)?)
+        .argument(Word::fixed("-i"))
+        .set("PS1", Word::fixed("ask> ")))
+}
+
 impl Terminal {
     /// Lets the window hear and draw until something is true.
     pub(crate) fn until(
         &self,
+        cx: &mut VisualTestContext,
+        what: &str,
+        is_true: impl FnMut(&mut VisualTestContext) -> bool,
+    ) {
+        self.until_with(draw, cx, what, is_true);
+    }
+
+    /// Does the same with another way to draw.
+    pub(crate) fn until_with(
+        &self,
+        draw: fn(&mut VisualTestContext),
         cx: &mut VisualTestContext,
         what: &str,
         mut is_true: impl FnMut(&mut VisualTestContext) -> bool,
@@ -205,6 +225,16 @@ pub(crate) fn draw(cx: &mut VisualTestContext) {
     // Pauses of the interface pass at once.
     cx.executor().advance_clock(Duration::from_millis(100));
     cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// Draws while a program writes without a pause.
+///
+/// A window of a test draws each frame at once and not with a screen, so one frame leads to the next,
+/// and there is always something left to do. What waits for that never comes back, as [`draw`] does.
+pub(crate) fn draw_a_while(cx: &mut VisualTestContext) {
+    let begun = Instant::now();
+    while begun.elapsed() < Duration::from_millis(50) && cx.executor().tick() {}
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 

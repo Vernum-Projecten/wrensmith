@@ -49,7 +49,7 @@ cannot make untrusted code safe.
 | T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
 | T-30 | A repository belongs to another user of the computer, who changes its settings so that Git starts a program as you. | The app compares the owner as Git does, before each command, and gives no proof for Git in such a folder. Only your own `safe.directory` allows it, and the app never writes there. |
 | T-46 | Text in the terminal, from a file or a page that a tool shows, holds sequences that reach the clipboard, mislead with a title, open an address or answer with a command. | Every sequence goes through a list of what is allowed. The table below says it for each. |
-| T-47 | Text from a page runs as soon as it is pasted in the terminal. | A paste with the end of a line shows its text and asks, unless the program said that it knows pasted text. Then the marks around it are cleaned out of the text, so that it cannot end them. |
+| T-47 | Text from a page runs as soon as it is pasted in the terminal. | A paste with the end of a line shows its text and asks, unless it is certain that the program with the keyboard knows pasted text. The sequence alone does not count, because a file that is shown can hold it (ADR 0043). For a program that knows it, the marks around it are cleaned out of the text, so that it cannot end them. |
 | T-48 | A program writes without end, or marks and addresses without number, until the computer has no memory. | Limits for the lines, the marks, the addresses, the answers and the bytes that wait. The program waits when they are full. |
 | T-34 | A project holds a library with the name of one that the engine loads, such as `vulkan-1.dll` or `dxcompiler.dll`. Windows also looks for these in the current folder. | The engine goes to the folder of its own program before it loads any, and takes the compiler for DirectX 12 only by its whole path ([ADR 0040](adr/0040-directx-compiler.md)). |
 | T-35 | A small file of a project asks for more than the computer has: a picture that unpacks to gigabytes, a model that counts values without data or holds a part twice, a file that is never done. | The engine measures pictures and models before it unpacks them. Below that, it watches its own memory, and ends with the name of the scene before the computer suffers ([ADR 0039](adr/0039-scene-files.md)). |
@@ -73,7 +73,10 @@ pages of the other terminals. The tests are in
 | Move, resize or hide the window (CSI t) | Nothing | xterm has it off |
 | Pictures, files and messages (OSC 9, 777, 1337, Sixel, Kitty) | Nothing | Some show them |
 | Bell | The panel tells the app. No sound | A sound or a sign |
-| Paste marks (mode 2004), mouse, focus and the keyboard of kitty | Used as the program asks | The same |
+| Paste marks (mode 2004) | The marks are sent as the program asks. They only spare the question when it is certain who asked | The sequence alone spares it |
+| Mouse, focus and the keyboard of kitty | Used as the program asks | The same |
+| Hidden text (SGR 8) | Spaces take its place, so it is never copied, found or read aloud | Hidden and still copied |
+| Repeat a sign (CSI b) | At most 64 screens at once | Up to 65,535 signs for each six bytes |
 
 A program can still draw anything inside its own terminal, also a false question of a shell. It cannot
 draw outside it.

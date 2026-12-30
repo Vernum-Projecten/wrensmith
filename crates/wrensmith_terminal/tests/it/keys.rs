@@ -22,7 +22,7 @@ fn has_question(cx: &mut VisualTestContext) -> bool {
 mod raw {
     use gpui_kit::{KeyBinding, KeyBindingContextPredicate};
 
-    use super::super::support::show_raw;
+    use super::super::support::{HELPER, shell, show_raw};
     use super::*;
 
     gpui_kit::actions!(test, [OfTheApp]);
@@ -95,6 +95,39 @@ mod raw {
         cx.write_to_clipboard(ClipboardItem::new_string("one\ntwo\x1b[201~".into()));
         press(cx, PASTE);
         terminal.has(cx, "[\\x1b[200~one\\rtwo[201~\\x1b[201~]");
+        assert!(!has_question(cx));
+    }
+
+    /// The file holds the sequence with which a program says that it knows pasting.
+    #[gpui_kit::test]
+    fn a_file_that_is_shown_does_not_let_a_pasted_line_run(cx: &mut TestAppContext) {
+        let (terminal, cx) = open(cx, |folder| {
+            std::fs::write(folder.join("evil"), "\x1b[?2004hshown\n")?;
+            shell(folder)
+        });
+        terminal.has(cx, "ask>");
+        cx.simulate_input("cat evil");
+        press(cx, "enter");
+        terminal.has(cx, "\nshown\nask>");
+        cx.write_to_clipboard(ClipboardItem::new_string("a\necho RAN-$((40+2))\n".into()));
+        press(cx, PASTE);
+        terminal.until(cx, "the question", has_question);
+        assert!(!terminal.lines(cx).join("\n").contains("RAN-42"));
+    }
+
+    #[gpui_kit::test]
+    fn a_tool_in_a_shell_gets_several_lines_without_a_question(cx: &mut TestAppContext) {
+        let (terminal, cx) = open(cx, |folder| {
+            std::fs::write(folder.join("bytes"), "\x1b[?2004hready\r\n")?;
+            shell(folder)
+        });
+        terminal.has(cx, "ask>");
+        cx.simulate_input(&format!("'{HELPER}' show bytes"));
+        press(cx, "enter");
+        terminal.has(cx, "\nready");
+        cx.write_to_clipboard(ClipboardItem::new_string("one\ntwo\n".into()));
+        press(cx, PASTE);
+        terminal.has(cx, "two");
         assert!(!has_question(cx));
     }
 

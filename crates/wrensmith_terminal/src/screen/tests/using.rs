@@ -133,3 +133,13 @@ fn a_selection_survives_a_new_height_and_a_search_a_new_width() {
     screen.search_further(true);
     assert_eq!(screen.selected().as_deref(), Some("two"));
 }
+
+/// Windows clears the screen before the first word of a program.
+#[test]
+fn all_text_begins_with_the_first_line() {
+    let start = "\x1b[?9001h\x1b[?1004h\x1b[?25l\x1b[2J\x1b[m\x1b[H";
+    let mut screen = after(format!("{start}one two\r\nthree\r\n\x1b]0;a\x07\x1b[?25h"));
+    screen.select_all();
+    let text = screen.selected().unwrap_or_default();
+    assert_eq!(text.trim_end(), "one two\nthree", "{text:?}");
+}

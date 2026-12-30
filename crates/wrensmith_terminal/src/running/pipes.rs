@@ -121,18 +121,19 @@ impl Pipes {
         drop(self.used.send(part));
     }
 
-    /// Sends bytes to the program, and drops them when it has not read for very long.
-    pub(super) fn type_in(&self, bytes: Vec<u8>) {
+    /// Sends bytes to the program. Drops them and says `false` when it has not read for very long.
+    pub(super) fn type_in(&self, bytes: Vec<u8>) -> bool {
         if bytes.is_empty() {
-            return;
+            return true;
         }
         let waiting = self.waiting.fetch_add(bytes.len(), Ordering::Relaxed);
         if waiting > WAITING {
             self.waiting.fetch_sub(bytes.len(), Ordering::Relaxed);
-            tracing::warn!("a program does not read, so typed text was dropped");
-            return;
+            return false;
         }
+        // NOTE: the thread is only gone when the program is.
         drop(self.input.send(bytes));
+        true
     }
 
     /// Ends what a program left behind. This can take as long as the limit, so it has a thread.

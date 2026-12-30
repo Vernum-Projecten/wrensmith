@@ -300,7 +300,9 @@ shell, and `--example pictures` draws every state.
 - **The cursor** is hollow without the focus. It stops blinking after ten seconds without a key, and
   never blinks with reduced motion.
 - **Questions.** An address and a paste that runs show their full text first. `Enter` opens an address.
-  For a paste it says no.
+  For a paste it says no. The list of all addresses on the screen leads to the same question.
+- **A program that does not read** is named in the bar at the bottom, once 32 MB of typed or pasted
+  text wait for it and new text is lost.
 - **Selecting with the keyboard** says its keys in the bar at the bottom.
 - **A screen reader** reads the lines on the screen. It hears new ones when the program pauses, or after
   five seconds when it does not. What the person just typed is left out. When much text comes, only

@@ -121,6 +121,40 @@ fn an_address_only_opens_after_a_question(cx: &mut TestAppContext) {
     });
 }
 
+/// The list has no room for a long address, and the end of it can be another host.
+#[gpui_kit::test]
+fn an_address_of_the_list_only_opens_after_a_question(cx: &mut TestAppContext) {
+    let evil = "https://github.com-login-0123456789012345678901234567890123456789@evil.example/x";
+    let (terminal, cx) = open(cx, |folder| {
+        show(folder, format!("{evil}\r\nhttps://docs.example/\r\nready"))
+    });
+    terminal.has(cx, "ready");
+    cx.dispatch_action(OpenLink);
+    let asks =
+        |cx: &mut VisualTestContext| cx.update(gpui_kit::component::WindowExt::has_active_dialog);
+    terminal.until(cx, "the list", asks);
+    draw(cx);
+    let label = |cx: &mut VisualTestContext, number: usize| {
+        let id = ("terminal-address", number);
+        cx.update(|window, _| window.find(id).label().map(str::to_owned))
+    };
+    let number = usize::from(label(cx, 0).as_deref() != Some(evil));
+    assert_eq!(label(cx, number).as_deref(), Some(evil));
+    cx.update(|window, cx| window.click(("terminal-address", number), cx));
+    let shown = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            let preview = window.try_find("terminal-preview")?;
+            preview.label().map(str::to_owned)
+        })
+    };
+    terminal.until(cx, "the question", |cx| shown(cx).as_deref() == Some(evil));
+    assert_eq!(cx.opened_url(), None);
+    answer(cx, &["enter"]);
+    terminal.until(cx, "the browser", |cx| {
+        cx.opened_url().as_deref() == Some(evil)
+    });
+}
+
 #[gpui_kit::test]
 fn older_lines_come_back_with_the_keyboard_and_the_wheel(cx: &mut TestAppContext) {
     let text = numbered(500, ".");

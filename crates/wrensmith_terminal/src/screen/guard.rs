@@ -1,12 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use alacritty_terminal::grid::Dimensions as _;
+use alacritty_terminal::index::Line;
+use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{
     Attr, CharsetIndex, ClearMode, CursorShape, CursorStyle, Handler, Hyperlink, KeyboardModes,
-    KeyboardModesApplyBehavior, LineClearMode, Mode, NamedColor, PrivateMode, Rgb, StandardCharset,
-    TabulationClearMode,
+    KeyboardModesApplyBehavior, LineClearMode, Mode, NamedColor, NamedPrivateMode, PrivateMode,
+    Rgb, StandardCharset, TabulationClearMode,
 };
+use unicode_width::UnicodeWidthChar as _;
 
 use super::address::Address;
 use super::budget::Budget;
@@ -31,6 +35,11 @@ pub(super) struct Guard<'a> {
     pub(super) palette: &'a Palette,
     /// Width and height of the whole terminal in pixels.
     pub(super) pixels: (u16, u16),
+    /// How many signs these bytes may still write. A few bytes can ask to repeat one sign 65,535
+    /// times.
+    pub(super) signs: usize,
+    /// The program said that it can tell pasted text from typed text.
+    pub(super) asked_for_pasting: &'a mut bool,
 }
 
 impl Guard<'_> {
@@ -83,7 +92,6 @@ impl Handler for Guard<'_> {
         save_cursor_position();
         restore_cursor_position();
         clear_line(mode: LineClearMode);
-        clear_screen(mode: ClearMode);
         clear_tabs(mode: TabulationClearMode);
         set_tabs(interval: u16);
         reverse_index();
@@ -91,7 +99,6 @@ impl Handler for Guard<'_> {
         set_mode(mode: Mode);
         unset_mode(mode: Mode);
         report_mode(mode: Mode);
-        set_private_mode(mode: PrivateMode);
         unset_private_mode(mode: PrivateMode);
         report_private_mode(mode: PrivateMode);
         set_scrolling_region(top: usize, bottom: Option<usize>);
@@ -108,9 +115,50 @@ impl Handler for Guard<'_> {
 
     #[inline]
     fn input(&mut self, sign: char) {
+        let Some(left) = self.signs.checked_sub(1) else {
+            return;
+        };
+        self.signs = left;
+        if self
+            .term
+            .grid()
+            .cursor
+            .template
+            .flags
+            .contains(Flags::HIDDEN)
+        {
+            // Nobody can copy, find or hear what nobody can see.
+            for _ in 0..sign.width().unwrap_or_default() {
+                self.term.input(' ');
+            }
+            return;
+        }
         if self.budget.takes(self.term, sign) {
             self.term.input(sign);
         }
+    }
+
+    /// Clears the screen. `alacritty_terminal` keeps the old text above it, and would keep an empty
+    /// line of an empty screen. Windows clears it before the first word of each program.
+    fn clear_screen(&mut self, mode: ClearMode) {
+        let grid = self.term.grid();
+        let is_plain = grid.cursor.template.bg == Cell::default().bg;
+        let mut lines = (0..grid.screen_lines()).map(|line| &grid[Line::from(line)]);
+        let is_empty = |cell: &Cell| *cell == Cell::default();
+        if matches!(mode, ClearMode::All)
+            && is_plain
+            && lines.all(|line| line.into_iter().all(is_empty))
+        {
+            return;
+        }
+        self.term.clear_screen(mode);
+    }
+
+    fn set_private_mode(&mut self, mode: PrivateMode) {
+        if mode == PrivateMode::Named(NamedPrivateMode::BracketedPaste) {
+            *self.asked_for_pasting = true;
+        }
+        self.term.set_private_mode(mode);
     }
 
     fn bell(&mut self) {

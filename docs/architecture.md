@@ -325,7 +325,10 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   `alacritty_terminal` opens ConPTY. An app that a script started with `&` ignores Ctrl+C, and its
   programs in a terminal do not. On macOS the app keeps the terminal open until the program ended,
   because the system drops words that nobody read within a second. The program sees `TERM=xterm-256color`, and no variable of the
-  terminal that Wrensmith itself was started from.
+  terminal that Wrensmith itself was started from. Names that begin like a terminal, such as `KITTY_`,
+  go by a rule, and a short list has the others. Settings such as `KITTY_CONFIG_DIRECTORY` stay.
+- **Closing a terminal on Windows.** Before Windows 11 24H2, closing waits until somebody has read all
+  that the program still writes. So one thread closes and another one reads.
 
 What it does not do:
 
@@ -353,9 +356,9 @@ What it does not do:
 - An app that is killed in the moment between a start and writing it down leaves that program
   running.
 - On Windows, a program without a window does not hear that it is asked to end. A program in
-  the terminal joins its job just after its start there, so a child from before that moment
-  stays outside. A variable cannot be left out there, so it is empty, and `InTerminal::left_out`
-  names each one.
+  the terminal joins its job just after its start there. The app then looks for what it already
+  started and puts that into the job too. Only something whose parent is gone by then stays outside. A
+  variable cannot be left out there, so it is empty.
 
 ### Opening, making and building a project
 

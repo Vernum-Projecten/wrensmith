@@ -63,6 +63,7 @@ impl TerminalPanel {
         self.session = None;
         self.frame = None;
         self.finding = None;
+        self.typing.is_deaf = false;
         self.reader.forget();
         self.state = State::Starting;
         window.focus(&self.focus, cx);
@@ -91,6 +92,7 @@ impl TerminalPanel {
             Happening::Ended(ended) => {
                 self.state = State::Ended(ended);
                 self.is_busy = false;
+                self.typing.is_deaf = false;
                 cx.emit(TerminalEvent::Ended(ended));
             }
             Happening::Busy => {
@@ -116,6 +118,7 @@ impl TerminalPanel {
                 return;
             }
             Happening::PasteWouldRun(text) => self.ask_to_paste(text, window, cx),
+            Happening::Deaf(is_deaf) => self.typing.is_deaf = is_deaf,
             Happening::PasteTooLong => questions::refuse_to_paste(window, cx),
         }
         cx.notify();

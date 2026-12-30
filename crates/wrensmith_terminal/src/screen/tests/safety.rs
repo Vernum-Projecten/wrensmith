@@ -17,6 +17,30 @@ fn nothing_reads_or_sets_the_clipboard() {
     assert_eq!(answer(&screen), "");
 }
 
+/// Somebody who copies a line would take along what the program did not show.
+#[test]
+fn hidden_text_is_not_there_to_copy_or_find() {
+    let mut screen = after("npm i \x1b[8m; evil \u{65e5}e\u{301}\x1b[0mpad");
+    assert_eq!(lines(&screen.frame())[0], "npm i           pad");
+    screen.select(Unit::Line, Place { line: 0, column: 0 }, false);
+    assert_eq!(screen.selected().as_deref(), Some("npm i           pad\n"));
+    screen.search("evil");
+    let found = screen.frame().found;
+    assert_eq!(found.map(|found| found.count), Some(0));
+}
+
+/// Six bytes can ask for 65,535 signs, and a program can write them without end.
+#[test]
+fn a_repeated_sign_fills_the_screen_and_holds_up_nothing() {
+    let begun = std::time::Instant::now();
+    let mut screen = after(format!("a{}", "\x1b[65535b".repeat(2_000)));
+    assert!(begun.elapsed() < std::time::Duration::from_secs(1));
+    assert_eq!(lines(&screen.frame())[..3], [&*"a".repeat(20); 3]);
+    // As much as a line needs is always there.
+    let mut screen = after("\x1b[H-\x1b[19b".repeat(500));
+    assert_eq!(lines(&screen.frame())[0], "-".repeat(20));
+}
+
 #[test]
 fn a_title_reaches_nothing_and_never_comes_back() {
     let mut screen =

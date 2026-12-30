@@ -143,11 +143,7 @@ impl Painter<'_> {
             ground = self.palette.found;
             is_plain = false;
         }
-        let sign = if is(Flags::HIDDEN) || cell.c.is_control() {
-            ' '
-        } else {
-            cell.c
-        };
+        let sign = if cell.c.is_control() { ' ' } else { cell.c };
         let goes_to = cell.hyperlink().and_then(|link| self.links.number(link));
         if !is_drawing(sign) {
             ink = self.readable(ink, ground);
@@ -158,9 +154,7 @@ impl Painter<'_> {
                 .map_or(ink, |color| self.palette.of(color, false, self.changed));
             contrast::readable(color, ground, LEAST_FOR_A_SHAPE)
         });
-        let marks = cell
-            .zerowidth()
-            .filter(|marks| !marks.is_empty() && !is(Flags::HIDDEN));
+        let marks = cell.zerowidth().filter(|marks| !marks.is_empty());
         Shown {
             sign,
             marks: marks.map(|marks| Arc::from(marks.iter().collect::<String>())),

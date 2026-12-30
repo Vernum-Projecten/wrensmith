@@ -10,7 +10,7 @@ use gpui_kit::{AppContext as _, TestAppContext};
 use wrensmith_process::{Ended, StartError, Word};
 use wrensmith_terminal::{State, TerminalEvent};
 
-use super::support::{draw, helper, open, press, show};
+use super::support::{draw, draw_a_while, helper, open, press, show};
 
 #[gpui_kit::test]
 fn a_program_shows_its_text_and_hears_the_person(cx: &mut TestAppContext) {
@@ -70,13 +70,13 @@ fn a_program_that_is_not_there_is_named(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_program_that_never_stops_writing_can_be_stopped_at_once(cx: &mut TestAppContext) {
     let (terminal, cx) = open(cx, |folder| helper(folder, "flood"));
-    terminal.until(cx, "a busy program", |_| {
+    terminal.until_with(draw_a_while, cx, "a busy program", |_| {
         terminal.has_event(TerminalEvent::Busy)
     });
     assert!(cx.read_entity(&terminal.panel, |panel, _| panel.is_busy()));
     let begun = Instant::now();
-    press(cx, "ctrl-c");
-    terminal.until(cx, "the end", |cx| {
+    cx.update(|window, cx| window.press("ctrl-c", cx));
+    terminal.until_with(draw_a_while, cx, "the end", |cx| {
         matches!(terminal.state(cx), State::Ended(_))
     });
     let took = begun.elapsed();
@@ -92,6 +92,37 @@ fn a_program_that_is_done_with_its_work_is_quiet(cx: &mut TestAppContext) {
     assert!(cx.read_entity(&terminal.panel, |panel, _| panel.wants_attention()));
     // One word is no work.
     assert!(!terminal.has_event(TerminalEvent::Busy));
+}
+
+/// Text is only lost when nobody can keep it any more, and the person sees it.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_program_that_does_not_read_is_named(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, |folder| {
+        let shell = wrensmith_process::Program::of_the_system(std::path::Path::new("/bin/sh"))?;
+        let folder = wrensmith_process::Folder::elsewhere(folder)?;
+        // The system throws away a long line that nobody reads, unless the program wants each key.
+        let script = "stty raw -echo; echo ready; exec sleep 600";
+        Ok(wrensmith_process::Start::new(shell, folder)
+            .argument(Word::fixed("-c"))
+            .argument(Word::fixed(script)))
+    });
+    terminal.has(cx, "ready");
+    let text = "a".repeat(15 * 1024 * 1024);
+    cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(text));
+    let said = |cx: &mut gpui_kit::VisualTestContext| {
+        cx.update(|window, _| {
+            let note = window.try_find("terminal-state")?;
+            note.label().map(str::to_owned)
+        })
+    };
+    assert_eq!(said(cx), None);
+    for _ in 0..4 {
+        cx.dispatch_action(gpui_kit::component::input::Paste);
+    }
+    terminal.until(cx, "the note", |cx| {
+        said(cx).is_some_and(|note| note.starts_with("The program does not read."))
+    });
 }
 
 #[gpui_kit::test]

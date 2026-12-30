@@ -39,8 +39,9 @@ impl Limiter {
                     let (first, after) = rest.split_at(1);
                     self.place = match first {
                         [b']'] => Place::Inside(0),
-                        [ESCAPE] => Place::AfterEscape,
-                        _ => Place::Outside,
+                        [CANCEL | SUBSTITUTE | b' '..=b'~'] => Place::Outside,
+                        // The parser obeys or skips these, and still waits for the sequence.
+                        _ => Place::AfterEscape,
                     };
                     pass(first);
                     after
@@ -90,6 +91,9 @@ impl Limiter {
 
 #[cfg(test)]
 mod tests {
+    use alacritty_terminal::vte::{Parser, Perform};
+    use proptest::prelude::*;
+
     use super::*;
 
     fn passed(parts: &[&[u8]]) -> Vec<u8> {
@@ -107,6 +111,61 @@ mod tests {
         let after = passed(&[b"one\x1b", b"]2;", &long, &long, b"\x07two\x1b[0m"]);
         assert_eq!(after.len(), "one\x1b]\x07two\x1b[0m".len() + LONGEST);
         assert!(after.ends_with(b"aaa\x07two\x1b[0m"));
+    }
+
+    /// Keeps the length of the longest sequence for the system that the parser really got.
+    #[derive(Default)]
+    struct Longest(usize);
+
+    impl Perform for Longest {
+        fn osc_dispatch(&mut self, parts: &[&[u8]], _: bool) {
+            let all = parts.iter().map(|part| part.len()).sum();
+            self.0 = self.0.max(all);
+        }
+    }
+
+    fn pieces() -> impl Strategy<Value = Vec<Vec<u8>>> {
+        let short = prop::sample::select(vec![
+            &b"\x1b"[..],
+            b"\x1b]2;",
+            b"\x1b\n]2;",
+            b"]2;",
+            b"]",
+            b"[",
+            b"P",
+            b"X",
+            b" ",
+            b"\\",
+            b"\n",
+            b"\0",
+            b"\x7f",
+            b"\x07",
+            b"\x18",
+            b"\x1a",
+            b"\xf0",
+            b"\x9f\x98",
+            b"\x9d",
+            b"text",
+        ]);
+        let piece = prop_oneof![
+            8 => short.prop_map(<[u8]>::to_vec),
+            1 => Just(vec![b'a'; LONGEST + 100]),
+        ];
+        prop::collection::vec(piece, 1..20)
+    }
+
+    proptest! {
+        /// The limiter follows the parser by itself, so both have to agree about every stream.
+        #[test]
+        fn the_parser_never_gets_a_longer_one(pieces in pieces()) {
+            let mut limiter = Limiter::default();
+            let mut parser = Parser::new();
+            let mut longest = Longest::default();
+            for piece in pieces.iter().map(Vec::as_slice).chain([&b"\x07"[..]]) {
+                limiter.feed(piece, |part| parser.advance(&mut longest, part));
+            }
+            prop_assert!(longest.0 <= LONGEST, "{}", longest.0);
+        }
     }
 
     #[test]

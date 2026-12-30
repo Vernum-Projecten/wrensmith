@@ -11,6 +11,7 @@ use gpui_kit::{Keystroke, Modifiers};
 use wrensmith_process::{Ended, StartError, TerminalSize};
 
 use super::activity::Activity;
+use super::pasting::Pasting;
 use super::pipes::{self, Pipes};
 use super::{Command, Happening, Message};
 use crate::input::{self, Button, Mouse, Movement, Pasted};
@@ -59,6 +60,8 @@ pub(super) fn run(
         size,
         wanted_size: None,
         activity: Activity::default(),
+        pasting: Pasting::default(),
+        is_deaf: false,
         changed: Some(Instant::now()),
         was_drawn,
         ended: None,
@@ -77,6 +80,9 @@ struct Owner {
     /// The last size of many while a person drags the edge of a window.
     wanted_size: Option<TerminalSize>,
     activity: Activity,
+    pasting: Pasting,
+    /// The program did not read for so long that typed text is lost.
+    is_deaf: bool,
     /// When the first change came that no frame has yet.
     changed: Option<Instant>,
     /// The interface is ready for a new frame.
@@ -136,6 +142,7 @@ impl Owner {
         let now = Instant::now();
         if self.screen.waits_until().is_some_and(|until| until <= now) {
             self.screen.wait_no_longer();
+            self.look_for_pasting();
             self.has_changed();
         }
         if self.activity.looks(now) {
@@ -177,7 +184,9 @@ impl Owner {
         match message {
             Message::Output(part, read) => {
                 self.resize();
+                self.pasting.sees(self.pipes.terminal.foreground());
                 self.screen.feed(part.get(..read).unwrap_or_default());
+                self.look_for_pasting();
                 self.pipes.give_back(part);
                 self.pipes.type_in(self.screen.take_replies());
                 if self.screen.take_bell() {
@@ -273,7 +282,15 @@ impl Owner {
         }
     }
 
+    fn look_for_pasting(&mut self) {
+        if self.screen.takes_pasting() {
+            self.pasting.is_asked_for();
+        }
+    }
+
     fn paste(&mut self, text: &str, agreed: bool) {
+        self.pasting.sees(self.pipes.terminal.foreground());
+        let agreed = agreed || self.pasting.is_known() && self.screen.modes().knows_pasting();
         match input::prepare(text, self.screen.modes(), agreed) {
             Pasted::Ready(bytes) => self.type_in(bytes),
             Pasted::WouldRun(text) => self.interface.tell(Happening::PasteWouldRun(text)),
@@ -289,7 +306,13 @@ impl Owner {
         self.activity.typed(Instant::now());
         self.screen.select_nothing();
         self.screen.scroll_to_the_bottom();
-        self.pipes.type_in(bytes);
+        self.pasting.sees(self.pipes.terminal.foreground());
+        self.pasting.tells(&bytes);
+        let is_deaf = !self.pipes.type_in(bytes);
+        if is_deaf != self.is_deaf {
+            self.is_deaf = is_deaf;
+            self.interface.tell(Happening::Deaf(is_deaf));
+        }
     }
 
     fn send(&self, bytes: Vec<u8>) {
