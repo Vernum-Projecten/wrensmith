@@ -3,7 +3,7 @@
 
 //! What a program gets as its environment.
 
-use wrensmith_process::Word;
+use wrensmith_process::{FindError, Program, Programs, Source, Word};
 
 use crate::support::{Answer, App, HELPER, all_said};
 
@@ -23,6 +23,26 @@ fn a_program_gets_the_environment_with_the_changes() -> Answer {
     assert!(variables.contains(&"KEPT=of the user"));
     assert!(variables.contains(&"ADDED=port=8080"));
     assert!(!text.contains("TAKEN"));
+    Ok(())
+}
+
+#[test]
+fn a_setup_that_asks_nobody_gives_only_its_own_variables() -> Answer {
+    let mut app = App::new()?;
+    // Every system has this one in its own `PATH`.
+    let tool = if cfg!(windows) { "cmd" } else { "sh" };
+    app.set("PATH", app.path("empty"));
+    let mut setup = app.setup();
+    setup.asks_the_system = false;
+    let programs = Programs::open(setup)?;
+    for _ in 0..2 {
+        let origin = programs.wait_for_environment();
+        assert_eq!(origin.source, Source::TheApp);
+        assert!(origin.problem.is_none());
+        let found = programs.find(&Program::named(tool), None);
+        assert_eq!(found, Err(FindError::NotInPath(tool.into())));
+        programs.refresh()?;
+    }
     Ok(())
 }
 

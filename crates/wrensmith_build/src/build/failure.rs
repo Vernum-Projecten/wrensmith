@@ -19,6 +19,8 @@ pub enum Failure {
     ToolchainMissing(String),
     /// The linker is missing. Show the check of the computer.
     LinkerMissing,
+    /// The linker could not put the program together. The message has its words.
+    Linking,
     /// A library of the system is missing, by the name that `pkg-config` has for it.
     LibraryMissing(String),
     /// Something else. The details of the build have the words of Cargo.
@@ -30,7 +32,7 @@ pub enum Failure {
 /// A project can write any of these words, for example in a build script. The answer decides
 /// what the app advises, and nothing more.
 pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure {
-    let mut lines = words
+    let lines = words
         .lines()
         .chain(general.iter().flat_map(|message| message.lines()));
     let has = |test: &dyn Fn(&str) -> bool| lines.clone().any(test);
@@ -46,8 +48,11 @@ pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure
     if has(&is_linker_missing) {
         return Failure::LinkerMissing;
     }
-    if let Some(name) = lines.find_map(missing_library) {
+    if let Some(name) = lines.clone().find_map(missing_library) {
         return Failure::LibraryMissing(name);
+    }
+    if lines.clone().any(|line| linker_ended(line).is_some()) {
+        return Failure::Linking;
     }
     if has_errors {
         Failure::Code
@@ -108,6 +113,20 @@ fn is_no_network(line: &str) -> bool {
 fn is_linker_missing(line: &str) -> bool {
     (line.contains("linker `") && line.contains("` not found"))
         || line.contains("invalid active developer path")
+        || linker_ended(line).is_some_and(|(linker, status)| {
+            // The `link.exe` of Git is another program. Numbers of Microsoft have four digits.
+            // https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-errors-and-warnings
+            let code = status.strip_prefix("exit code: ");
+            let code = code.and_then(|code| code.trim().parse::<u32>().ok());
+            linker == "link.exe" && code.is_some_and(|code| !(1000..=9999).contains(&code))
+        })
+}
+
+/// Reads which linker failed, and how it ended.
+fn linker_ended(line: &str) -> Option<(&str, &str)> {
+    // NOTE: rustc 1.101 `rustc_codegen_ssa/src/diagnostics.rs` writes this in `LinkingFailed`.
+    let (_, rest) = line.split_once("linking with `")?;
+    rest.split_once("` failed: ")
 }
 
 fn missing_library(line: &str) -> Option<String> {
@@ -148,6 +167,18 @@ mod tests {
                 Failure::ToolchainMissing("1.80.0-aarch64-apple-darwin".into()),
             ),
             ("error: linker `link.exe` not found", Failure::LinkerMissing),
+            (
+                "error: linking with `link.exe` failed: exit code: 1\nlink: extra operand",
+                Failure::LinkerMissing,
+            ),
+            (
+                "error: linking with `link.exe` failed: exit code: 1104",
+                Failure::Linking,
+            ),
+            (
+                "error: linking with `cc` failed: exit status: 1",
+                Failure::Linking,
+            ),
             (
                 "The system library `alsa` required by crate `alsa-sys` was not found.",
                 Failure::LibraryMissing("alsa".into()),

@@ -38,7 +38,11 @@ fn without_git_the_project_stays_whole() -> Answer {
     let mut app = App::new()?;
     app.set("PATH", app.path("empty"));
     let project = app.trust(&app.game("fn main() {}")?)?;
-    let answer = start_repository(&*app.open()?, &project, &Places::usual(app.path("home")));
+    let answer = start_repository(
+        &*app.open_alone()?,
+        &project,
+        &Places::usual(app.path("home")),
+    );
     assert_eq!(answer, Err(RepositoryError::NoGit));
     Ok(())
 }

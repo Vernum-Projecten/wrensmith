@@ -7,7 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use wrensmith_build::{Build, Failure, NotStarted, Outcome, Phase, Place, Weight};
+use wrensmith_build::{Build, BuildEvent, Failure, NotStarted, Outcome, Phase, Place, Weight};
 
 use crate::support::{Answer, App, LONG, listen, the_game};
 
@@ -18,7 +18,7 @@ fn a_game_is_built_with_its_progress() -> Answer {
     let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
     let told = listen(&build, LONG)?;
     let Outcome::Succeeded { program } = &told.outcome else {
-        return Err(format!("{:?} {}", told.outcome, build.details()).into());
+        return Err(format!("{told:#?} {}", build.details()).into());
     };
     let program = program.as_ref().ok_or("no program")?;
     assert!(program.is_file());
@@ -48,7 +48,10 @@ fn mistakes_in_the_code_come_with_their_place() -> Answer {
     let folder = app.game("fn main() {\n    let one: u32 = \"a\";\n    nothing();\n}")?;
     let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
     let told = listen(&build, LONG)?;
-    assert!(matches!(told.outcome, Outcome::Failed(Failure::Code)));
+    assert!(
+        matches!(told.outcome, Outcome::Failed(Failure::Code)),
+        "{told:#?}"
+    );
     let errors = told
         .messages
         .iter()
@@ -76,7 +79,10 @@ fn a_build_can_be_stopped_with_everything_that_it_started() -> Answer {
     let begun = Instant::now();
     while !folder.join("started").exists() {
         assert!(begun.elapsed() < LONG, "{}", build.details());
-        drop(build.wait(Duration::from_millis(50)));
+        // Without this the reason would be lost, and the test would wait for its whole limit.
+        if let Some(BuildEvent::Message(message)) = build.wait(Duration::from_millis(50)) {
+            return Err(format!("{message:#?}").into());
+        }
     }
     let asked = Instant::now();
     build.stop();
@@ -87,7 +93,10 @@ fn a_build_can_be_stopped_with_everything_that_it_started() -> Answer {
     app.write("game/build.rs", "fn main() {}")?;
     let again = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
     let told = listen(&again, LONG)?;
-    assert!(matches!(told.outcome, Outcome::Succeeded { .. }));
+    assert!(
+        matches!(told.outcome, Outcome::Succeeded { .. }),
+        "{told:#?}"
+    );
     Ok(())
 }
 
@@ -147,7 +156,11 @@ fn without_cargo_the_build_does_not_start() -> Answer {
     let mut app = App::new()?;
     app.set("PATH", app.path("empty"));
     let folder = app.game("fn main() {}")?;
-    let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
+    let build = Build::start(
+        &app.open_alone()?,
+        &app.trust(&folder)?,
+        &the_game(&folder)?,
+    )?;
     let told = listen(&build, LONG)?;
     assert!(
         matches!(&told.outcome, Outcome::NotStarted(NotStarted::Cargo(_))),

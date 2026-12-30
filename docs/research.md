@@ -611,6 +611,10 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   <https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables> Those of
   the user are in `HKEY_CURRENT_USER\Environment`.
   <https://learn.microsoft.com/en-us/dotnet/api/system.environment.setenvironmentvariable>
+- `link.exe` of Microsoft fails with LNK1104 when the folder in `TMP` does not exist, and does not
+  try `TEMP`. Windows keeps `TMP` as `%USERPROFILE%\AppData\Local\Temp`, so it needs that name
+  filled in. Read on 2026-12-30.
+  <https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104>
 - Rust's standard library quotes the arguments of a `.bat` or `.cmd` file, and refuses a new
   line in them. Read in its source at 1.100.1.
   <https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/sys/args/windows.rs>

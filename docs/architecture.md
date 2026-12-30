@@ -179,7 +179,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   terminal, such as `.zshrc`, or not at all, `Programs::environment` says so and the app tells
   the user. Without an answer, programs get the app's own environment with the usual folders
   for tools. That also holds when the shell is on a disk that does not answer: after one second
-  more, programs go on without it, and an answer that comes later still counts. On Windows the app reads the present values from the registry.
+  more, programs go on without it, and an answer that comes later still counts. On Windows the app reads the present values from the registry. A new one that names an unknown variable is left out.
   `Programs::refresh` asks again, and a worse answer never takes the place of a better one.
   The app calls it from a "Look again" button, and when its window comes to the front while a
   program is missing.
@@ -284,8 +284,8 @@ has the reasons.
   because every other tool in `/usr/bin` opens a window when the tools of Apple are missing.
 - **A build** runs in threads of its own. It keeps the newest progress, at most 1,000 messages and the
   last 64 KiB of Cargo's words, so nobody has to listen for it to go on. It ends as built, stopped,
-  failed or not started. A failure says whether it was the code, the network, a full disk, a missing
-  toolchain, linker or library, or something else.
+  failed or not started. A failure says whether it was the code, the linker, the network, a full disk, a
+  missing toolchain, linker or library, or something else.
 
 What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
 milliseconds to minutes. It does not tell where a project without Git was downloaded from.

@@ -60,10 +60,13 @@ pub struct Setup {
     /// Programs wait at most a second longer for it, also when the shell does not even start.
     /// Then they get the environment of the app. An answer that comes later still counts.
     pub shell_limit: Duration,
+    /// Whether to ask the system for the present environment of the user: the login shell, or the
+    /// registry on Windows. Without it, programs get [`Setup::environment`] as it is.
+    pub asks_the_system: bool,
 }
 
 impl Setup {
-    /// Uses the usual time limit of 15 seconds for the shell.
+    /// Asks the system, with the usual time limit of 15 seconds for the shell.
     #[must_use]
     pub fn new(environment: Environment, app: PathBuf, records: PathBuf) -> Self {
         Self {
@@ -71,6 +74,7 @@ impl Setup {
             app,
             records,
             shell_limit: Duration::from_secs(15),
+            asks_the_system: true,
         }
     }
 }
@@ -121,7 +125,12 @@ impl Programs {
             setup,
             store: Arc::new(Store::asking()),
         });
-        Inner::ask_in_the_background(&inner, FIRST)?;
+        if inner.setup.asks_the_system {
+            Inner::ask_in_the_background(&inner, FIRST)?;
+        } else {
+            let environment = inner.setup.environment.clone();
+            inner.store.answered(Answer::as_it_is(environment));
+        }
         Ok(Self { inner, leftovers })
     }
 
@@ -157,6 +166,9 @@ impl Programs {
     ///
     /// Returns [`StartError::System`] when the system gives no thread for the question.
     pub fn refresh(&self) -> Result<(), StartError> {
+        if !self.inner.setup.asks_the_system {
+            return Ok(());
+        }
         if let Some(number) = self.inner.store.begin_again() {
             let last = self.inner.store.known();
             if let Err(error) = Inner::ask_in_the_background(&self.inner, number) {

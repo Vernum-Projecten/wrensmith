@@ -54,6 +54,9 @@ impl App {
             "PATHEXT",
             "ComSpec",
             "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "SystemDrive",
             "ProgramFiles",
             "ProgramFiles(x86)",
             "ProgramData",
@@ -90,12 +93,25 @@ impl App {
         fs::write(file, text)
     }
 
+    /// Opens what starts programs, with what the system knows about the user of this computer.
     pub(crate) fn open(&self) -> Result<Arc<Programs>, Box<dyn Error>> {
+        Ok(Arc::new(Programs::open(self.setup())?))
+    }
+
+    /// The same, with nothing but the variables of the test. On Windows the `PATH` in the registry
+    /// has the tools of the computer, so only this one can be without them.
+    pub(crate) fn open_alone(&self) -> Result<Arc<Programs>, Box<dyn Error>> {
+        let mut setup = self.setup();
+        setup.asks_the_system = false;
+        Ok(Arc::new(Programs::open(setup)?))
+    }
+
+    fn setup(&self) -> Setup {
         let environment: Environment = self.variables.iter().cloned().collect();
         let helper = env!("CARGO_BIN_EXE_wrensmith_build_helper").into();
         let mut setup = Setup::new(environment, helper, self.path("records"));
         setup.shell_limit = LONG * 2;
-        Ok(Arc::new(Programs::open(setup)?))
+        setup
     }
 
     /// Writes a game that uses a crate called `bevy` in its own folder, so nothing is downloaded.
