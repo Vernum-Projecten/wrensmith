@@ -1,0 +1,169 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! From the start of the process to its end.
+
+mod crash;
+mod graphics;
+mod log;
+mod plugins;
+
+use std::io::{self, IsTerminal as _};
+use std::panic::{self, AssertUnwindSafe};
+use std::process::{self, ExitCode};
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::Duration;
+
+use bevy::app::App;
+use tracing::{error, info};
+use wrensmith_link::Invitation;
+use wrensmith_link::engine::{Abilities, Introduction, Link};
+use wrensmith_link::message::{Event, Leaving, Text};
+
+use crate::pace::{self, Ended};
+use crate::picture;
+use crate::scene::Problems;
+pub(crate) use graphics::CardWatch;
+use graphics::Graphics;
+
+/// The version of Bevy that draws, which is the one in `Cargo.toml`.
+pub const BEVY: &str = "0.20.1";
+
+/// How long the app may take to let the engine in.
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
+
+/// How long the last message of a crash gets to leave the process.
+const LAST_WORDS: Duration = Duration::from_millis(200);
+
+/// What a process returns after a panic, the same number that Rust uses.
+const CRASHED: i32 = 101;
+
+/// Joins the app that started this process, and works until one of the two ends.
+///
+/// `more` adds to the Bevy app before it runs, such as the types of a game.
+///
+/// After a crash this ends the process itself, without a goodbye. The app knows by that that it
+/// can start the engine again.
+pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
+    log::start();
+    crash::describe_panics();
+    let input = io::stdin();
+    if input.is_terminal() {
+        error!("this program is the engine of Wrensmith. Start Wrensmith, which starts it");
+        return ExitCode::FAILURE;
+    }
+    let invitation = match Invitation::get(input.lock()) {
+        Ok(invitation) => invitation,
+        Err(error) => {
+            error!("{error}. Only Wrensmith can start this program");
+            return ExitCode::FAILURE;
+        }
+    };
+    // The app counts the seconds of silence from the moment that the engine is in, so what can
+    // take long comes before that.
+    let graphics = Graphics::find();
+    let link = match introduction().map(|ours| Link::join(invitation, ours, LONGEST_WAIT)) {
+        Ok(Ok(link)) => link,
+        Ok(Err(error)) => {
+            error!("the engine cannot join Wrensmith: {error}");
+            return ExitCode::FAILURE;
+        }
+        Err(error) => {
+            error!("the engine has no proper version: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some(graphics) = graphics else {
+        error!("no graphics card can draw, and there is no driver that draws without one");
+        link.leave(Leaving::NoGraphics);
+        return ExitCode::FAILURE;
+    };
+    info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
+    let ended = work(&link, graphics, more);
+    info!("the engine ends: {ended:?}");
+    match ended {
+        Ended::Asked => ExitCode::SUCCESS,
+        Ended::Gone(_) => ExitCode::FAILURE,
+        Ended::Broken(why) => crash(&link, &why),
+    }
+}
+
+fn introduction() -> Result<Introduction, impl std::error::Error> {
+    let engine = env!("CARGO_PKG_VERSION").parse()?;
+    BEVY.parse().map(|bevy| Introduction {
+        engine,
+        bevy,
+        abilities: Abilities::all(),
+    })
+}
+
+/// Runs Bevy beside the thread that hands over the pictures.
+fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> Ended {
+    let device = graphics.device();
+    let same_device = device.clone();
+    let (copied, pictures) = channel();
+    thread::scope(|scope| {
+        let sender = thread::Builder::new().name("pictures".to_owned());
+        let sender =
+            sender.spawn_scoped(scope, move || picture::hand_over(&device, &pictures, link));
+        if let Err(error) = sender {
+            return Ended::Broken(format!("The system gives the engine no thread: {error}"));
+        }
+        let mut card = None;
+        let worked = panic::catch_unwind(AssertUnwindSafe(|| {
+            let software = graphics.is_software();
+            let mut app = plugins::app(graphics, copied);
+            more(&mut app);
+            if software {
+                app.world_mut().resource_mut::<Problems>().add(
+                    None,
+                    "No graphics card or driver was found, so the processor draws the view. \
+                     That is slow.",
+                );
+            }
+            app.finish();
+            app.cleanup();
+            let card = card.insert(Graphics::watch(&same_device));
+            pace::work(&mut app, link, card)
+        }));
+        worked.unwrap_or_else(|_| {
+            // The scope would wait for the other thread, which can wait for the graphics card.
+            let lost = card.as_ref().and_then(CardWatch::lost);
+            crash(
+                link,
+                lost.unwrap_or("The engine has a mistake and stopped."),
+            )
+        })
+    })
+}
+
+/// Tells the app what happened, and ends the process while the connection is still open.
+///
+/// Dropping the link would say goodbye, and the app would take that for a good end.
+fn crash(link: &Link, why: &str) -> ! {
+    error!("the engine stops: {why}");
+    let event = Event::Problem {
+        file: None,
+        text: Text::shortened(why),
+    };
+    if link.tell(event).is_ok() {
+        thread::sleep(LAST_WORDS);
+    }
+    #[expect(
+        clippy::exit,
+        reason = "a return would drop the link, which says goodbye"
+    )]
+    process::exit(CRASHED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BEVY;
+
+    #[test]
+    fn the_engine_names_the_bevy_that_it_is_built_with() {
+        let lock = include_str!("../../../../Cargo.lock");
+        assert!(lock.contains(&format!("name = \"bevy\"\nversion = \"{BEVY}\"\n")));
+    }
+}

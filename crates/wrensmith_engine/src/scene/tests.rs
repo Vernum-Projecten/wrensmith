@@ -1,0 +1,333 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Scenes and their files, without a graphics card.
+
+use std::error::Error;
+use std::fs;
+
+use bevy::MinimalPlugins;
+use bevy::app::App;
+use bevy::asset::AssetApp as _;
+use bevy::asset::io::{AssetReader as _, AssetReaderError, Reader as _};
+use bevy::camera::{Camera, Camera2d, Camera3d, Projection};
+use bevy::ecs::name::Name;
+use bevy::ecs::query::With;
+use bevy::ecs::query::Without;
+use bevy::image::Image;
+use bevy::math::Vec3;
+use bevy::tasks::block_on;
+use bevy::transform::TransformPlugin;
+use bevy::transform::components::Transform;
+use wrensmith_link::message::{Event, PathInProject, Refusal};
+use wrensmith_project::ProjectRoot;
+
+use super::document::{Document, parse};
+use super::files::Files;
+use super::{Problems, ScenePlugin, Scenes, add, close, close_all, read, show_open};
+use crate::pace::Redraw;
+use crate::view::{ViewCamera, ViewPlugin};
+
+type Outcome = Result<(), Box<dyn Error>>;
+
+const NOTHING: [&str; 0] = [];
+const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+
+fn app() -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        ScenePlugin::sources(),
+        ScenePlugin::assets(),
+        TransformPlugin,
+        ViewPlugin,
+        ScenePlugin,
+    ))
+    .init_asset::<Image>()
+    .init_resource::<Redraw>();
+    app.update();
+    app
+}
+
+fn path(text: &str) -> PathInProject {
+    PathInProject::try_from(text.to_owned()).expect("a path in a project")
+}
+
+fn document(text: &str) -> Document {
+    parse(text).unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+fn names(app: &mut App) -> Vec<String> {
+    let mut names = app.world_mut().query::<&Name>();
+    let mut names: Vec<String> = names.iter(app.world()).map(ToString::to_string).collect();
+    names.sort();
+    names
+}
+
+fn problems(app: &App) -> Vec<String> {
+    let problems = app.world().resource::<Problems>();
+    problems
+        .waiting()
+        .map(|event| match event {
+            Event::Problem { text, .. } => text.as_str().to_owned(),
+            _ => String::new(),
+        })
+        .collect()
+}
+
+/// Returns the reason and the line of a scene that cannot be read.
+fn mistake(text: &str) -> (String, Option<u32>) {
+    match parse(text) {
+        Err(Refusal::SceneNotReadable { problem, line }) => (problem.as_str().to_owned(), line),
+        Err(other) => panic!("{other:?}"),
+        Ok(_) => panic!("it can be read"),
+    }
+}
+
+#[test]
+fn a_mistake_in_a_scene_has_its_line() {
+    let (problem, line) = mistake("#A\n// Text\nbevy::Thing {\n    a: 1,\n    b ]\n}");
+    assert!(problem.contains(']'), "{problem}");
+    assert_eq!(line, Some(5));
+    let (problem, line) = mistake("#A\nbevy::Thing {\n    a: 1,\n\n\n");
+    assert!(problem.contains("too early"), "{problem}");
+    assert_eq!(line, Some(3));
+    let (_, line) = mistake("#A\n\nbevy::Thing { a: $ }");
+    assert_eq!(line, Some(3));
+    let (problem, _) = mistake("bevy::Thing { a: 1, a: 2 }");
+    assert!(problem.contains("duplicate"), "{problem}");
+}
+
+#[test]
+fn a_scene_that_goes_too_deep_is_refused() {
+    let nested = |depth: usize| {
+        let (open, close) = ("[".repeat(depth), "]".repeat(depth));
+        format!("a::B {{\n v: {open}{close} }}")
+    };
+    let (problem, line) = mistake(&nested(100_000));
+    assert!(problem.contains("256 brackets"), "{problem}");
+    assert_eq!(line, Some(2));
+    drop(document(&nested(200)));
+    // These brackets are only text.
+    drop(document(&format!("#A // {}", "[".repeat(1000))));
+    drop(document(&format!("a::B {{ v: \"{}\" }}", "[".repeat(1000))));
+}
+
+/// The deepest scene is also made and closed, on a stack as small as the one that Windows gives
+/// the first thread of a program.
+#[test]
+fn the_deepest_scene_fits_on_a_small_stack() -> Outcome {
+    let mut text = format!("#Deepest {TRANSFORM}");
+    for _ in 0..255 {
+        text = format!("#Around {TRANSFORM} bevy_ecs::hierarchy::Children [ {text} ]");
+    }
+    // The file is read on a thread with a large stack.
+    let scene = std::thread::Builder::new().stack_size(16 * 1024 * 1024);
+    let scene = scene
+        .spawn(move || document(&text))?
+        .join()
+        .expect("a scene that can be read");
+    let work = move || {
+        let mut app = app();
+        let file = path("assets/deep.bsn");
+        add(app.world_mut(), &file, scene);
+        app.update();
+        assert_eq!(names(&mut app).len(), 256);
+        close_all(app.world_mut());
+        assert_eq!(names(&mut app), NOTHING);
+    };
+    let small = std::thread::Builder::new().stack_size(1024 * 1024);
+    small
+        .spawn(work)?
+        .join()
+        .expect("a stack that is large enough");
+    Ok(())
+}
+
+#[test]
+fn a_scene_is_shown_hidden_and_closed() {
+    let mut app = app();
+    let world = app.world_mut();
+    let (first, second) = (path("assets/a.bsn"), path("assets/b.bsn"));
+    add(world, &first, document(&format!("#First {TRANSFORM}")));
+    add(world, &second, document(&format!("#Second {TRANSFORM}")));
+    assert_eq!(names(&mut app), ["Second"]);
+    assert!(show_open(app.world_mut(), &first));
+    assert_eq!(names(&mut app), ["First"]);
+    assert!(close(app.world_mut(), &first));
+    assert_eq!(names(&mut app), NOTHING, "the view is empty");
+    assert!(!close(app.world_mut(), &first), "it is closed already");
+    assert!(!show_open(app.world_mut(), &first));
+    assert!(show_open(app.world_mut(), &second), "this one stayed open");
+    close_all(app.world_mut());
+    assert_eq!(names(&mut app), NOTHING);
+    assert!(app.world().resource::<Scenes>().is_empty());
+}
+
+#[test]
+fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() {
+    let mut app = app();
+    let text = format!(
+        "bevy_ecs::hierarchy::Children [
+            #Goblin
+            {TRANSFORM}
+            village::Goblin {{ hunger: 3 }}
+            village::Mood::Angry
+            @village::House {{ rooms: 2 }}
+            --
+            :\"tree.bsn\"
+        ]"
+    );
+    let file = path("assets/village.bsn");
+    add(app.world_mut(), &file, document(&text));
+    assert_eq!(
+        names(&mut app),
+        ["Goblin"],
+        "the rest of the thing is there"
+    );
+    let told = problems(&app);
+    let has = |part: &str| told.iter().any(|text| text.contains(part));
+    assert!(has("village::Goblin, village::Mood::Angry"), "{told:?}");
+    assert!(has("village::House"), "{told:?}");
+    assert!(has("tree.bsn"), "{told:?}");
+    assert_eq!(told.len(), 3, "nothing is said twice: {told:?}");
+    // Another scene and back, and the document is still whole.
+    add(app.world_mut(), &path("assets/b.bsn"), document("#Other"));
+    assert!(show_open(app.world_mut(), &file));
+    let world = app.world_mut();
+    let syntax = world.remove_resource::<jackdaw_bsn::SceneBsnAst>();
+    let text = jackdaw_bsn::emit_scene(&syntax.expect("the open document"));
+    for part in [
+        "village::Goblin",
+        "hunger: 3",
+        "village::Mood::Angry",
+        "rooms: 2",
+        "tree.bsn",
+    ] {
+        assert!(text.contains(part), "{part} is gone from {text}");
+    }
+}
+
+#[test]
+fn a_value_that_does_not_fit_is_told() {
+    super::listen_to_the_reader();
+    let mut app = app();
+    let text = format!("#Bent {TRANSFORM} {{ size: 3 }}");
+    add(app.world_mut(), &path("assets/a.bsn"), document(&text));
+    assert_eq!(names(&mut app), ["Bent"]);
+    let told = problems(&app);
+    assert!(told.iter().any(|text| text.contains("size")), "{told:?}");
+}
+
+#[test]
+fn the_view_stands_where_the_camera_of_the_scene_stands() {
+    let mut app = app();
+    let text = format!(
+        "bevy_ecs::hierarchy::Children [
+            bevy_camera::components::Camera2d
+            --
+            {TRANSFORM} {{ translation: glam::Vec3 {{ x: 1.0, y: 0.0, z: 0.0 }} }}
+            bevy_ecs::hierarchy::Children [
+                bevy_camera::components::Camera3d
+                {TRANSFORM} {{ translation: glam::Vec3 {{ x: 0.0, y: 2.0, z: 0.0 }} }}
+            ]
+        ]"
+    );
+    add(app.world_mut(), &path("assets/a.bsn"), document(&text));
+    app.update();
+    let world = app.world_mut();
+    let mut view =
+        world.query_filtered::<(&Transform, &Projection), (With<ViewCamera>, With<Camera3d>)>();
+    let (place, lens) = view.single(world).expect("one camera with depth");
+    assert_eq!(place.translation, Vec3::new(1.0, 2.0, 0.0));
+    assert!(matches!(lens, Projection::Perspective(_)));
+    let mut others = world.query_filtered::<&Camera, Without<ViewCamera>>();
+    assert_eq!(others.iter(world).count(), 2);
+    assert!(others.iter(world).all(|camera| !camera.is_active));
+    add(
+        world,
+        &path("assets/b.bsn"),
+        document("bevy_camera::components::Camera2d"),
+    );
+    let mut view = world.query_filtered::<&Projection, (With<ViewCamera>, With<Camera2d>)>();
+    assert!(matches!(
+        view.single(world),
+        Ok(Projection::Orthographic(_))
+    ));
+}
+
+#[test]
+fn reading_a_scene_says_what_is_wrong() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let project = ProjectRoot::open(folder.path())?;
+    fs::create_dir_all(folder.path().join("assets/folder.bsn"))?;
+    fs::write(folder.path().join("assets/notes.txt"), "text")?;
+    fs::write(folder.path().join("assets/binary.bsn"), b"#A\n#\xff")?;
+    fs::write(folder.path().join("assets/mark.bsn"), "\u{feff}#A")?;
+    let read = |name: &str| read(&path(name), &project).map(|_| ());
+    assert_eq!(read("assets/none.bsn"), Err(Refusal::SceneNotFound));
+    assert_eq!(read("none/none.bsn"), Err(Refusal::SceneNotFound));
+    let reason = |name| match read(name) {
+        Err(Refusal::SceneNotReadable { problem, line }) => (problem.as_str().to_owned(), line),
+        other => panic!("{name}: {other:?}"),
+    };
+    assert!(reason("assets/folder.bsn").0.contains("not a file"));
+    assert!(reason("assets/notes.txt").0.contains(".bsn"));
+    assert_eq!(reason("assets/binary.bsn").1, Some(2));
+    assert_eq!(read("assets/mark.bsn"), Ok(()));
+    #[cfg(unix)]
+    {
+        let outside = tempfile::tempdir()?;
+        fs::write(outside.path().join("a.bsn"), "#Secret")?;
+        std::os::unix::fs::symlink(outside.path(), folder.path().join("assets/link"))?;
+        assert!(reason("assets/link/a.bsn").0.contains("outside"));
+    }
+    Ok(())
+}
+
+#[test]
+fn bevy_reads_only_the_files_of_the_open_project() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    fs::create_dir_all(folder.path().join("assets/sub"))?;
+    fs::write(folder.path().join("secret"), "s")?;
+    fs::write(folder.path().join("assets/sub/a.png"), "a")?;
+    fs::write(folder.path().join("assets/sub/a.png.meta"), "m")?;
+    let files = Files::default();
+    let read = |name: &str| -> Result<Vec<u8>, AssetReaderError> {
+        block_on(async {
+            let mut bytes = Vec::new();
+            let mut reader = files.read(name.as_ref()).await?;
+            reader.read_to_end(&mut bytes).await?;
+            Ok(bytes)
+        })
+    };
+    assert!(matches!(
+        read("sub/a.png"),
+        Err(AssetReaderError::NotFound(_))
+    ));
+    files.open(ProjectRoot::open(folder.path())?);
+    assert_eq!(read("sub/a.png")?, b"a");
+    assert!(matches!(
+        read("sub/b.png"),
+        Err(AssetReaderError::NotFound(_))
+    ));
+    assert!(
+        matches!(read("sub"), Err(AssetReaderError::NotFound(_))),
+        "a folder"
+    );
+    assert!(matches!(read("../secret"), Err(AssetReaderError::Io(_))));
+    assert_eq!(block_on(files.read_meta_bytes("sub/a.png".as_ref()))?, b"m");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(folder.path(), folder.path().join("assets/inside"))?;
+        std::os::unix::fs::symlink("/etc", folder.path().join("assets/outside"))?;
+        assert_eq!(read("inside/secret")?, b"s");
+        assert!(matches!(
+            read("outside/hosts"),
+            Err(AssetReaderError::Io(_))
+        ));
+    }
+    files.close();
+    assert!(read("sub/a.png").is_err());
+    Ok(())
+}

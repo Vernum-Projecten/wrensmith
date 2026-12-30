@@ -1,0 +1,43 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::io;
+
+use tracing::Metadata;
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::Layer as _;
+use tracing_subscriber::filter::FilterFn;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
+
+use crate::scene::listen_to_the_reader;
+
+/// Writes our own events to the standard error, where the app reads them.
+///
+/// Bevy and the libraries under it write names and values of the project in their messages, so
+/// theirs stay out. That is why this is not Bevy's `LogPlugin`: it also follows `RUST_LOG`, and
+/// a person who makes games has often set that. The app puts the time in front of each line.
+pub(super) fn start() {
+    let level = if cfg!(debug_assertions) {
+        LevelFilter::DEBUG
+    } else {
+        LevelFilter::INFO
+    };
+    let ours = FilterFn::new(|event: &Metadata<'_>| {
+        event
+            .module_path()
+            .is_some_and(|module| module.starts_with(env!("CARGO_CRATE_NAME")))
+    });
+    let lines = tracing_subscriber::fmt::layer()
+        .with_ansi(false)
+        .without_time()
+        .with_writer(io::stderr)
+        .with_filter(ours)
+        .with_filter(level);
+    let started = tracing_subscriber::registry().with(lines).try_init();
+    if started.is_err() {
+        // NOTE: our own design; an engine without a log still works, and nobody could read it.
+        return;
+    }
+    listen_to_the_reader();
+}

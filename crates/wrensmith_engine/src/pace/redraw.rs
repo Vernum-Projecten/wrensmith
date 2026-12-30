@@ -1,0 +1,282 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use bevy::app::{App, First, Last};
+use bevy::asset::{Asset, AssetEvent};
+use bevy::camera::visibility::InheritedVisibility;
+use bevy::camera::{Camera, ClearColor, Projection};
+use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
+use bevy::ecs::component::Component;
+use bevy::ecs::lifecycle::RemovedComponents;
+use bevy::ecs::message::{
+    MessageReader, MessageRegistry, MessageUpdateSystems, ShouldUpdateMessages,
+};
+use bevy::ecs::query::{Changed, Or};
+use bevy::ecs::resource::Resource;
+use bevy::ecs::schedule::IntoScheduleConfigs as _;
+use bevy::ecs::system::Query;
+use bevy::image::Image;
+use bevy::light::{
+    AmbientLight, DirectionalLight, EnvironmentMapLight, GlobalAmbientLight, PointLight, SpotLight,
+};
+use bevy::mesh::{Mesh, Mesh2d, Mesh3d};
+use bevy::pbr::{MeshMaterial3d, StandardMaterial};
+use bevy::sprite::{Sprite, Text2d};
+use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
+use bevy::transform::components::GlobalTransform;
+use bevy::window::RequestRedraw;
+
+/// How many more pictures follow the last change. Bevy needs up to two to bring in a picture or a
+/// material whose parts came later.
+const AFTERWARDS: u8 = 2;
+
+/// The most rounds in a row without drawing in which something came from the app. A pointer that
+/// moves for hours over a still view would otherwise fill the memory with its messages.
+const LONGEST: u16 = 1000;
+
+/// Whether the view needs a new picture.
+#[derive(Debug, Default, Resource)]
+pub(crate) struct Redraw {
+    asked: bool,
+    left: u8,
+    drew: bool,
+    /// The rounds without drawing in which the pointer moved.
+    kept: u16,
+}
+
+impl Redraw {
+    /// Asks for a picture in this round, or in the next one when this one drew already.
+    pub(crate) const fn ask(&mut self) {
+        self.asked = true;
+    }
+
+    /// Decides whether this round draws. `owes` says that the last picture was not complete.
+    pub(super) fn decide(&mut self, owes: bool) -> bool {
+        if std::mem::take(&mut self.asked) || owes || self.kept > LONGEST {
+            self.left = AFTERWARDS;
+            self.drew = true;
+        } else {
+            self.drew = self.left > 0;
+            self.left = self.left.saturating_sub(1);
+        }
+        if self.drew {
+            self.kept = 0;
+        }
+        self.drew
+    }
+
+    /// Notes that a message came that asks for no picture by itself.
+    pub(crate) const fn keep_message(&mut self) {
+        self.kept = self.kept.saturating_add(1);
+    }
+}
+
+pub(super) fn add_to(app: &mut App) {
+    app.add_systems(First, keep_messages.before(MessageUpdateSystems));
+    app.add_systems(
+        Last,
+        (
+            notice_requests,
+            notice_things,
+            notice_lights,
+            notice_surroundings,
+            notice_asset::<Image>,
+            notice_asset::<Mesh>,
+            notice_asset::<StandardMaterial>,
+            notice_asset::<ColorMaterial>,
+            notice_removed::<GlobalTransform>,
+            notice_removed::<Mesh2d>,
+            notice_removed::<Mesh3d>,
+            notice_removed::<Sprite>,
+            notice_removed::<DirectionalLight>,
+        ),
+    );
+}
+
+/// Keeps the messages of Bevy until the part that draws has seen them.
+///
+/// Bevy drops a message in the second round after it was written, and this part does not run in
+/// each one. A shader that was loaded meanwhile would never be used. Bevy has this switch for the
+/// same reason, for systems with a fixed step.
+fn keep_messages(redraw: Res<Redraw>, mut messages: ResMut<MessageRegistry>) {
+    messages.should_update = if redraw.drew {
+        ShouldUpdateMessages::Ready
+    } else {
+        ShouldUpdateMessages::Waiting
+    };
+}
+
+fn notice_requests(mut requests: MessageReader<RequestRedraw>, mut redraw: ResMut<Redraw>) {
+    if requests.read().count() > 0 {
+        redraw.ask();
+    }
+}
+
+type DrawnThing = Or<(
+    Changed<GlobalTransform>,
+    Changed<InheritedVisibility>,
+    Changed<Mesh3d>,
+    Changed<MeshMaterial3d<StandardMaterial>>,
+    Changed<Mesh2d>,
+    Changed<MeshMaterial2d<ColorMaterial>>,
+    Changed<Sprite>,
+    Changed<Text2d>,
+    Changed<Camera>,
+    Changed<Projection>,
+)>;
+
+fn notice_things(changed: Query<(), DrawnThing>, mut redraw: ResMut<Redraw>) {
+    if !changed.is_empty() {
+        redraw.ask();
+    }
+}
+
+type Lights = Or<(
+    Changed<PointLight>,
+    Changed<SpotLight>,
+    Changed<DirectionalLight>,
+    Changed<AmbientLight>,
+    Changed<EnvironmentMapLight>,
+)>;
+
+fn notice_lights(changed: Query<(), Lights>, mut redraw: ResMut<Redraw>) {
+    if !changed.is_empty() {
+        redraw.ask();
+    }
+}
+
+fn notice_surroundings(
+    background: Res<ClearColor>,
+    light: Res<GlobalAmbientLight>,
+    mut redraw: ResMut<Redraw>,
+) {
+    if background.is_changed() || light.is_changed() {
+        redraw.ask();
+    }
+}
+
+fn notice_asset<A: Asset>(mut events: MessageReader<AssetEvent<A>>, mut redraw: ResMut<Redraw>) {
+    if events.read().count() > 0 {
+        redraw.ask();
+    }
+}
+
+fn notice_removed<C: Component>(mut gone: RemovedComponents<C>, mut redraw: ResMut<Redraw>) {
+    if gone.read().count() > 0 {
+        redraw.ask();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::MinimalPlugins;
+    use bevy::app::App;
+    use bevy::asset::{AssetApp as _, AssetPlugin};
+    use bevy::camera::ClearColor;
+    use bevy::ecs::entity::Entity;
+    use bevy::ecs::message::Messages;
+    use bevy::image::Image;
+    use bevy::light::GlobalAmbientLight;
+    use bevy::mesh::Mesh;
+    use bevy::pbr::StandardMaterial;
+    use bevy::sprite_render::ColorMaterial;
+    use bevy::transform::TransformPlugin;
+    use bevy::transform::components::Transform;
+    use bevy::window::{CursorLeft, RequestRedraw};
+
+    use super::{AFTERWARDS, LONGEST, Redraw, add_to};
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
+            .init_asset::<Image>()
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<ColorMaterial>()
+            .init_resource::<ClearColor>()
+            .init_resource::<GlobalAmbientLight>()
+            .init_resource::<Redraw>()
+            .add_message::<RequestRedraw>();
+        add_to(&mut app);
+        for _ in 0..10 {
+            round(&mut app);
+        }
+        app
+    }
+
+    fn round(app: &mut App) -> bool {
+        app.update();
+        app.world_mut().resource_mut::<Redraw>().decide(false)
+    }
+
+    #[test]
+    fn a_still_world_draws_nothing() {
+        let mut app = app();
+        app.world_mut().spawn(Transform::default());
+        assert!(round(&mut app), "a new thing is drawn");
+        for _ in 0..AFTERWARDS {
+            assert!(round(&mut app), "it settles");
+        }
+        for _ in 0..100 {
+            assert!(!round(&mut app), "nothing happens");
+        }
+    }
+
+    #[test]
+    fn a_thing_that_moves_draws_as_long_as_it_moves() {
+        let mut app = app();
+        let thing = app.world_mut().spawn(Transform::default()).id();
+        for _ in 0..50 {
+            if let Some(mut place) = app.world_mut().get_mut::<Transform>(thing) {
+                place.translation.x += 1.0;
+            }
+            assert!(round(&mut app));
+        }
+    }
+
+    #[test]
+    fn messages_wait_for_the_next_round_that_draws() {
+        let mut app = app();
+        while round(&mut app) {}
+        let count = |app: &App| app.world().resource::<Messages<CursorLeft>>().len();
+        let window = Entity::PLACEHOLDER;
+        app.add_message::<CursorLeft>();
+        app.world_mut().write_message(CursorLeft { window });
+        for _ in 0..10 {
+            assert!(!round(&mut app));
+        }
+        assert_eq!(count(&app), 1);
+        app.world_mut().resource_mut::<Redraw>().ask();
+        while round(&mut app) {}
+        assert_eq!(count(&app), 0);
+    }
+
+    #[test]
+    fn a_pointer_that_moves_for_hours_does_not_fill_the_memory() {
+        let mut redraw = Redraw::default();
+        let mut longest = 0;
+        let mut without = 0;
+        for _ in 0..10_000 {
+            redraw.keep_message();
+            without = if redraw.decide(false) { 0 } else { without + 1 };
+            longest = longest.max(without);
+        }
+        assert_eq!(longest, usize::from(LONGEST));
+    }
+
+    #[test]
+    fn what_changes_or_goes_is_drawn() {
+        let mut app = app();
+        let thing = app.world_mut().spawn(Transform::default()).id();
+        let settle = |app: &mut App| while round(app) {};
+        settle(&mut app);
+        app.world_mut().despawn(thing);
+        assert!(round(&mut app), "a thing that is gone");
+        settle(&mut app);
+        app.world_mut().write_message(RequestRedraw);
+        assert!(round(&mut app), "a request");
+        settle(&mut app);
+        app.world_mut().resource_mut::<ClearColor>().0 = bevy::color::Color::WHITE;
+        assert!(round(&mut app), "the background");
+    }
+}

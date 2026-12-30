@@ -1,0 +1,182 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::error::Error;
+use std::io;
+
+use jackdaw_bsn::syntax::parse_stream::{ParseError, ParseStream};
+use jackdaw_bsn::syntax::span::Span;
+use jackdaw_bsn::syntax::types::BsnListRoot;
+use jackdaw_bsn::{BsnPatch, SceneBsnAst, parse_bsn_text};
+use wrensmith_link::message::{PathInProject, Refusal, Text};
+use wrensmith_project::{PathError, ProjectRoot};
+
+/// The deepest brackets in a scene. The reader and the things that are made from it call
+/// themselves for each one, and a file could otherwise use up the memory for that.
+const DEEPEST: usize = 256;
+
+/// A scene as it stands in its file.
+pub(crate) struct Document {
+    pub(super) syntax: SceneBsnAst,
+}
+
+/// Reads the file of a scene. It waits for the disk, so call it on a thread for that.
+pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Document, Refusal> {
+    let place = path.resolve(project).map_err(|error| match error {
+        PathError::Lookup { source, .. } if source.kind() == io::ErrorKind::NotFound => {
+            Refusal::SceneNotFound
+        }
+        error => unreadable(describe(&error), None),
+    })?;
+    let is_scene = place
+        .relative()
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("bsn"));
+    let file = place.absolute();
+    match file.metadata() {
+        Ok(about) if !about.is_file() => {
+            return Err(unreadable(Text::shortened("This is not a file."), None));
+        }
+        Ok(_) if !is_scene => {
+            let problem = "This is not a scene. The name of a scene ends in `.bsn`.";
+            return Err(unreadable(Text::shortened(problem), None));
+        }
+        Ok(_) => {}
+        Err(error) => return Err(refuse_file(&error)),
+    }
+    let bytes = std::fs::read(file).map_err(|error| refuse_file(&error))?;
+    let text = std::str::from_utf8(&bytes).map_err(|error| {
+        let before = bytes.get(..error.valid_up_to()).unwrap_or_default();
+        let problem = Text::shortened("The file is not text in UTF-8.");
+        unreadable(problem, Some(line_after(before)))
+    })?;
+    parse(text)
+}
+
+/// Turns the text of a scene into a document.
+pub(super) fn parse(text: &str) -> Result<Document, Refusal> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if let Some(line) = too_deep(text) {
+        let problem = format!("The scene has more than {DEEPEST} brackets inside each other.");
+        return Err(unreadable(Text::shortened(&problem), Some(line)));
+    }
+    match parse_bsn_text(text) {
+        Ok(syntax) => Ok(Document { syntax }),
+        Err(error) => {
+            let (problem, line) = find_mistake(text).unwrap_or_else(|| (error.to_string(), None));
+            Err(unreadable(Text::shortened(&problem), line))
+        }
+    }
+}
+
+const fn unreadable(problem: Text, line: Option<u32>) -> Refusal {
+    Refusal::SceneNotReadable { problem, line }
+}
+
+fn refuse_file(error: &io::Error) -> Refusal {
+    if error.kind() == io::ErrorKind::NotFound {
+        Refusal::SceneNotFound
+    } else {
+        unreadable(describe(error), None)
+    }
+}
+
+/// Writes an error with everything that caused it, for the user.
+pub(crate) fn describe(error: &dyn Error) -> Text {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        text.push_str(": ");
+        text.push_str(&error.to_string());
+        cause = error.source();
+    }
+    Text::shortened(&text)
+}
+
+/// Reads the text once more to find the line of a mistake, which the reader leaves out of its
+/// error.
+fn find_mistake(text: &str) -> Option<(String, Option<u32>)> {
+    let error = ParseStream::from(Span::from(text))
+        .parse::<BsnListRoot>()
+        .err()?;
+    Some(match &error {
+        ParseError::UnexpectedToken(token) => {
+            let sign = token.span.as_span().fragment;
+            (
+                format!("`{sign}` does not belong here."),
+                Some(token.span.line),
+            )
+        }
+        ParseError::SpannedMessage { message, token } => (message.clone(), Some(token.span.line)),
+        ParseError::EndOfInput => {
+            let problem = "The file ends too early. A bracket may be missing.".to_owned();
+            (problem, Some(line_after(text.trim_end().as_bytes())))
+        }
+        // It names no place when a sign is the problem that belongs to no word.
+        ParseError::LexError(_) | ParseError::Message(_) => {
+            let mut signs = Span::from(text);
+            let broken = signs.by_ref().find_map(Result::err);
+            let line = broken.as_ref().map(|_| signs.line);
+            (
+                broken.map_or_else(|| error.to_string(), |sign| sign.to_string()),
+                line,
+            )
+        }
+    })
+}
+
+/// Returns the number of the line that stands behind this text.
+fn line_after(text: &[u8]) -> u32 {
+    let lines = text.split(|byte| *byte == b'\n').count();
+    u32::try_from(lines).unwrap_or(u32::MAX)
+}
+
+/// Returns the line where the brackets become too deep.
+///
+/// The signs come from the reader itself, so a bracket in a text or a comment does not count.
+fn too_deep(text: &str) -> Option<u32> {
+    use jackdaw_bsn::syntax::lex::Token;
+    let mut depth = 0_usize;
+    for sign in Span::from(text) {
+        // The reader finds this mistake again and explains it.
+        let sign = sign.ok()?;
+        match sign.token {
+            Token::LBrace | Token::LBracket | Token::LParen => depth = depth.saturating_add(1),
+            Token::RBrace | Token::RBracket | Token::RParen => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if depth > DEEPEST {
+            return Some(sign.span.line);
+        }
+    }
+    None
+}
+
+impl Document {
+    /// Returns each part of the things in this scene that names a type, or another scene.
+    pub(super) fn parts(&mut self) -> Vec<Part> {
+        let mut patches = self.syntax.world.query::<&BsnPatch>();
+        patches
+            .iter(&self.syntax.world)
+            .filter_map(|patch| match patch {
+                BsnPatch::Type(name) => Some(Part::Component(name.clone())),
+                BsnPatch::Struct(part) => Some(Part::Component(part.type_path.clone())),
+                BsnPatch::TupleStruct(part) => Some(Part::Component(part.type_path.clone())),
+                BsnPatch::Template(name, _) => Some(Part::Template(name.clone())),
+                BsnPatch::Base(scene) => Some(Part::OtherScene(scene.clone())),
+                BsnPatch::Name(_) | BsnPatch::Children(_) => None,
+            })
+            .collect()
+    }
+}
+
+/// What a thing in a scene is made of.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum Part {
+    /// A component, by the name of its type.
+    Component(String),
+    /// A template that makes components.
+    Template(String),
+    /// Another scene that this one starts from.
+    OtherScene(String),
+}

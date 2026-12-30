@@ -1,0 +1,148 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError, RwLock};
+
+use bevy::app::{App, Plugin};
+use bevy::asset::AssetApp as _;
+use bevy::asset::io::{
+    AssetReader, AssetReaderError, AssetSourceBuilder, AssetSourceId, PathStream, Reader, VecReader,
+};
+use bevy::ecs::resource::Resource;
+use bevy::tasks::futures_lite::stream;
+use wrensmith_project::{PathError, ProjectRoot};
+
+/// The folder where a game made with Bevy keeps its files.
+pub(super) const ASSETS: &str = "assets";
+
+/// The files of the project that is open. The threads of Bevy that load files share it.
+#[derive(Clone, Default, Resource)]
+pub(crate) struct Files(Arc<RwLock<Option<ProjectRoot>>>);
+
+impl Files {
+    pub(crate) fn open(&self, project: ProjectRoot) {
+        self.set(Some(project));
+    }
+
+    pub(crate) fn close(&self) {
+        self.set(None);
+    }
+
+    fn set(&self, project: Option<ProjectRoot>) {
+        *self.0.write().unwrap_or_else(|broken| {
+            self.0.clear_poison();
+            broken.into_inner()
+        }) = project;
+    }
+
+    pub(crate) fn project(&self) -> Option<ProjectRoot> {
+        let project = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        project.clone()
+    }
+
+    /// Finds a file below `assets`, after every link in its path is followed.
+    ///
+    /// A path that leads out of the project is refused.
+    fn find(&self, path: &Path) -> Result<PathBuf, AssetReaderError> {
+        let missing = || AssetReaderError::NotFound(path.to_owned());
+        let project = self.project().ok_or_else(missing)?;
+        let place = project.resolve(Path::new(ASSETS).join(path));
+        match place {
+            Ok(place) => Ok(place.absolute().to_owned()),
+            Err(PathError::Lookup { source, .. }) => Err(source.into()),
+            Err(error) => {
+                let refused = io::Error::new(io::ErrorKind::PermissionDenied, error);
+                Err(refused.into())
+            }
+        }
+    }
+
+    /// Reads a file as a whole, which every loader of Bevy does too.
+    fn read_all(&self, path: &Path) -> Result<VecReader, AssetReaderError> {
+        let place = self.find(path)?;
+        let missing = || AssetReaderError::NotFound(path.to_owned());
+        // A pipe or a device would let the reader wait for ever.
+        if !place
+            .metadata()
+            .map_err(|error| not_there(error, path))?
+            .is_file()
+        {
+            return Err(missing());
+        }
+        let bytes = std::fs::read(&place).map_err(|error| not_there(error, path))?;
+        Ok(VecReader::new(bytes))
+    }
+}
+
+/// Bevy has its own error for a file that is not there, and asks for a `.meta` file that way.
+fn not_there(error: io::Error, path: &Path) -> AssetReaderError {
+    if error.kind() == io::ErrorKind::NotFound {
+        AssetReaderError::NotFound(path.to_owned())
+    } else {
+        error.into()
+    }
+}
+
+/// Returns the file with the settings of a file, which has `.meta` behind its name.
+fn meta_of(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".meta");
+    name.into()
+}
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "Bevy calls these on threads that may wait for the disk"
+)]
+impl AssetReader for Files {
+    async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
+        self.read_all(path)
+    }
+
+    async fn read_meta<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
+        self.read_all(&meta_of(path))
+    }
+
+    async fn read_directory<'a>(
+        &'a self,
+        path: &'a Path,
+    ) -> Result<Box<PathStream>, AssetReaderError> {
+        let folder = self.find(path)?;
+        let entries = std::fs::read_dir(folder).map_err(|error| not_there(error, path))?;
+        let names: Vec<PathBuf> = entries
+            .filter_map(|entry| Some(path.join(entry.ok()?.file_name())))
+            .filter(|path| !is_hidden_or_settings(path))
+            .collect();
+        Ok(Box::new(stream::iter(names)))
+    }
+
+    async fn is_directory<'a>(&'a self, path: &'a Path) -> Result<bool, AssetReaderError> {
+        Ok(self.find(path)?.is_dir())
+    }
+}
+
+/// Bevy leaves these out of a folder too.
+fn is_hidden_or_settings(path: &Path) -> bool {
+    let is_settings = path
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("meta"));
+    let name = path.file_name().unwrap_or_default();
+    is_settings || name.as_encoded_bytes().starts_with(b".")
+}
+
+/// Bevy asks for its sources of files when it is built, and a project opens later. So the source
+/// stays, and looks up the project each time.
+pub(super) struct SourcePlugin;
+
+impl Plugin for SourcePlugin {
+    fn build(&self, app: &mut App) {
+        let files = Files::default();
+        let source = files.clone();
+        app.insert_resource(files).register_asset_source(
+            AssetSourceId::Default,
+            AssetSourceBuilder::new(move || Box::new(source.clone())),
+        );
+    }
+}
