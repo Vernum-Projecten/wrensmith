@@ -82,10 +82,10 @@ fn take_off(
     speed: Res<Speed>,
     keys: Res<ButtonInput<KeyCode>>,
     mut cameras: Query<Wings, With<ViewCamera>>,
-    mut moved: Local<bool>,
+    mut flew: Local<bool>,
 ) {
     let mut moves = false;
-    for (mut camera, mut state, place) in &mut cameras {
+    for (mut camera, mut flight, place) in &mut cameras {
         moves |= keys.any_pressed([
             camera.key_forward,
             camera.key_back,
@@ -94,21 +94,21 @@ fn take_off(
             camera.key_up,
             camera.key_down,
         ]);
-        let now = if *moved { speed.0 } else { 0.0 };
+        let now = if *flew { speed.0 } else { 0.0 };
         camera.walk_speed = now;
         camera.run_speed = now * FASTER;
-        state.speed_multiplier = 1.0;
-        if !*moved {
-            state.velocity = Vec3::ZERO;
+        flight.speed_multiplier = 1.0;
+        if !*flew {
+            flight.velocity = Vec3::ZERO;
         }
         // Something else may have turned it since the last flight.
-        let known = Quat::from_euler(EulerRot::YXZ, state.yaw, state.pitch, 0.0);
+        let known = Quat::from_euler(EulerRot::YXZ, flight.yaw, flight.pitch, 0.0);
         if known.angle_between(place.rotation) > 1e-3 {
             let (yaw, pitch, _) = place.rotation.to_euler(EulerRot::YXZ);
-            (state.yaw, state.pitch) = (yaw, pitch);
+            (flight.yaw, flight.pitch) = (yaw, pitch);
         }
     }
-    *moved = moves;
+    *flew = moves;
 }
 
 /// Keeps the speed that the wheel gave.

@@ -14,6 +14,7 @@ use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
     Button, Input, Key, Modifiers, PathInProject, PixelSize, Point, SelectHow, ViewSize,
 };
+use wrensmith_project::Foreign;
 use wrensmith_scene::ThingId;
 
 use crate::gaze::{Eye, Look};
@@ -162,7 +163,7 @@ impl Table {
         let selected = self.app.world().resource::<Selected>().of(&self.path);
         let names = selected.iter().map(|thing| {
             let name = document.thing(*thing).and_then(|thing| thing.name());
-            name.map_or_else(String::new, |name| name.into_raw())
+            name.map_or_else(String::new, Foreign::into_raw)
         });
         names.collect()
     }

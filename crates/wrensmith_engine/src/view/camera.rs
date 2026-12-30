@@ -19,7 +19,7 @@ use bevy::transform::components::Transform;
 use bevy::transform::helper::TransformHelper;
 
 use super::View;
-use crate::gaze;
+use crate::gaze::{self, Journey};
 use crate::scene::ShownScene;
 
 /// The one camera that draws the view. The cameras of the scene never draw in the editor.
@@ -68,6 +68,8 @@ pub(super) fn add_to(app: &mut App) {
 /// Lets the view look from here.
 pub(crate) fn look(world: &mut World, from: Stand) {
     remove_camera(world);
+    // A way that began in another scene leads nowhere in this one.
+    world.resource_mut::<Journey>().stop();
     let controls = gaze::controls(&from.lens);
     let mut camera = world.spawn((ViewCamera, from.place, from.lens, controls));
     match from.kind {

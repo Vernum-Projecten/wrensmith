@@ -14,6 +14,7 @@
 //!   picture. The other controller slides a flat view too.
 
 mod fly;
+mod kept;
 mod look;
 #[cfg(test)]
 mod tests;
@@ -33,8 +34,9 @@ use wrensmith_link::message::ViewSide;
 
 use crate::view::ViewCamera;
 pub(crate) use fly::{Flight, SPEEDS, Speed};
+pub(crate) use kept::{Kept, bring_back, keep};
 pub(crate) use look::{Eye, EyeItem, Gaze, Look, turn_of};
-pub(crate) use travel::{Journey, go, now};
+pub(crate) use travel::{Journey, go, go_at_once, now};
 
 /// How far away a camera looks at first, when nobody knows what it shows.
 const FIRST_DISTANCE: f64 = 10.0;
@@ -48,7 +50,6 @@ pub(crate) struct BeforeMoving;
 impl Plugin for GazePlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(AnchorIndicatorPlugin)
-            .init_resource::<Journey>()
             .configure_sets(PreUpdate, BeforeMoving.after(InputSystems))
             .add_systems(
                 PreUpdate,

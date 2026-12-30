@@ -4,10 +4,10 @@
 //! The messages about the view and the selection, for `recorded.rs`.
 
 use super::super::{
-    Amount, CameraMove, CameraStand, ChangeView, Event, HandleSpace, HandleTool, HelperKind,
-    MoveCamera, MoveThings, Position, ReadSelection, ReadView, Refusal, SceneAuthor, Select,
-    SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber, ViewChange,
-    ViewSide, ViewState,
+    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, Event, HandleSpace, HandleTool,
+    HelperKind, MoveCamera, MoveThings, Position, ReadSelection, ReadView, Refusal, SceneAuthor,
+    Select, SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber,
+    ViewChange, ViewSide, ViewState,
 };
 use super::recorded::{Sample, path, point, question, sample};
 use crate::wire::Kind;
@@ -50,6 +50,11 @@ fn camera() -> Vec<Sample> {
         CameraMove::Things(vec![DOOR, WALL]),
         CameraMove::Everything,
         CameraMove::Stand(stand),
+        CameraMove::Return(CameraPlace {
+            camera: stand,
+            side: ViewSide::Top,
+            height: amount(12.5),
+        }),
         CameraMove::Orbit {
             right: amount(90.0),
             up: amount(-10.0),
@@ -99,11 +104,15 @@ fn options() -> Vec<Sample> {
         ViewChange::Speed(amount(4.0)),
     ];
     let state = ViewState::default();
+    let news = Event::ViewChanged {
+        scene: Some(path("assets/village.bsn")),
+        state,
+    };
     vec![
         question(ReadView {}),
         question(ChangeView { changes }),
         sample("view_state", Kind::Answer, &state),
-        sample("view_changed", Kind::Event, &Event::ViewChanged { state }),
+        sample("view_changed", Kind::Event, &news),
         sample("not_in_view", Kind::Refusal, &Refusal::NotInView),
         sample("not_on_this_card", Kind::Refusal, &Refusal::NotOnThisCard),
     ]

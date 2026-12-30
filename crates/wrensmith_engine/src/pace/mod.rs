@@ -17,15 +17,17 @@ pub(crate) mod tests;
 use std::time::Instant;
 
 use bevy::app::{App, Plugin};
+use bevy::ecs::change_detection::DetectChangesMut as _;
 use bevy::render::RenderApp;
 use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
 use crate::questions::Questions;
 use crate::scene::{Files, Problems, Scenes};
+use crate::select::Selected;
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
-use crate::{disk, input, picture, questions, select, view};
+use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -91,8 +93,11 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             );
             return Ended::Broken(why);
         }
-        app.world_mut().resource_mut::<Scenes>().tell(link);
-        select::tell(app.world_mut(), link);
+        // Telling the app is no change of them, and the systems that follow them would never rest.
+        let mut scenes = app.world_mut().resource_mut::<Scenes>();
+        scenes.bypass_change_detection().tell(link);
+        let mut selected = app.world_mut().resource_mut::<Selected>();
+        selected.bypass_change_detection().tell(link);
         told_view = questions::tell_view(app.world_mut(), link, told_view);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.

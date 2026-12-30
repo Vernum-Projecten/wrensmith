@@ -18,6 +18,7 @@ use wrensmith_scene::{Changes, Done, OpenScene, ThingId};
 
 use super::problems::Problems;
 use super::shown;
+use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
 use crate::select::Selected;
 
@@ -51,6 +52,8 @@ impl Opened {
     pub(crate) fn state(&self) -> SceneState {
         let number = |step: wrensmith_scene::StepId| StepNumber(step.number());
         let mut state = SceneState::new(self.scene.revision());
+        let things = self.scene.document().all_things().len();
+        state.things = u32::try_from(things).unwrap_or(u32::MAX);
         state.is_unsaved = self.scene.has_unsaved_edits();
         state.undo = self.scene.next_undo().map(number);
         state.redo = self.scene.next_redo().map(number);
@@ -142,6 +145,7 @@ pub(crate) fn show_open(world: &mut World, path: &PathInProject) -> bool {
 }
 
 fn put_in_view(world: &mut World, path: &PathInProject) {
+    gaze::keep(world);
     let old = world.resource_mut::<Scenes>().shown.replace(path.clone());
     if old.is_some() {
         shown::take(world);
@@ -151,6 +155,7 @@ fn put_in_view(world: &mut World, path: &PathInProject) {
             shown::show(world, path, opened.scene.document());
         }
     });
+    gaze::bring_back(world, path);
 }
 
 /// Closes a scene with its unsaved edits, and returns it.
@@ -159,6 +164,7 @@ pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
     let at = scenes.all.iter().position(|opened| opened.path == *path)?;
     let closed = scenes.all.remove(at);
     world.resource_mut::<Selected>().close(path);
+    world.resource_mut::<Kept>().close(path);
     let mut scenes = world.resource_mut::<Scenes>();
     scenes
         .waiting
@@ -174,6 +180,7 @@ pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
 pub(crate) fn close_all(world: &mut World) -> Vec<Opened> {
     let old = std::mem::take(&mut *world.resource_mut::<Scenes>());
     *world.resource_mut::<Selected>() = Selected::default();
+    *world.resource_mut::<Kept>() = Kept::default();
     if old.shown.is_some() {
         shown::take(world);
     }

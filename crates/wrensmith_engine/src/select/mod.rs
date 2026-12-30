@@ -15,7 +15,10 @@ mod tests;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use bevy::app::{App, Plugin};
+use bevy::ecs::change_detection::{DetectChanges as _, Res};
+use bevy::ecs::entity::Entity;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::system::SystemParam;
 use bevy::ecs::world::World;
 use bevy::math::Vec2;
 use wrensmith_link::engine::Link;
@@ -23,7 +26,7 @@ use wrensmith_link::message::{Event, PathInProject, SelectHow, Selection, ThingN
 use wrensmith_scene::ThingId;
 
 use crate::pace::Redraw;
-use crate::scene::Scenes;
+use crate::scene::{Scenes, ShownScene};
 pub(crate) use body::{Bodies, Body};
 pub(crate) use outline::COLOUR;
 pub(crate) use pick::{Mark, Marks, Picker};
@@ -48,6 +51,27 @@ pub(crate) struct Selected {
     waiting: VecDeque<PathInProject>,
     /// Where the last click was.
     clicked: Option<Vec2>,
+}
+
+/// What is selected in the scene that is in the view.
+#[derive(SystemParam)]
+pub(crate) struct SelectedHere<'w> {
+    selected: Res<'w, Selected>,
+    scenes: Res<'w, Scenes>,
+    shown: Res<'w, ShownScene>,
+}
+
+impl SelectedHere<'_> {
+    /// Whether it may be something else than before.
+    pub(crate) fn is_changed(&self) -> bool {
+        self.selected.is_changed() || self.scenes.is_changed()
+    }
+
+    pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
+        let things = self.scenes.shown().map(|scene| self.selected.of(scene));
+        let things = things.into_iter().flatten();
+        things.filter_map(|thing| self.shown.entity_of(*thing))
+    }
 }
 
 impl Selected {
@@ -111,7 +135,8 @@ impl Selected {
         Selection::new(things.map(|thing| ThingNumber(thing.number())).collect())
     }
 
-    fn tell_waiting(&mut self, link: &Link) {
+    /// Tells the app what else is selected, as far as it takes news now.
+    pub(crate) fn tell(&mut self, link: &Link) {
         while let Some(scene) = self.waiting.front() {
             let event = Event::SelectionChanged {
                 scene: scene.clone(),
@@ -122,14 +147,6 @@ impl Selected {
             }
             self.waiting.pop_front();
         }
-    }
-}
-
-/// Tells the app what else is selected, as far as it takes news now.
-pub(crate) fn tell(world: &mut World, link: &Link) {
-    // Asking for it to change it is a change for Bevy, and then the view would never rest.
-    if !world.resource::<Selected>().waiting.is_empty() {
-        world.resource_mut::<Selected>().tell_waiting(link);
     }
 }
 
@@ -164,10 +181,15 @@ pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
     let found = world.run_system_cached_with(pick::things_at, at);
     let found = found.unwrap_or_default();
     let mut selected = world.resource_mut::<Selected>();
-    let last = selected.clicked.replace(at);
+    // Whoever looks for what is there, to add it or for a menu, clicked nothing yet.
+    let last = if how == SelectHow::Only {
+        selected.clicked.replace(at)
+    } else {
+        None
+    };
     let is_same = last.is_some_and(|last| last.distance(at) <= SAME_PLACE);
     let before = match selected.of(&scene) {
-        [only] if is_same && how == SelectHow::Only => found.iter().position(|thing| thing == only),
+        [only] if is_same => found.iter().position(|thing| thing == only),
         _ => None,
     };
     let next = before.map_or(0, |before| before.saturating_add(1));

@@ -45,6 +45,7 @@ pub(crate) use read::{
 pub(crate) use shown::ShownScene;
 pub(crate) use types::KnownTypes;
 
+use crate::gaze::Kept;
 use crate::select::Selected;
 
 pub(crate) struct ScenePlugin;
@@ -72,7 +73,8 @@ impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Scenes>()
             .init_resource::<ShownScene>()
-            .init_resource::<Selected>();
+            .init_resource::<Selected>()
+            .init_resource::<Kept>();
         problems::add_to(app);
         refused::add_to(app);
         shapes::add_to(app);

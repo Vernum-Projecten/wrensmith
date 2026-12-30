@@ -31,6 +31,8 @@ pub enum CameraMove {
     Side(ViewSide),
     /// To this place.
     Stand(CameraStand),
+    /// To where it was, at once and without a way. For a view that comes back after a crash.
+    Return(CameraPlace),
     /// Around what it looks at, in degrees.
     Orbit {
         /// To the right around the vertical axis.
@@ -59,6 +61,18 @@ pub struct CameraStand {
     pub at: Position,
     /// The place in the middle of the view. It has to be another one.
     pub target: Position,
+}
+
+/// All that it takes to look at a scene again as before, as
+/// [`ViewState`](super::ViewState) says it.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct CameraPlace {
+    /// Where the camera stands, and what it looks at.
+    pub camera: CameraStand,
+    /// The side from which it looks.
+    pub side: ViewSide,
+    /// The units of the scene from the top of the view to the bottom, at what it looks at.
+    pub height: Amount,
 }
 
 /// The side from which the view shows a scene.

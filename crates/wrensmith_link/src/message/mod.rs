@@ -60,7 +60,7 @@ pub use scene::{
 pub use text::{Text, TextTooLong};
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};
 pub use viewing::{
-    Amount, CameraMove, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind, MoveCamera,
-    MoveThings, Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Selection,
-    Shading, SnapSteps, ThingMove, ViewChange, ViewSide, ViewState,
+    Amount, CameraMove, CameraPlace, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind,
+    MoveCamera, MoveThings, Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat,
+    Selection, Shading, SnapSteps, ThingMove, ViewChange, ViewSide, ViewState,
 };

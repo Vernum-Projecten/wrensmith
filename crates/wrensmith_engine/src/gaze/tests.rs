@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use bevy::camera::Projection;
+use bevy::camera::{Camera2d, Projection};
 use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
 use wrensmith_link::message::{
-    Amount, Button, CameraMove, CameraStand, Input, Key, Point, Position, Scroll, ViewSide,
+    Amount, Button, CameraMove, CameraPlace, CameraStand, Input, Key, PathInProject, Point,
+    Position, Scroll, ViewSide,
 };
 
-use super::Eye;
-use crate::questions::move_camera;
+use super::{Eye, now};
+use crate::questions::{change_view, move_camera};
+use crate::scene::{self, opened};
 use crate::tools::table::{SIZE, Table, alt, button, camera, key, thing, to};
 use crate::view::ViewCamera;
 
@@ -252,4 +254,96 @@ fn it_stands_where_somebody_says() {
     let nothing = Amount::new(0.0).expect("a number");
     let zoom = CameraMove::Zoom { factor: nothing };
     assert!(move_camera(table.app.world_mut(), &zoom).is_err());
+}
+
+#[test]
+fn each_open_scene_keeps_its_camera() {
+    let mut table = table();
+    go(&mut table, &CameraMove::Side(ViewSide::Top));
+    let factor = Amount::new(3.0).expect("a number");
+    go(&mut table, &CameraMove::Zoom { factor });
+    let before = table.look();
+    let first = table.path.clone();
+    let other = PathInProject::try_from("assets/b.bsn".to_owned()).expect("a path");
+    let world = table.app.world_mut();
+    scene::add(world, opened(&other, "bevy_camera::components::Camera2d"));
+    table.rest();
+    assert_ne!(table.look(), before);
+    // The way that is still going on there ends with the scene.
+    let up = Amount::new(500.0).expect("a number");
+    let right = Amount::default();
+    move_camera(table.app.world_mut(), &CameraMove::Pan { right, up }).expect("it moves");
+    let there = now(table.app.world_mut()).expect("a camera");
+    assert!(scene::show_open(table.app.world_mut(), &first));
+    table.rest();
+    let after = table.look();
+    assert!(
+        after.target.abs_diff_eq(before.target, 1e-3),
+        "{after:?} {before:?}"
+    );
+    assert!(
+        after.turn.angle_between(before.turn) < 1e-3,
+        "{after:?} {before:?}"
+    );
+    assert!(
+        (after.height / before.height - 1.0).abs() < 1e-3,
+        "{after:?} {before:?}"
+    );
+    assert!(!has_depth(&mut table));
+    // The flat scene is still flat, at the end of its way.
+    assert!(scene::show_open(table.app.world_mut(), &other));
+    table.rest();
+    let after = now(table.app.world_mut()).expect("a camera");
+    assert!(
+        after.0.target.abs_diff_eq(there.0.target, 1e-2),
+        "{after:?} {there:?}"
+    );
+    let world = table.app.world_mut();
+    let mut flat = world.query_filtered::<(), (With<ViewCamera>, With<Camera2d>)>();
+    assert_eq!(flat.iter(world).count(), 1);
+    // A scene that closes forgets it.
+    scene::close(world, &first);
+    scene::add(
+        world,
+        opened(
+            &first,
+            &format!("bevy_ecs::hierarchy::Children [ {} ]", camera()),
+        ),
+    );
+    table.rest();
+    assert!(has_depth(&mut table));
+}
+
+#[test]
+fn the_app_brings_a_view_back() {
+    for side in [ViewSide::Free, ViewSide::Left] {
+        let mut old = table();
+        go(&mut old, &CameraMove::Side(side));
+        let factor = Amount::new(2.0).expect("a number");
+        go(&mut old, &CameraMove::Zoom { factor });
+        let state = change_view(old.app.world_mut(), &[]).expect("how it stands");
+        // The engine started again.
+        let mut new = table();
+        let place = CameraPlace {
+            camera: state.camera,
+            side: state.side,
+            height: state.height,
+        };
+        go(&mut new, &CameraMove::Return(place));
+        let same = change_view(new.app.world_mut(), &[]).expect("how it stands");
+        let (one, other) = (old.look(), new.look());
+        assert!(
+            one.target.abs_diff_eq(other.target, 1e-2),
+            "{one:?} {other:?}"
+        );
+        assert!(
+            one.turn.angle_between(other.turn) < 1e-2,
+            "{one:?} {other:?}"
+        );
+        assert!(
+            (one.height / other.height - 1.0).abs() < 1e-2,
+            "{one:?} {other:?}"
+        );
+        assert_eq!(state.side, same.side);
+    }
 }

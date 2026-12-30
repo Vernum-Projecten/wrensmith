@@ -13,7 +13,7 @@ mod number;
 mod options;
 mod select;
 
-pub use camera::{CameraMove, CameraStand, MoveCamera, ViewSide};
+pub use camera::{CameraMove, CameraPlace, CameraStand, MoveCamera, ViewSide};
 pub use handles::{HandleSpace, HandleTool, MoveThings, SnapSteps, ThingMove};
 pub use number::{Amount, Position};
 pub use options::{ChangeView, HelperKind, ReadView, Shading, ViewChange, ViewState};

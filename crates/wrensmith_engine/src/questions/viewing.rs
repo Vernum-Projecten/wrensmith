@@ -10,14 +10,14 @@ use bevy::math::{Dir3, EulerRot, Quat, Vec2, Vec3};
 use bevy::transform::components::Transform;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{
-    Amount, CameraMove, CameraStand, Event, HandleSpace, HandleTool, HelperKind, MoveThings,
-    PathInProject, Point, Position, ReadSelection, Refusal, SceneEdited, Select, SelectWhat,
-    Selection, Shading, ThingMove, ViewChange, ViewSide, ViewState,
+    Amount, CameraMove, CameraPlace, CameraStand, Event, HandleSpace, HandleTool, HelperKind,
+    MoveThings, PathInProject, Point, Position, ReadSelection, Refusal, SceneEdited, Select,
+    SelectWhat, Selection, Shading, ThingMove, ViewChange, ViewSide, ViewState,
 };
 use wrensmith_scene::ThingId;
 
 use super::words;
-use crate::gaze::{Eye, Look, SPEEDS, Speed, go, now, turn_of};
+use crate::gaze::{Eye, Look, SPEEDS, Speed, go, go_at_once, now, turn_of};
 use crate::pace::Redraw;
 use crate::scene::{Scenes, ShownScene};
 use crate::select::{self, Bodies, Selected};
@@ -48,6 +48,7 @@ pub(super) fn state(world: &mut World) -> ViewState {
             at: position(camera.place.translation),
             target: position(camera.look().target),
         };
+        state.height = Amount::new(camera.look().height).unwrap_or_default();
     }
     state
 }
@@ -56,13 +57,28 @@ fn position(place: Vec3) -> Position {
     Position::new(place.x, place.y, place.z).unwrap_or_default()
 }
 
+/// What the app knows of the view: its scene, and how it stands.
+pub(crate) type Known = Option<(Option<PathInProject>, ViewState)>;
+
 /// Tells the app how the view stands when that is new. Returns what the app knows now.
-pub(crate) fn tell(world: &mut World, link: &Link, known: Option<ViewState>) -> Option<ViewState> {
+pub(crate) fn tell(world: &mut World, link: &Link, known: Known) -> Known {
     let state = state(world);
-    if known == Some(state) || link.tell(Event::ViewChanged { state }).is_err() {
+    let scene = world.resource::<Scenes>().shown();
+    if known
+        .as_ref()
+        .is_some_and(|(there, old)| there.as_ref() == scene && *old == state)
+    {
         return known;
     }
-    Some(state)
+    let scene = scene.cloned();
+    let event = Event::ViewChanged {
+        scene: scene.clone(),
+        state,
+    };
+    if link.tell(event).is_err() {
+        return known;
+    }
+    Some((scene, state))
 }
 
 pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewState, Refusal> {
@@ -131,6 +147,7 @@ pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewStat
             go(world, Look { turn, ..look }, *side);
         }
         CameraMove::Stand(stand) => stand_at(world, look, *stand)?,
+        CameraMove::Return(place) => return_to(world, look, *place)?,
         CameraMove::Orbit { right, up } => {
             if is_flat(world) {
                 return Err(Refusal::NotUnderstood);
@@ -169,14 +186,20 @@ fn turned(turn: Quat, right: f32, up: f32) -> Quat {
     Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0)
 }
 
+/// Returns how a camera is turned that stands like this.
+fn turn_for(stand: CameraStand) -> Result<Quat, Refusal> {
+    let (at, target) = (Vec3::from(stand.at.get()), Vec3::from(stand.target.get()));
+    let direction = Dir3::new(target - at).map_err(|_same| Refusal::NotUnderstood)?;
+    Ok(Transform::default().looking_to(direction, Vec3::Y).rotation)
+}
+
 fn stand_at(world: &mut World, look: Look, stand: CameraStand) -> Result<(), Refusal> {
     let (at, target) = (Vec3::from(stand.at.get()), Vec3::from(stand.target.get()));
     if is_flat(world) {
         go(world, Look { target, ..look }, ViewSide::Free);
         return Ok(());
     }
-    let direction = Dir3::new(target - at).map_err(|_same| Refusal::NotUnderstood)?;
-    let turn = Transform::default().looking_to(direction, Vec3::Y).rotation;
+    let turn = turn_for(stand)?;
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
     let height = cameras
         .single_mut(world)
@@ -187,6 +210,32 @@ fn stand_at(world: &mut World, look: Look, stand: CameraStand) -> Result<(), Ref
         height,
     };
     go(world, look, ViewSide::Free);
+    Ok(())
+}
+
+/// Looks as the app says that the view looked before.
+fn return_to(world: &mut World, look: Look, place: CameraPlace) -> Result<(), Refusal> {
+    let CameraPlace {
+        camera,
+        side,
+        height,
+    } = place;
+    if side == ViewSide::Unknown || height.get() <= 0.0 {
+        return Err(Refusal::NotUnderstood);
+    }
+    let (turn, side) = if is_flat(world) {
+        (look.turn, ViewSide::Free)
+    } else if let Some(turn) = turn_of(side) {
+        (turn, side)
+    } else {
+        (turn_for(camera)?, side)
+    };
+    let look = Look {
+        target: Vec3::from(camera.target.get()),
+        turn,
+        height: height.get(),
+    };
+    go_at_once(world, look, side);
     Ok(())
 }
 
@@ -310,15 +359,15 @@ pub(crate) fn move_things(
     let author = words::author(&question.author).ok_or(Refusal::NotUnderstood)?;
     // Something without a place cannot move, such as a thing that only holds settings.
     let group = Group::of(world, &things).ok_or(Refusal::NoSuchThing)?;
-    let axes = match question.space {
+    let space = match question.space {
         HandleSpace::World => Quat::IDENTITY,
         HandleSpace::Local => group.turn,
         _ => return Err(Refusal::NotUnderstood),
     };
     let by = match question.by {
-        ThingMove::Move(by) => Shift::Move(axes * Vec3::from(by.get())),
+        ThingMove::Move(by) => Shift::Move(space * Vec3::from(by.get())),
         ThingMove::Turn { axis, degrees } => {
-            let axis = Dir3::new(axes * Vec3::from(axis.get()));
+            let axis = Dir3::new(space * Vec3::from(axis.get()));
             let axis = axis.map_err(|_nothing| Refusal::NotUnderstood)?;
             let angle = (degrees.get() % 360.0).to_radians();
             Shift::Turn(Quat::from_axis_angle(*axis, angle))

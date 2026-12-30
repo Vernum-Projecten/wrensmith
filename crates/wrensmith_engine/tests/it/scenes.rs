@@ -7,7 +7,8 @@ use std::fs;
 
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
-    CloseProject, CloseScene, Event, LoadScene, OpenProject, Reason, ReasonCode, Refusal,
+    CloseProject, CloseScene, Event, HelperKind, LoadScene, OpenProject, Reason, ReasonCode,
+    Refusal, ViewChange,
 };
 
 use crate::ENGINE;
@@ -285,6 +286,11 @@ fn what_is_no_component_is_told_and_changes_nothing() -> Outcome {
         .with("bevy_camera::clear_color::ClearColor")
         .with("glam::Vec3");
     assert_eq!(reason, Some(expected));
+    // The axes of the grid cross in the middle of the view, and one of them is red.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
     let input = running.engine.input(view(64, 64, 1.0));
     let picture = running.wait_for_picture(input, |_| true)?;
     assert!(!is_red(middle(&picture)), "it changed the background");

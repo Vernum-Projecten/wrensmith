@@ -90,6 +90,9 @@ pub struct ViewState {
     pub camera: CameraStand,
     /// The side from which it looks.
     pub side: ViewSide,
+    /// The units of the scene from the top of the view to the bottom, at what the camera looks at.
+    /// Without depth, the distance of the camera does not say this.
+    pub height: Amount,
     /// Whether the scene is a flat one. Then there are no sides and no handles.
     pub is_flat: bool,
     /// What the handles do.
@@ -120,6 +123,7 @@ impl Default for ViewState {
         Self {
             camera: CameraStand::default(),
             side: ViewSide::Free,
+            height: Amount::default(),
             is_flat: false,
             tool: HandleTool::Select,
             space: HandleSpace::World,

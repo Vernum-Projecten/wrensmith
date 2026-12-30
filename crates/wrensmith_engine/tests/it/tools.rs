@@ -4,6 +4,7 @@
 //! The tools of the view, as a person uses them and sees them.
 
 use std::env;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -25,7 +26,8 @@ const SCENE: &str = "assets/a.bsn";
 fn furnished() -> Outcome<String> {
     let mut text = deep_scene(9)?;
     text.truncate(text.trim_end().trim_end_matches(']').len());
-    text.push_str(&format!(
+    write!(
+        text,
         "--
         #Lamp
         bevy_light::spot_light::SpotLight {{ intensity: 100000.0, range: 6.0 }}
@@ -41,7 +43,7 @@ fn furnished() -> Outcome<String> {
         place(3.0, 2.0, 1.0),
         place(-3.5, 1.0, 1.0),
         place(0.0, 2.0, 0.0),
-    ));
+    )?;
     Ok(text)
 }
 
@@ -87,8 +89,10 @@ fn is_line([red, green, blue]: [u8; 3]) -> bool {
 }
 
 fn count(picture: &Picture, is_it: fn([u8; 3]) -> bool) -> usize {
-    let pixels = picture.pixels().chunks_exact(4);
-    let colours = pixels.map(|pixel| [pixel[2], pixel[1], pixel[0]]);
+    let (pixels, _) = picture.pixels().as_chunks::<4>();
+    let colours = pixels
+        .iter()
+        .map(|[blue, green, red, _]| [*red, *green, *blue]);
     colours.filter(|colour| is_it(*colour)).count()
 }
 
@@ -137,7 +141,7 @@ fn a_click_draws_a_line_around_a_model() -> Outcome {
     assert_eq!(left, 0, "at the other cube");
     running.click(320.0, 20.0);
     assert_eq!(count(&running.settle()?, is_line), 0);
-    assert!(running.selection()?.is_empty());
+    assert_eq!(running.selection()?, []);
     Ok(())
 }
 

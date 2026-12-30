@@ -157,7 +157,8 @@ that a key, a menu or an agent can do the same.
 
 - The selection has an orange line with a dark edge around it, also where something stands before it.
   A light, a camera, and a thing without a body have a mark of the same size at every distance.
-- The camera belongs to the view. Moving it never changes the scene and is no step of undo.
+- The camera belongs to the view. Moving it never changes the scene and is no step of undo. Each open
+  scene keeps its own, so a change of tabs comes back to the same picture.
 - Top, Front and the other straight sides show no depth. Turning the camera brings the depth back.
 - Several things turn and scale around their middle. What is inside another selected thing moves
   with that one. "Local" takes the axes of the thing that was selected last.

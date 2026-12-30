@@ -52,6 +52,8 @@ pub enum Event {
     /// The view stands in another way, whoever did it. While the camera moves, this comes with
     /// every picture.
     ViewChanged {
+        /// The scene in the view, if there is one.
+        scene: Option<PathInProject>,
         /// How it stands now.
         state: ViewState,
     },

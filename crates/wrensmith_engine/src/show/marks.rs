@@ -7,6 +7,8 @@
 //! sees, up to its farthest place. That is a kilometre as a rule and fills the view, so the lines
 //! here end near the camera.
 
+use std::collections::HashSet;
+
 use bevy::app::{App, PostUpdate};
 use bevy::camera::{Camera, Projection};
 use bevy::color::{Alpha as _, Color};
@@ -26,8 +28,7 @@ use bevy::transform::components::GlobalTransform;
 
 use super::Shown;
 use crate::pace::Redraw;
-use crate::scene::{Scenes, ShownScene};
-use crate::select::{Bodies, COLOUR, Mark, Marks, Selected};
+use crate::select::{Bodies, COLOUR, Mark, Marks, SelectedHere};
 use crate::view::ViewCamera;
 
 /// How large a mark is from its middle, in units of the interface.
@@ -66,7 +67,7 @@ pub(super) fn add_to(app: &mut App) {
         );
 }
 
-fn ask(shown: Res<Shown>, selected: Res<Selected>, mut redraw: ResMut<Redraw>) {
+fn ask(shown: Res<Shown>, selected: SelectedHere, mut redraw: ResMut<Redraw>) {
     if shown.is_changed() || selected.is_changed() {
         redraw.ask();
     }
@@ -74,19 +75,16 @@ fn ask(shown: Res<Shown>, selected: Res<Selected>, mut redraw: ResMut<Redraw>) {
 
 /// Shows how far the selected lights reach.
 fn show_reach(
-    selected: Res<Selected>,
-    scenes: Res<Scenes>,
-    scene: Res<ShownScene>,
+    selected: SelectedHere,
     shown: Res<Shown>,
     marks: Marks,
     reaching: Query<Entity, With<ShowLightGizmo>>,
     mut commands: Commands,
 ) {
-    if !(selected.is_changed() || scenes.is_changed() || shown.is_changed()) {
+    if !selected.is_changed() && !shown.is_changed() {
         return;
     }
-    let things = scenes.shown().map_or(&[][..], |path| selected.of(path));
-    let things = things.iter().filter_map(|thing| scene.entity_of(*thing));
+    let things = selected.entities();
     let wanted: Vec<Entity> = things.filter(|thing| marks.is_light(*thing)).collect();
     for entity in reaching.iter().filter(|entity| !wanted.contains(entity)) {
         commands.entity(entity).remove::<ShowLightGizmo>();
@@ -123,9 +121,7 @@ impl Pen<'_, '_> {
 }
 
 fn draw(
-    selected: Res<Selected>,
-    scenes: Res<Scenes>,
-    scene: Res<ShownScene>,
+    selected: SelectedHere,
     marks: Marks,
     bodies: Bodies,
     lenses: Query<&Projection>,
@@ -135,9 +131,7 @@ fn draw(
     let Ok((view, eye)) = views.single() else {
         return;
     };
-    let things = scenes.shown().map_or(&[][..], |path| selected.of(path));
-    let things = things.iter().filter_map(|thing| scene.entity_of(*thing));
-    let things: std::collections::HashSet<Entity> = things.collect();
+    let things: HashSet<Entity> = selected.entities().collect();
     for (entity, place, mark) in marks.iter() {
         let Some(unit) = unit_at(view, eye, place.translation()) else {
             continue;
@@ -201,13 +195,17 @@ fn light(pen: &mut Pen<'_, '_>, place: Vec3, eye: &GlobalTransform, size: f32, c
 fn sight(pen: &mut Pen<'_, '_>, place: &GlobalTransform, lens: &Projection, color: Color) {
     let (near, far) = (0.0, REACH.min(lens.far()));
     let corners = lens.get_frustum_corners(-near, -far);
-    let [a, b, c, d, e, f, g, h] = corners.map(|corner| place.transform_point(corner.into()));
     if corners.iter().any(|corner| !corner.is_finite()) {
         return;
     }
-    pen.strip(&[a, b, c, d, a], color);
-    pen.strip(&[e, f, g, h, e], color);
-    for (near, far) in [(a, e), (b, f), (c, g), (d, h)] {
-        pen.strip(&[near, far], color);
+    let corners = corners.map(|corner| place.transform_point(corner.into()));
+    // Bevy gives the four corners near the camera first, in the order in which they are around.
+    let (near, far) = corners.split_at(4);
+    for side in [near, far] {
+        let around: Vec<Vec3> = side.iter().chain(side.first()).copied().collect();
+        pen.strip(&around, color);
+    }
+    for (near, far) in near.iter().zip(far) {
+        pen.strip(&[*near, *far], color);
     }
 }

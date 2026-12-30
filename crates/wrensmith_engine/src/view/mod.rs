@@ -20,14 +20,15 @@ use bevy::window::{
 };
 use wrensmith_link::message::{InputNumber, ViewSize};
 
+use crate::gaze::Journey;
 use crate::input;
-pub(crate) use camera::{Stand, ViewCamera, first_stand, look};
+pub(crate) use camera::{Kind, Stand, ViewCamera, first_stand, look};
 
 pub(crate) struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<View>();
+        app.init_resource::<View>().init_resource::<Journey>();
         camera::add_to(app);
     }
 }

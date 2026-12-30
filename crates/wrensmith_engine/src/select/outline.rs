@@ -22,7 +22,7 @@ use bevy::color::{Alpha as _, Color, ColorToComponents as _};
 use bevy::core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin};
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems};
 use bevy::core_pipeline::tonemapping::{Tonemapping, tonemapping};
-use bevy::ecs::change_detection::{DetectChanges as _, DetectChangesMut as _, Ref, Res};
+use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut as _, Ref};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
@@ -36,9 +36,8 @@ use bevy::render::render_resource::{BlendState, ShaderType, TextureUsages};
 use bevy::shader::ShaderRef;
 use bevy::transform::components::Transform;
 
-use super::Selected;
+use super::SelectedHere;
 use super::body::Bodies;
-use crate::scene::{Scenes, ShownScene};
 use crate::view::ViewCamera;
 
 /// Only selected things are on this layer. Bevy's handles are on layer 15.
@@ -138,16 +137,16 @@ impl FullscreenMaterial for FlatOutline {
 #[derive(Component, Debug)]
 struct Outlined(Option<RenderLayers>);
 
+type OtherLayers = (With<Outlined>, Changed<RenderLayers>);
+
 type NewParts = Or<(Added<Aabb>, Changed<ChildOf>)>;
 
 /// Puts each part of what is selected on the layer, and takes everything else off.
 fn put_on_layer(
-    selected: Res<Selected>,
-    scenes: Res<Scenes>,
-    shown: Res<ShownScene>,
+    selected: SelectedHere,
     bodies: Bodies,
     new: Query<(), NewParts>,
-    changed: Query<(Entity, &RenderLayers), (With<Outlined>, Changed<RenderLayers>)>,
+    changed: Query<(Entity, &RenderLayers), OtherLayers>,
     outlined: Query<(Entity, &Outlined)>,
     layers: Query<&RenderLayers>,
     mut commands: Commands,
@@ -161,14 +160,10 @@ fn put_on_layer(
                 .insert((Outlined(Some(now.clone())), now.union(&layer)));
         }
     }
-    if !selected.is_changed() && !scenes.is_changed() && new.is_empty() {
+    if !selected.is_changed() && new.is_empty() {
         return;
     }
-    let things = scenes.shown().map_or(&[][..], |scene| selected.of(scene));
-    if things.is_empty() && outlined.is_empty() {
-        return;
-    }
-    let things = things.iter().filter_map(|thing| shown.entity_of(*thing));
+    let things = selected.entities();
     let wanted: HashSet<Entity> = things.flat_map(|thing| bodies.parts(thing)).collect();
     for (entity, Outlined(before)) in &outlined {
         if !wanted.contains(&entity) {
@@ -254,7 +249,7 @@ fn see_selection(
     if view_lens.is_changed() {
         *lens = Projection::clone(&view_lens);
     }
-    if target.as_ref().is_some_and(|target| target.is_changed()) {
+    if target.as_ref().is_some_and(DetectChanges::is_changed) {
         draw_into(&mut commands.entity(entity), target.as_deref(), is_flat);
     }
 }

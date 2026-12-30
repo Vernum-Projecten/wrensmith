@@ -98,7 +98,8 @@ shows scenes, and has no screens for edits or the tools of the view yet.
   the cameras of the scene draw nothing.
 - **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
   ([ADR 0024](adr/0024-bevy-first.md)). What a handle does becomes a command of the scene, and a drag is
-  one step of undo. The selection belongs to a scene and is not saved. Everything that the mouse does
+  one step of undo. The selection and the camera belong to an open scene and are not saved. After a crash the app
+  sends the camera back with `CameraMove::Return`. Everything that the mouse does
   is a message too: `MoveCamera`, `ChangeView`, `Select` and `MoveThings`. The app hears
   `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key

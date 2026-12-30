@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use bevy::camera_controller::pan_orbit_camera::controller::motion::CurrentMotion;
 use bevy::curve::{Curve as _, EaseFunction, EasingCurve};
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::query::With;
@@ -56,7 +57,7 @@ pub(crate) fn go(world: &mut World, to: Look, side: ViewSide) {
     let Ok(mut camera) = cameras.single_mut(world) else {
         return;
     };
-    camera.control.current_motion = Default::default();
+    camera.control.current_motion = CurrentMotion::default();
     let from = camera.look();
     let keeps =
         camera.is_without_depth_from(camera.gaze.side) && camera.is_without_depth_from(side);
@@ -71,6 +72,18 @@ pub(crate) fn go(world: &mut World, to: Look, side: ViewSide) {
         side,
         gone: None,
     });
+}
+
+/// Lets the camera stand there right away.
+pub(crate) fn go_at_once(world: &mut World, to: Look, side: ViewSide) {
+    world.resource_mut::<Journey>().stop();
+    let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
+    if let Ok(mut camera) = cameras.single_mut(world) {
+        camera.control.current_motion = CurrentMotion::default();
+        camera.gaze.side = side;
+        let has_depth = !camera.is_without_depth_from(side);
+        camera.set_look(to, has_depth);
+    }
 }
 
 pub(super) fn travel(
