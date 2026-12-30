@@ -25,7 +25,7 @@ use wrensmith_link::message::{Event, PathInProject, ReasonCode};
 use wrensmith_project::PathError;
 
 use super::document::describe;
-use super::files::ASSETS;
+use super::files::name_of;
 use super::limits::Beyond;
 use super::refused::NO_WORLDS;
 use crate::trouble::Trouble;
@@ -92,6 +92,11 @@ fn note_missing_files(
     mut problems: ResMut<Problems>,
 ) {
     for failure in failures.read() {
+        if let AssetLoadError::AssetReaderError(AssetReaderError::Io(error)) = &failure.error
+            && Beyond::find(error) == Some(Beyond::NotWanted)
+        {
+            continue;
+        }
         let path = failure.path.path().to_string_lossy();
         let file = file_of(&failure.path);
         let mut trouble = explain(&failure.error);
@@ -106,8 +111,7 @@ fn note_missing_files(
 
 /// Returns where a file of the scene is in the project.
 pub(super) fn file_of(path: &AssetPath<'_>) -> Option<PathInProject> {
-    let path = path.path().to_string_lossy().replace('\\', "/");
-    PathInProject::try_from(format!("{ASSETS}/{path}")).ok()
+    PathInProject::try_from(name_of(path.path())).ok()
 }
 
 fn explain(error: &AssetLoadError) -> Trouble {

@@ -9,7 +9,7 @@ use jackdaw_bsn::syntax::lex::Token;
 use jackdaw_bsn::syntax::parse_stream::{ParseError, ParseStream};
 use jackdaw_bsn::syntax::span::Span;
 use jackdaw_bsn::syntax::types::BsnListRoot;
-use jackdaw_bsn::{BsnPatch, SceneBsnAst, emit_scene, parse_bsn_text};
+use jackdaw_bsn::{BsnPatch, BsnStructFields, BsnValue, SceneBsnAst, emit_scene, parse_bsn_text};
 use wrensmith_link::message::{PathInProject, ReasonCode, Refusal};
 use wrensmith_project::{PathError, ProjectRoot};
 
@@ -155,7 +155,7 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
         Ok(_) => {}
         Err(error) => return Err(refuse_file(&error)),
     }
-    let bytes = read_at_most(file, LARGEST_SCENE).map_err(|error| refuse_file(&error))?;
+    let bytes = read_at_most(file, LARGEST_SCENE, || {}).map_err(|error| refuse_file(&error))?;
     let text = std::str::from_utf8(&bytes).map_err(|error| {
         let before = bytes.get(..error.valid_up_to()).unwrap_or_default();
         Trouble::new(ReasonCode::NotUtf8, "The file is not text in UTF-8.")
@@ -365,6 +365,46 @@ impl Document {
                 )
             },
         )
+    }
+
+    /// Returns every text in the values of the scene. Some of them are the paths of its files.
+    pub(super) fn texts(&mut self) -> BTreeSet<String> {
+        fn add(value: &BsnValue, texts: &mut BTreeSet<String>) {
+            let mut fields = |fields: &BsnStructFields| {
+                let values = fields.0.iter().map(|field| &field.value);
+                values.for_each(|value| add(value, texts));
+            };
+            match value {
+                BsnValue::String(text) => {
+                    texts.insert(text.clone());
+                }
+                BsnValue::Struct(part) => fields(&part.fields),
+                BsnValue::TupleStruct(part) => {
+                    part.values.iter().for_each(|value| add(value, texts));
+                }
+                BsnValue::List(list) => list.iter().for_each(|value| add(value, texts)),
+                BsnValue::Map(map) => map.iter().for_each(|(key, value)| {
+                    add(key, texts);
+                    add(value, texts);
+                }),
+                _ => {}
+            }
+        }
+        let mut texts = BTreeSet::new();
+        let mut patches = self.syntax.world.query::<&BsnPatch>();
+        for patch in patches.iter(&self.syntax.world) {
+            match patch {
+                BsnPatch::Struct(part) => {
+                    let values = part.fields.0.iter().map(|field| &field.value);
+                    values.for_each(|value| add(value, &mut texts));
+                }
+                BsnPatch::TupleStruct(part) => {
+                    part.values.iter().for_each(|value| add(value, &mut texts));
+                }
+                _ => {}
+            }
+        }
+        texts
     }
 
     /// Returns each part of the things in this scene that names a type, or another scene.

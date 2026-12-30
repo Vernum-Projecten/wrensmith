@@ -5,7 +5,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
-use super::{Beside, DEEPEST, LARGEST_MODEL, MISFIT, MOST_WITHOUT_DATA, check_model};
+use super::{
+    Beside, DEEPEST, LARGEST_MODEL, MISFIT, MOST_WITHOUT_DATA, ONE_PART, Sizes, check_model,
+};
 use crate::scene::limits::Beyond;
 use crate::scene::tests::png_header;
 
@@ -27,7 +29,7 @@ impl Beside for File {
 
 fn check_with(mut model: Value, beside: &File) -> Result<(), Beyond> {
     model["asset"] = json!({"version": "2.0"});
-    check_model(model.to_string().as_bytes(), LONGEST, beside)
+    check_model(model.to_string().as_bytes(), LONGEST, beside).map(drop)
 }
 
 fn check(model: Value) -> Result<(), Beyond> {
@@ -78,11 +80,29 @@ fn a_model_may_go_deep_but_not_for_ever() {
     let mut model = chain(DEEPEST + 1);
     model["asset"] = json!({"version": "2.0"});
     let model = binary(&model.to_string(), &[]);
-    assert_eq!(check_model(&model, LONGEST, &File(Vec::new())), too_deep);
+    assert_eq!(
+        check_model(&model, LONGEST, &File(Vec::new())),
+        Err(Beyond::Depth { most: DEEPEST })
+    );
     for other in [&b"glTF\x02"[..], b"\x89PNG", b"{\"nodes\": 3}", b""] {
         let checked = check_model(other, LONGEST, &File(Vec::new()));
-        assert_eq!(checked, Ok(()), "its reader says what is wrong");
+        assert_eq!(
+            checked,
+            Ok(Sizes::default()),
+            "its reader says what is wrong"
+        );
     }
+}
+
+#[test]
+fn it_knows_what_a_model_unpacks_to() {
+    let picture = png_header(1000, 1000, 8);
+    let model = json!({"asset": {"version": "2.0"}, "nodes": [{}], "scenes": [{"nodes": [0]}],
+        "images": [{"uri": data(&picture)}], "textures": [{"source": 0}, {"source": 0}],
+        "buffers": [{"byteLength": 5, "uri": data(b"12345")}]});
+    let size = check_model(model.to_string().as_bytes(), LONGEST, &File(Vec::new()));
+    let made = 2 * 4_000_000 + ONE_PART;
+    assert_eq!(size, Ok(Sizes { data: 5, made }));
 }
 
 #[test]
@@ -210,7 +230,7 @@ fn a_picture_inside_a_model_has_the_same_limits() {
         [
             check_with(own, &file),
             check_with(beside, &file),
-            check_model(&binary_model, LONGEST, &file),
+            check_model(&binary_model, LONGEST, &file).map(drop),
         ]
     };
     assert_eq!(check(8192, 1), [Ok(()); 3]);

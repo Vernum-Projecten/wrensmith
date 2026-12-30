@@ -51,7 +51,9 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
         match part.as_str() {
             "panics" => app.add_systems(Update, panic_on_a_key),
             "tells its folder" => app.add_systems(Startup, tell_folder),
-            "never reads to the end" => app.register_asset_loader(net::Endless),
+            "never reads to the end" => app
+                .register_asset_loader(net::Endless)
+                .register_asset_loader(net::Slow),
             "is hungry" => app.register_asset_loader(net::Hungry),
             "hangs" => app.add_systems(Update, hang_on_a_key),
             "asks too much of the card" => app.add_systems(Update, ask_too_much),

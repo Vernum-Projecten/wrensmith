@@ -17,7 +17,7 @@ use tracing::{info, warn};
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{PathInProject, ReasonCode};
 
-use crate::scene::{Loading, SLOW, Stuck};
+use crate::scene::{Loading, SLOW, Signal, Stuck};
 use crate::trouble::Trouble;
 
 /// Lowers the limit for the memory of the engine, in MiB. It cannot raise it.
@@ -30,34 +30,40 @@ const MEBIBYTE: u64 = 1024 * 1024;
 const FASTEST: u64 = 8 * 1024 * MEBIBYTE;
 
 /// The shortest and the longest time between two looks. A look costs up to some milliseconds on
-/// Windows, which lists every process for it.
+/// Windows, which lists every process for it. While files are read it is always the shortest.
 const OFTEN: Duration = Duration::from_millis(50);
 const SELDOM: Duration = Duration::from_secs(1);
 
 /// The most names of files in one message.
 const MOST_NAMES: usize = 5;
 
-/// Looks until `stop` is closed, or until the engine has to end. Then it returns the reason, and
-/// the scene that caused it.
+/// Looks until it hears [`Signal::Stop`], or until the engine has to end. Then it returns the
+/// reason, and the scene that caused it.
 pub(super) fn watch(
     link: &Link,
     loading: &Loading,
-    stop: &Receiver<()>,
+    signals: &Receiver<Signal>,
 ) -> Option<(Trouble, Option<PathInProject>)> {
     let mut memory = Memory::new();
-    let mut pause = OFTEN;
+    let mut pause = Duration::ZERO;
     loop {
-        if stop.recv_timeout(pause) != Err(RecvTimeoutError::Timeout) {
-            return None;
+        match signals.recv_timeout(pause) {
+            Ok(Signal::Look) | Err(RecvTimeoutError::Timeout) => {}
+            Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return None,
         }
         pause = SELDOM;
         if let Some(memory) = &mut memory {
+            loading.look_begins();
             let (use_, limits) = (memory.look(), memory.limits);
+            loading.look_ends(limits.room_for_files(use_));
             if let Some(limit) = limits.broken_by(use_) {
                 let (scene, files) = loading.hungry();
                 return Some((explain_memory(limit, &files), scene));
             }
             pause = limits.pause(use_);
+        }
+        if loading.is_reading() {
+            pause = OFTEN;
         }
         let now = Instant::now();
         loading.tell_slow(now, |file| {
@@ -253,13 +259,23 @@ impl Limits {
         (is_full && now.engine > self.most_when_full).then_some(self.most_when_full)
     }
 
-    /// Returns how long the engine needs at least to reach a limit.
-    fn pause(self, now: Use) -> Duration {
+    /// Returns how much more the engine may take before it reaches a limit.
+    fn room(self, now: Use) -> u64 {
         let own = self.most.saturating_sub(now.engine);
         let until_full = now.left.saturating_sub(self.full);
         let until_quarter = self.most_when_full.saturating_sub(now.engine);
-        let room = own.min(until_full.max(until_quarter));
-        let milliseconds = room.saturating_mul(1000).checked_div(FASTEST);
+        own.min(until_full.max(until_quarter))
+    }
+
+    /// Returns how much more the files of a scene may take. An eighth of the limit stays free for
+    /// what the engine needs meanwhile, such as for the graphics card.
+    fn room_for_files(self, now: Use) -> u64 {
+        self.room(now).saturating_sub(self.most >> 3_u32)
+    }
+
+    /// Returns how long the engine needs at least to reach a limit.
+    fn pause(self, now: Use) -> Duration {
+        let milliseconds = self.room(now).saturating_mul(1000).checked_div(FASTEST);
         Duration::from_millis(milliseconds.unwrap_or(0)).clamp(OFTEN, SELDOM)
     }
 }
@@ -302,6 +318,15 @@ mod tests {
         assert_eq!(limits.pause(uses(9 * GIBIBYTE, GIBIBYTE)), OFTEN);
         let between = limits.pause(uses(12 * GIBIBYTE, free));
         assert!(between > OFTEN && between < SELDOM, "{between:?}");
+    }
+
+    #[test]
+    fn files_get_what_is_left_but_for_an_eighth() {
+        let limits = Limits::of(32 * GIBIBYTE, None);
+        let room = |engine, left| limits.room_for_files(uses(engine * GIBIBYTE, left * GIBIBYTE));
+        assert_eq!(room(1, 20), 13 * GIBIBYTE);
+        assert_eq!(room(9, 5), GIBIBYTE, "the others leave little");
+        assert_eq!(room(15, 20), 0);
     }
 
     #[test]

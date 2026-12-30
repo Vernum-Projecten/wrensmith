@@ -13,7 +13,7 @@ use std::env;
 use std::io::{self, IsTerminal as _, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 use std::process::{self, ExitCode};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::Duration;
 
@@ -25,7 +25,7 @@ use wrensmith_link::message::{Leaving, PathInProject, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
-use crate::scene::{Files, Problems};
+use crate::scene::{Files, Problems, Signal};
 use crate::trouble::Trouble;
 use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain_refusal};
@@ -157,10 +157,11 @@ fn work(
     let shown = || files.loading().shown();
     let stop = || -> ! { crash(link, card.explain_panic(), shown()) };
     let (copied, pictures) = channel();
-    let (working, no_longer) = channel();
+    let (signals, watched) = channel();
+    files.loading().tell_watch(signals.clone());
     thread::scope(|scope| {
-        // Dropping it ends the watch, so it goes before the scope waits for that.
-        let _working = working;
+        // This ends the watch, so it goes before the scope waits for that.
+        let _working = Working(signals);
         let hand_over = move || {
             let work = AssertUnwindSafe(|| picture::hand_over(&device, &pictures, link));
             match panic::catch_unwind(work) {
@@ -170,7 +171,7 @@ fn work(
             }
         };
         let watch = move || {
-            if let Some((why, scene)) = watch::watch(link, files.loading(), &no_longer) {
+            if let Some((why, scene)) = watch::watch(link, files.loading(), &watched) {
                 crash(link, why, scene);
             }
         };
@@ -206,6 +207,15 @@ fn work(
         }));
         worked.unwrap_or_else(|_| stop())
     })
+}
+
+/// Stops the watch when it is dropped.
+struct Working(Sender<Signal>);
+
+impl Drop for Working {
+    fn drop(&mut self) {
+        drop(self.0.send(Signal::Stop));
+    }
 }
 
 /// Tells the app what happened, and ends the process while the connection is still open.

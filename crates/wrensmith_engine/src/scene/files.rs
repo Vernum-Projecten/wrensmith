@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
@@ -16,7 +18,7 @@ use wrensmith_link::engine::Handle;
 use wrensmith_project::{PathError, ProjectRoot};
 
 use super::limits::{LARGEST_FILE, read_at_most};
-use super::loading::{Content, Loading};
+use super::loading::{Content, Loading, Underway};
 use super::model::{Beside, check_model};
 use super::picture::check_picture;
 
@@ -40,6 +42,8 @@ struct Shared {
 struct Neighbours<'a> {
     files: &'a Files,
     path: &'a Path,
+    /// The names of the ones that its reader reads too.
+    data: RefCell<BTreeSet<String>>,
 }
 
 impl Neighbours<'_> {
@@ -49,7 +53,11 @@ impl Neighbours<'_> {
             .resolve_embed_str(name)
             .ok()?;
         let place = self.files.find(path.path()).ok()?;
-        place.is_file().then_some(place)
+        if !place.is_file() {
+            return None;
+        }
+        self.data.borrow_mut().insert(name_of(path.path()));
+        Some(place)
     }
 }
 
@@ -59,7 +67,7 @@ impl Beside for Neighbours<'_> {
     }
 
     fn read(&self, name: &str) -> Option<Vec<u8>> {
-        read_at_most(&self.find(name)?, LARGEST_FILE).ok()
+        read_at_most(&self.find(name)?, LARGEST_FILE, || {}).ok()
     }
 }
 
@@ -121,25 +129,62 @@ impl Files {
         }
     }
 
-    /// Reads a file as a whole, which every loader of Bevy does too.
-    fn read_all(&self, path: &Path) -> Result<VecReader, AssetReaderError> {
+    /// Finds a file as [`Self::find`] does, and returns its size too.
+    fn measure(&self, path: &Path) -> Result<(PathBuf, u64), AssetReaderError> {
         let place = self.find(path)?;
-        let missing = || AssetReaderError::NotFound(path.to_owned());
+        let about = place.metadata().map_err(|error| not_there(error, path))?;
         // A pipe or a device would let the reader wait for ever.
-        if !place
-            .metadata()
-            .map_err(|error| not_there(error, path))?
-            .is_file()
-        {
-            return Err(missing());
+        if about.is_file() {
+            Ok((place, about.len()))
+        } else {
+            Err(AssetReaderError::NotFound(path.to_owned()))
         }
-        let bytes = read_at_most(&place, LARGEST_FILE).map_err(|error| not_there(error, path))?;
+    }
+
+    /// Reads a file as a whole, which every loader of Bevy does too.
+    fn read_all(&self, path: &Path, moves: impl FnMut()) -> Result<Checked, AssetReaderError> {
+        let (place, _) = self.measure(path)?;
+        let bytes = read_at_most(&place, LARGEST_FILE, moves);
+        let bytes = bytes.map_err(|error| not_there(error, path))?;
         let longest = self.longest_side();
-        let beside = Neighbours { files: self, path };
-        check_picture(&bytes, longest)
-            .and_then(|_| check_model(&bytes, longest, &beside))
-            .map_err(io::Error::from)?;
-        Ok(VecReader::new(bytes))
+        let data = RefCell::default();
+        let beside = Neighbours {
+            files: self,
+            path,
+            data,
+        };
+        let picture = check_picture(&bytes, longest).map_err(io::Error::from)?;
+        let model = check_model(&bytes, longest, &beside).map_err(io::Error::from)?;
+        let own = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        let made = picture.saturating_add(model.made);
+        let while_read = own.saturating_add(model.data).saturating_add(made);
+        // Then it is there four times for a moment: for Bevy, for the part that draws, on its way
+        // to the graphics card, and on a card that shares the memory of the computer.
+        let size = while_read.max(made.saturating_mul(4));
+        Ok(Checked {
+            bytes,
+            size,
+            beside: beside.data.into_inner(),
+        })
+    }
+
+    /// Reads a file when there is memory for it and for what its reader makes of it.
+    async fn read_with_room(
+        &self,
+        path: &Path,
+        underway: &Underway,
+    ) -> Result<VecReader, AssetReaderError> {
+        let (_, mut size) = self.measure(path)?;
+        loop {
+            let has_room = underway.wait_for_room(size).await;
+            has_room.map_err(io::Error::from)?;
+            let read = self.read_all(path, || underway.moves())?;
+            if underway.unpacks(read.size, read.beside) {
+                return Ok(VecReader::new(read.bytes));
+            }
+            // It gives the memory back and waits. Many files that wait would fill it otherwise.
+            size = read.size;
+        }
     }
 
     /// Takes the longest side of a picture that the graphics card draws. The first one counts.
@@ -151,6 +196,21 @@ impl Files {
         const USUAL: u32 = 16384;
         self.0.longest_side.get().copied().unwrap_or(USUAL)
     }
+}
+
+/// A file that no limit refuses.
+struct Checked {
+    bytes: Vec<u8>,
+    /// The memory that it takes until it is done, with all that its reader makes of it.
+    size: u64,
+    /// The names of the files that its reader reads itself.
+    beside: BTreeSet<String>,
+}
+
+/// Returns the name of a file below `assets` in the project.
+pub(super) fn name_of(path: &Path) -> String {
+    let path = path.to_string_lossy().replace('\\', "/");
+    format!("{ASSETS}/{path}")
 }
 
 /// Bevy has its own error for a file that is not there, and asks for a `.meta` file that way.
@@ -175,15 +235,15 @@ fn meta_of(path: &Path) -> PathBuf {
 )]
 impl AssetReader for Files {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
-        let name = path.to_string_lossy().replace('\\', "/");
-        let underway = self.loading().begins(format!("{ASSETS}/{name}"));
-        let read = self.read_all(path);
+        let underway = self.loading().begins(name_of(path));
+        let read = self.read_with_room(path, &underway).await;
         self.have_news();
         read.map(|bytes| Content::new(bytes, underway))
     }
 
     async fn read_meta<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
-        self.read_all(&meta_of(path))
+        let read = self.read_all(&meta_of(path), || {});
+        read.map(|read| VecReader::new(read.bytes))
     }
 
     async fn read_directory<'a>(

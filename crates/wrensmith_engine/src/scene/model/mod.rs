@@ -51,35 +51,48 @@ pub(super) trait Beside {
     fn read(&self, name: &str) -> Option<Vec<u8>>;
 }
 
+/// What a model takes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct Sizes {
+    /// The data in it and beside it, which its reader holds until it is done.
+    pub(super) data: u64,
+    /// The things, shapes and pictures that are made of it.
+    pub(super) made: u64,
+}
+
 /// Refuses a model that asks for too much.
 ///
 /// Every file comes here, because the settings beside it can call any file a model. What is no
 /// model, or a broken one, is for its reader to judge.
-pub(super) fn check_model(bytes: &[u8], longest: u32, beside: &impl Beside) -> Result<(), Beyond> {
+pub(super) fn check_model(
+    bytes: &[u8],
+    longest: u32,
+    beside: &impl Beside,
+) -> Result<Sizes, Beyond> {
     let binary = Glb::from_slice(bytes).ok();
     let text = binary.as_ref().map_or(bytes, |binary| &*binary.json);
     if text.trim_ascii_start().first() != Some(&b'{') {
-        return Ok(());
+        return Ok(Sizes::default());
     }
     // The same reader as in Bevy, so both see the same model.
     let Ok(root) = deserialize::from_slice::<Root>(text) else {
-        return Ok(());
+        return Ok(Sizes::default());
     };
     let data = binary.as_ref().and_then(|binary| binary.bin.as_deref());
     let model = Model { root, data, beside };
     let parts = model.check_tree()?.saturating_mul(ONE_PART);
-    let all = [
-        parts,
-        model.check_buffers()?,
-        model.check_values()?,
-        model.check_pictures(longest)?,
-    ];
-    if all.into_iter().fold(0, u64::saturating_add) > LARGEST_MODEL {
+    let sizes = Sizes {
+        data: model.check_buffers()?,
+        made: [parts, model.check_values()?, model.check_pictures(longest)?]
+            .into_iter()
+            .fold(0, u64::saturating_add),
+    };
+    if sizes.data.saturating_add(sizes.made) > LARGEST_MODEL {
         return Err(Beyond::Model {
             most: LARGEST_MODEL,
         });
     }
-    Ok(())
+    Ok(sizes)
 }
 
 /// It counts more than its data holds.

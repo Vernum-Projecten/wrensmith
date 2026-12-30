@@ -3,6 +3,7 @@
 
 //! The net below the limits, with files that no limit knows.
 
+use std::fs;
 use std::io;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,13 +13,16 @@ use bevy::asset::{AssetLoader, LoadContext};
 use bevy::image::Image;
 use bevy::reflect::TypePath;
 use bevy::tasks::block_on;
+use image::{GrayImage, ImageFormat};
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{Event, Reason, ReasonCode};
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_red, let_in, middle, pointer, start, view};
+use crate::app_side::{
+    LONG, Outcome, Running, is_green, is_red, let_in, middle, pointer, start, view,
+};
 use crate::ending::start_part;
-use crate::project::{Project, TRANSFORM, deep_scene, scene, write_cube};
+use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
 
 /// Never gets to the end of a file, and cannot be stopped.
 #[derive(TypePath)]
@@ -46,6 +50,39 @@ impl AssetLoader for Endless {
 
     fn extensions(&self) -> &[&str] {
         &["stuck"]
+    }
+}
+
+/// Is not done for a while, as a reader of large files on a slow computer.
+#[derive(TypePath)]
+pub(crate) struct Slow;
+
+impl Slow {
+    /// More than a file without an end gets.
+    const TIME: Duration = Duration::from_secs(15);
+}
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "it keeps its thread, as the loaders of Bevy do"
+)]
+impl AssetLoader for Slow {
+    type Asset = Image;
+    type Settings = ();
+    type Error = io::Error;
+
+    async fn load(
+        &self,
+        _: &mut dyn Reader,
+        (): &(),
+        _: &mut LoadContext<'_>,
+    ) -> io::Result<Image> {
+        thread::sleep(Self::TIME);
+        Ok(Image::default())
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["slow"]
     }
 }
 
@@ -87,7 +124,12 @@ fn project(kind: &str, pictures: usize) -> Outcome<Project> {
     let project = Project::new()?;
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     let cube = deep_scene(1)?;
-    project.write("assets/good.bsn", &cube)?;
+    // It waits for a file that the other scene does not have.
+    fs::copy(
+        project.path("assets/models/cube.gltf"),
+        project.path("assets/models/good.gltf"),
+    )?;
+    project.write("assets/good.bsn", cube.replace("cube.gltf", "good.gltf"))?;
     let mut text = cube.trim_end_matches(']').to_owned();
     for number in 0..pictures {
         let file = format!("{number}.{kind}");
@@ -160,6 +202,65 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
     assert_eq!(reason.code, ReasonCode::FileNeverEnds);
     assert!((1..=4).contains(&reason.values.len()), "{reason:?}");
     starts_again(&running)
+}
+
+/// A disk or a computer may be slow. Only a scene that waits for it is a reason to start again.
+#[test]
+fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
+    let project = project("slow", 6)?;
+    project.write("assets/small.bsn", flat_scene([0.0, 0.8, 0.0]))?;
+    let running = let_in(start_part("never reads to the end", |_| {})?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    running.settle();
+    running.load("assets/small.bsn")?;
+    let until = Instant::now() + Slow::TIME;
+    while Instant::now() < until {
+        match running.news() {
+            Some(News::Gone { state, .. }) => return Err(format!("it ended: {state:?}").into()),
+            Some(News::Event(Event::Problem { text, .. })) => return Err(text.as_str().into()),
+            _ => thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
+    Ok(())
+}
+
+/// Together they would take twice the limit, and more than one of them fits.
+#[test]
+fn files_that_do_not_fit_in_memory_are_left_out() -> Outcome {
+    const LIMIT: &str = "3000";
+    const PICTURES: usize = 12;
+    let project = project("png", 0)?;
+    let mut picture = io::Cursor::new(Vec::new());
+    GrayImage::new(8192, 8192).write_to(&mut picture, ImageFormat::Png)?;
+    let mut text = deep_scene(1)?.trim_end_matches(']').to_owned();
+    for number in 0..PICTURES {
+        let file = format!("{number}.png");
+        project.write(&format!("assets/{file}"), picture.get_ref())?;
+        let sprite = format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
+        text = format!("{text} -- {sprite} {TRANSFORM}");
+    }
+    project.write("assets/a.bsn", format!("{text} ]"))?;
+    let running = let_in(start_part("never reads to the end", |engine| {
+        engine.env("WRENSMITH_ENGINE_MEMORY", LIMIT);
+    })?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { file, reason, .. } = running.hear_problem("may not take so much")? else {
+        return Err("no problem".into());
+    };
+    let file = file.ok_or("a file")?;
+    assert!(file.as_str().contains("png"), "{file:?}");
+    let reason = reason.ok_or("a reason")?;
+    assert_eq!(reason.code, ReasonCode::NoMemoryForFile);
+    running.load("assets/good.bsn")?;
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    Ok(())
 }
 
 #[test]

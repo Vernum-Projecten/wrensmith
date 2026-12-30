@@ -399,6 +399,14 @@ fn a_scene_is_not_written_when_a_part_would_get_lost() {
 }
 
 #[test]
+fn it_finds_every_text_in_the_values_of_a_scene() {
+    let text = "#A a::B(\"1\") Children [ #B a::C { x: \"2\", y: [a::D(\"3\")],
+        z: a::E { w: map[(\"4\", \"5\")] } } ]";
+    let texts: Vec<String> = document(text).texts().into_iter().collect();
+    assert_eq!(texts, ["1", "2", "3", "4", "5"]);
+}
+
+#[test]
 fn the_view_stands_where_the_camera_of_the_scene_stands() {
     let mut app = app();
     let text = format!(

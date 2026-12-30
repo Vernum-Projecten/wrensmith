@@ -68,15 +68,33 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    | The engine has more than half of the memory of the computer, or of its container | It says so and ends, with the scene and the files that it was reading | The other half is for the system, the app, the tools of the user and the compiler |
    | It has more than a quarter, and less than a sixteenth is left for all programs | The same | Systems begin to move memory to the disk, and everything becomes slow |
    | A file of the scene is read for 10 seconds | The user hears which one, and the rest of the scene goes on | Large files take a few seconds |
-   | Files of an earlier scene keep all four threads for files for 5 seconds, or some of them for 10 while other files keep the rest, and a new scene waits | It says that it has to start again, and ends | A start takes about as long |
-   | A file of an earlier scene is read for a minute | The same | It costs a core of the computer |
+   | A new scene waits for a file, and files of an earlier scene that never end keep all four threads for files | It says that it has to start again, and ends | See below |
 
-   Bevy cannot stop a loader, so only a new process gets rid of one. The app opens everything again
-   but the scene that the engine named (`LastState::suspects`). The thread looks once a second, and
-   up to every 50 ms when the engine could reach a limit before that. It counts with 8 GB a second.
-   A single step that takes more in that time is not caught. What the system has packed or
-   moved to the disk counts too, because a full computer does that with the engine first. `sysinfo`
-   gives the numbers, and `libproc` the one that it lacks on macOS, so we have no `unsafe` for it. `WRENSMITH_ENGINE_MEMORY` lowers the limit, in MiB, and cannot raise it.
+   A file never ends when its reader has it for 5 seconds, or 10 while other files keep some of the
+   threads, and a second more for each 16 MiB that it counts for (below). While the disk still gives parts of
+   it, it goes on, and a disk may give nothing for a minute. So a slow disk and a large model are no
+   reason to start again. Neither is a scene that needs no file: an old file then goes on, and costs
+   a core of the computer at most. Bevy cannot stop a loader, so only a new process gets rid of one.
+   The app opens everything again but the scene that the engine named (`LastState::suspects`).
+
+   The thread looks every 50 ms while files are read. At other times it looks once a second, and up
+   to every 50 ms when the engine could reach a limit before that. It counts with 8 GB a second.
+   What the system has packed or moved to the disk counts too, because a full computer does that with
+   the engine first. `sysinfo` gives the numbers, and `libproc` the one that it lacks on macOS, so we
+   have no `unsafe` for it. On Linux the limit of the group of the process counts, such as one that
+   systemd sets, and the one of a container. `WRENSMITH_ENGINE_MEMORY` lowers the limit, in MiB, and
+   cannot raise it.
+
+   A file also waits before it is unpacked, until there is room for it. The engine knows what
+   pictures and models unpack to, and counts it four times, because it is there so often for a
+   moment: for Bevy, for the part that draws, on its way to the graphics card, and on a card that
+   shares the memory of the computer. Files above 64 MiB are read one after the other. An eighth of the limit stays free for everything else. When no
+   other file can give memory back, the view leaves the file out and the user hears how much it
+   needs.
+
+   The net holds for memory, and not for time while the main loop is busy. A round of Bevy that takes
+   minutes, or never ends, is not found here: the engine is silent then, and the app has to notice.
+   A single step that takes gigabytes between two looks is not caught either.
 7. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
    left out of the view, stays in the document, and the user hears which file it is. We ran three
    faults: a world that names itself grows for ever, a resource in it stays after the scene and

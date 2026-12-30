@@ -5,7 +5,7 @@
 
 use std::error::Error;
 use std::fmt;
-use std::io::{self, Read as _};
+use std::io::{self, Read};
 use std::path::Path;
 
 use wrensmith_link::message::ReasonCode;
@@ -32,6 +32,8 @@ pub(super) enum Beyond {
     ModelMisfit { most: u64 },
     Picture { most: u64 },
     Side { longest: u32 },
+    Memory { needs: u64 },
+    NotWanted,
 }
 
 impl Beyond {
@@ -49,6 +51,8 @@ impl Beyond {
             }
             Self::Picture { most } => (ReasonCode::PictureTooLarge, mebibytes(most)),
             Self::Side { longest } => (ReasonCode::PictureTooLong, longest.to_string()),
+            Self::Memory { needs } => (ReasonCode::NoMemoryForFile, mebibytes(needs)),
+            Self::NotWanted => return Trouble::new(ReasonCode::FileRefused, self.to_string()),
         };
         Trouble::new(code, self.to_string()).with(&value)
     }
@@ -87,6 +91,12 @@ impl fmt::Display for Beyond {
                 "A side of this picture is longer than {longest}, the most that this graphics \
                  card takes."
             ),
+            Self::Memory { needs } => write!(
+                f,
+                "It needs about {} MiB of memory, and the engine may not take so much more.",
+                mebibytes(*needs)
+            ),
+            Self::NotWanted => f.write_str("Its scene is closed."),
         }
     }
 }
@@ -97,22 +107,33 @@ impl From<Beyond> for io::Error {
     fn from(beyond: Beyond) -> Self {
         let kind = match beyond {
             Beyond::Size { .. } => io::ErrorKind::FileTooLarge,
+            Beyond::Memory { .. } => io::ErrorKind::OutOfMemory,
             _ => io::ErrorKind::InvalidData,
         };
         Self::new(kind, beyond)
     }
 }
 
-/// Reads a file, and stops when it is larger than the limit, also when it grows meanwhile.
-pub(super) fn read_at_most(file: &Path, most: u64) -> io::Result<Vec<u8>> {
-    let file = std::fs::File::open(file)?;
-    if file.metadata()?.len() > most {
+/// Reads a file, and stops when it is larger than the limit, also when it grows meanwhile. Calls
+/// `moves` after each part of a mebibyte.
+pub(super) fn read_at_most(file: &Path, most: u64, mut moves: impl FnMut()) -> io::Result<Vec<u8>> {
+    let mut file = std::fs::File::open(file)?;
+    let length = file.metadata()?.len();
+    if length > most {
         return Err(Beyond::Size { most }.into());
     }
     let mut bytes = Vec::new();
-    file.take(most.saturating_add(1)).read_to_end(&mut bytes)?;
-    if u64::try_from(bytes.len()).is_ok_and(|length| length > most) {
-        return Err(Beyond::Size { most }.into());
+    // All at once, because a list that grows is there twice for a moment.
+    bytes.try_reserve_exact(usize::try_from(length).unwrap_or(usize::MAX))?;
+    while Read::by_ref(&mut file)
+        .take(MEBIBYTE)
+        .read_to_end(&mut bytes)?
+        > 0
+    {
+        moves();
+        if u64::try_from(bytes.len()).is_ok_and(|length| length > most) {
+            return Err(Beyond::Size { most }.into());
+        }
     }
     Ok(bytes)
 }
@@ -128,9 +149,19 @@ mod tests {
         let folder = tempfile::tempdir()?;
         let file = folder.path().join("a");
         fs::write(&file, [7; 100])?;
-        assert_eq!(read_at_most(&file, 100)?.len(), 100);
-        let refused = read_at_most(&file, 99).expect_err("it is too large");
+        assert_eq!(read_at_most(&file, 100, || {})?.len(), 100);
+        let refused = read_at_most(&file, 99, || {}).expect_err("it is too large");
         assert_eq!(Beyond::find(&refused), Some(Beyond::Size { most: 99 }));
+        fs::write(&file, vec![7; 2_500_000])?;
+        let mut parts = 0;
+        assert_eq!(
+            read_at_most(&file, 3_000_000, || parts += 1)?.len(),
+            2_500_000
+        );
+        assert_eq!(
+            parts, 3,
+            "the watch sees that a slow disk still gives something"
+        );
         Ok(())
     }
 }

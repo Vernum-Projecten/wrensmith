@@ -138,6 +138,9 @@ pub enum ReasonCode {
     /// The engine cannot save the scene, because it does not keep a comment or a template with
     /// values. Its values are the lines.
     WouldGetLost,
+    /// The engine leaves a file out, because it may not take so much more memory. Its value is how
+    /// many MiB the file needs.
+    NoMemoryForFile,
     /// The scene has more problems than the engine tells.
     MoreProblems,
     /// The scene has a main window, and the view has one of its own.

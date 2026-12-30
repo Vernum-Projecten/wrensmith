@@ -22,7 +22,7 @@ use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
 use crate::questions::Questions;
-use crate::scene::Problems;
+use crate::scene::{Files, Problems};
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
 use crate::{input, picture, questions, view};
@@ -139,6 +139,7 @@ fn update(app: &mut App) -> (bool, bool) {
     if draws {
         app.update_sub_app_by_label(RenderApp);
         app.world_mut().clear_trackers();
+        app.world().resource::<Files>().loading().drew();
     }
     (draws || waits, outlook.is_late)
 }

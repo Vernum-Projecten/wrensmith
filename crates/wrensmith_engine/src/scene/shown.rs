@@ -4,7 +4,9 @@
 //! The things in the world that stand for the scene in the view.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
+use bevy::asset::{AssetPath, AssetServer, UntypedAssetId};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
@@ -21,6 +23,7 @@ use wrensmith_link::message::{PathInProject, Reason, ReasonCode};
 
 use super::Files;
 use super::document::{Document, Lost, Part, Values};
+use super::files::name_of;
 use super::problems::{self, Problems};
 use crate::trouble::Trouble;
 use crate::view::{self, Stand};
@@ -47,7 +50,14 @@ impl ShownScene {
 
 /// Makes the things of a scene, and lets the view look at them.
 pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Document) {
-    world.resource::<Files>().loading().show(Some(path.clone()));
+    let paths = document.texts();
+    let paths = paths
+        .iter()
+        .filter_map(|text| AssetPath::try_parse(text).ok());
+    let paths: Vec<AssetPath<'static>> = paths.map(AssetPath::into_owned).collect();
+    let loading = world.resource::<Files>().loading().clone();
+    let names = paths.iter().map(|path| name_of(path.path())).collect();
+    loading.show(Some(path.clone()), &names);
     let left_out = LeftOut::find(world, &mut document);
     // The reader says nothing about these, because we do.
     world.insert_resource(DocumentOnlyTypes::new(
@@ -58,6 +68,17 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
     let relationships = document.explain_relationships();
     let (other_relationships, lost) = (document.other_relationships, document.lost);
     let loaded = load_bsn_document(world, document.syntax);
+    let server = world.resource::<AssetServer>().clone();
+    let files: Vec<UntypedAssetId> = paths
+        .iter()
+        .flat_map(|path| server.get_path_ids(path))
+        .collect();
+    loading.ask_whether_it_waits(Arc::new(move || {
+        files.iter().any(|file| {
+            server.load_state(*file).is_loading()
+                || server.recursive_dependency_load_state(*file).is_loading()
+        })
+    }));
     remove_resources(world, &loaded.entities);
     let roots = loaded
         .entities
@@ -87,7 +108,10 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
 
 /// Removes the things of the scene in the view, and returns its document.
 pub(super) fn take(world: &mut World) -> Document {
-    world.resource::<Files>().loading().show(None);
+    world
+        .resource::<Files>()
+        .loading()
+        .show(None, &BTreeSet::new());
     let shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
     for root in shown.roots {
         // Something in the scene may have removed it already.
