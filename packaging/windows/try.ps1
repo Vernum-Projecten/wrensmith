@@ -1,0 +1,274 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Installs, updates, breaks and removes packages of package.ps1, on a computer that is thrown away.
+#   try.ps1 <folder of tools.ps1> <new folder> [<the real .msi>]
+# Small programs stand for the app and the engine, in two versions. Each case is a new user who is no
+# administrator, because a failure can leave something behind. It needs an administrator itself.
+param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $Work, [string] $Real, [string] $Case)
+$ErrorActionPreference = 'Stop'
+$old = '1.0.0'
+$new = '1.1.0'
+$place = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith'
+$app = Join-Path $place 'wrensmith.exe'
+$engine = Join-Path $place 'wrensmith_engine.exe'
+$verb = 'HKCU:\Software\Classes\Directory\shell\eu.wrensmith.Wrensmith'
+$log = Join-Path $env:TEMP 'last.log'
+$script:wrong = 0
+
+function Msi([string] $Version, [string] $Kind = '') { Join-Path $Work "made\Wrensmith-$Version-windows-x86_64$Kind.msi" }
+function Install([string] $What) {
+  $done = Start-Process msiexec -Wait -PassThru -ArgumentList "$What /qn /norestart /l*v `"$log`""
+  Write-Host "   msiexec $What ended with $($done.ExitCode)"
+  $done.ExitCode
+}
+function Check([string] $What, $Wanted, $Seen) {
+  $good = "$Wanted" -eq "$Seen"
+  Write-Host "$(if ($good) { 'ok  ' } else { 'FAIL' }) ${What}: $Seen$(if (-not $good) { ", and not $Wanted" })"
+  if ($good) { return }
+  $script:wrong++
+  if (Test-Path $log) { Get-Content $log | Select-String 'error|Return value 3|1603' | Select-Object -Last 15 | Out-Host }
+}
+# Returns the versions of both programs.
+function Get-Programs {
+  $said = foreach ($program in $app, $engine) { if (Test-Path $program) { & $program } else { 'none' } }
+  $said -join ' and '
+}
+# Returns the versions in the list of installed apps of this user.
+function Get-Entry {
+  $list = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+  @(Get-ItemProperty $list -ErrorAction Ignore | Where-Object DisplayName -EQ 'Wrensmith').DisplayVersion -join ' and '
+}
+function Test-Icon([string] $Where) { Test-Path (Join-Path ([Environment]::GetFolderPath($Where)) 'Wrensmith.lnk') }
+function Check-Version([string] $When, [string] $Version) {
+  Check "$When, the programs" "$Version and $Version" (Get-Programs)
+  Check "$When, the list of apps" $Version (Get-Entry)
+}
+function Check-Removed([string] $Package) {
+  Check 'removing it' 0 (Install "/x `"$Package`"")
+  $left = @($place, $verb, 'HKCU:\Software\Wrensmith' | Where-Object { Test-Path $_ })
+  $left += @('Programs', 'Desktop' | Where-Object { Test-Icon $_ })
+  Check 'what is left' '' "$left$(Get-Entry)"
+}
+
+function Invoke-Case {
+  Check 'installing the old one' 0 (Install "/i $(Msi $old)$(if ($Case -eq 'plain') { ' WRENSMITH_DESKTOP=0' })")
+  Check-Version 'installed' $old
+  switch ($Case) {
+    'update' {
+      Check 'icon in the Start menu' True (Test-Icon Programs)
+      Check 'icon on the desktop' True (Test-Icon Desktop)
+      Check 'Explorer starts' "`"$app`" `"%1`"" (Get-ItemProperty "$verb\command").'(default)'
+      Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
+      Check 'the update' 0 (Install "/i $(Msi $new)")
+      Check 'icon on the desktop after it' True (Test-Icon Desktop)
+      Check 'a licence that is gone' False (Test-Path (Join-Path $place "licences\$old.txt"))
+      Check-Version 'updated' $new
+      Check 'an older version is refused' 1603 (Install "/i $(Msi $old)")
+    }
+    'plain' {
+      Check 'icon on the desktop' False (Test-Icon Desktop)
+      Check 'the update' 0 (Install "/i $(Msi $new)")
+      Check 'icon on the desktop after it' False (Test-Icon Desktop)
+    }
+    'running' {
+      $runs = Start-Process $engine -PassThru -ArgumentList 40 -WindowStyle Hidden
+      Check 'the update while the engine runs' True ((Install "/i $(Msi $new)") -in 0, 3010)
+      if (-not $runs.HasExited) { $runs.WaitForExit() }
+    }
+    { $_ -in 'early', 'late' } {
+      Check 'an update that fails' 1603 (Install "/i $(Msi $new "-$Case")")
+      Check-Version 'after it' $old
+    }
+    { $_ -in 'damaged', 'cut' } {
+      Check 'a damaged package is refused' True ((Install "/i $(Msi $new "-$Case")") -ne 0)
+      Check-Version 'after it' $old
+    }
+    { $_ -like 'full*' } {
+      # Both places of an installation are on this disk: the programs, and the copy that Windows keeps.
+      $file = [IO.File]::Create((Join-Path $Work "$env:USERNAME\full.bin"))
+      $file.SetLength([IO.DriveInfo]::new('C').AvailableFreeSpace - [int]$Case.Substring(4) * 1MB)
+      Write-Host "   free: $([Math]::Round([IO.DriveInfo]::new('C').AvailableFreeSpace / 1MB)) MB"
+      $said = Install "/i $(Msi $new)"
+      $file.Close()
+      Remove-Item $file.Name
+      Check 'a full disk is an error' True ($said -ne 0)
+      Check-Version 'after it' $old
+    }
+  }
+  if ($Case -notin 'update', 'plain') { Check 'the next try' 0 (Install "/i $(Msi $new)") }
+  Check-Version 'at the end' $new
+  Check-Removed (Msi $new)
+}
+
+if ($Case) {
+  Invoke-Case
+  exit $script:wrong
+}
+
+# ---- From here an administrator prepares it.
+
+# Copies a package, and lets it run a command after its files or as the last step.
+function New-Failing([string] $Kind, [string] $After, [string] $Command) {
+  $copy = Msi $new "-$Kind"
+  Copy-Item (Msi $new) $copy
+  $base = (New-Object -ComObject WindowsInstaller.Installer).OpenDatabase($copy, 1)
+  $view = $base.OpenView("SELECT ``Sequence`` FROM ``InstallExecuteSequence`` WHERE ``Action``='$After'")
+  $view.Execute()
+  $number = $view.Fetch().IntegerData(1) + $(if ($After -eq 'InstallFinalize') { -1 } else { 1 })
+  $view.Close()
+  # 34 is a program that starts in a folder, and 1024 lets it run while the files are placed:
+  # https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-34
+  foreach ($line in "INSERT INTO ``CustomAction`` (``Action``, ``Type``, ``Source``, ``Target``) VALUES ('Trouble', 1058, 'INSTALLFOLDER', '$Command')",
+    "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Condition``, ``Sequence``) VALUES ('Trouble', 'NOT REMOVE', $number)") {
+    $view = $base.OpenView($line)
+    $view.Execute()
+    $view.Close()
+  }
+  $base.Commit()
+  $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($base)
+}
+
+function New-Packages {
+  foreach ($version in $old, $new) {
+    $programs = Join-Path $Work "programs-$version"
+    New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
+    $env:STAND_IN = $version
+    foreach ($name in 'wrensmith', 'wrensmith_engine') {
+      rustc -O --edition 2024 -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
+      if ($LASTEXITCODE -ne 0) { throw 'no program to try' }
+      # So large that a full disk matters.
+      $bytes = [byte[]]::new(8MB)
+      [Random]::new().NextBytes($bytes)
+      $file = [IO.File]::Open("$programs\$name.exe", 'Append')
+      $file.Write($bytes, 0, $bytes.Length)
+      $file.Close()
+    }
+    Remove-Item "$programs\*.pdb" -ErrorAction Ignore
+    'one' | Set-Content "$programs\licences\$version.txt"
+    'two' | Set-Content "$programs\licences\deep\two.txt"
+    & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
+  }
+  New-Failing early InstallFiles 'cmd.exe /c exit 1'
+  New-Failing late InstallFinalize 'cmd.exe /c exit 1'
+  New-Failing slow InstallFinalize 'ping.exe -n 60 127.0.0.1'
+  $bytes = [IO.File]::ReadAllBytes((Msi $new))
+  $half = [int]($bytes.Length / 2)
+  $cut = [byte[]]::new($half)
+  [Array]::Copy($bytes, $cut, $half)
+  [IO.File]::WriteAllBytes((Msi $new '-cut'), $cut)
+  for ($at = $half; $at -lt $half + 4096; $at++) { $bytes[$at] = $bytes[$at] -bxor 255 }
+  [IO.File]::WriteAllBytes((Msi $new '-damaged'), $bytes)
+}
+
+# Runs one case as a new user.
+function Start-Case([string] $Name) {
+  $word = 'Aa1!' + [guid]::NewGuid().ToString('N')
+  Write-Host "::add-mask::$word"
+  $secret = ConvertTo-SecureString $word -AsPlainText -Force
+  $user = "try-$Name"
+  New-LocalUser -Name $user -Password $secret | Out-Null
+  Add-LocalGroupMember -Group Users -Member $user
+  $folder = (New-Item -ItemType Directory (Join-Path $Work $user)).FullName
+  icacls $folder /grant "${user}:(OI)(CI)M" /Q | Out-Null
+  # The new process gets the variables of the administrator, so it sets its own.
+  @"
+@echo off
+set USERPROFILE=C:\Users\$user
+set LOCALAPPDATA=C:\Users\$user\AppData\Local
+set APPDATA=C:\Users\$user\AppData\Roaming
+set TEMP=C:\Users\$user\AppData\Local\Temp
+set TMP=C:\Users\$user\AppData\Local\Temp
+set USERNAME=$user
+whoami /groups | findstr "S-1-5-32-544" && exit 99
+pwsh -NoProfile -File "$Work\try.ps1" "$Tools" "$Work" -Case $Name
+"@ | Set-Content "$folder\run.cmd"
+  $run = Start-Process cmd.exe -ArgumentList "/c $folder\run.cmd" -Credential ([pscredential]::new($user, $secret)) `
+    -LoadUserProfile -WorkingDirectory $folder -PassThru `
+    -RedirectStandardOutput "$folder\out.txt" -RedirectStandardError "$folder\err.txt"
+  $null = $run.Handle
+  $ended = $run.WaitForExit(240000)
+  Write-Host "== $Name"
+  Get-Content "$folder\out.txt", "$folder\err.txt" | Out-Host
+  if (-not $ended -or $run.ExitCode -ne 0) {
+    Write-Host "::error::The case $Name went wrong ($(if ($ended) { $run.ExitCode } else { 'too long' }))"
+    $script:wrong++
+  }
+}
+
+# The Windows Installer itself is killed after the new files are there, as when the power goes.
+function Test-Kill {
+  Write-Host '== kill'
+  Check 'installing the old one' 0 (Install "/i $(Msi $old)")
+  Start-Process msiexec -ArgumentList "/i $(Msi $new '-slow') /qn"
+  for ($i = 0; $i -lt 60 -and (Get-Programs) -ne "$new and $new"; $i++) { Start-Sleep 1 }
+  Check 'in the middle, the programs' "$new and $new" (Get-Programs)
+  Get-CimInstance Win32_Process -Filter "Name='msiexec.exe' OR Name='PING.EXE'" |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
+  Start-Sleep 3
+  Write-Host "   after the kill: $(Get-Programs)"
+  # The next installer of anybody first brings back what stood there.
+  $null = Install "/i $(Msi $old)"
+  Check-Version 'after the next start of an installer' $old
+  Check 'the next try' 0 (Install "/i $(Msi $new)")
+  Check-Version 'at the end' $new
+  Check-Removed (Msi $new)
+}
+
+# Saves what the screen shows, and returns how many colours it has.
+function Save-Screen([string] $Name) {
+  $all = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = [Drawing.Bitmap]::new($all.Width, $all.Height)
+  $paint = [Drawing.Graphics]::FromImage($picture)
+  $paint.CopyFromScreen($all.Location, [Drawing.Point]::Empty, $all.Size)
+  $picture.Save((Join-Path $Work "pictures\$Name.png"), [Drawing.Imaging.ImageFormat]::Png)
+  $seen = [Collections.Generic.HashSet[int]]::new()
+  for ($x = 0; $x -lt $all.Width; $x += 4) {
+    for ($y = 0; $y -lt $all.Height; $y += 4) { $null = $seen.Add($picture.GetPixel($x, $y).ToArgb()) }
+  }
+  $paint.Dispose()
+  $picture.Dispose()
+  $seen.Count
+}
+
+# Goes through the page with the keyboard. The app starts from it.
+function Test-Page([string] $Package) {
+  Write-Host '== page'
+  $installer = Start-Process msiexec -PassThru -ArgumentList "/i `"$Package`" /l*v `"$log`""
+  $null = $installer.Handle
+  $keys = New-Object -ComObject WScript.Shell
+  for ($i = 0; $i -lt 60 -and -not $keys.AppActivate('Install Wrensmith'); $i++) { Start-Sleep 1 }
+  Start-Sleep 2
+  Check 'the page shows something' True ((Save-Screen page) -gt 100)
+  $null = $keys.AppActivate('Install Wrensmith')
+  $keys.SendKeys('{ENTER}')
+  $null = $installer.WaitForExit(180000)
+  Check 'the installer' 0 $installer.ExitCode
+  Check 'the program is there' True (Test-Path $app)
+  if ($Real) {
+    Start-Sleep 15
+    $started = Get-Process wrensmith -ErrorAction Ignore
+    Check 'the app starts from the page, and stays' $app $started.Path
+    Check 'its window has a name' True ([bool]$started.MainWindowTitle)
+    Check 'its window shows something' True ((Save-Screen app) -gt 100)
+    if ($started) { Stop-Process -Id $started.Id; Start-Sleep 3 }
+  }
+  Check-Removed $Package
+}
+
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+$Work = (New-Item -ItemType Directory $Work).FullName
+$Tools = (Resolve-Path $Tools).Path
+New-Item -ItemType Directory "$Work\pictures" | Out-Null
+Copy-Item $PSCommandPath $Work
+# Windows Server refuses packages for one user from a normal user, and Windows 11 does not:
+# https://learn.microsoft.com/en-us/windows/win32/msi/disablemsi
+$policy = 'HKLM:\Software\Policies\Microsoft\Windows\Installer'
+New-Item $policy -Force | Out-Null
+New-ItemProperty $policy -Name DisableMSI -Value 0 -PropertyType DWord -Force | Out-Null
+New-Packages
+icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
+foreach ($name in 'update', 'plain', 'running', 'early', 'late', 'damaged', 'cut', 'full6', 'full30') { Start-Case $name }
+Test-Kill
+Test-Page $(if ($Real) { (Resolve-Path $Real).Path } else { Msi $new })
+if ($script:wrong) { throw "$script:wrong went wrong" }

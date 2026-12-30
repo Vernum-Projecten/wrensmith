@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- The installer for Windows, for one user and without an administrator (ADR 0047). package.ps1 builds it.
+     https://docs.firegiant.com/wix/schema/wxs/ -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- The UpgradeCode never changes. Windows finds the older version by it. -->
+  <Package Name="Wrensmith" Manufacturer="Wrensmith contributors" Version="$(Version)" Language="1033"
+           UpgradeCode="E3694B75-FAD1-42E7-87F0-5C23A0C76B97" Scope="perUser" InstallerVersion="500">
+    <!-- The old version goes last, so a failure before that leaves an app that works and can be removed. -->
+    <MajorUpgrade Schedule="afterInstallFinalize" DowngradeErrorMessage="A newer version of Wrensmith is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="Logo.ico" SourceFile="$(Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="Logo.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://wrensmith.eu" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- An update keeps the choice about the desktop. No default stands in the Property table, because Windows
+         would bring it back after somebody took the tick away. -->
+    <Property Id="WRENSMITH_DESKTOP" Secure="yes" />
+    <Property Id="DESKTOPBEFORE">
+      <DirectorySearch Id="Desktop" Path="[DesktopFolder]" Depth="0">
+        <FileSearch Name="Wrensmith.lnk" />
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="WRENSMITH_DESKTOP" Value="1" After="AppSearch" Sequence="first"
+                 Condition="NOT Installed AND NOT WRENSMITH_DESKTOP AND (DESKTOPBEFORE OR NOT WIX_UPGRADE_DETECTED)" />
+    <SetProperty Id="WRENSMITH_START" Value="1" After="AppSearch" Sequence="ui" Condition="NOT Installed" />
+
+    <StandardDirectory Id="PerUserProgramFilesFolder">
+      <Directory Id="INSTALLFOLDER" Name="Wrensmith">
+        <Directory Id="LICENCES" Name="licences" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <ComponentGroup Id="Files" Directory="INSTALLFOLDER">
+      <Component>
+        <File Id="App" Source="$(Programs)\wrensmith.exe" />
+      </Component>
+      <Component>
+        <File Id="Engine" Source="$(Programs)\wrensmith_engine.exe" />
+      </Component>
+      <Files Directory="LICENCES" Include="$(Programs)\licences\**" />
+    </ComponentGroup>
+
+    <!-- The id is the one that the app gives itself, so its windows belong to this shortcut:
+         https://learn.microsoft.com/en-us/windows/win32/shell/appids -->
+    <ComponentGroup Id="Places" Directory="INSTALLFOLDER">
+      <Component Id="Menu" Guid="DA1C5A7B-ABC6-47E4-8EFA-EA4369FC3600">
+        <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Wrensmith" Target="[#App]"
+                  Description="Make games with Bevy" WorkingDirectory="INSTALLFOLDER">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="eu.wrensmith.Wrensmith" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\Wrensmith\Installer" Name="Menu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="OnDesktop" Guid="A51E4F7E-583A-418D-A238-E3C9B0AE58B4" Condition="WRENSMITH_DESKTOP = 1">
+        <Shortcut Id="OnDesktop" Directory="DesktopFolder" Name="Wrensmith" Target="[#App]"
+                  Description="Make games with Bevy" WorkingDirectory="INSTALLFOLDER">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="eu.wrensmith.Wrensmith" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\Wrensmith\Installer" Name="Desktop" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <!-- "Open with Wrensmith" on a folder (DSK-14):
+           https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers -->
+      <Component Id="Explorer" Guid="83B4CD84-A3D0-4068-B8E2-98E7E24AE937">
+        <RegistryKey Root="HKCU" Key="Software\Classes\Directory\shell\eu.wrensmith.Wrensmith" ForceDeleteOnUninstall="yes">
+          <RegistryValue Type="string" Value="Open with Wrensmith" KeyPath="yes" />
+          <RegistryValue Name="Icon" Type="string" Value="[#App]" />
+          <RegistryValue Key="command" Type="string" Value="&quot;[#App]&quot; &quot;%1&quot;" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main">
+      <ComponentGroupRef Id="Files" />
+      <ComponentGroupRef Id="Places" />
+    </Feature>
+
+    <!-- Only after the page of a first installation. An update starts the app by itself. -->
+    <CustomAction Id="StartApp" FileRef="App" ExeCommand="" Return="asyncNoWait" />
+    <InstallUISequence>
+      <Custom Action="StartApp" After="ExecuteAction" Condition="WRENSMITH_START = 1 AND NOT Installed" />
+    </InstallUISequence>
+    <UIRef Id="Pages" />
+  </Package>
+</Wix>
