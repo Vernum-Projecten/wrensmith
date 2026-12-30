@@ -19,7 +19,8 @@ mod windows;
 use std::path::{Path, PathBuf};
 
 use semver::Version;
-use wrensmith_process::{Folder, Program, Programs};
+use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
+use wrensmith_project::settings::{CARGO, GIT, ProgramPlace, Settings};
 use wrensmith_project::{System, bevy};
 
 use crate::ask::{Answer, ask};
@@ -83,6 +84,9 @@ pub enum State {
 pub enum WhyUnknown {
     /// The tool did not start.
     DidNotStart,
+    /// The user chose this file for the tool, and it is not there or does not start. Nothing else is
+    /// started in its place.
+    ChosenDoesNotStart(PathBuf),
     /// The tool did not end in time.
     TookTooLong,
     /// The tool said something that this Wrensmith does not understand.
@@ -138,6 +142,24 @@ impl Places {
     }
 }
 
+/// Takes the places of Git and Cargo from the settings of the user. They count from the next start on.
+///
+/// Call it when the app opens [`Programs`], and each time that the settings changed. It waits for nothing.
+/// These settings never come from a project. Afterwards look at the parts again, because another Git
+/// can be too old, and ask again where Git keeps its settings.
+pub fn use_places(programs: &Programs, settings: &Settings) {
+    for (name, setting) in [("git", &GIT), ("cargo", &CARGO)] {
+        let place = match settings.get(setting) {
+            ProgramPlace::System => None,
+            ProgramPlace::At(path) => Some(UserChoice::made_by_the_user(path.to_path())),
+        };
+        if let Err(error) = programs.choose(name, place) {
+            // The settings take full paths only.
+            tracing::warn!(%error, "the place of a program does not count");
+        }
+    }
+}
+
 /// Returns the parts that count on a system, in the order to show them.
 #[must_use]
 pub const fn parts(system: System) -> &'static [Part] {
@@ -188,6 +210,9 @@ fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
         Answer::NotStarted => State::Unknown(WhyUnknown::DidNotStart),
+        Answer::ChosenDoesNotStart(place) => {
+            State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
+        }
         Answer::TookTooLong => State::Unknown(WhyUnknown::TookTooLong),
         Answer::Said { .. } => State::Unknown(WhyUnknown::StrangeAnswer),
     }
@@ -267,8 +292,11 @@ fn rust(programs: &Programs, places: &Places) -> State {
 ///
 /// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
 pub(crate) fn may_start_git(programs: &Programs, places: &Places) -> bool {
-    let Ok(git) = programs.find(&Program::named("git"), None) else {
-        return false;
+    let git = match programs.find(&Program::named("git"), None) {
+        Ok(git) => git,
+        // Asking it says which file it is, and opens no window.
+        Err(FindError::ChosenIsNoProgram(_)) => return true,
+        Err(_) => return false,
     };
     places.system != System::MacOs
         || git.path().parent() != Some(&places.apple)

@@ -20,6 +20,9 @@ const WHICH: &str = "is";
 /// What [`WHICH`] says for the About window.
 const ABOUT: &str = "about";
 
+/// What [`WHICH`] says for the window with the editor settings.
+const SETTINGS: &str = "settings";
+
 /// The windows of this many projects are remembered.
 const MOST: usize = 200;
 
@@ -30,6 +33,8 @@ pub enum WindowOwner<'a> {
     App,
     /// The About window, which belongs to no project.
     About,
+    /// The window with the editor settings, which count for every project.
+    Settings,
     /// A project, which is known by its folder.
     Project(&'a ProjectRoot),
 }
@@ -40,6 +45,7 @@ impl WindowOwner<'_> {
         match self {
             Self::App => Some(Name::App),
             Self::About => Some(Name::About),
+            Self::Settings => Some(Name::Settings),
             Self::Project(root) => {
                 root.folder().to_str()?;
                 Some(Name::Folder(root.readable()))
@@ -53,6 +59,7 @@ impl WindowOwner<'_> {
 enum Name {
     App,
     About,
+    Settings,
     Folder(String),
 }
 
@@ -216,7 +223,11 @@ fn write(document: &mut DocumentMut, name: &Name, place: &WindowPlace) {
 /// version does not know has no owner, so its entry stays as it is.
 fn owner(table: &Table) -> Option<Name> {
     if let Some(which) = table.get(WHICH) {
-        return (which.as_str() == Some(ABOUT)).then_some(Name::About);
+        return match which.as_str() {
+            Some(ABOUT) => Some(Name::About),
+            Some(SETTINGS) => Some(Name::Settings),
+            _ => None,
+        };
     }
     match table.get("project") {
         None => Some(Name::App),
@@ -244,6 +255,9 @@ fn write_place(table: &mut Table, name: &Name, place: &WindowPlace) {
         Name::App => {}
         Name::About => {
             table.insert(WHICH, value(ABOUT));
+        }
+        Name::Settings => {
+            table.insert(WHICH, value(SETTINGS));
         }
         Name::Folder(folder) => {
             table.insert("project", value(folder.as_str()));

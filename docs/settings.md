@@ -58,6 +58,9 @@ a project that you download could then run anything.
 | `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Editor settings |
 | `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | Editor settings |
 | `updates.check` | `true`, `false` | `true` | Editor settings |
+| `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |
+| `programs.cargo` | `"system"`, or the full path of a file | `"system"` | Editor settings |
+| `shortcuts` | A table, see below | The keys of the app | Editor settings |
 
 Your editor settings look like this:
 
@@ -71,6 +74,26 @@ text_size = 125
 [updates]
 check = true
 ```
+
+**The places of programs.** `"system"` stands for the one that a terminal finds. A path on Windows is
+easiest between single quotes: `git = 'C:\Tools\git.exe'`. A change counts from the next start of the
+program. When your file is not there or does not start, the app says which file it is and starts no
+other one. If you choose a Cargo, the `rustc` beside it is used too.
+
+**Shortcuts** stand in the table `[shortcuts]`, by the name of the command:
+
+```toml
+[shortcuts]
+"wrensmith::Larger" = "ctrl-="
+"wrensmith::Smaller" = ["ctrl--", "ctrl-k ctrl-m"]
+"wrensmith::Quit" = []
+```
+
+A command that is not in the table has the keys of the app. An empty list means that it has none. The
+menus show the first keys of a list. The names stand between quotes, and a name that the app does not
+know stays in the file.
+
+> The app does not follow the places of programs and the shortcuts yet. That comes with the settings window.
 
 A file for a project on this computer says which project it belongs to:
 

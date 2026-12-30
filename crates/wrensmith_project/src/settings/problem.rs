@@ -107,6 +107,12 @@ pub enum ValueProblem {
     /// The text is not a language tag of BCP 47, such as `en` or `pt-BR`.
     #[error("it must be `system` or a language tag such as `en` or `pt-BR`")]
     NotALanguage,
+    /// The text is not the full path of a file.
+    #[error("it must be `system` or the full path of a program")]
+    NotAFullPath,
+    /// The value is neither keys nor a list of them.
+    #[error("it must be keys such as `ctrl-shift-p`, a list of them, or an empty list for none")]
+    NotKeys,
 }
 
 /// The kinds of values in a settings file.
