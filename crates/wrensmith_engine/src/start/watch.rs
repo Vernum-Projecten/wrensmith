@@ -52,10 +52,7 @@ pub(super) fn watch(
             Ok(Signal::Stop) | Err(RecvTimeoutError::Disconnected) => return None,
         }
         pause = SELDOM;
-        if let Some(memory) = &mut memory {
-            loading.look_begins();
-            let (use_, limits) = (memory.look(), memory.limits);
-            loading.look_ends(limits.room_for_files(use_));
+        if let Some((use_, limits)) = look(memory.as_mut(), loading) {
             if let Some(limit) = limits.broken_by(use_) {
                 let (scene, files) = loading.hungry();
                 return Some((explain_memory(limit, &files), scene));
@@ -74,6 +71,15 @@ pub(super) fn watch(
             return Some((explain_stuck(&files), scene));
         }
     }
+}
+
+/// Looks at the memory, and lets the files that wait for it ask again. They ask too when the
+/// system does not tell, because they also wait for each other.
+fn look(memory: Option<&mut Memory>, loading: &Loading) -> Option<(Use, Limits)> {
+    loading.look_begins();
+    let seen = memory.map(|memory| (memory.look(), memory.limits));
+    loading.look_ends(seen.map_or(u64::MAX, |(use_, limits)| limits.room_for_files(use_)));
+    seen
 }
 
 fn explain_memory(limit: u64, files: &[String]) -> Trouble {
@@ -284,7 +290,11 @@ impl Limits {
 mod tests {
     use std::time::Instant;
 
-    use super::{Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use, resident_and_swapped, smallest};
+    use crate::scene::Loading;
+
+    use super::{
+        Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use, look, resident_and_swapped, smallest,
+    };
 
     const GIBIBYTE: u64 = 1024 * MEBIBYTE;
 
@@ -327,6 +337,13 @@ mod tests {
         assert_eq!(room(1, 20), 13 * GIBIBYTE);
         assert_eq!(room(9, 5), GIBIBYTE, "the others leave little");
         assert_eq!(room(15, 20), 0);
+    }
+
+    #[test]
+    fn files_do_not_wait_for_a_system_that_does_not_tell_its_memory() {
+        let loading = Loading::default();
+        assert!(look(None, &loading).is_none());
+        assert_eq!(loading.room(), Some(u64::MAX));
     }
 
     #[test]

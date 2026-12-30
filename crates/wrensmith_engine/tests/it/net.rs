@@ -13,7 +13,7 @@ use bevy::asset::{AssetLoader, LoadContext};
 use bevy::image::Image;
 use bevy::reflect::TypePath;
 use bevy::tasks::block_on;
-use image::{GrayImage, ImageFormat};
+use image::{GrayImage, ImageFormat, Rgba, RgbaImage};
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{Event, Reason, ReasonCode};
 
@@ -268,6 +268,108 @@ fn files_that_do_not_fit_in_memory_are_left_out() -> Outcome {
     running.load("assets/good.bsn")?;
     let input = running.engine.input(view(65, 65, 1.0));
     running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    Ok(())
+}
+
+/// A `.glb` file with so many pictures of this kind inside.
+fn model_with(picture: &[u8], pictures: usize) -> Vec<u8> {
+    let list = |one: &dyn Fn(usize) -> String| {
+        let all: Vec<String> = (0..pictures).map(one).collect();
+        all.join(",")
+    };
+    let size = picture.len();
+    let mut text = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{}}],
+        "materials":[{}],"textures":[{}],"images":[{}],"bufferViews":[{}],"buffers":[{{"byteLength":{}}}]}}"#,
+        list(&|at| format!(
+            r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":{at}}}}}}}"#
+        )),
+        list(&|at| format!(r#"{{"source":{at}}}"#)),
+        list(&|at| format!(r#"{{"bufferView":{at},"mimeType":"image/png"}}"#)),
+        list(&|at| format!(
+            r#"{{"buffer":0,"byteOffset":{},"byteLength":{size}}}"#,
+            at * size
+        )),
+        pictures * size
+    )
+    .into_bytes();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut data = picture.repeat(pictures);
+    data.resize(data.len().next_multiple_of(4), 0);
+    let number = |length: usize| u32::try_from(length).unwrap_or(u32::MAX).to_le_bytes();
+    let all = number(12 + 8 + text.len() + 8 + data.len());
+    let parts: [&[u8]; 9] = [
+        b"glTF",
+        &2_u32.to_le_bytes(),
+        &all,
+        &number(text.len()),
+        b"JSON",
+        &text,
+        &number(data.len()),
+        b"BIN\0",
+        &data,
+    ];
+    parts.concat()
+}
+
+/// The reader of models holds the file three times, and that counts when its pictures pack badly.
+#[test]
+fn a_model_that_packs_badly_does_not_end_the_engine() -> Outcome {
+    let project = project("none", 0)?;
+    let mut seed = 7_u32;
+    let noise = RgbaImage::from_fn(2048, 2048, |_, _| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        Rgba(seed.to_le_bytes())
+    });
+    let mut picture = io::Cursor::new(Vec::new());
+    noise.write_to(&mut picture, ImageFormat::Png)?;
+    project.write("assets/m.glb", model_with(picture.get_ref(), 31))?;
+    let model = "bevy_world_serialization::components::WorldAssetRoot(\"m.glb#Scene0\")";
+    project.write("assets/a.bsn", format!("#A {TRANSFORM} {model}"))?;
+    let running = let_in(start_part("never reads to the end", |engine| {
+        engine.env("WRENSMITH_ENGINE_MEMORY", "3000");
+    })?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { file, .. } = running.hear_problem("may not take so much")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(file, Some(scene("assets/m.glb")));
+    running.load("assets/good.bsn")?;
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    Ok(())
+}
+
+/// Bevy keeps the model for the second scene, and does not try its picture again.
+#[test]
+fn the_next_scene_with_the_same_model_tells_what_it_lacks() -> Outcome {
+    let project = project("none", 0)?;
+    let model = fs::read_to_string(project.path("assets/models/cube.gltf"))?;
+    let texture = r#""baseColorTexture": { "index": 0 }, "metallicFactor""#;
+    let model = model.replace(r#""metallicFactor""#, texture);
+    let lists = r#""images": [{ "uri": "no.png" }], "textures": [{ "source": 0 }], "accessors""#;
+    let model = model.replace(r#""accessors""#, lists);
+    project.write("assets/models/cube.gltf", model)?;
+    project.write("assets/b.bsn", deep_scene(1)?)?;
+    let running = let_in(start_part("never reads to the end", |_| {})?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    for scene_of in [
+        "assets/a.bsn",
+        "assets/b.bsn",
+        "assets/a.bsn",
+        "assets/a.bsn",
+    ] {
+        running.load(scene_of)?;
+        let Event::Problem { file, .. } = running.hear_problem("it is not there")? else {
+            return Err("no problem".into());
+        };
+        assert_eq!(file, Some(scene("assets/models/no.png")), "{scene_of}");
+    }
     Ok(())
 }
 

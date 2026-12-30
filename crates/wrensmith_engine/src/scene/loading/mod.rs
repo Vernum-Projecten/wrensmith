@@ -89,6 +89,9 @@ struct Now {
     last_file: u64,
     /// How much more memory the engine may take. Nothing is known before the first look.
     room: Option<u64>,
+    /// The pictures and other files that a model names. Bevy keeps the model when the next scene
+    /// has it too, and then these belong to that scene as well.
+    named: BTreeMap<String, BTreeSet<String>>,
     /// The files that are done, until the watch sees all that they take.
     done: Vec<Done>,
     watch: Option<Sender<Signal>>,
@@ -174,11 +177,19 @@ impl Loading {
         now.since = Some(Instant::now());
         now.waits = None;
         let turn = now.turn;
-        for file in now.files.values_mut() {
+        let Now { files, named, .. } = &mut *now;
+        let of_models = names.iter().filter_map(|name| named.get(name)).flatten();
+        let names: BTreeSet<&String> = names.iter().chain(of_models).collect();
+        for file in files.values_mut() {
             if names.contains(&file.name) {
                 (file.scene, file.turn) = (scene.clone(), turn);
             }
         }
+    }
+
+    /// Forgets the models of a project that is closed.
+    pub(super) fn forget_models(&self) {
+        self.now().named.clear();
     }
 
     /// Takes the way to find out whether the scene in the view still waits for a file.
@@ -266,6 +277,11 @@ impl Loading {
         let wakers: Vec<Waker> = wakers.collect();
         drop(now);
         wakers.into_iter().for_each(Waker::wake);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn room(&self) -> Option<u64> {
+        self.now().room
     }
 
     /// Returns the scene in the view, also while the main loop is busy.
@@ -435,6 +451,15 @@ impl Underway {
         }
     }
 
+    /// Notes the files that this one names, and that Bevy reads later.
+    pub(super) fn names(&self, files: BTreeSet<String>) {
+        let mut now = self.loading.now();
+        let name = now.files.get(&self.number).map(|file| file.name.clone());
+        if let Some(name) = name {
+            now.named.insert(name, files);
+        }
+    }
+
     /// Hands the file to its reader when there is room for all that it makes of it. `beside` are
     /// the files that this reader reads too.
     pub(super) fn unpacks(&self, size: u64, beside: BTreeSet<String>) -> bool {
@@ -475,6 +500,8 @@ impl Drop for Underway {
 /// The content of a file. Bevy keeps it until the reader for its kind is done with it.
 pub(super) struct Content {
     bytes: VecReader,
+    /// Whether a part of it was given away already.
+    is_begun: bool,
     _underway: Underway,
 }
 
@@ -482,6 +509,7 @@ impl Content {
     pub(super) const fn new(bytes: VecReader, underway: Underway) -> Self {
         Self {
             bytes,
+            is_begun: false,
             _underway: underway,
         }
     }
@@ -493,7 +521,9 @@ impl AsyncRead for Content {
         context: &mut Context<'_>,
         buffer: &mut [u8],
     ) -> Poll<io::Result<usize>> {
-        Pin::new(&mut self.get_mut().bytes).poll_read(context, buffer)
+        let this = self.get_mut();
+        this.is_begun = true;
+        Pin::new(&mut this.bytes).poll_read(context, buffer)
     }
 }
 
@@ -502,10 +532,17 @@ impl Reader for Content {
         &'a mut self,
         buffer: &'a mut Vec<u8>,
     ) -> StackFuture<'a, io::Result<usize>, STACK_FUTURE_SIZE> {
+        // A copy would stay beside the one of the reader until it is done, and models are large.
+        if buffer.is_empty() && !self.is_begun {
+            *buffer = std::mem::take(&mut self.bytes.bytes);
+            let length = buffer.len();
+            return StackFuture::from(async move { Ok(length) });
+        }
         self.bytes.read_to_end(buffer)
     }
 
     fn seekable(&mut self) -> Result<&mut dyn SeekableReader, ReaderNotSeekableError> {
+        self.is_begun = true;
         self.bytes.seekable()
     }
 }
