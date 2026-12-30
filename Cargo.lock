@@ -12080,6 +12080,7 @@ name = "wrensmith_process"
 version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
+ "miow",
  "nix",
  "notify",
  "polling",
@@ -12095,6 +12096,7 @@ dependencies = [
  "tracing",
  "win32job",
  "windows-registry 0.101.0",
+ "winsafe",
  "wrensmith_project",
 ]
 

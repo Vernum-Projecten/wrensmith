@@ -2,18 +2,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::VecDeque;
-use std::ffi::OsString;
 use std::io::{self, Read as _, Write as _};
 use std::os::windows::io::RawHandle;
+use std::os::windows::process::ExitStatusExt as _;
 use std::path::Path;
+use std::process::ExitStatus;
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use alacritty_terminal::event::{OnResize as _, WindowSize};
-use alacritty_terminal::tty::{self, ChildEvent, EventedPty as _, EventedReadWrite as _, Pty};
+use alacritty_terminal::tty::{self, ChildEvent, EventedPty as _, EventedReadWrite, Pty};
 use polling::{Event, Events, PollMode, Poller};
+use winsafe::{HPROCESS, co};
 
 use super::{InTerminal, TerminalSize, command};
 use crate::ending::{AdoptingJob, Ended};
@@ -43,12 +45,12 @@ pub(crate) fn open(
     blueprint: &Blueprint,
     is_batch: bool,
     of_the_app: &Environment,
-    adopt: impl FnOnce(RawHandle) -> io::Result<Arc<AdoptingJob>>,
+    adopt: impl FnOnce(RawHandle, u32) -> io::Result<Arc<AdoptingJob>>,
 ) -> Result<InTerminal, StartError> {
     std::env::current_dir()
         .and_then(|folder| refuse_its_library(&folder))
         .map_err(StartError::NoTerminal)?;
-    let (options, left_out) = command::options(blueprint, is_batch, of_the_app)?;
+    let options = command::options(blueprint, is_batch, of_the_app)?;
     let poller = Arc::new(Poller::new().map_err(StartError::NoTerminal)?);
     #[expect(
         clippy::disallowed_methods,
@@ -63,7 +65,13 @@ pub(crate) fn open(
         .child_watcher()
         .pid()
         .map_or(0, std::num::NonZeroU32::get);
-    let job = adopt(pty.child_watcher().raw_handle().cast()).map_err(StartError::NoTerminal)?;
+    let job = adopt(pty.child_watcher().raw_handle().cast(), id).map_err(StartError::NoTerminal)?;
+    let process = HPROCESS::OpenProcess(
+        co::PROCESS::SYNCHRONIZE | co::PROCESS::QUERY_LIMITED_INFORMATION,
+        false,
+        id,
+    )
+    .map_err(|error| StartError::NoTerminal(io::Error::other(error)))?;
     let shared = Arc::new(Shared {
         poller,
         state: Mutex::default(),
@@ -74,7 +82,7 @@ pub(crate) fn open(
     let theirs = Arc::clone(&shared);
     thread::Builder::new()
         .name("terminal".into())
-        .spawn(move || serve(pty, &theirs, &send))
+        .spawn(move || serve(pty, &process, &theirs, &send))
         .map_err(StartError::NoTerminal)?;
     let output = Output {
         parts: Mutex::new(receive),
@@ -82,11 +90,7 @@ pub(crate) fn open(
         shared: Arc::clone(&shared),
     };
     let input = Input(Arc::clone(&shared));
-    let terminal = Terminal {
-        shared,
-        id,
-        left_out,
-    };
+    let terminal = Terminal { shared, id };
     Ok(InTerminal::new(terminal, output, input))
 }
 
@@ -160,20 +164,64 @@ impl Shared {
     }
 }
 
+/// Says that the terminal is gone when its thread ends, also when that was a panic.
+struct Farewell<'a>(&'a Shared);
+
+impl Drop for Farewell<'_> {
+    fn drop(&mut self) {
+        let mut state = self.0.lock();
+        state.ended.get_or_insert(Ended::Unknown);
+        state.gone = true;
+        drop(state);
+        self.0.changed.notify_all();
+    }
+}
+
 /// Brings input and output between the program and the app until the program is gone.
-fn serve(pty: Pty, shared: &Shared, output: &SyncSender<Vec<u8>>) {
-    let mut pty = pty;
+fn serve(mut pty: Pty, process: &HPROCESS, shared: &Shared, output: &SyncSender<Vec<u8>>) {
+    let _farewell = Farewell(shared);
     if let Err(error) = serve_until_the_end(&mut pty, shared, output) {
         tracing::warn!(%error, "a terminal stopped");
     }
-    // This tells the program that its terminal goes away, and can wait for it.
-    // https://learn.microsoft.com/en-us/windows/console/closepseudoconsole
-    drop(pty);
-    let mut state = shared.lock();
-    state.ended.get_or_insert(Ended::Unknown);
-    state.gone = true;
-    drop(state);
-    shared.changed.notify_all();
+    match close(pty, process, shared) {
+        Ok(ended) => drop(shared.lock().ended.get_or_insert(ended)),
+        Err(error) => tracing::warn!(%error, "a terminal was not closed as it should"),
+    }
+}
+
+/// Closes the terminal, which asks the program to end, and returns how it did.
+///
+/// Before Windows 11 24H2 closing waits until somebody has read all that the program still writes,
+/// and since then it returns while the program may still save its work. So this goes on until the
+/// program is gone. [`Terminal::end`] ends one that takes too long. Another thread closes it, and this one reads. `Pty` drops both ends at once, so its reader is taken
+/// out and an empty one put in.
+/// <https://learn.microsoft.com/en-us/windows/console/closepseudoconsole>
+fn close(mut pty: Pty, process: &HPROCESS, shared: &Shared) -> io::Result<Ended> {
+    type Reader = <Pty as EventedReadWrite>::Reader;
+    let (nothing, _) = miow::pipe::anonymous(0)?;
+    let mut reader = std::mem::replace(pty.reader(), Reader::new(nothing, 1));
+    let poller = Arc::clone(&shared.poller);
+    let closing = thread::Builder::new()
+        .name("closing a terminal".into())
+        .spawn(move || {
+            drop(pty);
+            // The other thread also looks by itself.
+            drop(poller.notify());
+        })?;
+    let mut events = Events::new();
+    let mut part = vec![0; PART];
+    while !closing.is_finished()
+        || process
+            .WaitForSingleObject(Some(0))
+            .map_err(io::Error::other)?
+            == co::WAIT::TIMEOUT
+    {
+        while reader.read(&mut part)? > 0 {}
+        events.clear();
+        shared.poller.wait(&mut events, Some(QUIET))?;
+    }
+    let code = process.GetExitCodeProcess().map_err(io::Error::other)?;
+    Ok(Ended::from_status(ExitStatus::from_raw(code)))
 }
 
 fn serve_until_the_end(
@@ -186,9 +234,24 @@ fn serve_until_the_end(
     let mut events = Events::new();
     let mut held: Option<Vec<u8>> = None;
     let mut over: Option<(Instant, Instant)> = None;
+    // A program that never stops writing has more each time. What the person does still has its turn
+    // between two parts.
+    let mut has_more = false;
     loop {
         events.clear();
-        shared.poller.wait(&mut events, over.map(|_| QUIET))?;
+        let wait = if has_more {
+            Some(Duration::ZERO)
+        } else {
+            over.map(|_| QUIET)
+        };
+        shared.poller.wait(&mut events, wait)?;
+        if over.is_none()
+            && let Some(ChildEvent::Exited(status)) = pty.next_child_event()
+        {
+            let now = Instant::now();
+            over = Some((now, now));
+            shared.lock().ended = Some(status.map_or(Ended::Unknown, Ended::from_status));
+        }
         let size = {
             let mut state = shared.lock();
             if state.stop {
@@ -199,36 +262,27 @@ fn serve_until_the_end(
         };
         shared.changed.notify_all();
         if let (Some(size), None) = (size, over) {
-            pty.on_resize(window(size));
+            resize(pty, size);
         }
+
+        has_more = false;
         let mut came = false;
-        loop {
-            if let Some(part) = held.take() {
-                match output.try_send(part) {
-                    Ok(()) => {}
-                    Err(TrySendError::Full(part)) => {
-                        held = Some(part);
-                        break;
-                    }
-                    Err(TrySendError::Disconnected(_)) => return Ok(()),
-                }
-            }
+        if held.is_none() {
             let mut part = vec![0; PART];
             let read = pty.reader().read(&mut part)?;
-            if read == 0 {
-                break;
+            if read > 0 {
+                came = true;
+                part.truncate(read);
+                held = Some(part);
             }
-            came = true;
-            part.truncate(read);
-            held = Some(part);
         }
-        if over.is_none()
-            && let Some(ChildEvent::Exited(status)) = pty.next_child_event()
-        {
-            let now = Instant::now();
-            over = Some((now, now));
-            shared.lock().ended = Some(status.map_or(Ended::Unknown, Ended::from_status));
-            shared.changed.notify_all();
+        if let Some(part) = held.take() {
+            match output.try_send(part) {
+                Ok(()) => has_more = true,
+                // Whoever reads wakes this thread when there is room.
+                Err(TrySendError::Full(part)) => held = Some(part),
+                Err(TrySendError::Disconnected(_)) => return Ok(()),
+            }
         }
         if let Some((begun, last)) = &mut over {
             if came || held.is_some() {
@@ -238,6 +292,19 @@ fn serve_until_the_end(
                 return Ok(());
             }
         }
+    }
+}
+
+/// Tells Windows the size.
+///
+/// `alacritty_terminal` panics when Windows refuses it, as after a console that ended by itself. The
+/// old size is no reason to lose the terminal.
+fn resize(pty: &mut Pty, size: TerminalSize) {
+    let resized = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        pty.on_resize(window(size));
+    }));
+    if resized.is_err() {
+        tracing::warn!("Windows refused the size of a terminal");
     }
 }
 
@@ -257,7 +324,6 @@ fn write(pty: &mut Pty, input: &mut VecDeque<u8>) -> io::Result<()> {
 pub(super) struct Terminal {
     shared: Arc<Shared>,
     id: u32,
-    left_out: Vec<OsString>,
 }
 
 impl std::fmt::Debug for Terminal {
@@ -270,10 +336,6 @@ impl std::fmt::Debug for Terminal {
 }
 
 impl Terminal {
-    pub(super) fn id(&self) -> u32 {
-        self.id
-    }
-
     pub(super) fn resize(&self, size: TerminalSize) -> io::Result<()> {
         self.shared.lock().size = Some(size);
         self.shared.wake()
@@ -303,8 +365,10 @@ impl Terminal {
         }
     }
 
-    pub(super) fn left_out(&self) -> &[OsString] {
-        &self.left_out
+    /// Windows does not tell which program reads the console.
+    #[expect(clippy::unused_self, reason = "the other systems need it")]
+    pub(super) fn foreground(&self) -> Option<u32> {
+        None
     }
 }
 

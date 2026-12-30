@@ -79,14 +79,6 @@ impl InTerminal {
         }
     }
 
-    /// Returns the number that the system gave the program.
-    ///
-    /// Only show it. The system gives it to another program later.
-    #[must_use]
-    pub fn id(&self) -> u32 {
-        self.terminal.id()
-    }
-
     /// Takes what the program writes. There is one of it.
     pub fn take_output(&mut self) -> Option<TerminalOutput> {
         self.output.take()
@@ -95,6 +87,15 @@ impl InTerminal {
     /// Takes the place to write what the person types. There is one of it.
     pub fn take_input(&mut self) -> Option<TerminalInput> {
         self.input.take()
+    }
+
+    /// Returns the number of the group of processes that reads the keyboard now, such as a shell or
+    /// the command that it runs.
+    ///
+    /// `None` when the system does not tell, as on Windows.
+    #[must_use]
+    pub fn foreground(&self) -> Option<u32> {
+        self.terminal.foreground()
     }
 
     /// Tells the program that the terminal has another size.
@@ -132,15 +133,6 @@ impl InTerminal {
     /// Returns an [`EndError`] when a process stays or the processes cannot be listed.
     pub fn end(&self, limit: Duration) -> Result<Ended, EndError> {
         self.terminal.end(limit)
-    }
-
-    /// Returns the variables that the program should not have, and has.
-    ///
-    /// Only Windows has any. The terminal there gives a program every variable of the app, and has
-    /// no way to leave one out.
-    #[must_use]
-    pub fn left_out(&self) -> &[std::ffi::OsString] {
-        self.terminal.left_out()
     }
 }
 

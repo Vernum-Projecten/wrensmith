@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, PipeReader, PipeWriter, Read as _, Write as _};
 use std::os::fd::{AsFd, OwnedFd};
@@ -95,8 +94,10 @@ impl std::fmt::Debug for Terminal {
 }
 
 impl Terminal {
-    pub(super) fn id(&self) -> u32 {
-        self.life.id()
+    /// <https://pubs.opengroup.org/onlinepubs/9799919799/functions/tcgetpgrp.html>
+    pub(super) fn foreground(&self) -> Option<u32> {
+        let group = rustix::termios::tcgetpgrp(&self.ours).ok()?;
+        u32::try_from(group.as_raw_nonzero().get()).ok()
     }
 
     pub(super) fn resize(&self, size: TerminalSize) -> io::Result<()> {
@@ -113,11 +114,6 @@ impl Terminal {
 
     pub(super) fn end(&self, limit: Duration) -> Result<Ended, EndError> {
         self.life.end(limit)
-    }
-
-    #[expect(clippy::unused_self, reason = "Windows needs it")]
-    pub(super) fn left_out(&self) -> &[OsString] {
-        &[]
     }
 }
 

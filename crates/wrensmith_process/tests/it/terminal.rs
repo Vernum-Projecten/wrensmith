@@ -154,12 +154,16 @@ fn control_c_ends_a_program_that_writes_without_a_pause() -> Answer {
 fn the_last_words_wait_for_whoever_reads_them() -> Answer {
     let app = App::new()?;
     let programs = app.open()?;
-    let start = app.start(HELPER)?.argument(Word::fixed("environment"));
+    // They fit in one line, because Windows writes a longer text anew at the edge of the terminal.
+    let start = app
+        .start(HELPER)?
+        .argument(Word::fixed("arguments"))
+        .argument(Word::fixed("the-last-words"));
     let mut terminal = programs.start_in_terminal(start, SIZE)?;
     thread::sleep(Duration::from_secs(3));
     let mut said = Said::by(&mut terminal)?;
     said.ends()?;
-    assert!(said.text.contains("COLORTERM=truecolor"), "{:?}", said.text);
+    assert!(said.text.contains("the-last-words"), "{:?}", said.text);
     assert_eq!(terminal.wait(LONG), Some(Ended::Code(0)));
     Ok(())
 }
@@ -174,6 +178,63 @@ fn a_program_that_ended_unheard_does_not_hold_up_the_app() -> Answer {
     thread::sleep(Duration::from_secs(1));
     programs.end_all(Duration::ZERO)?;
     assert!(terminal.ended().is_some());
+    Ok(())
+}
+
+/// Windows waits with closing until somebody has read what the program still writes.
+#[test]
+fn a_terminal_closes_while_its_program_goes_on_writing() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("flood"));
+    let terminal = programs.start_in_terminal(start, SIZE)?;
+    assert_eq!(terminal.wait(Duration::from_millis(500)), None);
+    let ended = in_time(move || terminal.end(Duration::from_secs(1)).map(drop));
+    assert!(matches!(ended, Some(Ok(()))), "{ended:?}");
+    Ok(())
+}
+
+/// Windows has no console any more then, and refuses the size.
+#[test]
+fn a_new_size_after_the_end_harms_nothing() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app
+        .start(HELPER)?
+        .argument(Word::fixed("arguments"))
+        .argument(Word::fixed("over"));
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    said.has("over")?;
+    for columns in 10..60 {
+        // The system may refuse it, and nothing may break.
+        drop(terminal.resize(TerminalSize { columns, ..SIZE }));
+        thread::sleep(Duration::from_millis(10));
+    }
+    said.ends()?;
+    assert_eq!(terminal.wait(LONG), Some(Ended::Code(0)));
+    Ok(())
+}
+
+/// Programs get from the app that Ctrl+C does nothing, when a script started the app in a group of its
+/// own.
+#[cfg(windows)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "this plays the script that starts the app"
+)]
+#[test]
+fn control_c_also_works_in_an_app_that_ignores_it() -> Answer {
+    use std::os::windows::process::CommandExt as _;
+    // https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
+    let output = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", "--ignored", "--nocapture"])
+        .arg("terminal::control_c_ends_a_program_that_writes_without_a_pause_again")
+        .creation_flags(CREATE_NEW_PROCESS_GROUP)
+        .output()?;
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains("1 passed"), "{said}");
     Ok(())
 }
 
@@ -197,7 +258,6 @@ fn control_c_also_works_in_an_app_that_ignores_it() -> Answer {
     Ok(())
 }
 
-#[cfg(unix)]
 #[test]
 #[ignore = "the test above starts it"]
 fn control_c_ends_a_program_that_writes_without_a_pause_again() -> Answer {
@@ -267,7 +327,9 @@ fn a_shell_ends_by_itself_when_its_terminal_goes_away() -> Answer {
 #[test]
 fn a_program_in_the_terminal_gets_the_environment_of_the_user() -> Answer {
     let mut app = App::new()?;
-    app.set("KITTY_WINDOW_ID", "1");
+    for name in ["KITTY_WINDOW_ID", "TMUX", "VSCODE_INJECTION"] {
+        app.set(name, "1");
+    }
     app.set("LANG", "");
     let programs = app.open()?;
     let start = app
@@ -288,11 +350,9 @@ fn a_program_in_the_terminal_gets_the_environment_of_the_user() -> Answer {
         assert!(said.text.contains("PATH=/from/the/shell:"));
         assert!(said.text.contains("LC_CTYPE="));
         assert!(!lines.iter().any(|line| line.starts_with("HOME=")));
-        assert!(
-            !lines
-                .iter()
-                .any(|line| line.starts_with("KITTY_WINDOW_ID="))
-        );
+        for name in ["KITTY_WINDOW_ID=", "TMUX=", "VSCODE_INJECTION="] {
+            assert!(!lines.iter().any(|line| line.starts_with(name)), "{name}");
+        }
     }
     #[cfg(windows)]
     assert!(!said.text.contains("KITTY_WINDOW_ID=1"), "{lines:?}");

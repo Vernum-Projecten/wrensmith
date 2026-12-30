@@ -227,11 +227,12 @@ impl List {
     pub(super) fn adopt(
         &self,
         process: std::os::windows::io::RawHandle,
+        id: u32,
     ) -> io::Result<Arc<crate::ending::AdoptingJob>> {
         let mut state = self.lock();
         state.next = state.next.saturating_add(1);
         let number = state.next;
-        let job = Arc::new(crate::ending::AdoptingJob::around(process)?);
+        let job = Arc::new(crate::ending::AdoptingJob::around(process, id)?);
         if state.closing {
             job.end();
         }

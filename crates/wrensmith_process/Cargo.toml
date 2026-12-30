@@ -41,10 +41,12 @@ sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 alacritty_terminal.workspace = true
+miow.workspace = true
 polling.workspace = true
 process-wrap = { workspace = true, features = ["creation-flags", "job-object", "kill-on-drop"] }
 win32job.workspace = true
 windows-registry.workspace = true
+winsafe.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

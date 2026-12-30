@@ -6,25 +6,71 @@ use crate::environment::Environment;
 use crate::request::Start;
 use crate::terminal::{self, InTerminal, TerminalSize};
 
-/// Variables in which another terminal says what it is. A program would believe that it runs there.
-const OF_OTHER_TERMINALS: [&str; 16] = [
-    "ALACRITTY_LOG",
-    "ALACRITTY_SOCKET",
-    "ALACRITTY_WINDOW_ID",
+/// How the variables begin in which another terminal says what it is. The app has them when somebody
+/// started it there, and a program would believe that it runs there too.
+///
+/// Each terminal puts its own name first, so a new variable of it goes too.
+const OF_TERMINALS: [&str; 12] = [
+    "ALACRITTY_",
+    "GHOSTTY_",
+    "ITERM_",
+    "KITTY_",
+    "KONSOLE_",
+    "TERM_",
+    "VSCODE_",
+    "VTE_",
+    "WARP_",
+    "WEZTERM_",
+    "WT_",
+    "ZELLIJ",
+];
+
+/// The ones without the name of their terminal in front, and those of programs that have a terminal
+/// inside. `TMUX_TMPDIR` and `NVIM_APPNAME` are settings of the user, so these have no rule.
+const MORE_OF_TERMINALS: [&str; 15] = [
     "COLUMNS",
     "GNOME_TERMINAL_SCREEN",
-    "ITERM_SESSION_ID",
-    "KITTY_WINDOW_ID",
-    "KONSOLE_VERSION",
+    "GNOME_TERMINAL_SERVICE",
+    "INSIDE_EMACS",
+    "LC_TERMINAL",
+    "LC_TERMINAL_VERSION",
     "LINES",
+    "NVIM",
+    "NVIM_LISTEN_ADDRESS",
+    "STY",
     "TERMCAP",
-    "TERM_SESSION_ID",
-    "VTE_VERSION",
-    "WEZTERM_PANE",
+    "TERMINAL_EMULATOR",
+    "TMUX",
+    "TMUX_PANE",
     "WINDOWID",
-    "WT_PROFILE_ID",
-    "WT_SESSION",
 ];
+
+/// Says whether a variable tells about the terminal in which the app was started.
+fn is_of_a_terminal(name: &str) -> bool {
+    let name = if cfg!(windows) {
+        name.to_ascii_uppercase()
+    } else {
+        name.to_owned()
+    };
+    // `KITTY_CONFIG_DIRECTORY` and `WEZTERM_CONFIG_FILE` are settings of the user.
+    let begins = OF_TERMINALS.iter().any(|start| name.starts_with(start));
+    begins && !name.contains("CONFIG") || MORE_OF_TERMINALS.contains(&name.as_str())
+}
+
+/// Returns the names of the variables that tell about another terminal.
+fn of_other_terminals(environment: &Environment) -> Vec<String> {
+    let mut names: Vec<String> = environment
+        .iter()
+        .filter_map(|(name, _)| name.to_str())
+        .filter(|name| is_of_a_terminal(name))
+        .map(str::to_owned)
+        .collect();
+    // VS Code lets Git ask for a password through a program that needs the variables above.
+    if environment.get("VSCODE_GIT_ASKPASS_MAIN").is_some() {
+        names.push("GIT_ASKPASS".into());
+    }
+    names
+}
 
 impl Programs {
     /// Starts a program in a terminal. This waits for the first environment, so call it in the
@@ -43,13 +89,16 @@ impl Programs {
         size: TerminalSize,
     ) -> Result<InTerminal, StartError> {
         let of_the_start = std::mem::take(&mut start.environment);
-        let has_language = {
+        let (has_language, of_terminals) = {
             let answer = self.inner.store.wait();
-            has_language(&answer.environment)
+            (
+                has_language(&answer.environment),
+                of_other_terminals(&answer.environment),
+            )
         };
-        for name in OF_OTHER_TERMINALS {
-            start = start.unset(name);
-        }
+        start
+            .environment
+            .extend(of_terminals.into_iter().map(|name| (name.into(), None)));
         start = start
             .set("TERM", crate::Word::fixed("xterm-256color"))
             .set("COLORTERM", crate::Word::fixed("truecolor"))
@@ -93,7 +142,7 @@ impl Programs {
             &blueprint,
             is_batch,
             &self.inner.setup.environment,
-            move |process| list.adopt(process),
+            move |process, id| list.adopt(process, id),
         )
     }
 }
@@ -105,4 +154,43 @@ fn has_language(environment: &Environment) -> bool {
     ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
         .any(|name| environment.get(name).is_some_and(|value| !value.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use super::*;
+
+    #[test]
+    fn what_another_terminal_says_goes_and_the_settings_of_the_user_stay() {
+        let names = [
+            "GHOSTTY_RESOURCES_DIR",
+            "GIT_ASKPASS",
+            "LC_TERMINAL",
+            "NVIM",
+            "STY",
+            "TERM_SESSION_ID",
+            "TMUX",
+            "VSCODE_GIT_ASKPASS_MAIN",
+            "WT_SESSION",
+            "KITTY_CONFIG_DIRECTORY",
+            "LC_ALL",
+            "NVIM_APPNAME",
+            "TERMINFO",
+            "TMUX_TMPDIR",
+        ];
+        let environment: Environment = names
+            .iter()
+            .map(|name| (OsString::from(name), OsString::from("1")))
+            .collect();
+        let mut gone = of_other_terminals(&environment);
+        gone.sort();
+        assert_eq!(gone, names[..9]);
+
+        let without: Environment = [("GIT_ASKPASS".into(), "mine".into())]
+            .into_iter()
+            .collect();
+        assert_eq!(of_other_terminals(&without), [""; 0]);
+    }
 }
