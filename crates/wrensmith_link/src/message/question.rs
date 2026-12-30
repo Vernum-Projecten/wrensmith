@@ -75,7 +75,7 @@ macro_rules! questions {
 questions! {
     OpenProject => Done, "open_project";
     CloseProject => Done, "close_project";
-    LoadScene => Done, "load_scene";
+    LoadScene => Loaded, "load_scene";
     CloseScene => Done, "close_scene";
     End => Done, "end";
 }
@@ -90,6 +90,23 @@ impl Done {
     #[must_use]
     pub const fn new() -> Self {
         Self {}
+    }
+}
+
+/// The scene is in the view.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct Loaded {
+    /// Nothing stands in the scene, so its picture shows nothing.
+    #[serde(default)]
+    pub is_empty: bool,
+}
+
+impl Loaded {
+    /// Says that the scene is in the view, and whether something stands in it.
+    #[must_use]
+    pub const fn new(is_empty: bool) -> Self {
+        Self { is_empty }
     }
 }
 

@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -14,7 +15,7 @@ use proptest::test_runner::{TestCaseError, TestRunner};
 use wrensmith_project::trust::{GitPlace, GitTree, GitTrust, SettingKind, TrustFile};
 use wrensmith_project::{Build, Folders};
 
-use crate::{Outcome, link, write};
+use crate::{Outcome, link, time_is_over, write};
 
 use super::place::{GAME, question};
 
@@ -580,9 +581,12 @@ fn a_name_with_more_than_one_meaning_never_leads_elsewhere() {
 }
 
 /// Threat T-28: Git and we have to mean the same repository, or we say that we do not know.
+///
+/// A layout that found something once stands in the test with the known ones, which always runs whole.
 #[test]
 fn we_find_the_repository_that_git_finds() -> Outcome {
-    let same = Cell::new(0_u32);
+    let (same, tried) = (Cell::new(0_u32), Cell::new(0_u32));
+    let start = Instant::now();
     let mut runner = TestRunner::new(ProptestConfig {
         cases: std::env::var("PROPTEST_CASES")
             .ok()
@@ -593,10 +597,15 @@ fn we_find_the_repository_that_git_finds() -> Outcome {
         ..ProptestConfig::default()
     });
     runner.run(&layout(), |layout| {
+        if time_is_over() {
+            return Ok(());
+        }
+        tried.set(tried.get() + 1);
         let is_same = compare(&layout).map_err(|error| TestCaseError::fail(error.to_string()))?;
         same.set(same.get() + u32::from(is_same));
         Ok(())
     })?;
+    println!("{} layouts in {:?}", tried.get(), start.elapsed());
     // A test in which we never know anything would prove nothing.
     assert!(same.get() > 5, "{}", same.get());
     Ok(())

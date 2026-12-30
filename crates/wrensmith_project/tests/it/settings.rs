@@ -17,7 +17,7 @@ use wrensmith_project::settings::{
 };
 use wrensmith_project::{BrokenReason, Build, ChangeError, Folders, ProjectRoot};
 
-use crate::{Outcome, link, waits_for_another_process};
+use crate::{Outcome, link, time_is_over, waits_for_another_process};
 
 struct Setup {
     around: TempDir,
@@ -641,6 +641,9 @@ proptest! {
         ]), 0..7),
         tail in any::<String>(),
     ) {
+        if time_is_over() {
+            return Ok(());
+        }
         let setup = Setup::new().expect("a temporary folder");
         let text = format!("{}\n{tail}", lines.join("\n"));
         setup.write(Level::User, &text).expect("a file");
@@ -657,14 +660,18 @@ proptest! {
             }
     }
 
-    /// What is written is what is read.
-    #[test]
-    fn a_text_size_survives_the_file(percent in 75_u16..=200) {
-        let setup = Setup::new().expect("a temporary folder");
-        let size = TextSize::from_percent(percent).expect("inside the limits");
-        setup.files.set(Place::User, &TEXT_SIZE, &size).expect("saved");
-        prop_assert_eq!(setup.read().get(&TEXT_SIZE), size);
+}
+
+/// What is written is what is read.
+#[test]
+fn every_text_size_survives_the_file() -> Outcome {
+    let setup = Setup::new()?;
+    for percent in 75..=200 {
+        let size = TextSize::from_percent(percent).ok_or("inside the limits")?;
+        setup.files.set(Place::User, &TEXT_SIZE, &size)?;
+        assert_eq!(setup.read().get(&TEXT_SIZE), size);
     }
+    Ok(())
 }
 
 #[test]

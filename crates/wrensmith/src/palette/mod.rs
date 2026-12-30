@@ -29,6 +29,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::layouts;
 use crate::menus::{self, MenuName, Menus, Place, WINDOW_CONTEXT};
+use crate::panels::documents::DOCUMENT_CONTEXT;
 use crate::theme::{TextSizes, scaled};
 use search::Words;
 
@@ -81,7 +82,9 @@ fn entries(before: &FocusHandle, window: &Window, cx: &App) -> Vec<Entry> {
             words: Words::new(&name, &place),
             name,
             place,
-            keys: Kbd::binding_for_action(action, Some(WINDOW_CONTEXT), window),
+            keys: [WINDOW_CONTEXT, DOCUMENT_CONTEXT]
+                .iter()
+                .find_map(|part| Kbd::binding_for_action(action, Some(part), window)),
             is_checked: item.state().checked,
             is_available: !item.state().disabled
                 && window.is_action_available_in(action, before, cx),
