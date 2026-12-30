@@ -243,9 +243,9 @@ The steps of the build, which you can hide. Requirements: SHP-1, DSK-10.
 
 ### Editor settings
 
-Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
+Theme, strong contrast, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Editor settings screen: theme, text size, language and privacy](settings.jpg)
+![Editor settings screen: theme, strong contrast, text size, language and privacy](settings.jpg)
 
 ### Settings that you changed
 
