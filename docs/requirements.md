@@ -122,11 +122,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| CTL-1 | Must | Select one or more things, and write to the agent in a message box beside them, with the selection attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
+| CTL-1 | Must | Select one or more things, or click a place where nothing stands, and write to the agent in a message box beside it, with the selection or the place attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
 | CTL-2 | Must | Change every value of the running game in the inspector. |
 | CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
 | CTL-4 | Must | Open the code behind a thing. |
-| CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
 | CTL-6 | Must | Mark what the agent changed in the scene tree, the inspector and the files, and keep or undo each change. |
 
 ### Scene and play

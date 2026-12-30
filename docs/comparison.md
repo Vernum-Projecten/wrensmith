@@ -47,6 +47,7 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
 | Phones, web and consoles | All three to some degree | Windows, macOS and Linux only. The game is a Bevy project, so other targets can be built outside Wrensmith |
 | Visual scripting | Unreal and Unity | Left out |
+| Drawing on a picture for the AI tool | None | Left out. A selected thing says exactly what you mean, and a drawing has to be guessed |
 
 ## What Wrensmith does differently
 
