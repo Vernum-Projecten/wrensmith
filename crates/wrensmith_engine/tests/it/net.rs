@@ -4,7 +4,7 @@
 //! The net below the limits, with files that no limit knows.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,21 @@ use crate::app_side::{
 };
 use crate::ending::start_part;
 use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
+
+/// What the two readers below write when they have a file.
+const BEGINS: &str = "a reader begins";
+
+fn tell_that_it_begins() -> io::Result<()> {
+    io::stderr().write_all(format!("{BEGINS}\n").as_bytes())
+}
+
+/// Waits until readers keep all four threads of Bevy for files.
+fn wait_for_readers(running: &Running) -> Outcome {
+    for _ in 0..4 {
+        running.process.wait_for_line(BEGINS)?;
+    }
+    Ok(())
+}
 
 /// Never gets to the end of a file, and cannot be stopped.
 #[derive(TypePath)]
@@ -43,6 +58,7 @@ impl AssetLoader for Endless {
         (): &(),
         _: &mut LoadContext<'_>,
     ) -> io::Result<Image> {
+        tell_that_it_begins()?;
         loop {
             thread::sleep(Duration::from_secs(1));
         }
@@ -77,6 +93,7 @@ impl AssetLoader for Slow {
         (): &(),
         _: &mut LoadContext<'_>,
     ) -> io::Result<Image> {
+        tell_that_it_begins()?;
         thread::sleep(Self::TIME);
         Ok(Image::default())
     }
@@ -189,7 +206,7 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;
-    running.settle()?;
+    wait_for_readers(&running)?;
     running.load("assets/good.bsn")?;
     let asked = Instant::now();
     let Event::Problem { file, reason, .. } = running.hear_problem("start again")? else {
@@ -213,7 +230,7 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;
-    running.settle()?;
+    wait_for_readers(&running)?;
     running.load("assets/small.bsn")?;
     let until = Instant::now() + Slow::TIME;
     while Instant::now() < until {
