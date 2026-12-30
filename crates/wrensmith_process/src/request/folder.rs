@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::trust::TrustedProject;
+use wrensmith_project::trust::{TrustEnded, TrustedGit, TrustedProject};
 use wrensmith_project::{PathError, ProjectRoot, readable};
 
 use super::word::RequestError;
@@ -15,6 +15,30 @@ use super::word::RequestError;
 pub struct Folder {
     path: PathBuf,
     project: Option<PathBuf>,
+    git: ForGit,
+}
+
+/// Says whether Git may run in the folder of a project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ForGit {
+    /// Nobody was asked about Git.
+    No,
+    /// Only the one command that makes a repository, which `Start` writes itself.
+    NewRepository,
+    /// The user agreed to what Git starts there.
+    Proof(Box<TrustedGit>),
+}
+
+/// Says why Git may not run in the folder of a project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum NotForGit {
+    /// The folder came without the proof for Git, from [`Folder::project_with_git`].
+    #[error("Git needs a proof of its own to run in a project")]
+    NoProof,
+    /// The settings or hooks of Git are others than those that the user agreed to.
+    #[error(transparent)]
+    Ended(#[from] TrustEnded),
 }
 
 impl Folder {
@@ -22,6 +46,8 @@ impl Folder {
     ///
     /// Many programs read settings from the folder that they run in, and Cargo and Git start
     /// others that such a setting names. So this asks for the proof that the user trusts it.
+    ///
+    /// Git does not start in this folder. It needs [`Folder::project_with_git`].
     #[must_use]
     pub fn project(project: &TrustedProject) -> Self {
         Self::root(project.root())
@@ -38,6 +64,47 @@ impl Folder {
         Ok(Self::of(root, root.resolve(folder)?.absolute()))
     }
 
+    /// Runs Git in the root of a project, or a program that starts Git by itself, such as `gh`.
+    ///
+    /// The settings and hooks of Git are compared with those that the user saw, just before the program
+    /// starts.
+    #[must_use]
+    pub fn project_with_git(git: &TrustedGit) -> Self {
+        Self {
+            git: ForGit::Proof(Box::new(git.clone())),
+            ..Self::root(git.root())
+        }
+    }
+
+    /// Runs such a program in a folder inside a project.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Folder::inside_project`].
+    pub fn inside_project_with_git(git: &TrustedGit, folder: &Path) -> Result<Self, PathError> {
+        let root = git.root();
+        Ok(Self {
+            git: ForGit::Proof(Box::new(git.clone())),
+            ..Self::of(root, root.resolve(folder)?.absolute())
+        })
+    }
+
+    pub(super) fn for_a_new_repository(project: &TrustedProject) -> Self {
+        Self {
+            git: ForGit::NewRepository,
+            ..Self::project(project)
+        }
+    }
+
+    /// Checks the proof for Git. Call it just before the program starts.
+    pub(crate) fn check_git(&self, runs_git: bool) -> Result<(), NotForGit> {
+        match &self.git {
+            ForGit::Proof(git) => Ok(git.still_holds()?),
+            ForGit::No if runs_git && self.project.is_some() => Err(NotForGit::NoProof),
+            ForGit::No | ForGit::NewRepository => Ok(()),
+        }
+    }
+
     /// Runs the program in a folder that belongs to no project.
     ///
     /// The compiler cannot see whether that is true. For a folder of a project use
@@ -51,6 +118,7 @@ impl Folder {
             Ok(Self {
                 path: path.into(),
                 project: None,
+                git: ForGit::No,
             })
         } else {
             Err(RequestError::NotAbsolute(path.into()))
@@ -66,6 +134,7 @@ impl Folder {
         Self {
             path: readable(folder).into_owned(),
             project: Some(root.folder().into()),
+            git: ForGit::No,
         }
     }
 

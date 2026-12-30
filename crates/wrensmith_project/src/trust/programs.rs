@@ -1,19 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
 use toml_edit::{Item, TableLike};
 
 use super::question::OwnFolders;
+use crate::look::budget::Budget;
 use crate::look::read::{self, FileProblem, FileProblemKind, WRITTEN};
 use crate::nearby::leads_to_another_computer;
 use crate::path::ProjectRoot;
 use crate::{Foreign, readable};
 
-/// More settings files than this do not belong to one project.
+/// More files that settings name than this do not belong to one project.
 const MOST: usize = 200;
 
 /// A setting that decides which program starts, or what one gets.
@@ -75,10 +76,13 @@ pub(super) struct Programs {
 /// Cargo and `rustup` also look in every folder above the project.
 /// <https://doc.rust-lang.org/cargo/reference/config.html#hierarchical-structure>
 /// <https://rust-lang.github.io/rustup/overrides.html>
-pub(super) fn read(root: &ProjectRoot, own: &OwnFolders) -> Programs {
+pub(super) fn read(root: &ProjectRoot, own: &OwnFolders, budget: &Budget<'_>) -> Programs {
     let mut reader = Reader {
         root,
-        seen: BTreeSet::new(),
+        budget,
+        texts: BTreeMap::new(),
+        parsed: BTreeSet::new(),
+        named: 0,
         found: Programs::default(),
     };
     for folder in root.folder().ancestors() {
@@ -100,7 +104,13 @@ pub(super) fn read(root: &ProjectRoot, own: &OwnFolders) -> Programs {
 
 struct Reader<'a> {
     root: &'a ProjectRoot,
-    seen: BTreeSet<PathBuf>,
+    budget: &'a Budget<'a>,
+    /// The text of every file that was looked for. Two tools can read the same one.
+    texts: BTreeMap<PathBuf, Option<String>>,
+    /// The settings files of Cargo that were followed to the files that they name.
+    parsed: BTreeSet<PathBuf>,
+    /// How many files the settings named.
+    named: usize,
     found: Programs,
 }
 
@@ -129,26 +139,41 @@ impl Reader<'_> {
     ///
     /// Nothing that a file in the project names is followed out of the project.
     fn text(&mut self, above: &Path, path: &Path) -> Option<String> {
-        if !self.seen.insert(path.to_owned()) {
-            return None;
+        if let Some(text) = self.texts.get(path) {
+            return text.clone();
         }
-        let text = if path.starts_with(self.root.folder()) {
+        let text = if !self.budget.step() {
+            Err(FileProblemKind::NotReached)
+        } else if path.starts_with(self.root.folder()) {
             read::text(self.root, path, WRITTEN)
         } else {
             read::text_above(above, path, WRITTEN)
         };
-        match text {
-            Ok(text) => {
-                let text = text?;
-                let label = self.label(path);
-                self.found.files.push((label, text.clone()));
-                Some(text)
-            }
-            Err(kind) => {
-                self.cannot_read(path, kind);
-                None
-            }
+        let text = text.unwrap_or_else(|kind| {
+            self.cannot_read(path, kind);
+            None
+        });
+        if let Some(text) = &text {
+            self.found.files.push((self.label(path), text.clone()));
         }
+        self.texts.insert(path.to_owned(), text.clone());
+        text
+    }
+
+    /// Finds a file that a settings file names, seen from the folder this many steps above that file.
+    fn named(&mut self, from: &Path, steps: usize, named: &str) -> Option<PathBuf> {
+        self.named = self.named.saturating_add(1);
+        if self.named > MOST {
+            if self.named == MOST.saturating_add(1) {
+                self.cannot_read(from, FileProblemKind::TooLarge);
+            }
+            return None;
+        }
+        let found = beside(from, steps, named).filter(|named| self.may_read(from, named));
+        if found.is_none() {
+            self.cannot_read(from, FileProblemKind::Outside);
+        }
+        found
     }
 
     fn add(&mut self, path: &Path, key: String, value: String, kind: SettingKind) {
@@ -165,8 +190,8 @@ impl Reader<'_> {
     fn cargo_file(&mut self, above: &Path, path: &Path) {
         let mut waiting = vec![path.to_owned()];
         while let Some(path) = waiting.pop() {
-            if self.seen.len() >= MOST {
-                return self.cannot_read(&path, FileProblemKind::TooLarge);
+            if !self.parsed.insert(path.clone()) {
+                continue;
             }
             let Some(text) = self.text(above, &path) else {
                 continue;
@@ -190,21 +215,15 @@ impl Reader<'_> {
                 }
             }
             for named in included(document.get("include")) {
-                match beside(&path, 1, &named) {
-                    Some(named) if self.may_read(&path, &named) => waiting.push(named),
-                    _ => self.cannot_read(&path, FileProblemKind::Outside),
-                }
+                waiting.extend(self.named(&path, 1, &named));
             }
             // A description of a target names the linker. It is seen from the folder of `.cargo`.
             let target = document
                 .get("build")
                 .and_then(|build| build.as_table_like()?.get("target"));
             for named in texts(target).filter(|named| named.contains(".json")) {
-                match beside(&path, 2, &named) {
-                    Some(named) if self.may_read(&path, &named) => {
-                        drop(self.text(above, &named));
-                    }
-                    _ => self.cannot_read(&path, FileProblemKind::Outside),
+                if let Some(named) = self.named(&path, 2, &named) {
+                    drop(self.text(above, &named));
                 }
             }
         }

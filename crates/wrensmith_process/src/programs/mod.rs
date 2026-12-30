@@ -37,7 +37,7 @@ use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
 use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
-use crate::request::{Program, Start};
+use crate::request::{Program, Start, is_git};
 
 /// How long a shell that took too long may take to end.
 const ENDING_THE_SHELL: Duration = Duration::from_secs(1);
@@ -279,6 +279,9 @@ impl Programs {
             .path()
             .file_name()
             .map_or_default(|name| name.to_string_lossy().into_owned());
+        // This comes last, because the settings of Git can change until the program starts.
+        let runs_git = start.program.is_git() || is_git(found.path());
+        start.folder.check_git(runs_git)?;
         Ok((
             name,
             found.is_batch(),

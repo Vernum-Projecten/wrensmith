@@ -197,8 +197,9 @@ fn a_project_has_ordinary_permissions() -> Outcome {
 
 /// What a version of the app writes, so that a later one still knows it. Never change this text.
 const MARK: &str =
-    "Wrensmith makes a new project in this folder. When it is still here after an hour, making it
-failed, and Wrensmith removes this folder.
+    "Wrensmith makes a new project in this folder. While the name of the folder starts with
+.wrensmith-new- the project is not whole, and Wrensmith removes the folder after an hour.
+In a folder with another name you can delete this file.
 ";
 
 #[test]
@@ -207,14 +208,19 @@ fn what_a_crash_left_is_removed_and_nothing_else() -> Outcome {
     let old = SystemTime::now() - Duration::from_hours(3);
     for name in [
         ".wrensmith-new-old",
+        ".wrensmith-new-empty-old",
         ".wrensmith-new-notes-old",
         ".wrensmith-new-fresh",
         "old",
     ] {
         let folder = around.path().join(name);
-        write(&folder.join("src/main.rs"), "")?;
+        fs::create_dir_all(&folder)?;
+        let is_empty = name.ends_with("empty-old");
+        if !is_empty {
+            write(&folder.join("src/main.rs"), "")?;
+        }
         // The same name without the mark is a folder of somebody else.
-        if !name.ends_with("notes-old") {
+        if !is_empty && !name.ends_with("notes-old") {
             write(&folder.join(".wrensmith-unfinished"), MARK)?;
         }
         #[cfg(unix)]

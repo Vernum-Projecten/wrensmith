@@ -40,14 +40,18 @@
 //!   a build script can do nothing that the game itself cannot do. A change asks nothing.
 //! - **Files for AI tools.** Those tools write them while they work and ask themselves. A new
 //!   file that can start programs is reported in [`Trusted::new_ai_files`], without a question.
-//! - **Settings and hooks of Git.** They never come with a pull. [`Trusted::git_changed`] says that
-//!   they are others now, and that question belongs before the first command of Git.
+//! - **Settings and hooks of Git.** A pull can change them too, in a file that the settings include or
+//!   in a folder for hooks. [`Trusted::git`] says when they are others now, and that question belongs
+//!   before the first command of Git. A [`TrustedGit`] is the proof for it.
+//!
+//! The app keeps the last ten answers about a folder. Going back to a state that the user saw, for
+//! example with another branch, asks nothing.
 //!
 //! The parts:
 //!
 //! - `question`: what the user sees before the answer
 //! - `origin`: where the project came from
-//! - `git`: finds the Git folder and reads its settings, without Git
+//! - `git`: finds the Git folder and reads its settings and hooks, without Git
 //! - `programs`: settings that name programs
 //! - `ai_files`: files for AI tools
 //! - `identity`: tells the folder apart from another one in its place
@@ -67,11 +71,12 @@ mod question;
 
 pub use ai_files::AiFile;
 pub use file::{
-    AskBecause, CannotTrust, Granted, NewTrust, NotRemembered, Trust, TrustFile, Trusted,
+    AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
+    TrustFile, Trusted,
 };
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
-pub use proof::{TrustEnded, TrustedProject};
+pub use proof::{TrustEnded, TrustedGit, TrustedProject};
 pub use question::{OwnFolders, TrustQuestion};
 
 /// The folder of a project with adapters for AI tools, one `.toml` file for each.

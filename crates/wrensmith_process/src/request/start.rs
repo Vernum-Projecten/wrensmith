@@ -3,6 +3,8 @@
 
 use std::ffi::OsString;
 
+use wrensmith_project::trust::TrustedProject;
+
 use super::{Folder, Program, Word};
 use crate::launch::{Input, Output};
 
@@ -46,6 +48,17 @@ impl Start {
             errors: Output::Ignore,
             decided_by: DecidedBy::TheApp,
         }
+    }
+
+    /// Describes `git init` for a project that lies in no repository.
+    ///
+    /// There are no settings or hooks of Git yet, so this is the one command that needs no proof for
+    /// Git. Check first that no folder above the project has a repository.
+    pub fn new_repository(project: &TrustedProject) -> Self {
+        let folder = Folder::for_a_new_repository(project);
+        Self::new(Program::named("git"), folder)
+            .argument(Word::fixed("init"))
+            .argument(Word::fixed("--quiet"))
     }
 
     pub(super) fn of_trusted_project(

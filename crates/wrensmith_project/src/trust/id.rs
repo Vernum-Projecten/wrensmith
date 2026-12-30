@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::Path;
-
 use toml_edit::{DocumentMut, Item, Table, value};
 
-use crate::document::{self, ChangeError, Found, formats};
+use crate::document::{self, ChangeError, Changed, Found, formats};
 use crate::look::read::WRITTEN;
-use crate::path::ProjectRoot;
+use crate::path::{ProjectPath, ProjectRoot};
 use crate::save::Access;
 
 /// The settings file of a project, which everyone who works on it shares.
@@ -102,17 +100,12 @@ pub(super) fn read(root: &ProjectRoot) -> FoundId {
     }
 }
 
-/// Gives a project an id. Everything else in its settings file stays.
-pub(super) fn give(root: &ProjectRoot) -> Option<ProjectId> {
-    let id = ProjectId::new().ok()?;
-    let path = root.resolve(Path::new(FILE)).ok()?;
-    let given: Result<_, ChangeError> = document::change(
+/// Writes an id into the settings file of a project. Everything else in that file stays.
+pub(super) fn give(path: &ProjectPath, id: &ProjectId) -> Result<Changed, ChangeError> {
+    document::change(
         path.absolute(),
         formats::PROJECT,
         Access::LikeOtherFiles,
         &|document| id.write(document),
-    );
-    // NOTE: our own design; a project that cannot be written, such as one on a read-only disk, is
-    // still known by its folder.
-    given.ok().map(|_changed| id)
+    )
 }

@@ -2,16 +2,19 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
 
 use super::ai_files::{self, AiFile};
+use super::git::Repository;
 use super::id::{self, FoundId, hex};
 use super::origin::Origin;
 use super::programs::{self, ProgramSetting};
 use super::{ADAPTERS, git, identity};
 use crate::Foreign;
 use crate::folders::Folders;
+use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, WRITTEN};
 use crate::look::{FileProblem, LocalCode, Look};
 use crate::path::ProjectRoot;
@@ -77,25 +80,48 @@ pub struct TrustQuestion {
     pub(super) own: OwnFolders,
     pub(super) id: FoundId,
     pub(super) fingerprint: String,
-    /// The same for the settings of Git.
-    pub(super) git: String,
+    /// The same for the settings of Git, or nothing when one of them cannot be read.
+    pub(super) git: Option<String>,
     pub(super) folder: Option<String>,
 }
 
 impl TrustQuestion {
     /// Gathers everything that the user has to know. It reads files and runs nothing.
+    ///
+    /// After ten seconds it stops. What it did not reach counts as a file that cannot be read.
     #[must_use]
     pub fn about(look: &Look, own: &OwnFolders) -> Self {
+        Self::within(look, own, &Budget::new(TIME, &|| true))
+    }
+
+    /// Gathers the same as [`TrustQuestion::about`], for at most this time and only as long as
+    /// `goes_on` says so.
+    ///
+    /// It asks `goes_on` before each file and setting, so that has to answer at once. Nothing comes
+    /// back when it said no.
+    #[must_use]
+    pub fn about_while(
+        look: &Look,
+        own: &OwnFolders,
+        time: Duration,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Option<Self> {
+        let budget = Budget::new(time, goes_on);
+        let question = Self::within(look, own, &budget);
+        (!budget.is_stopped()).then_some(question)
+    }
+
+    fn within(look: &Look, own: &OwnFolders, budget: &Budget<'_>) -> Self {
         let root = look.root.clone();
-        let programs = programs::read(&root, own);
+        let programs = programs::read(&root, own, budget);
         let adapters = adapters(&root);
-        let repository = git::look(&root, own);
-        let (ai_files, all_of_them) = ai_files::find(look, &look.packages);
+        let repository = git::look(&root, own, budget);
+        let (ai_files, all_of_them) = ai_files::find(look, budget);
         Self {
             folder: identity::of(root.folder()),
-            git: fingerprint_of_git(&repository.programs),
+            git: fingerprint_of_git(&repository),
             problems: look.problems.clone(),
-            incomplete: look.incomplete || !all_of_them,
+            incomplete: look.incomplete || !all_of_them || budget.is_spent(),
             unreadable: programs.unreadable,
             origin: repository.origin,
             git_settings: repository.programs,
@@ -159,11 +185,17 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
 /// Calculates one value for everything that asks again when it changes, or says that a part of it
 /// cannot be read.
 pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Option<String> {
-    let programs = programs::read(root, own);
+    let programs = programs::read(root, own, &Budget::new(TIME, &|| true));
     programs
         .unreadable
         .is_empty()
         .then(|| fingerprint(&programs.files, &adapters(root)))
+}
+
+/// Calculates one value for everything that Git would start now, or says that a part of it cannot be
+/// read.
+pub(super) fn current_fingerprint_of_git(root: &ProjectRoot, own: &OwnFolders) -> Option<String> {
+    fingerprint_of_git(&git::look(root, own, &Budget::new(TIME, &|| true)))
 }
 
 /// Joins texts to one value. The length keeps two texts apart from one that has both.
@@ -195,12 +227,26 @@ fn fingerprint(files: &[(PathBuf, String)], adapters: &[Adapter]) -> String {
     hex(&all.0.finalize())
 }
 
-fn fingerprint_of_git(settings: &[ProgramSetting]) -> String {
+fn fingerprint_of_git(repository: &Repository) -> Option<String> {
+    if !repository.is_known() {
+        return None;
+    }
     let mut all = Joined(Sha256::new());
+    // The system lists the files of a folder in any order.
+    let mut settings: Vec<&ProgramSetting> = repository.programs.iter().collect();
+    settings.sort();
     for setting in settings {
+        all.add(b"setting");
         all.add(setting.file.raw().as_os_str().as_encoded_bytes());
         all.add(setting.key.raw().as_bytes());
         all.add(setting.value.raw().as_bytes());
     }
-    hex(&all.0.finalize())
+    let mut outside: Vec<_> = repository.outside.iter().collect();
+    outside.sort();
+    for (path, text) in outside {
+        all.add(b"outside");
+        all.add(path.as_os_str().as_encoded_bytes());
+        all.add(text.as_bytes());
+    }
+    Some(hex(&all.0.finalize()))
 }

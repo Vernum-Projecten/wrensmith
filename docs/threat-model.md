@@ -43,6 +43,8 @@ cannot make untrusted code safe.
 | T-25 | A name in a project turns the direction of the text or holds signs that nobody sees, so that the prompt shows something else. | Names and values of a project are a type of their own, whose text for the screen writes such signs out. |
 | T-26 | A folder with the public id of a trusted project takes its place. | The app keeps the number of the folder on its disk, and asks again. |
 | T-27 | A link in a downloaded project leads to a server, and Windows signs the user in there. | On Windows the app reads a link before it follows it, and never follows one to another computer. |
+| T-28 | Git starts a program in a trusted project that nobody saw: a new hook, a file that its settings include, or a submodule. | Git needs a proof of its own. The app compares settings, hooks and included files just before each command, and runs no Git when one cannot be read. |
+| T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
 
 ## Accepted risk
 

@@ -273,8 +273,10 @@ has the reasons.
   scripts and macros, settings that name programs, files for AI tools and adapters. `LocalCode::runs`
   says yes, no or unknown, so no screen has to guess. `TrustFile`
   remembers the answer in `trust.toml` and gives a `TrustedProject`, unless a settings file cannot be
-  read. `Folder::project` of
-  `wrensmith_process` takes that and nothing else.
+  read. `Folder::project` of `wrensmith_process` takes that and nothing else. Git needs a
+  `TrustedGit`, through `Folder::project_with_git`, which is checked just before each command. Both
+  proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
+  setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by
   itself whether it is there, gone, or on a disk that is not connected.

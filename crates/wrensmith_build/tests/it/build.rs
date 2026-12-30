@@ -142,25 +142,33 @@ fn a_project_that_names_other_programs_now_is_not_built() -> Answer {
 #[cfg(unix)]
 #[test]
 fn a_program_that_an_included_file_names_later_does_not_start() -> Answer {
-    let app = App::new()?;
-    let folder = app.game("fn main() {}")?;
-    let include = "[[include]]\npath = \"more.toml\"\n";
-    app.write("game/.cargo/config.toml", include)?;
-    app.write("game/.cargo/more.toml", "")?;
-    let trusted = app.trust(&folder)?;
-    let ran = app.path("ran");
-    let wrapper = format!("touch '{}'\nexec \"$@\"", ran.display());
-    let wrapper = app.script("game/wrapper", &wrapper)?;
-    let names_it = format!("build.rustc-wrapper = \"{}\"\n", wrapper.display());
-    app.write("game/.cargo/more.toml", &names_it)?;
-    let build = Build::start(&app.open()?, &trusted, &the_game(&folder)?)?;
-    let told = listen(&build, LONG)?;
-    assert!(matches!(told.outcome, Outcome::NotStarted(_)), "{told:#?}");
-    assert!(!ran.exists());
-    // It does run after the user agreed, so this test can see it.
-    let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
-    listen(&build, LONG)?;
-    assert!(ran.exists());
+    // The second one is the description of a target and a settings file at once.
+    let twice = "include = [\"x.json.toml\", \"b.toml\"]\nbuild.target = \"host-tuple\"\n";
+    for config in ["[[include]]\npath = \"more.toml\"\n", twice] {
+        let app = App::new()?;
+        let folder = app.game("fn main() {}")?;
+        app.write("game/.cargo/config.toml", config)?;
+        app.write(
+            "game/.cargo/b.toml",
+            "build.target = \".cargo/x.json.toml\"\n",
+        )?;
+        app.write("game/.cargo/x.json.toml", "include = [\"more.toml\"]\n")?;
+        app.write("game/.cargo/more.toml", "")?;
+        let trusted = app.trust(&folder)?;
+        let ran = app.path("ran");
+        let wrapper = format!("touch '{}'\nexec \"$@\"", ran.display());
+        let wrapper = app.script("game/wrapper", &wrapper)?;
+        let names_it = format!("build.rustc-wrapper = \"{}\"\n", wrapper.display());
+        app.write("game/.cargo/more.toml", &names_it)?;
+        let build = Build::start(&app.open()?, &trusted, &the_game(&folder)?)?;
+        let told = listen(&build, LONG)?;
+        assert!(matches!(told.outcome, Outcome::NotStarted(_)), "{told:#?}");
+        assert!(!ran.exists());
+        // It does run after the user agreed, so this test can see it.
+        let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
+        listen(&build, LONG)?;
+        assert!(ran.exists());
+    }
     Ok(())
 }
 

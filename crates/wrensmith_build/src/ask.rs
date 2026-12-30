@@ -38,8 +38,14 @@ pub(crate) fn ask(
     folder: Folder,
     arguments: &[&'static str],
 ) -> Answer {
-    let start = Start::new(program, folder)
-        .arguments(arguments.iter().copied().map(Word::fixed))
+    let start = Start::new(program, folder);
+    let start = start.arguments(arguments.iter().copied().map(Word::fixed));
+    answer(programs, start)
+}
+
+/// Starts a program and waits for its answer.
+pub(crate) fn answer(programs: &Programs, start: Start) -> Answer {
+    let start = start
         // Tools translate what they say, and we read it.
         .set("LC_ALL", Word::fixed("C"))
         // `rustup` would download a toolchain that is missing, and we install nothing.

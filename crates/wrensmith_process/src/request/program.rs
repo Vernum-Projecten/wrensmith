@@ -62,6 +62,15 @@ impl Program {
         })
     }
 
+    /// Says whether this is Git or one of its parts, such as `git-lfs`.
+    pub(crate) fn is_git(&self) -> bool {
+        match &self.0 {
+            Which::Named(name) => is_git(Path::new(name)),
+            Which::At(path) => is_git(path),
+            Which::BesideTheApp(_) => false,
+        }
+    }
+
     pub(super) fn of_trusted_project(which: Which) -> Self {
         Self(which)
     }
@@ -69,4 +78,15 @@ impl Program {
     pub(crate) fn which(&self) -> &Which {
         &self.0
     }
+}
+
+/// Says whether the name of a file is one of Git. Windows and macOS see no difference between small
+/// and large letters.
+pub(crate) fn is_git(file: &Path) -> bool {
+    let name = file.file_name().map_or_default(|name| {
+        let name = name.to_string_lossy().to_ascii_lowercase();
+        name.trim_end_matches([' ', '.']).to_owned()
+    });
+    let name = name.split('.').next().unwrap_or_default();
+    name == "git" || name.starts_with("git-")
 }

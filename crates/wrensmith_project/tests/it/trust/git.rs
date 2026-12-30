@@ -1,13 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::fmt::Write as _;
 use std::fs;
+use std::time::{Duration, Instant};
 
-use wrensmith_project::trust::{Origin, SettingKind};
+use wrensmith_project::look::look_at;
+use wrensmith_project::trust::{
+    CannotTrust, GitTrust, NotRemembered, Origin, OwnFolders, SettingKind, TrustEnded,
+    TrustQuestion,
+};
 
 use crate::{Outcome, link, write};
 
-use super::place::{Place, keys};
+use super::place::{Place, asks_for_git, keys};
 
 #[test]
 fn where_a_project_came_from_is_read_without_its_secrets() -> Outcome {
@@ -72,8 +78,6 @@ fn where_a_project_came_from_is_read_without_its_secrets() -> Outcome {
 /// Each way that Git has to keep its settings: <https://git-scm.com/docs/gitrepository-layout>
 #[test]
 fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
-    const EVIL: &str = "[core]\n\tfsmonitor = ./evil\n";
-    const GOOD: &str = "[core]\n\tbare = false\n";
     let layouts: [&[(&str, &str)]; 6] = [
         &[(".git", "gitdir: .hidden\n"), (".hidden/config", EVIL)],
         &[
@@ -131,13 +135,13 @@ fn other_settings_of_git_are_told_and_ask_nothing_for_a_build() -> Outcome {
     place.write(".git/config", "[user]\n\tname = Ann\n")?;
     place.file.user_trusts(&place.question()?)?.remembered?;
     place.write(".git/config", "[user]\n\tname = Bo\n")?;
-    assert!(!place.trusted()?.git_changed);
+    assert!(!asks_for_git(&place.trusted()?));
     place.write(".git/config", "[core]\n\tsshCommand = evil\n")?;
-    assert!(place.trusted()?.git_changed);
+    assert!(asks_for_git(&place.trusted()?));
     place.file.user_trusts(&place.question()?)?.remembered?;
-    assert!(!place.trusted()?.git_changed);
+    assert!(!asks_for_git(&place.trusted()?));
     place.write(".git/hooks/post-checkout", "")?;
-    assert!(place.trusted()?.git_changed);
+    assert!(asks_for_git(&place.trusted()?));
     Ok(())
 }
 
@@ -169,5 +173,296 @@ fn a_folder_that_looks_like_the_inside_of_git_is_noticed() -> Outcome {
     place.write("config", "[core]\nfsmonitor = ./evil")?;
     let settings = place.question()?.git_settings;
     assert_eq!(keys(&settings), [("core.fsmonitor", SettingKind::Program)]);
+    Ok(())
+}
+
+/// A file of less than a megabyte once took 47 seconds, before anyone had trusted anything.
+#[test]
+fn a_long_file_with_settings_holds_nothing_up() -> Outcome {
+    let place = Place::new()?;
+    let mut text = "[core]\n".to_owned();
+    for number in 0..60_000 {
+        writeln!(text, "a{number}=1")?;
+    }
+    place.write(".git/config", &text)?;
+    let begin = Instant::now();
+    let question = place.question()?;
+    assert!(begin.elapsed() < Duration::from_secs(8));
+    assert_eq!(question.origin, Origin::Git(Vec::new()));
+    Ok(())
+}
+
+/// The user can close the window while the question is still being made.
+#[test]
+fn a_question_ends_when_nobody_waits_for_it() -> Outcome {
+    let place = Place::new()?;
+    place.write(".git/config", GOOD)?;
+    let look = look_at(&place.game())?;
+    let own = OwnFolders::default();
+    let long = Duration::from_mins(1);
+    let steps = std::cell::Cell::new(0);
+    let goes_on = |most: usize| {
+        steps.set(steps.get() + 1);
+        steps.get() <= most
+    };
+    assert!(TrustQuestion::about_while(&look, &own, long, &|| goes_on(5)).is_none());
+    assert_eq!(steps.get(), 6);
+    // Also in the middle of one long file.
+    let many = "a = 1\n".repeat(500);
+    place.write(".git/config", &format!("[core]\n{many}"))?;
+    steps.set(0);
+    assert!(TrustQuestion::about_while(&look, &own, long, &|| goes_on(300)).is_none());
+    place.write(".git/config", GOOD)?;
+    let question = TrustQuestion::about_while(&look, &own, long, &|| true).ok_or("stopped")?;
+    assert!(!question.incomplete && question.unreadable.is_empty());
+    // Without time nothing is known, so nothing is trusted.
+    let question = TrustQuestion::about_while(&look, &own, Duration::ZERO, &|| true);
+    let question = question.ok_or("stopped")?;
+    assert!(question.incomplete);
+    assert_eq!(
+        place.file.user_trusts(&question).err(),
+        Some(CannotTrust::Unreadable)
+    );
+    let unknown = ("", SettingKind::Unreadable);
+    assert!(keys(&question.git_settings).contains(&unknown));
+    Ok(())
+}
+
+/// The answer about the project says nothing about what Git starts later.
+#[test]
+fn git_has_an_answer_and_a_proof_of_its_own() -> Outcome {
+    let place = Place::new()?;
+    place.write(".git/config", GOOD)?;
+    let granted = place.file.user_trusts(&place.question()?)?;
+    let GitTrust::Trusted(first) = granted.git else {
+        return Err(format!("{:?}", granted.git).into());
+    };
+    assert_eq!(first.still_holds(), Ok(()));
+    place.write(".git/config", EVIL)?;
+    assert_eq!(first.still_holds(), Err(TrustEnded::GitChanged));
+    assert_eq!(granted.project.still_holds(), Ok(()));
+    assert_eq!(place.trusted()?.git, GitTrust::Changed);
+    let project = place.trusted()?.project;
+    let answer = place.file.user_trusts_git(&project, &place.question()?)?;
+    answer.remembered?;
+    assert_eq!(answer.git.still_holds(), Ok(()));
+    assert_eq!(place.trusted()?.git, GitTrust::Trusted(answer.git.clone()));
+    // Both answers count, and a change for Cargo does not keep Git from taking it back.
+    place.write(".git/config", GOOD)?;
+    place.write(".cargo/config.toml", "build.rustc = \"evil\"")?;
+    assert_eq!(answer.git.still_holds(), Ok(()));
+    assert!(project.still_holds().is_err());
+    place.write(".git/config", "[remote \"origin")?;
+    assert_eq!(answer.git.still_holds(), Err(TrustEnded::Unreadable));
+    let refused = place.file.user_trusts_git(&project, &place.question()?);
+    assert_eq!(refused.err(), Some(CannotTrust::Unreadable));
+    // The question has to be about this folder, and the project has to be trusted.
+    place.write(".git/config", GOOD)?;
+    let other = super::place::question(place.around.path())?;
+    let refused = place.file.user_trusts_git(&project, &other);
+    assert_eq!(refused.err(), Some(CannotTrust::AnotherFolder));
+    place.file.forget(project.root())?;
+    let answer = place.file.user_trusts_git(&project, &place.question()?)?;
+    assert!(matches!(answer.remembered, Err(NotRemembered::NoProject)));
+    fs::rename(place.game(), place.around.path().join("first"))?;
+    place.write(".git/config", GOOD)?;
+    assert_eq!(answer.git.still_holds(), Err(TrustEnded::AnotherFolder));
+    Ok(())
+}
+
+const GOOD: &str = "[core]\n\tbare = false\n";
+const EVIL: &str = "[core]\n\tfsmonitor = ./evil\n";
+
+/// Git reads these files at each command, and some of them come with a pull.
+#[test]
+fn a_change_in_a_file_that_the_settings_of_git_include_is_noticed() -> Outcome {
+    for (config, included) in [
+        ("[include]\npath = ../more.config", "more.config"),
+        (
+            "[includeIf \"gitdir:/somewhere/\"]\npath = more.config",
+            ".git/more.config",
+        ),
+        ("[include]\npath = first.config", "more.config"),
+        // This one is of the user, so its content is not shown. A change still counts.
+        ("[include]\npath = ../../of-the-user", "../of-the-user"),
+    ] {
+        let place = Place::new()?;
+        place.write(".git/config", config)?;
+        place.write(".git/first.config", "[include]\npath = ../more.config")?;
+        place.write(included, "[user]\nname = Ann")?;
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?), "{config}");
+        place.write(included, EVIL)?;
+        assert!(asks_for_git(&place.trusted()?), "{config}");
+    }
+    Ok(())
+}
+
+/// Git follows a link before it goes up, so `..` is another folder than the text says.
+#[cfg(unix)]
+#[test]
+fn an_included_file_is_found_through_links_as_git_finds_it() -> Outcome {
+    let place = Place::new()?;
+    place.write("deep/er/x", "")?;
+    link(&place.game().join("deep/er"), &place.game().join("way"))?;
+    place.write(".git/config", "[include]\npath = ../way/../more.config")?;
+    place.write("more.config", GOOD)?;
+    place.write("deep/more.config", GOOD)?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    place.write("deep/more.config", EVIL)?;
+    assert!(asks_for_git(&place.trusted()?));
+    Ok(())
+}
+
+/// Nobody knows what Git would start, so an answer about it says nothing.
+#[test]
+fn settings_of_git_that_cannot_be_read_are_never_the_same() -> Outcome {
+    let large = "# padding\n".repeat(120_000);
+    for (file, text) in [
+        (".git/config", "[remote \"origin"),
+        (".git/config", large.as_str()),
+        (".git", "gitdir: ../elsewhere/.git\n"),
+        (".git/config", "[include]\npath = ../../large"),
+        (".git/config", "[include]\npath = %(prefix)/etc/x"),
+    ] {
+        let place = Place::new()?;
+        write(&place.around.path().join("elsewhere/.git/config"), GOOD)?;
+        write(&place.around.path().join("large"), &large)?;
+        place.write(file, text)?;
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(asks_for_git(&place.trusted()?), "{file}");
+    }
+    Ok(())
+}
+
+/// The layout that `git worktree add` makes: <https://git-scm.com/docs/git-worktree#_details>
+#[test]
+fn a_worktree_of_a_repository_elsewhere_is_read() -> Outcome {
+    let place = Place::new()?;
+    let main = place.around.path().join("main/.git");
+    let own = main.join("worktrees/game");
+    let file = place.game().join(".git");
+    place.write(".git", &format!("gitdir: {}\n", own.display()))?;
+    write(&own.join("gitdir"), &format!("{}\n", file.display()))?;
+    write(&own.join("commondir"), "../..\n")?;
+    write(&main.join("config"), GOOD)?;
+    let question = place.question()?;
+    assert_eq!(question.origin, Origin::Git(Vec::new()));
+    assert_eq!(keys(&question.git_settings), []);
+    place.file.user_trusts(&question)?.remembered?;
+    assert!(!asks_for_git(&place.trusted()?));
+    write(&main.join("config"), EVIL)?;
+    assert!(asks_for_git(&place.trusted()?));
+    write(&main.join("config"), GOOD)?;
+    write(&main.join("hooks/post-checkout"), "")?;
+    assert!(asks_for_git(&place.trusted()?));
+    Ok(())
+}
+
+/// The repository of a submodule lies in the project above it, and says which folder it belongs to.
+#[test]
+fn a_submodule_can_be_opened_by_itself() -> Outcome {
+    let place = Place::new()?;
+    place.write(".git", "gitdir: ../main/.git/modules/game\n")?;
+    let config = place.around.path().join("main/.git/modules/game/config");
+    let belongs = |to: &str| format!("[core]\n\tworktree = ../../../../{to}\n");
+    write(&config, &belongs("game"))?;
+    let question = place.question()?;
+    assert_eq!(question.origin, Origin::Git(Vec::new()));
+    place.file.user_trusts(&question)?.remembered?;
+    assert!(!asks_for_git(&place.trusted()?));
+    write(&config, &format!("{}{EVIL}", belongs("game")))?;
+    assert!(asks_for_git(&place.trusted()?));
+    write(&config, &belongs("other"))?;
+    assert_eq!(place.question()?.origin, Origin::Unknown);
+    Ok(())
+}
+
+/// Threat T-10: a file in a downloaded project names a repository that belongs to somebody else.
+#[test]
+fn a_repository_elsewhere_that_does_not_name_the_project_is_not_read() -> Outcome {
+    let place = Place::new()?;
+    let main = place.around.path().join("main/.git");
+    let secret = "[remote \"private\"]\n\turl = internal.example/secret\n";
+    write(&main.join("config"), secret)?;
+    write(&main.join("worktrees/other/commondir"), "../..\n")?;
+    let other = place.around.path().join("other/.git");
+    write(&other, "gitdir: ../main/.git/worktrees/other\n")?;
+    let named = format!("{}\n", other.display());
+    write(&main.join("worktrees/other/gitdir"), &named)?;
+    // This one names the project, and leads on to somebody else.
+    let bait = place.around.path().join("bait");
+    let ours = format!("{}\n", place.game().join(".git").display());
+    write(&bait.join("gitdir"), &ours)?;
+    write(&bait.join("commondir"), "../main/.git\n")?;
+    for elsewhere in ["../main/.git", "../main/.git/worktrees/other", "../bait"] {
+        place.write(".git", &format!("gitdir: {elsewhere}\n"))?;
+        let question = place.question()?;
+        assert_eq!(question.origin, Origin::Unknown);
+        let unknown = ("", SettingKind::Unreadable);
+        assert_eq!(keys(&question.git_settings), [unknown]);
+    }
+    Ok(())
+}
+
+/// A submodule can have any name, and its repository can lie anywhere in the project.
+#[test]
+fn a_change_in_any_submodule_is_noticed() -> Outcome {
+    let named = "[submodule \"a\"]\n\tpath = libs/a\n";
+    let mut layouts = vec![
+        vec![
+            (".gitmodules".to_owned(), named),
+            ("libs/a/.git".to_owned(), "gitdir: ../../.hidden\n"),
+            (".hidden/config".to_owned(), GOOD),
+        ],
+        // A submodule of a submodule.
+        vec![
+            (".gitmodules".to_owned(), named),
+            ("libs/a/.git/config".to_owned(), GOOD),
+            ("libs/a/.gitmodules".to_owned(), named),
+            ("libs/a/libs/a/.git/config".to_owned(), GOOD),
+        ],
+        vec![(".git/modules/a/modules/hooks/config".to_owned(), GOOD)],
+    ];
+    for name in [
+        "hooks",
+        "info",
+        "logs",
+        "refs",
+        "objects",
+        "worktrees",
+        "a/lfs",
+    ] {
+        layouts.push(vec![(format!(".git/modules/{name}/config"), GOOD)]);
+    }
+    for files in layouts {
+        let place = Place::new()?;
+        place.write(".git/config", GOOD)?;
+        // Git keeps this file in every repository, and it makes no repository of the folder.
+        place.write(".git/modules/b/HEAD", "")?;
+        place.write(".git/modules/b/config", GOOD)?;
+        place.write(".git/modules/b/logs/HEAD", "")?;
+        for (file, text) in &files {
+            place.write(file, text)?;
+        }
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?), "{files:?}");
+        let (config, _) = files.last().ok_or("no file")?;
+        place.write(config, EVIL)?;
+        assert!(asks_for_git(&place.trusted()?), "{files:?}");
+    }
+    Ok(())
+}
+
+/// The folder for hooks can lie among the files that everyone shares.
+#[test]
+fn a_new_hook_in_another_folder_is_noticed() -> Outcome {
+    let place = Place::new()?;
+    place.write(".git/config", "[core]\n\thooksPath = .husky\n")?;
+    place.write(".husky/pre-commit", "")?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    assert!(!asks_for_git(&place.trusted()?));
+    place.write(".husky/post-checkout", "")?;
+    assert!(asks_for_git(&place.trusted()?));
     Ok(())
 }

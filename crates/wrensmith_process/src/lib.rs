@@ -31,6 +31,16 @@
 //! }
 //! ```
 //!
+//! Git needs a proof of its own there, because its settings change without the project:
+//!
+//! ```compile_fail,E0308
+//! # use wrensmith_process::Folder;
+//! # use wrensmith_project::trust::TrustedProject;
+//! fn status(project: &TrustedProject) -> Folder {
+//!     Folder::project_with_git(project)
+//! }
+//! ```
+//!
 //! Text that was read while the app runs, such as a setting of a project, does not fit:
 //!
 //! ```compile_fail,E0597
@@ -71,6 +81,6 @@ pub use programs::{
 };
 pub use records::{Leftover, Leftovers};
 pub use request::{
-    DecidedBy, Folder, NotTrusted, Program, ProjectCommand, RequestError, Start, TrustProof,
-    UserChoice, Word,
+    DecidedBy, Folder, NotForGit, NotTrusted, Program, ProjectCommand, RequestError, Start,
+    TrustProof, UserChoice, Word,
 };

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use crate::Foreign;
 use crate::look::Look;
+use crate::look::budget::Budget;
 use crate::path::ProjectRoot;
 
 /// A file or folder that an AI tool reads by itself when it starts in the project.
@@ -84,12 +85,15 @@ const MOST: usize = 2_000;
 
 /// Lists the files for AI tools in the project and in each of its packages, and says whether these
 /// are all.
-pub(super) fn find(look: &Look, packages: &[PathBuf]) -> (Vec<AiFile>, bool) {
+pub(super) fn find(look: &Look, budget: &Budget<'_>) -> (Vec<AiFile>, bool) {
     let root = &look.root;
     let mut found = Vec::new();
-    let mut folders = packages.to_vec();
+    let mut folders = look.packages.clone();
     folders.push(PathBuf::new());
     for folder in folders {
+        if !budget.step() {
+            return (found, false);
+        }
         for (names, can_start_programs) in [(&TEXTS[..], false), (&PROGRAMS[..], true)] {
             for name in names {
                 let path = folder.join(name);

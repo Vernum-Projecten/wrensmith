@@ -16,13 +16,15 @@ use crate::trust::id::{self, ProjectId};
 /// The start of the name of a folder in which a project is being made.
 const UNFINISHED: &str = ".wrensmith-new-";
 
-/// A file in such a folder that says that it is ours. Only a folder with it is ever removed.
+/// A file in such a folder that says that it is ours. Only a folder with it is ever removed, and only
+/// while it has the name above.
 const MARK: &str = ".wrensmith-unfinished";
 
 /// What stands in that file.
 const MARK_TEXT: &str =
-    "Wrensmith makes a new project in this folder. When it is still here after an hour, making it
-failed, and Wrensmith removes this folder.
+    "Wrensmith makes a new project in this folder. While the name of the folder starts with
+.wrensmith-new- the project is not whole, and Wrensmith removes the folder after an hour.
+In a folder with another name you can delete this file.
 ";
 
 /// How old such a folder is when it can only come from a crash. Making one takes a moment.
@@ -96,25 +98,8 @@ impl NewProject<'_> {
     /// after a crash, which the next new project in the same place removes.
     pub fn create(&self) -> Result<Created, CreateError> {
         let folder = self.check()?;
-        let id = ProjectId::new().map_err(CreateError::Random)?;
         let made = Above::make(self.parent)?;
-        remove_left_behind(self.parent);
-        // Dropping it removes everything in it.
-        let mut unfinished = tempfile::Builder::new();
-        unfinished.prefix(UNFINISHED);
-        // A folder for temporary files is closed for others, and a project is an ordinary one. The
-        // system takes away what the user does not give to new folders.
-        #[cfg(unix)]
-        unfinished.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o777));
-        let unfinished = unfinished
-            .tempdir_in(self.parent)
-            .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
-        let mark = unfinished.path().join(MARK);
-        fs::write(&mark, MARK_TEXT)
-            .and_then(|()| self.write(unfinished.path(), &id))
-            // Without the mark nobody removes the folder any more, so that comes last.
-            .and_then(|()| fs::remove_file(&mark))
-            .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
+        let unfinished = self.prepare()?;
         move_folder(unfinished.path(), &folder).map_err(|error| {
             // Someone else can have made the folder in the meantime.
             match place::check(self.parent, &self.name) {
@@ -125,9 +110,31 @@ impl NewProject<'_> {
         // It has another name now, so there is nothing left to remove.
         drop(unfinished.keep());
         made.keep();
+        // NOTE: our own design; the mark goes last, so a crash never leaves a folder that nobody
+        // removes. When it stays, the project is whole, and the file says that it can go.
+        drop(fs::remove_file(folder.join(MARK)));
         Ok(Created {
             root: ProjectRoot::open(&folder)?,
         })
+    }
+
+    /// Writes the whole project into a hidden folder. Dropping that removes it.
+    fn prepare(&self) -> Result<tempfile::TempDir, CreateError> {
+        let id = ProjectId::new().map_err(CreateError::Random)?;
+        remove_left_behind(self.parent);
+        let mut unfinished = tempfile::Builder::new();
+        unfinished.prefix(UNFINISHED);
+        // A folder for temporary files is closed for others, and a project is an ordinary one. The
+        // system takes away what the user does not give to new folders.
+        #[cfg(unix)]
+        unfinished.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o777));
+        let unfinished = unfinished
+            .tempdir_in(self.parent)
+            .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
+        fs::write(unfinished.path().join(MARK), MARK_TEXT)
+            .and_then(|()| self.write(unfinished.path(), &id))
+            .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
+        Ok(unfinished)
     }
 
     fn write(&self, folder: &Path, id: &ProjectId) -> io::Result<()> {
@@ -184,7 +191,8 @@ impl Drop for Above {
 fn has_the_mark(folder: &Path) -> bool {
     let mark = folder.join(MARK);
     mark.symlink_metadata().is_ok_and(|found| found.is_file())
-        && fs::read(mark).is_ok_and(|text| text == MARK_TEXT.as_bytes())
+        // The computer can stop while this file is written.
+        && fs::read(mark).is_ok_and(|text| MARK_TEXT.as_bytes().starts_with(&text))
 }
 
 /// Removes what a crash left while an earlier project was made.
@@ -205,8 +213,44 @@ fn remove_left_behind(parent: &Path) {
                     .modified()
                     .is_ok_and(|then| then.elapsed().is_ok_and(|age| age > LEFT_BEHIND))
         });
-        if is_ours && is_old && has_the_mark(&entry.path()) {
-            drop(fs::remove_dir_all(entry.path()));
+        if is_ours && is_old {
+            drop(if has_the_mark(&entry.path()) {
+                fs::remove_dir_all(entry.path())
+            } else {
+                // The computer can stop before the mark is there. This removes only an empty folder.
+                fs::remove_dir(entry.path())
+            });
         }
+    }
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+mod tests {
+    use super::*;
+    use crate::create::templates;
+
+    /// The last moment before the project gets its name is the one where all of it is there.
+    #[test]
+    fn a_crash_just_before_the_end_leaves_a_folder_that_is_removed_later()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let around = tempfile::tempdir()?;
+        let templates = templates()?;
+        let new = NewProject {
+            name: ProjectName::new("game")?,
+            parent: around.path(),
+            template: templates.first().ok_or("no template")?,
+            instructions_for_ai: true,
+        };
+        let left = new.prepare()?.keep();
+        assert!(left.join("Cargo.toml").is_file());
+        assert!(has_the_mark(&left));
+        let created = new.create()?;
+        let mark = created.root().folder().join(MARK);
+        assert!(!mark.exists());
+        Ok(())
     }
 }

@@ -93,7 +93,8 @@ project on a disk that is not connected looks the same, so nothing is removed by
 
 ## The id of a project
 
-A project that you make or trust gets an id in its `wrensmith.toml`:
+A project that you make with Wrensmith has an id in its `wrensmith.toml`. Another project gets one
+when you save a setting of the project for everyone, and trusting it writes nothing:
 
 ```toml
 version = 1
@@ -116,10 +117,10 @@ These files stand in the folder for window places and other things. You can dele
 | `trust.toml` | The projects that you trust | The app asks again for each one |
 
 `trust.toml` has the folder and the id of each project, the number that the disk gave to the folder,
-a code that follows from the settings files of Cargo, `rustup` and `rust-analyzer`, one for the
-settings of Git, and the names of its files for AI tools. When such a settings file changes, or
-another folder stands in the place, the app asks again. That also happens after a restore from a
-backup.
+and the names of its files for AI tools. It also has a code that follows from the settings files of
+Cargo, `rustup` and `rust-analyzer`, and one for the settings and hooks of Git. It keeps the last ten
+of each, so going back to another branch asks nothing. When such a file is new to you, or another
+folder stands in the place, the app asks again. That also happens after a restore from a backup.
 
 ## What the app does with your files
 

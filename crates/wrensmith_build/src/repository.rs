@@ -3,11 +3,11 @@
 
 use std::path::PathBuf;
 
-use wrensmith_process::{Folder, Program, Programs};
+use wrensmith_process::{Programs, Start};
 use wrensmith_project::readable;
 use wrensmith_project::trust::TrustedProject;
 
-use crate::ask::{Answer, ask};
+use crate::ask::{Answer, answer};
 use crate::computer::{self, Places};
 
 /// What came of starting a repository.
@@ -54,13 +54,7 @@ pub fn start_repository(
     if !computer::may_start_git(programs, places) {
         return Err(RepositoryError::NoGit);
     }
-    let git = Program::named("git");
-    match ask(
-        programs,
-        git,
-        Folder::project(project),
-        &["init", "--quiet"],
-    ) {
+    match answer(programs, Start::new_repository(project)) {
         Answer::Said { ended, .. } if ended.went_well() => Ok(Repository::Started),
         Answer::Said { .. } => Err(RepositoryError::Refused),
         Answer::NotFound => Err(RepositoryError::NoGit),

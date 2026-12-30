@@ -5,6 +5,7 @@ use std::io;
 use std::path::PathBuf;
 
 use crate::find::FindError;
+use crate::request::NotForGit;
 
 /// Says why a program did not start.
 #[derive(Debug, thiserror::Error)]
@@ -13,6 +14,9 @@ pub enum StartError {
     /// There is no such program.
     #[error(transparent)]
     Find(#[from] FindError),
+    /// The user has to answer about Git in this project first.
+    #[error(transparent)]
+    Git(#[from] NotForGit),
     /// The folder to run in does not exist.
     #[error("the folder {} does not exist", .0.display())]
     NoFolder(PathBuf),

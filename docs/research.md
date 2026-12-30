@@ -851,6 +851,11 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
   names a folder. An address such as `ext::sh -c ..` runs a command, and `url.<address>.insteadOf` has
   it in the name of a setting. <https://git-scm.com/docs/gitremote-helpers> We went through the 527
   settings in the documentation of Git 2.55.
+- A repository names its worktree back in the file `worktrees/<id>/gitdir`, and the repository of a
+  submodule does so with `core.worktree`. <https://git-scm.com/docs/gitrepository-layout> A repository made
+  with `git init --separate-git-dir` names nothing back. We tried all three with Git on macOS.
+- `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
+  over a missing one. <https://git-scm.com/docs/git-config#_includes>
 - The number of a folder on Windows is only certain together with its disk, and a disk can give it
   to another folder later.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>

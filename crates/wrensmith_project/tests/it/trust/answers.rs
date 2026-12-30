@@ -14,6 +14,9 @@ use crate::{Outcome, link, waits_for_another_process, write};
 
 use super::place::{GAME, Place, question};
 
+/// The settings file of a project with an id.
+const ID: &str = "version = 1\n[project]\nid = \"0123456789abcdef0123456789abcdef\"\n";
+
 #[test]
 fn a_project_is_asked_about_once() -> Outcome {
     let place = Place::new()?;
@@ -24,10 +27,9 @@ fn a_project_is_asked_about_once() -> Outcome {
     let trusted = place.trusted()?;
     assert_eq!(trusted.project, granted.project);
     assert_eq!(trusted.new_ai_files, Vec::<Foreign<PathBuf>>::new());
-    // The answer stands outside the project, and the project only gets an id.
-    let settings = fs::read_to_string(place.game().join("wrensmith.toml"))?;
-    assert!(settings.starts_with("version = 1\n"), "{settings}");
-    assert!(!settings.contains("trust"));
+    // The answer stands outside the project, and nothing is written in it.
+    let files: Result<Vec<_>, _> = fs::read_dir(place.game())?.collect();
+    assert_eq!(files?.len(), 1);
     place.file.forget(granted.project.root())?;
     assert_eq!(place.asks()?, AskBecause::NeverAsked);
     Ok(())
@@ -36,6 +38,7 @@ fn a_project_is_asked_about_once() -> Outcome {
 #[test]
 fn a_copy_and_a_moved_project_are_asked_about_again() -> Outcome {
     let place = Place::new()?;
+    place.write("wrensmith.toml", ID)?;
     place.file.user_trusts(&place.question()?)?.remembered?;
     let copy = place.around.path().join("copy");
     fs::create_dir_all(&copy)?;
@@ -117,10 +120,89 @@ fn other_programs_ask_again_and_other_code_does_not() -> Outcome {
     Ok(())
 }
 
+/// Switching between branches must not ask each time, or people answer without reading.
+#[test]
+fn programs_that_the_user_saw_before_do_not_ask_again() -> Outcome {
+    let place = Place::new()?;
+    let settings = |number: usize| format!("build.rustc-wrapper = \"{number}\"");
+    let config = ".cargo/config.toml";
+    let mut granted = None;
+    for number in 0..10 {
+        place.write(config, &settings(number))?;
+        assert!(place.asks().is_ok(), "{number}");
+        let answer = place.file.user_trusts(&place.question()?)?;
+        answer.remembered?;
+        granted = Some(answer.project);
+    }
+    let granted = granted.ok_or("no answer")?;
+    for number in 0..10 {
+        place.write(config, &settings(number))?;
+        place.trusted()?;
+        assert_eq!(granted.still_holds(), Ok(()), "{number}");
+    }
+    // One more takes the place of the oldest.
+    place.write(config, &settings(10))?;
+    assert_eq!(granted.still_holds(), Err(TrustEnded::ProgramsChanged));
+    assert_eq!(place.asks()?, AskBecause::ProgramsChanged);
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    place.write(config, &settings(0))?;
+    assert_eq!(place.asks()?, AskBecause::ProgramsChanged);
+    place.write(config, &settings(1))?;
+    let project = place.trusted()?.project;
+    // Taking the answer back takes all of them.
+    place.file.forget(project.root())?;
+    for number in 0..11 {
+        place.write(config, &settings(number))?;
+        assert_eq!(place.asks()?, AskBecause::NeverAsked, "{number}");
+    }
+    Ok(())
+}
+
+/// What the user saw in one folder says nothing about the next folder in the same place.
+#[test]
+fn another_folder_does_not_get_the_earlier_answers() -> Outcome {
+    let place = Place::new()?;
+    let config = ".cargo/config.toml";
+    place.write(config, "build.rustc-wrapper = \"tool\"")?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    fs::rename(place.game(), place.around.path().join("first"))?;
+    place.write("Cargo.toml", GAME)?;
+    assert_eq!(place.asks()?, AskBecause::AnotherProject);
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    place.write(config, "build.rustc-wrapper = \"tool\"")?;
+    assert_eq!(place.asks()?, AskBecause::ProgramsChanged);
+    Ok(())
+}
+
+/// A branch from before the file was committed has none, and is still the same project.
+#[test]
+fn a_branch_without_the_id_is_the_same_project() -> Outcome {
+    let place = Place::new()?;
+    place.write("wrensmith.toml", ID)?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    let file = place.game().join("wrensmith.toml");
+    fs::remove_file(&file)?;
+    place.trusted()?;
+    // An answer on that branch writes nothing, because Git would refuse to switch back.
+    place.write(".cargo/config.toml", "build.rustc-wrapper = \"tool\"")?;
+    assert_eq!(place.asks()?, AskBecause::ProgramsChanged);
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    assert!(!file.exists());
+    // It still knows the id, so another project in this folder is noticed.
+    place.write("wrensmith.toml", ID)?;
+    place.trusted()?;
+    for other in [&ID.replace("0123", "3210"), "<<<<<<< ours\n"] {
+        place.write("wrensmith.toml", other)?;
+        assert_eq!(place.asks()?, AskBecause::AnotherProject);
+    }
+    Ok(())
+}
+
 /// The id of a project is public, so another project can have the same one.
 #[test]
 fn another_folder_with_the_same_id_in_the_same_place_is_asked_about() -> Outcome {
     let place = Place::new()?;
+    place.write("wrensmith.toml", ID)?;
     let granted = place.file.user_trusts(&place.question()?)?;
     place.trusted()?;
     let copy = place.around.path().join("copy");
@@ -284,13 +366,10 @@ fn a_broken_answer_file_trusts_nothing() -> Outcome {
 }
 
 #[test]
-fn a_project_that_cannot_be_written_is_trusted_by_its_folder() -> Outcome {
+fn an_answer_changes_no_file_of_the_project() -> Outcome {
     let place = Place::new()?;
     place.write("wrensmith.toml", "version = 1\n")?;
     let file = place.game().join("wrensmith.toml");
-    let mut permissions = file.metadata()?.permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&file, permissions)?;
     place.file.user_trusts(&place.question()?)?.remembered?;
     assert_eq!(fs::read_to_string(&file)?, "version = 1\n");
     place.trusted()?;
@@ -313,7 +392,7 @@ fn the_first_version_of_the_file_is_read_and_written() -> Outcome {
     // The fingerprint of a project that names no program.
     let nothing = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     let expected = format!(
-        "version = 1\n\n[[project]]\nfolder = {}\nid = \"{id}\"\nfolder_id = \"NUMBER\"\nprograms = \"{nothing}\"\ngit = \"{nothing}\"\nai_files = [\".mcp.json\"]\n",
+        "version = 1\n\n[[project]]\nfolder = {}\nid = \"{id}\"\nfolder_id = \"NUMBER\"\nprograms = [\"{nothing}\"]\ngit = [\"{nothing}\"]\nai_files = [\".mcp.json\"]\n",
         folder.to_string().trim()
     );
     let file = place.around.path().join("app/data/trust.toml");
@@ -326,6 +405,34 @@ fn the_first_version_of_the_file_is_read_and_written() -> Outcome {
     let expected = expected.replace("NUMBER", number);
     assert!(number.len() > 3 && number.contains('-'), "{number}");
     assert_eq!(text, expected);
+    Ok(())
+}
+
+/// The user saves a setting of the project, so its file changes anyway.
+#[test]
+fn a_saved_project_gets_the_id_that_the_app_knows() -> Outcome {
+    let place = Place::new()?;
+    let file = place.game().join("wrensmith.toml");
+    let project = place.file.user_trusts(&place.question()?)?.project;
+    // Nobody saved a setting, so there is no file to write in.
+    place.file.give_id(&project)?;
+    assert!(!file.exists());
+    let settings = "version = 1\n\n[settings]\n# mine\neditor.tab_size = 2\n";
+    place.write("wrensmith.toml", settings)?;
+    place.file.give_id(&project)?;
+    let with_id = fs::read_to_string(&file)?;
+    assert!(with_id.starts_with(settings), "{with_id}");
+    assert!(with_id.contains("id = "), "{with_id}");
+    place.trusted()?;
+    // The same again changes nothing, and another branch without an id gets the same one.
+    place.file.give_id(&project)?;
+    assert_eq!(fs::read_to_string(&file)?, with_id);
+    place.write("wrensmith.toml", settings)?;
+    place.file.give_id(&project)?;
+    assert_eq!(fs::read_to_string(&file)?, with_id);
+    place.write("wrensmith.toml", "<<<<<<< ours\n")?;
+    place.file.give_id(&project)?;
+    assert_eq!(fs::read_to_string(&file)?, "<<<<<<< ours\n");
     Ok(())
 }
 

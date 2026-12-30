@@ -7,8 +7,11 @@ use std::time::{Duration, Instant};
 /// More files, folders and patterns than this are not looked at. A large game has some thousands.
 const MOST: usize = 200_000;
 
+/// How long one look takes at most. A project of a thousand packages needs less than a second.
+pub(crate) const TIME: Duration = Duration::from_secs(10);
+
 /// Limits the whole work of one look, however a project divides it.
-pub(super) struct Budget<'a> {
+pub(crate) struct Budget<'a> {
     until: Option<Instant>,
     left: Cell<usize>,
     state: Cell<State>,
@@ -23,7 +26,7 @@ enum State {
 }
 
 impl<'a> Budget<'a> {
-    pub(super) fn new(time: Duration, goes_on: &'a dyn Fn() -> bool) -> Self {
+    pub(crate) fn new(time: Duration, goes_on: &'a dyn Fn() -> bool) -> Self {
         Self {
             // A time that no clock can hold is no limit.
             until: Instant::now().checked_add(time),
@@ -34,7 +37,7 @@ impl<'a> Budget<'a> {
     }
 
     /// Takes one step, and says whether there was one left.
-    pub(super) fn step(&self) -> bool {
+    pub(crate) fn step(&self) -> bool {
         if self.state.get() != State::Enough {
             return false;
         }
@@ -52,17 +55,17 @@ impl<'a> Budget<'a> {
     }
 
     /// Notes that something was left out for another reason.
-    pub(super) fn leave_out(&self) {
+    pub(crate) fn leave_out(&self) {
         if self.state.get() == State::Enough {
             self.state.set(State::Spent);
         }
     }
 
-    pub(super) fn is_spent(&self) -> bool {
+    pub(crate) fn is_spent(&self) -> bool {
         self.state.get() != State::Enough
     }
 
-    pub(super) fn is_stopped(&self) -> bool {
+    pub(crate) fn is_stopped(&self) -> bool {
         self.state.get() == State::Stopped
     }
 }

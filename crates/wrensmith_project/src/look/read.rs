@@ -42,6 +42,9 @@ pub enum FileProblemKind {
     /// It is far larger than such a file can be.
     #[error("it is too large")]
     TooLarge,
+    /// There was too much to look at before it, so nobody read it.
+    #[error("there is too much to look at")]
+    NotReached,
     /// It holds something else than text in UTF-8.
     #[error("it is not a text file in UTF-8")]
     NotText,

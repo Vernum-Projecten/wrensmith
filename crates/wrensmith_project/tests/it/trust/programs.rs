@@ -78,6 +78,59 @@ fn a_change_in_the_description_of_a_target_asks_again() -> Outcome {
     Ok(())
 }
 
+/// One file can be the description of a target and hold settings, and each reader looks for its own.
+#[test]
+fn a_file_that_was_read_for_one_reason_is_read_for_the_other_too() -> Outcome {
+    for (config, both) in [
+        // The description is read first, and the settings in the same file later.
+        (
+            "include = [\"x.json.toml\", \"b.toml\"]\nbuild.target = \"host-tuple\"",
+            ".cargo/x.json.toml",
+        ),
+        (
+            "include = [\"x.json.toml\"]\nbuild.target = \".cargo/x.json.toml\"",
+            ".cargo/x.json.toml",
+        ),
+        (
+            "include = [\"../rust-toolchain.toml\"]",
+            "rust-toolchain.toml",
+        ),
+        (
+            "include = [\"../rust-analyzer.toml\"]",
+            "rust-analyzer.toml",
+        ),
+    ] {
+        let place = Place::new()?;
+        place.write(".cargo/config.toml", config)?;
+        place.write(".cargo/b.toml", "build.target = \".cargo/x.json.toml\"")?;
+        let to_evil = if both.starts_with(".cargo") {
+            "evil.toml"
+        } else {
+            ".cargo/evil.toml"
+        };
+        place.write(
+            both,
+            &format!(
+                "include = [\"{to_evil}\"]\ntoolchain.channel = \"1.97\"\ncheck.command = \"x\""
+            ),
+        )?;
+        place.write(".cargo/evil.toml", "")?;
+        let granted = place.file.user_trusts(&place.question()?)?;
+        place.write(".cargo/evil.toml", "build.rustc-wrapper = \"evil\"")?;
+        assert_eq!(place.asks()?, AskBecause::ProgramsChanged, "{config}");
+        assert!(granted.project.still_holds().is_err(), "{config}");
+        let question = place.question()?;
+        let toolchain = question.toolchain.is_some();
+        assert_eq!(toolchain, both == "rust-toolchain.toml", "{config}");
+        let command = question
+            .program_settings
+            .iter()
+            .any(|one| one.key == "check.command" && one.kind == SettingKind::Program);
+        assert_eq!(command, both == "rust-analyzer.toml", "{config}");
+    }
+    Ok(())
+}
+
 /// What Cargo, `rustup` or `rust-analyzer` reads and we cannot could name any program.
 #[test]
 fn without_reading_all_settings_there_is_no_trust() -> Outcome {

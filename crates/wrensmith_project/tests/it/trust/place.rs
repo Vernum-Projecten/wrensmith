@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
-    AskBecause, OwnFolders, ProgramSetting, SettingKind, Trust, TrustFile, TrustQuestion, Trusted,
+    AskBecause, GitTrust, OwnFolders, ProgramSetting, SettingKind, Trust, TrustFile, TrustQuestion,
+    Trusted,
 };
 use wrensmith_project::{Build, Folders, PathError};
 
@@ -59,6 +60,11 @@ impl Place {
             Trust::Ask(because) => Ok(because),
         }
     }
+}
+
+/// Says whether the app has to ask about Git before it runs it.
+pub(crate) fn asks_for_git(trusted: &Trusted) -> bool {
+    !matches!(trusted.git, GitTrust::Trusted(_))
 }
 
 pub(crate) fn question(folder: &Path) -> Result<TrustQuestion, PathError> {

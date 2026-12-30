@@ -39,10 +39,19 @@ folder. It left open what happens when the files change afterwards.
    one. `wrensmith_process` runs a program in a project only with that proof, so forgetting to ask
    does not compile.
 8. **The answer lies outside the project,** in `trust.toml` in the data folder. A copy, a clone, a
-   moved folder and another project in the same place are asked about again. When you trust a
-   project without an id, the app writes one into its `wrensmith.toml`. The id is public, so a
-   copy can have the same one. The app also keeps the number that the disk gave to the folder,
-   and the moment when the folder was made.
+   moved folder and another project in the same place are asked about again. The id in
+   `wrensmith.toml` is public, so a copy can have the same one. The app also keeps the number that
+   the disk gave to the folder, and the moment when the folder was made.
+
+   **Your answer writes nothing in the project.** A new project gets its id from its template. Any other
+   one is known by the number of its folder until you save a setting of the project. Then the file
+   changes anyway, and the app adds the id: the one that it already knows for this folder, or a new
+   one. An untracked `wrensmith.toml` that nobody asked for would make `git switch` refuse, as soon as
+   the other branch has that file.
+
+   So the same folder without an id is the same project. That is how a branch from before the file was
+   committed looks. Another id, or one that cannot be read, asks again. The number of the folder has to
+   fit in every case, and so do the programs, so a missing id opens no way around the question.
 9. **What asks again after a change:**
 
    | What changed | What the app does | Why |
@@ -52,7 +61,7 @@ folder. It left open what happens when the files change afterwards.
    | An adapter for an AI tool | Asks again | It names a program to start |
    | The code, its build scripts and macros | Nothing | They change all day, and can do nothing that the game itself cannot do |
    | A file for an AI tool | Reports a new one that can start programs, without a question | The tools write these files while they work, and ask themselves |
-   | Settings and hooks of Git | Tells it, and asks before the first Git command | They never come with a pull, and a build does not use them |
+   | Settings and hooks of Git | Tells it, and asks before the next Git command | A build does not use them. A pull can change them, in a file that the settings include or in a shared folder for hooks |
 
    A question that comes too often is answered without reading. So the app asks only where the
    answer says something new.
@@ -60,39 +69,63 @@ folder. It left open what happens when the files change afterwards.
    The app compares whole files, and does not choose the settings that matter. A list of those had
    holes, and a hole here starts a program without a question. The price is a question for a
    changed comment.
+
+   **The app keeps the last ten answers about a folder,** and as many about Git. You saw each of them,
+   so switching between branches with other settings asks once for each and then no more. The
+   oldest leaves when there is an eleventh. Taking the trust back removes all of them, and so does
+   another project in the same place.
 10. A setting of Cargo or a part of the settings of Git that we do not know is shown as one that can
     start a program. A later version can add one.
 11. The app looks at these files again just before each build.
-12. **Git has its own question.** Before the app runs the first Git command in a project, it compares
-    the settings of Git that start programs with those that you saw. When they differ, it shows
-    them and asks for Git only. A game, an agent or a tool such as Git LFS can change them, and that
-    is no reason to stop a build. The app runs its own Git commands without looking into submodules,
-    because a repository in the project that no file names cannot be found without Git.
-13. Adapters of a project lie in the folder `wrensmith-adapters`, one TOML file each. They do not lie
+12. **Git has its own question and its own proof.** `TrustedGit` is a type beside `TrustedProject`, and
+    the answer about the project gives both. A game, an agent, a pull or a tool such as Git LFS can
+    change what Git starts, and that is no reason to stop a build. So the app compares it just before
+    each Git command, and asks for Git only when it is new. `wrensmith_process` refuses a program
+    named `git` in a folder of a project without this proof. `git init` in a project without a
+    repository is the one exception, with fixed arguments.
+
+    The app compares the settings that start programs, the names of the hooks and every file that the
+    settings include. It does not compare whole files here, because Git writes into its settings with
+    each new branch. It reads submodules by any name, and a worktree whose repository lies elsewhere
+    when that repository names the worktree back. A file of yours that the settings include from
+    outside the project is compared and not shown.
+
+    **When one of these files cannot be read, nobody knows what Git starts, so the app does not run it
+    there.** That also holds for a `.git` file that leads to a repository which does not name the
+    project, as `git init --separate-git-dir` makes it.
+13. **A repository inside the project that no file names cannot be found without Git.** Git can run its
+    `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as in
+    [ADR 0007](0007-checkpoints-with-git.md), it does so from the second time on. Leaving submodules out
+    of the settings is therefore no protection. The command itself has to leave such a folder out, as
+    in `git add -A -- . ':(exclude)folder'`. Every part of the app that runs Git over the files of a
+    project has to do that, and to prove it with a test.
+14. Adapters of a project lie in the folder `wrensmith-adapters`, one TOML file each. They do not lie
     in `.wrensmith`, which Git ignores and which you can delete.
 
 ### New projects
 
-14. A template is a folder with a description and files. A new folder is a new template, without a
+15. A template is a folder with a description and files. A new folder is a new template, without a
     change in the code. The first two are an empty 3D game and an empty 2D game, as ordinary Bevy
     code. Templates with scenes follow when the scene format is chosen.
-15. A project is written into a hidden folder beside its place and then gets its name. So there is
-    a whole project or none.
-16. A name follows `cargo new`, and has to work on all three systems.
-17. The version of Bevy stands in one place in our code. The templates and the check of an opened
+16. A project is written into a hidden folder beside its place and then gets its name. So there is
+    a whole project or none. The mark that lets the app remove such a folder after a crash goes last,
+    after the new name. A crash in that last moment leaves one small file in a whole project, and its
+    text says that you can delete it.
+17. A name follows `cargo new`, and has to work on all three systems.
+18. The version of Bevy stands in one place in our code. The templates and the check of an opened
     project both take it from there. A new project gets no `Cargo.lock`, so its first build takes
     the newest versions that fit. The run at night builds every template and finds one that broke.
-18. What a template puts in your project is yours. It is under CC0-1.0, MIT or Apache-2.0, at your
+19. What a template puts in your project is yours. It is under CC0-1.0, MIT or Apache-2.0, at your
     choice, so it asks nothing of your game.
 
 ### Building
 
-19. `wrensmith_build` is a crate of its own. It runs programs, and `wrensmith_project` must not
+20. `wrensmith_build` is a crate of its own. It runs programs, and `wrensmith_project` must not
     know the crate that starts them.
-20. The compiler's messages come from the JSON that Cargo promises. No message says how many parts
+21. The compiler's messages come from the JSON that Cargo promises. No message says how many parts
     there are, so that number comes from Cargo's progress bar. If a later Cargo draws it in another
     way, the app shows the finished parts without a total.
-21. The app installs nothing. It tells `rustup` not to download a missing toolchain, and shows the
+22. The app installs nothing. It tells `rustup` not to download a missing toolchain, and shows the
     official page or command.
 
 ## Consequences
@@ -107,6 +140,14 @@ folder. It left open what happens when the files change afterwards.
   folder that holds both.
 - Between the last look and the start of Cargo a file can change. Only a program that runs already
   can use that moment.
+- A project whose answer has no id takes the first id that appears in its folder. Someone who can write
+  it there can already change the code.
+- Ten answers mean that a program you agreed to last week starts again without a question when its old
+  settings come back. Take the trust back when you regret an answer.
+- What a hook or a program that the settings name does inside can change without a question, as the code
+  of the project can.
+- A program that starts Git by itself, such as `gh` or an AI tool, does not have `git` as its name. The
+  part of the app that starts one has to use the folder with the proof for Git.
 - Code that you pull into a trusted project runs without a new question, as in other editors.
 - The check of a downloaded project sees its own build scripts and macros. Those of the crates it
   downloads are not looked at, and the question has to say so.

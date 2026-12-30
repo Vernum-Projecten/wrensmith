@@ -14,7 +14,7 @@
 //! - `version`: which Bevy a game gets, and whether it fits
 //! - `found`: puts it together
 
-mod budget;
+pub(crate) mod budget;
 mod found;
 mod manifest;
 mod members;
@@ -28,12 +28,9 @@ pub use version::{BevyInUse, BevySource, BevyVersion, Extent, Support};
 use std::path::Path;
 use std::time::Duration;
 
-use budget::Budget;
+use budget::{Budget, TIME};
 
 use crate::path::{PathError, ProjectRoot};
-
-/// How long [`look_at`] looks. A project of a thousand packages needs less than a second.
-const TIME: Duration = Duration::from_secs(10);
 
 /// Looks at a folder. Nothing of it runs, and nothing in it changes.
 ///
