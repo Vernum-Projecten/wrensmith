@@ -9,6 +9,7 @@
 //! commands that move panels and the layouts, which would do nothing without it.
 
 mod commands;
+pub(crate) mod documents;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -16,17 +17,20 @@ use std::rc::Rc;
 
 use gpui_kit::component::dock::DockPlacement;
 use gpui_kit::{
-    Action, AnyView, App, AppContext, Context, FocusHandle, Focusable, Global, Render, Window,
+    Action, AnyView, App, AppContext, Context, Entity, FocusHandle, Focusable, Global, Render,
+    Window,
 };
 
 use crate::language::Text;
 use crate::layouts;
 use crate::menus::{self, MenuName};
+use crate::project::Project;
+use crate::projects;
 
 pub(crate) use commands::{
-    FillWindow, FocusNext, FocusPrevious, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle,
-    Narrower, NextTab, PreviousTab, Shorter, Taller, Toggle, ToggleBottom, ToggleLeftSide,
-    ToggleRightSide, Wider,
+    CloseTab, FillWindow, FocusNext, FocusPrevious, Hide, MoveDown, MoveLeft, MoveRight,
+    MoveToMiddle, Narrower, NextTab, PreviousTab, Shorter, Taller, Toggle, ToggleBottom,
+    ToggleLeftSide, ToggleRightSide, Wider,
 };
 
 /// The group of the View menu that holds the panels.
@@ -78,7 +82,16 @@ pub(crate) struct Content {
     pub(crate) focus: FocusHandle,
 }
 
-type Build = Rc<dyn Fn(&mut Window, &mut App) -> Content>;
+impl Content {
+    pub(crate) fn new<V: Render + Focusable>(view: Entity<V>, cx: &App) -> Self {
+        Self {
+            focus: view.focus_handle(cx),
+            view: view.into(),
+        }
+    }
+}
+
+type Build = Rc<dyn Fn(&mut Window, &mut App) -> Option<Content>>;
 
 /// One kind of panel. Each window has it at most once.
 #[derive(Clone)]
@@ -122,10 +135,29 @@ impl PanelKind {
             is_shown_first: true,
             build: Rc::new(move |window, cx| {
                 let view = cx.new(|cx| build(window, cx));
-                Content {
-                    focus: view.focus_handle(cx),
-                    view: view.into(),
-                }
+                Some(Content::new(view, cx))
+            }),
+        }
+    }
+
+    /// Describes a panel about the project of its window.
+    pub(crate) fn of_project<V: Render + Focusable>(
+        name: &'static str,
+        title: Text,
+        side: Side,
+        order: u16,
+        build: impl Fn(Entity<Project>, &mut Window, &mut Context<V>) -> V + 'static,
+    ) -> Self {
+        Self {
+            name,
+            title,
+            side,
+            order,
+            is_shown_first: true,
+            build: Rc::new(move |window, cx| {
+                let project = projects::of_window(window, cx)?;
+                let view = cx.new(|cx| build(project, window, cx));
+                Some(Content::new(view, cx))
             }),
         }
     }
@@ -155,7 +187,7 @@ impl PanelKind {
         self.is_shown_first
     }
 
-    pub(crate) fn build(&self, window: &mut Window, cx: &mut App) -> Content {
+    pub(crate) fn build(&self, window: &mut Window, cx: &mut App) -> Option<Content> {
         (self.build)(window, cx)
     }
 }

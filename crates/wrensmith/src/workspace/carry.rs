@@ -89,7 +89,7 @@ impl Workspace {
         self.drags = false;
         if let Some(slot) = self.slots.find(drag.panel()) {
             let name = slot.read(cx).name();
-            self.move_to(name, side, window, cx);
+            self.move_to(&name, side, window, cx);
         }
     }
 }

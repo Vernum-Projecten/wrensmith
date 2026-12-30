@@ -27,6 +27,12 @@ mod playing;
 mod projects;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod questions;
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a helper of a test may fail the test"
+)]
+mod scenes;
 mod theme;
 #[expect(
     clippy::unwrap_used,

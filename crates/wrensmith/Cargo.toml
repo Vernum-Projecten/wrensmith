@@ -11,6 +11,14 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+default-run = "wrensmith"
+
+# Stands for the engine in the tests. It is not part of the app.
+[[bin]]
+name = "wrensmith_stand_in"
+path = "helper/main.rs"
+test = false
+doc = false
 
 [features]
 # Lets a script operate the real app, to look at a change. It only starts in a development
@@ -27,6 +35,7 @@ jiff.workspace = true
 notify.workspace = true
 rust-i18n.workspace = true
 schemars.workspace = true
+semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sys-locale.workspace = true
@@ -35,6 +44,7 @@ thiserror.workspace = true
 tracing.workspace = true
 wrensmith_build.workspace = true
 wrensmith_desktop.workspace = true
+wrensmith_link.workspace = true
 wrensmith_process.workspace = true
 wrensmith_project.workspace = true
 

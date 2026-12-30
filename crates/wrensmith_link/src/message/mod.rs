@@ -44,7 +44,7 @@ pub use path::{PathInProject, PathInProjectError};
 pub use place::{NotAbsolute, ProjectFolder};
 pub(crate) use question::{AnyQuestion, reply_to};
 pub use question::{
-    Asked, CloseProject, CloseScene, Done, End, LoadScene, OpenProject, QUESTIONS, Question,
+    Asked, CloseProject, CloseScene, Done, End, LoadScene, Loaded, OpenProject, QUESTIONS, Question,
 };
 pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
