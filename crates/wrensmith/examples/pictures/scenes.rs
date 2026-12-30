@@ -80,7 +80,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.has_view = true;
     scene.draw("scene", to)?;
     show(&mut scene, "empty.bsn")?;
-    wait_for_the_picture(&mut scene)?;
+    scene.wait_for("open-again")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
     troubles(to)

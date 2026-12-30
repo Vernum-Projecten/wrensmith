@@ -53,6 +53,20 @@ fn a_scene_needs_a_project() -> Outcome {
 }
 
 #[test]
+fn an_empty_scene_says_so_each_time() -> Outcome {
+    let project = Project::new()?;
+    project.write("assets/empty.bsn", "// Nothing yet.\n")?;
+    project.write("assets/red.bsn", flat_scene([0.9, 0.0, 0.0]))?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    for _ in 0..2 {
+        assert!(running.load("assets/empty.bsn")?.is_empty);
+        assert!(!running.load("assets/red.bsn")?.is_empty);
+    }
+    Ok(())
+}
+
+#[test]
 fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
     let project = Project::new()?;
     project.write("assets/red.bsn", flat_scene([0.9, 0.0, 0.0]))?;

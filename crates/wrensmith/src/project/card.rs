@@ -144,6 +144,7 @@ impl Page {
                 build_again(),
             ],
         };
+        buttons.extend(show_problems(project));
         buttons.push(show_folder());
         Parts {
             title,
@@ -306,16 +307,14 @@ fn built(project: &Project, cx: &App) -> Parts {
     if let Some(line) = project.run_command() {
         middle.push(command("run", 0, line, cx));
     }
-    middle.push(muted("next", Text::new("build.after_built"), cx).into_any_element());
     middle.extend(counts(project));
+    let mut buttons = vec![run_game(Text::new("game.run")).primary(), build_again()];
+    buttons.extend(show_problems(project));
+    buttons.push(show_folder());
     Parts {
         title: Text::new("build.title.built"),
         middle,
-        buttons: vec![
-            run_game(Text::new("game.run")).primary(),
-            build_again(),
-            show_folder(),
-        ],
+        buttons,
     }
 }
 
@@ -397,6 +396,15 @@ impl Project {
     }
 }
 
+/// Goes to the messages of the compiler, when there are any.
+fn show_problems(project: &Project) -> Option<Button> {
+    let has_some = !project.build.messages.is_empty();
+    has_some.then(|| {
+        button("show-problems", Text::new("problems.show"))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx))
+    })
+}
+
 /// Says how much the compiler has to say. The panel with the problems has it all.
 fn counts(project: &Project) -> Option<AnyElement> {
     let told = &project.build;
@@ -412,8 +420,6 @@ fn counts(project: &Project) -> Option<AnyElement> {
         let words = Text::new("problems.warnings");
         lines.push(count("warnings", words, told.warnings));
     }
-    let show = button("show-problems", Text::new("problems.show"))
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx));
     Some(
         v_flex()
             .id("counts")
@@ -422,7 +428,6 @@ fn counts(project: &Project) -> Option<AnyElement> {
             .items_start()
             .gap_2()
             .children(lines)
-            .child(show)
             .into_any_element(),
     )
 }

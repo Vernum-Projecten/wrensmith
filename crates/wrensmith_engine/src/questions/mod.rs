@@ -14,11 +14,11 @@ use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
-use wrensmith_link::message::{Asked, Done, Question, Refusal};
+use wrensmith_link::message::{Asked, Done, Loaded, Question, Refusal};
 use wrensmith_project::ProjectRoot;
 
 use crate::pace::Redraw;
-use crate::scene::{self, Document, Files, Scenes};
+use crate::scene::{self, Document, Files, Scenes, ShownScene};
 use reading::Reading;
 
 /// The rounds in which Bevy forgets the files of a project that was closed. It drops them in the
@@ -111,7 +111,7 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
                 return;
             };
             if scene::show_open(world, &question.scene) {
-                reply.give(Done::new());
+                reply.give(loaded(world));
                 return;
             }
             let path = question.scene.clone();
@@ -131,6 +131,10 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         // The main loop answers `End`. Dropping a newer question says that there is no answer.
         _ => {}
     }
+}
+
+fn loaded(world: &World) -> Loaded {
+    Loaded::new(world.resource::<ShownScene>().is_empty())
 }
 
 /// Refuses a question that was taken back while it waited behind another one. The app then knows
@@ -180,7 +184,7 @@ fn finish(world: &mut World, answering: Answering) -> Option<Answering> {
             Ok((question, reply, document)) => {
                 scene::add(world, &question.scene, document);
                 world.resource_mut::<Redraw>().ask();
-                reply.give(Done::new());
+                reply.give(loaded(world));
                 None
             }
             Err(waiting) => waiting.map(Answering::LoadScene),

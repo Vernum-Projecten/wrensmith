@@ -9,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
-use wrensmith_link::message::{CloseScene, Done, Input, PixelSize, Refusal, ViewSize};
+use wrensmith_link::message::{CloseScene, Done, Input, Loaded, PixelSize, Refusal, ViewSize};
 use wrensmith_project::{Build, Folders};
 
 use crate::questions::Game;
@@ -49,8 +49,8 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     assert_eq!(state.blamed(), None, "the engine had no time to say it");
     let (again, process) = meet(Pulse::default())?;
     let opened = within(LONG, again.open_again(&state, &suspects, LONG)).ok_or("in time")?;
-    let worked = Ok(Done::new());
-    assert_eq!(opened.project.as_ref(), Some(&worked));
+    assert_eq!(opened.project, Some(Ok(Done::new())));
+    let worked = Ok(Loaded::new(false));
     assert_eq!(opened.not_tried, []);
     let expected = [
         (game.path("one.bsn"), worked.clone()),
@@ -144,7 +144,7 @@ fn opening_again_leaves_out_what_the_user_closed_meanwhile() -> Outcome {
     drop(engine.ask(CloseScene { scene }, LONG).wait());
     let opened = within(LONG, again).ok_or("in time")?;
     let two = game.path("two.bsn");
-    assert_eq!(opened.scenes, [(two.clone(), Ok(Done::new()))]);
+    assert_eq!(opened.scenes, [(two.clone(), Ok(Loaded::new(false)))]);
     assert!(engine.state().scenes().eq([&two]));
     Ok(())
 }
@@ -243,7 +243,7 @@ fn an_engine_that_the_system_stopped_is_silent_and_goes_on_later() -> Outcome {
     while hear(&engine)? != News::Silent {}
     process.signal(rustix::process::Signal::CONT)?;
     while hear(&engine)? != News::Answering {}
-    assert_eq!(waiting.wait(), Ok(Done::new()));
+    assert_eq!(waiting.wait(), Ok(Loaded::new(false)));
     Ok(())
 }
 

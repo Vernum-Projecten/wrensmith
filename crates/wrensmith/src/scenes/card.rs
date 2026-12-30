@@ -103,13 +103,18 @@ impl Says {
                     Way::StartAgain,
                 )
             },
-            Status::IsOpen { is_preparing: true } => Self {
+            Status::IsOpen {
+                is_preparing: true, ..
+            } => Self {
                 more: Some(Text::new("scene.preparing.text").into()),
                 ..Self::busy(Text::new("scene.preparing.title"))
             },
-            Status::IsOpen {
-                is_preparing: false,
-            } if is_live => return None,
+            Status::IsOpen { is_empty: true, .. } => Self::stands(
+                Text::new("scene.empty.title"),
+                Text::new("scene.empty.text"),
+                Way::OpenAgain,
+            ),
+            Status::IsOpen { .. } if is_live => return None,
             Status::IsOpen { .. } | Status::Opens => Self::busy(Text::new("scene.opens")),
         })
     }

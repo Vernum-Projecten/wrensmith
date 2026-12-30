@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
-    Button, Event, Input, InputNumber, LoadScene, OpenProject, PixelSize, Point, ViewSize,
+    Button, Event, Input, InputNumber, LoadScene, Loaded, OpenProject, PixelSize, Point, ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -185,9 +185,9 @@ impl Running {
             .map(|_| ())?)
     }
 
-    pub(crate) fn load(&self, path: &str) -> Result<(), AskError> {
+    pub(crate) fn load(&self, path: &str) -> Result<Loaded, AskError> {
         let question = LoadScene { scene: scene(path) };
-        self.engine.ask(question, LONG).wait().map(|_| ())
+        self.engine.ask(question, LONG).wait()
     }
 
     /// Waits for a picture that shows this input and is as expected.

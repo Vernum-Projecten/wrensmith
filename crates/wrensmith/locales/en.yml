@@ -645,7 +645,6 @@ build:
   hide_details: "Hide details"
   copy_details: "Copy the details"
   built: "Run it here, or in a terminal in the folder of the project:"
-  after_built: "The game does not run inside Wrensmith yet. You can change its code in your own editor, and run it here again."
   error: "Error"
   warning: "Warning"
   more_messages:
@@ -712,6 +711,9 @@ scene:
   preparing:
     title: "The graphics card gets ready"
     text: "Something is missing in the picture until then. The first time can take up to a minute."
+  empty:
+    title: "This scene is empty"
+    text: "Nothing stands in it yet. Add something to its file in your own editor, and open it again to see it."
   left_closed:
     title: "This scene stays closed"
     text: "The 3D view stopped while it had this scene open. Your files did not change."

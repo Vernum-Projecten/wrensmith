@@ -363,3 +363,16 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
     press(window, "enter", cx);
     wait_for("the scene that was chosen", cx, draws("m.bsn"));
 }
+
+#[gpui_kit::test]
+fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["empty.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("empty.bsn", window, cx);
+    wait_words("This scene is empty", cx);
+    // The person writes something into the file, and here it breaks.
+    fs::remove_file(folder.join("assets/empty.bsn")).unwrap();
+    click("open-again", cx);
+    wait_words("Its file is gone", cx);
+}

@@ -16,8 +16,8 @@ use std::{env, process, thread};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, PathInProject, PixelSize, Reason, ReasonCode, Refusal,
-    Text,
+    Asked, Done, Event, Input, InputNumber, Loaded, PathInProject, PixelSize, Reason, ReasonCode,
+    Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -74,7 +74,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     crash();
                 }
                 match load(project.as_ref(), question.scene.as_str()) {
-                    Ok(()) => reply.give(Done::new()),
+                    Ok(is_empty) => reply.give(Loaded::new(is_empty)),
                     Err(why) => reply.refuse(why),
                 }
             }
@@ -113,7 +113,8 @@ fn blame(scene: PathInProject) -> Event {
     }
 }
 
-fn load(project: Option<&ProjectRoot>, scene: &str) -> Result<(), Refusal> {
+/// Says whether nothing stands in the scene.
+fn load(project: Option<&ProjectRoot>, scene: &str) -> Result<bool, Refusal> {
     let project = project.ok_or(Refusal::NoProject)?;
     let file = project
         .resolve(scene)
@@ -128,7 +129,7 @@ fn load(project: Option<&ProjectRoot>, scene: &str) -> Result<(), Refusal> {
             reason: None,
         });
     }
-    Ok(())
+    Ok(scene.contains("empty"))
 }
 
 fn drawing(size: PixelSize, input: InputNumber) -> Result<Drawing, Box<dyn Error>> {

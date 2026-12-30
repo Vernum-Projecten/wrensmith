@@ -23,8 +23,8 @@ use gpui_kit::{AppContext, Context, Entity, Task};
 use semver::Version;
 use wrensmith_link::app::{AskError, Engine as Link, Gone, LastState, News};
 use wrensmith_link::message::{
-    CloseScene, End, Event, Input, Leaving, LoadScene, OpenProject, PathInProject, ProjectFolder,
-    Refusal, ViewSize,
+    CloseScene, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
+    ProjectFolder, Refusal, ViewSize,
 };
 use wrensmith_project::bevy::SUPPORTED;
 use wrensmith_project::look::{BevyVersion, Game};
@@ -106,7 +106,9 @@ impl Drop for Running {
 /// What became of a scene.
 enum Scene {
     Opens,
-    IsOpen,
+    IsOpen {
+        is_empty: bool,
+    },
     Refused(Refusal),
     TookTooLong,
     /// The engine ended because of it, or twice in a row while it opened it.
@@ -132,6 +134,8 @@ pub(crate) enum Status<'a> {
     Opens,
     IsOpen {
         is_preparing: bool,
+        /// Nothing stands in it.
+        is_empty: bool,
     },
     /// The engine does not get to its messages.
     Silent,
@@ -251,10 +255,10 @@ impl Engine {
         }
     }
 
-    /// Opens a scene once more, after a mistake in it or after it crashed the engine.
+    /// Opens the file of a scene once more. The person can have changed it, or wants another try.
     pub(crate) fn open_again(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
-        self.scenes.remove(scene);
-        self.front = None;
+        // The engine shows a scene that is open as it was.
+        self.close(scene, cx);
         self.show(scene, cx);
     }
 
@@ -283,7 +287,8 @@ impl Engine {
                 is_again: *is_again,
             },
             (_, Stage::Runs(running)) if running.is_silent => Status::Silent,
-            (Some(Scene::IsOpen), Stage::Runs(running)) => Status::IsOpen {
+            (Some(Scene::IsOpen { is_empty }), Stage::Runs(running)) => Status::IsOpen {
+                is_empty: *is_empty,
                 is_preparing: running.is_preparing,
             },
             (_, Stage::Runs(_)) => Status::Opens,
@@ -433,26 +438,26 @@ impl Engine {
         self.loading = Some(cx.spawn(async move |this, cx| {
             let answer = answer.await;
             // Fails when the window closed in the meantime.
-            drop(this.update(cx, |this, cx| this.loaded(scene, answer.err(), &link, cx)));
+            drop(this.update(cx, |this, cx| this.loaded(scene, answer, &link, cx)));
         }));
     }
 
     fn loaded(
         &mut self,
         scene: PathInProject,
-        error: Option<AskError>,
+        answer: Result<Loaded, AskError>,
         link: &Link,
         cx: &mut Context<Self>,
     ) {
-        let state = match error {
-            None => Scene::IsOpen,
+        let state = match answer {
+            Ok(Loaded { is_empty, .. }) => Scene::IsOpen { is_empty },
             // Another answer says so too, and why.
-            Some(AskError::Gone | AskError::Refused(Refusal::NoProject)) => return,
-            Some(AskError::Refused(why)) => Scene::Refused(why),
-            Some(AskError::TimedOut) => Scene::TookTooLong,
-            Some(_) => Scene::Refused(Refusal::NotAnswered),
+            Err(AskError::Gone | AskError::Refused(Refusal::NoProject)) => return,
+            Err(AskError::Refused(why)) => Scene::Refused(why),
+            Err(AskError::TimedOut) => Scene::TookTooLong,
+            Err(_) => Scene::Refused(Refusal::NotAnswered),
         };
-        if matches!(state, Scene::IsOpen) {
+        if matches!(state, Scene::IsOpen { .. }) {
             // Every picture after this input shows the scene.
             let from = self.view.map(|size| link.input(Input::View { size }));
             let scene = scene.clone();
