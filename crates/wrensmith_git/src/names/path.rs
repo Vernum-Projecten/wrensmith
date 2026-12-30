@@ -31,6 +31,12 @@ impl RepoPath {
         &self.0
     }
 
+    /// Says whether a part of the path is the folder of a repository.
+    pub(crate) fn is_inside_git(&self) -> bool {
+        let mut parts = self.0.raw().iter();
+        parts.any(|part| part.eq_ignore_ascii_case(".git"))
+    }
+
     /// Returns where the file lies when this is the first folder of the repository.
     ///
     /// Nothing comes back for a name that leads out of it, which Git itself never writes.

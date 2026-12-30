@@ -70,8 +70,15 @@ to sign in to GitHub and GitLab.
     - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
       it, and what is written in that short moment can be lost.
     - Everything that comes back is written into that folder first. A full disk and a filter that fails show
-      before a file moves. The folder has a `.gitignore` of its own that covers all of it, and a lock that
-      ends with the app. After a crash the app finds it and offers the files.
+      before a file moves. Files with the name `.gitattributes` are done before the others, because Git reads
+      there which filter a file needs.
+    - The folder has a `.gitignore` of its own that covers all of it. The app keeps a note with the name of
+      the folder in its own data, and locks that note while it works. A folder without a note, one that Git
+      has files of, or a link is not ours. So nobody can send one with a pull, and the disk of the project
+      needs no locks.
+    - After a crash the app names the folder and offers to put the files back. Each one moves in one step
+      that fails when something is in its place (`renameat2`, `renamex_np`, `MoveFileExW`), and never
+      through a link. The app deletes nothing there, so a second crash loses nothing either.
     - The person sees each file that goes, also ones that nobody chose, as in a folder that has the place of a
       file. A file on another disk inside the project is not thrown away, because moving it is not one step.
 

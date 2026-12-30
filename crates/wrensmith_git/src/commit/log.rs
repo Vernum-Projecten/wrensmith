@@ -45,36 +45,39 @@ impl Repository {
             }
         });
         let watch = watch.without_stop();
-        match (self.entry("HEAD", &name, &watch), done) {
-            (Ok(Some((before, commit))), Ok(words)) => Ok(Made {
-                commit,
-                before,
-                name,
-                words,
-            }),
-            // Git writes the log first and moves the branch after that, so it can have ended between.
-            (Ok(Some((before, commit))), Err(error)) if self.leads_to(&commit, &watch)? => {
-                Ok(Made {
-                    commit,
-                    before,
-                    name,
-                    words: error.words().clone(),
-                })
+        let entries = match (self.entries("HEAD", &name, &watch), &done) {
+            (Err(error), Ok(_)) => return Err(error),
+            (entries, _) => entries.unwrap_or_default(),
+        };
+        let (before, commit) = match (ends(&entries), entries.last(), &done) {
+            (Some(ends), ..) => ends,
+            // Changing a commit in the second in which it was made, to the same, makes the same one.
+            (None, Some(last), Ok(_)) => last.clone(),
+            (None, ..) => {
+                return Err(done.map_or_else(
+                    |error| error,
+                    |words| GitError::with_words(Problem::StrangeAnswer, words),
+                ));
             }
-            (_, Err(error)) | (Err(error), Ok(_)) => Err(error),
-            (Ok(None), Ok(words)) => Err(GitError::with_words(Problem::StrangeAnswer, words)),
-        }
+        };
+        let words = match done {
+            Ok(words) => words,
+            // Git writes the log first and moves the branch after that, so it can have ended between.
+            Err(error) if self.leads_to(&commit, &watch)? => error.words().clone(),
+            Err(error) => return Err(error),
+        };
+        Ok(Made {
+            commit,
+            before,
+            name,
+            words,
+        })
     }
 
-    /// Returns where a branch or `HEAD` was before our first entry in its log, and after our last one.
+    /// Returns our entries in the log of a branch or `HEAD`, the oldest one first.
     ///
     /// A hook that runs after a commit can change that commit again, and its Git takes over our name.
-    fn entry(
-        &self,
-        of: &str,
-        name: &str,
-        watch: &Watch<'_>,
-    ) -> Result<Option<(Option<CommitId>, CommitId)>, GitError> {
+    fn entries(&self, of: &str, name: &str, watch: &Watch<'_>) -> Result<Vec<Entry>, GitError> {
         if !self.shared().join("reftable").exists() {
             let around = if of == "HEAD" {
                 self.inside()
@@ -96,12 +99,15 @@ impl Repository {
         let answer = self.ask(order.word(of).fixed("--"), watch)?;
         let answer = String::from_utf8_lossy(&answer);
         let lines: Vec<(&str, &str)> = answer.lines().filter_map(|l| l.split_once(' ')).collect();
-        let is_ours = |(_, title): &(&str, &str)| title.starts_with(name);
-        let last = lines.iter().find(|line| is_ours(line));
-        let before = lines.iter().rposition(is_ours);
-        let before = before.and_then(|first| lines.get(first.checked_add(1)?));
-        let read = |line: Option<&(&str, &str)>| line.and_then(|(id, _)| CommitId::read(id));
-        Ok(read(last).map(|commit| (read(before), commit)))
+        // The commit before an entry is the one in the line below it.
+        let before = lines.iter().skip(1).map(Some).chain([None]);
+        let entries = lines.iter().zip(before).filter_map(|(now, before)| {
+            let commit = CommitId::read(now.0).filter(|_| now.1.starts_with(name))?;
+            Some((before.and_then(|(id, _)| CommitId::read(id)), commit))
+        });
+        let mut entries: Vec<Entry> = entries.collect();
+        entries.reverse();
+        Ok(entries)
     }
 
     fn leads_to(&self, commit: &CommitId, watch: &Watch<'_>) -> Result<bool, GitError> {
@@ -143,7 +149,10 @@ impl Repository {
         let order = order.word(made.commit.word()).fixed("refs/heads/");
         let names = self.ask(order, watch)?;
         for name in String::from_utf8_lossy(&names).lines() {
-            if let Ok(Some(_)) = self.entry(name, &made.name, watch) {
+            if self
+                .entries(name, &made.name, watch)
+                .is_ok_and(|ours| !ours.is_empty())
+            {
                 return Ok(Some(name.to_owned()));
             }
         }
@@ -154,20 +163,33 @@ impl Repository {
     }
 }
 
-/// Finds what was before the first entry with this name, and after the last one.
+/// Where a branch was before an entry in its log, and after it.
+type Entry = (Option<CommitId>, CommitId);
+
+/// Finds our entries in a log, the oldest one first.
 ///
 /// <https://git-scm.com/docs/git-update-ref#_logging_updates>
-fn find(log: &str, name: &str) -> Option<(Option<CommitId>, CommitId)> {
-    let mut ours = log.lines().filter_map(|line| {
+fn find(log: &str, name: &str) -> Vec<Entry> {
+    let entries = log.lines().filter_map(|line| {
         let (numbers, message) = line.split_once('\t')?;
         let mut numbers = message.starts_with(name).then(|| numbers.split(' '))?;
         let before = CommitId::read(numbers.next()?)?;
         let commit = CommitId::read(numbers.next()?)?;
         Some(((!before.is_nothing()).then_some(before), commit))
     });
+    entries.collect()
+}
+
+/// Returns where the first of our entries came from, and where the last one went.
+///
+/// A hook that stashes files goes from a commit to the same one, and that is no commit.
+fn ends(ours: &[Entry]) -> Option<Entry> {
+    let mut ours = ours
+        .iter()
+        .filter(|(before, commit)| before.as_ref() != Some(commit));
     let (before, commit) = ours.next()?;
     let commit = ours.next_back().map_or(commit, |(_, last)| last);
-    Some((before, commit))
+    Some((before.clone(), commit.clone()))
 }
 
 /// Makes a name that no other entry has. The person sees it in `git reflog`.
@@ -197,11 +219,13 @@ mod tests {
              {two} {zero} Ann <a@b> 4 +0000\tcommit (Wrensmith d): Four, by a hook\n"
         );
         let id = |text: &str| CommitId::read(text);
-        let found = |name| find(&log, name).map(|(before, commit)| (before, Some(commit)));
+        let found = |name| ends(&find(&log, name)).map(|(before, commit)| (before, Some(commit)));
         assert_eq!(found("commit (Wrensmith a)"), Some((None, id(&one))));
         assert_eq!(found("commit (Wrensmith b)"), Some((id(&one), id(&two))));
         assert_eq!(found("commit (Wrensmith d)"), Some((id(&one), id(&zero))));
         assert_eq!(found("commit (Wrensmith c)"), None);
+        let stashed = format!("{one} {one} Ann <a@b> 1 +0000\tcommit (Wrensmith a): reset");
+        assert_eq!(ends(&find(&stashed, "commit (Wrensmith a)")), None);
     }
 
     #[test]

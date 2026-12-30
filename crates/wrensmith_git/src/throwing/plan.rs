@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::path::Path;
 
 use crate::changes::{Choice, ChosenLines, HowMuch};
 use crate::commit::check;
-use crate::names::RepoPath;
+use crate::names::{CommitId, RepoPath};
 use crate::on_disk::{OnDisk, is_same_name};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
@@ -51,7 +52,7 @@ impl ToThrowAway {
 }
 
 /// What goes and what comes when changes are thrown away.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(super) struct Plan {
     /// What stands where something changes, by its name on the disk.
     pub(super) leaving: BTreeSet<RepoPath>,
@@ -60,7 +61,7 @@ pub(super) struct Plan {
     /// Files that come back from the last commit.
     pub(super) back: Vec<RepoPath>,
     /// Their contents in the last commit.
-    before: Vec<crate::names::CommitId>,
+    before: BTreeMap<RepoPath, CommitId>,
     pub(super) contents: Vec<NewLines>,
 }
 
@@ -82,10 +83,45 @@ impl Plan {
         self.leaving.iter().chain(&self.back)
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.leaving.is_empty() && self.known.is_empty() && self.back.is_empty()
+    }
+
+    /// Splits it into the files that say how Git treats others, and the rest.
+    pub(super) fn with_attributes_first(mut self, top: &Path) -> (Self, Self) {
+        let is_first = |path: &RepoPath| {
+            let mut parts = path.foreign().raw().iter();
+            parts.any(|part| part.eq_ignore_ascii_case(".gitattributes"))
+        };
+        let mut first = Self {
+            before: self.before.clone(),
+            back: self.back.extract_if(.., |path| is_first(path)).collect(),
+            contents: self
+                .contents
+                .extract_if(.., |lines| is_first(&lines.path))
+                .collect(),
+            ..Self::default()
+        };
+        // A file can have the place of the folder that one of them comes back to.
+        let in_the_way: BTreeSet<RepoPath> = first
+            .back
+            .iter()
+            .flat_map(|path| OnDisk::at(path, top, usize::MAX).files())
+            .collect();
+        let goes_first = |path: &RepoPath| is_first(path) || in_the_way.contains(path);
+        first.leaving = self
+            .leaving
+            .extract_if(.., |path| goes_first(path))
+            .collect();
+        first.known = self.known.extract_if(.., |path| goes_first(path)).collect();
+        (first, self)
+    }
+
     /// Returns the numbers of the contents that come back, one in each line.
     pub(super) fn contents_of_git(&self) -> Vec<u8> {
-        self.before
+        self.back
             .iter()
+            .filter_map(|path| self.before.get(path))
             .flat_map(|id| format!("{id}\n").into_bytes())
             .collect()
     }
@@ -138,13 +174,7 @@ impl Repository {
         if !others.is_empty() {
             return Err(Problem::AnotherRepository(others).into());
         }
-        let mut plan = Plan {
-            leaving: BTreeSet::new(),
-            known: Vec::new(),
-            back: Vec::new(),
-            before: Vec::new(),
-            contents: Vec::new(),
-        };
+        let mut plan = Plan::default();
         let mut gone = Vec::new();
         for (file, choice) in &chosen {
             if let Choice::Lines(lines) = choice {
@@ -153,14 +183,19 @@ impl Repository {
                 plan.contents.push(lines);
                 continue;
             }
+            let mut comes_back = |path: &RepoPath| {
+                plan.back.push(path.clone());
+                let before = file.before.clone().map(|before| (path.clone(), before));
+                plan.before.extend(before);
+            };
             let is_new = match &file.change {
                 Change::New | Change::OnlyInIndex => true,
                 Change::Moved { from } => {
-                    plan.back.push(from.clone());
+                    comes_back(from);
                     true
                 }
                 _ => {
-                    plan.back.push(file.path.clone());
+                    comes_back(&file.path);
                     false
                 }
             };
@@ -170,7 +205,6 @@ impl Repository {
             if is_new && file.index != InIndex::Nothing {
                 plan.known.push(file.path.clone());
             }
-            plan.before.extend(file.before.clone());
         }
         // What stands there goes. That can be another file than the one that comes back.
         for path in &gone {

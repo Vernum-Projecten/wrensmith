@@ -45,8 +45,8 @@ pub struct State {
     /// Files and whole folders that Git ignores. It is empty unless [`Repository::state_with_ignored`]
     /// asked for them.
     pub ignored: Vec<RepoPath>,
-    /// Files that the app was throwing away when it was ended. Tell the person, and offer
-    /// [`Repository::put_back`]. They are in no other list here.
+    /// Files that the app was throwing away when it was ended. Tell the person with the name of the folder,
+    /// and offer [`Repository::put_back`].
     pub left_behind: Vec<LeftBehind>,
     /// When this computer last got something from a server. The counts in
     /// [`State::upstream`] are from then.
@@ -165,19 +165,14 @@ impl Repository {
             }
             _ => return Err(Problem::StrangeAnswer.into()),
         };
-        let is_work = |path: &RepoPath| !crate::throwing::is_ours(path);
-        let mut files = answer.files;
-        files.retain(|file| is_work(&file.path));
-        let mut ignored = answer.ignored;
-        ignored.retain(is_work);
         Ok(State {
             head,
             upstream: answer.upstream,
             going_on: what_goes_on(self, watch)?,
-            files,
-            left_behind: crate::throwing::left_behind(self.top()),
+            files: answer.files,
+            left_behind: self.left_behind(watch)?,
             repositories: answer.repositories,
-            ignored,
+            ignored: answer.ignored,
             fetched: self
                 .inside()
                 .join("FETCH_HEAD")

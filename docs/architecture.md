@@ -409,8 +409,10 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
   `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
   `what_leaving_changes` and `leave`.
-- **After a crash** `State::left_behind` lists files that were on their way out. Tell the person, and offer
-  `put_back` or `throw_away_the_rest`. Git, a commit and the checkpoints pass over their folder.
+- **After a crash** `State::left_behind` names a folder in the project with files that were on their way
+  out. Tell the person, show the folder, and offer `put_back`. It moves files to free places only. What does
+  not fit stays in the folder, and the state names it until the person deletes it. Git, a commit and the
+  checkpoints pass over the folder. The app remembers its folders in `thrown-away` in its data.
 - **The proof** for both is an `InCheckpoint`. Implement it for a type that only the function
   that records a checkpoint makes. It has to say no for each file in `Checkpoints::left_out`, and to compare
   the content with `Checkpoints::file`.

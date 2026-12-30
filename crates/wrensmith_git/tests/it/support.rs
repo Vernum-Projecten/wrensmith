@@ -30,15 +30,32 @@ pub(crate) fn quiet() -> Watch<'static> {
 }
 
 pub(crate) struct App {
-    folder: tempfile::TempDir,
+    folder: PathBuf,
+    /// Deletes it at the end. Another program that uses the same computer has none.
+    temporary: Option<tempfile::TempDir>,
     variables: BTreeMap<OsString, OsString>,
 }
 
 impl App {
     /// Makes a computer with a person called Ann, who has no other settings of Git.
     pub(crate) fn new() -> std::io::Result<Self> {
+        let temporary = tempfile::Builder::new().prefix("git ünit ").tempdir()?;
+        let mut app = Self::again(temporary.path().to_owned());
+        app.temporary = Some(temporary);
+        fs::create_dir_all(app.path("home"))?;
+        app.write(
+            "home/.gitconfig",
+            "[user]\n\tname = Ann\n\temail = ann@example.org\n[init]\n\tdefaultBranch = main\n\
+             [core]\n\tautocrlf = false\n[gc]\n\tauto = 0\n",
+        )?;
+        Ok(app)
+    }
+
+    /// Uses a computer that is there already.
+    pub(crate) fn again(folder: PathBuf) -> Self {
         let mut app = Self {
-            folder: tempfile::Builder::new().prefix("git ünit ").tempdir()?,
+            folder,
+            temporary: None,
             variables: BTreeMap::new(),
         };
         for name in [
@@ -56,18 +73,12 @@ impl App {
                 app.set(name, value);
             }
         }
-        fs::create_dir_all(app.path("home"))?;
         app.set("HOME", app.path("home"));
         app.set("USERPROFILE", app.path("home"));
         app.set("XDG_CONFIG_HOME", app.path("home/.config"));
         app.set("GIT_CONFIG_NOSYSTEM", "1");
         app.set("GIT_CONFIG_GLOBAL", app.path("home/.gitconfig"));
-        app.write(
-            "home/.gitconfig",
-            "[user]\n\tname = Ann\n\temail = ann@example.org\n[init]\n\tdefaultBranch = main\n\
-             [core]\n\tautocrlf = false\n[gc]\n\tauto = 0\n",
-        )?;
-        Ok(app)
+        app
     }
 
     pub(crate) fn set(&mut self, name: &str, value: impl Into<OsString>) {
@@ -75,7 +86,7 @@ impl App {
     }
 
     pub(crate) fn path(&self, name: &str) -> PathBuf {
-        self.folder.path().join(name)
+        self.folder.join(name)
     }
 
     pub(crate) fn write(&self, name: &str, text: impl AsRef<[u8]>) -> std::io::Result<()> {
@@ -99,6 +110,15 @@ impl App {
 
     pub(crate) fn alarm_rang(&self) -> bool {
         self.path("alarm").exists()
+    }
+
+    /// Counts the folders in projects that the app remembers.
+    pub(crate) fn notes(&self) -> std::io::Result<usize> {
+        match self.folders().data().join("thrown-away").read_dir() {
+            Ok(notes) => Ok(notes.count()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn folders(&self) -> Folders {

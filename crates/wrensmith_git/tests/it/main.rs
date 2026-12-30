@@ -17,6 +17,7 @@ mod commit;
 mod copy;
 #[cfg(target_os = "macos")]
 mod disks;
+mod killed;
 mod names;
 mod nested;
 mod servers;

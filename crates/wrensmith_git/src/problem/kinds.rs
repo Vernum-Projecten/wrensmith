@@ -98,6 +98,10 @@ pub enum Problem {
     /// project now, and in no other place.
     #[error("files changed while they were thrown away, and lie in {} now", .0.display())]
     KeptElsewhere(PathBuf),
+    /// The disk with this folder of the app cannot lock a file, so another window could disturb it. Nothing
+    /// changed.
+    #[error("the disk with {} cannot lock files", .0.display())]
+    NoLock(PathBuf),
     /// These files lie on another disk than the first folder of the repository, and cannot be exchanged in
     /// one step there. Nothing changed. Throw them away in the program that they belong to.
     #[error("files of the project lie on another disk")]
@@ -337,6 +341,7 @@ impl Problem {
             | Self::OnlyWhole(_)
             | Self::NotInCheckpoint(_)
             | Self::KeptElsewhere(_)
+            | Self::NoLock(_)
             | Self::OnAnotherDisk(_)
             | Self::NotMerged { .. }
             | Self::BranchInUse(_)

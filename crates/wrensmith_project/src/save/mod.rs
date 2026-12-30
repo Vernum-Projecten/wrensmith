@@ -5,6 +5,7 @@
 
 mod aside;
 mod flush;
+mod free;
 mod lock;
 mod target;
 #[cfg(test)]
@@ -273,6 +274,22 @@ pub fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
         flush_folder(parent);
     }
     Ok(())
+}
+
+/// Moves a file or a link in one step to a place where nothing is, and says `false` when something is there.
+///
+/// The folder has to exist, on the same disk. [`std::fs::rename`] would write over a file.
+///
+/// # Errors
+///
+/// Returns what the system answered. The file is still where it was.
+pub fn move_to_free_place(from: &Path, to: &Path) -> io::Result<bool> {
+    let moved = with_patience(is_held, thread::sleep, || free::rename(from, to));
+    match moved {
+        Ok(()) => Ok(true),
+        Err(_) if to.symlink_metadata().is_ok() => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Tries again with growing pauses while `is_temporary` says that waiting may help.

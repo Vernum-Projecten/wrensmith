@@ -1146,6 +1146,11 @@ Git 2.54:
   a name. macOS and Linux do neither. <https://doc.rust-lang.org/std/path/fn.absolute.html>
   <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> Git on Windows did the first in our
   tests, with a link in a `.git` file. Cargo takes `..` out itself, on every system.
+- Moving a file without writing over another one, read on 2026-12-30: `renameat2` with `RENAME_NOREPLACE`
+  on Linux (<https://man7.org/linux/man-pages/man2/rename.2.html>), `renamex_np` with `RENAME_EXCL` in the
+  manual of macOS, and `MoveFileExW` without a flag on Windows
+  (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
+  library has only `std::fs::rename`, which replaces.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes

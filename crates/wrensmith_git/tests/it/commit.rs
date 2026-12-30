@@ -522,3 +522,31 @@ fn a_commit_is_taken_back_from_its_own_branch() -> Answer {
     );
     Ok(())
 }
+
+/// Many projects stash what is not in the commit, run their tests, and bring it back. That moves `HEAD`
+/// from a commit to the same one.
+#[test]
+fn a_hook_that_stashes_and_says_no_makes_no_commit() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    for hook in [
+        "git reset --quiet --soft HEAD",
+        "git stash push --quiet --keep-index --include-untracked\ngit stash pop --quiet",
+    ] {
+        game.write("src/main.rs", "changed\n")?;
+        game.write("wrensmith.toml", "also\n")?;
+        game.hook(
+            "pre-commit",
+            &format!("{hook}\necho 'the tests fail' >&2\nexit 1"),
+        )?;
+        let repository = game.open()?;
+        let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
+        let committed = problem(repository.commit(&new_commit("Mine", what), &quiet()))?;
+        assert!(
+            matches!(&committed, Problem::Hook(name) if *name == "pre-commit"),
+            "{committed:?}"
+        );
+        assert_eq!(game.git(&["rev-list", "--count", "HEAD"])?, "1");
+    }
+    Ok(())
+}

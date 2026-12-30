@@ -5,12 +5,14 @@
 //!
 //! - `plan`: what goes and what comes back, for the question to the person
 //! - `aside`: keeps the files that go, until everything is done
+//! - `note`: remembers our folders in the data of the app, and locks them
 //! - `left`: what is still there after the app was ended in the middle
 //! - `leave`: leaving a merge, a rebase and the like
 
 mod aside;
 mod leave;
 mod left;
+mod note;
 mod plan;
 
 use std::collections::BTreeSet;
@@ -18,7 +20,6 @@ use std::path::Path;
 
 use self::aside::Aside;
 pub use self::left::LeftBehind;
-pub(crate) use self::left::{is_ours, left_behind};
 use self::plan::Plan;
 pub use self::plan::ToThrowAway;
 use crate::index::PrivateIndex;
@@ -83,7 +84,8 @@ impl Repository {
     ///
     /// Returns [`Problem::NotInCheckpoint`] when the checkpoint does not have all of the files, or another
     /// problem. With [`Problem::ChangedMeanwhile`] these files were written in the meantime and stay so,
-    /// and some of the others can be changed already. [`Problem::KeptElsewhere`] names a folder with what
+    /// and some of the others can be changed already. Files with the name `.gitattributes` go first, and
+    /// they can be done when another problem comes with the others. [`Problem::KeptElsewhere`] names a folder with what
     /// somebody wrote at the last moment.
     pub fn throw_away(
         &self,
@@ -111,15 +113,31 @@ impl Repository {
         }
         self.all_kept(&plan.leaving, checkpoint)?;
 
-        let mut aside = Aside::in_folder(self.top())?;
         let watch = watch.without_stop();
+        // They say which filter the others need, and Git reads them where they are.
+        let (attributes, others) = plan.with_attributes_first(self.top());
+        for part in [attributes, others] {
+            if !part.is_empty() {
+                self.throw_away_together(&part, checkpoint, &watch)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn throw_away_together(
+        &self,
+        plan: &Plan,
+        checkpoint: &impl InCheckpoint,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        let mut aside = Aside::in_folder(self.top(), self.runner().notes())?;
         let done = self
-            .bring(&plan, &aside, &watch)
-            .and_then(|()| self.exchange(&plan, &mut aside, checkpoint, &watch));
+            .bring(plan, &aside, watch)
+            .and_then(|()| self.exchange(plan, &mut aside, checkpoint, watch));
         // Git names a full disk only now and then.
         let done = match done {
             Err(error) if matches!(error.problem(), Problem::Other | Problem::Locked) => {
-                let has_room = self.has_room(&plan, &aside, &watch)?;
+                let has_room = self.has_room(plan, &aside, watch)?;
                 Err(if has_room {
                     error
                 } else {
@@ -189,12 +207,10 @@ impl Repository {
         let paths: Vec<RepoPath> = plan.known.iter().chain(&plan.back).cloned().collect();
         self.reset_in_index(&paths, None, watch)?;
         let mut taken = Vec::new();
-        for path in plan
-            .back
-            .iter()
-            .chain(plan.contents.iter().map(|lines| &lines.path))
-        {
-            if !aside.put_in_place(path)? {
+        let whole = plan.back.iter().map(|path| (path, false));
+        let lines = plan.contents.iter().map(|lines| (&lines.path, true));
+        for (path, old_rights) in whole.chain(lines) {
+            if !aside.put_in_place(path, old_rights)? {
                 taken.push(path.clone());
             }
         }
@@ -255,10 +271,7 @@ impl Repository {
         files: &BTreeSet<RepoPath>,
         checkpoint: &impl InCheckpoint,
     ) -> Result<(), GitError> {
-        let is_inside_git = |path: &&RepoPath| {
-            let mut parts = path.foreign().raw().iter();
-            parts.any(|part| part.eq_ignore_ascii_case(".git"))
-        };
+        let is_inside_git = |path: &&RepoPath| path.is_inside_git();
         let others: Vec<RepoPath> = files.iter().filter(is_inside_git).cloned().collect();
         if !others.is_empty() {
             return Err(Problem::AnotherRepository(others).into());

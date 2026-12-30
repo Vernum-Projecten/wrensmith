@@ -4,13 +4,14 @@
 //! Throwing changes away, with a checkpoint before (T-6).
 
 use std::cell::RefCell;
+use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use wrensmith_git::{Choice, ChosenLines, GoingOn, InCheckpoint, Problem};
+use wrensmith_git::{Choice, ChosenLines, GoingOn, InCheckpoint, LeftBehind, Problem, Repository};
 
 use crate::changes::changes_of;
-use crate::support::{Answer, App, listed, problem, quiet, throw, told, whole};
+use crate::support::{Answer, App, Game, listed, problem, quiet, throw, told, whole};
 
 /// A checkpoint that has all files.
 pub(crate) struct Everything;
@@ -461,24 +462,43 @@ fn files_come_back_after_the_app_ended_in_the_middle() -> Answer {
                 .iter()
                 .map(|file| Choice::Whole(file.path.clone()));
             let commits: Vec<Choice> = commits.collect();
+            let late = if writes { "late\n" } else { "" };
+            let work = [
+                ("known", format!("work\n{late}")),
+                ("lines", "A\nb\nc\n".to_owned()),
+                ("new/file", "more work\n".to_owned()),
+            ];
             // The first three answers come before any file moves.
+            let mut taken = Vec::new();
             if answer > 3 {
                 let [left] = state.left_behind.as_slice() else {
                     return Err(format!("{answer}: {:?}", state.left_behind).into());
                 };
                 ended += 1;
                 assert_eq!(left.files.len(), 3);
-                assert_eq!(repository.put_back(left, &quiet())?, []);
-                assert!(!left.folder.exists());
+                // The older version is back when the app ended late, and stays until somebody looks.
+                taken = repository.put_back(left, &quiet())?;
+                assert_eq!(left.folder.exists(), !taken.is_empty());
+                for path in &taken {
+                    let (_, text) = work
+                        .iter()
+                        .find(|(name, _)| path.to_string() == *name)
+                        .ok_or("a name")?;
+                    let kept = left.folder.join("files").join(path.to_string());
+                    assert_eq!(&fs::read_to_string(kept)?, text);
+                }
             } else {
                 assert_eq!(state.left_behind, []);
                 assert_eq!(commits.len(), 3);
             }
-            let late = if writes { "late\n" } else { "" };
-            assert_eq!(game.read("known")?, format!("work\n{late}"));
-            assert_eq!(game.read("lines")?, "A\nb\nc\n");
-            assert_eq!(game.read("new/file")?, "more work\n");
-            assert_eq!(repository.state(&quiet())?.left_behind, []);
+            assert_eq!(taken.len(), if writes { 2 } else { 0 }, "{answer}");
+            for (name, text) in &work {
+                if !taken.iter().any(|path| path.to_string() == *name) {
+                    assert_eq!(&game.read(name)?, text);
+                }
+            }
+            let named = repository.state(&quiet())?.left_behind;
+            assert_eq!(named.len(), usize::from(!taken.is_empty()));
         }
     }
     assert_eq!(ended, 4);
@@ -515,10 +535,172 @@ fn a_file_that_was_written_again_stays_beside_the_older_one() -> Answer {
         fs::read_to_string(left.folder.join("files/new"))?,
         "older\n"
     );
-    let gone = AllBut("new".into(), RefCell::default());
-    let refused = repository.throw_away_the_rest(&left, &gone);
-    assert!(matches!(problem(refused)?, Problem::NotInCheckpoint(_)));
-    repository.throw_away_the_rest(&left, &Everything)?;
+    // The app goes on naming it, until the person looked at both and deletes one.
+    assert_eq!(
+        repository.state(&quiet())?.left_behind,
+        std::slice::from_ref(&left)
+    );
+    fs::remove_file(left.folder.join("files/new"))?;
     assert_eq!(repository.state(&quiet())?.left_behind, []);
+    assert!(!left.folder.exists());
+    assert_eq!(app.notes()?, 0);
+    Ok(())
+}
+
+/// Ends the app after the only file moved into our folder, and returns what is left.
+fn left_with(game: &Game<'_>, name: &str) -> Result<(Repository, LeftBehind), Box<dyn Error>> {
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &[name])?;
+    let what = repository.to_throw_away(what, false, &quiet())?;
+    let checkpoint = EndsAt {
+        answer: 2,
+        asked: std::cell::Cell::default(),
+        writes: false,
+    };
+    let thrown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        repository.throw_away(&what, &checkpoint, &quiet())
+    }));
+    assert!(thrown.is_err());
+    let left = repository.state(&quiet())?.left_behind.remove(0);
+    Ok((repository, left))
+}
+
+/// Threat T-10: a pull or another program can put a link where a folder was.
+#[cfg(unix)]
+#[test]
+fn nothing_comes_back_through_a_link_or_into_a_repository() -> Answer {
+    use std::os::unix::fs::symlink;
+    let app = App::new()?;
+    let game = app.game()?;
+    let outside = app.path("outside");
+    fs::create_dir_all(&outside)?;
+    game.write("level/new", "mine\n")?;
+    let (repository, left) = left_with(&game, "level/new")?;
+    drop(fs::remove_dir(game.folder.join("level")));
+    symlink(&outside, game.folder.join("level"))?;
+    // Somebody can write into the folder as well.
+    game.write(left.folder.join("files/.git/hooks/pre-commit"), "exit 1\n")?;
+    game.write(left.folder.join("files/sub/.GIT/config"), "[core]\n")?;
+    let taken = repository.put_back(&left, &quiet())?;
+    assert_eq!(taken.len(), 3);
+    assert_eq!(outside.read_dir()?.count(), 0);
+    assert!(!game.folder.join(".git/hooks/pre-commit").exists());
+    assert!(!game.folder.join("sub").exists());
+    assert_eq!(repository.state(&quiet())?.left_behind[0].files.len(), 3);
+    // The folder itself can be a link too.
+    let elsewhere = app.path("elsewhere");
+    fs::rename(&left.folder, &elsewhere)?;
+    symlink(&elsewhere, &left.folder)?;
+    assert_eq!(repository.state(&quiet())?.left_behind, []);
+    assert!(repository.put_back(&left, &quiet()).is_err());
+    assert_eq!(
+        fs::read_to_string(elsewhere.join("files/level/new"))?,
+        "mine\n"
+    );
+    Ok(())
+}
+
+/// A folder that Git has came with a commit, also when it has the name of one of ours.
+#[test]
+fn a_folder_that_git_has_is_not_ours() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("new", "mine\n")?;
+    let (repository, left) = left_with(&game, "new")?;
+    let name = left
+        .folder
+        .file_name()
+        .ok_or("a name")?
+        .to_string_lossy()
+        .into_owned();
+    game.git(&["add", "--force", &format!("{name}/files/new")])?;
+    assert_eq!(repository.state(&quiet())?.left_behind, []);
+    assert!(repository.put_back(&left, &quiet()).is_err());
+    assert_eq!(fs::read_to_string(left.folder.join("files/new"))?, "mine\n");
+    Ok(())
+}
+
+/// The app ended before a file moved, or a window still works there.
+#[test]
+fn an_empty_folder_goes_when_nobody_works_with_it() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("new", "mine\n")?;
+    let (repository, left) = left_with(&game, "new")?;
+    fs::rename(left.folder.join("files/new"), game.folder.join("new"))?;
+    let note = app
+        .folders()
+        .data()
+        .join("thrown-away")
+        .join(left.folder.file_name().ok_or("a name")?);
+    let lock = fs::File::open(&note)?;
+    lock.lock()?;
+    assert_eq!(repository.state(&quiet())?.left_behind, []);
+    assert!(matches!(
+        problem(repository.put_back(&left, &quiet()))?,
+        Problem::Locked
+    ));
+    assert!(left.folder.exists());
+    drop(lock);
+    // A file that the person put there stays, and Git shows it.
+    fs::write(left.folder.join("own"), "x")?;
+    let first = repository.state(&quiet())?;
+    assert!(!left.folder.join("files").exists());
+    assert_eq!(first.left_behind, []);
+    let state = listed(&repository.state(&quiet())?);
+    assert!(
+        state.iter().any(|file| file.ends_with("/own New")),
+        "{state:?}"
+    );
+    assert_eq!(app.notes()?, 0);
+    Ok(())
+}
+
+/// Which filter a file has stands in `.gitattributes`, and that can be thrown away with it or stay.
+#[test]
+fn files_come_back_with_the_filter_that_counts_afterwards() -> Answer {
+    let app = App::new()?;
+    app.settings("[filter \"up\"]\n\tsmudge = tr a-z A-Z\n\tclean = tr A-Z a-z")?;
+    let game = app.game()?;
+    let (with, without) = ("*.big filter=up\n", "# none\n");
+    for (before, now, goes, expected) in [
+        (with, without, true, "MODEL\n"),
+        (without, with, true, "model\n"),
+        (with, without, false, "model\n"),
+        (without, with, false, "MODEL\n"),
+    ] {
+        game.write("models/.gitattributes", before)?;
+        game.write("models/m.big", "model\n")?;
+        game.save("Before")?;
+        game.write("models/.gitattributes", now)?;
+        game.write("models/m.big", "other\n")?;
+        let repository = game.open()?;
+        let mut names = vec!["models/m.big"];
+        if goes {
+            names.push("models/.gitattributes");
+        }
+        let what = whole(&repository.state(&quiet())?, &names)?;
+        throw(&repository, &what, false, &Everything).map_err(|error| told(&error))?;
+        assert_eq!(
+            game.read("models/m.big")?,
+            expected,
+            "{before} {now} {goes}"
+        );
+    }
+    Ok(())
+}
+
+/// Somebody can put such a folder into a project that others pull.
+#[cfg(unix)]
+#[test]
+fn a_folder_of_a_stranger_is_an_ordinary_one() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let planted = ".wrensmith-thrown-away-abc/files/link/planted";
+    game.write(planted, "from a stranger\n")?;
+    let repository = game.open()?;
+    let state = repository.state(&quiet())?;
+    assert_eq!(state.left_behind, []);
+    assert_eq!(listed(&state), [format!("{planted} New")]);
     Ok(())
 }

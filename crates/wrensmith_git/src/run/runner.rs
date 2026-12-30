@@ -88,6 +88,7 @@ const LEAD_ELSEWHERE: [&str; 6] = [
 pub(crate) struct Runner {
     programs: Arc<Programs>,
     folders: Folders,
+    notes: PathBuf,
     /// The program file of the app, which answers the questions of Git.
     app: PathBuf,
     /// A folder that only the person can open, for files of single commands.
@@ -144,11 +145,17 @@ impl Runner {
     ) -> Self {
         Self {
             programs,
+            notes: folders.data().join("thrown-away"),
             folders,
             app,
             private,
             left: Mutex::default(),
         }
+    }
+
+    /// Returns the folder of the app that remembers its folders in projects.
+    pub(crate) fn notes(&self) -> &Path {
+        &self.notes
     }
 
     /// Makes a folder for one command, which is gone when it is dropped.
