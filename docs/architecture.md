@@ -261,7 +261,7 @@ What it does not do:
 
 ### Opening, making and building a project
 
-The part without a window is built. The screens are not. [ADR 0037](adr/0037-open-trust-and-create.md)
+The part without a window is built. The screens are not. [ADR 0038](adr/0038-open-trust-and-create.md)
 has the reasons.
 
 - **Looking.** `look_at` in `wrensmith_project` says whether a folder holds a game, which package it

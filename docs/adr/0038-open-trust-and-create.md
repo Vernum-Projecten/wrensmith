@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0037: How a project is looked at, trusted, made and built
+# 0038: How a project is looked at, trusted, made and built
 
 Status: accepted, 2026-12-30
 

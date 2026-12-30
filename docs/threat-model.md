@@ -18,7 +18,7 @@ cannot make untrusted code safe.
 
 | Id | Threat | Planned defence |
 | --- | --- | --- |
-| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. Running a program in a project takes a proof of trust, which the compiler checks (ADR 0037). |
+| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. Running a program in a project takes a proof of trust, which the compiler checks (ADR 0038). |
 | T-2 | A project ships an MCP file or AI instructions that attack the user. | The trust prompt lists these files, also ones in the folder of a tool that we do not know. A new one is reported later. Vendor approval prompts stay on. |
 | T-3 | Text in an asset, log or web page steers the AI. | Tool results are marked as data. Risky actions keep the vendor's approval step. |
 | T-4 | A web page or other local program calls the control endpoint. | Wrensmith's endpoint is a socket or named pipe that only the user can open. |
