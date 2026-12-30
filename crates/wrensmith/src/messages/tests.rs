@@ -8,11 +8,12 @@
     reason = "windows have their size in pixels"
 )]
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use async_channel::Receiver;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, px, size};
@@ -97,14 +98,14 @@ pub(crate) fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppCon
     .unwrap()
 }
 
-/// Records what the file manager is asked to show.
-pub(crate) fn watch_file_manager(cx: &mut TestAppContext) -> Rc<RefCell<Vec<PathBuf>>> {
-    let shown = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&shown);
+/// Takes the place of the file manager, and returns what it is asked to show. The app looks for
+/// the file on a thread of its own, so a test waits for that.
+pub(crate) fn watch_file_manager(cx: &mut TestAppContext) -> Receiver<PathBuf> {
+    let (asks, asked) = async_channel::unbounded();
     cx.set_global(FileManager(Rc::new(move |path: &Path, _: &mut _| {
-        seen.borrow_mut().push(path.to_owned());
+        asks.try_send(path.to_owned()).unwrap();
     })));
-    shown
+    asked
 }
 
 fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
