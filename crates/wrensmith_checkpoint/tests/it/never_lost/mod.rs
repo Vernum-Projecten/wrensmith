@@ -337,8 +337,13 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
     };
     let recorded = guard.recorded()?;
     finish(guard, Way::Back, &quietly, &recorded)?;
-    if checkpoints.unfinished(&quiet())?.is_some() && !*lock(&guard.is_damaged) {
-        return Err("it stays unfinished".into());
+    if checkpoints.unfinished(&quiet())?.is_some() {
+        let is_damaged = *lock(&guard.is_damaged);
+        match checkpoints.finish_without_damaged(Way::Back, SystemTime::now(), &quiet()) {
+            // With an error nothing at all is known about the state before.
+            Ok(Some(_)) | Err(RestoreError::Before(StoreError::Damaged(_))) if is_damaged => {}
+            answer => return Err(format!("it stays unfinished: {answer:?}").into()),
+        }
     }
     guard.check(&"the end").map(|_| ())
 }
@@ -467,13 +472,15 @@ fn finish(guard: &Guard<'_>, way: Way, around: &Around, recorded: &BTreeSet<Stri
 /// Records, and compares the checkpoint with what is there.
 fn record(guard: &Guard<'_>, is_fresh: bool) -> Answer {
     let checkpoints = guard.world.open()?;
-    let made = checkpoints.record(
-        NewCheckpoint {
-            now: if is_fresh { SystemTime::now() } else { later() },
-            ..asked("one")
-        },
-        &quiet(),
-    )?;
+    let made = checkpoints
+        .record(
+            NewCheckpoint {
+                now: if is_fresh { SystemTime::now() } else { later() },
+                ..asked("one")
+            },
+            &quiet(),
+        )?
+        .checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     for name in NAMES {
         let path = guard.world.game().join(name);

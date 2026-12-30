@@ -29,7 +29,10 @@ starts no program.
    standard library copies it, and a disk such as APFS shares the room of a copy until one of both
    changes. Smaller ones stand behind each other in one file for each checkpoint, with a list in JSON,
    because making 20,000 files takes over a minute with a virus scanner. A content that the app has at hand
-   is compared with the stored one, and written again when that is damaged or gone.
+   is compared with the stored one, and written again when that is damaged or gone. Each new checkpoint looks
+   whether everything of the earlier ones is there in its size, and names the ones that are not whole. Only
+   reading finds a content that changed, so the app reads the whole store when nothing else happens. It
+   remembers what was wrong, and the next checkpoint writes that again when the project still has it.
 2. **Each folder has a list** of its names in JSON, which is a content too. What did not change takes no
    room again. An empty folder has a list, so it comes back.
 3. **Everything can be read without us:** plain files, and lists as text.
@@ -59,14 +62,17 @@ starts no program.
    note in the store says that the project changes, and files only get another name from there on. A full
    disk, a damaged checkpoint, a folder that may not change, or a file that another program holds on Windows
    shows before anything changes. Files and folders get the rights that they had, and never more in between.
-7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or
-   back. Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that
-   somebody wrote to after it went, because a program still had it open, gets its place back. When something
-   else stands there by now, it gets a free name nearby, such as `scene 1.ron`. Nothing is replaced for it.
-   When its own disk has no folder for it, because somebody made a repository there, it is copied to one of
-   the project. A second disk that is not connected does not keep the restore from ending. The answer names
-   that disk, and a text on it comes back into the project when the disk does. Both checkpoints stay until then.
-   Our own folder goes only when we looked into it, because a disk can come back at any moment.
+   When contents are damaged, the answer names each file. You can go on without them, and what stands there
+   now stays. The same goes for a restore that stopped in the middle.
+7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or back.
+   Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that somebody
+   wrote to after it went, because a program still had it open, gets its place back. When something else
+   stands there by now, it gets a free name nearby, such as `scene 1.ron`. Nothing is replaced for it. When
+   its own disk has no folder for it, because somebody made a repository there, it is copied to one of the
+   project. The answer says where the text stands and which checkpoint has it. A second disk that is not
+   connected does not keep the restore from ending. The answer names that disk, and a text on it comes back
+   into the project when the disk does. Both checkpoints stay until then. Our own folder goes only when we
+   looked into it, because a disk can come back at any moment.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:
@@ -132,6 +138,7 @@ others.
   earlier content. A restore compares contents, so it notices this and records the file again.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
 - A program that pauses in the middle of a file leaves half of it there, and the checkpoint has that half.
-- A content that gets damaged later is noticed when it is needed, and the restore then changes nothing.
+- Reading the whole store takes about as long as reading the project. It lets a new checkpoint go first after
+  64 MB at most, or after one file that is larger.
 - A program with your rights can change the store. The checkpoint protects against mistakes and not
   against such a program.

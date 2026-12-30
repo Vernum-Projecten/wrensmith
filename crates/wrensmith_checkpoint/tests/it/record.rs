@@ -48,7 +48,7 @@ fn a_checkpoint_says_what_it_leaves_out() -> Answer {
         ("target", Why::Cache),
     ];
     let before = checkpoints.would_leave_out(&quiet())?;
-    let made = checkpoints.record(asked("first"), &quiet())?;
+    let made = checkpoints.record(asked("first"), &quiet())?.checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     assert_eq!(before, left_out);
     let found: Vec<(String, Why)> = left_out
@@ -82,7 +82,7 @@ fn what_cannot_be_read_is_told_and_the_rest_is_recorded() -> Answer {
         return Ok(());
     }
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("first"), &quiet())?;
+    let made = checkpoints.record(asked("first"), &quiet())?.checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     let found: Vec<_> = left_out
         .iter()
@@ -111,7 +111,7 @@ fn the_changes_since_a_checkpoint_are_shown() -> Answer {
         world.write(name, if name == "empty" { "" } else { name })?;
     }
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("first"), &quiet())?;
+    let made = checkpoints.record(asked("first"), &quiet())?.checkpoint;
     assert!(checkpoints.changes_since(made.id, &quiet())?.is_empty());
     let game = world.game();
     // The same size, so only a look at more than that notices it.
@@ -159,7 +159,7 @@ fn stopping_leaves_no_checkpoint() -> Answer {
         );
         assert_eq!(checkpoints.list()?.0, []);
     }
-    let made = checkpoints.record(asked("whole"), &quiet())?;
+    let made = checkpoints.record(asked("whole"), &quiet())?.checkpoint;
     assert_eq!(made.files, 201);
     Ok(())
 }
@@ -187,7 +187,7 @@ fn a_checkpoint_does_not_record_the_checkpoints() -> Answer {
     let world = World::new()?;
     world.write("a", "a")?;
     let checkpoints = world.open_at(world.around())?;
-    let made = checkpoints.record(asked("first"), &quiet())?;
+    let made = checkpoints.record(asked("first"), &quiet())?.checkpoint;
     let left_out = checkpoints.left_out(made.id, &quiet())?;
     assert!(
         left_out.iter().any(|one| one.why == Why::OfTheApp),

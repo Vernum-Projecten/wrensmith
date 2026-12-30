@@ -228,14 +228,16 @@ impl Stage {
         }
     }
 
-    /// Writes every file that the plan needs, and checks each one.
+    /// Writes every file that the plan needs, and checks each one. It returns the paths whose content the
+    /// store has lost.
     pub(super) fn fill(
         &mut self,
         plan: &mut Plan,
         contents: &Contents,
         work: &Work<'_>,
-    ) -> Result<(), RestoreError> {
+    ) -> Result<BTreeSet<PathBuf>, RestoreError> {
         let mut without_link = Vec::new();
+        let mut damaged = BTreeSet::new();
         let total = u64::try_from(plan.put.len()).ok();
         let make = |(path, put): (&PathBuf, &Put)| {
             let made = self.at(path, "").map_err(cannot);
@@ -247,19 +249,18 @@ impl Stage {
         in_threads(plan.put.iter(), work, make, |(path, made)| {
             done = done.saturating_add(1);
             work.tell(Step::Preparing, done, total);
-            match made? {
-                Made::Ready => drop(ready.insert(path)),
-                Made::NoLink => without_link.push(path),
+            match made {
+                Ok(Made::Ready) => drop(ready.insert(path)),
+                Ok(Made::NoLink) => without_link.push(path),
+                Err(RestoreError::Before(StoreError::Damaged(_))) => drop(damaged.insert(path)),
+                Err(error) => return Err(error),
             }
             Ok::<(), RestoreError>(())
         })?;
         work.check()?;
         self.ready = ready;
         for path in without_link {
-            plan.put.remove(&path);
-            // What stands there now stays too.
-            plan.remove.remove(&path);
-            plan.kept.push((path, WhyKept::NoLinks));
+            plan.leave(path, WhyKept::NoLinks);
         }
         for folder in &self.folders {
             flush_folder(folder.made.path());
@@ -267,7 +268,7 @@ impl Stage {
                 flush_folder(above);
             }
         }
-        Ok(())
+        Ok(damaged)
     }
 }
 

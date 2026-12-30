@@ -38,6 +38,7 @@ use stage::Stage;
 
 use crate::contents::Hash;
 use crate::listing::Entry;
+use crate::scan::Snapshot;
 use crate::store::{Kept, Open, State};
 use crate::work::{Step, in_threads};
 use crate::{Cause, CheckpointId, Checkpoints, NewCheckpoint, RestoreError, StoreError, Work};
@@ -58,6 +59,9 @@ pub struct Restored {
     /// looked for them. A text can lie there that somebody wrote in that moment.
     /// [`Checkpoints::fetch_from_disks`] gets it when the disk is there.
     pub not_connected: Vec<Foreign<PathBuf>>,
+    /// Texts that a program wrote to an open file while an earlier try stopped. Tell the user where they
+    /// are, because nothing else shows it.
+    pub given_back: Vec<GivenBack>,
 }
 
 /// A file that a crash left in a folder of ours, and that stands in the project again.
@@ -68,6 +72,15 @@ pub struct GivenBack {
     pub file: Foreign<PathBuf>,
     /// Where it stands now. That is another name when something else took its place.
     pub now: Foreign<PathBuf>,
+    /// The checkpoint that has it under that name. Without one it stands only in the project.
+    pub checkpoint: Option<CheckpointId>,
+}
+
+/// What to do when the store has lost something of a checkpoint.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum IfDamaged {
+    Stop,
+    LeaveOut,
 }
 
 /// A restore that stopped in the middle, for example when the computer went out.
@@ -109,13 +122,40 @@ impl Checkpoints {
         now: SystemTime,
         work: &Work<'_>,
     ) -> Result<Restored, RestoreError> {
+        self.restore_or(IfDamaged::Stop, to, now, work)
+    }
+
+    /// Brings back everything that the store still has of a checkpoint.
+    ///
+    /// Offer this after [`RestoreError::Damaged`]. The damaged files stay as they are now, and
+    /// [`Restored::kept`] names them. Otherwise it is the same as [`Checkpoints::restore`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RestoreError`], as [`Checkpoints::restore`] does.
+    pub fn restore_without_damaged(
+        &self,
+        to: CheckpointId,
+        now: SystemTime,
+        work: &Work<'_>,
+    ) -> Result<Restored, RestoreError> {
+        self.restore_or(IfDamaged::LeaveOut, to, now, work)
+    }
+
+    fn restore_or(
+        &self,
+        damaged: IfDamaged,
+        to: CheckpointId,
+        now: SystemTime,
+        work: &Work<'_>,
+    ) -> Result<Restored, RestoreError> {
         // Waiting for another session takes time too.
         let clock = Clock::starting(now);
         let mut open = self.hold(work)?;
         if self.stopped()?.is_some() {
             return Err(RestoreError::Unfinished);
         }
-        self.restore_in(&mut open, to, None, clock, work)
+        self.restore_in(&mut open, to, None, damaged, clock, work)
     }
 
     /// Looks for a restore that stopped in the middle. Ask when a project opens, before anything reads
@@ -147,6 +187,32 @@ impl Checkpoints {
         now: SystemTime,
         work: &Work<'_>,
     ) -> Result<Option<Restored>, RestoreError> {
+        self.finish_or(IfDamaged::Stop, way, now, work)
+    }
+
+    /// Finishes a restore that stopped, with everything that the store still has.
+    ///
+    /// Offer this after [`RestoreError::Damaged`], as with [`Checkpoints::restore_without_damaged`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RestoreError`]. The restore stays unfinished then.
+    pub fn finish_without_damaged(
+        &self,
+        way: Way,
+        now: SystemTime,
+        work: &Work<'_>,
+    ) -> Result<Option<Restored>, RestoreError> {
+        self.finish_or(IfDamaged::LeaveOut, way, now, work)
+    }
+
+    fn finish_or(
+        &self,
+        damaged: IfDamaged,
+        way: Way,
+        now: SystemTime,
+        work: &Work<'_>,
+    ) -> Result<Option<Restored>, RestoreError> {
         let clock = Clock::starting(now);
         let mut open = self.hold(work)?;
         let Some(journal) = self.stopped()? else {
@@ -156,7 +222,7 @@ impl Checkpoints {
             Way::On => journal.to,
             Way::Back => journal.before,
         };
-        self.restore_in(&mut open, to, Some(journal), clock, work)
+        self.restore_in(&mut open, to, Some(journal), damaged, clock, work)
             .map(Some)
     }
 
@@ -201,25 +267,32 @@ impl Checkpoints {
         open: &mut Open,
         to: CheckpointId,
         mut earlier: Option<Journal>,
+        if_damaged: IfDamaged,
         clock: Clock,
         work: &Work<'_>,
     ) -> Result<Restored, RestoreError> {
         let root = self.root().folder();
-        let rest = match &mut earlier {
-            Some(journal) => self.give_back(open, journal, work)?.0,
-            None => Vec::new(),
+        let (rest, mut back) = match &mut earlier {
+            Some(journal) => self.give_back(open, journal, work)?,
+            None => (Vec::new(), Vec::new()),
         };
         let wanted = self.state(open, &Kept::open(self.folder(), to)?)?;
         let mut also: BTreeSet<PathBuf> = wanted.entries.keys().cloned().collect();
         also.extend(earlier.iter().flat_map(Journal::places));
-        let (present_id, mut plan) = self.record_whole(open, &wanted, &also, clock, work)?;
+        let (present_id, present, mut plan) =
+            self.record_whole(open, &wanted, &also, clock, work)?;
+        for one in &mut back {
+            let is_recorded = present.entries.contains_key(one.now.raw());
+            one.checkpoint = is_recorded.then_some(present_id);
+        }
         // Both ways of an earlier restore stay as they are, however often it stops.
         let mut journal = earlier.unwrap_or_else(|| Journal::new(present_id, to));
         journal.forget_gone(root);
-        if plan.is_empty() {
+        if plan.is_empty() && (wanted.damaged.is_empty() || if_damaged == IfDamaged::LeaveOut) {
+            leave_damaged(&mut plan, wanted.damaged);
             let kept = self.last_look(&journal, &rest)?;
             let waits = journal.close(self.folder(), root)?;
-            return Ok(restored(journal.before, &plan, &kept, waits));
+            return Ok(restored(journal.before, &plan, &kept, waits, back));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -231,7 +304,17 @@ impl Checkpoints {
         journal.begin(root, to, stage.folders(), &stage.places());
         journal.save(self.folder())?;
         let filled = stage.fill(&mut plan, &open.contents, work);
-        if let Err(error) = filled.and_then(|()| Ok(work.check()?)) {
+        let filled = filled.and_then(|mut damaged| {
+            work.check()?;
+            damaged.extend(wanted.damaged);
+            if if_damaged == IfDamaged::Stop && !damaged.is_empty() {
+                let damaged = damaged.into_iter().map(Foreign::from).collect();
+                return Err(RestoreError::Damaged(damaged));
+            }
+            leave_damaged(&mut plan, damaged);
+            Ok(())
+        });
+        if let Err(error) = filled {
             drop(stage);
             if !journal.changes {
                 journal.clean_up(self.folder(), root)?;
@@ -251,7 +334,7 @@ impl Checkpoints {
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
         let waits = journal.close(self.folder(), root)?;
-        Ok(restored(journal.before, &plan, &kept, waits))
+        Ok(restored(journal.before, &plan, &kept, waits, back))
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.
@@ -265,7 +348,7 @@ impl Checkpoints {
         also: &BTreeSet<PathBuf>,
         clock: Clock,
         work: &Work<'_>,
-    ) -> Result<(CheckpointId, Plan), RestoreError> {
+    ) -> Result<(CheckpointId, Snapshot, Plan), RestoreError> {
         let mut doubtful = BTreeSet::new();
         let also: BTreeSet<&Path> = also.iter().map(PathBuf::as_path).collect();
         let mut tries = 0;
@@ -283,7 +366,7 @@ impl Checkpoints {
             tries += 1;
             if doubts.broken.is_empty() && (doubts.changed.is_empty() || tries == TRIES) {
                 // One that changes all the time stays, because it is compared again when it goes.
-                return Ok((id, plan));
+                return Ok((id, present, plan));
             }
             Kept::remove(self.folder(), id)?;
             if tries == TRIES {
@@ -398,6 +481,7 @@ impl Checkpoints {
                     back.push(GivenBack {
                         file: found.path.clone().into(),
                         now: given.path.into(),
+                        checkpoint: None,
                     });
                     rest.extend(given.copied.map(|entry| Rest { found, entry }));
                 }
@@ -420,6 +504,17 @@ impl Checkpoints {
             }
         }
         Ok(kept)
+    }
+}
+
+/// Leaves everything that the store has lost as it is now.
+fn leave_damaged(plan: &mut Plan, damaged: BTreeSet<PathBuf>) {
+    // Without the list of what was left out, everything that is new stays, and the plan names it.
+    for path in damaged
+        .into_iter()
+        .filter(|path| !path.as_os_str().is_empty())
+    {
+        plan.leave(path, WhyKept::Damaged);
     }
 }
 
@@ -456,6 +551,7 @@ fn restored(
     plan: &Plan,
     stayed: &BTreeMap<PathBuf, WhyKept>,
     waits: BTreeSet<PathBuf>,
+    given_back: Vec<GivenBack>,
 ) -> Restored {
     let written = plan.put.keys().filter(|path| !stayed.contains_key(*path));
     let removed = plan.remove.keys();
@@ -473,5 +569,6 @@ fn restored(
         removed: removed.map(|path| path.clone().into()).collect(),
         kept: all,
         not_connected: waits.into_iter().map(Foreign::from).collect(),
+        given_back,
     }
 }

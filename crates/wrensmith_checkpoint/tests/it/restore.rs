@@ -4,7 +4,7 @@
 use std::fs;
 use std::time::{Duration, SystemTime};
 
-use wrensmith_checkpoint::{Cause, RestoreError, StoreError, WhyKept};
+use wrensmith_checkpoint::{Cause, RestoreError, WhyKept};
 
 use crate::support::{Answer, World, asked, differences, link, quiet};
 
@@ -246,8 +246,11 @@ fn a_damaged_checkpoint_changes_nothing() -> Answer {
     world.write("small", "2")?;
     let present = world.there()?;
     let restored = world.open()?.restore(made.id, SystemTime::now(), &quiet());
-    let is_damaged = matches!(restored, Err(RestoreError::Before(StoreError::Damaged(_))));
-    assert!(is_damaged, "{restored:?}");
+    let Err(RestoreError::Damaged(damaged)) = restored else {
+        return Err(format!("{restored:?}").into());
+    };
+    let damaged: Vec<_> = damaged.iter().map(ToString::to_string).collect();
+    assert_eq!(damaged, ["large"]);
     assert_eq!(differences(&present, &world.there()?), Vec::<String>::new());
     assert_eq!(world.open()?.unfinished(&quiet())?, None);
     Ok(())
@@ -258,7 +261,7 @@ fn a_restore_to_the_same_state_changes_nothing() -> Answer {
     let world = World::new()?;
     world.write("a", "a")?;
     let checkpoints = world.open()?;
-    let made = checkpoints.record(asked("one"), &quiet())?;
+    let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
     let modified = world.game().join("a").metadata()?.modified()?;
     let restored = world.restore(made.id)?;
     assert!(restored.written.is_empty() && restored.removed.is_empty());

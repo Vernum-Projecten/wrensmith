@@ -23,6 +23,8 @@ pub enum WhyKept {
     AnotherRepository,
     /// The system makes no links for this user. Windows asks for its developer mode.
     NoLinks,
+    /// The store has lost its earlier content, or the list of what was in this folder.
+    Damaged,
     /// The system does not let go of it, for example because it is locked in the Finder.
     Locked,
 }
@@ -137,6 +139,16 @@ impl Plan {
             plan.put.insert(path.clone(), put);
         }
         plan
+    }
+
+    /// Leaves what stands at a path now, because the earlier file cannot come back.
+    pub(super) fn leave(&mut self, path: PathBuf, why: WhyKept) {
+        self.put.remove(&path);
+        // A folder can stand there with files in it.
+        self.remove.retain(|other, _| !other.starts_with(&path));
+        self.remove_folders
+            .retain(|other| !other.starts_with(&path));
+        self.kept.push((path, why));
     }
 
     pub(super) fn is_empty(&self) -> bool {

@@ -5,6 +5,7 @@
 //!
 //! - `about`: which project a store belongs to, also after its folder moved
 //! - `kept`: the file of one checkpoint
+//! - `look`: whether the contents are still there and right
 //! - `lock`: lets one session work at a time
 //! - `clean`: which checkpoints go away
 //! - `json`: small files
@@ -14,6 +15,7 @@ mod clean;
 mod json;
 mod kept;
 mod lock;
+mod look;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -151,6 +153,8 @@ pub(crate) struct State {
     pub(crate) id: CheckpointId,
     pub(crate) entries: BTreeMap<PathBuf, Entry>,
     pub(crate) left_out: BTreeMap<PathBuf, Why>,
+    /// Folders whose list is damaged. The empty path stands for the list of what was left out.
+    pub(crate) damaged: BTreeSet<PathBuf>,
 }
 
 /// A store that nobody else works on.
@@ -158,6 +162,17 @@ pub(crate) struct State {
 pub(crate) struct Open {
     pub(crate) contents: Contents,
     _held: Held,
+}
+
+/// What came of [`Checkpoints::record`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Recorded {
+    /// The new checkpoint.
+    pub checkpoint: Checkpoint,
+    /// Earlier checkpoints that the store no longer has as a whole. What the project still has was
+    /// recorded again, and for the rest see [`Checkpoints::restore_without_damaged`].
+    pub damaged: Vec<CheckpointId>,
 }
 
 /// What to call a new checkpoint.
@@ -214,7 +229,11 @@ impl Stores {
                     return Ok(Opened::Ready(Box::new(ready)));
                 }
                 Some(Match::Perhaps(old_place)) => {
-                    let candidate = Candidate::new(store, &about, old_place)?;
+                    // NOTE: our own design; the same goes for one whose checkpoints cannot be listed.
+                    let Ok(candidate) = Candidate::new(store, &about, old_place) else {
+                        tracing::warn!("the checkpoints of another project cannot be listed");
+                        continue;
+                    };
                     // One without a checkpoint is not worth a question.
                     if candidate.checkpoints > 0 {
                         candidates.push(candidate);
@@ -309,15 +328,22 @@ impl Stores {
 impl Checkpoints {
     /// Records the present state of the project.
     ///
-    /// It changes nothing in the project and starts no program. Stopping it leaves no checkpoint.
+    /// It changes nothing in the project and starts no program. Stopping it leaves no checkpoint. It also
+    /// looks whether the earlier ones are still there, without reading their contents. Only
+    /// [`Checkpoints::check`] does that.
     ///
     /// # Errors
     ///
     /// Returns a [`StoreError`] when there is no checkpoint afterwards.
-    pub fn record(&self, new: NewCheckpoint, work: &Work<'_>) -> Result<Checkpoint, StoreError> {
+    pub fn record(&self, new: NewCheckpoint, work: &Work<'_>) -> Result<Recorded, StoreError> {
         let mut open = self.hold(work)?;
         let (kept, _) = self.record_in(&mut open, new, &BTreeSet::new(), &BTreeSet::new(), work)?;
-        Ok(kept.shown())
+        // The checkpoint is there already, so nothing stops this look.
+        let on = Work::new(&|_| {}, &|| true);
+        Ok(Recorded {
+            checkpoint: kept.shown(),
+            damaged: self.look(&open, &on)?.0,
+        })
     }
 
     /// Records, with the files in `also` when they are there, whatever the rules say. It reads those in
@@ -444,6 +470,12 @@ impl Checkpoints {
         use std::io::Read as _;
         let open = self.hold(work)?;
         let state = self.state(&open, &Kept::open(&self.store, id)?)?;
+        if path.ancestors().any(|above| {
+            let is_folder = !above.as_os_str().is_empty();
+            is_folder && state.damaged.contains(above)
+        }) {
+            return Err(StoreError::Damaged(self.store.clone()));
+        }
         match state.entries.get(path) {
             // A whole file is compared as well, so nobody takes a damaged one for the earlier state.
             Some(Entry::File { hash, size, .. }) if *size <= limit => {
@@ -484,11 +516,25 @@ impl Checkpoints {
         })
     }
 
+    /// Reads a checkpoint, as far as the store still has it.
+    ///
+    /// Nobody knows what was in a folder whose list is damaged, so that counts as left out.
     pub(crate) fn state(&self, open: &Open, kept: &Kept) -> Result<State, StoreError> {
+        let mut listed = listing::read(kept.list, &open.contents)?;
+        let mut left_out = match self.state_left_out(open, kept) {
+            Err(StoreError::Damaged(_)) => {
+                listed.damaged.insert(PathBuf::new());
+                BTreeMap::new()
+            }
+            left_out => left_out?,
+        };
+        let unknown = listed.damaged.iter();
+        left_out.extend(unknown.map(|path| (path.clone(), Why::Unreadable)));
         Ok(State {
             id: kept.id,
-            entries: listing::read(kept.list, &open.contents)?,
-            left_out: self.state_left_out(open, kept)?,
+            entries: listed.entries,
+            left_out,
+            damaged: listed.damaged,
         })
     }
 

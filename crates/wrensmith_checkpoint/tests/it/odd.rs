@@ -78,7 +78,7 @@ fn a_locked_file_is_recorded_and_stays() -> Answer {
             lock(path, true)?;
         }
         let checkpoints = world.open()?;
-        let second = checkpoints.record(asked("two"), &quiet())?;
+        let second = checkpoints.record(asked("two"), &quiet())?.checkpoint;
         assert_eq!((second.files, second.left_out), (4, 0), "{size}");
         checkpoints.clean_up(Rule::default(), crate::support::later(), &quiet())?;
         let restored = checkpoints.restore(made.id, crate::support::later(), &quiet())?;
