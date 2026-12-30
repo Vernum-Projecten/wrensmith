@@ -447,7 +447,7 @@ look different.
 | Recovery | Get work back after a crash | Bring my changes back |
 | Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |
-| Settings | Change a preference | Applies at once |
+| Editor settings | Change what counts for you in every project, such as light or dark | Applies at once |
 
 ## Rules
 
