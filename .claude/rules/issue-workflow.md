@@ -52,7 +52,8 @@ Relationships between issues live in `issue-relationships.md`; the board is
    #1, so repeat the keyword per issue and verify after the merge. **Read what the scans and bots say
    before it can merge:** when the checks are done, run `scripts/gh/findings.sh <n>`. It
    asks SonarQube Cloud, CodeQL and every other bot. Repair each finding, or write in the PR why it is
-   a false alarm and tell the owner, who closes it. Then arm auto-merge as its own command
+   a false alarm and tell the owner, who closes it
+   or says yes to that one. After a yes, `change_sonar_issue_status` of Sonar's server (`.mcp.json`) closes it. Then arm auto-merge as its own command
    (`gh pr merge <n> --auto`). A new commit needs a new look.
 6. **Close out** with `/phase-done`: verify the acceptance criteria are met,
    write the close narrative into the PR description, and post the handoff
@@ -120,12 +121,13 @@ names, and a workflow runs it every week. A new requirement gets its issue on th
 
 ## Milestones = releases
 
-A milestone is a delivery promise (`vX.Y.Z`, one per phase of `docs/roadmap.md`,
+A milestone is a delivery promise (`vX.Y.Z`, one per release of `docs/roadmap.md`,
 with patch releases in between). A release is cut
 when its milestone reaches zero open issues (or the owner calls the cut and
-moves the stragglers to the next milestone). Every en-route issue goes in the
-CURRENT milestone, never the next. A milestone with a due date feeds the
-board's Roadmap view (`scripts/gh/project.sh sync-dates`).
+moves the stragglers to the next milestone). An issue goes in the release of its
+subject (ADR 0045), and never before an issue that it waits for. A repair of
+something that is released goes in the next release. A phase issue is the parent of
+the issues of its releases. A milestone with a due date feeds the board's Roadmap view (`scripts/gh/project.sh sync-dates`).
 
 ## The fix-first cadence
 

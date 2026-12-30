@@ -7,6 +7,8 @@ mod aside;
 mod flush;
 mod free;
 mod lock;
+mod real;
+mod swap;
 mod target;
 #[cfg(test)]
 mod tests;
@@ -20,7 +22,10 @@ use std::time::Duration;
 use tempfile::{Builder, NamedTempFile};
 
 pub(crate) use aside::{Copied, copy_aside};
+pub use free::move_to_free_place;
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
+pub use real::{Links, copy_to_new_file, open_real_file};
+pub use swap::swap;
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";
@@ -323,21 +328,28 @@ pub fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Moves a file or a link in one step to a place where nothing is, and says `false` when something is there.
+/// Gives a finished file its name, in the place of a file that has it.
 ///
-/// The folder has to exist, on the same disk. [`std::fs::rename`] would write over a file. Some disks know
-/// no such move. There the old name can stay beside the new one, when the system does not let it go.
+/// Waits up to two seconds for a file that another program holds on Windows. Both have to stand on
+/// one disk. Flush the file before, and the folder afterwards.
 ///
 /// # Errors
 ///
-/// Returns what the system answered. The file is still where it was.
-pub fn move_to_free_place(from: &Path, to: &Path) -> io::Result<bool> {
-    let moved = with_patience(is_held, thread::sleep, || free::rename(from, to));
-    match moved {
-        Ok(()) => Ok(true),
-        Err(_) if to.symlink_metadata().is_ok() => Ok(false),
-        Err(error) => Err(error),
-    }
+/// Returns what the system answered. The old file is then unchanged.
+pub fn move_into_place(file: &Path, target: &Path) -> io::Result<()> {
+    with_patience(is_held, thread::sleep, || fs::rename(file, target))
+}
+
+/// Brings a file to the disk, for work that writes many.
+///
+/// On macOS the disk itself can still hold it in its memory. A [`save`] after it empties that, so end
+/// with one.
+///
+/// # Errors
+///
+/// Returns what the system answered.
+pub fn flush_file(file: &File) -> io::Result<()> {
+    flush::plain(file)
 }
 
 /// Tries again with growing pauses while `is_temporary` says that waiting may help.
@@ -362,8 +374,8 @@ fn is_held(error: &io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
 }
 
-/// Makes the new name survive a power cut, where the system can flush a folder.
-fn flush_folder(folder: &Path) {
+/// Makes new names in a folder survive a power cut, where the system can flush a folder.
+pub fn flush_folder(folder: &Path) {
     if cfg!(unix) {
         // NOTE: Linux, fsync(2); the file is saved already and some file systems refuse this.
         drop(File::open(folder).and_then(|folder| folder.sync_all()));

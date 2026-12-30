@@ -1,54 +1,91 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::io;
 use std::path::Path;
+use std::{fs, io, thread};
 
-/// Gives a file another name, and fails when that one is taken.
+use super::{is_held, with_patience};
+
+/// Moves a file, link or folder in one step to a place where nothing is.
 ///
+/// The folder of the new place has to exist, on the same disk. [`std::fs::rename`] would write over a
+/// file. Some disks know no such move. There the old name can stay beside the new one, when the system
+/// does not let it go.
+///
+/// # Errors
+///
+/// Returns [`io::ErrorKind::AlreadyExists`] when something is there, or what the system answered. What
+/// had to move is still where it was.
+pub fn move_to_free_place(from: &Path, to: &Path) -> io::Result<()> {
+    let moved = with_patience(is_held, thread::sleep, || rename(from, to));
+    moved.map_err(|error| {
+        // The systems have several errors for a place that is taken.
+        if from.symlink_metadata().is_ok() && to.symlink_metadata().is_ok() {
+            io::ErrorKind::AlreadyExists.into()
+        } else {
+            error
+        }
+    })
+}
+
 /// NOTE: `renameat2(2)` with `RENAME_NOREPLACE` on Linux, `renamex_np(2)` with `RENAME_EXCL` on macOS.
 #[cfg(unix)]
-pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
-    use rustix::io::Errno;
 
     match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-        Err(Errno::INVAL | Errno::NOTSUP | Errno::NOSYS) => without_the_flag(from, to),
+        Err(error) if is_unknown_here(error) => without_the_flag(from, to),
         done => Ok(done?),
     }
+}
+
+/// Whether the system or the disk does not know the request.
+#[cfg(unix)]
+pub(super) fn is_unknown_here(error: rustix::io::Errno) -> bool {
+    use rustix::io::Errno;
+    // NOTE: rename(2) of Linux and of Apple; EINVAL also stands for a folder that would lie in itself,
+    // and the longer way refuses that too.
+    [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL, Errno::NOSYS].contains(&error)
 }
 
 /// Some disks do not know the flag. A second name for the file fails too when the place is taken.
 #[cfg(unix)]
 pub(super) fn without_the_flag(from: &Path, to: &Path) -> io::Result<()> {
-    if !from.symlink_metadata()?.is_symlink() && std::fs::hard_link(from, to).is_ok() {
+    if from.symlink_metadata()?.is_file() && fs::hard_link(from, to).is_ok() {
         // The file is in its place now. An old name that stays does no harm, and taking the new one away
         // could hit what another program put there meanwhile.
-        drop(std::fs::remove_file(from));
+        drop(fs::remove_file(from));
         return Ok(());
     }
-    if to.symlink_metadata().is_ok() {
-        return Err(io::ErrorKind::AlreadyExists.into());
+    after_a_look(from, to)
+}
+
+/// For a disk that knows no better. Between the look and the move somebody can take the place.
+fn after_a_look(from: &Path, to: &Path) -> io::Result<()> {
+    match to.symlink_metadata() {
+        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => fs::rename(from, to),
+        Err(error) => Err(error),
     }
-    // NOTE: our own design; exFAT has no second names, and this look is all there is.
-    std::fs::rename(from, to)
 }
 
 /// NOTE: Microsoft, `MoveFileExW`; without a flag it replaces nothing and copies nothing.
 #[cfg(windows)]
-pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
     // The whole name of a folder has no limit of 260 letters.
     let whole = |path: &Path| {
         let (folder, name) = path.parent().zip(path.file_name())?;
         let path = folder.canonicalize().ok()?.join(name);
         path.into_os_string().into_string().ok()
     };
-    let (from, to) = whole(from)
-        .zip(whole(to))
-        .ok_or(io::ErrorKind::InvalidFilename)?;
-    let done = winsafe::MoveFileEx(&from, Some(&to), winsafe::co::MOVEFILE::default());
-    done.map_err(|error| {
-        let code = i32::try_from(error.raw()).unwrap_or_default();
-        io::Error::from_raw_os_error(code)
-    })
+    // The call takes text only, and a name on Windows can be something else.
+    let Some((from, to)) = whole(from).zip(whole(to)) else {
+        return after_a_look(from, to);
+    };
+    winsafe::MoveFileEx(&from, Some(&to), winsafe::co::MOVEFILE::default()).map_err(from_windows)
+}
+
+#[cfg(windows)]
+pub(super) fn from_windows(error: winsafe::co::ERROR) -> io::Error {
+    io::Error::from_raw_os_error(error.raw().cast_signed())
 }

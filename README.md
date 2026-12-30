@@ -51,7 +51,7 @@ work beside you in the same project, with your own subscription.
 - **Blender beside it.** Save a model in Blender and see it in the scene.
 - **Private.** No account, no usage data, and no access to your AI password or keys.
 
-It runs on Windows, macOS and Linux, all three from the first public release.
+It runs on Windows, macOS and Linux, all three from the first release.
 
 ## A look at the design
 
@@ -70,9 +70,13 @@ See [all the screens](docs/design/README.md), or
 | --- | --- | --- |
 | Design | Requirements, decisions and screens | Done for the first version, and kept up to date |
 | Phase 0 | Small tests of the riskiest parts, such as a Bevy game inside our window | Done |
-| Phase 1 | The first working editor with an agent inside | Being built |
-| Phase 2 | Your own models, and more tools for the game | Planned |
-| Phase 3 | The first public release | Planned |
+| 0.1.0 | Open a project and see its scenes | Being built |
+| 0.2.0 to 0.5.0 | Build a scene by hand, play it, keep it safe, and work with your AI tool | Partly being built |
+| 0.6.0 to 0.11.0 | Everything a game needs: add-ons, physics, 2D, Blender, menus, sound, animation and large worlds | Planned |
+| 0.12.0 to 0.14.0 | Finished games that others can download, and working together | Planned |
+| 1.0.0 | Stable: all of it is tested and stays compatible | Planned |
+
+The [roadmap](docs/roadmap.md) has all fifteen releases.
 
 What is in the code today:
 
