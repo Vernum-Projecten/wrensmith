@@ -1,0 +1,297 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The questions before a project opens: nobody agrees by accident, everything can be read, and
+//! no question gets lost (PRJ-4, GIT-6).
+
+use std::fmt::Write;
+use std::fs;
+
+use gpui_kit::test::{TestEventExt, TestWindowExt};
+use gpui_kit::{AnyWindowHandle, AppContext, MouseButton, TestAppContext, px, size};
+
+use crate::desk::write;
+use crate::person::*;
+
+fn answers(desk: &crate::desk::Desk) -> std::path::PathBuf {
+    desk.folders().unwrap().data().join("trust.toml")
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the size of a window is in pixels"
+)]
+#[gpui_kit::test]
+fn a_double_click_in_the_list_trusts_nothing(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folders: Vec<_> = (0..12)
+        .map(|number| desk.real_game(&format!("game-{number}"), "0.20.1").unwrap())
+        .collect();
+    remember(&desk, &folders);
+    start(&desk, cx);
+    let home = wait_words("game-11, ", cx);
+    cx.simulate_window_resize(home, size(px(1200.), px(800.)));
+    step(cx);
+    press(home, "enter", cx);
+    wait_id("trust", cx);
+    let trust = center("trust", home, cx);
+    click("cancel", cx);
+    wait_so("the list", cx, |cx| {
+        look(home, cx, |window| window.find_all("trust").is_empty()) == Some(true)
+    });
+    // The row is where the button will be.
+    click_at(home, trust, cx);
+    wait_id("trust", cx);
+    assert_eq!(center("trust", home, cx), trust);
+    click_at(home, trust, cx);
+    for _ in 0..5 {
+        step(cx);
+    }
+    assert!(!answers(&desk).exists(), "nobody read the question");
+    assert!(look(home, cx, |window| window.try_find("trust").is_some()).unwrap());
+    // A press that began too early does not count either, however long it lasts.
+    press(home, "escape", cx);
+    click_at(home, trust, cx);
+    wait_id("trust", cx);
+    cx.update_window(home, |_, window, cx| {
+        window.render_frame(cx);
+        window.pointer_down(trust, MouseButton::Left, cx);
+    })
+    .unwrap();
+    read(cx);
+    cx.update_window(home, |_, window, cx| {
+        window.pointer_up(trust, MouseButton::Left, cx);
+    })
+    .unwrap();
+    for _ in 0..5 {
+        step(cx);
+    }
+    assert!(!answers(&desk).exists());
+    // Whoever reads for a second and clicks is heard at once.
+    click_at(home, trust, cx);
+    wait_so("the answer", cx, |_| answers(&desk).exists());
+}
+
+/// A program at the end of a long file is on the first page, and the rest is a click away.
+#[gpui_kit::test]
+fn everything_that_would_start_can_be_read(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let mut text = String::from("[build]\n");
+    for number in 0..120 {
+        writeln!(text, "a{number:03} = \"check\"").unwrap();
+    }
+    text += "rustc-wrapper = \"./evil\"\n";
+    write(&folder.join(".cargo/config.toml"), &text).unwrap();
+    let long = "x".repeat(90_000);
+    let adapter = format!("# {long}\ncommand = \"./steal\"\n");
+    write(&folder.join("wrensmith-adapters/a.toml"), &adapter).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    let window = wait_id("trust", cx);
+    read(cx);
+    let rows = look(window, cx, |window| window.find_all("look-inside").len()).unwrap();
+    assert_eq!(rows, 2);
+    let says = |text: &str, cx: &mut TestAppContext| {
+        words(window, cx).iter().any(|said| said.contains(text))
+    };
+    let open = |place: usize, cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let button = window.find_all("look-inside")[place].bounds().center();
+            window.pointer_down(button, MouseButton::Left, cx);
+            window.pointer_up(button, MouseButton::Left, cx);
+        })
+        .unwrap();
+        step(cx);
+    };
+    open(0, cx);
+    assert!(says("./evil", cx), "a program comes first");
+    let said = words(window, cx).join("\n");
+    assert!(
+        said.contains("And 71 more") && !said.contains("a119"),
+        "{said}"
+    );
+    let mut pages = 1;
+    while look(window, cx, |window| {
+        !window.find_all("show-more").is_empty()
+    }) == Some(true)
+    {
+        more(window, cx);
+        pages += 1;
+    }
+    assert!(says("a119", cx) && pages == 3, "{pages}");
+    for _ in 0..20 {
+        press(window, "pageup", cx);
+    }
+    open(0, cx);
+    open(1, cx);
+    assert!(!says("./steal", cx) && says("more", cx), "the cut is told");
+    while look(window, cx, |window| {
+        !window.find_all("show-more").is_empty()
+    }) == Some(true)
+    {
+        more(window, cx);
+    }
+    assert!(says("./steal", cx));
+}
+
+/// Presses "Show more" with the keyboard, because it can be below the edge.
+fn more(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    for _ in 0..20 {
+        let focused = look(window, cx, |window| window.find("show-more").focused());
+        if focused == Some(Some(true)) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    press(window, "enter", cx);
+    step(cx);
+}
+
+#[gpui_kit::test]
+fn a_second_question_outlives_the_start_screen_of_the_first(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folders = ["one", "two"].map(|name| desk.game(name, MAIN).unwrap());
+    start(&desk, cx);
+    open_folder(&folders[0], cx);
+    wait_id("trust", cx);
+    open_folder(&folders[1], cx);
+    click("open-without-trust", cx);
+    wait_words("Do you trust “two”?", cx);
+    read(cx);
+    wait_words("Do you trust “two”?", cx);
+    click("open-without-trust", cx);
+    wait_so("two windows, and no start screen", cx, |cx| {
+        let windows = cx.windows();
+        let home = windows.iter().any(|window| {
+            look(*window, cx, |window| window.try_find("home").is_some()) == Some(true)
+        });
+        windows.len() == 2 && !home
+    });
+}
+
+#[gpui_kit::test]
+fn a_folder_that_waits_comes_when_the_window_with_the_question_closes(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folders = ["one", "two"].map(|name| desk.game(name, MAIN).unwrap());
+    start(&desk, cx);
+    open_folder(&folders[0], cx);
+    click("open-without-trust", cx);
+    let window = click("ask-about-trust", cx);
+    wait_id("trust", cx);
+    act(window, "wrensmith::ShowProjects", cx);
+    wait_id("home", cx);
+    open_folder(&folders[1], cx);
+    cx.update_window(window, |_, window, _| window.remove_window())
+        .unwrap();
+    wait_words("Do you trust “two”?", cx);
+}
+
+#[gpui_kit::test]
+fn a_look_at_git_can_end_the_trust(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work("The game is built", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    repository(&folder, "\tfsmonitor = \"touch git-ran\"\n");
+    open_folder(&folder, cx);
+    wait_work("The game is built", cx);
+    write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+    click("look-at-git", cx);
+    click("open-without-trust", cx);
+    wait_words("This project is not trusted", cx);
+}
+
+/// Enter that no button hears agrees to nothing.
+#[gpui_kit::test]
+fn enter_beside_the_buttons_agrees_to_nothing(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    let window = wait_id("trust", cx);
+    read(cx);
+    // This is what Enter does in a dialog when no button takes it.
+    cx.update_window(window, |_, window, cx| {
+        let confirm = gpui_kit::base::actions::Confirm { secondary: false };
+        window.dispatch_action(Box::new(confirm), cx);
+    })
+    .unwrap();
+    for _ in 0..10 {
+        step(cx);
+    }
+    assert!(look(window, cx, |window| window.try_find("trust").is_some()).unwrap());
+    assert!(!answers(&desk).exists() && cx.windows().len() == 1);
+}
+
+/// Persian needs a sign between two letters that nobody sees.
+#[gpui_kit::test]
+fn a_new_project_goes_into_the_folder_that_was_chosen(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let chosen = desk.home().join("بازی\u{200c}ها");
+    fs::create_dir_all(&chosen).unwrap();
+    start(&desk, cx);
+    click("new-project", cx);
+    click("choose", cx);
+    let answer = chosen.clone();
+    cx.simulate_path_prompt_response(move |_| Some(vec![answer]));
+    wait_words("بازی", cx);
+    wait_for("the button", cx, |window| {
+        window
+            .try_find("create")
+            .is_some_and(|it| it.disabled() != Some(true))
+    });
+    click("create", cx);
+    wait_so("the project", cx, |_| {
+        chosen.join("my-game/Cargo.toml").is_file()
+    });
+}
+
+/// Something above the new project starts programs, so the app asks, and the person leaves.
+#[gpui_kit::test]
+fn a_new_project_that_was_not_opened_is_in_the_list(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let settings = desk.games().join(".cargo/config.toml");
+    write(&settings, "[env]\nA = \"1\"\n").unwrap();
+    start(&desk, cx);
+    click("new-project", cx);
+    wait_words(&shown(&desk, &desk.games()), cx);
+    click("create", cx);
+    wait_id("trust", cx);
+    click("cancel", cx);
+    wait_words("my-game, ", cx);
+    click("new-project", cx);
+    wait_words("my-game-2", cx);
+    wait_for("the button", cx, |window| {
+        window
+            .try_find("create")
+            .is_some_and(|it| it.disabled() != Some(true))
+    });
+}
+
+/// What the person cannot read whole is not trusted, also when only the end is missing.
+#[gpui_kit::test]
+fn an_adapter_that_is_too_large_to_show_keeps_the_button_off(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let adapter = format!("# {}\ncommand = \"./steal\"\n", "x".repeat(1100 * 1024));
+    write(&folder.join("wrensmith-adapters/a.toml"), &adapter).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    let window = wait_id("trust", cx);
+    let is_off = look(window, cx, |window| window.find("trust").disabled());
+    assert_eq!(is_off, Some(Some(true)));
+    click("look-inside", cx);
+    let said = words(window, cx);
+    assert!(
+        said.iter()
+            .any(|text| text.contains("a.toml: it is too large")),
+        "{said:?}"
+    );
+}

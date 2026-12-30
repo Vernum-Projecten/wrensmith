@@ -18,11 +18,11 @@ use wrensmith_desktop::start::First;
 
 use super::parts;
 use crate::window::places;
-use crate::{layouts, preferences};
+use crate::{layouts, preferences, tools};
 
-/// How long the end waits for the last choices to be saved. Windows gives an app five
-/// seconds at shutdown.
-const LAST_SAVES: Duration = Duration::from_secs(2);
+/// How long the end waits for the last choices to be saved and for programs to end. Windows
+/// gives an app five seconds at shutdown.
+const LAST_WORK: Duration = Duration::from_secs(3);
 
 /// How long a failed run waits for its log.
 const LAST_LINES: Duration = Duration::from_secs(1);
@@ -67,16 +67,18 @@ pub(super) fn end(ending: Ending, cx: &mut App) {
         preferences::save_the_rest(cx),
         places::save_the_rest(cx),
         layouts::save_the_rest(cx),
+        tools::end_all(cx),
     ];
     let saved = cx
         .foreground_executor()
-        .block_with_timeout(LAST_SAVES, async {
-            for save in last.into_iter().flatten() {
-                save.await;
+        .block_with_timeout(LAST_WORK, async {
+            // All of them run already, so this waits for the slowest one only.
+            for work in last.into_iter().flatten() {
+                work.await;
             }
         });
     if saved.is_err() {
-        tracing::warn!("the last changes were not saved in time");
+        tracing::warn!("the last work was not finished in time");
     }
     let noted = match run {
         Some(run) if ending == Ending::Failed => {

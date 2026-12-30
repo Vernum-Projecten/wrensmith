@@ -1,0 +1,28 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The real engine in a process of its own, with a graphics card or a driver that draws without
+//! one.
+
+#![expect(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::panic_in_result_fn,
+    clippy::print_stdout,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+
+mod app_side;
+mod ending;
+mod hostile;
+mod joining;
+mod limits;
+mod measure;
+mod net;
+mod pictures;
+mod project;
+mod scenes;
+
+/// The engine that Cargo built for these tests.
+const ENGINE: &str = env!("CARGO_BIN_EXE_wrensmith_engine");

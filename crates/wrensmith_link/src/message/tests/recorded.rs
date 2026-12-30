@@ -16,8 +16,8 @@ use serde::de::DeserializeOwned;
 use super::super::key::NAMED_KEYS;
 use super::super::{
     Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Modifiers,
-    NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question, Refusal,
-    Scroll, Text, ViewSize,
+    NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question, Reason,
+    ReasonCode, Refusal, Scroll, Text, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -208,6 +208,53 @@ fn inputs() -> Vec<Sample> {
     ]
 }
 
+/// Every code, because the name of each one stays for ever.
+const REASONS: [ReasonCode; 43] = [
+    ReasonCode::FileMissing,
+    ReasonCode::FileOutside,
+    ReasonCode::FileTooLarge,
+    ReasonCode::FileRefused,
+    ReasonCode::FileBroken,
+    ReasonCode::FileOfUnknownKind,
+    ReasonCode::PartMissing,
+    ReasonCode::ModelTooDeep,
+    ReasonCode::ModelNotATree,
+    ReasonCode::ModelTooLarge,
+    ReasonCode::PictureTooLarge,
+    ReasonCode::PictureTooLong,
+    ReasonCode::PictureOfWrongShape,
+    ReasonCode::FileTakesLong,
+    ReasonCode::FileNeverEnds,
+    ReasonCode::WorldOfBevy,
+    ReasonCode::NotAFile,
+    ReasonCode::NotAScene,
+    ReasonCode::NotUtf8,
+    ReasonCode::SceneTooDeep,
+    ReasonCode::SceneTooLarge,
+    ReasonCode::WrongSign,
+    ReasonCode::EndsTooEarly,
+    ReasonCode::SceneBroken,
+    ReasonCode::UnknownComponents,
+    ReasonCode::NotComponents,
+    ReasonCode::Templates,
+    ReasonCode::OtherScenes,
+    ReasonCode::ValueRefused,
+    ReasonCode::TextTooLarge,
+    ReasonCode::OtherRelationships,
+    ReasonCode::WouldGetLost,
+    ReasonCode::NoMemoryForFile,
+    ReasonCode::MoreProblems,
+    ReasonCode::SecondWindow,
+    ReasonCode::DrawnByTheProcessor,
+    ReasonCode::EngineBroke,
+    ReasonCode::MemoryFull,
+    ReasonCode::GraphicsLost,
+    ReasonCode::GraphicsHang,
+    ReasonCode::GraphicsMemoryFull,
+    ReasonCode::GraphicsFailed,
+    ReasonCode::SystemRefused,
+];
+
 fn from_the_engine() -> Vec<Sample> {
     let refusal = |name, refusal: Refusal| sample(name, Kind::Refusal, &refusal);
     vec![
@@ -217,8 +264,29 @@ fn from_the_engine() -> Vec<Sample> {
             &Event::Problem {
                 file: Some(path("assets/house.glb")),
                 text: text("the file is missing"),
+                reason: None,
             },
         ),
+        sample(
+            "problem_with_reason",
+            Kind::Event,
+            &Event::Problem {
+                file: None,
+                text: text("the engine does not know these"),
+                reason: Some(Reason {
+                    more: 7,
+                    ..Reason::new(ReasonCode::UnknownComponents)
+                        .with("village::Goblin")
+                        .with("village::House")
+                }),
+            },
+        ),
+        sample(
+            "preparing",
+            Kind::Event,
+            &Event::Preparing { goes_on: true },
+        ),
+        sample("reasons", Kind::Event, &REASONS.to_vec()),
         refusal("not_understood", Refusal::NotUnderstood),
         refusal("not_answered", Refusal::NotAnswered),
         refusal("cancelled", Refusal::Cancelled),
@@ -229,6 +297,7 @@ fn from_the_engine() -> Vec<Sample> {
             "project_not_readable",
             Refusal::ProjectNotReadable {
                 problem: text("no rights"),
+                reason: None,
             },
         ),
         refusal("scene_not_found", Refusal::SceneNotFound),
@@ -237,6 +306,15 @@ fn from_the_engine() -> Vec<Sample> {
             Refusal::SceneNotReadable {
                 problem: text("a bracket is missing"),
                 line: Some(12),
+                reason: None,
+            },
+        ),
+        refusal(
+            "scene_not_readable_with_reason",
+            Refusal::SceneNotReadable {
+                problem: text("the file is too large"),
+                line: None,
+                reason: Some(Reason::new(ReasonCode::FileTooLarge).with("16")),
             },
         ),
         refusal("scene_not_open", Refusal::SceneNotOpen),

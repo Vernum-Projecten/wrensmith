@@ -74,10 +74,46 @@ scene, draws the 3D view, and handles selection, editing and undo. The shell sen
 it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
 has one place to land.
 
+This is what is built. It opens scenes and draws them. Selection, editing, undo and moving the
+camera of the view are not built, and the app does not start the engine yet.
+
+- **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
+  input, finds what can draw, and joins. Started by hand it says so and ends.
+- **Main loop.** One round takes the messages, lets every system of Bevy work, and draws when
+  something changed. After a message the next round comes at once, at most 120 times a second.
+  While something moves there are 60 a second. When nothing happens the pause doubles up to one
+  second, and nothing is drawn.
+- **Pictures.** Bevy draws into a picture of the asked size. The graphics card copies it into one
+  of three buffers, and a thread of its own sends it. While no buffer is free, the engine draws
+  nothing, so a slow computer gets no pile of work. A picture that lacks something, because
+  Bevy still makes the programs for the graphics card, waits up to 2 seconds. After that the app
+  gets it, and hears `Preparing` until the view is complete. On Windows the compiler for DirectX 12
+  makes the difference ([ADR 0040](adr/0040-directx-compiler.md)). A picture that cannot be read is
+  drawn again.
+- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A disk thread reads them. The
+  camera of the view starts where the first camera of the scene stands, flat or with depth, and
+  the cameras of the scene draw nothing.
+- **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
+  has and not where it is, so the engine takes the place on an American keyboard.
+- **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
+  on. It has an English text and a code with values, so the app can say it in another language. The log holds only our own lines, without content of the project (Q-15). `RUST_LOG` does
+  not change that.
+- **Ends.** Each end can be told apart:
+
+| What happens | What the app hears | Exit code |
+| --- | --- | --- |
+| The app asks for the end | An answer, then `Left(Asked)` | 0 |
+| The app is gone | Nothing. The engine ends by itself, at the latest after a second, also in the middle of its work | 1 |
+| Nothing can draw | `Left(NoGraphics)` | 1 |
+| A panic, a graphics card that refuses or is lost, too much memory, or files that never end | A `Problem` with the scene when it can still be sent, then `Lost` | 101 |
+
+The app has to read the standard error of the engine all the time, or the engine stops when that
+is full.
+
 ### Messages and pictures
 
 `wrensmith_link` connects the two ([ADR 0012](adr/0012-process-protocol.md),
-[ADR 0037](adr/0037-pictures-without-shared-memory.md)). It is built, and what uses it is not.
+[ADR 0037](adr/0037-pictures-without-shared-memory.md)). It is built. The engine uses it, and the app does not yet.
 
 ```mermaid
 sequenceDiagram
@@ -108,8 +144,9 @@ sequenceDiagram
 - **When the engine dies,** every open question ends at once. The app knows which project and
   scenes were open. The next engine opens the scenes again one after the other, each after a
   picture of the one before. So a scene that crashes it again is known, and the user can leave it
-  closed (Q-12, Q-19). A scene that crashes the engine later, for example when a model arrives
-  after the first picture, is not found this way.
+  closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
+  refuses it or the memory runs out, only that one is left closed. A scene that makes the engine
+  panic after its first picture is not found.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
@@ -303,7 +340,7 @@ What it does not do:
 
 ### Opening, making and building a project
 
-The part without a window is built. The screens are not. [ADR 0038](adr/0038-open-trust-and-create.md)
+The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)
 has the reasons.
 
 - **Looking.** `look_at` in `wrensmith_project` says whether a folder holds a game, which package it
@@ -337,6 +374,13 @@ has the reasons.
   last 64 KiB of Cargo's words, so nobody has to listen for it to go on. It ends as built, stopped,
   failed or not started. A failure says whether it was the code, the linker, the network, a full disk, a
   missing toolchain, linker or library, or something else.
+
+In the app, `tools` has the one `Programs` and the files of Git, `computer` the check, `home` the
+start screen, `opening` the way from a folder to a window, and `project` one open project with its
+build. `projects` holds what they share: the list, and which project has which window. Reading,
+looking and building run in the background. An `opening` is one at a time, and a second one waits.
+A `Project` belongs to its window, so its build ends with it. `project::Project` keeps the proof of
+trust, and a build asks for a new one each time.
 
 What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
 milliseconds to minutes. It does not tell where a project without Git was downloaded from.
@@ -421,7 +465,7 @@ sequenceDiagram
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
-| `wrensmith_build` | The check of the computer, a new Git repository and the build of a game | No |
+| `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |

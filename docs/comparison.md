@@ -5,8 +5,8 @@
 
 What people expect from a game editor, and what Wrensmith plans for it. Unreal Engine,
 Unity and Godot were read on 29 December 2026, mostly at the level of their manuals.
-The [research](research.md#game-editors) has the sources. Nothing in the last column
-is built.
+The [research](research.md#game-editors) has the sources. The last column
+is the plan, and the [README](../README.md#where-it-stands) says what is built.
 
 "First release" and "After it" follow the Must and Should levels in the
 [requirements](requirements.md).
@@ -16,7 +16,9 @@ is built.
 | Scene, 3D view, inspector, assets | All three | First release |
 | 2D games, also mixed with 3D | All three | Scenes with pictures in the first release. Tiles and animation with pictures after it, see [ADR 0034](adr/0034-2d-and-3d.md) |
 | Templates that copies follow | Blueprints, prefabs, scenes | After it, format decided now |
-| Undo history as a list | All three | Undo in the first release, the list after it |
+| Undo | Godot has a list for each scene and one for everything else. Unity and Unreal keep the steps of the editor in one place | First release, with a list for each scene, see [ADR 0020](adr/0020-commands-and-undo.md) |
+| Undo history as a list | All three | After it |
+| Going back to an earlier state of the whole project | Unity records one before each message to its own AI assistant. Unreal has automatic copies, and recovery after a crash. For Godot we found only Git | First release. Before each session of any AI tool, and when you ask, see [ADR 0007](adr/0007-git-checkpoints.md) |
 | Code beside the game | Godot has its own editor, the others open another program | First release |
 | Physics and collisions | All three | After it, library chosen |
 | Controls for keyboard and controller | All three | After it, library chosen |

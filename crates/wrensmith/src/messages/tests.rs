@@ -8,16 +8,17 @@
     reason = "windows have their size in pixels"
 )]
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use async_channel::Receiver;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, px, size};
 
-use super::{Board, FileManager, Message, Offer, Topic, show, withdraw, words};
+use super::{Board, FileManager, Message, Offer, Topic, card_in, show, withdraw, words};
 use crate::MainWindow;
 use crate::language::Text;
 use crate::theme::{InterfaceSize, Look, look, set_look};
@@ -97,14 +98,14 @@ pub(crate) fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppCon
     .unwrap()
 }
 
-/// Records what the file manager is asked to show.
-pub(crate) fn watch_file_manager(cx: &mut TestAppContext) -> Rc<RefCell<Vec<PathBuf>>> {
-    let shown = Rc::new(RefCell::new(Vec::new()));
-    let seen = Rc::clone(&shown);
+/// Takes the place of the file manager, and returns what it is asked to show. The app looks for
+/// the file on a thread of its own, so a test waits for that.
+pub(crate) fn watch_file_manager(cx: &mut TestAppContext) -> Receiver<PathBuf> {
+    let (asks, asked) = async_channel::unbounded();
     cx.set_global(FileManager(Rc::new(move |path: &Path, _: &mut _| {
-        seen.borrow_mut().push(path.to_owned());
+        asks.try_send(path.to_owned()).unwrap();
     })));
-    shown
+    asked
 }
 
 fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
@@ -180,7 +181,7 @@ fn a_message_that_is_no_longer_true_goes_without_being_closed(cx: &mut TestAppCo
 /// Whether the list of GPUI Kit has the focus, which shows nothing.
 fn is_around_the_card(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     cx.update_window(window, |_, window, cx| {
-        let card = cx.global::<Board>().card.clone().unwrap();
+        let card = card_in(window, cx).unwrap();
         let focused = window.focused(cx);
         focused.is_some_and(|focused| focused != card && focused.contains(&card, window))
     })

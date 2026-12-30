@@ -17,5 +17,5 @@ paths: ["crates/wrensmith_engine/**"]
   frame.
 - Every scene edit is a command with an undo, whether a person or an AI makes it.
 - An invalid scene or asset is a reported error. The engine keeps running.
-- Keep a workaround for an upstream problem in one place, with
+- No workarounds. When a problem of Bevy itself cannot be solved on our side, handle it in one place, with
   `// TODO(#n):` naming the issue that removes it.

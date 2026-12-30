@@ -14,7 +14,7 @@ mod saved;
 
 use std::cell::Cell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
@@ -22,9 +22,11 @@ use gpui_kit::{
     Action, AnyWindowHandle, App, AppContext, Bounds, Context, Entity, Focusable, IntoElement,
     MouseButton, Pixels, Point, Render, Role, TestAppContext, Window, div, point, px, size,
 };
+use wrensmith_project::ProjectRoot;
 use wrensmith_project::layout::{Layout, LayoutFiles, LayoutOwner};
 
 use super::{QUIET, Workspace};
+use crate::CloseWindow;
 use crate::bars::{self, Spot};
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{Menus, State};
@@ -32,9 +34,8 @@ use crate::messages::Topic;
 use crate::messages::tests::{live_words, open_topics};
 use crate::panels::tests::{add_all, kinds};
 use crate::panels::{self, Side, Toggle};
-use crate::process::tests::{folders, start_app_with, start_in_front};
+use crate::process::tests::{folders, open_window, project, start_app_with, start_in_front};
 use crate::theme::{InterfaceSize, Look, set_look};
-use crate::{CloseWindow, MainWindow};
 
 fn start(around: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
     start_in_front(around, add_all, cx)
@@ -108,9 +109,26 @@ fn wait(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// The project whose window [`start`] opens.
+fn owner(around: &Path) -> LayoutOwner {
+    fs::create_dir_all(project(around)).unwrap();
+    LayoutOwner::Project(ProjectRoot::open(project(around)).unwrap())
+}
+
+/// Returns the file with the layout of that project.
+fn layout_file(around: &Path) -> PathBuf {
+    // Only the app knows how it names the file, so it writes one elsewhere.
+    let elsewhere = tempfile::tempdir().unwrap();
+    let files = LayoutFiles::new(&folders(elsewhere.path()));
+    files.save(&owner(around), &Layout::default()).unwrap();
+    let mut made = fs::read_dir(elsewhere.path().join("data/layouts")).unwrap();
+    let name = made.next().unwrap().unwrap().file_name();
+    around.join("data/layouts").join(name)
+}
+
 fn saved(around: &Path) -> Option<Layout> {
     let files = LayoutFiles::new(&folders(around));
-    files.read(&LayoutOwner::App).unwrap()
+    files.read(&owner(around)).unwrap()
 }
 
 #[gpui_kit::test]
@@ -333,7 +351,7 @@ fn an_app_without_panels_offers_nothing_about_them(cx: &mut TestAppContext) {
     assert!(!names.iter().any(|name| name.starts_with("layout::")));
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        assert!(window.find("find").visible() && window.find("guide").visible());
+        assert!(window.find("home").visible());
         assert!(window.find_all_by_role(Role::Tab).is_empty());
     })
     .unwrap();
@@ -345,8 +363,7 @@ fn two_windows_have_panels_of_their_own(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let first = start(around.path(), cx);
     let one = workspace(cx);
-    cx.update(MainWindow::open).detach();
-    cx.run_until_parked();
+    open_window(&around.path().join("other"), cx);
     act(first, toggle("scene"), cx);
     let shown = |workspace: &Entity<Workspace>, cx: &TestAppContext| {
         cx.read(|cx| workspace.read(cx).is_on_screen("scene", cx))
@@ -378,7 +395,7 @@ fn a_quiet_window_does_nothing(cx: &mut TestAppContext) {
     let window = start_app_with(around.path(), prepare, cx);
     act(window, toggle("agent"), cx);
     wait(cx);
-    let file = around.path().join("data/layouts/app.toml");
+    let file = layout_file(around.path());
     fs::remove_file(&file).unwrap();
     let before = drawn.get();
     assert!(before > 0);

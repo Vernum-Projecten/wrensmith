@@ -13,6 +13,7 @@ use crate::app::{AskError, MeetError};
 use crate::channel::Stream;
 use crate::engine::{FromApp, JoinError, Link, knock_for_tests};
 use crate::handshake::{Greeting, Protocols, Token};
+use crate::in_time::finish;
 use crate::message::{Asked, CloseProject, Done, End};
 use crate::wire::{Kind, LARGEST_GREETING, Writer};
 
@@ -56,7 +57,7 @@ fn strangers_do_not_come_in_and_the_engine_still_does() -> Outcome {
     let engine = thread::spawn(move || knock_for_tests(&invitation, introduction()));
     let app = door.wait(&expected(NO_PULSE), LONG)?;
     assert_eq!(app.introduction(), &introduction());
-    assert!(engine.join().expect("no panic").is_ok());
+    assert!(finish("the engine joins", engine).is_ok());
     for stranger in [silent, loud, liar, early] {
         let mut stranger = &stranger;
         // Writing fails when the door has closed the connection, and reading ends then.
@@ -96,9 +97,9 @@ fn strangers_who_talk_slowly_only_keep_the_engine_waiting_for_a_moment() -> Outc
     let engine = thread::spawn(move || Link::join(invitation, introduction(), LONG));
     let app = door.wait(&expected(NO_PULSE), LONG)?;
     assert_eq!(app.introduction(), &introduction());
-    assert!(engine.join().expect("no panic").is_ok());
+    assert!(finish("the engine joins", engine).is_ok());
     drop(stop);
-    slow.join().expect("no panic");
+    finish("the slow strangers", slow);
     Ok(())
 }
 
@@ -126,7 +127,7 @@ fn an_invitation_counts_once() -> Outcome {
         thread::spawn(move || Link::join(invitation, introduction(), LONG))
     };
     let _app = door.wait(&expected(NO_PULSE), LONG)?;
-    let _first = first.join().expect("no panic")?;
+    let _first = finish("the first engine joins", first)?;
     let second = Link::join(invitation, introduction(), LONG);
     assert!(
         matches!(second, Err(JoinError::Connection(_))),
@@ -186,7 +187,7 @@ fn an_engine_is_not_asked_what_it_cannot_do() -> Outcome {
     known.abilities = known.abilities.without::<CloseProject>();
     let engine = thread::spawn(move || Link::join(invitation, known, LONG));
     let app = door.wait(&expected(NO_PULSE), LONG)?;
-    let link = engine.join().expect("no panic")?;
+    let link = finish("the engine joins", engine)?;
     assert!(!app.can::<CloseProject>() && app.can::<End>());
     let answer = app.ask(CloseProject {}, Duration::from_millis(50)).wait();
     assert_eq!(answer, Err(AskError::EngineCannot));
@@ -210,7 +211,7 @@ fn an_engine_that_does_not_come_is_noticed() -> Outcome {
     let stopper = door.stopper();
     let waiting = thread::spawn(move || door.wait(&expected(NO_PULSE), LONG));
     stopper.stop();
-    let waited = waiting.join().expect("no panic");
+    let waited = finish("the app stops waiting", waiting);
     assert!(matches!(waited, Err(MeetError::Stopped)));
     Ok(())
 }

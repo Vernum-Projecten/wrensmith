@@ -9,11 +9,14 @@
 //! cargo run -p wrensmith --release --example pictures -- --speed
 //! ```
 //!
-//! The second one times the frames of the main window and makes no pictures.
+//! The second one times the frames of the main window and makes no pictures. With `projects`
+//! behind the folder, only the screens around opening a project are drawn.
 
+mod desk;
 mod frame;
 mod gallery;
 mod messages;
+mod projects;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -23,8 +26,8 @@ use std::sync::Arc;
 
 use gpui_kit::component::WindowExt;
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Pixels, Size, WindowOptions,
-    assets::Assets, platform, px, size,
+    AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Pixels, Size, WindowOptions, platform,
+    px, size,
 };
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, set_look};
 use wrensmith::{About, MainWindow};
@@ -46,16 +49,26 @@ const LOOKS: [(Brightness, Contrast, u16, &str); 6] = [
 
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
 fn main() -> Result<(), Box<dyn Error>> {
+    // The app starts other programs through itself, and here this program is the app.
+    if wrensmith_process::guard::stand_when_asked(std::env::args_os()) {
+        return Ok(());
+    }
     let wanted = std::env::args().nth(1).ok_or("say in which folder")?;
     if wanted == "--speed" {
         return frame::measure();
     }
     let folder = PathBuf::from(wanted);
     std::fs::create_dir_all(&folder)?;
+    if std::env::args()
+        .nth(2)
+        .is_some_and(|only| only == "projects")
+    {
+        return projects::draw_all(&folder);
+    }
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text,
-        Arc::new(Assets),
+        Arc::new(wrensmith::Icons),
         platform::current_headless_renderer,
     );
     cx.update(wrensmith::start);
@@ -117,7 +130,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     })?;
     picture(&mut cx, page, &folder.join("gallery-dialog.png"))?;
     frame::draw_all(&folder)?;
-    messages::draw_all(&folder)
+    messages::draw_all(&folder)?;
+    projects::draw_all(&folder)
 }
 
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]

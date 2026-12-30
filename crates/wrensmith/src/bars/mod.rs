@@ -7,6 +7,7 @@
 //! moving the others. A spot that nothing fills takes no room, and the bar at the bottom is
 //! there only when it has something to say.
 
+mod all_projects;
 mod layout;
 mod search;
 #[cfg(test)]
@@ -33,9 +34,11 @@ use crate::workspace::Workspace;
 /// A fixed place in one of the bars, in the order of the designs.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Spot {
-    /// At the top, at the start: saving, undo and redo.
+    /// At the top, at the start of the window of a project: the way back to all projects.
+    Home,
+    /// Behind it: saving, undo and redo.
     Edit,
-    /// Behind it: the switch between Scene and Code.
+    /// Behind these: the switch between Scene and Code.
     Places,
     /// At the top, in the middle: playing the game.
     Game,
@@ -170,6 +173,7 @@ pub(crate) struct Bars {
 impl Bars {
     pub(crate) fn new(
         workspace: Option<&Entity<Workspace>>,
+        has_project: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
@@ -183,6 +187,9 @@ impl Bars {
         let mut items: BTreeMap<_, _> = builds
             .map(|(spot, build)| (spot, build(window, cx)))
             .collect();
+        if has_project {
+            items.insert(Spot::Home, cx.new(|_| all_projects::AllProjects).into());
+        }
         items.insert(Spot::Find, cx.new(|_| search::Search).into());
         if let Some(workspace) = workspace {
             let layout = cx.new(|cx| layout::LayoutMenu::new(workspace.clone(), cx));
@@ -212,14 +219,14 @@ impl Bars {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(self.row(&[Spot::Edit, Spot::Places], cx)),
+                    .child(self.row(&[Spot::Home, Spot::Edit, Spot::Places], cx)),
             )
             .child(self.row(&[Spot::Game], cx))
             .child(
                 h_flex()
                     .flex_row_dir(cx)
                     .flex_1()
-                    .justify_end()
+                    .justify_flex_end()
                     .child(self.row(&[Spot::Find, Spot::Project, Spot::Layout], cx)),
             )
     }

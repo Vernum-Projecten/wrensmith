@@ -35,6 +35,118 @@ examples, and the crates named here. Nothing was run.
 - Rendering: atmosphere, volumetric fog, bloom, reflections, decals, lightmaps, and an
   experimental ray traced light called Solari.
 
+### Bevy without a window
+
+Read on 30 December 2026 in the source of Bevy 0.20.1 and wgpu 30.0.2, and in the examples
+[`headless_renderer`](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/app/headless_renderer.rs)
+and
+[`externally_driven_headless_renderer`](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/app/externally_driven_headless_renderer.rs).
+Where it says so, `wrensmith_engine` ran it.
+
+| Part of Bevy | Used | Why |
+| --- | --- | --- |
+| `initialize_renderer`, `RenderCreation::Manual` | Yes | It panics when nothing can draw. We call it before joining the app and catch that |
+| `ScheduleRunnerPlugin` | No | It works all the time, sleeps too long (41 of 60 pictures in S1) and hears no message |
+| `Readback` | No | It copies each picture once more, delivers a round later, does not say which input a picture shows, and panics when the buffer cannot be read |
+| `PipelinedRenderingPlugin` | No | It draws beside the next round, so an input shows one picture later |
+| `LogPlugin` | No | It follows `RUST_LOG` and writes names and values of the project |
+| `TerminalCtrlCHandlerPlugin` | No | It ends the process at the next round, which is late in a still view |
+| `RenderErrorHandler`, `FallbackErrorHandler` | Yes | A system that returns an error does not end the engine |
+| `AssetReader` | Yes, with our own source | Sources are fixed when the app is built, and a project opens later. Bevy's reader follows links out of the folder |
+
+What we met when it ran:
+
+- The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
+  each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
+  keeps the messages.
+- Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
+  option for it does nothing. It draws without the ones that are not ready. So a Mac never shows
+  a picture with gaps, and tests on a Mac do not find that. `PipelineCache` tells which ones wait.
+- `extract_cameras` takes the format of a picture from what the graphics card had in the round
+  before, and `Rgba8UnormSrgb` when there was nothing. A new picture for each size of the view
+  had a first round with other pipelines, and was empty. So the view keeps one picture and
+  changes its size.
+- lavapipe of Mesa 26.2.4 on arm64 offers cooperative matrices and refuses them, and then Bevy
+  finds no graphics card. `WGPU_SETTINGS_PRIO=webgpu` avoids that. On x86-64 it works.
+- `camera_system` does not notice when the target of a camera becomes another picture, so the
+  engine marks the projection as changed.
+- When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The
+  callback of the device for that comes first. After `destroy` it can be dropped without a call,
+  when another callback panics beside it. So the engine takes that for the news too.
+- A file that is dropped is forgotten only after some rounds. A file with the same name in the
+  next project would show the old one, so the engine waits for that.
+- `DynamicWorld` refuses a whole file for one unknown type.
+- Without its feature `debug`, Bevy does not say which system failed.
+
+### Crates of the engine
+
+Read on 30 December 2026 on crates.io and in the source.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`bevy`](https://docs.rs/bevy/0.20.1/bevy/) | 0.20.1 | MIT or Apache-2.0 | Draws, with 12 of its features. The Bevy project | It is the engine |
+| [`jackdaw_bsn`](https://docs.rs/jackdaw_bsn/0.20.2/jackdaw_bsn/) | 0.20.2 | MIT or Apache-2.0 | Reads `.bsn`. An internal crate of Jackdaw | One folder, when Bevy has its own reader |
+| [`image`](https://docs.rs/image/0.25.10/image/), [`ktx2`](https://docs.rs/ktx2/0.5.0/ktx2/), [`base64`](https://docs.rs/base64/0.23.1/base64/) and [`percent-encoding`](https://docs.rs/percent-encoding/2.3.2/percent_encoding/) | 0.25.10, 0.5.0, 0.23.1, 2.3.2 | MIT or Apache-2.0, and `ktx2` Apache-2.0 only | Measure pictures, also inside a model. Bevy brings all four, so nothing new is compiled | Some lines |
+| [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | Tells how much memory the engine and the computer have. Guillaume Gomez | One file |
+| [`libproc`](https://docs.rs/libproc/0.15.0/libproc/) | 0.15.0 | MIT | The memory of a process on macOS with what is packed. It needs `bindgen` and the tools of Xcode to build, on macOS only. Andrew Mackenzie | One function |
+| [`log`](https://docs.rs/log/0.4.35/log/) | 0.4.35 | MIT or Apache-2.0 | Hears the warnings of `jackdaw_bsn`. The Rust project | Some lines |
+
+- `ImageReader` of the crate `image` has limits (`image::Limits`), and Bevy 0.20.1 turns them off
+  with `no_limits()`. `ImageLoaderSettings` has no way to turn them on, and models do not use it.
+- `Process::memory` of `sysinfo` is what stands in memory. On a full Mac it stayed below 1000 MiB
+  while the engine took 4 GB. The whole is `ri_phys_footprint` on macOS, `VmRSS` and `VmSwap` in
+  `/proc` on Linux, and `virtual_memory` of `sysinfo` on Windows, which is `PrivateUsage` there.
+- `sysinfo` lists every process of the computer for each look on Windows, and one look at one
+  process took 0.05 ms on an Apple M5 Pro.
+- `wgpu` 30.0.2 keeps the scopes that catch errors for each thread only with its feature `std`, and
+  Bevy 0.20.1 leaves that out. An error of any thread then counts for the shader that Bevy makes at
+  that moment: the shader is refused for good, and the error is lost. We ran it with llvmpipe. The
+  engine turns `std` on. <https://docs.rs/wgpu/30.0.2/wgpu/struct.Device.html#method.push_error_scope>
+- `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
+  `deny.toml` allows it.
+- `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.
+
+### The engine in numbers
+
+Measured on 30 December 2026 on one Apple M5 Pro with macOS, in a release build. Other programs
+kept the computer busy meanwhile, so the slow ends are too high. Windows, Linux and drawing with
+the processor were **not measured yet**. The scenes are 400 and 5000 cubes with one light and
+shadows.
+
+| | 400, 1280 by 800 | 5000, 1280 by 800 | 400, 3200 by 2000 | 5000, 3200 by 2000 |
+| --- | --- | --- | --- | --- |
+| From an input to its picture in the app, the middle one | 6.1 ms | 6.1 ms | 12.0 ms | 12.5 ms |
+| The same, for the slowest 5% | 15.0 ms | 14.8 ms | 17.3 ms | 19.6 ms |
+| Processor in a still view, of one core | 0.2% | 0.4% | 0.4% | 0.4% |
+| Processor at 54 inputs and pictures a second | 47% | 44% | 49% | 47% |
+| Memory | 192 MB | 192 MB | 237 MB | 226 MB |
+
+- From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
+  empty picture, 254 ms until 400 cubes.
+- The first start of a program that was just built is slower: 0.5 to 0.9 seconds before it does
+  anything, because macOS looks at a new file. Once, with many other builds running, it took 13.6
+  seconds until the engine was in. That did not come back, and the cause is **not known**.
+- A still view costs the rounds that look for files. Four a second cost about 1%, so there is one.
+- The release program is 77 MB. With 6 jobs and no saved work, a development build takes 1:21
+  and a release build 3:50. After a change in our own code that is 7 seconds and 1:53.
+- To measure again, run the test `measure::` of `wrensmith_engine`. Its file says how.
+
+### The code of a game in the engine
+
+Learned while building the engine, for the issues that decide it. The first was tried, and the second
+with systems of a test, without a real game.
+
+- **Without the code.** Unknown components stay in the document and are named to the user. The
+  view lacks what they would draw.
+- **An engine built with the game.** `wrensmith_engine::run` takes a function that adds to the
+  Bevy app. A small program of the project could call it with the plugins of the game. It needs the same Bevy, and a build of Bevy for
+  each project.
+- **A library loaded while the engine runs** needs the same compiler, the same Bevy and
+  `unsafe` code. Bevy has a feature for linking itself that way, only for development.
+- **Descriptions of the types** from the running game would let the inspector show values, and draw
+  nothing.
+- The second and third way run code of the project in the engine, so they need a trusted project.
+
 ## Jackdaw
 
 Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
@@ -241,9 +353,8 @@ Read on 2026-12-30 on crates.io, docs.rs and in the source of each version, for 
   <https://learn.microsoft.com/en-us/windows/win32/memory/creating-named-shared-memory>
 - `memmap2` marks every way to map a file `unsafe`, because another process can change it.
   <https://docs.rs/memmap2/0.9.12/memmap2/struct.MmapOptions.html>
-- `BufferView` of wgpu 30.0.2, which Bevy 0.20.1 uses, is `AsRef<[u8]>` and `Send`, so the engine can hand the memory of the
+- `BufferView` of wgpu 30.0.2, which Bevy 0.20.1 uses, is `AsRef<[u8]>` and `Send`, so the engine hands the memory of the
   graphics card to the thread that sends. <https://docs.rs/wgpu/30.0.2/wgpu/struct.BufferView.html>
-  **Not run yet.**
 - GPUI 0.3.0 tells which sign a key has, and not where the key is. On a French keyboard the keys
   W, A, S and D are at other places, and a game cannot know that.
 - `subtle` would compare the token. Our own three lines do it, because only programs of the same
@@ -340,6 +451,19 @@ Read on 29 December 2026.
 - Not read: Unity's AI assistant, and the material, animation and terrain editors of
   these engines.
 
+- Undo and earlier states, read on 30 December 2026:
+  - Godot: [a list for each scene, and one for everything else](https://docs.godotengine.org/en/stable/classes/class_editorundoredomanager.html).
+  - Unity: [undo history](https://docs.unity3d.com/6000.3/Documentation/Manual/UndoWindow.html). Its AI assistant
+    records a [checkpoint](https://docs.unity3d.com/Packages/com.unity.ai.assistant@1.6/manual/checkpoints.html) at
+    each message, [with Git and outside the project](https://docs.unity3d.com/Packages/com.unity.ai.assistant@1.7/manual/checkpoints-reference.html).
+    Unity Spark lets a person [add one with a name](https://docs.unity.com/en-us/unity-spark/create/undo-restore/about-undo-restore).
+  - Unreal: [the undo buffer](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Editor/UnrealEd/UTransBuffer),
+    and the [Recovery Hub](https://dev.epicgames.com/documentation/en-us/unreal-engine/recovery-hub-in-unreal-engine),
+    a plugin that is off by default.
+  - AI tools: [Claude Code](https://code.claude.com/docs/en/checkpointing) follows the files that its own tools edit,
+    and not those that only a command changed. [Cursor](https://cursor.com/docs/agent/overview) and
+    [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/checkpointing.md) have checkpoints too.
+
 ## Where other editors put their tools
 
 Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
@@ -364,7 +488,7 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
 window and prints every registered type. It is on the branch
-[`test/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/test/bevy-values/spikes/bevy-values).
+[`spike/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/spike/bevy-values/spikes/bevy-values).
 
 - 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
   components.
@@ -1031,6 +1155,81 @@ The page about Cursor stands at an address of Grok, because the address of Curso
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
+### How a folder is written
+
+VS Code writes the home folder as `~` on macOS and Linux, and never on Windows. Read on 2026-12-30 in
+[`labels.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/base/common/labels.ts). We do the same.
+
+### Recent projects in the systems
+
+Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
+
+- `App::set_dock_menu` fills the menu of the Dock on macOS. `App::update_jump_list` sets the jump
+  list of Windows and returns what the person removed from it (`src/app.rs`).
+- Windows refuses a list that has an entry which the person just removed, so the app takes that
+  project out of its own list too.
+  <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-beginlist>
+- `App::add_recent_document` is there as well. We do not use it, because it takes no name and cannot
+  say that a project is missing.
+- GPUI has no such menu for Linux. The list is in the app and in File > Open recent there.
+- `icon_assets!` takes single icons from the full set, beside the default ones of `Assets`
+  (`gpui-kit-assets`, `src/lib.rs`). <https://gpui-kit.com/docs/assets>
+- `COLLAPSED_WIDTH` of `Sidebar` is 48 pixels at every text size (`gpui-component`,
+  `src/sidebar/mod.rs`).
+
+### Questions, windows and running a game
+
+Read on 2026-12-30.
+
+- Firefox keeps the buttons of a dialog off for 1000 milliseconds, with
+  `security.dialog_enable_delay`.
+  <https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js>
+- AppKit asks an app whether it ends after its last window, and either answer is allowed
+  (`applicationShouldTerminateAfterLastWindowClosed`). The page about windows in the Human Interface
+  Guidelines says nothing about an app without windows.
+  <https://developer.apple.com/documentation/appkit/nsapplicationdelegate/applicationshouldterminateafterlastwindowclosed(_:)>
+- `cargo run` builds what changed and starts the program in the folder where Cargo was started. It sets
+  `CARGO_MANIFEST_DIR` for the program too, which our own test shows.
+  <https://doc.rust-lang.org/cargo/commands/cargo-run.html>
+- Cargo writes "Running" with the program to its errors just before it starts it, and "could not
+  determine which binary to run" when a project has several (`src/ops/cargo_run.rs`, Cargo 1.101,
+  tried here).
+- `mount` of macOS lists every disk with `getmntinfo` and `MNT_NOWAIT`, so it waits for none of them.
+  `sysinfo` 0.40.5 asks each disk and leaves out those of a network.
+  <https://github.com/apple-oss-distributions/diskdev_cmds/blob/main/mount.tproj/mount.c>
+- An area with a scroll bar of GPUI Kit 1.2.0 scrolls to what gets the focus with the keyboard, and a
+  plain `overflow_y_scroll` does not (`gpui-base`, `src/reveal_tab_focus.rs`).
+
+## When a pipe of Windows closes
+
+Read on 30 December 2026 in the documentation of Microsoft and the source of `interprocess` 2.4.11.
+
+- `FlushFileBuffers` on a pipe returns only when the other side has read everything, and has no
+  time limit.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-flushfilebuffers>
+- `interprocess` does not close a pipe with unread data when it is dropped. It gives the pipe to a
+  thread that calls this function first. One thread serves several pipes in turn, so a pipe that
+  nobody reads also keeps the next one open. Windows closes them all when the process ends.
+- A read that waits in another thread keeps the pipe open too, and the library cannot end it.
+- So neither side can take closing for a sign while the other process still runs. The app writes one
+  byte on the connection for pictures when it leaves.
+
+## The compiler for DirectX 12
+
+Read on 30 December 2026. The newest release of the DirectX Shader Compiler is v1.10.2611 of
+2 December 2026, with libraries for x64, ARM64 and x86. `dxcompiler.dll` has 22.5 MB for x64 and
+23.8 MB for ARM64. wgpu 30.0.2, which Bevy 0.20.1 uses, asks for v1.8.2502 or newer in the
+documentation of `Dx12Compiler`. <https://docs.rs/wgpu-types/30.0.2/wgpu_types/enum.Dx12Compiler.html>
+<https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611>
+
+The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`
+covers the finished files, allows bringing them along in an app for Windows, and lists duties for
+that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
+
+The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
+`static-dxc`. Its `build.rs` fetches a library with `curl` from
+<https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
 ## Checkpoints
 
 Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
@@ -1126,6 +1325,8 @@ of them changes. We did not measure how much that saves.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
 ## Still to verify
+
+- Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
   and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes

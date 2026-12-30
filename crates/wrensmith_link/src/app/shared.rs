@@ -136,6 +136,7 @@ impl Shared {
     pub(super) fn leave(&self) {
         self.outbox.put_always(Outgoing::Goodbye);
         self.outbox.close();
+        self.connection.pictures.say_gone();
         // Nobody takes these any more, and the reader must not wait for that.
         self.news.close();
         self.pictures.close();
@@ -156,6 +157,7 @@ impl Shared {
         self.settled.close();
         self.news.put_always(News::Gone { how, state });
         self.news.close();
+        self.connection.pictures.say_gone();
         self.connection.messages.close();
         self.connection.pictures.close();
         self.over.close();

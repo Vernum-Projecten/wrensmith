@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::Text;
+use super::{Reason, Text};
 
 /// Why the engine gives no result.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, thiserror::Error)]
@@ -34,6 +34,9 @@ pub enum Refusal {
     ProjectNotReadable {
         /// What the system said.
         problem: Text,
+        /// The same for an app that speaks another language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
     },
     /// The scene is not there.
     #[error("the scene does not exist")]
@@ -46,6 +49,9 @@ pub enum Refusal {
         /// The line, counted from 1, when it is known.
         #[serde(default)]
         line: Option<u32>,
+        /// What is wrong, for an app that speaks another language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
     },
     /// The scene is not open.
     #[error("the scene is not open")]

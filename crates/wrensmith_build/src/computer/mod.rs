@@ -81,6 +81,8 @@ pub enum WhyUnknown {
     TookTooLong,
     /// The tool said something that this Wrensmith does not understand.
     StrangeAnswer,
+    /// The tool ended with this error of its own.
+    GaveAnError(String),
     /// The user has not agreed to the licence of Xcode yet, so it does not work.
     LicenceOfXcode,
     /// `rustup` is there, and no toolchain is chosen.
@@ -217,8 +219,20 @@ fn compiler(programs: &Programs, places: &Places) -> Result<Compiler, State> {
         {
             Err(State::Unknown(WhyUnknown::NoToolchain))
         }
+        _ if !ended.went_well() => Err(State::Unknown(gave_an_error(errors))),
         _ => Err(State::Unknown(WhyUnknown::StrangeAnswer)),
     }
+}
+
+/// Takes the first line in which a tool says what is wrong.
+fn gave_an_error(errors: &str) -> WhyUnknown {
+    /// More than this helps nobody on one line.
+    const MOST: usize = 300;
+    let mut lines = errors.lines();
+    let error = lines.find_map(|line| line.trim().strip_prefix("error: "));
+    error.map_or(WhyUnknown::StrangeAnswer, |error| {
+        WhyUnknown::GaveAnError(error.chars().take(MOST).collect())
+    })
 }
 
 fn rust(programs: &Programs, places: &Places) -> State {

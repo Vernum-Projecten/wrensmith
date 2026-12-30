@@ -33,7 +33,7 @@ fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
 }
 
 /// Saves a place on the screen that the tests have, or on one that is gone.
-fn save(around: &Path, which: Which, bounds: Rect, mode: WindowMode, cx: &mut TestAppContext) {
+fn save(around: &Path, which: &Which, bounds: Rect, mode: WindowMode, cx: &mut TestAppContext) {
     let screen = cx.update(|cx| screens::all(cx).remove(0));
     let place = WindowPlace {
         bounds,
@@ -79,8 +79,8 @@ fn both_windows_open_where_they_were(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let main = rect(100., 120., 1000., 700.);
     let about = rect(300., 320., 500., 450.);
-    save(around.path(), Which::Main, main, WindowMode::Normal, cx);
-    save(around.path(), Which::About, about, WindowMode::Normal, cx);
+    save(around.path(), &Which::Main, main, WindowMode::Normal, cx);
+    save(around.path(), &Which::About, about, WindowMode::Normal, cx);
     let before = fs::read(around.path().join("data/windows.toml")).unwrap();
     let window = start_app(around.path(), cx);
     assert_eq!(bounds(window, cx), screens::bounds(&main));
@@ -128,7 +128,7 @@ fn the_last_move_is_saved_when_the_window_or_the_app_ends(cx: &mut TestAppContex
 fn a_full_screen_window_keeps_the_size_that_it_returns_to(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let normal = rect(100., 120., 1000., 700.);
-    save(around.path(), Which::Main, normal, WindowMode::Normal, cx);
+    save(around.path(), &Which::Main, normal, WindowMode::Normal, cx);
     let window = start_app(around.path(), cx);
     cx.update_window(window, |_, window, _| window.toggle_fullscreen())
         .unwrap();
@@ -183,14 +183,14 @@ fn a_window_fits_on_the_screen_that_is_there(cx: &mut TestAppContext) {
             window_min_size: smallest,
             ..WindowOptions::default()
         };
-        let main = restore(Which::Main, options(), cx);
+        let main = restore(&Which::Main, options(), cx);
         let Some(WindowBounds::Maximized(bounds)) = main.window_bounds else {
             panic!("{:?}", main.window_bounds);
         };
         assert_eq!(bounds.origin, point(px(0.), px(0.)));
         assert_eq!(bounds.size, size(px(1920.), px(1080.)));
         assert_eq!(main.display_id, cx.primary_display().map(|main| main.id()));
-        let about = restore(Which::About, options(), cx);
+        let about = restore(&Which::About, options(), cx);
         let bounds = about.window_bounds.unwrap().get_bounds();
         assert!(bounds.right() <= px(1920.) && bounds.bottom() <= px(1080.));
         assert_eq!(
@@ -266,7 +266,7 @@ fn a_window_that_was_enlarged_later_can_become_normal_again(cx: &mut TestAppCont
         let normal = rect(100., 120., 1000., 700.);
         save(
             around.path(),
-            Which::Main,
+            &Which::Main,
             normal,
             WindowMode::FullScreen,
             cx,

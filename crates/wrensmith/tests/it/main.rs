@@ -4,6 +4,8 @@
 //! Tests of the app through its windows.
 
 mod about;
+#[path = "../../examples/pictures/desk.rs"]
+mod desk;
 mod direction;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod drawn;
@@ -14,6 +16,17 @@ mod main_window;
 mod menus;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod painted;
+#[expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a helper of a test may fail the test"
+)]
+mod person;
+mod playing;
+mod projects;
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+mod questions;
 mod theme;
 #[expect(
     clippy::unwrap_used,
@@ -21,5 +34,6 @@ mod theme;
     reason = "a helper of a test may fail the test"
 )]
 mod translations;
+mod troubles;
 #[cfg(windows)]
 mod windows_icon;

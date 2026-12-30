@@ -1,0 +1,217 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! A computer in a temporary folder, with a home folder, tools and projects of its own, so that
+//! nothing touches what the person has. The tests use it too.
+
+use std::ffi::OsString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use wrensmith::Outside;
+use wrensmith_build::computer::Places;
+use wrensmith_process::{Environment, Setup};
+use wrensmith_project::{Build, Folders, Surroundings, System, readable};
+
+/// Longer than the shell of this computer needs. It only runs out when something is wrong.
+pub(crate) const LONG: Duration = Duration::from_secs(180);
+
+pub(crate) struct Desk {
+    real: PathBuf,
+    _folder: tempfile::TempDir,
+    /// A program that begins as the app does, and so can start others.
+    helper: PathBuf,
+    variables: Vec<(OsString, OsString)>,
+    pub(crate) system: System,
+    /// Whether the shell or the registry says what programs get.
+    pub(crate) asks_the_system: bool,
+}
+
+impl Desk {
+    /// Makes a computer with the tools of this one.
+    pub(crate) fn new(helper: PathBuf) -> io::Result<Self> {
+        let folder = tempfile::tempdir()?;
+        let mut desk = Self {
+            // The system names a folder in this way, and macOS has a link here. No variable of
+            // Windows has the sign that it puts before it.
+            real: readable(&fs::canonicalize(folder.path())?).into_owned(),
+            _folder: folder,
+            helper,
+            variables: Vec::new(),
+            system: System::current(),
+            // On Windows the tools of the real computer are only in the registry.
+            asks_the_system: cfg!(windows),
+        };
+        // The folder of this Cargo also has its compiler, so no other one is used.
+        let cargo = std::env::var_os("CARGO").map(PathBuf::from);
+        let own = cargo.and_then(|cargo| Some(cargo.parent()?.to_owned()));
+        let usual = std::env::var_os("PATH").unwrap_or_default();
+        let folders = std::iter::once(desk.path("tools")).chain(own);
+        let path = std::env::join_paths(folders.chain(std::env::split_paths(&usual)));
+        desk.set("PATH", path.map_err(io::Error::other)?);
+        desk.set("HOME", desk.home());
+        desk.set("CARGO_HOME", desk.home().join(".cargo"));
+        desk.set("CARGO_NET_OFFLINE", "true");
+        // The user of this computer may have settings that sign or change things.
+        desk.set("GIT_CONFIG_GLOBAL", desk.home().join(".gitconfig"));
+        desk.set("GIT_CONFIG_NOSYSTEM", "1");
+        fs::create_dir_all(desk.home())?;
+        #[cfg(unix)]
+        {
+            desk.script("shell", "for command; do :; done\neval \"$command\"")?;
+            desk.set("SHELL", desk.path("shell"));
+            if System::current() == System::Linux {
+                // A computer that runs the tests does not need the libraries of Bevy.
+                desk.script("tools/pkg-config", "exit 0")?;
+                desk.script("tools/ldconfig", "echo libxkbcommon-x11.so.0")?;
+            }
+        }
+        for name in [
+            "CARGO_BUILD_JOBS",
+            "SystemRoot",
+            "PATHEXT",
+            "ComSpec",
+            "TEMP",
+            "TMP",
+            "USERPROFILE",
+            "SystemDrive",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramData",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                desk.set(name, value);
+            }
+        }
+        Ok(desk)
+    }
+
+    pub(crate) fn set(&mut self, name: &str, value: impl Into<OsString>) {
+        self.variables.retain(|(known, _)| known != name);
+        self.variables.push((name.into(), value.into()));
+    }
+
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
+        self.real.join(name)
+    }
+
+    pub(crate) fn home(&self) -> PathBuf {
+        self.path("ann")
+    }
+
+    /// Returns a folder of the person, where new projects go too.
+    pub(crate) fn games(&self) -> PathBuf {
+        self.home().join("games")
+    }
+
+    /// Returns the folders of the app.
+    pub(crate) fn folders(&self) -> io::Result<Folders> {
+        let surroundings = Surroundings {
+            system: System::current(),
+            home: Some(self.home()),
+            temporary: self.real.clone(),
+            variables: std::collections::BTreeMap::new(),
+        };
+        Folders::find(Build::Release, &surroundings).map_err(io::Error::other)
+    }
+
+    /// Makes the app speak this language from its start on.
+    pub(crate) fn speak(&self, language: &str) -> io::Result<()> {
+        let text = format!("interface.language = \"{language}\"\n");
+        write(&self.folders()?.settings().join("settings.toml"), &text)
+    }
+
+    pub(crate) fn outside(&self) -> Outside {
+        let environment: Environment = self.variables.iter().cloned().collect();
+        let mut setup = Setup::new(environment, self.helper.clone(), self.path("records"));
+        setup.shell_limit = LONG;
+        setup.asks_the_system = self.asks_the_system;
+        let is_real = self.system == System::current();
+        let mut places = Places::usual(self.path("neutral"));
+        if !is_real {
+            places.system = self.system;
+            places.program_files = Some(self.path("Program Files"));
+            places.os_release = vec![self.path("os-release")];
+            places.apple = self.path("apple");
+        }
+        Outside {
+            setup,
+            places,
+            cargo_home: Some(self.home().join(".cargo")),
+            user_behind_sudo: None,
+        }
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn write(&self, name: &str, text: &str) -> io::Result<()> {
+        write(&self.path(name), text)
+    }
+
+    /// Writes a script that can be started, and that stands for a program of the system.
+    #[cfg(unix)]
+    pub(crate) fn script(&self, name: &str, text: &str) -> io::Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        self.write(name, &format!("#!/bin/sh\n{text}\n"))?;
+        fs::set_permissions(self.path(name), fs::Permissions::from_mode(0o700))
+    }
+
+    /// Writes a game that uses a crate called `bevy` in its own folder, so nothing is downloaded.
+    pub(crate) fn game(&self, name: &str, main: &str) -> io::Result<PathBuf> {
+        let folder = self.games().join(name);
+        write(
+            &folder.join("Cargo.toml"),
+            &format!(
+                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+                 [dependencies]\nbevy = {{ path = \"bevy\" }}\n[workspace]\n"
+            ),
+        )?;
+        write(&folder.join("src/main.rs"), main)?;
+        write(
+            &folder.join("bevy/Cargo.toml"),
+            "[package]\nname = \"bevy\"\nversion = \"0.20.1\"\nedition = \"2024\"\n",
+        )?;
+        write(&folder.join("bevy/src/lib.rs"), "pub fn run() {}\n")?;
+        Ok(folder)
+    }
+
+    /// Writes a game that gets Bevy from crates.io. It can be looked at, and not built.
+    pub(crate) fn real_game(&self, name: &str, bevy: &str) -> io::Result<PathBuf> {
+        let folder = self.games().join(name);
+        write(
+            &folder.join("Cargo.toml"),
+            &format!(
+                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+                 [dependencies]\nbevy = \"{bevy}\"\n"
+            ),
+        )?;
+        write(&folder.join("src/main.rs"), "fn main() {}\n")?;
+        Ok(folder)
+    }
+}
+
+pub(crate) fn write(file: &Path, text: &str) -> io::Result<()> {
+    fs::create_dir_all(file.parent().unwrap_or(file))?;
+    fs::write(file, text)
+}
+
+/// Asks `is_there` until it is so, while threads and programs of the computer do their work.
+/// `step` lets the app go on, and `limit` is for when something is wrong.
+pub(crate) fn wait_until(
+    limit: Duration,
+    mut step: impl FnMut(),
+    mut is_there: impl FnMut() -> bool,
+) -> bool {
+    let end = std::time::Instant::now() + limit;
+    loop {
+        step();
+        if is_there() {
+            return true;
+        }
+        if std::time::Instant::now() > end {
+            return false;
+        }
+        std::thread::yield_now();
+    }
+}

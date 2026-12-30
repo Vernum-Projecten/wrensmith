@@ -27,7 +27,7 @@ fn crashed(around: &Path, minutes: u64, files: &[&str]) -> String {
 }
 
 #[gpui_kit::test]
-fn two_crashes_and_a_broken_file_are_told_one_after_the_other(cx: &mut TestAppContext) {
+async fn two_crashes_and_a_broken_file_are_told_one_after_the_other(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     crashed(around.path(), 1, &["0001.log"]);
     let newest = crashed(around.path(), 2, &["0001.log", "crash-1.txt"]);
@@ -48,7 +48,7 @@ fn two_crashes_and_a_broken_file_are_told_one_after_the_other(cx: &mut TestAppCo
     );
     click("show-report", window, cx);
     let report = around.path().join(format!("logs/{newest}.crash-1.txt"));
-    assert_eq!(*shown.borrow(), [report]);
+    assert_eq!(shown.recv().await, Ok(report));
     click("close-message", window, cx);
     assert_eq!(open_topics(cx), []);
 }
@@ -79,7 +79,7 @@ fn a_crash_is_told_until_the_message_is_closed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_file_that_is_gone_shows_its_folder(cx: &mut TestAppContext) {
+async fn a_file_that_is_gone_shows_its_folder(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let run = crashed(around.path(), 1, &["0001.log"]);
     let window = start_app(around.path(), cx);
@@ -87,7 +87,7 @@ fn a_file_that_is_gone_shows_its_folder(cx: &mut TestAppContext) {
     settle(cx);
     fs::remove_file(around.path().join(format!("logs/{run}.0001.log"))).unwrap();
     click("show-log", window, cx);
-    assert_eq!(*shown.borrow(), [around.path().join("logs")]);
+    assert_eq!(shown.recv().await, Ok(around.path().join("logs")));
 }
 
 #[gpui_kit::test]

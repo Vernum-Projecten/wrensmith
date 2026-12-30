@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use serde::{Deserialize, Serialize};
+
+use super::Text;
+
+/// What a problem is, for an app that explains it in the language of the user.
+///
+/// The English text beside it says the same. Use that when the code is
+/// [`Unknown`](ReasonCode::Unknown).
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct Reason {
+    /// What it is.
+    pub code: ReasonCode,
+    /// The names and numbers that belong to it. Each code says which ones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub values: Vec<Text>,
+    /// How many values there are after these, when they are too many for one message.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub more: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde calls it with a reference"
+)]
+const fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
+impl Reason {
+    /// A reason that needs no values.
+    #[must_use]
+    pub const fn new(code: ReasonCode) -> Self {
+        Self {
+            code,
+            values: Vec::new(),
+            more: 0,
+        }
+    }
+
+    /// Adds a value.
+    #[must_use]
+    pub fn with(mut self, value: &str) -> Self {
+        self.values.push(Text::shortened(value));
+        self
+    }
+}
+
+impl ReasonCode {
+    /// Whether the scene that the problem names ended the engine. After the next start it would do
+    /// that again.
+    pub(crate) const fn blames_the_scene(self) -> bool {
+        matches!(
+            self,
+            Self::FileNeverEnds
+                | Self::MemoryFull
+                | Self::GraphicsMemoryFull
+                | Self::GraphicsFailed
+        )
+    }
+}
+
+/// The kinds of problems that the engine knows.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ReasonCode {
+    /// The file is not there.
+    FileMissing,
+    /// The path or a link in it leads out of the project.
+    FileOutside,
+    /// The file is too large. Its value is the limit in MiB.
+    FileTooLarge,
+    /// The system does not give the file. Its value is what the system said.
+    FileRefused,
+    /// The content of the file is broken. Its value is what its reader said.
+    FileBroken,
+    /// Nothing in the engine reads files of this kind.
+    FileOfUnknownKind,
+    /// The file has no part with this name. Its value is the name.
+    PartMissing,
+    /// The parts of a model stand too deep inside each other. Its value is the limit.
+    ModelTooDeep,
+    /// Two parts of a model hold the same part, or one holds itself. Every part has one place.
+    ModelNotATree,
+    /// The model unpacks to too much, or its numbers do not fit its data. Its value is the limit in
+    /// MiB.
+    ModelTooLarge,
+    /// The picture unpacks to too much. Its value is the limit in MiB.
+    PictureTooLarge,
+    /// A side of the picture is too long for the graphics card. Its value is the longest one.
+    PictureTooLong,
+    /// The picture has another shape than its place needs. Its values are the component, and
+    /// `cube`, `volume` or `flat` for the shape that it needs.
+    PictureOfWrongShape,
+    /// The engine reads this file for a long time. Its value is how many seconds.
+    FileTakesLong,
+    /// The engine cannot stop reading these files of an earlier scene, so it starts again. Its
+    /// values are their names.
+    FileNeverEnds,
+    /// The file is a world of Bevy, which the engine does not show.
+    WorldOfBevy,
+    /// The place in the project is no file.
+    NotAFile,
+    /// The name of the file is not the name of a scene.
+    NotAScene,
+    /// The file is no text in UTF-8.
+    NotUtf8,
+    /// The scene has too many brackets inside each other. Its value is the limit.
+    SceneTooDeep,
+    /// The scene has too many things and components. Its value is the limit.
+    SceneTooLarge,
+    /// A sign stands where it does not belong. Its value is the sign.
+    WrongSign,
+    /// The scene ends in the middle of something.
+    EndsTooEarly,
+    /// The scene has another mistake. Its value is what the reader said.
+    SceneBroken,
+    /// The engine does not know these components. Its values are their names.
+    UnknownComponents,
+    /// These types are no components. Its values are their names.
+    NotComponents,
+    /// The engine does not make what comes from these templates. Its values are their names.
+    Templates,
+    /// The engine does not make what comes from these other scenes. Its values are their paths.
+    OtherScenes,
+    /// A value in the scene does not fit. Its value is what the reader said.
+    ValueRefused,
+    /// The letters of a text are too large, so the view shows them smaller. Its value is the
+    /// largest size.
+    TextTooLarge,
+    /// The engine shows these relationships as if they were `Children`, and cannot save the scene.
+    /// Its values are their names.
+    OtherRelationships,
+    /// The engine cannot save the scene, because it does not keep a comment or a template with
+    /// values. Its values are the lines.
+    WouldGetLost,
+    /// The engine leaves a file out, because it may not take so much more memory. Its value is how
+    /// many MiB the file needs.
+    NoMemoryForFile,
+    /// The scene has more problems than the engine tells.
+    MoreProblems,
+    /// The scene has a main window, and the view has one of its own.
+    SecondWindow,
+    /// The processor draws, because nothing else can.
+    DrawnByTheProcessor,
+    /// The engine has a mistake and stopped.
+    EngineBroke,
+    /// The engine took too much of the memory of the computer and stopped. Its first value is the
+    /// limit in MiB, and the others are the files that it read.
+    MemoryFull,
+    /// The connection to the graphics card was lost.
+    GraphicsLost,
+    /// The graphics card does not answer.
+    GraphicsHang,
+    /// The memory of the graphics card is full.
+    GraphicsMemoryFull,
+    /// The graphics card failed in another way.
+    GraphicsFailed,
+    /// The system does not give the engine what it needs. Its value is what the system said.
+    SystemRefused,
+    /// A code that this version does not know.
+    #[serde(other)]
+    Unknown,
+}

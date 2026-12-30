@@ -11,7 +11,7 @@ use super::outbox::Outgoing;
 use super::shared::Shared;
 use super::waits::{Outcome, Task};
 use super::{Gone, News};
-use crate::message::{Leaving, Refusal};
+use crate::message::{Event, Leaving, Refusal};
 use crate::picture::{Picture, receive};
 use crate::queue::Next;
 use crate::wire::{
@@ -72,7 +72,17 @@ fn take_message(shared: &Shared, frame: &Frame<'_>) -> Result<Option<Leaving>, R
             shared.waits.end(number, Outcome::Refused(refusal))?;
         }
         Kind::Event => {
-            let news = read_body(frame.body).map_or(News::NotUnderstood, News::Event);
+            let event = read_body(frame.body);
+            if let Some(Event::Problem {
+                file: Some(scene),
+                reason: Some(reason),
+                ..
+            }) = &event
+                && reason.code.blames_the_scene()
+            {
+                shared.state().blame(scene.clone());
+            }
+            let news = event.map_or(News::NotUnderstood, News::Event);
             // An app that does not take its news makes the engine wait in the end.
             shared.news.put_waiting(news);
         }

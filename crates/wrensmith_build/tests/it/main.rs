@@ -11,6 +11,7 @@
 mod build;
 #[cfg(unix)]
 mod computer;
+mod game;
 mod repository;
 mod slow;
 mod support;

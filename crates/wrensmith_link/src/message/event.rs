@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{PathInProject, Text};
+use super::{PathInProject, Reason, Text};
 
 /// What the engine tells by itself.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -12,12 +12,24 @@ use super::{PathInProject, Text};
 pub enum Event {
     /// Something went wrong that belongs to no question, such as a model that is missing
     /// after its scene was loaded. The engine goes on.
+    ///
+    /// The same one can come again when its scene opens again, so show it once for each file and
+    /// text.
     Problem {
         /// The file that has the problem, when it is one.
         #[serde(default)]
         file: Option<PathInProject>,
-        /// What happened.
+        /// What happened, in English.
         text: Text,
+        /// The same for an app that speaks another language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
+    },
+    /// The graphics card gets its programs ready for a long time, so the view lacks something.
+    /// The first scene after a start or an update can take many seconds on a slow computer.
+    Preparing {
+        /// Whether that goes on. When it is over, the next picture is complete.
+        goes_on: bool,
     },
 }
 

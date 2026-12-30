@@ -34,28 +34,28 @@ broken() {
       else empty end'
 }
 
-if [ "${1:-}" = "--self-test" ]; then
+if [[ "${1:-}" = "--self-test" ]]; then
   try() { printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s"}]}]}' "$1" "$2" | broken; }
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
     "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
     "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
     "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit"; do
     read -r crate uses <<< "$pair"
-    [ -n "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
+    [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
   for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link"; do
     read -r crate uses <<< "$pair"
-    [ -z "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
+    [[ -z "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done
   echo "crate-borders: self-test passed"
   exit 0
 fi
 
 found="$(cargo metadata --locked --no-deps --format-version 1 | broken)"
-if [ -n "$found" ]; then
+if [[ -n "$found" ]]; then
   echo "$found" >&2
   exit 1
 fi

@@ -16,15 +16,15 @@ judge() {
         "\((map(.to) | max) - (map(.from) | min)) \(max_by(.to - .from) | "\(.name), \(.to - .from) s")"
       end')
   echo "The checks took ${seconds} s. The slowest was ${slowest}."
-  if [ "$seconds" -gt 1200 ]; then
+  if [[ "$seconds" -gt 1200 ]]; then
     echo "::error::The checks took more than 20 minutes. ADR 0029 says what to do."
     return 1
-  elif [ "$seconds" -gt 600 ]; then
+  elif [[ "$seconds" -gt 600 ]]; then
     echo "::warning::The checks took more than 10 minutes. ADR 0029 says what to do."
   fi
 }
 
-if [ "${1:-}" = "--self-test" ]; then
+if [[ "${1:-}" = "--self-test" ]]; then
   try() {
     printf '{"jobs":[{"name":"a","conclusion":"success","started_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-01T00:01:00Z"},{"name":"b","conclusion":"success","started_at":"2026-01-01T00:00:30Z","completed_at":"2026-01-01T%s:00Z"},{"name":"now","conclusion":null,"started_at":"2026-01-01T09:00:00Z","completed_at":null}]}' "$1" | judge
   }

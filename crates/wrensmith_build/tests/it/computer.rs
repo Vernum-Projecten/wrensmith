@@ -113,6 +113,10 @@ fn what_cannot_be_checked_is_unknown() -> Answer {
     for (says, why) in [
         ("echo hello", WhyUnknown::StrangeAnswer),
         (
+            "echo 'error: could not create home directory' >&2; exit 1",
+            WhyUnknown::GaveAnError("could not create home directory".to_owned()),
+        ),
+        (
             "echo 'error: rustup could not choose a version of rustc to run' >&2; exit 1",
             WhyUnknown::NoToolchain,
         ),
