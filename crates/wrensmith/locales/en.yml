@@ -149,21 +149,29 @@ palette:
 
 about:
   title: "About Wrensmith"
-  tagline: "A game editor for Rust and Bevy"
+  tagline: "Make games with Bevy, by hand and with your own AI"
   failed: "The About window could not be opened. Try again."
   version: "Version"
+  # The version and the day on which it was made, such as "0.1.0, 2027-01-12".
+  version_of: "%{version}, %{day}"
   commit: "Commit"
-  build_date: "Build date"
+  # The app was made from this commit and from changes that are in no commit.
+  changed: "%{commit}, with later changes"
   system: "System"
-  architecture: "Architecture"
   graphics_card: "Graphics card"
   # Stands in place of a fact that the app cannot find out.
   not_known: "Not known"
+  # The name of a system, such as Windows.
+  version_not_known: "%{name} (version not known)"
   website: "Website"
-  guide: "Guide"
   source_code: "Source code"
   licence: "Licence"
-  copy: "Copy this information"
+  licences: "Licences of what we use"
+  copy: "Copy"
+  # The same button for two seconds after the click.
+  copied: "Copied"
+  copy_tip: "Copy these facts, for a report of a problem"
+  close: "Close"
   # One line of the copied information, such as "Version: 1.2.0".
   copied_line: "%{name}: %{value}"
 

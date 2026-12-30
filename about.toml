@@ -1,0 +1,176 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# For `cargo about`, which writes the licences of the libraries for https://wrensmith.eu/licences/.
+# https://embarkstudios.github.io/cargo-about/cli/generate/config.html
+#
+# The licences here are those of deny.toml. The first one that a library offers is used, and Apache 2.0
+# asks for no name of a holder, which many packages leave out.
+
+accepted = [
+  "Apache-2.0",
+  "MIT",
+  "MIT-0",
+  "0BSD",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+]
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+# These are not in what a person downloads.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Our own crates.
+private = { ignore = true }
+
+[dwrote]
+accepted = ["MPL-2.0"]
+
+[option-ext]
+accepted = ["MPL-2.0"]
+
+[bevy_text]
+accepted = ["OFL-1.1"]
+
+# What stands inside a library, and has a licence of its own. scripts/site/build.sh fails when a new version
+# has another text, and then somebody has to read it. What comes from elsewhere is in site/licences.hbs.
+
+[gpui-kit-assets.clarify]
+license = "Apache-2.0 AND ISC"
+[[gpui-kit-assets.clarify.files]]
+path = "LICENSE-LUCIDE"
+license = "ISC"
+checksum = "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+
+[bevy_text.clarify]
+license = "Apache-2.0 AND OFL-1.1"
+[[bevy_text.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+[[bevy_text.clarify.git]]
+path = "assets/fonts/FiraMono-LICENSE"
+license = "OFL-1.1"
+checksum = "587dd9548304fd421cd254f7550bd101c1250ffc95417f2f7f92d55b44ecbe53"
+
+[bevy_pbr.clarify]
+license = "Apache-2.0 AND BSD-3-Clause"
+[[bevy_pbr.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+[[bevy_pbr.clarify.files]]
+path = "src/atmosphere/bruneton_functions.wesl"
+license = "BSD-3-Clause"
+start = "// Copyright (c) 2017 Eric Bruneton"
+end = "// THE POSSIBILITY OF SUCH DAMAGE."
+checksum = "98b4524bcbb0514713f3423f3342ef439e8b87b59d192ee688b735ab33b79766"
+[[bevy_pbr.clarify.files]]
+path = "src/atmosphere/bruneton_functions.wesl"
+license = "BSD-3-Clause"
+start = "// Copyright (c) 2008 INRIA"
+end = "// THE POSSIBILITY OF SUCH DAMAGE."
+checksum = "4973a7d15cfdadbe8d8fc07ae6763827ef19bc7d0845abf5f402fef593bff56f"
+
+[bevy_anti_alias.clarify]
+license = "Apache-2.0 AND MIT"
+[[bevy_anti_alias.clarify.files]]
+path = "LICENSE-APACHE"
+license = "Apache-2.0"
+checksum = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+[[bevy_anti_alias.clarify.files]]
+path = "src/smaa/smaa.wesl"
+license = "MIT"
+start = "Copyright (C) 2013 Jorge Jimenez"
+end = "* SOFTWARE."
+checksum = "1128e054b287b2bbfdd71cdde75f69a78fed862b9257775e7f8f19deb29f56cd"
+[[bevy_anti_alias.clarify.files]]
+path = "src/contrast_adaptive_sharpening/robust_contrast_adaptive_sharpening.wesl"
+license = "MIT"
+start = "// Copyright (c) 2022 Advanced"
+end = "// THE SOFTWARE."
+checksum = "7d4669f2e976019e526bce8c06c751dc4cf1c287d44321a3fd999cee7ab2f628"
+
+# These packages leave the notice of their makers out, or it is not recognised.
+
+[harfrust.clarify]
+license = "MIT"
+[[harfrust.clarify.git]]
+path = "LICENSE"
+checksum = "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+
+[mutants.clarify]
+license = "MIT"
+[[mutants.clarify.git]]
+path = "LICENSE"
+checksum = "479cbeb2506157776cf80abe31df18065d0fe50b5816ff77bfd75d5deb04ab5c"
+
+[rust-i18n-macro.clarify]
+license = "MIT"
+[[rust-i18n-macro.clarify.git]]
+path = "LICENSE"
+checksum = "d6fde6c28ecbccfc7f6d97c0badbb14bbea2cc8f5e81a8c1537204bdfed9a6d5"
+
+[rust-i18n-support.clarify]
+license = "MIT"
+[[rust-i18n-support.clarify.git]]
+path = "LICENSE"
+checksum = "d6fde6c28ecbccfc7f6d97c0badbb14bbea2cc8f5e81a8c1537204bdfed9a6d5"
+
+[taffy.clarify]
+license = "MIT"
+[[taffy.clarify.git]]
+path = "LICENSE"
+checksum = "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a"
+
+[zed-xim-ctext.clarify]
+license = "MIT"
+[[zed-xim-ctext.clarify.git]]
+path = "LICENSE"
+checksum = "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
+
+[zed-xim-parser.clarify]
+license = "MIT"
+[[zed-xim-parser.clarify.git]]
+path = "LICENSE"
+checksum = "efa1224931b98468f5005f77285457f8d2eab0a77a15941aa10abbab1ae9a74e"
+
+[encase_derive.clarify]
+license = "MIT-0"
+[[encase_derive.clarify.git]]
+path = "LICENSE"
+checksum = "8876cdca96eb380d16d5ea32bf4529d85e87dedc7765ae2861a9bec7f34acbed"
+
+[encase_derive_impl.clarify]
+license = "MIT-0"
+[[encase_derive_impl.clarify.git]]
+path = "LICENSE"
+checksum = "8876cdca96eb380d16d5ea32bf4529d85e87dedc7765ae2861a9bec7f34acbed"
+
+[exr.clarify]
+license = "BSD-3-Clause"
+[[exr.clarify.files]]
+path = "LICENSE.md"
+checksum = "97e4d3aa7a9e8ac31979c16ca8bb2b628a9cb72c3362185ad2bf4ad77f43551f"
+
+[sha1_smol.clarify]
+license = "BSD-3-Clause"
+[[sha1_smol.clarify.files]]
+path = "LICENSE"
+checksum = "282a21b0710441c364025461a447362daf18f5798a7b72ae2f801a2aa536da51"
+
+[libm.clarify]
+license = "MIT"
+[[libm.clarify.files]]
+path = "LICENSE.txt"
+checksum = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
+
+[wayland-protocols-plasma.clarify]
+license = "MIT"
+[[wayland-protocols-plasma.clarify.files]]
+path = "LICENSE.txt"
+checksum = "1cb6f4dee8c649f175736380495f0af0c753c87f22d50931692968bb24bf2161"
