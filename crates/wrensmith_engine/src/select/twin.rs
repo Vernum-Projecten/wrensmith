@@ -57,9 +57,9 @@ pub(crate) struct Twin;
 
 /// Gives a thing one colour, from the number of its mesh.
 #[derive(Asset, AsBindGroup, Clone, Debug, Default, TypePath)]
-struct Number {}
+pub(crate) struct Number {}
 
-type Numbered = ExtendedMaterial<StandardMaterial, Number>;
+pub(crate) type Numbered = ExtendedMaterial<StandardMaterial, Number>;
 
 impl MaterialExtension for Number {
     fn fragment_shader() -> ShaderRef {

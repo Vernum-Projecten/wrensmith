@@ -26,6 +26,7 @@ use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, PathInProject, SelectHow, Selection, ThingNumber};
 use wrensmith_scene::ThingId;
 
+pub(crate) use self::twin::Numbered;
 use crate::pace::Redraw;
 use crate::scene::{Scenes, ShownScene};
 pub(crate) use body::{Bodies, Body};

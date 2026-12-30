@@ -44,6 +44,7 @@ use super::redraw::is_worked_out;
 use crate::input;
 use crate::picture::Outlook;
 use crate::scene::Files;
+use crate::select::Numbered;
 use crate::show::GridLook;
 use crate::start::plugins;
 
@@ -350,7 +351,8 @@ fn every_kind_of_asset_has_its_place() {
     draws::<SpriteMeshMaterial>(&mut app, left);
     draws::<TilemapChunkMaterial>(&mut app, left);
     draws::<GridLook>(&mut app, left);
-    assert_eq!(all - kinds.len(), 15, "one of these has another name");
+    draws::<Numbered>(&mut app, left);
+    assert_eq!(all - kinds.len(), 16, "one of these has another name");
     kinds.sort_unstable();
     // Things are made from these, or they move things, and that is seen on the things.
     let not_drawn = [

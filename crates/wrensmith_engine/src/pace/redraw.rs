@@ -30,6 +30,7 @@ use bevy::light::{Cascades, GlobalAmbientLight};
 use bevy::mesh::Mesh;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::pbr::decal::ForwardDecalMaterial;
+use bevy::pbr::wireframe::WireframeEntitiesNeedingSpecialization;
 use bevy::pbr::{EntitiesNeedingSpecialization as Entities3d, Material, StandardMaterial};
 use bevy::picking::pointer::PointerInteraction;
 use bevy::render::storage::ShaderBuffer;
@@ -43,6 +44,7 @@ use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
 
 use crate::picture::Outlook;
+use crate::select::Numbered;
 use crate::show::{GridLook, Helper};
 
 /// How many more pictures follow the last change. Bevy needs up to two to bring in a picture or a
@@ -112,6 +114,9 @@ pub(super) fn add_to(app: &mut App) {
             (
                 keep_lists::<Entities3d<StandardMaterial>>,
                 keep_lists::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>,
+                keep_lists::<Entities3d<GridLook>>,
+                keep_lists::<Entities3d<Numbered>>,
+                keep_lists::<WireframeEntitiesNeedingSpecialization>,
                 keep_lists::<Entities2d<ColorMaterial>>,
                 keep_lists::<Entities2d<SpriteMeshMaterial>>,
                 keep_lists::<Entities2d<TilemapChunkMaterial>>,
@@ -134,6 +139,7 @@ pub(super) fn add_to(app: &mut App) {
                 notice_asset::<SpriteMeshMaterial>,
                 notice_asset::<TilemapChunkMaterial>,
                 notice_asset::<GridLook>,
+                notice_asset::<Numbered>,
             ),
         ),
     );
@@ -160,6 +166,12 @@ trait ChangedThings: Resource<Mutability = Mutable> {
 }
 
 impl<M: Material> ChangedThings for Entities3d<M> {
+    fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>) {
+        (&mut self.changed, &mut self.removed)
+    }
+}
+
+impl ChangedThings for WireframeEntitiesNeedingSpecialization {
     fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>) {
         (&mut self.changed, &mut self.removed)
     }
@@ -337,6 +349,7 @@ mod tests {
     use bevy::mesh::Mesh2d;
     use bevy::pbr::StandardMaterial;
     use bevy::pbr::decal::ForwardDecalMaterial;
+    use bevy::pbr::wireframe::WireframeEntitiesNeedingSpecialization;
     use bevy::sprite::Sprite;
     use bevy::sprite_render::{
         ColorMaterial, MeshMaterial2d, SpriteMeshMaterial, TilemapChunkMaterial,
@@ -345,7 +358,7 @@ mod tests {
     use bevy::window::{CursorLeft, RequestRedraw};
 
     use super::super::tests::{READY, engine, round};
-    use super::{AFTERWARDS, Entities2d, Entities3d, LONGEST, Outlook, Redraw};
+    use super::{AFTERWARDS, Entities2d, Entities3d, GridLook, LONGEST, Numbered, Outlook, Redraw};
 
     fn app() -> App {
         let mut app = engine();
@@ -479,6 +492,9 @@ mod tests {
         let mut kept = [
             type_name::<Entities3d<StandardMaterial>>(),
             type_name::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(),
+            type_name::<Entities3d<GridLook>>(),
+            type_name::<Entities3d<Numbered>>(),
+            type_name::<WireframeEntitiesNeedingSpecialization>(),
             type_name::<Entities2d<ColorMaterial>>(),
             type_name::<Entities2d<SpriteMeshMaterial>>(),
             type_name::<Entities2d<TilemapChunkMaterial>>(),
