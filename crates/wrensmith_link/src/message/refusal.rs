@@ -85,6 +85,12 @@ pub enum Refusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<Reason>,
     },
+    /// The scene is open, and another one is in the view.
+    #[error("the scene is not in the view")]
+    NotInView,
+    /// The graphics card cannot draw this.
+    #[error("the graphics card cannot draw this")]
+    NotOnThisCard,
     /// The file of the scene waits for no answer.
     #[error("nobody asked this")]
     NothingAsked,

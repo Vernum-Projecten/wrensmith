@@ -3,10 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{PathInProject, Reason, SceneChanges, SceneState, Text};
+use super::{PathInProject, Reason, SceneChanges, SceneState, Selection, Text, ViewState};
 
 /// What the engine tells by itself.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Event {
@@ -40,6 +40,20 @@ pub enum Event {
         changes: SceneChanges,
         /// How it stands now.
         state: SceneState,
+    },
+    /// Something else is selected in a scene, whoever did it. A thing that is gone is not selected
+    /// any more.
+    SelectionChanged {
+        /// The file of the scene.
+        scene: PathInProject,
+        /// Everything that is selected now.
+        selection: Selection,
+    },
+    /// The view stands in another way, whoever did it. While the camera moves, this comes with
+    /// every picture.
+    ViewChanged {
+        /// How it stands now.
+        state: ViewState,
     },
 }
 

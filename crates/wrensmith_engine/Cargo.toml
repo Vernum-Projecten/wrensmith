@@ -49,7 +49,12 @@ features = [
   "reflect_auto_register",
   # Models are scenes of Bevy.
   "scene",
+  # What stands under the pointer.
   "bevy_picking",
+  "mesh_picking",
+  # The cameras of the view.
+  "free_camera",
+  "pan_orbit_camera",
 ]
 
 # `sysinfo` leaves out what macOS has packed or moved to the disk.

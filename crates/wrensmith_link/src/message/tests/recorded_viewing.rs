@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The messages about the view and the selection, for `recorded.rs`.
+
+use super::super::{
+    Amount, CameraMove, CameraStand, ChangeView, Event, HandleSpace, HandleTool, HelperKind,
+    MoveCamera, MoveThings, Position, ReadSelection, ReadView, Refusal, SceneAuthor, Select,
+    SelectHow, SelectWhat, Selection, Shading, SnapSteps, ThingMove, ThingNumber, ViewChange,
+    ViewSide, ViewState,
+};
+use super::recorded::{Sample, path, point, question, sample};
+use crate::wire::Kind;
+
+const DOOR: ThingNumber = ThingNumber(7);
+const WALL: ThingNumber = ThingNumber(300);
+
+fn amount(number: f32) -> Amount {
+    Amount::new(number).expect("a number")
+}
+
+fn position(x: f32, y: f32, z: f32) -> Position {
+    Position::new(x, y, z).expect("a place")
+}
+
+pub(super) fn samples() -> Vec<Sample> {
+    [camera(), options(), selection(), handles()]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+fn camera() -> Vec<Sample> {
+    let stand = CameraStand {
+        at: position(1.0, 2.5, -3.0),
+        target: Position::default(),
+    };
+    let sides = [
+        ViewSide::Free,
+        ViewSide::Top,
+        ViewSide::Bottom,
+        ViewSide::Front,
+        ViewSide::Back,
+        ViewSide::Right,
+        ViewSide::Left,
+    ];
+    // Only the first of these is a message by itself. The others hold every choice.
+    let mut moves = vec![
+        CameraMove::Selection,
+        CameraMove::Things(vec![DOOR, WALL]),
+        CameraMove::Everything,
+        CameraMove::Stand(stand),
+        CameraMove::Orbit {
+            right: amount(90.0),
+            up: amount(-10.0),
+        },
+        CameraMove::Pan {
+            right: amount(120.0),
+            up: amount(0.5),
+        },
+        CameraMove::Zoom {
+            factor: amount(2.0),
+        },
+    ];
+    moves.extend(sides.map(CameraMove::Side));
+    vec![
+        question(MoveCamera {
+            to: CameraMove::Selection,
+        }),
+        sample("camera_moves", Kind::Question, &moves),
+    ]
+}
+
+fn options() -> Vec<Sample> {
+    let changes = vec![
+        ViewChange::Tool(HandleTool::Select),
+        ViewChange::Tool(HandleTool::Move),
+        ViewChange::Tool(HandleTool::Turn),
+        ViewChange::Tool(HandleTool::Scale),
+        ViewChange::Space(HandleSpace::World),
+        ViewChange::Space(HandleSpace::Local),
+        ViewChange::Snaps(true),
+        ViewChange::Steps(SnapSteps::default()),
+        ViewChange::Shading(Shading::Lit),
+        ViewChange::Shading(Shading::Unlit),
+        ViewChange::Shading(Shading::Wireframe),
+        ViewChange::Helper {
+            kind: HelperKind::Grid,
+            shown: true,
+        },
+        ViewChange::Helper {
+            kind: HelperKind::Lights,
+            shown: false,
+        },
+        ViewChange::Helper {
+            kind: HelperKind::Cameras,
+            shown: false,
+        },
+        ViewChange::Speed(amount(4.0)),
+    ];
+    let state = ViewState::default();
+    vec![
+        question(ReadView {}),
+        question(ChangeView { changes }),
+        sample("view_state", Kind::Answer, &state),
+        sample("view_changed", Kind::Event, &Event::ViewChanged { state }),
+        sample("not_in_view", Kind::Refusal, &Refusal::NotInView),
+        sample("not_on_this_card", Kind::Refusal, &Refusal::NotOnThisCard),
+    ]
+}
+
+fn selection() -> Vec<Sample> {
+    let scene = path("assets/village.bsn");
+    let what = [
+        SelectWhat::Things(vec![DOOR, WALL]),
+        SelectWhat::All,
+        SelectWhat::At(point(10.5, 20.0)),
+        SelectWhat::Between(point(0.0, 0.0), point(100.0, 50.0)),
+    ];
+    let how = [
+        SelectHow::Only,
+        SelectHow::Add,
+        SelectHow::Remove,
+        SelectHow::Switch,
+    ];
+    let selection = Selection::new(vec![WALL, DOOR]);
+    let changed = Event::SelectionChanged {
+        scene: scene.clone(),
+        selection: selection.clone(),
+    };
+    vec![
+        question(Select {
+            scene: scene.clone(),
+            what: SelectWhat::All,
+            how: SelectHow::Switch,
+        }),
+        question(ReadSelection { scene }),
+        sample("select_what", Kind::Question, &what.to_vec()),
+        sample("select_how", Kind::Question, &how.to_vec()),
+        sample("selection", Kind::Answer, &selection),
+        sample("selection_changed", Kind::Event, &changed),
+    ]
+}
+
+fn handles() -> Vec<Sample> {
+    let ways = [
+        ThingMove::Move(position(0.5, 0.0, -1.0)),
+        ThingMove::Turn {
+            axis: position(0.0, 1.0, 0.0),
+            degrees: amount(45.0),
+        },
+        ThingMove::Scale(position(1.0, 2.0, 1.0)),
+    ];
+    vec![
+        question(MoveThings {
+            scene: path("assets/village.bsn"),
+            things: vec![DOOR],
+            by: ways[0],
+            space: HandleSpace::Local,
+            author: SceneAuthor::Person,
+        }),
+        sample("ways_to_move", Kind::Question, &ways.to_vec()),
+    ]
+}
