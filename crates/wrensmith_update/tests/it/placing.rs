@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The last step on macOS and Linux. Windows has an installer for it, which a test with real packages
+//! starts.
+
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt as _;
+
+use wrensmith_update::{Asked, Next, Problem, State, Step};
+
+use crate::support::{Answer, NEW, OLD, PACKAGE, World, failed};
+
+#[test]
+fn a_new_version_takes_its_place_at_the_end() -> Answer {
+    let world = World::new()?;
+    let app = world.start(OLD)?;
+    assert_eq!(app.update(Next::End)?, None);
+    assert_eq!(world.installed()?, "0.2.0");
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    drop(app);
+    let app = world.start(NEW)?;
+    assert!(matches!(app.updates.state(), State::Unknown));
+    assert!(!world.folders().cache().join("update").exists());
+    assert!(matches!(app.check(Asked::ByPerson)?, State::Newest { .. }));
+    Ok(())
+}
+
+#[test]
+fn the_new_version_can_start_after_the_old_one() -> Answer {
+    let world = World::new()?;
+    let started = world.start(OLD)?.update(Next::StartAgain)?;
+    assert_eq!(started, Some(world.app.canonicalize()?));
+    assert_eq!(world.installed()?, "0.2.0");
+    Ok(())
+}
+
+#[test]
+fn an_app_that_was_removed_does_not_come_back() -> Answer {
+    let world = World::new()?;
+    let app = world.start(OLD)?;
+    let state = app.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    let gone = world.path().join("trash");
+    fs::rename(&world.app, &gone)?;
+    assert!(app.updates.put_in_place(Next::End).is_err());
+    let (step, _) = failed(app.updates.state())?;
+    assert_eq!(step, Step::PutInPlace);
+    assert!(!world.app.exists());
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_folder_that_cannot_be_written_is_known_before_the_download() -> Answer {
+    let world = World::new()?;
+    let folder = world.app.parent().ok_or("no folder")?;
+    fs::set_permissions(folder, Permissions::from_mode(0o555))?;
+    let state = world.start(OLD)?.fetch();
+    fs::set_permissions(folder, Permissions::from_mode(0o755))?;
+    let (step, problem) = failed(state?)?;
+    assert_eq!(step, Step::Download);
+    assert!(matches!(*problem, Problem::NotAllowed(_)), "{problem:?}");
+    assert_eq!(world.server.asked_for(PACKAGE), 0);
+    assert_eq!(world.installed()?, "0.1.0");
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
+    use crate::package::{self, macos};
+    use serde_json::json;
+
+    let world = World::empty()?;
+    let app = world.start(OLD)?;
+    // No archive at all, and one that ends too early.
+    let mut half = package::package(world.path(), "0.2.0")?;
+    half.truncate(half.len().div_ceil(2));
+    for damaged in [vec![7; 100_000], half] {
+        world.offer(damaged, &json!({}))?;
+        let (step, problem) = failed(app.fetch()?)?;
+        assert_eq!(step, Step::Prepare);
+        assert!(matches!(*problem, Problem::NotWhole(_)), "{problem:?}");
+    }
+    // An app whose seal is broken.
+    let work = tempfile::tempdir()?;
+    let broken = package::app(work.path(), "0.2.0")?;
+    fs::write(broken.join("Contents/Resources/heart"), "0.2.0\nshort")?;
+    world.offer(macos::archive(work.path())?, &json!({}))?;
+    let (step, problem) = failed(app.fetch()?)?;
+    assert_eq!(step, Step::Prepare);
+    assert!(matches!(*problem, Problem::NotWhole(_)), "{problem:?}");
+    // An old app that somebody signed as the new one.
+    world.offer(package::package(world.path(), "0.1.5")?, &json!({}))?;
+    let (step, problem) = failed(app.fetch()?)?;
+    assert_eq!(step, Step::Prepare);
+    assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
+    // Two apps in one package.
+    let work = tempfile::tempdir()?;
+    let one = package::app(work.path(), "0.2.0")?;
+    fs::rename(&one, work.path().join("Other.app"))?;
+    package::app(work.path(), "0.2.0")?;
+    world.offer(macos::archive(work.path())?, &json!({}))?;
+    failed(app.fetch()?)?;
+    assert_eq!(world.installed()?, "0.1.0");
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    Ok(())
+}

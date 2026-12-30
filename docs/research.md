@@ -1051,6 +1051,21 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
   signature. Signatures are optional until they are required in its settings. It has one call with
   `unsafe`, on Windows. AprilNEA made 83 of its changes, and a second person several repairs.
   <https://github.com/AprilNEA/gpui-updater>
+  When it is asked for a check of the app inside a package, it opens the `.dmg` with `hdiutil` and has no
+  limit for the time.
+- `hdiutil attach` leaves `diskimages-helper` behind, which holds the image. When that one is ended, the
+  files of the image are gone. An image that is open already fails with "Resource busy". On 2026-12-30 a
+  few helpers hung for more than an hour on macOS 27.2, and each new `hdiutil attach` waited for minutes.
+- `tar` 0.4.47 (MIT or Apache-2.0, begun by Alex Crichton, now kept by the `composefs` project) and `flate2` 1.2.0 (MIT or
+  Apache-2.0, the `rust-lang` project, already in the app through pictures) unpack the update on macOS.
+  <https://docs.rs/tar/0.4.47/tar/> <https://docs.rs/flate2/1.2.0/flate2/>
+- `ureq` 3.6.1 (MIT or Apache-2.0, Martin Algesten) fetches the file about versions. The library brings
+  it anyway, and has no reader that says which system a package needs.
+  <https://docs.rs/ureq/3.6.1/ureq/>
+- `minisign` 0.11.0 (MIT, Frank Denis) makes the keys and signatures of the tests. Its usual kind of key is
+  SLH-DSA now, and `minisign-verify` 0.2.5 in the updater only reads Ed25519. So our keys are made as
+  Ed25519.
+  <https://docs.rs/minisign/0.11.0/minisign/>
 - `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
   takes the version from a JSON file without a signature.
   [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)

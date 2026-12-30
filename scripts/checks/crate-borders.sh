@@ -4,6 +4,7 @@
 # Checks which crate may use what. No specification governs this: our own design.
 #   - only the shell, the terminal and wrensmith_ui_* use GPUI, and only through gpui-kit
 #   - only the engine uses Bevy
+#   - only wrensmith_update uses the library for updates, which is part of no GPUI
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_project and wrensmith_bsn use none of our crates, wrensmith_link only the
@@ -19,7 +20,10 @@ set -euo pipefail
 broken() {
   jq -r '
     .packages[] | .name as $crate | .dependencies[].name as $uses
-    | if ($uses | test("^gpui")) and ($uses != "gpui-kit") then
+    | if $uses == "gpui-updater-core" then
+        if $crate == "wrensmith_update" then empty
+        else "\($crate) uses \($uses). Only wrensmith_update decides what the app installs" end
+      elif ($uses | test("^gpui")) and ($uses != "gpui-kit") then
         "\($crate) uses \($uses). Use gpui-kit, which brings the GPUI that belongs to it"
       elif ($uses == "gpui-kit") and ($crate | test("^wrensmith(_terminal|_ui_.+)?$") | not) then
         "\($crate) uses \($uses). Only wrensmith, wrensmith_terminal and wrensmith_ui_* may"
@@ -61,7 +65,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
-    "wrensmith_console winsafe"; do
+    "wrensmith_console winsafe" "wrensmith gpui-updater-core" "wrensmith_update gpui-updater" \
+    "wrensmith_update gpui-kit"; do
     read -r crate uses <<< "$pair"
     [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
@@ -69,7 +74,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
-    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys"; do
+    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
+    "wrensmith_update gpui-updater-core"; do
     read -r crate uses <<< "$pair"
     [[ -z "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

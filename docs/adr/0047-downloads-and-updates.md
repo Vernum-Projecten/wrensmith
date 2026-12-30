@@ -27,10 +27,18 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
    | Linux, x86-64 | AppImage | `appimagetool` 1.9.1 and its runtime 20251108, both by their hash |
    | Linux, x86-64 | `.deb` | `dpkg-shlibdeps` and `dpkg-deb` |
 
-2. **The same file installs and updates.** The `.dmg` is also the update on macOS. There is no zip.
+2. **The same file installs and updates on Windows and Linux.** On macOS people open the `.dmg`, and an
+   installed app takes a `.tar.gz` with the same signed app. We tried the `.dmg` first. A helper of
+   macOS holds the open image. When our app ends its programs, that helper ends too, and the image was gone in
+   the middle of a copy. An app that is killed leaves its image open, and
+   [many of those stop `hdiutil` for every program](https://github.com/AprilNEA/gpui-updater/pull/16).
+   macOS 27.2 also calls the tool deprecated. Our own code unpacks an archive, hears of a full disk and
+   leaves nothing open.
 3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
-   fonts. On Windows the programs hold the C library of Microsoft (`crt-static`), and the compiler for
-   DirectX 12 comes along once its terms are accepted (ADR 0040).
+   fonts. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
+   that needs a DLL of anybody else, and the compiler for DirectX 12 comes along once its terms are
+   accepted (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
+   has, and the `.deb` names what it needs.
 4. **Linux programs are built on the oldest Ubuntu that we support**, because a program asks for the C
    library of the computer that built it.
 5. **The windows follow the design** in `docs/design`. The one of macOS is written without Finder, so
@@ -62,7 +70,8 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
 11. **`gpui-updater-core`, pinned to `=0.5.3`, checks and downloads**, in a crate without an
     interface. We set `Verification::Strict`, `VersionBinding::Required`, our app id and our line of
     releases. The defaults accept a file without a signature. Each package names the oldest system that it
-    runs on. The library reads that nowhere, so our crate does.
+    runs on. The library reads that nowhere, so our crate, `wrensmith_update`, reads the version file
+    itself: with the check of the signature that the library has, and with `ureq`, which it brings.
 12. **There are two keys.** One signs packages, and only a release that the owner approves can use it.
     The other signs the version file, which has an end date and is signed again before it. Who steals
     the second cannot make a package. They can offer any version that the first key ever signed, also a
@@ -71,16 +80,17 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
 13. **The new version waits beside the old one until the app quits.** Then the app ends its programs,
     puts the new version in place and ends. So a running app never starts a program through the file of
     another version.
-14. **The last step differs for each system.** On Linux the library replaces the AppImage with one
-    rename. On Windows it starts `msiexec` after the app has ended. On macOS we do it ourselves: copy,
-    check the seal of the copy with `codesign`, and let both apps change places in one step
-    (`renameat_with` of `rustix`).
+14. **The last step on macOS and Linux is ours.** The new version is laid beside the old one and written
+    to the disk. Then both change places in one step, with the function that also saves files of a
+    project. On macOS we first check the new app with `codesign`: its seal, its version, and the team at
+    Apple, as the library does for a disk image. On
+    Windows the library starts `msiexec` after the app has ended.
 15. **The app that people have stays working when an update fails.** A test on each system holds that for
     a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
     well and does not start is not covered yet, and is an open point.
 16. **The file manager can hand a folder to the app** (DSK-14). The app takes it since issue 239, and a
-    test with the real package follows when both are on `main`. Wrensmith stands in the list, and the app never becomes the first
-    choice for folders. macOS gets `CFBundleDocumentTypes` with `public.folder` and the rank Alternate.
+    test with the real package follows when both are on `main`. Wrensmith stands in the list, and the app
+    never becomes the first choice for folders. macOS gets `CFBundleDocumentTypes` with `public.folder` and the rank Alternate.
     Windows gets "Open with Wrensmith" under `Software\Classes\Directory\shell` of the user. Linux
     gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
     became the first choice for every folder on Ubuntu 26.04. Visual Studio Code leaves it out too. A type of our own for `wrensmith.toml` gives a
@@ -150,7 +160,7 @@ From [packaging](https://gpui-kit.com/docs/packaging):
 | A bundle with `MacOS`, `Resources`, `Info.plist` and an `.icns`, both version fields for each release | Yes |
 | Sign from the inside out, with hardened runtime and a timestamp, and never sign with `--deep` | Yes. First the engine, then the app |
 | Check the signed app before the `.dmg` is made | Yes, `codesign --verify --deep --strict` |
-| Sign the `.dmg`, notarize it, look for "Accepted", staple and validate | Yes. The app inside gets its own ticket too, because an update takes it out of the `.dmg` |
+| Sign the `.dmg`, notarize it, look for "Accepted", staple and validate | Yes. The app inside gets its own ticket too, because the update holds only the app |
 | Start the downloaded `.dmg` on a clean Mac | After the sign-in at Apple exists (issue 7) |
 | MSVC, and test the installed files and not `target` | Yes |
 | Inno Setup | No, see above |
@@ -185,11 +195,11 @@ The table of tests at the end of that page:
 
 | Test | Here |
 | --- | --- |
-| Up to date, offline, slow, bad data | Up to date and bad data were tried. Offline and slow come with the crate |
-| Wrong system, missing file, cut file, bad hash, bad signature | Tried, except the wrong system and the missing file |
+| Up to date, offline, slow, bad data | Yes, in the tests of the crate |
+| Wrong system, missing file, cut file, bad hash, bad signature | Yes, in the tests of the crate |
 | A new version while work is unsaved | With issue 225 |
-| Two checks at once, or a release in between | With the crate. The hash belongs to the version that was chosen |
-| A folder that cannot be written, a locked file, a bad seal, a package manager | Tried, except the folder |
+| Two checks at once, or a release in between | Two checks are one, in the tests of the crate. The hash belongs to the version that was chosen |
+| A folder that cannot be written, a locked file, a bad seal, a package manager | Yes. The locked file was tried on Windows in the spike, the others in the tests of the crate |
 | A cut installation, a failed start, a way back | A cut installation was tried. A new version that does not start is an open point |
 
 ## Alternatives

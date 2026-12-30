@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+#[cfg(not(target_os = "macos"))]
+use std::{
+    fs::{File, Permissions},
+    os::unix::fs::PermissionsExt as _,
+};
+
+use rustix::fs::{Access, access};
+use semver::Version;
+use tempfile::TempDir;
+#[cfg(not(target_os = "macos"))]
+use wrensmith_project::{copy_to_new_file, flush_file};
+use wrensmith_project::{flush_folder, swap};
+
+#[cfg(target_os = "macos")]
+use super::bundle;
+use crate::{Next, Problem, Setup};
+
+/// A whole new version beside the app. Dropping it removes it.
+#[derive(Debug)]
+pub(crate) struct Prepared {
+    folder: TempDir,
+    new: PathBuf,
+    app: PathBuf,
+}
+
+/// Says before a download whether the app can be replaced.
+pub(crate) fn check(app: &Path) -> Result<(), Problem> {
+    // To move a folder, a user needs the right to change the folder itself.
+    access(app, Access::WRITE_OK).map_err(|error| Problem::of_the_system(error.into()))
+}
+
+/// Removes what a run left that ended in the middle.
+pub(crate) fn clean(app: &Path) {
+    if let Err(error) = remove_folders(app) {
+        tracing::warn!(%error, "an old update beside the app stays");
+    }
+}
+
+impl Prepared {
+    pub(crate) fn new(
+        package: &Path,
+        app: &Path,
+        version: &Version,
+        setup: &Setup,
+    ) -> Result<Self, Problem> {
+        let folder = folder_beside(app).map_err(Problem::of_the_system)?;
+        #[cfg(target_os = "macos")]
+        let new = {
+            let new = bundle::unpack(package, &folder.path().join("new"))?;
+            bundle::check(&new, app, version, setup)?;
+            new
+        };
+        #[cfg(not(target_os = "macos"))]
+        let new = {
+            // The signature of the file names its version, and nothing here has a seal.
+            let _ = (setup, version);
+            let new = folder.path().join("new");
+            copy(package, &new).map_err(Problem::of_the_system)?;
+            new
+        };
+        flush_folder(folder.path());
+        Ok(Self {
+            folder,
+            new,
+            app: app.to_owned(),
+        })
+    }
+
+    /// Lets both change places in one step, so there is a whole app at every moment.
+    ///
+    /// Returns what to start after this program has ended.
+    pub(crate) fn put_in_place(self, next: Next) -> Result<Option<PathBuf>, Problem> {
+        let aside = self.folder.path().join("old");
+        swap(&self.new, &self.app, &aside).map_err(Problem::of_the_system)?;
+        if let Some(around) = self.app.parent() {
+            flush_folder(around);
+        }
+        Ok((next == Next::StartAgain).then_some(self.app))
+    }
+}
+
+/// How the names of our folders beside the app begin. Another user can have one too.
+fn prefix(app: &Path) -> io::Result<OsString> {
+    let mut prefix = OsString::from(".");
+    prefix.push(app.file_name().ok_or(io::ErrorKind::InvalidInput)?);
+    prefix.push(format!(".update-{}-", rustix::process::getuid().as_raw()));
+    Ok(prefix)
+}
+
+/// Makes a folder beside the app, on the same disk. Only this user can open it.
+fn folder_beside(app: &Path) -> io::Result<TempDir> {
+    let around = app.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    tempfile::Builder::new()
+        .prefix(&prefix(app)?)
+        .tempdir_in(around)
+}
+
+/// Removes our folders beside the app. One user runs one app at a time, so nobody needs them.
+fn remove_folders(app: &Path) -> io::Result<()> {
+    let prefix = prefix(app)?;
+    for entry in fs::read_dir(app.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        if name.as_bytes().starts_with(prefix.as_bytes()) {
+            fs::remove_dir_all(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies the program and brings it to the disk.
+#[cfg(not(target_os = "macos"))]
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    copy_to_new_file(from, to, || true)?;
+    fs::set_permissions(to, Permissions::from_mode(0o755))?;
+    flush_file(&File::open(to)?)
+}
