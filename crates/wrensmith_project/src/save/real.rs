@@ -142,6 +142,8 @@ fn share(source: &File, _from: &Path, to: &Path) -> io::Result<bool> {
 /// The system copies the whole file itself, because it can share the room on some disks.
 #[cfg(windows)]
 fn share(_source: &File, from: &Path, to: &Path) -> io::Result<bool> {
+    // The system would replace a file that has the name, so we take it first.
+    drop(create_private(to)?);
     let copied = fs::copy(from, to).and_then(|_| {
         let mut permissions = to.metadata()?.permissions();
         #[expect(

@@ -201,7 +201,7 @@ fn what_vanishes_while_it_is_read_is_told() -> Answer {
     Ok(())
 }
 
-/// Half of one state and half of another would look like a whole file.
+/// A mix of two states that the file never had would look like a whole file.
 #[test]
 fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
     const HALF: usize = 100_000;
@@ -220,10 +220,9 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
         }
         Ok(())
     };
-    let look = || -> Result<u32, String> {
+    let look = || -> Result<(), String> {
         let text = |error: &dyn std::fmt::Display| error.to_string();
         let checkpoints = world.open().map_err(|error| text(&error))?;
-        let mut told = 0;
         for _ in 0..8 {
             let new = wrensmith_checkpoint::NewCheckpoint {
                 now: SystemTime::now(),
@@ -234,8 +233,15 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
             let file = checkpoints.file(made.id, "scene".as_ref(), 1_000_000, &quiet());
             if let Some(mut bytes) = file.map_err(|error| text(&error))? {
                 bytes.dedup();
-                if bytes.len() != 1 {
-                    return Err(format!("{} parts", bytes.len()));
+                // The writer can pause between two pieces. Then the file really begins with the new state
+                // and ends with the one before. Any other mix was never on the disk.
+                let was_there = match bytes[..] {
+                    [_] => true,
+                    [new, old] => new == old.wrapping_add(1),
+                    _ => false,
+                };
+                if !was_there {
+                    return Err(format!("{bytes:?} was never there"));
                 }
                 continue;
             }
@@ -244,9 +250,8 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
             if !left_out.iter().any(|one| one.why == Why::KeepsChanging) {
                 return Err(format!("{left_out:?}"));
             }
-            told += 1;
         }
-        Ok(told)
+        Ok(())
     };
     let (told, written) = std::thread::scope(|scope| {
         let writer = scope.spawn(write);
@@ -255,10 +260,37 @@ fn a_file_that_keeps_changing_is_whole_or_left_out() -> Answer {
         (told, writer.join())
     });
     written.map_err(|_panic| "the writer ended")??;
-    assert!(told? > 0);
+    told?;
     // It stands still by now.
     let made = world.record()?;
     assert_eq!((made.files, made.left_out), (1, 0));
+    Ok(())
+}
+
+/// Here it changes after each time that it was read, so it never stands still.
+#[test]
+fn a_file_that_never_stands_still_is_told() -> Answer {
+    let world = World::new()?;
+    world.write("log", "0")?;
+    let checkpoints = world.open()?;
+    let path = world.game().join("log");
+    let count = std::sync::atomic::AtomicU64::new(0);
+    let goes_on = || {
+        let count = count.fetch_add(1, Ordering::Relaxed);
+        fs::write(&path, format!("{count}")).is_ok()
+    };
+    let new = wrensmith_checkpoint::NewCheckpoint {
+        now: SystemTime::now(),
+        ..asked("one")
+    };
+    let made = checkpoints.record(new, &Work::new(&|_| {}, &goes_on))?;
+    let left_out = checkpoints.left_out(made.id, &quiet())?;
+    let whys: Vec<_> = left_out.iter().map(|one| one.why).collect();
+    assert_eq!((made.files, whys), (0, vec![Why::KeepsChanging]));
+    // A restore cannot bring it back, and leaves it alone.
+    let restored = world.restore(made.id)?;
+    assert!(restored.removed.is_empty(), "{restored:?}");
+    assert!(path.exists());
     Ok(())
 }
 

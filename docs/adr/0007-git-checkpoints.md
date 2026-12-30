@@ -124,6 +124,7 @@ others.
 - On Windows a program can change a file and give it its old time and size. A checkpoint then has the
   earlier content. A restore compares contents, so it notices this and records the file again.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
+- A program that pauses in the middle of a file leaves half of it there, and the checkpoint has that half.
 - A content that gets damaged later is noticed when it is needed, and the restore then changes nothing.
 - A program with your rights can change the store. The checkpoint protects against mistakes and not
   against such a program.
