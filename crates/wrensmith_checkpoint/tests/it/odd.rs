@@ -166,6 +166,38 @@ fn a_secret_stays_out_when_a_folder_had_its_name() -> Answer {
     Ok(())
 }
 
+/// The folder around it is left out as a whole, so nothing in there has a reason of its own.
+#[test]
+fn what_is_never_recorded_is_found_in_a_folder_that_is_left_out() -> Answer {
+    let mark = "Signature: 8a477f597d28d172789f06886806bc55\n";
+    for (name, text) in [(".gitignore", "deep/\n"), ("deep/CACHEDIR.TAG", mark)] {
+        let world = World::new()?;
+        for file in ["deep/keys/.env/x", "deep/lib/changed", "deep/lib/gone"] {
+            world.write(file, "1")?;
+        }
+        let made = world.record()?;
+        world.write(name, text)?;
+        fs::remove_dir_all(world.game().join("deep/keys/.env"))?;
+        world.write("deep/keys/.env", "KEY=a secret")?;
+        world.write("deep/lib/.git/HEAD", "ref: refs/heads/main\n")?;
+        world.write("deep/lib/changed", "2")?;
+        fs::remove_file(world.game().join("deep/lib/gone"))?;
+        let restored = world.restore(made.id)?;
+        let secret = fs::read(world.game().join("deep/keys/.env"))?;
+        assert_eq!(secret, b"KEY=a secret", "{name}");
+        assert_eq!(crate::repair::damage(&world, &secret)?, 0, "{name}");
+        assert_eq!(fs::read(world.game().join("deep/lib/changed"))?, b"2");
+        assert!(!world.game().join("deep/lib/gone").exists());
+        let mut whys: Vec<_> = restored.kept.iter().map(|(_, why)| *why).collect();
+        whys.retain(|why| *why != WhyKept::NotInCheckpoint);
+        let other = WhyKept::AnotherRepository;
+        assert_eq!(whys, [WhyKept::InTheWay, other, other], "{name}");
+        let left_out = world.open()?.left_out(restored.before, &quiet())?;
+        assert!(left_out.iter().any(|one| one.why == Why::Secret));
+    }
+    Ok(())
+}
+
 /// Two names of one file. Taking one away changes what the system says about the other.
 #[test]
 fn both_names_of_one_file_come_back() -> Answer {

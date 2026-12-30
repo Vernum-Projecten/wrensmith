@@ -18,6 +18,7 @@ mod stamp;
 mod walk;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -122,8 +123,11 @@ pub(crate) fn remember(file: &Path, snapshot: &Snapshot, now: SystemTime) {
 
 /// Adds files that an earlier checkpoint has and a rule leaves out now. A restore replaces them, so
 /// their present state has to be safe first.
+///
+/// The walk does not go into a folder that is left out as a whole. What never belongs in a checkpoint
+/// can lie in there too, so this looks at each name itself.
 fn add_also(root: &Path, also: &BTreeSet<&Path>, found: &mut walk::Found) {
-    let mut listed: BTreeMap<PathBuf, BTreeSet<std::ffi::OsString>> = BTreeMap::new();
+    let mut folders = BTreeMap::new();
     for path in also {
         // A secret stays out, also when a checkpoint has something else of that name.
         let is_secret = found.left_out.get(*path) == Some(&Why::Secret);
@@ -133,19 +137,23 @@ fn add_also(root: &Path, also: &BTreeSet<&Path>, found: &mut walk::Found) {
         {
             continue;
         }
+        let Some(real) = real_place(root, path) else {
+            continue;
+        };
+        if let Some((there, why)) = never(root, &real, &found.things, &mut folders) {
+            found.left_out.insert(there, why);
+            continue;
+        }
+        // It can have another name on the disk by now, and then it is there already.
+        if real != *path {
+            continue;
+        }
         let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
             continue;
         };
-        // It can have another name on the disk by now, and then it is there already.
-        if real_place(root, path).as_deref() != Some(path) {
-            continue;
-        }
         // The disk can take `A` and `a` for one file, and only one of them is there.
-        let names = listed.entry(folder.to_owned()).or_insert_with(|| {
-            let names = names(&root.join(folder)).unwrap_or_default();
-            names.into_iter().collect()
-        });
-        if !names.contains(name) {
+        let folder = look_into(root, folder, &mut folders);
+        if folder.names.binary_search(&name.to_owned()).is_err() {
             continue;
         }
         let full = root.join(path);
@@ -160,6 +168,55 @@ fn add_also(root: &Path, also: &BTreeSet<&Path>, found: &mut walk::Found) {
             found.things.insert((*path).to_owned(), thing);
         }
     }
+}
+
+/// A folder that the walk did not go into.
+#[derive(Debug)]
+struct Unwalked {
+    names: Vec<OsString>,
+    why: Option<Why>,
+}
+
+fn look_into<'a>(
+    root: &Path,
+    folder: &Path,
+    known: &'a mut BTreeMap<PathBuf, Unwalked>,
+) -> &'a Unwalked {
+    known.entry(folder.to_owned()).or_insert_with(|| {
+        let full = root.join(folder);
+        let names = names(&full).unwrap_or_default();
+        Unwalked {
+            why: left_out::by_contents(&full, &names),
+            names,
+        }
+    })
+}
+
+/// Finds the first part of a path that is never recorded and that a restore never touches, wherever it
+/// lies and whatever the rules say.
+fn never(
+    root: &Path,
+    path: &Path,
+    walked: &BTreeMap<PathBuf, Thing>,
+    known: &mut BTreeMap<PathBuf, Unwalked>,
+) -> Option<(PathBuf, Why)> {
+    let mut there = PathBuf::new();
+    for part in path.components() {
+        let is_first = there.as_os_str().is_empty();
+        there.push(part);
+        if walked.contains_key(&there) {
+            continue;
+        }
+        let is_folder = root.join(&there).symlink_metadata().ok()?.is_dir();
+        let why = left_out::by_name(part.as_os_str(), is_first, is_folder).or_else(|| {
+            let why = is_folder.then(|| look_into(root, &there, known).why);
+            why.flatten().filter(|why| *why == Why::AnotherRepository)
+        });
+        if let Some(why) = why {
+            return Some((there, why));
+        }
+    }
+    None
 }
 
 /// Says whether a path lies in another repository, which a restore never touches.
