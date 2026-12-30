@@ -135,10 +135,16 @@ fn plays(app: &App, programs: &Programs, folder: &Path, program: &Path) -> Answe
     let said = |kept: Option<&wrensmith_process::Kept>| kept.map(|kept| kept.take().text);
     let words = (said(running.output()), said(running.errors()));
     assert_eq!(ended, None, "{words:?} in {}", app.path("").display());
+    // `wgpu` looks for Vulkan first. Without a driver for it that is an error in the log, and the
+    // game uses another way to draw.
+    let is_bad = |line: &str| {
+        line.contains("panicked")
+            || line.contains("ERROR") && !line.contains("wgpu_hal::vulkan::instance")
+    };
     let bad = |words: &Option<String>| {
         words
             .as_ref()
-            .is_some_and(|words| words.contains("ERROR") || words.contains("panicked"))
+            .is_some_and(|words| words.lines().any(is_bad))
     };
     assert!(!bad(&words.0) && !bad(&words.1), "{words:?}");
     running.end(Duration::from_secs(5))?;
