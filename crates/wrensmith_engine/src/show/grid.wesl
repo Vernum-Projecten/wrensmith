@@ -37,6 +37,9 @@ struct Pixel {
     @builtin(frag_depth) depth: f32,
 }
 
+// How dark the edge of the lines through the middle is.
+const EDGE: f32 = 0.45;
+
 // How strongly a line covers this pixel. Lines are one pixel wide.
 fn lines(at: vec2<f32>, wide: vec2<f32>) -> f32 {
     let away = abs(fract(at - 0.5) - 0.5) / wide;
@@ -75,19 +78,24 @@ fn fragment(in: Corner) -> Pixel {
     let wide = fwidth(at);
     let small = lines(at, wide) * grid.small.a;
     let large = lines(at / 10.0, wide / 10.0) * grid.large.a;
-    let to_axis = 1.0 - min(abs(at) / wide, vec2(1.0));
+    // The two through the middle are twice as wide, with a dark edge that shows them on every ground.
+    let from_axis = abs(at) / wide;
+    let to_axis = clamp(1.5 - from_axis, vec2(0.0), vec2(1.0));
+    let edge = clamp(2.5 - from_axis, vec2(0.0), vec2(1.0)) * EDGE;
 
     var color = mix(grid.small.rgb, grid.large.rgb, step(0.001, large));
     var strength = max(small, large);
-    if to_axis.y > strength {
-        // The line where the second number is 0 follows the first axis.
-        color = across.x * grid.x_axis.rgb + across.z * grid.z_axis.rgb;
-        strength = to_axis.y;
+    // The line where the second number is 0 follows the first axis.
+    let first = across.x * grid.x_axis.rgb + across.z * grid.z_axis.rgb;
+    let second = along.y * grid.y_axis.rgb + along.z * grid.z_axis.rgb;
+    if max(edge.x, edge.y) > strength {
+        color = vec3(0.0);
+        strength = max(edge.x, edge.y);
     }
-    if to_axis.x > strength {
-        color = along.y * grid.y_axis.rgb + along.z * grid.z_axis.rgb;
-        strength = to_axis.x;
-    }
+    color = mix(color, first, to_axis.y);
+    strength = max(strength, to_axis.y);
+    color = mix(color, second, to_axis.x);
+    strength = max(strength, to_axis.x);
 
     // Far lines and those seen from the side run together, so they fade.
     if has_depth {

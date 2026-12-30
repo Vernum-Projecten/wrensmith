@@ -169,7 +169,8 @@ fn update(app: &mut App, more: bool) -> (bool, bool) {
     let outlook = picture::look_ahead(outlook);
     let mut redraw = app.world_mut().resource_mut::<Redraw>();
     let draws = redraw.decide(outlook);
-    let waits = redraw.is_asked() && !outlook.can_send;
+    let is_made = !outlook.is_whole && !outlook.is_late;
+    let waits = is_made || (redraw.is_asked() && !outlook.can_send);
     if draws {
         app.update_sub_app_by_label(RenderApp);
         app.world_mut().clear_trackers();

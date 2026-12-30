@@ -50,6 +50,7 @@ use crate::start::plugins;
 pub(super) const READY: Outlook = Outlook {
     owes: false,
     can_send: true,
+    is_whole: true,
     is_late: false,
 };
 

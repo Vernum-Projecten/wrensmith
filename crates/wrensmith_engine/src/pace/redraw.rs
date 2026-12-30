@@ -81,7 +81,7 @@ impl Redraw {
         let wants = self.asked || outlook.owes || self.kept > LONGEST;
         self.drew = outlook.can_send && (wants || self.left > 0);
         self.asked = wants && !self.drew;
-        self.rests = outlook.can_send && !outlook.is_late && !self.drew;
+        self.rests = outlook.can_send && outlook.is_whole && !self.drew;
         if self.drew {
             self.left = if wants {
                 AFTERWARDS

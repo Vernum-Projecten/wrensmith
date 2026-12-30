@@ -65,6 +65,11 @@ impl Samples {
         self.now == Some(Lens::of(is_flat, lens))
     }
 
+    /// Whether the sample is drawn now.
+    pub(crate) const fn are_drawn(&self) -> bool {
+        self.now.is_some()
+    }
+
     /// Goes one step on, when the view rests. Returns whether something has to be drawn for it.
     fn step(&mut self, lens: Lens) -> bool {
         if self.now == Some(lens) {
