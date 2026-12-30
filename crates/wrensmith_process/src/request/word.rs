@@ -5,7 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::{ProjectPath, readable};
+use wrensmith_project::{Foreign, ProjectPath, readable};
 
 /// Says why a request cannot be made.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -14,6 +14,9 @@ pub enum RequestError {
     /// A path has to say where it starts, so that it does not depend on the current folder.
     #[error("{} is not a full path", .0.display())]
     NotAbsolute(PathBuf),
+    /// A name of a project is empty, or begins as an option does, so the program could take it for one.
+    #[error("a name of the project looks like an option")]
+    LooksLikeAnOption,
 }
 
 /// Holds something that the user chose, in the app or in their own settings.
@@ -43,6 +46,9 @@ impl<T> fmt::Debug for UserChoice<T> {
 ///
 /// It comes from our own source code, from the user, or it names a file. Text from a project
 /// does not fit by accident, and [`Word::in_project`] is the one way for a file of a project.
+///
+/// A name from a project that is no file, such as the branch of a repository, has [`Word::name`] and
+/// [`Word::behind`]. Neither can be taken for an option.
 ///
 /// The compiler cannot see everything. [`Word::path`] and [`Word::chosen`] believe the caller,
 /// and a text that is stored for as long as the app runs passes as a fixed one. Whoever reviews
@@ -99,6 +105,35 @@ impl Word {
     pub fn joined(front: &'static str, word: &Self) -> Self {
         let mut text = OsString::from(front);
         text.push(&word.0);
+        Self(text)
+    }
+
+    /// Takes a name from a project, such as a branch or a remote of Git.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RequestError::LooksLikeAnOption`] when the name is empty or begins with `-`.
+    pub fn name(name: &Foreign<impl AsRef<OsStr>>) -> Result<Self, RequestError> {
+        let name = name.raw().as_ref();
+        if name.is_empty() || name.as_encoded_bytes().starts_with(b"-") {
+            Err(RequestError::LooksLikeAnOption)
+        } else {
+            Ok(Self(name.into()))
+        }
+    }
+
+    /// Puts a fixed text in front of any name from a project, as in `refs/heads/` and `-x`.
+    ///
+    /// The text in front says what the name is, so the program takes it for nothing else. It has to be
+    /// more than the start of an option: `--branch=` is fine, and `-` or an empty text is not.
+    #[must_use]
+    pub fn behind(front: &'static str, name: &Foreign<impl AsRef<OsStr>>) -> Self {
+        debug_assert!(
+            !front.trim_start_matches('-').is_empty(),
+            "the name would stand at the start"
+        );
+        let mut text = OsString::from(front);
+        text.push(name.raw());
         Self(text)
     }
 

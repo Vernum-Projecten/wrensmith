@@ -51,12 +51,18 @@ impl Part {
     }
 }
 
+/// The oldest Git that the app works with, which is the one of Ubuntu 22.04.
+///
+/// The app was tried with 2.34.1 and 2.54. An older one was not tried. Git before 2.32 does not know
+/// `GIT_CONFIG_GLOBAL`, so its settings could not be told apart from those of a test.
+pub const OLDEST_GIT: Version = Version::new(2, 34, 0);
+
 /// What the check found.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum State {
     /// It is there, with its version when it has one.
     Found(Option<String>),
-    /// It is there and too old for the supported Bevy.
+    /// It is there and too old for the supported Bevy, or for this app when it is Git.
     TooOld {
         /// The version that is there.
         found: Version,
@@ -274,7 +280,24 @@ fn git(programs: &Programs, places: &Places) -> State {
         return State::Missing(vec!["git".to_owned()]);
     }
     let answer = ask_there(programs, places, Program::named("git"), &["--version"]);
-    version_of(&answer, "git")
+    let state = version_of(&answer, "git");
+    match &state {
+        State::Found(Some(text)) => match whole_version(text) {
+            Some(found) if found < OLDEST_GIT => State::TooOld {
+                found,
+                needed: OLDEST_GIT,
+            },
+            _ => state,
+        },
+        _ => state,
+    }
+}
+
+/// Reads a version that can lack its last number, as in `2.55`.
+fn whole_version(text: &str) -> Option<Version> {
+    let mut numbers = text.split('.').map(|number| number.parse().ok());
+    let mut next = || numbers.next().unwrap_or(Some(0));
+    Some(Version::new(next()?, next()?, next()?))
 }
 
 /// Reads the version from the first line of an answer.
@@ -305,7 +328,20 @@ fn of_the_system(path: &Path) -> Option<Program> {
 
 #[cfg(test)]
 mod tests {
-    use super::first_version;
+    use super::{first_version, whole_version};
+
+    #[test]
+    fn a_short_version_is_a_version() {
+        for (text, version) in [
+            ("2.54.0", Some("2.54.0")),
+            ("2.55", Some("2.55.0")),
+            ("2.39.5.1", Some("2.39.5")),
+            ("2..1", None),
+        ] {
+            let read = whole_version(text).map(|version| version.to_string());
+            assert_eq!(read.as_deref(), version, "{text}");
+        }
+    }
 
     #[test]
     fn a_version_is_found_in_what_each_tool_says() {

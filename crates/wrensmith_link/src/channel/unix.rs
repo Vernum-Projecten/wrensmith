@@ -19,7 +19,7 @@ const SHORT_TEMPORARY: &str = "/tmp";
 
 /// A socket in a folder of its own, which is gone when this is dropped.
 #[derive(Debug)]
-pub(crate) struct Listener {
+pub struct Listener {
     socket: UnixListener,
     folder: PathBuf,
     address: Address,
@@ -31,7 +31,11 @@ impl Listener {
     /// The path of a socket has room for about 100 bytes, so a long folder needs another place.
     /// The rights of the folder protect the socket, because macOS cannot set those of a socket
     /// before it can be used.
-    pub(crate) fn open(folders: &Folders) -> io::Result<Self> {
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered when no folder takes a socket.
+    pub fn open(folders: &Folders) -> io::Result<Self> {
         let places = [
             folders.runtime(),
             Some(folders.temporary()),
@@ -67,11 +71,18 @@ impl Listener {
         }
     }
 
-    pub(crate) fn address(&self) -> &Address {
+    /// Returns what the other process needs to come in.
+    #[must_use]
+    pub fn address(&self) -> &Address {
         &self.address
     }
 
-    pub(crate) fn accept(&self) -> io::Result<Stream> {
+    /// Waits for the next connection. Connect once more to end that wait.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered.
+    pub fn accept(&self) -> io::Result<Stream> {
         self.socket.accept().map(|(stream, _)| Stream(stream))
     }
 }
@@ -83,11 +94,17 @@ impl Drop for Listener {
     }
 }
 
+/// A connection that both sides read and write. A shared one works too, so two threads can use it.
 #[derive(Debug)]
-pub(crate) struct Stream(UnixStream);
+pub struct Stream(UnixStream);
 
 impl Stream {
-    pub(crate) fn connect(address: &Address) -> io::Result<Self> {
+    /// Connects to a listener on this computer.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered, also for an address that leads elsewhere.
+    pub fn connect(address: &Address) -> io::Result<Self> {
         UnixStream::connect(address.here()?).map(Self)
     }
 
@@ -131,8 +148,7 @@ impl Stream {
     }
 
     /// What was written stays in the socket of the other side, also when this process ends.
-    #[expect(clippy::unused_self, reason = "a pipe of Windows needs it")]
-    pub(crate) fn wait_until_read(&self) {}
+    pub fn wait_until_read(&self) {}
 }
 
 impl Read for &Stream {

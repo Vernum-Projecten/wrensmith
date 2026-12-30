@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The place where the engine comes to the app: a Unix socket, or a named pipe on Windows.
+//! The place where another process of ours comes to the app: a Unix socket, or a named pipe on Windows.
 //!
-//! Only the user can open it. It has a new random name for every start.
+//! Only the user can open it. It has a new random name for every start. The engine comes here, and so
+//! does the small part of the app that Git starts when it needs a password.
 
 #[cfg(windows)]
 pub mod rights;
@@ -14,6 +15,7 @@ mod windows;
 
 use std::fmt;
 use std::io::{self, Read, Write as _};
+use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -21,20 +23,34 @@ use serde::{Deserialize, Serialize};
 use crate::awake::Patience;
 
 #[cfg(unix)]
-pub(crate) use unix::{Listener, Stream};
+pub use unix::{Listener, Stream};
 #[cfg(windows)]
-pub(crate) use windows::{Listener, Stream};
+pub use windows::{Listener, Stream};
 
 /// How much the connection for pictures can hold on its way. Measured on macOS and Linux: with
 /// 8 KiB, which macOS gives by itself, 55 large pictures arrive in a second, and with this 120.
 pub(crate) const ROOM_FOR_PICTURES: usize = 1024 * 1024;
 
 /// The path of a socket, or the name of a pipe.
+///
+/// Whoever knows it can come in, so it never reaches a log.
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
-pub(crate) struct Address(String);
+pub struct Address(String);
 
 impl Address {
+    /// Takes an address that this process was given. [`Stream::connect`] checks it.
+    #[must_use]
+    pub const fn given(text: String) -> Self {
+        Self(text)
+    }
+
+    /// Returns the address, to give it to a process of ours.
+    #[must_use]
+    pub fn as_path(&self) -> &Path {
+        Path::new(&self.0)
+    }
+
     /// Returns the address when it leads to a place on this computer.
     fn here(&self) -> io::Result<&str> {
         let here = if cfg!(windows) {
@@ -67,13 +83,16 @@ impl Stream {
 
 /// Reads from a connection with one time limit for everything together. A limit for each read
 /// would let the other side send one byte at a time for ever.
-pub(crate) struct Timed<'a> {
+#[derive(Debug)]
+pub struct Timed<'a> {
     stream: &'a Stream,
     patience: Patience,
 }
 
 impl<'a> Timed<'a> {
-    pub(crate) fn new(stream: &'a Stream, limit: Duration) -> Self {
+    /// Starts the time.
+    #[must_use]
+    pub fn new(stream: &'a Stream, limit: Duration) -> Self {
         let patience = Patience::new(limit);
         Self { stream, patience }
     }

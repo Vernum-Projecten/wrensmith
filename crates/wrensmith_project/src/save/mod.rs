@@ -254,8 +254,13 @@ fn replace(temporary: NamedTempFile, target: &Path) -> io::Result<()> {
 
 /// Gives a finished folder its name. An empty folder of that name makes room for it.
 ///
-/// A folder with something in it stays, also when it got that in the last moment.
-pub(crate) fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
+/// A folder with something in it stays, also when it got that in the last moment. Both have to lie on the
+/// same disk.
+///
+/// # Errors
+///
+/// Returns what the system answered. The finished folder is still where it was.
+pub fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
     with_patience(is_held, thread::sleep, || {
         if cfg!(windows) && target.is_dir() {
             // Windows moves no folder to a name that is taken. This fails when it is not empty.
