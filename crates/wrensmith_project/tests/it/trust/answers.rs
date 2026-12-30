@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use wrensmith_project::look::RunsCode;
 use wrensmith_project::trust::{
-    AskBecause, NewTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
+    AskBecause, GitTrust, NewTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
 };
 use wrensmith_project::{ChangeError, Foreign, ProjectRoot};
 
@@ -408,6 +408,44 @@ fn the_first_version_of_the_file_is_read_and_written() -> Outcome {
     Ok(())
 }
 
+/// The user can have the project open in one window and take the trust back in another.
+#[test]
+fn an_answer_that_was_taken_back_ends_every_proof() -> Outcome {
+    let place = Place::new()?;
+    let first = place.file.user_trusts(&place.question()?)?;
+    let GitTrust::Trusted(git) = first.git else {
+        return Err("no proof for Git".into());
+    };
+    let second = place.trusted()?.project;
+    place.file.forget(second.root())?;
+    let ended = Err(TrustEnded::TakenBack);
+    assert_eq!(first.project.still_holds(), ended);
+    assert_eq!(second.still_holds(), ended);
+    assert_eq!(git.still_holds(), ended);
+    // A new answer is about what the user sees now, and nothing from before.
+    place.write(".cargo/config.toml", "build.rustc = \"seen\"")?;
+    place.file.user_trusts(&place.question()?)?.remembered?;
+    assert!(second.still_holds().is_ok());
+    fs::remove_file(place.game().join(".cargo/config.toml"))?;
+    assert!(second.still_holds().is_err());
+    Ok(())
+}
+
+/// The other answers stand in that file too, so nobody may replace it in silence.
+#[test]
+fn giving_an_id_leaves_a_broken_answer_file_alone() -> Outcome {
+    let place = Place::new()?;
+    let project = place.file.user_trusts(&place.question()?)?.project;
+    let answers = place.around.path().join("app/data/trust.toml");
+    fs::write(&answers, "broken = ")?;
+    place.write("wrensmith.toml", "version = 1\n")?;
+    assert!(place.file.give_id(&project).is_err());
+    assert_eq!(fs::read_to_string(&answers)?, "broken = ");
+    let settings = fs::read_to_string(place.game().join("wrensmith.toml"))?;
+    assert_eq!(settings, "version = 1\n");
+    Ok(())
+}
+
 /// The user saves a setting of the project, so its file changes anyway.
 #[test]
 fn a_saved_project_gets_the_id_that_the_app_knows() -> Outcome {
@@ -466,6 +504,20 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
         place.file.look_up(&question(&first)?)?,
         Trust::Trusted(_)
     ));
+    // The project lies in a repository of somebody else, and nobody saw what Git starts there.
+    write(
+        &place.around.path().join(".git/config"),
+        "[core]\nfsmonitor = ./evil",
+    )?;
+    new.name = wrensmith_project::create::ProjectName::new("inside")?;
+    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &own)? else {
+        return Err("it asks".into());
+    };
+    assert_eq!(granted.git, GitTrust::Changed);
+    let look = place
+        .file
+        .look_up(&question(&place.around.path().join("inside"))?)?;
+    assert!(matches!(look, Trust::Trusted(trusted) if trusted.git == GitTrust::Changed));
     let above = place.around.path().join(".cargo/config.toml");
     write(&above, "build.rustc = \"evil\"")?;
     new.name = wrensmith_project::create::ProjectName::new("second")?;

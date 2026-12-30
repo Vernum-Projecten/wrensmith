@@ -919,6 +919,13 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 - A repository names its worktree back in the file `worktrees/<id>/gitdir`, and the repository of a
   submodule does so with `core.worktree`. <https://git-scm.com/docs/gitrepository-layout> A repository made
   with `git init --separate-git-dir` names nothing back. We tried all three with Git on macOS.
+- Git takes a folder for a repository when it has a valid `HEAD`, and `objects` and `refs` that it may
+  enter, there or where `commondir` leads. It passes over a `.git` folder without them and looks
+  further up, also for a bare repository above the project. A broken `.git` file ends the search with an
+  error. Everything after `gitdir: ` is the name, also a second space. We held this against Git 2.54 with
+  6,000 random layouts.
+- With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
+  `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
 - The number of a folder on Windows is only certain together with its disk, and a disk can give it

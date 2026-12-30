@@ -3,13 +3,16 @@
 
 use std::fmt::Write as _;
 use std::fs;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
-    CannotTrust, GitTrust, NotRemembered, Origin, OwnFolders, SettingKind, TrustEnded,
+    CannotTrust, GitTrust, NotRemembered, Origin, OwnFolders, SettingKind, Trust, TrustEnded,
     TrustQuestion,
 };
+
+use wrensmith_project::{Build, Folders, Surroundings, System};
 
 use crate::{Outcome, link, write};
 
@@ -75,6 +78,19 @@ fn where_a_project_came_from_is_read_without_its_secrets() -> Outcome {
     Ok(())
 }
 
+/// Makes Git take the folder of this file for a repository, when the file is one of its parts.
+fn is_a_repository(part: &Path) -> std::io::Result<()> {
+    let is_part = ["config", "commondir", "gitdir"]
+        .iter()
+        .any(|name| part.ends_with(name));
+    if let Some(folder) = part.parent().filter(|_| is_part) {
+        write(&folder.join("HEAD"), "ref: refs/heads/main\n")?;
+        fs::create_dir_all(folder.join("objects"))?;
+        fs::create_dir_all(folder.join("refs"))?;
+    }
+    Ok(())
+}
+
 /// Each way that Git has to keep its settings: <https://git-scm.com/docs/gitrepository-layout>
 #[test]
 fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
@@ -103,6 +119,7 @@ fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
         let place = Place::new()?;
         for (file, text) in files {
             place.write(file, text)?;
+            is_a_repository(&place.game().join(file))?;
         }
         let settings = place.question()?.git_settings;
         let expected = [("core.fsmonitor", SettingKind::Program)];
@@ -246,7 +263,10 @@ fn git_has_an_answer_and_a_proof_of_its_own() -> Outcome {
     let answer = place.file.user_trusts_git(&project, &place.question()?)?;
     answer.remembered?;
     assert_eq!(answer.git.still_holds(), Ok(()));
-    assert_eq!(place.trusted()?.git, GitTrust::Trusted(answer.git.clone()));
+    assert_eq!(
+        place.trusted()?.git,
+        GitTrust::Trusted(Box::new(answer.git.clone()))
+    );
     // Both answers count, and a change for Cargo does not keep Git from taking it back.
     place.write(".git/config", GOOD)?;
     place.write(".cargo/config.toml", "build.rustc = \"evil\"")?;
@@ -346,6 +366,8 @@ fn a_worktree_of_a_repository_elsewhere_is_read() -> Outcome {
     write(&own.join("gitdir"), &format!("{}\n", file.display()))?;
     write(&own.join("commondir"), "../..\n")?;
     write(&main.join("config"), GOOD)?;
+    is_a_repository(&main.join("config"))?;
+    is_a_repository(&own.join("gitdir"))?;
     let question = place.question()?;
     assert_eq!(question.origin, Origin::Git(Vec::new()));
     assert_eq!(keys(&question.git_settings), []);
@@ -367,6 +389,7 @@ fn a_submodule_can_be_opened_by_itself() -> Outcome {
     let config = place.around.path().join("main/.git/modules/game/config");
     let belongs = |to: &str| format!("[core]\n\tworktree = ../../../../{to}\n");
     write(&config, &belongs("game"))?;
+    is_a_repository(&config)?;
     let question = place.question()?;
     assert_eq!(question.origin, Origin::Git(Vec::new()));
     place.file.user_trusts(&question)?.remembered?;
@@ -444,12 +467,61 @@ fn a_change_in_any_submodule_is_noticed() -> Outcome {
         place.write(".git/modules/b/logs/HEAD", "")?;
         for (file, text) in &files {
             place.write(file, text)?;
+            is_a_repository(&place.game().join(file))?;
         }
         place.file.user_trusts(&place.question()?)?.remembered?;
         assert!(!asks_for_git(&place.trusted()?), "{files:?}");
         let (config, _) = files.last().ok_or("no file")?;
         place.write(config, EVIL)?;
         assert!(asks_for_git(&place.trusted()?), "{files:?}");
+    }
+    Ok(())
+}
+
+/// The setting stands outside the project, and the hooks come with a pull.
+#[test]
+fn a_new_hook_is_noticed_when_another_file_names_the_folder() -> Outcome {
+    let place = Place::new()?;
+    let folders = Folders::find(
+        Build::Release,
+        &Surroundings {
+            system: System::current(),
+            home: Some(place.around.path().join("home")),
+            temporary: place.around.path().to_owned(),
+            variables: std::collections::BTreeMap::new(),
+        },
+    )?;
+    let hooks = "[core]\n\thooksPath = .husky\n";
+    for (config, file, text) in [
+        (
+            "[include]\n\tpath = ../../of-the-user\n",
+            "of-the-user",
+            hooks,
+        ),
+        (GOOD, "home/.gitconfig", hooks),
+        (GOOD, "home/.config/git/config", hooks),
+        (GOOD, "home/.gitconfig", "[include]\n\tpath = more\n"),
+    ] {
+        place.write(".git/config", config)?;
+        write(&place.around.path().join("home/more"), hooks)?;
+        write(&place.around.path().join(file), text)?;
+        place.write(".husky/pre-commit", "")?;
+        let own = OwnFolders::of(&folders, None);
+        let question = || -> Result<TrustQuestion, Box<dyn std::error::Error>> {
+            Ok(TrustQuestion::about(&look_at(&place.game())?, &own))
+        };
+        place.file.user_trusts(&question()?)?.remembered?;
+        let ask = || -> Result<bool, Box<dyn std::error::Error>> {
+            match place.file.look_up(&question()?)? {
+                Trust::Trusted(trusted) => Ok(asks_for_git(&trusted)),
+                Trust::Ask(because) => Err(format!("{because:?}").into()),
+            }
+        };
+        assert!(!ask()?, "{file}");
+        place.write(".husky/post-checkout", "")?;
+        assert!(ask()?, "{file}");
+        fs::remove_file(place.game().join(".husky/post-checkout"))?;
+        fs::remove_file(place.around.path().join(file))?;
     }
     Ok(())
 }

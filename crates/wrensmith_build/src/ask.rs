@@ -5,7 +5,9 @@
 
 use std::time::Duration;
 
-use wrensmith_process::{Ended, Folder, Output, Program, Programs, Start, StartError, Word};
+use wrensmith_process::{
+    Ended, Folder, Output, Program, Programs, Running, Start, StartError, Word,
+};
 
 /// A program that takes longer than this for its version hangs.
 const LIMIT: Duration = Duration::from_secs(20);
@@ -39,20 +41,20 @@ pub(crate) fn ask(
     arguments: &[&'static str],
 ) -> Answer {
     let start = Start::new(program, folder);
-    let start = start.arguments(arguments.iter().copied().map(Word::fixed));
-    answer(programs, start)
-}
-
-/// Starts a program and waits for its answer.
-pub(crate) fn answer(programs: &Programs, start: Start) -> Answer {
     let start = start
+        .arguments(arguments.iter().copied().map(Word::fixed))
         // Tools translate what they say, and we read it.
         .set("LC_ALL", Word::fixed("C"))
         // `rustup` would download a toolchain that is missing, and we install nothing.
         .set("RUSTUP_AUTO_INSTALL", Word::fixed("0"))
         .output(Output::Keep { bytes: MOST })
         .errors(Output::Keep { bytes: MOST });
-    let mut running = match programs.start(start) {
+    answer(programs.start(start))
+}
+
+/// Waits for the answer of a program that keeps its output.
+pub(crate) fn answer(started: Result<Running, StartError>) -> Answer {
+    let mut running = match started {
         Ok(running) => running,
         Err(StartError::Find(_)) => return Answer::NotFound,
         Err(error) => {

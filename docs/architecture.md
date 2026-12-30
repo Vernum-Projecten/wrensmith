@@ -316,7 +316,8 @@ has the reasons.
   says yes, no or unknown, so no screen has to guess. `TrustFile`
   remembers the answer in `trust.toml` and gives a `TrustedProject`, unless a settings file cannot be
   read. `Folder::project` of `wrensmith_process` takes that and nothing else. Git needs a
-  `TrustedGit`, through `Folder::project_with_git`, which is checked just before each command. Both
+  `TrustedGit`, through `Folder::project_with_git`. That is checked shortly before each command, and Git
+  gets told which repository it was, with `GIT_DIR`. Both
   proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a

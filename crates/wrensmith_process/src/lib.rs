@@ -41,6 +41,16 @@
 //! }
 //! ```
 //!
+//! Only `git init` in a new project needs none, and it takes no other argument:
+//!
+//! ```compile_fail,E0624
+//! # use wrensmith_process::{Start, Word};
+//! # use wrensmith_project::trust::TrustedProject;
+//! fn init(project: &TrustedProject) -> Start {
+//!     Start::new_repository(project).argument(Word::fixed("--template=evil"))
+//! }
+//! ```
+//!
 //! Text that was read while the app runs, such as a setting of a project, does not fit:
 //!
 //! ```compile_fail,E0597

@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::path::{Path, PathBuf};
+
+use super::file::{Entry, kept_answers};
+use super::git::{GitPlace, lies_between};
 use super::identity;
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
 use crate::path::ProjectRoot;
@@ -20,9 +24,34 @@ use crate::path::ProjectRoot;
 pub struct TrustedProject {
     root: ProjectRoot,
     own: OwnFolders,
-    /// What the user agreed to: now, and earlier in this folder.
-    agreed: Vec<String>,
+    answers: Answers,
     folder: Option<String>,
+}
+
+/// Where the answers are that a proof rests on.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) enum Answers {
+    /// In this file. The user can take them back there, in any window.
+    In(PathBuf),
+    /// Nowhere, because they could not be kept. These hold until the app ends.
+    OnlyNow(Vec<String>),
+}
+
+impl Answers {
+    /// Returns what the user agreed to, or nothing when that was taken back.
+    fn agreed(
+        &self,
+        project: &TrustedProject,
+        list: impl FnOnce(Entry) -> Vec<String>,
+    ) -> Result<Vec<String>, TrustEnded> {
+        match self {
+            Self::In(file) => kept_answers(file, &project.root)
+                .filter(|entry| entry.folder == project.folder)
+                .map(list)
+                .ok_or(TrustEnded::TakenBack),
+            Self::OnlyNow(agreed) => Ok(agreed.clone()),
+        }
+    }
 }
 
 /// The proof that the user agreed to what Git starts in a project.
@@ -39,7 +68,7 @@ pub struct TrustedProject {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TrustedGit {
     project: TrustedProject,
-    agreed: Vec<String>,
+    answers: Answers,
 }
 
 /// Why the answer of the user does not hold any more, so that nothing may start.
@@ -52,6 +81,13 @@ pub enum TrustEnded {
     /// The settings and hooks of Git are not those that the user saw. Ask about Git only.
     #[error("the settings and hooks of Git are not those that the user agreed to")]
     GitChanged,
+    /// The user took the trust back, or the file with the answers cannot be read any more.
+    #[error("the user took the trust back")]
+    TakenBack,
+    /// Another repository lies between the folder where Git would run and the project. Git would take
+    /// that one, and nobody was asked about it.
+    #[error("another Git repository lies in this folder")]
+    AnotherRepository,
     /// One of these settings cannot be read, so nobody knows what it starts.
     #[error("a file that names programs cannot be read")]
     Unreadable,
@@ -62,11 +98,11 @@ pub enum TrustEnded {
 
 impl TrustedProject {
     /// Makes the proof, unless a file that names programs cannot be read.
-    pub(super) fn after(question: &TrustQuestion, agreed: &[String]) -> Option<Self> {
+    pub(super) fn after(question: &TrustQuestion, answers: Answers) -> Option<Self> {
         question.unreadable.is_empty().then(|| Self {
             root: question.root.clone(),
             own: question.own.clone(),
-            agreed: agreed.to_owned(),
+            answers,
             folder: question.folder.clone(),
         })
     }
@@ -87,8 +123,9 @@ impl TrustedProject {
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn still_holds(&self) -> Result<(), TrustEnded> {
         self.is_the_folder()?;
+        let agreed = self.answers.agreed(self, |entry| entry.programs)?;
         match current_fingerprint(&self.root, &self.own) {
-            Some(now) if self.agreed.contains(&now) => Ok(()),
+            Some(now) if agreed.contains(&now) => Ok(()),
             Some(_) => Err(TrustEnded::ProgramsChanged),
             None => Err(TrustEnded::Unreadable),
         }
@@ -113,11 +150,11 @@ impl TrustedGit {
     pub(super) fn after(
         question: &TrustQuestion,
         project: &TrustedProject,
-        agreed: &[String],
+        answers: Answers,
     ) -> Option<Self> {
         question.git.is_some().then(|| Self {
             project: project.clone(),
-            agreed: agreed.to_owned(),
+            answers,
         })
     }
 
@@ -129,18 +166,48 @@ impl TrustedGit {
 
     /// Looks again whether Git would start only what the user saw.
     ///
-    /// `wrensmith_process` calls this just before each program that gets this proof. A change in the
-    /// settings of Cargo ends nothing here, so Git can still take it back.
+    /// A change in the settings of Cargo ends nothing here, so Git can still take it back.
     ///
     /// # Errors
     ///
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn still_holds(&self) -> Result<(), TrustEnded> {
+        self.place().map(drop)
+    }
+
+    /// Looks again like [`TrustedGit::still_holds`], and says which repository was looked at. Nothing
+    /// means that the project lies in none.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TrustEnded`] when the user has to be asked again.
+    pub fn place(&self) -> Result<Option<GitPlace>, TrustEnded> {
         self.project.is_the_folder()?;
+        let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
         match current_fingerprint_of_git(&self.project.root, &self.project.own) {
-            Some(now) if self.agreed.contains(&now) => Ok(()),
+            Some((now, place)) if agreed.contains(&now) => Ok(place),
             Some(_) => Err(TrustEnded::GitChanged),
             None => Err(TrustEnded::Unreadable),
         }
+    }
+
+    /// Looks again for a program that runs in a folder of the project.
+    ///
+    /// `wrensmith_process` calls this before each program that gets this proof.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TrustEnded::AnotherRepository`] when Git could take another repository there, and
+    /// another [`TrustEnded`] when the user has to be asked again.
+    pub fn place_for(&self, folder: &Path) -> Result<Option<GitPlace>, TrustEnded> {
+        // A link can have taken the place of the folder since somebody chose it.
+        let now = self.root().resolve(folder);
+        if !now.is_ok_and(|now| now.absolute() == folder) {
+            return Err(TrustEnded::AnotherFolder);
+        }
+        if lies_between(self.root(), folder) {
+            return Err(TrustEnded::AnotherRepository);
+        }
+        self.place()
     }
 }

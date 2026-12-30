@@ -3,13 +3,18 @@
 
 //! What Git would start in a project, read without starting Git.
 //!
+//! - `place`: tells whether Git takes a folder for a repository, and which parts it has
 //! - `reader`: finds every settings file and hook of a repository, with its submodules
 //! - `kind`: says what a setting does
 
 mod kind;
+mod place;
 mod reader;
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+pub use place::{GitPlace, GitTree};
 
 use reader::Reader;
 
@@ -23,6 +28,8 @@ use crate::path::ProjectRoot;
 #[derive(Debug)]
 pub(super) struct Repository {
     pub(super) origin: Origin,
+    /// Where Git finds it, or nothing when there is none.
+    pub(super) place: Option<GitPlace>,
     /// Settings and hooks that start a program when a Git command runs, and what we cannot read.
     pub(super) programs: Vec<ProgramSetting>,
     /// Files outside the repository that its settings include, with their whole text. They are not
@@ -39,34 +46,60 @@ impl Repository {
 }
 
 /// Looks for the repository that a folder belongs to, as Git does: there, and then higher up.
+///
+/// What looks like a repository and is none for Git is read too, because it can become one.
 pub(super) fn look(root: &ProjectRoot, own: &OwnFolders, budget: &Budget<'_>) -> Repository {
+    let mut found = Repository {
+        origin: Origin::NoRepository,
+        place: None,
+        programs: Vec::new(),
+        outside: Vec::new(),
+    };
     for folder in root.folder().ancestors() {
-        let mut reader = Reader::new(root, folder, own, budget);
         let git = folder.join(".git");
-        if git.symlink_metadata().is_ok() {
-            let origin = reader.repository(&git);
-            return reader.finish(origin);
-        }
         // Git also takes a folder that looks like the inside of `.git`.
-        if folder == root.folder()
-            && ["HEAD", "objects", "refs"]
-                .iter()
-                .all(|name| folder.join(name).symlink_metadata().is_ok())
-        {
-            let origin = reader.inside_of_git(folder, None);
-            return reader.finish(origin);
+        let has = |name: &str| folder.join(name).symlink_metadata().is_ok();
+        let has_git = has(".git");
+        let is_inside = has("HEAD") && (has("commondir") || has("objects") && has("refs"));
+        let mut goes_on = true;
+        for (is_there, is_bare) in [(has_git, false), (is_inside, true)] {
+            if !is_there || !goes_on {
+                continue;
+            }
+            let mut reader = Reader::new(root, folder, own, budget);
+            let read = if is_bare {
+                reader.inside_of_git(folder, None)
+            } else {
+                reader.repository(&git)
+            };
+            goes_on = read.git_goes_on;
+            if found.origin == Origin::NoRepository || !goes_on {
+                found.origin = read.origin;
+            }
+            found.place = read.place;
+            let (programs, outside) = reader.finish();
+            found.programs.extend(programs);
+            found.outside.extend(outside);
         }
-        if own
-            .home
-            .as_deref()
-            .is_some_and(|home| Some(home) == folder.parent())
-        {
+        if !goes_on {
             break;
         }
     }
-    Repository {
-        origin: Origin::NoRepository,
-        programs: Vec::new(),
-        outside: Vec::new(),
-    }
+    // Two repositories can lead to the same hook.
+    let mut seen = BTreeSet::new();
+    found
+        .programs
+        .retain(|setting| seen.insert(setting.clone()));
+    found
+}
+
+/// Says whether something between a folder and the project above it could be another repository.
+///
+/// Git takes the nearest one, and the user saw the one of the project.
+pub(super) fn lies_between(root: &ProjectRoot, folder: &Path) -> bool {
+    folder
+        .ancestors()
+        .take_while(|folder| *folder != root.folder())
+        .flat_map(|folder| [folder.join(".git"), folder.join("HEAD")])
+        .any(|part| part.symlink_metadata().is_ok())
 }

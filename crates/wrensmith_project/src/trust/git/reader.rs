@@ -11,8 +11,8 @@ use gix_config::file::{Metadata, init};
 use super::super::origin::{Origin, Remote, shown};
 use super::super::programs::{ProgramSetting, SettingKind, beside};
 use super::super::question::OwnFolders;
-use super::Repository;
 use super::kind::kind_for_git;
+use super::place::{GitPlace, GitTree, is_head, is_on, last};
 use crate::look::budget::Budget;
 use crate::look::read::{self, FileProblemKind, WRITTEN};
 use crate::nearby::leads_to_another_computer;
@@ -37,6 +37,23 @@ enum What {
     Settings,
     Modules,
     Submodule,
+}
+
+/// What came of reading one repository.
+pub(super) struct Read {
+    pub(super) origin: Origin,
+    pub(super) place: Option<GitPlace>,
+    /// Whether Git takes this for no repository and looks further up.
+    pub(super) git_goes_on: bool,
+}
+
+impl Read {
+    /// For something that Git may take, and that we cannot read.
+    const UNKNOWN: Self = Self {
+        origin: Origin::Unknown,
+        place: None,
+        git_goes_on: false,
+    };
 }
 
 /// Reads one repository with its submodules.
@@ -83,7 +100,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads the submodules too, because Git works in them for a command in the project.
-    pub(super) fn finish(mut self, origin: Origin) -> Repository {
+    pub(super) fn finish(mut self) -> (Vec<ProgramSetting>, Vec<(PathBuf, String)>) {
         loop {
             // The working folders come first, because only they tell where a relative hook lies.
             if let Some(tree) = self.trees.pop() {
@@ -94,11 +111,7 @@ impl<'a> Reader<'a> {
                 break;
             }
         }
-        Repository {
-            origin,
-            programs: self.programs,
-            outside: self.outside,
-        }
+        (self.programs, self.outside)
     }
 
     fn label(&self, path: &Path) -> PathBuf {
@@ -141,14 +154,15 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Returns the path that a file of Git names, seen from the folder that really holds the file.
+    /// Returns the path that a file of Git names, seen from the folder where that file stands. When the
+    /// file is a link, that is the folder of the link.
     ///
     /// The system follows a link before it goes up with `..`, so the text alone does not tell it.
     fn named(&self, file: &Path, named: &Path) -> Option<PathBuf> {
         if named.as_os_str().is_empty() {
             return None;
         }
-        let mut path = self.real(file)?.parent()?.to_owned();
+        let mut path = self.real(file.parent()?)?;
         for part in named.components() {
             match part {
                 Component::CurDir => {}
@@ -164,9 +178,14 @@ impl<'a> Reader<'a> {
 
     /// Reads a file that names a folder, such as `.git` in a worktree.
     fn pointer(&self, file: &Path, start: &str) -> Option<PathBuf> {
-        let text = self.text(file).ok()??;
+        // Every sign counts here, also a space at the start of a name.
+        let text = read::exact(self.root, self.folder, file, WRITTEN).ok()??;
         let named = text.trim_end_matches(['\n', '\r']).strip_prefix(start)?;
-        self.named(file, Path::new(named.trim_start()))
+        // Windows leaves out such a sign at the end of a name, so it could mean two folders.
+        if cfg!(windows) && named.split(['/', '\\']).any(|name| name.ends_with(' ')) {
+            return None;
+        }
+        self.named(file, Path::new(named))
     }
 
     /// Says whether a repository elsewhere names the folder that `git` stands in.
@@ -183,29 +202,77 @@ impl<'a> Reader<'a> {
             return true;
         }
         let config = place.join("config");
-        let text = self.text(&config).ok().flatten();
-        let tree = text
-            .and_then(|text| parse(&text))
-            .and_then(|file| file.section("core", None).ok()?.body().value("worktree"));
-        tree.is_some_and(|tree| {
-            let tree = self.named(&config, Path::new(&tree.to_string()));
-            is(tree, git.parent())
-        })
+        let tree = self.last(&config, "core", "worktree");
+        tree.is_some_and(|tree| is(self.named(&config, Path::new(&tree)), git.parent()))
+    }
+
+    /// Returns the last value of a setting in one file, without the files that it includes.
+    fn last(&self, config: &Path, section: &str, key: &str) -> Option<String> {
+        let text = self.text(config).ok()??;
+        last(&parse(&text)?, section, key)
+    }
+
+    /// Says whether Git takes a folder for a repository. Otherwise it looks further up.
+    fn is_repository(&self, place: &Path, common: &Path) -> bool {
+        let head = place.join("HEAD");
+        let is_head = head.read_link().map_or_else(
+            |_no_link| {
+                let text = read::exact(self.root, self.folder, &head, WRITTEN);
+                text.ok().flatten().is_some_and(|text| is_head(&text))
+            },
+            |link| link.starts_with("refs"),
+        );
+        // A folder that nobody may enter does not count.
+        let may_enter = |name: &str| common.join(name).join(".").metadata().is_ok();
+        is_head && may_enter("objects") && may_enter("refs")
+    }
+
+    /// Says which working folder Git finds for this repository.
+    fn tree(&self, place: &Path, common: &Path, tree: Option<&Path>) -> GitTree {
+        let Some(tree) = tree else {
+            return GitTree::None;
+        };
+        let config = common.join("config");
+        // NOTE: no page says it; Git 2.54 passes over both settings when there is no version.
+        if self
+            .last(&config, "core", "repositoryformatversion")
+            .is_none()
+        {
+            return GitTree::At(readable(tree).into_owned());
+        }
+        let mut files = Vec::new();
+        // A worktree does not take these two from the settings of the whole repository. For Git it is
+        // one when this file is there, also when that names the same folder.
+        if place.join("commondir").symlink_metadata().is_err() {
+            files.push(config.clone());
+        }
+        if is_on(self.last(&config, "extensions", "worktreeConfig")) {
+            files.push(place.join("config.worktree"));
+        }
+        let says_it = files.iter().any(|file| {
+            self.last(file, "core", "worktree").is_some() || is_on(self.last(file, "core", "bare"))
+        });
+        if says_it {
+            GitTree::InItsSettings
+        } else {
+            GitTree::At(readable(tree).into_owned())
+        }
     }
 
     /// Reads what `.git` stands for: a folder, or a file that names one.
-    pub(super) fn repository(&mut self, git: &Path) -> Origin {
+    pub(super) fn repository(&mut self, git: &Path) -> Read {
         let is_folder = |place: &Path| self.real(place).is_some_and(|real| real.is_dir());
-        let place = if is_folder(git) {
-            Some(git.to_owned())
-        } else {
-            self.pointer(git, "gitdir:")
+        let is_file = !is_folder(git);
+        let place = if is_file {
+            self.pointer(git, "gitdir: ")
                 .filter(|place| is_folder(place))
                 .filter(|place| self.is_ours(place) || self.names_us(place, git))
+        } else {
+            Some(git.to_owned())
         };
         let Some(place) = place else {
             self.unknown(git);
-            return Origin::Unknown;
+            return Read::UNKNOWN;
         };
         if !self.is_ours(&place) {
             self.belongs.push(place.clone());
@@ -214,16 +281,22 @@ impl<'a> Reader<'a> {
         if let Some(tree) = tree {
             self.trees.push(tree.to_owned());
         }
-        self.inside_of_git(&place, tree)
+        let read = self.inside_of_git(&place, tree);
+        if is_file && read.git_goes_on {
+            // Git ends with an error here, and never looks further up.
+            self.unknown(git);
+            return Read::UNKNOWN;
+        }
+        read
     }
 
     /// Reads a folder that looks like the inside of `.git`. `tree` is its working folder.
-    pub(super) fn inside_of_git(&mut self, place: &Path, tree: Option<&Path>) -> Origin {
+    pub(super) fn inside_of_git(&mut self, place: &Path, tree: Option<&Path>) -> Read {
         let is_new = self
             .real(place)
             .is_none_or(|real| self.seen.insert((What::Repository, real)));
         if !is_new {
-            return Origin::Unknown;
+            return Read::UNKNOWN;
         }
         // The settings and hooks of a worktree stand in the repository that it belongs to.
         let shared = place.join("commondir");
@@ -239,12 +312,13 @@ impl<'a> Reader<'a> {
         };
         let Some(common) = common else {
             self.unknown(&shared);
-            return Origin::Unknown;
+            return Read::UNKNOWN;
         };
         if !self.is_ours(&common) {
             self.belongs.push(common.clone());
         }
         self.hooks(&common.join("hooks"));
+        self.hooks_of_the_user(tree);
         let mut remotes = Vec::new();
         let is_known = self.settings(&common.join("config"), tree, &mut remotes);
         // Git reads it only with `extensions.worktreeConfig`, which can come later.
@@ -255,10 +329,70 @@ impl<'a> Reader<'a> {
             }
             self.modules.push(folder.join("modules"));
         }
-        if is_known {
-            Origin::Git(remotes)
-        } else {
-            Origin::Unknown
+        let is_repository = self.is_repository(place, &common);
+        Read {
+            origin: if is_known {
+                Origin::Git(remotes)
+            } else {
+                Origin::Unknown
+            },
+            place: is_repository.then(|| GitPlace {
+                folder: readable(place).into_owned(),
+                tree: self.tree(place, &common, tree),
+                common: readable(&common).into_owned(),
+            }),
+            git_goes_on: !is_repository,
+        }
+    }
+
+    /// Reads the settings that the user has for every project, only for their folder for hooks. The
+    /// rest of them is known to the user, and a change there is no change in the project.
+    fn hooks_of_the_user(&mut self, tree: Option<&Path>) {
+        let mut waiting = self.own.git.clone();
+        let mut seen = BTreeSet::new();
+        while let Some(path) = waiting.pop() {
+            let text = match self.text(&path) {
+                Ok(None) => continue,
+                Ok(Some(text)) if self.budget.step() => Some(text),
+                Ok(Some(_)) | Err(_) => None,
+            };
+            let Some(file) = text.and_then(|text| parse(&text)) else {
+                self.unknown(&path);
+                continue;
+            };
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            for (section, key, value) in all(&file) {
+                if !self.budget.step() {
+                    return self.unknown(&path);
+                }
+                if section == "core" && key.eq_ignore_ascii_case("hookspath") {
+                    self.hooks_elsewhere(tree, &value);
+                } else if section.starts_with("include") && key.eq_ignore_ascii_case("path") {
+                    match self.included(&path, &value) {
+                        Some(file) => waiting.push(file),
+                        None => self.unknown(&path),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Lists the hooks in a folder that a setting names, when it lies in the project. Git sees it from
+    /// the working folder, and it can come with a pull.
+    fn hooks_elsewhere(&mut self, tree: Option<&Path>, named: &str) {
+        let Some(tree) = tree else {
+            return;
+        };
+        let folder = match named.strip_prefix("~/") {
+            Some(rest) => self.own.home.as_ref().map(|home| home.join(rest)),
+            None => self.named(&tree.join(".git"), Path::new(named)),
+        };
+        if let Some(folder) = folder
+            && (self.is_ours(&folder) || self.real(&folder).is_some_and(|real| self.is_ours(&real)))
+        {
+            self.hooks(&folder);
         }
     }
 
@@ -389,8 +523,11 @@ impl<'a> Reader<'a> {
                             None => self.unknown(&path),
                         }
                     }
+                    if setting.is("core", "hookspath") {
+                        self.hooks_elsewhere(tree, &setting.value);
+                    }
                     if may_show {
-                        self.take(&path, tree, setting, remotes);
+                        self.take(&path, setting, remotes);
                     }
                 }
             }
@@ -402,25 +539,12 @@ impl<'a> Reader<'a> {
         is_known
     }
 
-    fn take(
-        &mut self,
-        file: &Path,
-        tree: Option<&Path>,
-        setting: Setting<'_>,
-        remotes: &mut Vec<Remote>,
-    ) {
+    fn take(&mut self, file: &Path, setting: Setting<'_>, remotes: &mut Vec<Remote>) {
         if setting.is("remote", "url") {
             remotes.push(Remote {
                 name: setting.part.unwrap_or_default().to_owned().into(),
                 address: shown(&setting.value).into(),
             });
-        }
-        // Git sees the folder for hooks from the working folder, and it can come with a pull.
-        if setting.is("core", "hookspath")
-            && let Some(hooks) = tree.and_then(|tree| beside(&tree.join(".git"), 1, &setting.value))
-            && self.is_ours(&hooks)
-        {
-            self.hooks(&hooks);
         }
         let key = setting.key.to_ascii_lowercase();
         let kind = kind_for_git(setting.section, setting.part, &key, &setting.value);
@@ -493,6 +617,15 @@ impl Setting<'_> {
     fn is(&self, section: &str, key: &str) -> bool {
         self.section == section && self.key.eq_ignore_ascii_case(key)
     }
+}
+
+/// Lists every setting as section, name and value. The section is in small letters.
+fn all(file: &File) -> impl Iterator<Item = (String, String, String)> {
+    file.sections().flat_map(|part| {
+        let section = part.header().name().to_string().to_ascii_lowercase();
+        let values = part.body().into_iter();
+        values.map(move |(key, value)| (section.clone(), key, value.to_string()))
+    })
 }
 
 fn parse(text: &str) -> Option<File> {

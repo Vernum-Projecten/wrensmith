@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::trust::{TrustEnded, TrustedGit, TrustedProject};
+use wrensmith_project::trust::{GitPlace, TrustEnded, TrustedGit, TrustedProject};
 use wrensmith_project::{PathError, ProjectRoot, readable};
 
 use super::word::RequestError;
@@ -11,6 +11,9 @@ use super::word::RequestError;
 /// Is the folder that a program runs in.
 ///
 /// A folder of a project also says where programs are never looked for.
+///
+/// Git is known by its name. A link with another name and `git -C` from elsewhere are not noticed, and
+/// only our own code or a command that the user agreed to can do that.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Folder {
     path: PathBuf,
@@ -25,8 +28,19 @@ enum ForGit {
     No,
     /// Only the one command that makes a repository, which `Start` writes itself.
     NewRepository,
-    /// The user agreed to what Git starts there.
-    Proof(Box<TrustedGit>),
+    /// The user agreed to what Git starts there. The folder is the real one.
+    Proof(Box<TrustedGit>, PathBuf),
+}
+
+/// What a check found about Git, just before a program starts.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Checked {
+    /// Git has nothing to do with this folder.
+    NotForGit,
+    /// It makes a new repository here.
+    NewRepository,
+    /// It works in this repository, or finds none.
+    In(Option<GitPlace>),
 }
 
 /// Says why Git may not run in the folder of a project.
@@ -66,27 +80,32 @@ impl Folder {
 
     /// Runs Git in the root of a project, or a program that starts Git by itself, such as `gh`.
     ///
-    /// The settings and hooks of Git are compared with those that the user saw, just before the program
-    /// starts.
+    /// The settings and hooks of Git are compared with those that the user saw, shortly before the
+    /// program starts. Git itself also gets told which repository it is, with `GIT_DIR` and
+    /// `GIT_WORK_TREE`, unless the [`Start`](super::Start) names another one. Another program does not
+    /// get these, because it can work in more than one repository.
     #[must_use]
     pub fn project_with_git(git: &TrustedGit) -> Self {
-        Self {
-            git: ForGit::Proof(Box::new(git.clone())),
-            ..Self::root(git.root())
-        }
+        Self::with_git(git, git.root().folder())
     }
 
     /// Runs such a program in a folder inside a project.
+    ///
+    /// It does not start when another repository lies between that folder and the project.
     ///
     /// # Errors
     ///
     /// Returns the same errors as [`Folder::inside_project`].
     pub fn inside_project_with_git(git: &TrustedGit, folder: &Path) -> Result<Self, PathError> {
-        let root = git.root();
-        Ok(Self {
-            git: ForGit::Proof(Box::new(git.clone())),
-            ..Self::of(root, root.resolve(folder)?.absolute())
-        })
+        let folder = git.root().resolve(folder)?;
+        Ok(Self::with_git(git, folder.absolute()))
+    }
+
+    fn with_git(git: &TrustedGit, folder: &Path) -> Self {
+        Self {
+            git: ForGit::Proof(Box::new(git.clone()), folder.into()),
+            ..Self::of(git.root(), folder)
+        }
     }
 
     pub(super) fn for_a_new_repository(project: &TrustedProject) -> Self {
@@ -97,11 +116,19 @@ impl Folder {
     }
 
     /// Checks the proof for Git. Call it just before the program starts.
-    pub(crate) fn check_git(&self, runs_git: bool) -> Result<(), NotForGit> {
+    pub(crate) fn check_git(&self, runs_git: bool) -> Result<Checked, NotForGit> {
         match &self.git {
-            ForGit::Proof(git) => Ok(git.still_holds()?),
+            ForGit::Proof(git, folder) => {
+                let place = git.place_for(folder)?;
+                Ok(if runs_git {
+                    Checked::In(place)
+                } else {
+                    Checked::NotForGit
+                })
+            }
             ForGit::No if runs_git && self.project.is_some() => Err(NotForGit::NoProof),
-            ForGit::No | ForGit::NewRepository => Ok(()),
+            ForGit::No => Ok(Checked::NotForGit),
+            ForGit::NewRepository => Ok(Checked::NewRepository),
         }
     }
 

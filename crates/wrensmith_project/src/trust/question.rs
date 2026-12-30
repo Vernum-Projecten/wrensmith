@@ -7,7 +7,7 @@ use std::time::Duration;
 use sha2::{Digest as _, Sha256};
 
 use super::ai_files::{self, AiFile};
-use super::git::Repository;
+use super::git::{GitPlace, Repository};
 use super::id::{self, FoundId, hex};
 use super::origin::Origin;
 use super::programs::{self, ProgramSetting};
@@ -26,6 +26,8 @@ use crate::path::ProjectRoot;
 pub struct OwnFolders {
     pub(super) home: Option<PathBuf>,
     cargo: Option<PathBuf>,
+    /// Files with settings of Git for every project on this computer. A missing one is no problem.
+    pub(super) git: Vec<PathBuf>,
 }
 
 impl OwnFolders {
@@ -37,7 +39,26 @@ impl OwnFolders {
         let cargo = cargo_home
             .map(real)
             .or_else(|| Some(real(&home.as_ref()?.join(".cargo"))));
-        Self { home, cargo }
+        // https://git-scm.com/docs/git-config#FILES
+        let mut git = Vec::new();
+        if cfg!(unix) {
+            git.push("/etc/gitconfig".into());
+        }
+        if let Some(home) = &home {
+            git.push(home.join(".gitconfig"));
+            git.push(home.join(".config/git/config"));
+        }
+        Self { home, cargo, git }
+    }
+
+    /// Adds a file with settings of Git, such as the one that `GIT_CONFIG_GLOBAL` names, or
+    /// `git/config` in the folder that `XDG_CONFIG_HOME` names.
+    ///
+    /// Its folder for hooks can lie in a project, and then the question about trust shows them.
+    #[must_use]
+    pub fn with_settings_of_git(mut self, file: PathBuf) -> Self {
+        self.git.push(file);
+        self
     }
 
     pub(super) fn is_the_users_cargo(&self, folder: &Path) -> bool {
@@ -192,10 +213,14 @@ pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Optio
         .then(|| fingerprint(&programs.files, &adapters(root)))
 }
 
-/// Calculates one value for everything that Git would start now, or says that a part of it cannot be
-/// read.
-pub(super) fn current_fingerprint_of_git(root: &ProjectRoot, own: &OwnFolders) -> Option<String> {
-    fingerprint_of_git(&git::look(root, own, &Budget::new(TIME, &|| true)))
+/// Calculates one value for everything that Git would start now, and says in which repository. Nothing
+/// comes back when a part of it cannot be read.
+pub(super) fn current_fingerprint_of_git(
+    root: &ProjectRoot,
+    own: &OwnFolders,
+) -> Option<(String, Option<GitPlace>)> {
+    let repository = git::look(root, own, &Budget::new(TIME, &|| true));
+    Some((fingerprint_of_git(&repository)?, repository.place))
 }
 
 /// Joins texts to one value. The length keeps two texts apart from one that has both.

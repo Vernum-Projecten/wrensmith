@@ -74,6 +74,7 @@ pub use file::{
     AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
     TrustFile, Trusted,
 };
+pub use git::{GitPlace, GitTree};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};

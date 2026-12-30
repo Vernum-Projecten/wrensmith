@@ -98,6 +98,26 @@ pub(crate) fn text_above(
     text_at(file, limit)
 }
 
+/// Reads a file whose first signs count too, as [`text`] or [`text_above`] would.
+///
+/// `above` is the folder that holds it when it lies outside the project.
+pub(crate) fn exact(
+    root: &ProjectRoot,
+    above: &Path,
+    file: &Path,
+    limit: u64,
+) -> Result<Option<String>, FileProblemKind> {
+    if file.starts_with(root.folder()) {
+        let path = root.resolve(file);
+        let path = path.map_err(|_problem| FileProblemKind::Outside)?;
+        exact_at(path.absolute(), limit)
+    } else if leads_to_another_computer(above, file) {
+        Err(FileProblemKind::Outside)
+    } else {
+        exact_at(file, limit)
+    }
+}
+
 /// Says whether an entry of a folder in the project is a folder, also through a link.
 ///
 /// A link that leaves the project counts as one, so whoever reads in it notices that.
@@ -113,6 +133,17 @@ pub(crate) fn is_folder(root: &ProjectRoot, entry: &DirEntry) -> bool {
 
 /// Reads a text file at a path that has been checked, or finds none.
 fn text_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
+    let mut text = exact_at(path, limit)?;
+    // Some editors on Windows put a mark at the start.
+    if let Some(text) = &mut text
+        && text.starts_with('\u{feff}')
+    {
+        text.remove(0);
+    }
+    Ok(text)
+}
+
+fn exact_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
     let unreadable = |error: io::Error| FileProblemKind::Unreadable(error.kind());
     match path.metadata() {
         Err(error)
@@ -135,11 +166,7 @@ fn text_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
     if u64::try_from(bytes.len()).map_or(true, |length| length > limit) {
         return Err(FileProblemKind::TooLarge);
     }
-    let mut text = String::from_utf8(bytes).map_err(|_not_text| FileProblemKind::NotText)?;
-    // Some editors on Windows put a mark at the start.
-    if text.starts_with('\u{feff}') {
-        text.remove(0);
-    }
+    let text = String::from_utf8(bytes).map_err(|_not_text| FileProblemKind::NotText)?;
     Ok(Some(text))
 }
 

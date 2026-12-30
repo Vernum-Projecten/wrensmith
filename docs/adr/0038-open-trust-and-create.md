@@ -21,10 +21,15 @@ folder. It left open what happens when the files change afterwards.
 
 1. Before trust the app only reads files. It reads `Cargo.toml` and `Cargo.lock` with `toml_edit`,
    the parser that Cargo uses, and Git's settings with `gix-config`. No program starts.
-2. Nothing outside the folder is read through a link or a path that the project names. The
-   settings files that Cargo, `rustup` and `rust-analyzer` find in the folders above are the
-   exception, because those tools read them too. On Windows no link is followed to another
-   computer.
+2. Nothing outside the folder is read through a link or a path that the project names, with these
+   exceptions. The tools read these files too, so a change in one has to show:
+
+   - the settings files that Cargo, `rustup` and `rust-analyzer` find in the folders above
+   - a repository of Git in a folder above, or one elsewhere that names the project back
+   - a file that the settings of Git include with `include.path`, also before you trust the project.
+     The app compares its text and does not show it.
+
+   On Windows no link is followed to another computer.
 3. A folder that belongs to a workspace higher up is opened from there. The app offers it.
 4. One look has one budget: 200,000 files, folders and patterns, and ten seconds. Then it ends, says
    that there was too much, and gives what it has. The app can stop it earlier.
@@ -50,8 +55,10 @@ folder. It left open what happens when the files change afterwards.
    the other branch has that file.
 
    So the same folder without an id is the same project. That is how a branch from before the file was
-   committed looks. Another id, or one that cannot be read, asks again. The number of the folder has to
-   fit in every case, and so do the programs, so a missing id opens no way around the question.
+   committed looks. When the app knows an id for the folder, another id asks again, and so does one that
+   cannot be read. While it knows none, any id is accepted, and not only the first one. The app learns
+   it with your next answer or when you save a setting of the project. The number of the folder has to
+   fit in every case, and so do the programs.
 9. **What asks again after a change:**
 
    | What changed | What the app does | Why |
@@ -61,7 +68,8 @@ folder. It left open what happens when the files change afterwards.
    | An adapter for an AI tool | Asks again | It names a program to start |
    | The code, its build scripts and macros | Nothing | They change all day, and can do nothing that the game itself cannot do |
    | A file for an AI tool | Reports a new one that can start programs, without a question | The tools write these files while they work, and ask themselves |
-   | Settings and hooks of Git | Tells it, and asks before the next Git command | A build does not use them. A pull can change them, in a file that the settings include or in a shared folder for hooks |
+   | A setting of Git that starts a program, a new hook, a file outside the project that the settings include | Tells it, and asks before the next Git command | A build does not use them. A pull can change them, in a file that the settings include or in a shared folder for hooks |
+   | Another setting of Git, or the text of a hook that was there | Nothing | Git writes its settings all the time, and what a hook does is code |
 
    A question that comes too often is answered without reading. So the app asks only where the
    answer says something new.
@@ -73,26 +81,50 @@ folder. It left open what happens when the files change afterwards.
    **The app keeps the last ten answers about a folder,** and as many about Git. You saw each of them,
    so switching between branches with other settings asks once for each and then no more. The
    oldest leaves when there is an eleventh. Taking the trust back removes all of them, and so does
-   another project in the same place.
+   another project in the same place. It counts at once in every window, because each proof reads the
+   file with the answers again. Only an answer that could not be kept holds until the app ends.
 10. A setting of Cargo or a part of the settings of Git that we do not know is shown as one that can
     start a program. A later version can add one.
 11. The app looks at these files again just before each build.
 12. **Git has its own question and its own proof.** `TrustedGit` is a type beside `TrustedProject`, and
-    the answer about the project gives both. A game, an agent, a pull or a tool such as Git LFS can
-    change what Git starts, and that is no reason to stop a build. So the app compares it just before
-    each Git command, and asks for Git only when it is new. `wrensmith_process` refuses a program
-    named `git` in a folder of a project without this proof. `git init` in a project without a
-    repository is the one exception, with fixed arguments.
+    the answer about the project gives both. A new project from a template is trusted by itself, but its
+    folder can lie in a repository with settings that start programs. Then only the question about Git
+    stays open. A game, an agent, a pull or a tool such as Git LFS can change what Git starts, and that
+    is no reason to stop a build. So the app compares it shortly before each Git command, and asks for
+    Git only when it is new.
 
-    The app compares the settings that start programs, the names of the hooks and every file that the
-    settings include. It does not compare whole files here, because Git writes into its settings with
-    each new branch. It reads submodules by any name, and a worktree whose repository lies elsewhere
-    when that repository names the worktree back. A file of yours that the settings include from
-    outside the project is compared and not shown.
+    `wrensmith_process` refuses a program named `git` in a folder of a project without this proof. It
+    goes by the name, so it does not notice Git behind a link with another name. The exception is
+    `git init` for a project without a repository, which takes no other argument.
+
+    **What is compared:** the settings that start programs, the names of the hooks, and the whole text of
+    a file outside the project that the settings include. Of a file inside, only such settings count.
+    The app does not compare whole files here, because Git writes into its settings with each new
+    branch. It reads submodules by any name, and a worktree whose repository lies elsewhere when that
+    repository names the worktree back. Your own settings of Git count where they name a folder for
+    hooks inside the project. The app looks for them in `/etc/gitconfig`, `~/.gitconfig` and
+    `~/.config/git/config`, and a file elsewhere has to be given to it. The settings that come with
+    Git itself are not read.
 
     **When one of these files cannot be read, nobody knows what Git starts, so the app does not run it
     there.** That also holds for a `.git` file that leads to a repository which does not name the
-    project, as `git init --separate-git-dir` makes it.
+    project, as `git init --separate-git-dir` makes it, and for a folder of the project in which another
+    repository lies.
+
+    **Git gets told which repository was checked,** with `GIT_DIR` and `GIT_WORK_TREE`. So a fault in how
+    we look for it, or a repository that appears in the last moment, does not lead Git to another
+    one. What this costs:
+
+    - Git checks who owns a repository (`safe.directory`) only when it looks for one itself. The
+      question about Git takes the place of that check.
+    - When the settings of the repository name a working folder with `core.worktree`, or say
+      `core.bare`, Git only gets `GIT_DIR`. Otherwise it would treat another folder as the working one.
+    - Only Git gets these variables. An AI tool or `gh` works in several repositories, and would do all
+      its Git work in this one.
+    - Checkpoints set their own `GIT_DIR`, and that one wins.
+
+    A test makes many random layouts and holds what we find against the real Git: the same folders, or
+    the answer that we cannot read it.
 13. **A repository inside the project that no file names cannot be found without Git.** Git can run its
     `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as in
     [ADR 0007](0007-git-checkpoints.md), it does so from the second time on. Leaving submodules out
@@ -140,8 +172,9 @@ folder. It left open what happens when the files change afterwards.
   folder that holds both.
 - Between the last look and the start of Cargo a file can change. Only a program that runs already
   can use that moment.
-- A project whose answer has no id takes the first id that appears in its folder. Someone who can write
-  it there can already change the code.
+- Between the last look and the moment when Git reads its settings, a file can change too.
+- A project whose answer has no id accepts any id in its folder. Someone who can write it there can
+  already change the code.
 - Ten answers mean that a program you agreed to last week starts again without a question when its old
   settings come back. Take the trust back when you regret an answer.
 - What a hook or a program that the settings name does inside can change without a question, as the code

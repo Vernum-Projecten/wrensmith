@@ -21,6 +21,7 @@ mod tests;
 mod trust;
 mod word;
 
+pub(crate) use folder::Checked;
 pub use folder::{Folder, NotForGit};
 pub use program::Program;
 pub(crate) use program::{Which, is_git};

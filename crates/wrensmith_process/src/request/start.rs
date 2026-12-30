@@ -53,12 +53,17 @@ impl Start {
     /// Describes `git init` for a project that lies in no repository.
     ///
     /// There are no settings or hooks of Git yet, so this is the one command that needs no proof for
-    /// Git. Check first that no folder above the project has a repository.
-    pub fn new_repository(project: &TrustedProject) -> Self {
+    /// Git. Nobody outside this crate gets it, because another argument could bring hooks along.
+    pub(crate) fn new_repository(project: &TrustedProject) -> Self {
+        const MOST: usize = 256 * 1024;
         let folder = Folder::for_a_new_repository(project);
         Self::new(Program::named("git"), folder)
             .argument(Word::fixed("init"))
             .argument(Word::fixed("--quiet"))
+            // Git translates what it says.
+            .set("LC_ALL", Word::fixed("C"))
+            .output(Output::Keep { bytes: MOST })
+            .errors(Output::Keep { bytes: MOST })
     }
 
     pub(super) fn of_trusted_project(

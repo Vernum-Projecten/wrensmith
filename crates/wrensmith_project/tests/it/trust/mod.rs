@@ -7,8 +7,10 @@
 //! - `answers`: what is remembered, and what asks again
 //! - `programs`: the settings of Cargo, `rustup` and `rust-analyzer`
 //! - `git`: the settings and hooks of Git
+//! - `real_git`: the same beside the real Git
 
 mod answers;
 mod git;
 mod place;
 mod programs;
+mod real_git;

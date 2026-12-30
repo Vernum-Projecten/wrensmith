@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use wrensmith_process::{Programs, Start};
+use wrensmith_process::Programs;
 use wrensmith_project::readable;
 use wrensmith_project::trust::TrustedProject;
 
@@ -54,7 +54,7 @@ pub fn start_repository(
     if !computer::may_start_git(programs, places) {
         return Err(RepositoryError::NoGit);
     }
-    match answer(programs, Start::new_repository(project)) {
+    match answer(programs.make_repository(project)) {
         Answer::Said { ended, .. } if ended.went_well() => Ok(Repository::Started),
         Answer::Said { .. } => Err(RepositoryError::Refused),
         Answer::NotFound => Err(RepositoryError::NoGit),

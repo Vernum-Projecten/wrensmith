@@ -9,12 +9,14 @@
 //! - `running`: one program, for the part of the app that started it
 //! - `terminal`: a program that the terminal panel starts
 //! - `batch`: arguments for a batch file of Windows
+//! - `git`: tells Git which repository it works in
 //! - `error`: why something did not start
 
 mod batch;
 #[cfg(unix)]
 mod courier;
 mod error;
+mod git;
 mod list;
 #[cfg(unix)]
 mod notebook;
@@ -38,6 +40,7 @@ use crate::find::{self, FindError, FoundProgram};
 use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
 use crate::request::{Program, Start, is_git};
+use wrensmith_project::trust::TrustedProject;
 
 /// How long a shell that took too long may take to end.
 const ENDING_THE_SHELL: Duration = Duration::from_secs(1);
@@ -236,6 +239,19 @@ impl Programs {
         started.map(Running::new).ok_or(StartError::Closing)
     }
 
+    /// Starts `git init` for a project that lies in no repository. The output is kept.
+    ///
+    /// There are no settings or hooks of Git yet, so this is the one command that needs no proof for
+    /// Git. It takes no arguments, because one could bring hooks along. Check first that no folder
+    /// above the project has a repository.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Programs::start`].
+    pub fn make_repository(&self, project: &TrustedProject) -> Result<Running, StartError> {
+        self.start(Start::new_repository(project))
+    }
+
     /// Ends every program: it asks first, and after `limit` the system ends what is left.
     ///
     /// Nothing can start any more after this.
@@ -261,6 +277,14 @@ impl Programs {
             // https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw
             environment.set("NoDefaultCurrentDirectoryInExePath", "1");
         }
+        // This comes after everything that can wait, because the settings of Git can change until the
+        // program starts.
+        let runs_git = start.program.is_git() || is_git(found.path());
+        git::point_to(
+            &start.folder.check_git(runs_git)?,
+            &mut environment,
+            &start.folder,
+        );
         for (name, value) in start.environment {
             match value {
                 Some(value) => environment.set(name, value.as_os_str()),
@@ -279,9 +303,6 @@ impl Programs {
             .path()
             .file_name()
             .map_or_default(|name| name.to_string_lossy().into_owned());
-        // This comes last, because the settings of Git can change until the program starts.
-        let runs_git = start.program.is_git() || is_git(found.path());
-        start.folder.check_git(runs_git)?;
         Ok((
             name,
             found.is_batch(),

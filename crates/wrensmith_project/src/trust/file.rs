@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
 use super::id::{self, FoundId, ProjectId};
 use super::identity;
-use super::proof::{TrustedGit, TrustedProject};
+use super::proof::{Answers, TrustedGit, TrustedProject};
 use super::question::{OwnFolders, TrustQuestion};
 use crate::Foreign;
 use crate::create::Created;
@@ -57,8 +57,8 @@ pub struct Trusted {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum GitTrust {
     /// The user saw these settings and hooks of Git before.
-    Trusted(TrustedGit),
-    /// They are others than at each earlier answer. Show [`TrustQuestion::git_settings`] before the app
+    Trusted(Box<TrustedGit>),
+    /// The user did not see them, or they are others than at each earlier answer. Show [`TrustQuestion::git_settings`] before the app
     /// runs Git, and ask for Git only, with [`TrustFile::user_trusts_git`].
     Changed,
     /// One of these files cannot be read, or belongs to something outside the project. Then the app
@@ -84,7 +84,8 @@ pub enum AskBecause {
 /// What came of the answer of the user.
 #[derive(Debug)]
 pub struct Granted {
-    /// The proof, which holds as long as the app runs.
+    /// The proof. It holds until something changes or the user takes the answer back. When the answer was
+    /// not kept, it holds as long as the app runs.
     pub project: TrustedProject,
     /// Whether Git may run in it too, because the question showed its settings as well.
     pub git: GitTrust,
@@ -95,7 +96,7 @@ pub struct Granted {
 /// What came of the answer of the user about Git.
 #[derive(Debug)]
 pub struct GrantedGit {
-    /// The proof, which holds as long as the app runs.
+    /// The proof. It holds as long as the one of the project.
     pub git: TrustedGit,
     /// Whether the answer was kept. Otherwise the app asks again next time, so tell the user.
     pub remembered: Result<Changed, NotRemembered>,
@@ -139,6 +140,9 @@ pub enum NoId {
     /// The system gave no random number.
     #[error("the system gives no random numbers")]
     Random(#[source] getrandom::Error),
+    /// The file with the answers cannot be used, so nobody knows whether the project has an id already.
+    #[error(transparent)]
+    Answers(#[from] ListError),
     /// A file could not be changed.
     #[error(transparent)]
     Change(#[from] ChangeError),
@@ -156,12 +160,12 @@ pub struct TrustFile {
 
 /// The answers about one folder.
 #[derive(Debug, Default)]
-struct Entry {
+pub(super) struct Entry {
     id: Option<String>,
-    folder: Option<String>,
+    pub(super) folder: Option<String>,
     /// Everything that the user agreed to, with the last answer at the end.
-    programs: Vec<String>,
-    git: Vec<String>,
+    pub(super) programs: Vec<String>,
+    pub(super) git: Vec<String>,
     ai_files: Vec<String>,
 }
 
@@ -191,14 +195,14 @@ impl TrustFile {
         if !entry.is_about(question) {
             return Ok(Trust::Ask(AskBecause::AnotherProject));
         }
-        let Some(project) = TrustedProject::after(question, &entry.programs) else {
+        let Some(project) = TrustedProject::after(question, self.kept()) else {
             return Ok(Trust::Ask(AskBecause::Unreadable));
         };
         if !entry.programs.contains(&question.fingerprint) {
             return Ok(Trust::Ask(AskBecause::ProgramsChanged));
         }
         Ok(Trust::Trusted(Box::new(Trusted {
-            git: git(question, &project, &entry.git),
+            git: git(question, &project, &entry.git, self.kept()),
             project,
             new_ai_files: programs_for_ai(question)
                 .filter(|path| !entry.ai_files.contains(&text(path.raw())))
@@ -216,16 +220,33 @@ impl TrustFile {
     /// Returns [`CannotTrust`] when [`TrustQuestion::unreadable`] has a file. Turn the button off
     /// then, and say why.
     pub fn user_trusts(&self, question: &TrustQuestion) -> Result<Granted, CannotTrust> {
+        self.trust(question, true)
+    }
+
+    /// `saw_git` says whether the settings of Git were on the screen.
+    fn trust(&self, question: &TrustQuestion, saw_git: bool) -> Result<Granted, CannotTrust> {
+        if !question.unreadable.is_empty() {
+            return Err(CannotTrust::Unreadable);
+        }
         // Without the file there are no earlier answers, and what is wrong with it is told below.
         let earlier = kept::read(&self.path, FIRST).ok().flatten();
-        let entry = Entry::with_answer(earlier.as_ref(), question);
-        let project =
-            TrustedProject::after(question, &entry.programs).ok_or(CannotTrust::Unreadable)?;
+        let entry = Entry::with_answer(earlier.as_ref(), question, saw_git);
+        let remembered = self.remember(question, saw_git);
+        let answers = |agreed: &[String]| match &remembered {
+            Ok(_) => self.kept(),
+            Err(_) => Answers::OnlyNow(agreed.to_owned()),
+        };
+        let project = TrustedProject::after(question, answers(&entry.programs))
+            .ok_or(CannotTrust::Unreadable)?;
         Ok(Granted {
-            git: git(question, &project, &entry.git),
+            git: git(question, &project, &entry.git, answers(&entry.git)),
             project,
-            remembered: self.remember(question),
+            remembered,
         })
+    }
+
+    fn kept(&self) -> Answers {
+        Answers::In(self.path.clone())
     }
 
     /// Keeps the answer of the user about Git in a project that is trusted, and returns the proof.
@@ -256,7 +277,6 @@ impl TrustFile {
         let is_kept = entry.is_some();
         let mut agreed = entry.unwrap_or_default().git;
         add(&mut agreed, now.clone(), MOST_AGREED);
-        let git = TrustedGit::after(question, project, &agreed).ok_or(CannotTrust::Unreadable)?;
         let remembered = match &name {
             Err(_no_text) => Err(NotRemembered::NameIsNoText),
             Ok(_) if !is_kept => Err(NotRemembered::NoProject),
@@ -269,6 +289,11 @@ impl TrustFile {
                 })
                 .map_err(NotRemembered::from),
         };
+        let answers = match &remembered {
+            Ok(_) => self.kept(),
+            Err(_) => Answers::OnlyNow(agreed),
+        };
+        let git = TrustedGit::after(question, project, answers).ok_or(CannotTrust::Unreadable)?;
         Ok(GrantedGit { git, remembered })
     }
 
@@ -280,7 +305,8 @@ impl TrustFile {
     ///
     /// # Errors
     ///
-    /// Returns a [`NoId`] when a file cannot be changed.
+    /// Returns a [`NoId`] when a file cannot be read or changed. A broken file with answers stays as it is
+    /// and the project gets no id, because it could get a second one.
     pub fn give_id(&self, project: &TrustedProject) -> Result<Changed, NoId> {
         let root = project.root();
         let path = root.resolve(id::FILE)?;
@@ -288,30 +314,37 @@ impl TrustFile {
             return Ok(Changed::default());
         }
         let name = name(root);
-        let document = kept::read(&self.path, FIRST).ok().flatten();
+        let document = kept::read(&self.path, FIRST)?;
         let entry = document.and_then(|document| find(&document, name.as_deref()?));
-        let known = entry
-            .filter(|entry| entry.folder.is_some() && entry.folder == identity::of(root.folder()))
-            .and_then(|entry| ProjectId::parse(&entry.id?));
+        let entry = entry
+            .filter(|entry| entry.folder.is_some() && entry.folder == identity::of(root.folder()));
+        let has_answer = entry.is_some();
+        let known = entry.and_then(|entry| ProjectId::parse(&entry.id?));
+        let is_known = known.is_some();
         let id = match known {
             Some(id) => id,
             None => ProjectId::new().map_err(NoId::Random)?,
         };
-        let changed = id::give(&path, &id)?;
-        self.change(&|document| {
-            if let Some(table) = name.as_deref().and_then(|name| table(document, name))
-                && !table.contains_key("id")
-            {
-                table.insert("id", value(id.as_str()));
-            }
-        })?;
+        let mut changed = id::give(&path, &id)?;
+        if has_answer && !is_known {
+            let answers = self.change(&|document| {
+                if let Some(table) = name.as_deref().and_then(|name| table(document, name))
+                    && !table.contains_key("id")
+                {
+                    table.insert("id", value(id.as_str()));
+                }
+            })?;
+            // Somebody can break that file between the two moments.
+            changed.set_aside = changed.set_aside.or(answers.set_aside);
+        }
         Ok(changed)
     }
 
     /// Trusts a project that the app has just made from its own template.
     ///
     /// A folder above it can still name programs, for example in `.cargo/config.toml`. Then this
-    /// asks as for any other project.
+    /// asks as for any other project. When only Git would start something there, the project is trusted
+    /// and [`Granted::git`] says that the question about Git is open.
     ///
     /// # Errors
     ///
@@ -320,14 +353,15 @@ impl TrustFile {
         let look = look::look_at(created.root().folder())?;
         let question = TrustQuestion::about(&look, own);
         if question.program_settings.is_empty()
-            && let Ok(granted) = self.user_trusts(&question)
+            && let Ok(granted) = self.trust(&question, question.git_settings.is_empty())
         {
             return Ok(NewTrust::Trusted(Box::new(granted)));
         }
         Ok(NewTrust::Ask(Box::new(question)))
     }
 
-    /// Takes an answer back. Programs that run already keep running.
+    /// Takes an answer back. Programs that run already keep running, and every proof that rests on the
+    /// answer ends at once, in every window and also in another app.
     ///
     /// # Errors
     ///
@@ -346,10 +380,10 @@ impl TrustFile {
         })
     }
 
-    fn remember(&self, question: &TrustQuestion) -> Result<Changed, NotRemembered> {
+    fn remember(&self, question: &TrustQuestion, saw_git: bool) -> Result<Changed, NotRemembered> {
         let name = name(&question.root).ok_or(NotRemembered::NameIsNoText)?;
         Ok(self.change(&|document| {
-            let entry = Entry::with_answer(Some(document), question);
+            let entry = Entry::with_answer(Some(document), question, saw_git);
             put(document, &name, &entry);
         })?)
     }
@@ -382,7 +416,7 @@ fn folder(table: &Table) -> Option<&str> {
     table.get("folder")?.as_str()
 }
 
-fn text(path: &std::path::Path) -> String {
+fn text(path: &Path) -> String {
     // Windows writes `\`, and the same folder can be opened from Linux.
     path.to_string_lossy().replace('\\', "/")
 }
@@ -395,11 +429,16 @@ fn programs_for_ai(question: &TrustQuestion) -> impl Iterator<Item = Foreign<Pat
 }
 
 /// Says whether Git may run, after these answers of the user.
-fn git(question: &TrustQuestion, project: &TrustedProject, agreed: &[String]) -> GitTrust {
+fn git(
+    question: &TrustQuestion,
+    project: &TrustedProject,
+    agreed: &[String],
+    answers: Answers,
+) -> GitTrust {
     match &question.git {
         Some(now) if !agreed.contains(now) => GitTrust::Changed,
-        _ => TrustedGit::after(question, project, agreed)
-            .map_or(GitTrust::Unreadable, GitTrust::Trusted),
+        _ => TrustedGit::after(question, project, answers)
+            .map_or(GitTrust::Unreadable, |git| GitTrust::Trusted(Box::new(git))),
     }
 }
 
@@ -426,7 +465,11 @@ impl Entry {
 
     /// Adds the answer to the earlier ones about this project. Those about another project in the same
     /// place say nothing, so they go.
-    fn with_answer(document: Option<&DocumentMut>, question: &TrustQuestion) -> Self {
+    fn with_answer(
+        document: Option<&DocumentMut>,
+        question: &TrustQuestion,
+        saw_git: bool,
+    ) -> Self {
         let earlier = document
             .zip(name(&question.root))
             .and_then(|(document, name)| find(document, &name))
@@ -441,7 +484,7 @@ impl Entry {
             question.fingerprint.clone(),
             MOST_AGREED,
         );
-        if let Some(git) = &question.git {
+        if let Some(git) = question.git.as_ref().filter(|_| saw_git) {
             add(&mut entry.git, git.clone(), MOST_AGREED);
         }
         for file in programs_for_ai(question) {
@@ -449,6 +492,13 @@ impl Entry {
         }
         entry
     }
+}
+
+/// Reads the answers about a project again, or nothing when there are none any more.
+pub(super) fn kept_answers(file: &Path, root: &ProjectRoot) -> Option<Entry> {
+    // NOTE: our own design; nobody can say that an answer holds when its file cannot be read.
+    let document = kept::read(file, FIRST).ok().flatten()?;
+    find(&document, &name(root)?)
 }
 
 fn find(document: &DocumentMut, name: &str) -> Option<Entry> {
