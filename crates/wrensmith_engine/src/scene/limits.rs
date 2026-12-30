@@ -27,7 +27,8 @@ pub(super) const MEBIBYTE: u64 = 1024 * 1024;
 pub(super) enum Beyond {
     Size { most: u64 },
     Depth { most: usize },
-    NoTree,
+    Circle,
+    Parts { parts: u64, most: u64 },
     Model { most: u64 },
     ModelMisfit { most: u64 },
     Picture { most: u64 },
@@ -45,7 +46,11 @@ impl Beyond {
         let (code, value) = match self {
             Self::Size { most } => (ReasonCode::FileTooLarge, mebibytes(most)),
             Self::Depth { most } => (ReasonCode::ModelTooDeep, most.to_string()),
-            Self::NoTree => return Trouble::new(ReasonCode::ModelNotATree, self.to_string()),
+            Self::Circle => return Trouble::new(ReasonCode::ModelNotATree, self.to_string()),
+            Self::Parts { parts, most } => {
+                let trouble = Trouble::new(ReasonCode::ModelTooManyParts, self.to_string());
+                return trouble.with(&parts.to_string()).with(&most.to_string());
+            }
             Self::Model { most } | Self::ModelMisfit { most } => {
                 (ReasonCode::ModelTooLarge, mebibytes(most))
             }
@@ -70,8 +75,11 @@ impl fmt::Display for Beyond {
                 f,
                 "The parts of this model stand more than {most} deep inside each other."
             ),
-            Self::NoTree => f.write_str(
-                "A part of this model stands in two places. In a glTF file each part has one.",
+            Self::Circle => f.write_str("A part of this model stands inside itself."),
+            Self::Parts { parts, most } => write!(
+                f,
+                "This model makes {parts} parts, because some of them have many places. The \
+                 engine takes {most} at most."
             ),
             Self::Model { most } => write!(
                 f,

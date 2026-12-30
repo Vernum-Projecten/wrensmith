@@ -9,6 +9,9 @@ examples. The MCP logo
 in them belongs to the Model Context Protocol project. The logos of GitHub and GitLab belong to those companies. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
 
+The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
+and copy parts. That is a copy, and the pictures here are the ones we build from.
+
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
 

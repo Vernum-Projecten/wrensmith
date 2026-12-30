@@ -292,6 +292,7 @@ impl Limits {
 mod tests {
     use std::error::Error;
     use std::fs;
+    use std::hint::black_box;
     use std::path::Path;
     use std::pin::pin;
     use std::sync::Arc;
@@ -403,7 +404,8 @@ mod tests {
             memory.look();
         }
         println!("100 looks took {:?}", start.elapsed());
-        let more = vec![1_u8; 100 * 1024 * 1024];
+        // The compiler would leave out what nobody reads.
+        let more = black_box(vec![1_u8; 100 * 1024 * 1024]);
         let grown = memory.look().engine.saturating_sub(own.engine);
         assert!(grown > 80 * MEBIBYTE, "{grown} bytes for {}", more.len());
     }

@@ -6,12 +6,15 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use super::{
-    Beside, DEEPEST, LARGEST_MODEL, MISFIT, MOST_WITHOUT_DATA, ONE_PART, Sizes, check_model,
+    Beside, DEEPEST, LARGEST_MODEL, MISFIT, MOST_PARTS, MOST_WITHOUT_DATA, ONE_PART, Sizes,
+    check_model,
 };
 use crate::scene::limits::Beyond;
 use crate::scene::tests::png_header;
 
 const LONGEST: u32 = 16384;
+
+const CIRCLE: Result<(), Beyond> = Err(Beyond::Circle);
 
 /// One file beside the model, `a.bin`.
 struct File(Vec<u8>);
@@ -108,27 +111,67 @@ fn it_knows_what_a_model_unpacks_to() {
 }
 
 #[test]
-fn a_part_of_a_model_stands_in_one_place() {
-    // Each level has two parts, and both hold the same two of the next one.
-    let twice = |level: usize| json!({"children": [2 * level + 2, 2 * level + 3]});
-    let mut nodes: Vec<_> = (0..17)
-        .flat_map(|level| [twice(level), twice(level)])
-        .collect();
-    nodes.extend([json!({}), json!({})]);
-    let no_tree = Err(Beyond::NoTree);
-    assert_eq!(check(json!({"nodes": nodes})), no_tree);
-    assert_eq!(check(json!({"nodes": [{"children": [0]}]})), no_tree);
+fn a_part_of_a_model_does_not_stand_inside_itself() {
+    assert_eq!(check(json!({"nodes": [{"children": [0]}]})), CIRCLE);
+    let two = json!([{"children": [1]}, {"children": [0]}]);
+    assert_eq!(check(json!({"nodes": two})), CIRCLE);
+    let below = json!([{"children": [1]}, {"children": [2]}, {"children": [1]}]);
     assert_eq!(
-        check(json!({"nodes": [{"children": [1]}, {"children": [0]}]})),
-        no_tree
+        check(json!({"nodes": below, "scenes": [{"nodes": [0]}]})),
+        CIRCLE
     );
-    assert_eq!(check(json!({"nodes": [{"children": [1, 1]}, {}]})), no_tree);
-    let with_roots = |roots: Value| {
-        check(json!({"nodes": [{"children": [1]}, {}], "scenes": [{"nodes": roots}]}))
+}
+
+/// Kenney's models name a part of another part as one of the scene, and Bevy draws both.
+#[test]
+fn a_part_with_two_places_counts_twice() {
+    let parts = |roots: Value, children: Value| {
+        let nodes = json!([{"children": children}, {}, {}]);
+        let model = json!({"asset": {"version": "2.0"}, "nodes": nodes,
+            "scenes": [{"nodes": roots}]});
+        let sizes = check_model(model.to_string().as_bytes(), LONGEST, &File(Vec::new()));
+        sizes.map(|sizes| sizes.made)
     };
-    assert_eq!(with_roots(json!([0, 0])), no_tree);
-    assert_eq!(with_roots(json!([0, 1])), no_tree);
-    assert_eq!(with_roots(json!([0])), Ok(()));
+    assert_eq!(parts(json!([0]), json!([1, 2])), Ok(3 * ONE_PART));
+    assert_eq!(
+        parts(json!([1]), json!([1, 2])),
+        Ok(ONE_PART),
+        "the rest is not drawn"
+    );
+    assert_eq!(parts(json!([0, 1]), json!([1, 2])), Ok(4 * ONE_PART));
+    assert_eq!(parts(json!([0, 0]), json!([1, 1])), Ok(6 * ONE_PART));
+}
+
+#[test]
+fn a_model_whose_parts_double_is_refused_with_their_number() {
+    // Each level has two parts, and both hold the same two of the next one.
+    let doubled = |levels: usize| {
+        let children = |level: usize| json!({"children": [2 * level + 2, 2 * level + 3]});
+        let mut nodes: Vec<_> = (0..levels)
+            .flat_map(|level| [children(level), children(level)])
+            .collect();
+        nodes.extend([json!({}), json!({})]);
+        check(json!({"nodes": nodes, "scenes": [{"nodes": [0, 1]}]}))
+    };
+    assert_eq!(doubled(17), Ok(()));
+    let most = MOST_PARTS;
+    let parts = 2_u64.pow(20) - 2 + 2_u64.pow(20);
+    assert_eq!(doubled(19), Err(Beyond::Parts { parts, most }));
+    let parts = u64::MAX;
+    assert_eq!(doubled(100), Err(Beyond::Parts { parts, most }));
+}
+
+/// The longest way to a part counts, also when a short one comes first.
+#[test]
+fn the_deepest_place_of_a_part_counts() {
+    let mut model = chain(DEEPEST);
+    let last = DEEPEST - 1;
+    model["nodes"][0]["children"] = json!([1, last]);
+    assert_eq!(check(model.clone()), Ok(()));
+    model["nodes"][last] = json!({"children": [last + 1]});
+    let nodes = model["nodes"].as_array_mut();
+    nodes.expect("a list").push(json!({}));
+    assert_eq!(check(model), Err(Beyond::Depth { most: DEEPEST }));
 }
 
 /// Every scene makes all its things again, and so does every part with the same shape.
@@ -142,7 +185,8 @@ fn a_model_has_no_end_of_parts() {
         check(json!({"nodes": nodes, "scenes": scenes, "meshes": [shape]}))
     };
     assert_eq!(model(1), Ok(()));
-    assert_eq!(model(20), TOO_LARGE);
+    let (parts, most) = (20 * 2000 * 100, MOST_PARTS);
+    assert_eq!(model(20), Err(Beyond::Parts { parts, most }));
 }
 
 /// A model with one buffer of 120 bytes in one view, and this about its values.

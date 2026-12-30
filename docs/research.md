@@ -1269,6 +1269,18 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 
+## The Figma server for AI tools
+
+Checked on 30 December 2026. `.mcp.json` holds the address of Figma's own server and no key. Each person signs
+in with their own account.
+
+- The server can read a file, and it can write layers into one.
+  <https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/>
+- A Starter plan, and a View or Collab seat, may read 20 times a month. Some tools that write do not count.
+  <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
+- A file can be opened to anyone, to view or to edit.
+  <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.

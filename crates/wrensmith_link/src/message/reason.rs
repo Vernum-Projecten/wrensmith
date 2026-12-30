@@ -86,8 +86,10 @@ pub enum ReasonCode {
     PartMissing,
     /// The parts of a model stand too deep inside each other. Its value is the limit.
     ModelTooDeep,
-    /// Two parts of a model hold the same part, or one holds itself. Every part has one place.
+    /// A part of a model stands inside itself.
     ModelNotATree,
+    /// The model makes too many parts. Its values are their number and the limit.
+    ModelTooManyParts,
     /// The model unpacks to too much, or its numbers do not fit its data. Its value is the limit in
     /// MiB.
     ModelTooLarge,

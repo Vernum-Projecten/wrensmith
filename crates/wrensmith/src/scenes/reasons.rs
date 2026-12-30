@@ -37,7 +37,7 @@ pub(super) fn words(reason: Option<&Reason>, english: &message::Text) -> String 
     let has_one = matches!(
         reason.code,
         // The values after the first one name what the sentence leaves out.
-        ReasonCode::MemoryFull | ReasonCode::PictureOfWrongShape
+        ReasonCode::MemoryFull | ReasonCode::ModelTooManyParts | ReasonCode::PictureOfWrongShape
     );
     let count = if has_one { 1 } else { reason.values.len() };
     let values: Vec<String> = reason.values.iter().take(count).map(shown).collect();
@@ -66,6 +66,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::PartMissing => Text::new("reason.part_missing"),
         ReasonCode::ModelTooDeep => Text::new("reason.model_too_deep"),
         ReasonCode::ModelNotATree => Text::new("reason.model_not_a_tree"),
+        ReasonCode::ModelTooManyParts => Text::new("reason.model_too_many_parts"),
         ReasonCode::ModelTooLarge => Text::new("reason.model_too_large"),
         ReasonCode::PictureTooLarge => Text::new("reason.picture_too_large"),
         ReasonCode::PictureTooLong => Text::new("reason.picture_too_long"),
