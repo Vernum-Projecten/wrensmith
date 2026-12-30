@@ -9,6 +9,8 @@
 )]
 
 mod create;
+#[cfg(target_os = "macos")]
+mod disks;
 mod layouts;
 mod look;
 mod paths;

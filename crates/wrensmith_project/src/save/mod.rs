@@ -7,6 +7,8 @@ mod aside;
 mod flush;
 mod free;
 mod lock;
+#[cfg(target_os = "macos")]
+mod promise;
 mod real;
 mod swap;
 mod target;
