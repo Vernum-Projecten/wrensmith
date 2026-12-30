@@ -182,7 +182,7 @@ fn a_file_that_is_gone_is_made_again() -> Outcome {
     assert_eq!(room.read()?, TEXT);
     // Something that is no file cannot be replaced, and the reason has words.
     fs::remove_file(room.file())?;
-    fs::create_dir(room.file())?;
+    fs::create_dir_all(room.file())?;
     size(&mut desk, "2")?;
     let refused = desk.ask(SaveScene { scene: scene() });
     let Err(AskError::Refused(Refusal::NotSaved { problem, .. })) = refused else {
@@ -242,6 +242,12 @@ fn after_a_crash_a_changed_file_is_noticed_too() -> Outcome {
     assert_eq!(desk.text(), door(2));
     desk.wait("the question", |state| state.file == SceneFile::Changed)?;
     drop(desk);
+    fs::remove_file(room.file())?;
+    let mut desk = room.start()?;
+    desk.wait("the news", |state| state.file == SceneFile::Gone)?;
+    assert_eq!(desk.text(), door(2), "the edits are all that is left");
+    drop(desk);
+    room.write(door(7))?;
 
     // A scene that ends the engine each time comes back without its edits.
     let mut desk = room.start_empty()?;

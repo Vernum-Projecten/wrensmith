@@ -308,10 +308,8 @@ impl Open {
                 self.scenes
                     .retain(|other| other.path != *scene || !other.is_planned());
             }
-            // Taking it back changes nothing, so what was planned or open stays that.
-            (AnyQuestion::LoadScene(_), Some(Ended::TakenBack))
-            | (AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_), _) => {}
-            // `asks` keeps no other question.
+            // Taking one back changes nothing, so what was planned or open stays that. `asks` keeps
+            // no other question.
             _ => {}
         }
     }

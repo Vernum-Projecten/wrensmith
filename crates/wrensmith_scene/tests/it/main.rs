@@ -16,6 +16,7 @@ mod files;
 mod gestures;
 mod reading_again;
 mod recovery;
+mod types;
 
 use wrensmith_scene::{
     Author, Command, CommandError, Done, Edit, Holder, OpenScene, Place, ThingId,

@@ -53,9 +53,9 @@ struct Look {
     name: Option<Name>,
     place: Option<Transform>,
     visibility: Option<Visibility>,
-    size: Option<Option<bevy::math::Vec2>>,
-    link: Option<Option<ThingId>>,
-    parent: Option<Option<ThingId>>,
+    size: String,
+    link: String,
+    parent: String,
     children: Vec<Option<ThingId>>,
     components: Vec<String>,
 }
@@ -73,9 +73,12 @@ fn look(world: &World) -> BTreeMap<ThingId, Look> {
             name: entity.get().cloned(),
             place: entity.get().copied(),
             visibility: entity.get().copied(),
-            size: entity.get::<Sprite>().map(|sprite| sprite.custom_size),
-            link: entity.get::<Link>().map(|link| id(link.0)),
-            parent: entity.get::<ChildOf>().map(|of| id(of.parent())),
+            size: format!(
+                "{:?}",
+                entity.get::<Sprite>().map(|sprite| sprite.custom_size)
+            ),
+            link: format!("{:?}", entity.get::<Link>().map(|link| id(link.0))),
+            parent: format!("{:?}", entity.get::<ChildOf>().map(|of| id(of.parent()))),
             children: children
                 .flat_map(|all| all.iter())
                 .map(|child| id(*child))

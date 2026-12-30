@@ -144,23 +144,29 @@ fn play() -> Outcome {
                 if let Input::View { size: view } = input {
                     size = view.pixels();
                 }
-                match input {
-                    Input::Text { text } if text.as_str() == "leave" => {
-                        link.leave(Leaving::NoGraphics);
-                        return Ok(());
-                    }
-                    Input::Text { text } => link.tell(Event::Problem {
-                        file: None,
-                        text,
-                        reason: None,
-                    })?,
-                    _ => link.show(drawing(size, number)?),
+                if matches!(&input, Input::Text { text } if text.as_str() == "leave") {
+                    link.leave(Leaving::NoGraphics);
+                    return Ok(());
                 }
+                take_input(&link, size, number, input)?;
             }
             FromApp::Gone(how) => return tell(&format!("{how:?}")).map_err(Into::into),
             other => return Err(format!("what is {other:?}").into()),
         }
     }
+}
+
+fn take_input(link: &Link, size: PixelSize, number: InputNumber, input: Input) -> Outcome {
+    let Input::Text { text } = input else {
+        link.show(drawing(size, number)?);
+        return Ok(());
+    };
+    link.tell(Event::Problem {
+        file: None,
+        text,
+        reason: None,
+    })?;
+    Ok(())
 }
 
 /// Draws every pixel in one colour that comes from the input.

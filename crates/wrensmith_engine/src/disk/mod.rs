@@ -32,7 +32,7 @@ use watch::{Seen, Watch};
 use worker::{Finished, Job, Worker};
 
 /// How long the engine waits for the disk when it ends.
-const LAST_WRITES: Duration = Duration::from_millis(800);
+const LAST_WRITES: Duration = Duration::from_millis(400);
 
 pub(crate) struct DiskPlugin;
 
@@ -84,6 +84,23 @@ impl Disk {
         }
     }
 
+    fn take_finished(&mut self, world: &mut World) {
+        while let Some(finished) = self.worker.take() {
+            match finished {
+                Finished::Saved {
+                    path,
+                    result,
+                    reply,
+                } => is_saved(world, &path, result, reply),
+                Finished::Kept { path, result } => {
+                    if let Some(trouble) = self.keeper.is_kept(&path, result) {
+                        scene::tell_problem(world, &path, trouble);
+                    }
+                }
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn is_idle(&self) -> bool {
         self.worker.is_idle()
@@ -120,20 +137,7 @@ pub(crate) fn save(world: &mut World, question: &SaveScene, reply: Reply<SaveSce
 /// Takes what the threads found out, and gives them new work. Call it in each round.
 pub(crate) fn work(world: &mut World) {
     world.resource_scope(|world, mut disk: Mut<Disk>| {
-        while let Some(finished) = disk.worker.take() {
-            match finished {
-                Finished::Saved {
-                    path,
-                    result,
-                    reply,
-                } => is_saved(world, &path, result, reply),
-                Finished::Kept { path, result } => {
-                    if let Some(trouble) = disk.keeper.is_kept(&path, result) {
-                        scene::tell_problem(world, &path, trouble);
-                    }
-                }
-            }
-        }
+        disk.take_finished(world);
         while let Some(seen) = disk.watch.take() {
             take_look(world, seen);
         }
@@ -150,6 +154,9 @@ pub(crate) fn work(world: &mut World) {
 pub(crate) fn finish(world: &mut World) {
     world.resource_scope(|world, mut disk: Mut<Disk>| {
         let files = world.resource::<Files>().clone();
+        // What a save on its way has is not unsaved any more.
+        disk.worker.wait(&files).at_most(LAST_WRITES);
+        disk.take_finished(world);
         for job in disk.keeper.jobs(world.resource::<Scenes>(), true) {
             disk.worker.start(job, &files);
         }

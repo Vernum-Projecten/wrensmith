@@ -6,7 +6,7 @@
 Status: accepted, 2026-12-29. Replaces [ADR 0002](0002-build-on-jackdaw.md).
 [ADR 0024](0024-bevy-first.md) adds that Bevy's own parts come first, such as its
 handles, cameras and picking. [ADR 0041](0041-no-jackdaw.md) replaces the table of crates and the
-fallback: no crate of Jackdaw stays.
+fallback: no crate of Jackdaw is left.
 
 ## Context
 

@@ -1,10 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0039: Scenes are `.bsn` files, read with `jackdaw_bsn`
+# 0039: Scenes are `.bsn` files
 
-Status: accepted, 2026-12-30, on tests with Bevy 0.20.1. It is decided again when Bevy reads
-`.bsn` files itself. It fills in [ADR 0013](0013-own-engine.md).
+Status: accepted, 2026-12-30, on tests with Bevy 0.20.1. It is decided again when Bevy loads
+`.bsn` files itself. It fills in [ADR 0013](0013-own-engine.md). Point 2 changed on the same day: the
+engine read with `jackdaw_bsn` first, and reads with our own crates now
+([ADR 0041](0041-no-jackdaw.md), [ADR 0042](0042-scene-document.md)).
 
 ## Context
 
@@ -22,28 +24,29 @@ them. So `.scn.ron` would open almost nothing.
 
 Bevy works on files for `.bsn`. The reader was merged on 15 October 2026
 ([#26043](https://github.com/bevyengine/bevy/pull/26043)) for version 0.21, and the loader is
-still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
+still to come.
 
 ## Decision
 
 1. **A scene is a `.bsn` file.** We add no format of our own.
-2. **`jackdaw_bsn` reads it for now.** The owner decided that Wrensmith keeps no crate of Jackdaw,
-   because that is an editor of its own. This one only reads, and only the type `Document` in
-   `wrensmith_engine` knows it. Bevy's own reader takes its place in
-   [#148](https://github.com/Vernum-Projecten/wrensmith/issues/148), before scenes are saved. We
-   take no other crate of Jackdaw.
+2. **`wrensmith_scene` holds it, and the engine makes the values.** The document, its list of undo and its
+   file are there ([ADR 0042](0042-scene-document.md)). The engine looks up each type in the registry of
+   Bevy, starts from its default, and puts the values of the file over it. A value that does not fit is left out
+   alone, and the user hears where it stands. `bevy_scene` 0.20.1 makes a scene from `TemplatePatch<_, T>`,
+   where `T` is known when the engine is built, so it cannot take a file.
 3. **The document stays whole.** What the engine does not know is left out of the view and kept
    in the document. The user hears which parts those are.
-4. **Only the shown scene is in the world.** Other open scenes wait as documents. So two scenes
-   never mix, and showing one again needs no file.
-5. **Limits come before reading.** The reader calls itself for each bracket, also for a type
-   inside a type (`A<B<C>>`), and has no limit. So these are refused, with the line where it is
-   known:
+4. **Only the shown scene is in the world.** Other open scenes wait as documents, with their list of undo.
+   So two scenes never mix, and showing one again needs no file. The view keeps which `Entity` stands
+   for which thing, and follows the list of changes of each edit. Only what changed is made again. A
+   component goes with everything that it needs, so when a part is removed, the components of that one
+   thing are made again.
+5. **Limits come before reading.** These are refused, with the line where it is known:
 
    | What | Limit | Why |
    | --- | --- | --- |
-   | Brackets inside each other | 254 | A file could use up the stack, and that ends the engine. The writer of `jackdaw_bsn` loses what stands deeper |
-   | Things, names and components | 1,000,000 | The reader needs about 400 bytes for each |
+   | Brackets inside each other, also a type inside a type (`A<B<C>>`) | 256 | Bevy calls itself for each thing inside another one. A file could use up the stack, and that ends the engine |
+   | Things, names and components | 1,000,000 | Each one takes memory, whatever its size in the file |
    | A scene file | 16 MiB | A hundred thousand ordinary things take 490 MB in the engine |
    | Any other file | 2 GiB | The largest picture of a graphics card is as large |
    | What a picture unpacks to | 2 GiB | The same picture, 16384 by 16384 with 8 bytes for a point |
@@ -117,21 +120,32 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
 - A scene opens without the code of the game. Things that only this code draws are missing in the
   view until the engine knows the types of the project. ADR 0025 and
   [ADR 0023](0023-extending.md) decide how that happens.
-- `jackdaw_bsn` calls itself an internal crate of Jackdaw. A new version can change anything, so
-  its version is exact, and our tests hold it to what we need.
-- It does not use another scene as a base (`:"tree.bsn"`), and no templates (`@Tree`). Both stay in
-  the document, and the user hears that the view lacks them.
-- It gives no line for a mistake. We read the text once more with its own signs to find it.
-- Saving a scene has to keep the unknown parts too. A test shows that they are still there when
-  the document is written as text. `jackdaw_bsn` 0.20.2 does not keep everything. Its replacement
-  is held against this list before scenes are saved
-  ([#95](https://github.com/Vernum-Projecten/wrensmith/issues/95)):
+- The view uses no other scene as a base (`:"tree.bsn"`) and no templates (`@Tree`). Both stay in the
+  document, and the user hears that the view lacks them.
+- Bevy gives a thing its place only when everything around it has one. A thing that has no name and no
+  part, and only holds others, gets a place in the view. Older files write the things at the top like
+  that. A thing with a name that has no `Transform` looks as it does in the game: what is in it stands
+  in the wrong place, and Bevy writes a warning.
+- A component that says to whom a thing belongs (`ChildOf(#Door)`) is left out of the view, and the user hears
+  it. It could make a circle, and Bevy follows a circle for ever. Lists such as `Children [...]`
+  cannot.
+- A list of another relationship, such as `village::Riders [ ... ]`, is shown as `Children`. The document and
+  the file keep it as it is.
 
-  | What | What a write makes of it | What the engine does |
-  | --- | --- | --- |
-  | A relationship other than `Children`, such as `village::Riders [ ... ]` | `Children` | Refuses to write, and the user hears it when the scene opens |
-  | A template with listed values, `@village::House(1, 2)` | The component `village::House(1, 2)` | Refuses to write, with the line |
-  | A template inside a value, `{ home: @village::House }` | The value `village::House` | The same |
-  | A template from a file, `@"base.bsn"` | A base, `:"base.bsn"` | The same |
-  | A comment | Nothing | The same |
-  | Spaces, line breaks and the way a number is written, such as `0x10` | Its own style | Writes it. The scene means the same |
+### Files while a scene is open
+
+Added on 2026-12-30 with saving.
+
+- **One thread writes,** one job after the other: saves, and the unsaved edits for a crash. So an older save
+  never comes after a newer one, and the loop that draws never waits for a disk.
+- **Another thread looks at the files** of the open scenes twice a second, by their time and size. It reads one
+  after it is the same for two looks, because another program may still be writing. We use no messages of the
+  system (`notify`): they do not come from a disk in a network, and for five files two looks cost nothing that can
+  be measured.
+- **What changed outside** goes into the scene as a step, or the app hears that the person has to choose
+  (`SceneFile::Changed`). ADR 0042 has the rules.
+- **Unsaved edits are kept for a crash** in the folder that the app names (`KeepWork`), one second after the last
+  edit, and after five seconds while edits go on. So a crash loses at most five seconds. When the app is
+  gone, the graphics card is lost or the engine ends, the last ones are kept at once. A save or closing
+  the scene removes them.
+- **A newer Wrensmith wrote them:** they stay untouched, the scene comes from its file, and the user hears it.
