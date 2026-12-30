@@ -89,6 +89,15 @@ impl Default for Choice {
     }
 }
 
+/// One value without a name, which another editor could not read again.
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Only(Choice);
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Deep(Only, u8);
+
 /// It has no default, so a file has to say all of it.
 #[derive(Clone, Component, Debug, PartialEq, Reflect)]
 #[reflect(Component)]
@@ -107,6 +116,8 @@ fn app() -> App {
         .init_asset::<Image>()
         .register_type::<Every>()
         .register_type::<Strict>()
+        .register_type::<Only>()
+        .register_type::<Deep>()
         .register_type::<Option<Handle<Image>>>();
     app
 }
@@ -306,4 +317,23 @@ fn a_value_that_is_written_reads_the_same() {
     assert_eq!(again, first);
     assert_eq!(write(&registry, &f32::NAN), None);
     assert_eq!(write(&registry, &vec![1_u8]), None, "a scene has no lists");
+}
+
+#[test]
+fn a_value_without_a_name_is_written_so_that_it_reads_the_same() {
+    let app = app();
+    let registry = app.world().resource::<AppTypeRegistry>().read();
+    let size = Choice::Size {
+        width: 3.0,
+        height: 4.5,
+    };
+    for choice in [Choice::Nothing, Choice::Both(1.5, 2), size] {
+        let only = Only(choice);
+        let text = write(&registry, &only).expect("it can be written");
+        assert!(!text.contains("0:"), "{text}");
+        assert_eq!(make(&app, &[&text]), (Some(only.clone()), vec![]), "{text}");
+        let deep = Deep(only, 7);
+        let text = write(&registry, &deep).expect("it can be written");
+        assert_eq!(make(&app, &[&text]), (Some(deep), vec![]), "{text}");
+    }
 }

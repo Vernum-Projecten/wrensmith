@@ -145,6 +145,10 @@ Added on 2026-12-30 with saving.
 
 - **One thread writes,** one job after the other: saves, and the unsaved edits for a crash. So an older save
   never comes after a newer one, and the loop that draws never waits for a disk.
+- **The new text is read before it replaces the file,** as when a scene is opened. If a mistake of ours ever makes
+  a text that is no scene, the file stays, and the answer names the line (`TextNotReadable`). People lost whole
+  scenes in another editor that could not read its own file. It takes 0.16 seconds for 100,000 things in
+  15 MB, on the thread that writes.
 - **Another thread looks at the files** of the open scenes twice a second, by their time and size. It reads one
   after it is the same for two looks, because another program may still be writing. We use no messages of the
   system (`notify`): they do not come from a disk in a network, and for five files two looks cost nothing that can

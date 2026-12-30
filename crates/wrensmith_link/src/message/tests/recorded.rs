@@ -227,7 +227,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 63] = [
+const REASONS: [ReasonCode; 64] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -291,6 +291,7 @@ const REASONS: [ReasonCode; 63] = [
     ReasonCode::WorkDamaged,
     ReasonCode::WorkFromNewer,
     ReasonCode::WorkNotKept,
+    ReasonCode::TextNotReadable,
 ];
 
 fn from_the_engine() -> Vec<Sample> {

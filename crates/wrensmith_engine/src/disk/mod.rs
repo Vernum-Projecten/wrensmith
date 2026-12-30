@@ -19,6 +19,7 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
+use tracing::error;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
     PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, SceneState, Text,
@@ -205,6 +206,20 @@ fn is_saved(
 ) -> Result<SceneState, Refusal> {
     let saved = result.map_err(|error| match error {
         SaveSceneError::ChangedOutside => Refusal::FileChanged,
+        SaveSceneError::NotReadable(mistake) => {
+            // The log has no words of the project.
+            error!(line = mistake.line, "the new text of a scene is no scene");
+            let why = describe(&mistake);
+            let line = mistake.line.to_string();
+            let trouble = Trouble::new(ReasonCode::TextNotReadable, why.clone()).with(&line);
+            Refusal::NotSaved {
+                problem: Text::shortened(&format!(
+                    "Wrensmith made a mistake in line {line} of the new text: {why}. The file \
+                     stays as it was."
+                )),
+                reason: Some(trouble.into_reason()),
+            }
+        }
         error => {
             let why = describe(&error);
             let trouble = Trouble::new(ReasonCode::FileRefused, why.clone()).with(&why);

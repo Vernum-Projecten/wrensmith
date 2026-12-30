@@ -207,6 +207,9 @@ pub enum ReasonCode {
     WorkFromNewer,
     /// The unsaved edits of this scene cannot be kept for a crash. Its value is what the system said.
     WorkNotKept,
+    /// The new text of a scene could not be read again, so the old file stayed. That is a mistake of
+    /// the engine. Its value is the line.
+    TextNotReadable,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

@@ -12,9 +12,10 @@ use std::path::{Path, PathBuf};
 use std::string::FromUtf8Error;
 
 use sha2::{Digest as _, Sha256};
-use wrensmith_bsn::Limits;
+use wrensmith_bsn::{Limits, Mistake};
 use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_if};
 
+use crate::document::Document;
 use crate::history::{OpenScene, StepId};
 pub use recovery::{RecoverError, Recovered, Recovery};
 
@@ -214,6 +215,9 @@ pub enum SaveSceneError {
     /// The file that is there cannot be read, so nobody knows what a save would replace.
     #[error("the old file cannot be read")]
     Unknown(#[from] ReadError),
+    /// The new text is no scene, which is a mistake of ours. Nobody could open it again.
+    #[error("the scene could not be read again after saving, because of {0}")]
+    NotReadable(#[from] Mistake),
     /// The file could not be written.
     #[error("the scene cannot be saved")]
     Save(#[from] SaveError),
@@ -249,15 +253,20 @@ impl ToSave {
 
     /// Saves the scene, unless another program changed its file.
     ///
+    /// The new text is read first, as when the scene is opened. So a mistake of ours costs a save and
+    /// never the scene.
+    ///
     /// # Errors
     ///
-    /// Returns an error when the file changed, cannot be read or cannot be written.
+    /// Returns an error when the file changed, cannot be read or cannot be written, and when the new
+    /// text is no scene. The old file stays then.
     pub fn save(&self, path: &ProjectPath) -> Result<Saved, SaveSceneError> {
         let is_known = || Ok::<_, SaveSceneError>(self.replaces.has(fingerprint(path.absolute())?));
         // The first look spares the work, and the last one is just before the file goes.
         if !is_known()? {
             return Err(SaveSceneError::ChangedOutside);
         }
+        Document::read(&self.text)?;
         let (path, text) = (path.absolute(), self.text.as_bytes());
         match save_if(path, text, Access::LikeOtherFiles, is_known)? {
             Saving::Saved => Ok(self.saved()),
@@ -330,5 +339,45 @@ impl OpenScene {
     pub fn keep_over(&mut self, now: Fingerprint) {
         self.is_nowhere();
         (self.disk, self.went_at) = (Some(now), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::fs;
+
+    use wrensmith_project::ProjectRoot;
+
+    use super::{Fingerprint, SaveSceneError};
+    use crate::history::OpenScene;
+
+    /// No edit gives such a text. If one ever does, the file has to stay.
+    #[test]
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "a failed assertion ends the test"
+    )]
+    fn a_text_that_is_no_scene_never_replaces_the_file() -> Result<(), Box<dyn Error>> {
+        let folder = tempfile::tempdir()?;
+        let project = ProjectRoot::open(folder.path())?;
+        let place = project.resolve("a.bsn")?;
+        let old = "#A\nvillage::Door(1)\n";
+        fs::write(place.absolute(), old)?;
+        let mut scene = OpenScene::from_file(old)?;
+        let mut to_save = scene.to_save();
+        to_save.text = "#A\nvillage::Door { 0: 1 }\n".to_owned();
+        to_save.fingerprint = Fingerprint::of(to_save.text.as_bytes());
+        match to_save.save(&place) {
+            Err(SaveSceneError::NotReadable(mistake)) => assert_eq!(mistake.line, 2),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(fs::read_to_string(place.absolute())?, old);
+        assert_eq!(
+            fs::read_dir(folder.path())?.count(),
+            1,
+            "nothing is left beside it"
+        );
+        Ok(())
     }
 }
