@@ -28,7 +28,7 @@ use bevy::transform::components::GlobalTransform;
 
 use super::Shown;
 use crate::pace::Redraw;
-use crate::select::{Bodies, COLOUR, Mark, Marks, SelectedHere};
+use crate::select::{Bodies, COLOUR, EDGE, Mark, Marks, SelectedHere};
 use crate::view::{View, ViewCamera};
 
 /// How large a mark is from its middle, in units of the interface.
@@ -36,7 +36,7 @@ const SIZE: f32 = 7.0;
 
 /// How wide a line and the dark one below it are, in units of the interface.
 const LINE: f32 = 1.0;
-const EDGE: f32 = 2.5;
+const EDGE_WIDTH: f32 = 2.5;
 
 /// How far the lines of a camera go, in units of the scene.
 const REACH: f32 = 1.5;
@@ -80,7 +80,7 @@ fn fit_screen(view: Res<View>, mut lines: ResMut<GizmoConfigStore>, mut seen: Lo
         return;
     }
     *seen = scale;
-    lines.config_mut::<MarkEdges>().0.line.width = EDGE * scale;
+    lines.config_mut::<MarkEdges>().0.line.width = EDGE_WIDTH * scale;
     lines.config_mut::<MarkLines>().0.line.width = LINE * scale;
     lines.config_mut::<LightGizmoConfigGroup>().0.line.width = LINE * scale;
 }
@@ -129,14 +129,12 @@ struct Pen<'w, 's> {
 impl Pen<'_, '_> {
     fn strip(&mut self, points: &[Vec3], color: Color) {
         self.lines.linestrip(points.iter().copied(), color);
-        let dark = Color::BLACK.with_alpha(0.6);
-        self.edges.linestrip(points.iter().copied(), dark);
+        self.edges.linestrip(points.iter().copied(), EDGE);
     }
 
     fn circle(&mut self, middle: Isometry3d, radius: f32, color: Color) {
         self.lines.circle(middle, radius, color).resolution(16);
-        let dark = Color::BLACK.with_alpha(0.6);
-        self.edges.circle(middle, radius, dark).resolution(16);
+        self.edges.circle(middle, radius, EDGE).resolution(16);
     }
 
     /// A cross along the axes of the thing. Its scale says nothing about the mark.
@@ -149,7 +147,7 @@ impl Pen<'_, '_> {
         };
         let middle = Isometry3d::new(place.translation(), turn);
         self.lines.cross(middle, size, color);
-        self.edges.cross(middle, size, Color::BLACK.with_alpha(0.6));
+        self.edges.cross(middle, size, EDGE);
     }
 }
 

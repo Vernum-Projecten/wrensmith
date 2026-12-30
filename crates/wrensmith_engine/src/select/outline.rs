@@ -18,7 +18,7 @@ use bevy::camera::{
     Camera, Camera2d, Camera3d, CameraMainTextureUsages, CameraOutputMode, CameraUpdateSystems,
     ClearColorConfig, Projection, RenderTarget,
 };
-use bevy::color::{Alpha as _, Color, ColorToComponents as _};
+use bevy::color::{Color, ColorToComponents as _};
 use bevy::core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin};
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems};
 use bevy::core_pipeline::tonemapping::{Tonemapping, tonemapping};
@@ -46,6 +46,9 @@ pub(super) const LAYER: usize = 30;
 
 /// The colour of the line in the design.
 pub(crate) const COLOUR: Color = Color::srgb(1.0, 0.6, 0.15);
+
+/// What lies around each line, so that it also shows on something light or orange.
+pub(crate) const EDGE: Color = Color::srgba(0.0, 0.0, 0.0, 0.9);
 
 const SHADER: &str = "embedded://wrensmith_engine/select/outline.wesl";
 
@@ -91,7 +94,7 @@ impl DeepOutline {
     fn new(scale: f32) -> Self {
         Self {
             line: COLOUR.to_linear().to_vec4(),
-            edge: Color::BLACK.with_alpha(0.6).to_linear().to_vec4(),
+            edge: EDGE.to_linear().to_vec4(),
             width: (1.5 * scale).max(1.0),
             edge_width: (0.75 * scale).max(1.0),
             has_numbers: 1,

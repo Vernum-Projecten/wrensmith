@@ -30,7 +30,7 @@ pub(crate) use self::twin::Numbered;
 use crate::pace::Redraw;
 use crate::scene::{Scenes, ShownScene};
 pub(crate) use body::{Bodies, Body};
-pub(crate) use outline::COLOUR;
+pub(crate) use outline::{COLOUR, EDGE};
 pub(crate) use pick::{Mark, Marks, Picker};
 use twin::Twin;
 

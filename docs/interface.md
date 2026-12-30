@@ -163,8 +163,8 @@ that a key, a menu or an agent can do the same.
 | `Escape` | Takes a box or the drag of a handle back |
 
 - Each selected thing has an orange line with a dark edge around it, also where something stands
-  before it. In a flat scene, things that overlap have one line together. One selected light also shows how
-  far it reaches.
+  before it. Line and edge have a contrast of at least 3 to 1 on every colour. In a flat scene, things
+  that overlap have one line together. One selected light also shows how far it reaches.
   A light, a camera, and a thing without a body have a mark of the same size at every distance. A
   click on the mark selects the thing. Each of the three kinds of marks can be turned off.
 - A hidden thing cannot be selected in the view.

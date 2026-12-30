@@ -3,6 +3,7 @@
 
 use bevy::asset::Assets;
 use bevy::camera::visibility::RenderLayers;
+use bevy::color::{Color, Luminance as _};
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
@@ -13,7 +14,7 @@ use wrensmith_link::message::{
     Button, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat, ViewChange,
 };
 
-use super::Twin;
+use super::{COLOUR, EDGE, Twin};
 use crate::questions::{change_view, select_things};
 use crate::scene::{self, KnownTypes, split_done};
 use crate::tools::table::{SIZE, Table, button, camera, key, shift, thing, to};
@@ -336,4 +337,19 @@ fn each_selected_thing_has_a_line_of_its_own() {
     table.select(&[]);
     table.rest();
     assert_eq!(numbers(&mut table).len(), 0);
+}
+
+/// The contrast of two colours as <https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio> has it, which
+/// asks for 3 to 1 for what is no text.
+#[test]
+fn a_line_shows_on_every_colour() {
+    let contrast = |one: f32, other: f32| (one.max(other) + 0.05) / (one.min(other) + 0.05);
+    for line in [COLOUR, Color::WHITE].map(|line| line.to_linear().luminance()) {
+        for step in 0_u8..=100 {
+            let below = f32::from(step) / 100.0;
+            let edge = below * (1.0 - EDGE.to_linear().alpha);
+            let shows = contrast(line, edge);
+            assert!(shows >= 3.0, "{line} on {below}: {shows}");
+        }
+    }
 }
