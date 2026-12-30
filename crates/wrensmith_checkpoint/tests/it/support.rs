@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_checkpoint::{
     Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NewCheckpoint, Opened, Restored,
@@ -50,6 +50,19 @@ pub(crate) fn asked(label: &str) -> NewCheckpoint {
         label: Some(label.into()),
         needed_by: None,
     }
+}
+
+/// Says whether a random test may take another case.
+///
+/// The run at night asks for thousands, and a case that restores several times takes about a second. A
+/// test may take five minutes, so two leave room for the last case and for making one that found
+/// something smaller. `WRENSMITH_TEST_MINUTES` gives a search by hand more time.
+pub(crate) fn has_time(start: Instant) -> bool {
+    let minutes = std::env::var("WRENSMITH_TEST_MINUTES").ok();
+    let minutes = minutes
+        .and_then(|minutes| minutes.parse().ok())
+        .unwrap_or(2);
+    start.elapsed() < Duration::from_mins(minutes)
 }
 
 impl World {

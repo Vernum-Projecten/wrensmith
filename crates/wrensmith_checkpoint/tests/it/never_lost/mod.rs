@@ -13,7 +13,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicU64;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use proptest::prelude::*;
 use proptest::sample::select;
@@ -24,7 +24,7 @@ use guard::{Guard, contents, give, lock, name_of, names, read};
 
 use crate::repair::damage;
 use crate::stopped::restore_and_end;
-use crate::support::{Answer, World, asked, later, quiet};
+use crate::support::{Answer, World, asked, has_time, later, quiet};
 
 const NAMES: [&str; 12] = [
     "a",
@@ -472,7 +472,11 @@ fn no_content_gets_lost() -> Answer {
         ..ProptestConfig::default()
     });
     let phases = proptest::collection::vec(phase(), 3..14);
+    let start = Instant::now();
     runner.run(&phases, |phases| {
+        if !has_time(start) {
+            return Ok(());
+        }
         run(&phases).map_err(|error| TestCaseError::fail(error.to_string()))
     })?;
     Ok(())

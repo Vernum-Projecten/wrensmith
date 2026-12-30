@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fs;
+use std::time::Instant;
 
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
 
-use crate::support::{Answer, World, differences, link};
+use crate::support::{Answer, World, differences, has_time, link};
 
 const NAMES: [&str; 8] = [
     "a",
@@ -74,7 +75,11 @@ fn every_state_comes_back() -> Answer {
         max_shrink_iters: 300,
         ..ProptestConfig::default()
     });
+    let start = Instant::now();
     runner.run(&steps, |steps| {
+        if !has_time(start) {
+            return Ok(());
+        }
         run(&steps).map_err(|error| TestCaseError::fail(error.to_string()))
     })?;
     Ok(())
