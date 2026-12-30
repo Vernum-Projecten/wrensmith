@@ -60,6 +60,8 @@ jobs:
       - name: Tests on that build, with much random input
         run: cargo nextest run --release --locked --workspace --no-fail-fast
       - name: Start, end and crash the real app
+        # A test that fails does not hide what the app itself does.
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
