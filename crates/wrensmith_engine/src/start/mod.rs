@@ -101,16 +101,20 @@ fn introduction() -> Result<Introduction, impl std::error::Error> {
 /// Runs Bevy beside the thread that hands over the pictures.
 fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> Ended {
     let device = graphics.device();
-    let same_device = device.clone();
+    let card = CardWatch::new(device.clone());
+    // A panic ends the process here, on both threads. The scope would wait for the other one,
+    // which can wait for the graphics card, and an engine without pictures is of no use.
+    let stop = || -> ! { crash(link, card.explain_panic()) };
     let (copied, pictures) = channel();
     thread::scope(|scope| {
+        let hand_over = move || {
+            let work = AssertUnwindSafe(|| picture::hand_over(&device, &pictures, link));
+            panic::catch_unwind(work).unwrap_or_else(|_| stop());
+        };
         let sender = thread::Builder::new().name("pictures".to_owned());
-        let sender =
-            sender.spawn_scoped(scope, move || picture::hand_over(&device, &pictures, link));
-        if let Err(error) = sender {
+        if let Err(error) = sender.spawn_scoped(scope, hand_over) {
             return Ended::Broken(format!("The system gives the engine no thread: {error}"));
         }
-        let mut card = None;
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
             let mut app = plugins::app(graphics, copied);
@@ -124,17 +128,10 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
             }
             app.finish();
             app.cleanup();
-            let card = card.insert(Graphics::watch(&same_device));
-            pace::work(&mut app, link, card)
+            card.start();
+            pace::work(&mut app, link, &card)
         }));
-        worked.unwrap_or_else(|_| {
-            // The scope would wait for the other thread, which can wait for the graphics card.
-            let lost = card.as_ref().and_then(CardWatch::lost);
-            crash(
-                link,
-                lost.unwrap_or("The engine has a mistake and stopped."),
-            )
-        })
+        worked.unwrap_or_else(|_| stop())
     })
 }
 

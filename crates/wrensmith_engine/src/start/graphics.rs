@@ -4,7 +4,10 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
+use bevy::render::render_resource::PollType;
 use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
@@ -48,35 +51,79 @@ impl Graphics {
         format!("{:?}", self.0.2.device_type) == "Cpu"
     }
 
-    /// Starts to listen whether the card is still there. Call it when the Bevy app is ready.
-    ///
-    /// This takes the place of what Bevy does with the news. Most work on a card that is gone
-    /// panics before Bevy looks, and then nobody would know why.
-    pub(super) fn watch(device: &RenderDevice) -> CardWatch {
-        let lost = Arc::new(AtomicBool::new(false));
-        let tell = Arc::clone(&lost);
-        let device = device.wgpu_device();
-        device.set_device_lost_callback(move |why, _| {
-            error!(?why, "the graphics card is gone");
-            tell.store(true, Ordering::Release);
-        });
-        CardWatch(lost)
-    }
-
     pub(super) fn into_creation(self) -> RenderCreation {
         self.0.into()
     }
 }
 
+/// How long to wait after a panic for the news that the card is gone.
+const LATE_NEWS: Duration = Duration::from_millis(200);
+
 /// Knows whether the graphics card is still there.
-#[derive(Clone, Debug)]
-pub(crate) struct CardWatch(Arc<AtomicBool>);
+#[derive(Clone)]
+pub(crate) struct CardWatch {
+    device: RenderDevice,
+    lost: Arc<AtomicBool>,
+}
 
 impl CardWatch {
+    pub(super) fn new(device: RenderDevice) -> Self {
+        let lost = Arc::new(AtomicBool::new(false));
+        Self { device, lost }
+    }
+
+    /// Starts to listen. Call it when the Bevy app is ready.
+    ///
+    /// This takes the place of what Bevy does with the news. Most work on a card that is gone
+    /// panics before Bevy looks, and then nobody would know why.
+    pub(super) fn start(&self) {
+        let news = News(Arc::clone(&self.lost));
+        let device = self.device.wgpu_device();
+        device.set_device_lost_callback(move |why, _| {
+            error!(?why, "the graphics card is gone");
+            news.arrives();
+        });
+    }
+
     /// Returns what to tell the user when the card is gone.
     pub(crate) fn lost(&self) -> Option<&'static str> {
-        self.0
+        self.lost
             .load(Ordering::Acquire)
             .then_some("The connection to the graphics card was lost, so the view stopped.")
+    }
+
+    /// Finds out why something panicked. The panic can come before the news about the card, which
+    /// only arrives when somebody asks the device.
+    pub(super) fn explain_panic(&self) -> &'static str {
+        let start = Instant::now();
+        while start.elapsed() < LATE_NEWS {
+            // What broke can break this question too, and the watch is all that counts.
+            drop(panic::catch_unwind(AssertUnwindSafe(|| {
+                self.device.poll(PollType::Poll)
+            })));
+            if let Some(why) = self.lost() {
+                return why;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        "The engine has a mistake and stopped."
+    }
+}
+
+/// The news that the card is gone.
+///
+/// wgpu can hand it out together with other news. When one of those panics, wgpu drops this one
+/// unread. The watch keeps the device, so while the engine works nothing else drops it.
+struct News(Arc<AtomicBool>);
+
+impl News {
+    fn arrives(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+impl Drop for News {
+    fn drop(&mut self) {
+        self.arrives();
     }
 }

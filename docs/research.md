@@ -62,7 +62,8 @@ What we met when it ran:
 - `camera_system` does not notice when the target of a camera becomes another picture, so the
   engine marks the projection as changed.
 - When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The
-  callback of the device for that comes first.
+  callback of the device for that comes first. After `destroy` it can be dropped without a call,
+  when another callback panics beside it. So the engine takes that for the news too.
 - A file that is dropped is forgotten only after some rounds. A file with the same name in the
   next project would show the old one, so the engine waits for that.
 - `DynamicWorld` refuses a whole file for one unknown type.
@@ -84,7 +85,25 @@ Read on 30 December 2026 on crates.io and in the source.
 
 ### The engine in numbers
 
-@@NUMBERS@@
+Measured on 30 December 2026 on one Apple M5 Pro with macOS, in a release build. Other programs
+kept the computer busy meanwhile, so the slow ends are too high. Windows, Linux and drawing with
+the processor were **not measured yet**. The scenes are 400 and 5000 cubes with one light and
+shadows.
+
+| | 400, 1280 by 800 | 5000, 1280 by 800 | 400, 3200 by 2000 | 5000, 3200 by 2000 |
+| --- | --- | --- | --- | --- |
+| From an input to its picture in the app, the middle one | 6.1 ms | 7.4 ms | 11.6 ms | 14.6 ms |
+| The same, for the slowest 5% | 14.5 ms | 14.3 ms | 16.6 ms | 21.2 ms |
+| Processor in a still view, of one core | 0.4% | 0.4% | 0.2% | 0.4% |
+| Processor at 54 inputs and pictures a second | 39% | 46% | 42% | 63% |
+| Memory | 119 MB | 154 MB | 219 MB | 195 MB |
+
+- From the start of the process, the middle of ten: 25 ms until the engine is in, 96 ms until an
+  empty picture, 297 ms until 400 cubes. The slowest took 0.6, 0.7 and 0.9 seconds.
+- A still view costs the rounds that look for files. Four a second cost about 1%, so there is one.
+- The release program is 77 MB. With 6 jobs and no saved work, a development build takes 1:21
+  and a release build 3:50. After a change in our own code that is 7 seconds and 1:53.
+- To measure again, run the test `measure::` of `wrensmith_engine`. Its file says how.
 
 ### The code of a game in the engine
 
