@@ -53,7 +53,7 @@ mod test_language {
     use crate::drawn::Drawn;
 
     /// These names are the same in every language.
-    const NAMES: [&str; 2] = ["Wrensmith", "GPUI Kit"];
+    const NAMES: [&str; 3] = ["Wrensmith", "Bevy", "GPUI Kit"];
 
     fn change(language: &str, cx: &mut TestAppContext) {
         cx.update(|cx| set_language(language, cx)).unwrap();
@@ -272,8 +272,8 @@ mod test_language {
         cx: &mut TestAppContext,
     ) {
         let parts = parts(about, cx);
-        // Two names, seven facts with their names, four links and the text of the button.
-        assert!(parts.len() >= 20, "{parts:?}");
+        // Two names, six facts with their names, and four links.
+        assert!(parts.len() >= 18, "{parts:?}");
         // The smallest text of the window, with the letters of the text system for tests.
         let letter = text * 0.875 * 0.6;
         for (index, (name, bounds)) in parts.iter().enumerate() {
@@ -320,7 +320,7 @@ mod test_language {
         let cx = &mut cx;
         let (_, about) = open(cx);
         // The smallest size of the window, and the size it opens with.
-        let sizes = [size(px(360.), px(320.)), size(px(480.), px(440.))];
+        let sizes = [size(px(360.), px(320.)), size(px(520.), px(395.))];
         // Windows and some desktops of Linux let the app draw the title bar.
         for (window, bar) in sizes.map(|size| [(size, false), (size, true)]).concat() {
             let decorations = if bar {

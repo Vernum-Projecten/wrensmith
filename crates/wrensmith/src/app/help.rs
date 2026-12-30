@@ -21,6 +21,8 @@ actions!(
         OpenSource,
         /// Opens the licence.
         OpenLicence,
+        /// Opens the licences of everything that the app is made with.
+        OpenLicences,
     ]
 );
 
@@ -28,6 +30,8 @@ const WEBSITE: &str = env!("CARGO_PKG_HOMEPAGE");
 const GUIDE: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "/docs/");
 const SOURCE: &str = env!("CARGO_PKG_REPOSITORY");
 const LICENCE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "#licence");
+/// `scripts/site/build.sh` makes this page.
+const LICENCES: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "/licences/");
 const ISSUES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 
 pub(crate) fn connect(cx: &mut App) {
@@ -36,6 +40,7 @@ pub(crate) fn connect(cx: &mut App) {
     cx.on_action(|_: &ReportProblem, cx| cx.open_url(ISSUES));
     cx.on_action(|_: &OpenSource, cx| cx.open_url(SOURCE));
     cx.on_action(|_: &OpenLicence, cx| cx.open_url(LICENCE));
+    cx.on_action(|_: &OpenLicences, cx| cx.open_url(LICENCES));
 }
 
 pub(crate) fn add_items(menus: &mut Menus) {
