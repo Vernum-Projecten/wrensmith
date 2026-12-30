@@ -79,7 +79,7 @@ to sign in to GitHub and GitLab.
       the folder in its own data, and locks that note while it works. Looks share the lock. A folder that Git
       has files of, or a link, is not ours, so nobody can send one with a pull. One without a note is shown,
       because its `.gitignore` hides it from Git, and the app touches nothing in it. The disk of the project
-      needs no locks.
+      needs no locks. That `.gitignore` goes last, so what cannot be deleted never looks like new files.
     - A project can be copied, get another name or lie on a disk that is away. So a note goes only with its
       folder, in the project that it was made for. Some notes stay for good. Each is one short file.
     - After a crash the app names the folder and offers to put the files back. Each one moves in one step
@@ -103,10 +103,19 @@ to sign in to GitHub and GitLab.
       by itself when the commit is certainly there: made in the app, or by the same author at the same second
       and after Git began with it. A title or an author alone proves nothing, because an AI tool can make
       several commits in one second with one title.
-    - In all other cases the app asks whether the step is done, and shows its commit
-      (`Problem::IsItDone`). Making it a second time could undo what the person decided, and passing over it
+    - Git takes a step out of `git-rebase-todo` first and adds it to `done` after that. A kill in between
+      leaves it in neither list. The app counts both lists against `rebase-merge/end`. When exactly one step is
+      missing, in a list that nobody edited, it makes that step. Otherwise it asks, and names the first commit
+      of the old branch that no list has.
+    - In all other cases the app asks whether the step is done (`Problem::IsItDone`). It shows what the step
+      does, its commit, its files and the commits since Git looked last. Making it a second time could undo what the person decided, and passing over it
       could lose it. So there is one more question after a commit in a terminal with a message of its own, and
-      after `git reset --hard` in a conflict of a rebase.
+      after `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
+    - A wrong answer loses nothing without a word. The end of a rebase names every commit of the old branch
+      that has no copy and is on no branch, tag or server, also those that the person passed over
+      (`WentOn::ToTheEnd`).
+    - Git stops without `REVERT_HEAD` at a commit that is undone already. The app passes over it with
+      `skip` as well.
     - After a kill, the changes of a step can lie in the files or the index. Git goes on only without them, so
       the app names them (`Problem::HasChanges`). When they are thrown away, the app makes the step again.
       Git 2.34 that was ended in the last moment of a rebase cannot end it any more. Leaving works, and the

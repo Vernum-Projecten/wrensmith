@@ -386,10 +386,26 @@ fn a_stop_to_change_a_commit_asks_nothing() -> Answer {
 fn a_step_that_git_put_back_is_made_once() -> Answer {
     let app = App::new()?;
     let game = app.game()?;
-    rebase_with(&game, "pick {1}\nbreak\npick {3}\npick {2}\n")?;
-    game.write("three", "mine\n")?;
+    rebase_with(&game, "pick {2}\nbreak\npick {1}\npick {3}\n")?;
+    game.write("one", "mine\n")?;
     assert!(game.git(&["rebase", "--continue"]).is_err());
-    fs::remove_file(game.folder.join("three"))?;
+    assert_eq!(lines(&game, LIST)?.len(), 2);
+    fs::remove_file(game.folder.join("one"))?;
+    let went_on = go_on(&game.open()?)?;
+    assert_eq!(missed(&went_on)?, [""; 0]);
+    assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "three\none\ntwo");
+    Ok(())
+}
+
+/// An AI tool makes several commits in one second. The first one stands in its place already, and Git notes
+/// nothing of it, so it must not stand for the second one.
+#[test]
+fn an_untouched_commit_does_not_stand_for_the_next_one() -> Answer {
+    let mut app = App::new()?;
+    app.set("GIT_AUTHOR_DATE", "1700000000 +0000");
+    let game = app.game()?;
+    rebase_with(&game, "pick {1}\nbreak\npick {3}\npick {2}\n")?;
+    begin_the_next(&game)?;
     let went_on = go_on(&game.open()?)?;
     assert_eq!(missed(&went_on)?, [""; 0]);
     assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "two\nthree\none");

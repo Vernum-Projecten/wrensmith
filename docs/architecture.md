@@ -337,7 +337,9 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
   the same, and the app hears why it failed when it did. When the app is gone by then, nothing
   starts. This costs the time that the app needs to load, about 10 ms. `main` has to begin with
-  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it.
+  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it. A start
+  gets 30 seconds, because a guard against malware can look at the app for long. After that it is
+  `StartError::NoAnswer`. `Programs::start_while` lets the person stop the wait before.
 - **A moved app on macOS.** The app keeps its own file open, so it finds itself after a move.
   When its file was deleted, or a version stands there that does not know the form of the order,
   `StartError::AppMoved` says that the app has to be started again.
@@ -456,7 +458,9 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   the app asks for trust as for any other one.
 - **`GitProgram::repository`** takes a `TrustedGit` and gives a `Repository`, which does everything else:
   `state`, `changes`, `commit`, `branches`, `switch`, `fetch`, `pull`, `push`, `throw_away`.
-- **`Watch`** hears the progress and the questions of a command, and stops it. A step that writes files goes
+- **`Watch`** hears the progress and the questions of a command, and stops it. After two seconds without a
+  start it hears `News::StartsSlowly`. Show that the app waits, with a way to stop. When Git is there and
+  gives no answer, `GitProgram::open` returns `NoGit::NoAnswer`. Offer to try it again, never to install Git. A step that writes files goes
   to its end, because stopping it would leave half of each side.
 - **Questions.** Git and SSH start the app again to ask for a password, a passphrase or a new server
   (`GIT_ASKPASS`, `SSH_ASKPASS`). The second program sends the question through a private channel and
@@ -476,8 +480,9 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
   commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
   commit. When Git was ended in the middle of a commit, `go_on` makes that one first. With
-  `Problem::IsItDone` nobody knows whether it is done. Show the commit with the last ones of the history, and
-  give the answer of the person to `go_on_after`. Only a bisect goes on in a terminal.
+  `Problem::IsItDone` nobody knows whether it is done. The state has that question too, as `unsure`. Show what
+  the step does, its files and the commits `since` then, and give the answer of the person to `go_on_after`.
+  `WentOn::ToTheEnd` names the commits that have no copy. Show them, and offer a branch for them. Only a bisect goes on in a terminal.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With

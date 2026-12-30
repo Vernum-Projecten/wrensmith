@@ -392,7 +392,11 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
     let last = repository.last(watch)?;
     let is_before = last.as_ref().is_some_and(|last| {
         let made = pairs.iter().any(|(_, new)| *new == last.as_str());
-        made || number(repository, "rebase-merge/onto").as_ref() == Some(last)
+        let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
+        // Git leaves a commit alone that stands in its place already, and notes nothing of it.
+        let untouched =
+            *last != whole && begun.iter().any(|step| step.commit.as_ref() == Some(last));
+        made || untouched || number(repository, "rebase-merge/onto").as_ref() == Some(last)
     });
     if is_before {
         // After a stop it can be the wish of the person that nothing is left of it.
@@ -419,11 +423,10 @@ fn last_of_the_rebase(
     }
     // Git leaves commits alone that stand in their place already. Then it began behind them.
     let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
-    if let Some(step) = begun.last() {
-        let commit = whole(repository, step, watch)?;
-        if commit.is_some() && commit == repository.last(watch)? {
-            return Ok(commit);
-        }
+    if let Some(last) = repository.last(watch)?
+        && begun.iter().any(|step| step.commit.as_ref() == Some(&last))
+    {
+        return Ok(Some(last));
     }
     Ok(number(repository, "rebase-merge/onto"))
 }
