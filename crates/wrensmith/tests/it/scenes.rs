@@ -700,3 +700,96 @@ fn the_button_of_the_card_is_at_the_right_from_right_to_left(cx: &mut TestAppCon
     let (before, behind) = (button.left() - card.left(), card.right() - button.right());
     assert!(before > behind, "{card:?} {button:?}");
 }
+
+#[gpui_kit::test]
+fn a_button_stays_down_while_another_one_clicks(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    let inside = view.origin + point(px(10.), px(20.));
+    let (left, right, none) = (MouseButton::Left, MouseButton::Right, Modifiers::default());
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(inside, right, none);
+    person.simulate_mouse_down(inside, left, none);
+    person.simulate_mouse_up(inside, left, none);
+    // On Wayland GPUI knows of no button after any one went up.
+    person.simulate_mouse_move(inside + point(px(5.), px(5.)), None, none);
+    wait_so("the move", cx, |_| {
+        came(&desk, &["button: Left, down: false", "PointerMoved"])
+    });
+    let up = "Button { button: Right, down: false }";
+    assert!(!came(&desk, &[up]), "{:?}", inputs(&desk));
+    VisualTestContext::from_window(window, cx).simulate_mouse_up(inside, right, none);
+    wait_so("the end", cx, |_| came(&desk, &[up]));
+}
+
+/// On Linux a key has the sign that `AltGr` gives it, and here that is a German keyboard.
+#[gpui_kit::test]
+fn a_key_goes_up_also_when_alt_gr_changed_its_name(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    for (down, up) in [("@", "q"), ("q", "@")] {
+        key_down(down, window, cx);
+        // The app took this one when it went down.
+        key_up("enter", window, cx);
+        cx.run_until_parked();
+        let early = format!("Key {{ key: Sign('{down}'), down: false");
+        assert!(!came(&desk, &[&early]), "{:?}", inputs(&desk));
+        key_up(up, window, cx);
+        let up = format!("Key {{ key: Sign('{down}'), down: false, again: false }}");
+        wait_so("the key", cx, |_| came(&desk, &[&up]));
+    }
+}
+
+/// Returns the file with the scenes that stay closed.
+fn closed_scenes(desk: &Desk) -> String {
+    let folders = desk.folders().unwrap();
+    fs::read_to_string(folders.data().join("scenes.toml")).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn two_scenes_that_open_again_are_both_forgiven(cx: &mut TestAppContext) {
+    let names = ["crash-a.bsn", "crash-b.bsn"];
+    let (desk, folder) = prepare(&names);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for name in names {
+        choose(name, window, cx);
+        wait_words("This scene stays closed", cx);
+    }
+    wait_so("the list", cx, |_| {
+        names.iter().all(|name| closed_scenes(&desk).contains(name))
+    });
+    fs::write(desk.path("programs/repaired"), "").unwrap();
+    click("open-again", cx);
+    go_to("crash-a.bsn", window, cx);
+    click("open-again", cx);
+    wait_for("the picture", cx, draws("crash-a.bsn"));
+    go_to("crash-b.bsn", window, cx);
+    wait_for("the picture", cx, draws("crash-b.bsn"));
+    wait_so("an empty list", cx, |_| {
+        !names.iter().any(|name| closed_scenes(&desk).contains(name))
+    });
+}
+
+#[gpui_kit::test]
+fn a_scene_is_not_remembered_when_the_engine_had_another_reason(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["lost.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("lost.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    wait_words("The connection to the graphics card was lost", cx);
+    assert_eq!(starts(&desk).len(), 2);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    assert!(!closed_scenes(&desk).contains("lost.bsn"));
+}

@@ -28,6 +28,21 @@ impl Problem {
                     | ReasonCode::GraphicsMemoryFull
                     | ReasonCode::GraphicsFailed
             )
+        ) || !self.can_be_the_scene()
+    }
+
+    /// Whether a scene can have caused it. The others are a fault of the engine, the graphics card
+    /// or the system, and end the engine too.
+    pub(super) fn can_be_the_scene(&self) -> bool {
+        let code = self.reason.as_ref().map(|reason| reason.code);
+        !matches!(
+            code,
+            Some(
+                ReasonCode::GraphicsLost
+                    | ReasonCode::GraphicsHang
+                    | ReasonCode::SystemRefused
+                    | ReasonCode::EngineBroke
+            )
         )
     }
 
@@ -84,8 +99,11 @@ impl Problems {
         self.engine.clear();
     }
 
-    pub(super) fn of(&self, scene: &PathInProject) -> &[Problem] {
-        self.scenes.get(scene).map_or(&[], Vec::as_slice)
+    /// Returns what the engine named as the reason for its end while this scene was open.
+    pub(super) fn why_it_ended(&self, scene: &PathInProject) -> Option<&Problem> {
+        let of_scene = self.scenes.get(scene).into_iter().flatten();
+        let mut all = of_scene.chain(&self.engine);
+        all.rfind(|problem| problem.is_fatal())
     }
 
     /// Returns what belongs to the engine and to these scenes.
@@ -124,7 +142,8 @@ mod tests {
         assert_eq!(all.of_all(&open).count(), 3);
         assert_eq!(all.of_all(&BTreeSet::new()).count(), 1);
         all.forget(&one);
-        assert_eq!((all.of(&one).len(), all.of(&two).len()), (0, 1));
+        let of = |scene| all.of_all(&BTreeSet::from([scene])).count();
+        assert_eq!((of(one), of(two)), (1, 2));
         all.forget_the_engine();
         assert_eq!(all.of_all(&open).count(), 1);
     }

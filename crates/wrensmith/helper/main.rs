@@ -86,6 +86,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     crash();
                 }
+                if scene.contains("lost") {
+                    link.tell(lost())?;
+                    if !link.flush(LONG) {
+                        return Err("the app did not hear it".into());
+                    }
+                    crash();
+                }
                 if scene.contains("odd") {
                     for problem in odd(&question.scene) {
                         link.tell(problem)?;
@@ -162,6 +169,16 @@ fn blame(scene: PathInProject) -> Event {
         scene: Some(scene),
         text: Text::shortened("The memory is full."),
         reason: Some(Reason::new(ReasonCode::MemoryFull).with("512")),
+    }
+}
+
+/// Says that the graphics card is gone, which is the fault of no scene.
+fn lost() -> Event {
+    Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened("The card is gone."),
+        reason: Some(Reason::new(ReasonCode::GraphicsLost)),
     }
 }
 
