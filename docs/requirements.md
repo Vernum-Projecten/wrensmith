@@ -80,7 +80,7 @@ far, and will sometimes need help.
 | DSK-8 | Must | Change shortcuts, theme, text size and tool locations in the settings. |
 | DSK-9 | Should | Open more than one project, each in its own window. |
 | DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |
-| DSK-11 | Should | Start from the shortcuts of Blender, Unity, Unreal Engine or Godot, and show conflicts. |
+| DSK-11 | Should | Change every shortcut, and see a conflict before it is saved. |
 | DSK-12 | Should | Show several views of the scene at once, and put panels on a second screen. |
 | DSK-13 | Must | Keep editor settings for the user, and project settings for the shared project and for the project on this computer. A setting of a project never decides which program starts. |
 | DSK-14 | Should | Open a project from the file manager, also when the app already runs. |

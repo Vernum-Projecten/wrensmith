@@ -37,7 +37,7 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 ### Trust
 
-Decide before running someone else's code. Requirements: PRJ-4.
+Decide before running someone else's code. When another folder waits for the same question, its name stands below. Requirements: PRJ-4.
 
 ![Trust screen: decide before running someone else's code](trust.jpg)
 
