@@ -12,6 +12,8 @@ use wrensmith_scene::{Changes, Document, ThingId, ThingView};
 #[derive(Debug, Default)]
 pub(super) struct Names {
     holders: HashMap<String, BTreeSet<ThingId>>,
+    /// The first thing in the file for each name that several have.
+    firsts: HashMap<String, ThingId>,
     of_things: HashMap<ThingId, Vec<String>>,
     /// The things with a value that asks for a name, also for one that no thing has.
     askers: HashMap<String, BTreeSet<ThingId>>,
@@ -20,8 +22,11 @@ pub(super) struct Names {
 }
 
 impl Names {
-    /// Returns the thing with this name. When several have it, the oldest is meant.
+    /// Returns the thing with this name. When several have it, Bevy takes the first in the file.
     pub(super) fn find(&self, name: &str) -> Option<ThingId> {
+        if let Some(first) = self.firsts.get(name) {
+            return Some(*first);
+        }
         self.holders.get(name)?.first().copied()
     }
 
@@ -41,6 +46,33 @@ impl Names {
         for thing in changes.added.iter().chain(renamed) {
             let names = document.thing(*thing).map(|thing| short_names(&thing));
             self.set(*thing, names.unwrap_or_default());
+        }
+        self.look_for_firsts(document);
+    }
+
+    /// Finds the first of the things with the same name. Any move can change which one that is.
+    fn look_for_firsts(&mut self, document: &Document) {
+        let several = self.holders.iter().filter(|(_, holders)| holders.len() > 1);
+        let mut several: HashMap<&String, &BTreeSet<ThingId>> = several.collect();
+        let mut firsts = HashMap::new();
+        if !several.is_empty() {
+            for thing in document.all_things() {
+                for name in self.of_things.get(&thing).into_iter().flatten() {
+                    if several.remove(name).is_some() {
+                        firsts.insert(name.clone(), thing);
+                    }
+                }
+                if several.is_empty() {
+                    break;
+                }
+            }
+        }
+        let old = std::mem::replace(&mut self.firsts, firsts);
+        let names = old.keys().chain(self.firsts.keys());
+        let moved = names.filter(|name| old.get(*name) != self.firsts.get(*name));
+        let moved: Vec<String> = moved.cloned().collect();
+        for name in moved {
+            self.changes(name);
         }
     }
 

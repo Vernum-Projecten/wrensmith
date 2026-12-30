@@ -37,6 +37,11 @@ pub(crate) fn button(id: impl Into<ElementId>, name: impl Into<SharedString>) ->
         )
 }
 
+/// Puts a part at the side where a line begins, which is the right one from right to left.
+pub(crate) fn at_start(part: impl IntoElement, cx: &App) -> Div {
+    h_flex().flex_row_dir(cx).w_full().min_w_0().child(part)
+}
+
 /// Makes the same button with a picture before its name.
 pub(crate) fn button_with_icon(
     id: impl Into<ElementId>,

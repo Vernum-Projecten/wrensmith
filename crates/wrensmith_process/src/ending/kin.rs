@@ -14,6 +14,9 @@ use super::table::{Mark, Row, Table};
 pub(crate) enum Force {
     /// Ask. A program can save its work first.
     Ask,
+    /// Say that the terminal is gone. A stopped program has to go on to hear it.
+    /// <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap11.html>
+    HangUp,
     /// The system ends the process. It cannot refuse.
     End,
 }
@@ -132,17 +135,20 @@ impl Kin {
     /// The table is read right before it, so each number still belongs to the same process.
     pub(crate) fn signal(&mut self, force: Force) -> io::Result<()> {
         self.look()?;
-        let signal = match force {
-            Force::Ask => Signal::TERM,
-            Force::End => Signal::KILL,
+        let signals: &[Signal] = match force {
+            Force::Ask => &[Signal::TERM],
+            Force::HangUp => &[Signal::HUP, Signal::CONT],
+            Force::End => &[Signal::KILL],
         };
         for mark in &self.known {
             let Some(pid) = i32::try_from(mark.id).ok().and_then(Pid::from_raw) else {
                 continue;
             };
-            match kill_process(pid, signal) {
-                Ok(()) | Err(rustix::io::Errno::SRCH) => {}
-                Err(error) => tracing::warn!(id = mark.id, %error, "a process cannot be ended"),
+            for signal in signals {
+                match kill_process(pid, *signal) {
+                    Ok(()) | Err(rustix::io::Errno::SRCH) => {}
+                    Err(error) => tracing::warn!(id = mark.id, %error, "a process cannot be ended"),
+                }
             }
         }
         Ok(())

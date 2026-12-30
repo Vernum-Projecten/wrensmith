@@ -3,6 +3,7 @@
 
 //! Adding, changing and removing the parts of a thing.
 
+use wrensmith_bsn::trivia::ends_in_line_comment;
 use wrensmith_bsn::{Limits, PartKind, read_part};
 
 use super::error::Step;
@@ -180,9 +181,8 @@ impl Work<'_> {
             found.list.is_none_or(|list| self.tree.is_in_lines(list))
         };
         let is_behind_comment = at.checked_sub(1).and_then(|at| parts.get(at));
-        let is_behind_comment = is_behind_comment.is_some_and(|part| {
-            wrensmith_bsn::trivia::ends_in_line_comment(part.last_text().as_str())
-        });
+        let is_behind_comment =
+            is_behind_comment.is_some_and(|part| ends_in_line_comment(part.last_text().as_str()));
         let line = format!("{newline}{indent}");
         let between = if in_lines || list.is_some() || is_behind_comment {
             Text::from(line)
@@ -277,6 +277,11 @@ impl Work<'_> {
         } else {
             gap
         };
+        let parts = &self.thing(thing)?.parts;
+        let before = at.checked_sub(1).and_then(|before| parts.get(before));
+        if before.is_some_and(|part| ends_in_line_comment(part.last_text().as_str())) {
+            next.gap = Text::from(behind_line_comment(next.gap.as_str(), newline));
+        }
         self.put_parts(thing, at, 2, vec![next])
     }
 
@@ -314,12 +319,17 @@ impl Work<'_> {
         }
         let ends_open = self.ends_open(thing);
         if ends_open {
-            let rest = glue("//", frame.rest.as_str(), newline);
-            frame.rest = Text::from(rest.strip_prefix("//").unwrap_or(&rest));
+            frame.rest = Text::from(behind_line_comment(frame.rest.as_str(), newline));
         }
         frame.rest = Text::from(glue_separator(frame.rest.as_str(), newline));
         self.set_frame(thing, frame)
     }
+}
+
+/// Makes sure that a line comment does not swallow what comes behind it.
+fn behind_line_comment(text: &str, newline: &str) -> String {
+    let glued = glue("//", text, newline);
+    glued.strip_prefix("//").unwrap_or(&glued).to_owned()
 }
 
 /// Makes sure that a line comment does not swallow the `--` behind it.

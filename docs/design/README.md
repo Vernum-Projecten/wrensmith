@@ -91,6 +91,18 @@ The sun with its shadows, and the sky that Bevy cannot show by itself. Requireme
 
 ![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
 
+### Fields that open
+
+What a field shows when you click it: a colour, a file, another thing, layers, a number, a ready curve or a choice. Requirements: SCN-37.
+
+![Fields that open screen: a colour, a file, another thing, layers, a number, a ready curve and a choice](fields-that-open.jpg)
+
+### Choose a colour
+
+The picker beside the base colour of a material. Requirements: SCN-17, SCN-37.
+
+![Choose a colour screen: the picker beside the base colour of a material](choose-a-colour.jpg)
+
 ### Rare kinds of value
 
 Grids, fonts, curves, layers and pairs. Requirements: SCN-37.
@@ -425,6 +437,20 @@ Closing with changes that are not saved. Requirements: SAV-2.
 
 ![Unsaved work screen: closing with changes that are not saved](unsaved.jpg)
 
+### Update
+
+A new version of the app, and what changed since yours. The green button at the bottom opens it, and is there only when there is a new version. Requirements: Q-7.
+
+![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
+
+The button and the window show the download. You can go on working, and stop it.
+
+![Update screen while it downloads: 31 of 48 MB, with a button to stop](update-loading.jpg)
+
+Before the restart, the window names what is unsaved or still running.
+
+![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+
 ## Go deeper
 
 ### World
@@ -482,12 +508,6 @@ The exact change to a file, before it is made. Requirements: AI-4, AI-10.
 The editor with no AI tool installed. Requirements: AI-3, AI-6.
 
 ![Without an AI tool screen: the editor with no AI tool installed](without-ai.jpg)
-
-### Draw
-
-Marks on a picture of the game. Requirements: CTL-5.
-
-![Draw screen: marks on a picture of the game](draw.jpg)
 
 ### Versions
 

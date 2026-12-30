@@ -14,10 +14,10 @@ use gpui_kit::{
 };
 
 use super::view::SceneView;
-use super::words;
+use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
-use crate::pieces::{button, card, text};
+use crate::pieces::{at_start, button, card, text};
 use crate::window::reading;
 
 /// What a person can do about it.
@@ -64,9 +64,9 @@ impl Says {
                 Text::new("scene.not_trusted"),
                 Way::Decide,
             ),
-            Status::LeftClosed => Self::stands(
+            Status::LeftClosed(why) => Self::stands(
                 Text::new("scene.left_closed.title"),
-                Text::new("scene.left_closed.text"),
+                why.map_or_else(|| Text::new("scene.left_closed.text").into(), reasons::told),
                 Way::OpenAgain,
             ),
             Status::Refused(why) => Self::stands(
@@ -127,7 +127,7 @@ impl SceneView {
         let says = Says::of(status, self.is_live(cx))?;
         let spinner = says.is_busy.then(|| Spinner::new().small());
         let more = says.more.map(|more| text("what", more));
-        let way = says.way.map(|way| Self::button(way, cx));
+        let way = says.way.map(|way| at_start(Self::button(way, cx), cx));
         let card = card(cx)
             .id("scene-card")
             .test_support()
@@ -135,7 +135,6 @@ impl SceneView {
             .m_auto()
             .p_4()
             .gap_3()
-            .items_start()
             .child(
                 h_flex()
                     .flex_row_dir(cx)
@@ -172,7 +171,9 @@ impl SceneView {
         };
         button(id, name)
             .primary()
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
+                // The button goes with the card.
+                this.focus.focus(window, cx);
                 let scene = &this.scene;
                 match way {
                     Way::Decide => this.project.update(cx, |project, cx| project.ask_again(cx)),
@@ -182,6 +183,7 @@ impl SceneView {
                     Way::StartAgain => this.engine.update(cx, crate::engine::Engine::start_again),
                     Way::ShowThis => this.engine.update(cx, |engine, cx| engine.show(scene, cx)),
                 }
+                this.tell_focus(window, cx);
             }))
     }
 }

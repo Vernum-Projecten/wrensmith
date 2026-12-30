@@ -82,6 +82,12 @@ impl Scenes {
         self.shown.as_ref()
     }
 
+    /// Returns the scene of a file, by whatever name it is open.
+    pub(crate) fn at(&self, place: &ProjectPath) -> Option<&Opened> {
+        let mut all = self.all.iter();
+        all.find(|opened| opened.place.absolute() == place.absolute())
+    }
+
     fn get_mut(&mut self, scene: &PathInProject) -> Option<&mut Opened> {
         self.all.iter_mut().find(|opened| opened.path == *scene)
     }
@@ -265,7 +271,7 @@ pub(crate) fn tell_problem(
     trouble: crate::trouble::Trouble,
 ) {
     let mut problems = world.resource_mut::<Problems>();
-    problems.add(Some(path.clone()), trouble);
+    problems.add_of(path, trouble);
 }
 
 /// Opens a scene that has no file.

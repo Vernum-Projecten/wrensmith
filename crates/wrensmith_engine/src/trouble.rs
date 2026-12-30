@@ -34,9 +34,14 @@ impl Trouble {
         self.reason
     }
 
-    pub(crate) fn into_event(self, file: Option<PathInProject>) -> Event {
+    pub(crate) fn into_event(
+        self,
+        file: Option<PathInProject>,
+        scene: Option<PathInProject>,
+    ) -> Event {
         Event::Problem {
             file,
+            scene,
             text: Text::shortened(&self.text),
             reason: Some(self.reason),
         }

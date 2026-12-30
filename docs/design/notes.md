@@ -66,8 +66,12 @@ line when it has the focus. With strong contrast every field has an edge of more
   takes several values.
 - **Light and sky:** the slider of the sun runs over a large range of lux, so it is
   logarithmic. The hour is a `TimeField`.
-- **Material:** the colour field takes a hex value in its popup. A bright glow is a colour
-  times a strength, because the picker cannot go above 1.
+- **Choose a colour:** the sliders, the code and the ready colours come from the colour picker of
+  GPUI Kit. The colour field, the pipette and the numbers for red, green and blue are not in it,
+  so we add those around its state. A glow brighter than white is a colour times a strength,
+  because the picker cannot go above 1.
+- **Fields that open:** each change shows in the scene at once and is one step to undo. Escape
+  closes and puts back what was there. All of it works with the keyboard.
 - **Sound:** the mixer scrolls sideways when it does not fit.
 - **Behaviour:** the list beside the boxes is the way for keyboard and screen reader.
 - **Animation and cutscene** share one timeline, with one ruler and one zoom. Its rows grow
@@ -137,8 +141,13 @@ line when it has the focus. With strong contrast every field has an edge of more
 | Changed elsewhere | Keep both | Nothing is written |
 | Connect an AI tool | Add and connect | Not now |
 | The game is being built | Hide | Hide, and never Stop |
+| Update | What changed | Later |
 
 "Throw away" in Git asks first, because it cannot be undone.
+
+- **Update:** the words, the arrow and the colour of the button say the same, so nobody has to see green.
+  The changes are Markdown in the `TextView` of GPUI Kit. No picture is loaded from the internet, HTML does
+  nothing, and a link opens the browser. An app from `apt`, winget or Homebrew says how to update there.
 
 ## 2D games
 

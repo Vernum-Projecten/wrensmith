@@ -45,7 +45,9 @@ flowchart TB
   DESK["wrensmith_desktop"]
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
+  CON["wrensmith_console"]
   BUILD["wrensmith_build"]
+  GIT["wrensmith_git"]
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
   APP --> TERM
@@ -70,16 +72,21 @@ flowchart TB
   CHK --> PRJ
   BL --> PRJ
   PROC --> PRJ
+  PROC --> CON
   APP --> PRJ
   APP --> PROC
   APP --> BUILD
   BUILD --> PROC
   BUILD --> PRJ
+  APP --> GIT
+  GIT --> BUILD
+  GIT --> LINK
+  GIT --> PROC
+  GIT --> PRJ
   TERM --> PROC
   AG --> PROC
   LSP --> PROC
   BL --> PROC
-  CHK --> PROC
   TASK --> PROC
   ENG --> PROC
 ```
@@ -92,6 +99,11 @@ flowchart TB
 - `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
   and the build of a game. A function that runs something in a project takes a
   `TrustedProject`, which only an answer of the user gives.
+- `wrensmith_checkpoint` reads and writes the files of a project by itself and starts no program, so it
+  does not use `wrensmith_process`.
+- `wrensmith_git` works with the repository of a project, through the Git of the computer. Nothing else
+  runs Git over the files of a project, because each command needs the care of
+  [ADR 0035](adr/0035-git-in-the-app.md).
 - `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
   scene. A game uses that one too, so it stays small and uses none of our crates
   ([ADR 0042](adr/0042-scene-document.md)).
@@ -102,6 +114,8 @@ flowchart TB
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
   workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
   the app.
+- `wrensmith_console` holds one call to Windows, and is the only crate with `unsafe` code. Only
+  `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,
   which `wrensmith_desktop` uses too.

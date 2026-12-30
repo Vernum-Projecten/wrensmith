@@ -56,7 +56,7 @@ still to come.
    | A part inside itself | 0 | It never ends, and Bevy refuses it too |
    | Values that a model counts | What its data holds | Bevy makes them all, whatever the file holds |
    | Values without data in a model | 256 MiB | glTF has them for small changes of a shape |
-   | What a model unpacks to | 8 GiB | A hundred pictures of 4096 by 4096 with room for shapes. Each use of a value, a picture or a part counts, as Bevy makes it again |
+   | What a model unpacks to | 8 GiB | A hundred pictures of 4096 by 4096 with room for shapes. Each use of a value, a picture or a part counts, as Bevy makes it again. A part takes 4 KiB, and for each of its places also its names, its notes (`extras`) and the joints that move it |
 
    In glTF each part has one place. Bevy also draws a part with more of them, and Kenney's models
    have such parts, so the view shows what the game shows. At night a test shows every model of
@@ -134,6 +134,8 @@ still to come.
 - A component that says to whom a thing belongs (`ChildOf(#Door)`) is left out of the view, and the user hears
   it. It could make a circle, and Bevy follows a circle for ever. Lists such as `Children [...]`
   cannot.
+- When several things have one name, a value that points to it (`#Door`) means the first of them in the file, as
+  in Bevy.
 - A list of another relationship, such as `village::Riders [ ... ]`, is shown as `Children`. The document and
   the file keep it as it is.
 
@@ -143,6 +145,10 @@ Added on 2026-12-30 with saving.
 
 - **One thread writes,** one job after the other: saves, and the unsaved edits for a crash. So an older save
   never comes after a newer one, and the loop that draws never waits for a disk.
+- **The new text is read before it replaces the file,** as when a scene is opened. If a mistake of ours ever makes
+  a text that is no scene, the file stays, and the answer names the line (`TextNotReadable`). People lost whole
+  scenes in another editor that could not read its own file. It takes 0.16 seconds for 100,000 things in
+  15 MB, on the thread that writes.
 - **Another thread looks at the files** of the open scenes twice a second, by their time and size. It reads one
   after it is the same for two looks, because another program may still be writing. We use no messages of the
   system (`notify`): they do not come from a disk in a network, and for five files two looks cost nothing that can
@@ -153,4 +159,15 @@ Added on 2026-12-30 with saving.
   edit, and after five seconds while edits go on. So a crash loses at most five seconds. When the app is
   gone, the graphics card is lost or the engine ends, the last ones are kept at once. A save or closing
   the scene removes them.
+- **Before a save** they are kept too, when the last ones are older than the save. So after a crash they are
+  never older than the file.
+- **Damaged ones** are put aside under a name that ends in `.damaged`, and the user hears where. Newer edits
+  never go over them.
+- **Each file is open once.** Another name for an open one, such as a link or other capitals, is refused with
+  the name by which it is open (`OpenAs`). Two would go over the edits of each other.
+- **Closing never loses an edit by itself.** Closing a scene, closing the project and opening another one wait for
+  the saves on their way. When a scene has unsaved edits then, nothing closes, and the answer names the
+  scenes (`HasUnsavedEdits`). The app asks the person, and sends the question again with
+  `UnsavedEdits::ThrowAway`. The engine cannot know whether the app heard already of a save that failed or of
+  an edit of an agent, so no order of messages may decide this.
 - **A newer Wrensmith wrote them:** they stay untouched, the scene comes from its file, and the user hears it.

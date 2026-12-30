@@ -9,13 +9,17 @@ use std::collections::{HashMap, HashSet};
 
 use bevy::asset::AssetServer;
 use bevy::camera::visibility::Visibility;
+use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
+use bevy::ecs::observer::On;
 use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::ecs::resource::IsResource;
+use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::reflect::{PartialReflect, TypeRegistration, TypeRegistry};
 use bevy::transform::components::Transform;
+use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
@@ -130,10 +134,11 @@ impl<'a> Builder<'a> {
         }
         // Another component can need the one that is gone, and then Bevy gives it a default. It
         // does that only when the other one comes, so all of them come again.
-        if let Some(entity) = shown.things.get(&thing)
-            && let Ok(mut entity) = world.get_entity_mut(*entity)
-        {
-            entity.retain::<(ChildOf, Children)>();
+        if let Some(entity) = shown.things.get(&thing).copied() {
+            remove_models(world, shown, entity);
+            if let Ok(mut entity) = world.get_entity_mut(entity) {
+                entity.retain::<(ChildOf, Children)>();
+            }
         }
         self.make(world, shown, thing);
     }
@@ -264,6 +269,35 @@ impl<'a> Builder<'a> {
         shown.add_files(maker.files);
         self.left_out.misfits.extend(maker.misfits);
         made
+    }
+}
+
+/// Removes what a model brought into a thing. Bevy forgets that it belongs together when the
+/// component with the model goes.
+fn remove_models(world: &mut World, shown: &ShownScene, thing: Entity) {
+    let children = world.get::<Children>(thing).into_iter();
+    let children = children.flat_map(|children| children.iter()).copied();
+    let brought: Vec<Entity> = children
+        .filter(|child| !shown.entities.contains_key(child))
+        .collect();
+    for thing in brought {
+        if let Ok(thing) = world.get_entity_mut(thing) {
+            thing.despawn();
+        }
+    }
+}
+
+/// Removes a model that comes too late, because another one took its place while it was loaded, or
+/// the thing has none any more. Bevy only looks for it among those that are there already.
+pub(super) fn remove_late_models(
+    ready: On<'_, '_, WorldInstanceReady>,
+    things: Query<'_, '_, &WorldInstance>,
+    shown: Res<'_, ShownScene>,
+    mut models: ResMut<'_, WorldInstanceSpawner>,
+) {
+    let is_right = |instance: &WorldInstance| **instance == ready.instance_id;
+    if shown.entities.contains_key(&ready.entity) && !things.get(ready.entity).is_ok_and(is_right) {
+        models.despawn_instance(ready.instance_id);
     }
 }
 

@@ -29,7 +29,7 @@ use semver::Version;
 pub use crate::handshake::{Abilities, Introduction};
 use crate::message::{
     Done, Event, Input, InputNumber, KeepWork, Leaving, LoadScene, Loaded, OpenProject,
-    PathInProject, Question,
+    PathInProject, Question, UnsavedEdits,
 };
 pub use crate::picture::{Picture, PixelFormat};
 use crate::queue::Next;
@@ -221,7 +221,9 @@ impl Engine {
             let mut state = self.shared.state();
             state.plans(folder.clone(), scenes.clone());
             drop(state);
-            self.ask(OpenProject { folder }, limit)
+            // An engine that just started has no edits yet.
+            let unsaved = UnsavedEdits::Keep;
+            self.ask(OpenProject { folder, unsaved }, limit)
         });
         self.open_scenes(work, project, scenes.into(), limit)
     }

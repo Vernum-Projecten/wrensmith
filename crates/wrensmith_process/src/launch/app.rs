@@ -57,8 +57,9 @@ impl App {
     }
 }
 
-/// Says why the app could not start a program on macOS, where its own file takes part in that.
-#[cfg(target_os = "macos")]
+/// Says why the app could not start a program where its own file takes part in that: on macOS, and
+/// on Linux for a terminal.
+#[cfg(unix)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum AppProblem {
     /// Its file is gone, or another version stands there.

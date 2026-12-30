@@ -198,7 +198,7 @@ fn pictures_of_a_real_scene() -> Outcome {
     running.open(&project)?;
     if let Err(error) = running.load(SCENE) {
         println!("{error:?} {}", fs::read_to_string(project.path(SCENE))?);
-        return Err(error.into());
+        return Err(error);
     }
     let top = ListThings {
         scene: scene(SCENE),

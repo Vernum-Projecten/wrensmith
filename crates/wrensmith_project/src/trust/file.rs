@@ -519,18 +519,19 @@ pub(super) struct NoFile;
 
 /// Reads the answers about a project again, or nothing when the user took them back.
 ///
-/// A virus scanner can hold the file for a moment, so this tries for a fifth of a second.
+/// A virus scanner can hold the file for a moment, and another program empties it before it writes, so
+/// this tries for a fifth of a second. An empty file never says that the user took something back.
 pub(super) fn kept_answers(file: &Path, root: &ProjectRoot) -> Result<Option<Entry>, NoFile> {
     const TRIES: u32 = 10;
     const PAUSE: Duration = Duration::from_millis(20);
     let mut tries = 0;
     let document = loop {
         match kept::read(file, FIRST) {
-            Ok(Some(document)) => break document,
+            Ok(Some(document)) if !document.is_empty() => break document,
             // Waiting changes nothing about these.
             Err(ListError::Broken { .. } | ListError::Newer { .. }) => return Err(NoFile),
-            Ok(None) | Err(ListError::Unreadable { .. }) if tries >= TRIES => return Err(NoFile),
-            Ok(None) | Err(ListError::Unreadable { .. }) => {}
+            Ok(_) | Err(ListError::Unreadable { .. }) if tries >= TRIES => return Err(NoFile),
+            Ok(_) | Err(ListError::Unreadable { .. }) => {}
         }
         tries = tries.saturating_add(1);
         thread::sleep(PAUSE);

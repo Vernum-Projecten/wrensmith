@@ -71,7 +71,7 @@ fn a_question_that_was_taken_back_while_it_waited_changes_nothing() -> Outcome {
     let project = ProjectRoot::open(around.path())?;
     app.world().resource::<Files>().open(project);
     let (editor, link) = both_sides(around.path())?;
-    let closing = editor.ask(CloseProject {}, LONG);
+    let closing = editor.ask(CloseProject::default(), LONG);
     hear(&link, &mut app)?;
     drop(closing);
     let missing = PathInProject::try_from("assets/none.bsn".to_owned())?;

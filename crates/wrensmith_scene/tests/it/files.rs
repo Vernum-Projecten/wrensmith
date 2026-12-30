@@ -7,8 +7,8 @@ use std::fs;
 
 use tempfile::tempdir;
 use wrensmith_project::ProjectRoot;
-use wrensmith_scene::OpenScene;
-use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, look, read};
+use wrensmith_scene::file::{Fingerprint, Look, ReadError, Recovery, SaveSceneError, look, read};
+use wrensmith_scene::{OpenScene, ReadAgainError};
 
 use crate::{Outcome, named, run, set};
 
@@ -150,6 +150,102 @@ fn a_file_that_is_gone_leaves_the_scene_unsaved() -> Outcome {
     assert_eq!(look(&path, &scene.known())?, Look::Gone);
     scene.file_is_gone();
     assert!(scene.has_unsaved_edits());
+    Ok(())
+}
+
+/// As when somebody changes the branch in Git and goes back.
+#[test]
+fn a_file_that_comes_back_is_taken_when_nobody_edited_the_scene() -> Outcome {
+    let edited = || -> Result<OpenScene, Box<dyn std::error::Error>> {
+        let mut scene = OpenScene::from_file("#A Size(1)\n")?;
+        let a = named(&scene, "A");
+        run(&mut scene, set(a, "Size", "0", "2"))?;
+        scene.read_again("#A Size(2)\n")?;
+        Ok(scene)
+    };
+    let new = "#A Size(5)\n";
+    let mut scene = edited()?;
+    scene.file_is_gone();
+    // It can go again before somebody looks.
+    scene.file_is_gone();
+    // A crash in between changes nothing.
+    let mut back = Recovery::open(Recovery::of(&scene, "a.bsn").bytes())?.scene;
+    for scene in [&mut scene, &mut back] {
+        scene.read_again(new)?;
+        assert_eq!(scene.document().write(), new);
+        assert!(!scene.has_unsaved_edits());
+        scene.undo()?;
+        assert_eq!(scene.document().write(), "#A Size(2)\n");
+        assert!(matches!(
+            scene.read_again("#A Size(6)\n"),
+            Err(ReadAgainError::InTheWay(_))
+        ));
+    }
+
+    // With an edit, also with one that was undone, the person decides.
+    let mut scene = edited()?;
+    scene.file_is_gone();
+    let a = named(&scene, "A");
+    run(&mut scene, set(a, "Size", "0", "3"))?;
+    assert!(matches!(
+        scene.read_again(new),
+        Err(ReadAgainError::InTheWay(_))
+    ));
+    scene.undo()?;
+    scene.undo()?;
+    assert!(matches!(
+        scene.read_again(new),
+        Err(ReadAgainError::InTheWay(_))
+    ));
+    // What was unsaved before it went stays the work of the person too.
+    let mut scene = edited()?;
+    let a = named(&scene, "A");
+    run(&mut scene, set(a, "Size", "0", "3"))?;
+    scene.file_is_gone();
+    assert!(matches!(
+        scene.read_again(new),
+        Err(ReadAgainError::InTheWay(_))
+    ));
+    Ok(())
+}
+
+/// A crash in the middle of a save leaves the old or the new file, and both are known.
+#[test]
+fn a_scene_that_comes_back_knows_its_saves() -> Outcome {
+    let folder = tempdir()?;
+    let path = folder.path().join("a.bsn");
+    let mut scene = OpenScene::from_file("#A Size(1)\n")?;
+    let a = named(&scene, "A");
+    run(&mut scene, set(a, "Size", "0", "2"))?;
+    let save = scene.to_save();
+    run(&mut scene, set(a, "Size", "0", "3"))?;
+    let back = Recovery::open(Recovery::of(&scene, "a.bsn").bytes())?.scene;
+    assert!(back.has_unsaved_edits());
+    for text in ["#A Size(1)\n", save.text()] {
+        fs::write(&path, text)?;
+        assert_eq!(look(&path, &back.known())?, Look::Same);
+    }
+    fs::write(&path, "#A Size(4)\n")?;
+    assert!(matches!(look(&path, &back.known())?, Look::Changed(_)));
+    Ok(())
+}
+
+#[test]
+fn damaged_edits_are_put_aside() -> Outcome {
+    let folder = tempdir()?;
+    let scene = OpenScene::from_file(SCENE)?;
+    let mut places = Vec::new();
+    for _ in 0..3 {
+        Recovery::of(&scene, "/a/Door.bsn").save(folder.path())?;
+        places.push(Recovery::put_aside(folder.path(), "/a/Door.bsn")?);
+    }
+    assert_eq!(Recovery::left_behind(folder.path())?.len(), 0);
+    places.dedup();
+    assert_eq!(places.len(), 3, "none goes over another one");
+    for place in places {
+        assert!(Recovery::read(&place).is_ok(), "{}", place.display());
+    }
+    assert!(Recovery::put_aside(folder.path(), "/a/Door.bsn").is_err());
     Ok(())
 }
 

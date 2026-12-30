@@ -74,11 +74,37 @@ pub use file::{
     AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
     TrustFile, Trusted,
 };
-pub use git::{GitPlace, GitRefuses, GitTree, Owner, Stranger};
+pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};
 pub use question::{OwnFolders, TrustQuestion};
 
+use crate::path::ProjectRoot;
+
 /// The folder of a project with adapters for AI tools, one `.toml` file for each.
 pub const ADAPTERS: &str = "wrensmith-adapters";
+
+/// What tells a project apart from another one, for what the app keeps about it outside its folder.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Marks {
+    /// The number of the folder on its disk, with the moment when it was made. It stays the same when
+    /// the folder moves on that disk, and a copy or a new clone has another one.
+    pub folder: Option<String>,
+    /// The id in `wrensmith.toml`, which a copy has too. Everyone can write it.
+    pub id: Option<String>,
+}
+
+impl Marks {
+    /// Reads the marks of a project.
+    #[must_use]
+    pub fn of(root: &ProjectRoot) -> Self {
+        Self {
+            folder: identity::of(root.folder()),
+            id: match id::read(root) {
+                id::FoundId::Known(id) => Some(id.as_str().to_owned()),
+                id::FoundId::None | id::FoundId::Unreadable => None,
+            },
+        }
+    }
+}

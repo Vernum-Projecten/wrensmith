@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use wrensmith_link::message::{PathInProject, ReasonCode};
 use wrensmith_project::{ProjectPath, SaveError};
 use wrensmith_scene::OpenScene;
-use wrensmith_scene::file::{RecoverError, Recovery};
+use wrensmith_scene::file::{self, RecoverError, Recovery};
 
 use super::worker::Job;
 use crate::scene::{Opened, Scenes, describe};
@@ -78,6 +78,31 @@ impl Keeper {
         Some(Job::Forget {
             folder: self.folder.clone()?,
             file: name_of(&opened.place),
+        })
+    }
+
+    /// Takes note that the kept edits of an open scene were thrown away. They are kept again.
+    pub(super) fn forgot(&mut self, path: &PathInProject) {
+        if let Some(kept) = self.scenes.get_mut(path) {
+            let is_on_its_way = kept.is_on_its_way;
+            *kept = Kept {
+                is_on_its_way,
+                ..Kept::default()
+            };
+        }
+    }
+
+    /// Returns what has to be written before a scene is saved, so that a crash after the save does
+    /// not find edits that are older than the file.
+    pub(super) fn before_save(&mut self, opened: &Opened) -> Option<Job> {
+        let folder = self.folder.clone()?;
+        let kept = self.scenes.entry(opened.path.clone()).or_default();
+        let is_needed = opened.scene.has_unsaved_edits() && !kept.is_left_alone;
+        let is_needed = is_needed && kept.is_due(&opened.scene, Instant::now(), true);
+        is_needed.then(|| Job::Keep {
+            path: opened.path.clone(),
+            folder,
+            recovery: Recovery::of(&opened.scene, &name_of(&opened.place)),
         })
     }
 
@@ -171,8 +196,8 @@ pub(crate) fn look_for_work(
     folder: &Path,
     place: &ProjectPath,
 ) -> (Option<OpenScene>, Came, Option<Trouble>) {
-    let file = name_of(place);
-    match Recovery::find(folder, &file) {
+    let name = name_of(place);
+    match Recovery::find(folder, &name) {
         Ok(None) => (None, Came::Fresh, None),
         Ok(Some(back)) => {
             let trouble = back.lost_steps.then(|| {
@@ -180,8 +205,13 @@ pub(crate) fn look_for_work(
                             is whole.";
                 Trouble::new(ReasonCode::UndoLost, text)
             });
-            if back.scene.has_unsaved_edits() {
-                (Some(back.scene), Came::Back, trouble)
+            let mut scene = back.scene;
+            // The crash came after a save. The file has the scene, and the list of undo is here.
+            let is_saved = file::read(place.absolute()).is_ok_and(|text| {
+                text == scene.document().write() && scene.read_again(&text).is_ok()
+            });
+            if is_saved || scene.has_unsaved_edits() {
+                (Some(scene), Came::Back, trouble)
             } else {
                 // The file has all of it. It is thrown away in the first round.
                 (None, Came::Back, None)
@@ -195,17 +225,24 @@ pub(crate) fn look_for_work(
         }
         Err(error) => {
             let why = describe(&error);
-            let text = format!(
+            let mut text = format!(
                 "The unsaved edits that a crash left of this scene cannot be read, so it comes \
                  from its file: {why}."
             );
-            let trouble = Trouble::new(ReasonCode::WorkDamaged, text).with(&why);
-            let came = match error {
-                RecoverError::Damaged => Came::Back,
+            let aside = match error {
+                RecoverError::Damaged => Recovery::put_aside(folder, &name).ok(),
                 // The disk may give them another time.
-                _ => Came::LeftAlone,
+                _ => None,
             };
-            (None, came, Some(trouble))
+            let aside = aside.map(|aside| aside.display().to_string());
+            if let Some(aside) = &aside {
+                text = format!("{text} They are in {aside} now.");
+            }
+            let trouble = Trouble::new(ReasonCode::WorkDamaged, text).with(&why);
+            match aside {
+                Some(aside) => (None, Came::Fresh, Some(trouble.with(&aside))),
+                None => (None, Came::LeftAlone, Some(trouble)),
+            }
         }
     }
 }

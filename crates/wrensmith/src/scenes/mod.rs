@@ -4,12 +4,18 @@
 //! The scenes of a project: the list of them, and a tab with the 3D view for each open one.
 //!
 //! - `list`: the panel with every scene of the game
+//! - `look`: finds the scenes on the disk
 //! - `view`: the tab of one scene
+//! - `inputs`: what a person does in it with the pointer and the keys
 //! - `card`: what stands in that tab while there is no picture
+//! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
 mod card;
+mod inputs;
 mod list;
+mod look;
+pub(crate) mod reasons;
 mod view;
 mod words;
 

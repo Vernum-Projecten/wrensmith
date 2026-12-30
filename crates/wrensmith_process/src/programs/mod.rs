@@ -7,7 +7,7 @@
 //! - `notebook`: tells the guard and a file about it, on macOS and Linux
 //! - `courier`: brings that there without making anyone wait
 //! - `running`: one program, for the part of the app that started it
-//! - `terminal`: a program that the terminal panel starts
+//! - `terminal`: a program in a terminal
 //! - `batch`: arguments for a batch file of Windows
 //! - `git`: tells Git which repository it works in
 //! - `error`: why something did not start
@@ -29,11 +29,14 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-pub use error::{StartError, TerminalError};
+#[cfg(windows)]
+pub(crate) use batch::batch_line;
+pub use error::StartError;
 use list::List;
 pub use list::Protection;
 pub use running::Running;
-pub use terminal::{Adopted, ForTerminal};
+#[cfg(unix)]
+pub(crate) use running::end_in_the_background;
 
 use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
@@ -220,22 +223,8 @@ impl Programs {
     /// Returns a [`StartError`] that says what was wrong. Nothing runs then.
     pub fn start(&self, start: Start) -> Result<Running, StartError> {
         let (name, _, blueprint) = self.prepare(start)?;
-        let started = self.inner.list.launch(&name, &blueprint).map_err(|error| {
-            #[cfg(target_os = "macos")]
-            if error.get_ref().and_then(|error| error.downcast_ref())
-                == Some(&crate::launch::AppProblem::Moved)
-            {
-                return StartError::AppMoved;
-            }
-            if error.kind() == std::io::ErrorKind::InvalidInput {
-                StartError::Argument
-            } else {
-                StartError::DidNotStart {
-                    program: blueprint.program.clone(),
-                    error,
-                }
-            }
-        })?;
+        let started = self.inner.list.launch(&name, &blueprint);
+        let started = started.map_err(|error| did_not_start(&blueprint, error))?;
         started.map(Running::new).ok_or(StartError::Closing)
     }
 
@@ -316,6 +305,24 @@ impl Programs {
                 errors: start.errors,
             },
         ))
+    }
+}
+
+/// Says why the system did not start a program.
+fn did_not_start(blueprint: &Blueprint, error: std::io::Error) -> StartError {
+    #[cfg(unix)]
+    if error.get_ref().and_then(|error| error.downcast_ref())
+        == Some(&crate::launch::AppProblem::Moved)
+    {
+        return StartError::AppMoved;
+    }
+    if error.kind() == std::io::ErrorKind::InvalidInput {
+        StartError::Argument
+    } else {
+        StartError::DidNotStart {
+            program: blueprint.program.clone(),
+            error,
+        }
     }
 }
 

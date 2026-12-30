@@ -96,6 +96,10 @@ What we met when it ran:
 - The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
   each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
   keeps the messages.
+- Bevy also makes the lists `EntitiesNeedingSpecialization` anew in each round. When a colour changed in a
+  round without drawing, the thing kept the place of its old material, and the next thing that got this
+  place was drawn in the wrong colour. We showed that on a Mac, by holding one round back. The engine keeps
+  these lists too (`redraw::keep_lists`).
 - Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
   option for it does nothing. It draws without the ones that are not ready. So a Mac never shows
   a picture with gaps, and tests on a Mac do not find that. `PipelineCache` tells which ones wait.
@@ -203,6 +207,13 @@ with systems of a test, without a real game.
   nothing.
 - The second and third way run code of the project in the engine, so they need a trusted project.
 
+### Add-ons for Bevy
+
+Counted on 30 December 2026 on crates.io (<https://crates.io/api/v1/crates/bevy/reverse_dependencies>):
+1,961 crates depend on `bevy`, and 546 of them ask for 0.20. Crates that depend only on its parts,
+such as `bevy_ecs`, are not in this number. Bevy's own list with groups had 386 entries
+(<https://github.com/bevyengine/bevy-assets>), and an entry can name its crate.
+
 ## Jackdaw
 
 Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
@@ -230,7 +241,7 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 | `bevy_skein` | 0.7.0 | Bevy components set in Blender, supports 0.20 |
 | `rmcp` | 3.17.1 | Rust MCP SDK |
 | `alacritty_terminal` | 0.26.0 | Terminal state |
-| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
+| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025. Not used, because it starts the program by itself |
 
 ### Libraries for files, logs and a second start
 
@@ -649,6 +660,41 @@ Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing wa
   change of colour. <https://brand.github.com/foundations/logo> The rules of GitLab could not be
   read.
 
+### What Git does, tried out
+
+Read in the documentation of [Git 2.98.0](https://github.com/git/git/tree/v2.98.0/Documentation) and tried
+on 30 December 2026 on macOS, with Git 2.54.0 of Apple and with 2.34.1 that we built.
+
+- `status --porcelain=v2 -z` keeps its form for programs, and `GIT_OPTIONAL_LOCKS=0` keeps it from writing the
+  index. <https://git-scm.com/docs/git-status> and <https://git-scm.com/docs/git>
+- A repository inside the project with `core.fsmonitor` had its program started by `status`, `diff-index -p`,
+  `switch` without `--quiet`, `add -A`, a `commit` with nothing in it, and `rebase` of 2.34.1. It was not
+  started by `update-index --stdin`, `reset -- path` and `restore`.
+- `diff.ignoreSubmodules=dirty` stops all of these but `add -A`. `ignore = none` in `.gitmodules` is stronger than
+  that setting: `git merge` runs `git stash create`, which then enters the submodule. Only
+  `submodule.<name>.ignore` on the command line is stronger again.
+  <https://git-scm.com/docs/gitmodules>
+- `--config-env` takes a setting whose name has a `=`. Git 2.34.1 has it too.
+- `switch --no-overwrite-ignore` and a merge that only goes forward refuse to write over an ignored file. A
+  real merge and a rebase write over it all the same. <https://git-scm.com/docs/git-merge>
+- `user.useConfigOnly=true` ends a commit without a name with code 128. Without it Git takes the name of the
+  computer. <https://git-scm.com/docs/git-config#Documentation/git-config.txt-useruseConfigOnly>
+- `GIT_TRACE2_EVENT` names each hook with its code. <https://git-scm.com/docs/api-trace2>
+- `push --porcelain` has one line for each branch, with a sign for refused. A hook here that says no gives no
+  line. <https://git-scm.com/docs/git-push#_output>
+- `GIT_REFLOG_ACTION` names the entry of a commit in the log of `HEAD`. The entry has the commit before, which
+  Git compares under its lock. <https://git-scm.com/docs/git-update-ref#_logging_updates>
+- `checkout-index` without `--force` writes over nothing, and `--prefix` writes into another folder.
+  <https://git-scm.com/docs/git-checkout-index>
+- Git compares a file again when it is not older than the index, so a copy of an index needs the time of the
+  original. <https://git-scm.com/docs/racy-git>
+- `SSH_ASKPASS_REQUIRE=force` makes SSH ask through a program also when there is a terminal. OpenSSH has it
+  since 8.4. <https://man.openbsd.org/ssh.1#SSH_ASKPASS_REQUIRE> An older one asks that way when it has no
+  terminal, which is so in the app.
+- A repository with 20,000 files, on a Mac under heavy load, with a release build: 60 ms for the state without a
+  change, 195 ms with 200 changed and 5,000 new files, 1.1 s to commit one part of a file, 2.6 s to commit 5,199
+  files. 501 branches here and 501 on a server were listed in 0.3 s.
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.
@@ -832,6 +878,10 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   it on macOS 27.2 on 2026-12-30: 48 processes began four watches each while other builds ran,
   and 18 of them were not done after 60 seconds. A sample of one showed `FSEventStreamStart`,
   `FSEventStreamStop` and `FSEventsGetCurrentEventId` waiting for an answer.
+- `FSEvents` also loses messages on a busy Mac. We measured it on macOS 27.2 on 2026-12-30 with
+  `notify` 9.0.1 and a load of about 40: of 60 new files, one each quarter of a second, 9 were told
+  the first time and 7 the second, up to 4 seconds late. So the list of scenes reads the folders
+  itself. Reading the names of 10,000 files took 157 ms at that load.
 - The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
   `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
   session, and on macOS for its own `setsid`, which is not stable either.
@@ -862,9 +912,9 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `windows-registry` 0.101.0 (2026-11-30, MIT or Apache-2.0, by Microsoft) reads the present
   environment. GPUI Kit already brings it.
   <https://docs.rs/windows-registry/0.101.0/windows_registry/>
-- `alacritty_terminal` 0.26.0 (Apache-2.0) is only used by the tests here. It adds variables
-  to the environment of the app and cannot remove one, and on Windows it starts one line of
-  text without quoting the program.
+- `alacritty_terminal` 0.26.0 (Apache-2.0) opens ConPTY for us on Windows. It adds variables
+  to the environment of the app and cannot remove one, and it starts one line of text without
+  quoting the program, so we quote that line.
 - Nushell runs `a; b` and shows only the result of the last one, unless `print` writes it.
   <https://www.nushell.sh/book/thinking_in_nu.html> We ran Nushell 0.118.0 and fish 4.10.0
   on macOS: with `echo` the first mark was missing in Nushell, and with `print` its answer was
@@ -897,6 +947,101 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - A process in a job starts its children in the same job, unless it uses WMI. When the last
   handle to the job closes, the system ends them all.
   <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>
+
+## The terminal
+
+Read on 2026-12-30.
+
+What other terminals let a program do, by their own documentation:
+
+| Terminal | Writing to the clipboard (OSC 52) | Reading it | Telling the title back (CSI 21 t) | Page |
+| --- | --- | --- | --- | --- |
+| xterm | Off | Off | Off | <https://invisible-island.net/xterm/manpage/xterm.html> |
+| Alacritty | On | Off | Not in its core | <https://alacritty.org/config-alacritty.html> |
+| kitty | On | Asks | Not read | <https://sw.kovidgoyal.net/kitty/conf/> |
+| Ghostty | On | Asks | Off | <https://ghostty.org/docs/config/reference> |
+| WezTerm | On | Off | Not read | <https://wezterm.org/escape-sequences.html> |
+| iTerm2 | A setting | Asks each time | Not read | <https://iterm2.com/documentation-preferences-general.html> |
+
+- xterm lets a program change the title. kitty can ask before a link opens (`allow_hyperlinks ask`),
+  and does not by default. Both are on the pages above.
+- Ghostty asks before a paste with the end of a line, unless the program knows pasted text. We do the
+  same. Windows Terminal has a question for more than 5 KiB.
+  <https://learn.microsoft.com/en-us/windows/terminal/customize-settings/interaction>
+- The sequences themselves: <https://invisible-island.net/xterm/ctlseqs/ctlseqs.html>, and the
+  keyboard of kitty: <https://sw.kovidgoyal.net/kitty/keyboard-protocol/>. We use its first level,
+  which tells keys apart that were the same, such as `Escape` and `Alt`.
+- macOS drops what a program wrote to a terminal when it ended and nobody read it for about a second.
+  We measured it on macOS 27.2: after 0.3 seconds all 1000 bytes were there, after 3 seconds none. While
+  someone else has the terminal open the words stay, and the program is not gone until they are read.
+- A program inherits which signals are ignored, and a shell without job control ignores `SIGINT` for
+  what it starts with `&`. A signal with a handler gets its usual answer back at `exec`.
+  <https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html>
+- The speed of our terminal, measured on 2026-12-30 with `--release --example speed` on an Apple M5 Pro
+  with macOS 27.2, while other builds kept the computer busy. The window had 190 columns and 50 lines,
+  and no screen:
+
+  | What | Result |
+  | --- | --- |
+  | A program that writes 200 MB without a pause | 39 to 70 MB in a second |
+  | Frames meanwhile | 500 to 700 in a second, so more than any screen shows |
+  | Drawing one frame | 0.9 ms in the middle, 1.3 ms at the 95th of 100. The graphics card is not in it |
+  | Memory with the full history | 70 to 80 MB more than an app without a terminal |
+  | From Ctrl+C to the end of the program | 8 to 11 ms |
+  | At rest | No frame. 15 to 36 ms of the processor in 10 seconds, most of it the look at all processes every 5 seconds |
+- A sign can have any number of marks above it. Unicode calls 30 enough for every language, so more are
+  left out. <https://www.unicode.org/reports/tr15/#Stream_Safe_Text_Format>
+- GPUI gives text to a screen reader with `TextRun`. It says new lines through a live region.
+  <https://gpui.rs/docs/app/accessibility/>
+- GPUI Kit's `TestInput` ends the composing of an input method "while retaining its text". So a click
+  in the terminal sends the unfinished word. <https://gpui-kit.com/docs/test/>
+- `vte` 0.15 writes a sequence that it does not know to the log at the level `debug`. The logs of the
+  app only take events of our own crates, so that text stays out of them.
+- `ClosePseudoConsole` waits before Windows 11 24H2 (build 26100) until the output is read, and
+  Microsoft says to read on in another thread. Since then it returns at once, and the
+  program may still write and save its work.
+  <https://learn.microsoft.com/en-us/windows/console/closepseudoconsole>
+- `alacritty_terminal` 0.26 puts its reader and that call into one value, so we take the reader out
+  before it is dropped. It panics when Windows refuses a size, cannot start a program stopped, and does
+  not close its copies of the two pipes.
+- `portable-pty` 0.9.0 would drain and resize better. It cannot pass the line of a batch file as it
+  is, switches on two flags of ConPTY that Microsoft does not document, and writes the command line
+  to the log when a start fails. Its last release is from February 2025.
+- An empty screen that is cleared leaves an empty line above it in `alacritty_terminal`. Windows clears
+  the screen before the first word of each program, so we skip that.
+- `alacritty_terminal` 0.26 asks Windows for a `conpty.dll` before it uses the one of the system.
+  Windows looks in the folder of the app, its own folders, the current folder and `PATH`.
+  <https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order>
+- `alacritty_terminal` 0.26.0 moves the view when lines go up in a part of the screen that begins below
+  the first line, even past the oldest line. Drawing then ends the thread in a debug build, and reads a
+  wrong line in a release build. Alacritty repaired it on 20 December 2026, and no release has it yet.
+  We put the view back until then.
+  <https://github.com/alacritty/alacritty/commit/32edde84f56b3706ae7f3734e4cc7b0824462b0b>
+- A program can delete half of a wide sign, and four parts of `alacritty_terminal` 0.26.0 trust that both
+  halves are there. Drawing the cursor, moving in the text and copying look before the first column and
+  end the thread ([9140](https://github.com/alacritty/alacritty/issues/9140)). The search goes round
+  without an end, which
+  [a commit of 20 December](https://github.com/alacritty/alacritty/commit/407c3980a89f5e938d0bc3facfa2222fe0af2a79)
+  repairs in part. We found another endless search in ordinary use: a wide sign that starts below the lowest
+  line that you see. Copying a line can also add a sign of the line before it
+  ([9052](https://github.com/alacritty/alacritty/issues/9052)). Both reports are closed, and the code was the
+  same on 30 December 2026. Our guard keeps the halves together.
+- Alacritty takes no text or code that an AI made, and that includes reports of a fault.
+  <https://github.com/alacritty/alacritty/blob/master/CONTRIBUTING.md>
+- On Windows a program inherits that Ctrl+C is ignored, and a program in a process group of its own
+  begins that way. `SetConsoleCtrlHandler(NULL, FALSE)` ends it for a process and what it starts after.
+  <https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler>
+  Microsoft calls it when
+  [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/WindowsTerminal/main.cpp)
+  starts, and in [`node-pty`](https://github.com/microsoft/node-pty/blob/main/src/win/conpty.cc) for each
+  terminal. A
+  [test of VS Code](https://github.com/microsoft/vscode/blob/main/copilot_shim/tests/conpty.rs) says that a
+  test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
+- We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
+  only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
+  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
+  ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
 ## AI models on the user's own computer
 
@@ -1167,6 +1312,11 @@ Git 2.54:
   a name. macOS and Linux do neither. <https://doc.rust-lang.org/std/path/fn.absolute.html>
   <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> Git on Windows did the first in our
   tests, with a link in a `.git` file. Cargo takes `..` out itself, on every system.
+- Moving a file without writing over another one, read on 2026-12-30: `renameat2` with `RENAME_NOREPLACE`
+  on Linux (<https://man7.org/linux/man-pages/man2/rename.2.html>), `renamex_np` with `RENAME_EXCL` in the
+  manual of macOS, and `MoveFileExW` without a flag on Windows
+  (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
+  library has only `std::fs::rename`, which replaces.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
@@ -1286,6 +1436,100 @@ The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its 
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
 
+## Checkpoints
+
+Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
+on the computer, so the times are rough.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`ignore`](https://docs.rs/ignore/0.4.35/ignore/) | 0.4.35 | Unlicense or MIT | The rules of `.gitignore`. Andrew Gallant, for ripgrep, and it was in `Cargo.lock` | One file |
+
+**What Git offers,** in the manual of Git 2.54 and the source of
+[2.98.0](https://github.com/git/git/tree/v2.98.0):
+
+- With `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`, `git add` records a folder in a store elsewhere. It
+  still reads `.gitattributes` and goes into repositories inside the folder.
+  <https://git-scm.com/docs/git#_the_git_repository>
+- `git fast-import` takes contents from a program and reads no file of the project itself. It ran in a
+  store of its own. <https://git-scm.com/docs/git-fast-import>
+- A repository can use SHA-256 with `--object-format`, and cannot share objects with one that uses SHA-1.
+  <https://git-scm.com/docs/git-init>
+- Git has no empty folders. `git repack -a -d` writes a store again to free its room.
+  <https://git-scm.com/docs/git-repack>
+- A file that changes twice in one moment has the same size and time, so Git reads it again.
+  <https://git-scm.com/docs/racy-git>
+- The rules for ignored files: <https://git-scm.com/docs/gitignore>
+
+**20,000 files and 13 models of 210 MB,** 3,056 MB together for ours. Git and `cp` got another project of
+the same form, with 2.9 GB:
+
+| Work | Time | The store after it |
+| --- | --- | --- |
+| `git add -A` with a store elsewhere | 63 s | 2.9 GB |
+| `git fast-import`, SHA-256, without compression | 112 s | 2.8 GB |
+| `git fast-import`, SHA-256, with compression 1 | 90 s | 2.8 GB |
+| `git fast-import`, SHA-1, with compression 1 | 104 s | 2.8 GB |
+| Copying all files with `cp -c`, which shares their room | 75 s | |
+| Ours, the first checkpoint | 8 to 44 s | 3,063 MB |
+| Ours, when nothing changed | 0.2 to 0.6 s | 3,063 MB |
+| Ours, after ten small files and one model changed | 0.3 to 0.9 s | 3,273 MB |
+| Ours, bringing those 11 back | 0.7 to 2.2 s | 3,273 MB |
+| Ours, bringing all 20,013 back | 34 to 105 s | 3,271 MB |
+
+`rustic_core` 0.15.0, in a release build with the second project and its usual settings:
+
+| Work | Time | The store after it |
+| --- | --- | --- |
+| The first snapshot | 50 s | 2.8 GB |
+| Nothing changed | 9 s | the same |
+| After ten small files and one model changed | 1.7 s | 0.34 MB more |
+
+Its [README](https://github.com/rustic-rs/rustic_core) calls it early, and
+`commands/restore.rs` writes into the files that are there. The
+[format of restic](https://github.com/restic/restic/blob/master/doc/design.rst) is always encrypted and cuts
+a file into pieces of about 1 MiB. [`rustic_cdc`](https://crates.io/crates/rustic_cdc) 0.3.1 (MIT) does the
+cutting alone, and had its last release in November 2024. For `gix` we read its
+[list of what is done](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md).
+
+The size of our store is that of its files. On APFS the models share their room with the project until one
+of them changes. We did not measure how much that saves.
+`cargo nextest run --release -p wrensmith_checkpoint --run-ignored only --no-capture size` measures again.
+
+**What others do:**
+
+- [Cline](https://docs.cline.bot/features/checkpoints) commits to a Git repository of its own after each
+  step, and warns that this is slow and large in a large project.
+- [bunshn](https://github.com/Bunshn/bunshn) does the same before and after each turn, with a limit of 60
+  seconds for each Git command.
+- [Claude Code](https://code.claude.com/docs/en/checkpointing) keeps the files that its own tools change,
+  for 30 days. A file that only a command changed is not in it.
+
+**From the systems:**
+
+- `std::fs::copy` shares the room of a copy on APFS when the new name does not exist yet, and on Linux where
+  the disk can. It opens by name and follows a link, so only Windows uses it. The others open the file once,
+  and use `fclonefileat` and `FICLONE` of `rustix`. <https://doc.rust-lang.org/std/fs/fn.copy.html>, and `sys/fs/unix.rs` of Rust 1.101
+- `CACHEDIR.TAG` marks a folder that a program can make again. Cargo writes one into `target`.
+  <https://bford.info/cachedir/>
+- Cargo builds a file again when it is newer than the last build, so a file that comes back gets the present
+  time. We read it in
+  [its source](https://github.com/rust-lang/cargo/blob/6b5fa4792/src/compiler/fingerprint/mod.rs).
+- `rename(2)` of macOS and Linux exchanges two files in one step (`RENAME_SWAP`, `RENAME_EXCHANGE`) and can
+  refuse a name that is taken. FAT and HFS+ on macOS answer that they cannot exchange. The safe calls are in
+  [`rustix`](https://docs.rs/rustix/1.1.7/rustix/fs/fn.renameat_with.html).
+  <https://man7.org/linux/man-pages/man2/rename.2.html>, and `renamex_np(2)` of macOS 27.2
+- `ReplaceFileW` keeps the old file under a second name, and gives the new one the access list and the
+  streams of the old one. After error 1177 the old file has its second name already.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew>
+- `MoveFileExW` without a flag refuses a name that is taken. [`winsafe`](https://crates.io/crates/winsafe) has
+  both. <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>
+- `clonefile(2)` of macOS copies the marks of a locked file, so nobody can remove such a copy.
+- The standard library tells the moment of the last change of a file on Windows only in its nightly version.
+  <https://github.com/rust-lang/rust/issues/121478>
+- Windows makes a symbolic link only with a right that most users get through its developer mode.
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
+
 ## The text of scenes
 
 Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b04567c04` and in version
@@ -1324,6 +1568,17 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 | Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
+
+## The server of SonarQube Cloud for AI tools
+
+Checked on 30 December 2026. `.mcp.json` holds the address of Sonar's own server and no key. Each person
+signs in with their own account, and the AI tool can do what that person can do. Claude Code is on Sonar's
+list of programs that can sign in this way.
+
+- <https://docs.sonarsource.com/sonarqube-mcp-server/setup/sonarqube-cloud-hosted>
+- It can also change something: `change_sonar_issue_status` and `change_security_hotspot_status` close a
+  warning. The owner says yes to each one first.
+  <https://docs.sonarsource.com/sonarqube-mcp-server/reference/tools>
 
 ## The Figma server for AI tools
 

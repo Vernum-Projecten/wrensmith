@@ -25,6 +25,12 @@ const LARGEST: u64 = 512 << 20;
 /// The end of the names of these files.
 const ENDING: &str = "recovery";
 
+/// The end of the name of such a file that was damaged.
+const DAMAGED: &str = "damaged";
+
+/// How many damaged files of one scene are put aside.
+const MOST_ASIDE: u32 = 1000;
+
 /// The most letters that a file name takes from the scene.
 const LONGEST_NAME: usize = 40;
 
@@ -153,6 +159,28 @@ impl Recovery {
             }
             Err(error) => Err(error),
         }
+    }
+
+    /// Puts what a crash left of a scene aside, and returns its new place. It is for data that is
+    /// damaged: somebody may still get something out of it, and it is no longer in the way.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered. The file is then where it was.
+    pub fn put_aside(folder: &Path, file: &str) -> io::Result<PathBuf> {
+        let old = place(folder, file);
+        for number in 1..=MOST_ASIDE {
+            let ending = match number {
+                1 => DAMAGED.to_owned(),
+                number => format!("{number}.{DAMAGED}"),
+            };
+            let new = old.with_extension(ending);
+            // Only this app writes here, so nobody takes the name in between.
+            if new.symlink_metadata().is_err() {
+                return fs::rename(&old, &new).map(|()| new);
+            }
+        }
+        Err(io::ErrorKind::AlreadyExists.into())
     }
 
     /// Reads a scene from such a file.

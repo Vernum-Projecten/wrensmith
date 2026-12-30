@@ -45,7 +45,9 @@ pub(super) enum Ended {
 impl From<&Refusal> for Ended {
     fn from(refusal: &Refusal) -> Self {
         match refusal {
-            Refusal::NotBegun | Refusal::NotUnderstood => Self::NotBegun,
+            Refusal::NotBegun | Refusal::NotUnderstood | Refusal::HasUnsavedEdits { .. } => {
+                Self::NotBegun
+            }
             Refusal::Cancelled => Self::TakenBack,
             _ => Self::Failed,
         }
@@ -302,7 +304,7 @@ impl Open {
             }
             (
                 AnyQuestion::LoadScene(LoadScene { scene })
-                | AnyQuestion::CloseScene(CloseScene { scene }),
+                | AnyQuestion::CloseScene(CloseScene { scene, .. }),
                 Some(Ended::Failed),
             ) => {
                 self.scenes

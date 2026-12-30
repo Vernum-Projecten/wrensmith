@@ -22,7 +22,7 @@ use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
 use wrensmith_link::message::{
     EditScene, Event, KeepWork, LoadScene, LookAtScene, OpenProject, PathInProject, ProjectFolder,
     Question, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneState,
-    WorkFolder,
+    UnsavedEdits, WorkFolder,
 };
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
@@ -138,7 +138,10 @@ impl Room {
         desk.ask(KeepWork { folder })?;
         let project = ProjectRoot::open(self.folder.path().join("game"))?;
         let folder = ProjectFolder::from(&project);
-        desk.ask(OpenProject { folder })?;
+        desk.ask(OpenProject {
+            folder,
+            unsaved: UnsavedEdits::Keep,
+        })?;
         Ok(desk)
     }
 }
@@ -174,6 +177,38 @@ impl Desk {
             if let News::Event(event) = news {
                 self.heard.push(event);
             }
+        }
+    }
+
+    /// Asks two things right after each other, and returns both answers.
+    pub(crate) fn ask_both<A: Question, B: Question>(
+        &mut self,
+        first: A,
+        second: B,
+    ) -> (Result<A::Answer, AskError>, Result<B::Answer, AskError>) {
+        self.ask_while(first, |desk| desk.ask(second))
+    }
+
+    /// Asks something, and does something else before the answer is looked at.
+    pub(crate) fn ask_while<Q: Question, T>(
+        &mut self,
+        question: Q,
+        other: impl FnOnce(&mut Self) -> T,
+    ) -> (Result<Q::Answer, AskError>, T) {
+        let first = self.editor.ask(question, LONG);
+        let first = thread::spawn(move || first.wait());
+        let second = other(self);
+        while !first.is_finished() {
+            self.round();
+        }
+        (first.join().expect("no panic"), second)
+    }
+
+    /// Works for some time.
+    pub(crate) fn work_for(&mut self, time: Duration) {
+        let start = Instant::now();
+        while start.elapsed() < time {
+            self.round();
         }
     }
 
@@ -243,8 +278,12 @@ impl Desk {
 
     /// Returns the text of the scene as it is in the engine.
     pub(crate) fn text(&self) -> String {
+        self.text_of(&scene())
+    }
+
+    pub(crate) fn text_of(&self, scene: &PathInProject) -> String {
         let scenes = self.app.world().resource::<Scenes>();
-        let opened = scenes.get(&scene()).expect("an open scene");
+        let opened = scenes.get(scene).expect("an open scene");
         opened.scene.document().write()
     }
 }

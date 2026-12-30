@@ -129,7 +129,7 @@ folder. It left open what happens when the files change afterwards.
       `core.bare`, Git only gets `GIT_DIR`. Otherwise it would treat another folder as the working one.
     - Only Git gets these variables. An AI tool or `gh` works in several repositories, and would do all
       its Git work in this one.
-    - Checkpoints set their own `GIT_DIR`, and that one wins.
+    - A `GIT_DIR` in the `Start` itself wins. Nothing sets one today, and checkpoints use no Git.
 
     A test makes many random layouts and holds what we find against the real Git: the same folders, or
     the answer that we cannot read it.
@@ -166,11 +166,11 @@ folder. It left open what happens when the files change afterwards.
     `GIT_TEST_ASSUME_DIFFERENT_OWNER`. The rules for disks, shares, `sudo` and administrators come from
     the source of Git, and only exFAT on macOS was tried.
 13. **A repository inside the project that no file names cannot be found without Git.** Git can run its
-    `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as in
-    [ADR 0007](0007-git-checkpoints.md), it does so from the second time on. Leaving submodules out
-    of the settings is therefore no protection. The command itself has to leave such a folder out, as
-    in `git add -A -- . ':(exclude)folder'`. Every part of the app that runs Git over the files of a
-    project has to do that, and to prove it with a test.
+    `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as
+    [ADR 0007](0007-git-checkpoints.md) first proposed it, it does so from the second time on. Leaving submodules out
+    of the settings is therefore no protection for that command. Only `wrensmith_git` runs Git over the
+    files of a project. It never uses `git add -A`, and proves with a test that no command enters such a
+    folder ([ADR 0035](0035-git-in-the-app.md)).
 14. Adapters of a project lie in the folder `wrensmith-adapters`, one TOML file each. They do not lie
     in `.wrensmith`, which Git ignores and which you can delete.
 

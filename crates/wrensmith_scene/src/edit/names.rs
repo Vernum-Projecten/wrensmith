@@ -255,14 +255,16 @@ impl Work<'_> {
 
     /// Whether every value still points to its own thing when this one gets the name.
     fn is_free(&self, thing: ThingId, new: &str, old: Option<&str>) -> Result<bool, EditError> {
-        if self.short_names(thing)?.iter().any(|own| own == new) {
+        if old == Some(new) {
             return Ok(true);
         }
         let pointed = self.tree.pointed_names();
         let is_old_pointed = old.is_some_and(|old| pointed.contains(old));
-        // A value can also look for a name that no thing has.
+        // The values that point to the old name come along, and then two things have the new one.
         let is_mixed_up = is_old_pointed && self.other_with(thing, new).is_some();
-        Ok(!pointed.contains(new) && !is_mixed_up)
+        // A value can also look for a name that no thing has. An earlier name of this thing is its own.
+        let is_own = self.short_names(thing)?.iter().any(|own| own == new);
+        Ok((is_own || !pointed.contains(new)) && !is_mixed_up)
     }
 
     /// Refuses to take a name away that a value needs, or that two things have. Then nobody can say

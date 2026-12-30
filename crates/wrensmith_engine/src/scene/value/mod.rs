@@ -151,6 +151,10 @@ impl<'a> Maker<'a> {
     ) -> Result<(), Misfit> {
         let choice = self.choice_of(kind, path)?;
         if matches!(fields, Fields::None) {
+            if choice.is_none() {
+                // As in Bevy, the name of a type alone changes nothing in what is there.
+                return Ok(());
+            }
             let made = self.make_typed(kind, path, fields)?;
             return put(target, &*made);
         }

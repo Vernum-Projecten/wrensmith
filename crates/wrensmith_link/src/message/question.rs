@@ -139,17 +139,33 @@ impl Loaded {
 
 /// Opens a project. The one that is open closes first with its scenes, also when the new one
 /// cannot be opened.
+///
+/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
+/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct OpenProject {
     /// Its folder.
     pub folder: ProjectFolder,
+    /// What happens to unsaved edits.
+    #[serde(default)]
+    pub unsaved: UnsavedEdits,
 }
 
 /// Closes the project and its scenes. It works too when none is open.
+///
+/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
+/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct CloseProject {}
+pub struct CloseProject {
+    /// What happens to unsaved edits.
+    #[serde(default)]
+    pub unsaved: UnsavedEdits,
+}
 
 /// Opens a scene and shows it in the view. A scene that is open already is shown again.
+///
+/// Each file is open once. For another name of an open one, such as a link,
+/// [`Refusal::OpenAs`](super::Refusal::OpenAs) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LoadScene {
     /// The file of the scene.
@@ -157,10 +173,28 @@ pub struct LoadScene {
 }
 
 /// Closes a scene. When it is the one in the view, the view is empty afterwards.
+///
+/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
+/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CloseScene {
     /// The file of the scene.
     pub scene: PathInProject,
+    /// What happens to unsaved edits.
+    #[serde(default)]
+    pub unsaved: UnsavedEdits,
+}
+
+/// What happens to the unsaved edits of a scene that closes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum UnsavedEdits {
+    /// The scene stays open while it has some, so nothing is lost before a person decides.
+    #[default]
+    Keep,
+    /// They are thrown away, because the person wants that.
+    ThrowAway,
 }
 
 /// Ends the engine in good order. It answers, says goodbye and ends its process.

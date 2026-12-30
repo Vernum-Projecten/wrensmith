@@ -22,7 +22,8 @@ actions. Sources are in the [research](../research.md#code-editing).
 
 ## Decision
 
-1. Use GPUI Kit's `Editor` for Rust, TOML, WGSL and scene files.
+1. Use GPUI Kit's `Editor` for Rust, TOML, WGSL and scene files. Bevy 0.20 writes its own
+   shaders in WESL, so those files open too (added 30 December 2026).
 2. Start the `rust-analyzer` from the user's Rust toolchain as a separate process,
    and connect it to the editor through the Language Server Protocol.
 3. Keep it small: open, edit, save, search, completion, errors in the text, go to

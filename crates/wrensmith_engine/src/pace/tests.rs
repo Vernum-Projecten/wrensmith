@@ -11,10 +11,12 @@ use std::time::{Duration, Instant};
 use bevy::app::App;
 use bevy::asset::{Asset, AssetEvent, AssetId, Assets};
 use bevy::camera::primitives::Aabb;
-use bevy::camera::visibility::DynamicSkinnedMeshBounds;
+use bevy::camera::visibility::{DynamicSkinnedMeshBounds, Visibility};
 use bevy::camera::{Camera2d, Camera3d, ClearColor};
 use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
+use bevy::ecs::world::World;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::{Image, TextureAtlasLayout};
 use bevy::light::atmosphere::ScatteringMedium;
@@ -127,26 +129,90 @@ fn furnish(app: &mut App) {
     });
 }
 
+fn shape_with_a_joint() -> Mesh {
+    let mesh = Mesh::from(Cuboid::default());
+    let points = mesh.count_vertices();
+    mesh.with_inserted_attribute(
+        Mesh::ATTRIBUTE_JOINT_INDEX,
+        VertexAttributeValues::Uint16x4(vec![[0; 4]; points]),
+    )
+    .with_inserted_attribute(
+        Mesh::ATTRIBUTE_JOINT_WEIGHT,
+        vec![[1.0, 0.0, 0.0, 0.0]; points],
+    )
+    .with_generated_skinned_mesh_bounds()
+    .expect("a mesh with joints")
+}
+
+/// A figure whose parts come later or change is drawn, and the view rests after each change.
+#[test]
+fn a_model_with_a_skeleton_is_drawn_when_something_of_it_changes() {
+    let mut app = engine();
+    furnish(&mut app);
+    let world = app.world_mut();
+    let mesh = world.resource::<Assets<Mesh>>().reserve_handle();
+    let poses = world.resource::<Assets<SkinnedMeshInverseBindposes>>();
+    let poses = poses.reserve_handle();
+    let parent = world.spawn(Transform::default()).id();
+    let joint = world.spawn((Transform::default(), ChildOf(parent))).id();
+    let other = world.spawn(Transform::from_xyz(7.0, 0.0, 0.0)).id();
+    let skin = SkinnedMesh {
+        inverse_bindposes: poses.clone(),
+        joints: vec![joint],
+    };
+    let model = (Mesh3d(mesh.clone()), skin, DynamicSkinnedMeshBounds);
+    let model = world.spawn((model, Aabb::default(), Transform::default()));
+    let model = model.id();
+    let mut check = |what: &str, middle: f32, change: &mut dyn FnMut(&mut World)| {
+        change(app.world_mut());
+        assert!(round(&mut app), "{what} is not drawn");
+        let around = app.world().get::<Aabb>(model).expect("a box");
+        assert_eq!(around.center.x.to_bits(), middle.to_bits(), "{what}");
+        assert!(rests(&mut app), "it never rests: {what}");
+    };
+    check("the new model", 0.0, &mut |_| {});
+    check("the shape that comes late", 0.0, &mut |world| {
+        let mut meshes = world.resource_mut::<Assets<Mesh>>();
+        meshes.insert(&mesh, shape_with_a_joint()).expect("a place");
+    });
+    check("the poses that come late", 0.0, &mut |world| {
+        let mut all = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
+        all.insert(&poses, vec![Mat4::IDENTITY].into())
+            .expect("a place");
+    });
+    let move_to = |world: &mut World, thing, x| {
+        let mut place = world.get_mut::<Transform>(thing);
+        place.as_mut().expect("a place").translation.x = x;
+    };
+    check("what holds the joint", 2.0, &mut |world| {
+        move_to(world, parent, 2.0);
+    });
+    check("the hidden model", 2.0, &mut |world| {
+        world.entity_mut(model).insert(Visibility::Hidden);
+    });
+    check("a joint of a hidden model", 3.0, &mut |world| {
+        move_to(world, joint, 1.0);
+    });
+    check("the model that is shown again", 3.0, &mut |world| {
+        world.entity_mut(model).insert(Visibility::Visible);
+    });
+    check("another joint", 7.0, &mut |world| {
+        let mut skin = world.get_mut::<SkinnedMesh>(model);
+        skin.as_mut().expect("a skin").joints = vec![other];
+    });
+    check("a joint that is gone", 7.0, &mut |world| {
+        world.despawn(other);
+    });
+}
+
 /// The box around such a model comes from its joints, and Bevy writes it in every round.
 #[test]
 fn a_model_with_a_skeleton_rests_until_a_joint_moves() {
     let mut app = engine();
     furnish(&mut app);
     let world = app.world_mut();
-    let mesh = Mesh::from(Cuboid::default());
-    let points = mesh.count_vertices();
-    let mesh = mesh
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_JOINT_INDEX,
-            VertexAttributeValues::Uint16x4(vec![[0; 4]; points]),
-        )
-        .with_inserted_attribute(
-            Mesh::ATTRIBUTE_JOINT_WEIGHT,
-            vec![[1.0, 0.0, 0.0, 0.0]; points],
-        )
-        .with_generated_skinned_mesh_bounds()
-        .expect("a mesh with joints");
-    let mesh = world.resource_mut::<Assets<Mesh>>().into_inner().add(mesh);
+    let mesh = world.resource_mut::<Assets<Mesh>>();
+    let mesh = mesh.into_inner().add(shape_with_a_joint());
     let bind = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
     let inverse_bindposes = bind.into_inner().add(vec![Mat4::IDENTITY]);
     let joint = world.spawn(Transform::default()).id();

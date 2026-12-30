@@ -12,7 +12,7 @@ page is the plan. An item appears in the app when its feature works, and never e
   or a count never says something that the name leaves out.
 - Each item is one action. The command palette, shortcuts, buttons and right-click menus use
   the same one (DSK-6).
-- Phase 1 is the first working editor. The [roadmap](roadmap.md) has all phases. "Later"
+- Phase 1 is the first working editor, which is release 0.1.0 to 0.5.0. The [roadmap](roadmap.md) has all phases. "Later"
   means a "Should" without a phase.
 - `Mod` is Command on macOS and Control on Windows and Linux.
 
@@ -49,7 +49,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Checkpoints… | | CHK-2, CHK-3 | 1 |
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | 2 |
-| Build the game… | | SHP-1 | 4 |
+| Build the game… | | SHP-1 | 3 |
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
@@ -139,6 +139,24 @@ shows them with their keys. They come with the first panel.
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
 
+### In the terminal
+
+A program gets every key that is not here or in the first three lines above. `Shift+F6` always leaves
+the terminal. The same commands are in its right-click menu.
+
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| Copy, Paste, Select all | `Command+C`, `Command+V`, `Command+A` | `Ctrl+Shift+C`, `Ctrl+Shift+V`, `Ctrl+Shift+A` |
+| Copy, Paste | `Ctrl+Insert`, `Shift+Insert` | The same |
+| Find | `Command+F` | `Ctrl+Shift+F` |
+| Next, previous | `Command+G`, `Command+Shift+G` | `Ctrl+Shift+G`, `Ctrl+Shift+H` |
+| Open an address of the screen | `Command+Shift+U` | `Ctrl+Shift+U` |
+| Select with the keyboard | `Command+Shift+M` | `Ctrl+Shift+M` |
+| Forget the lines above | `Command+K` | `Ctrl+Shift+K` |
+| A page up or down, the oldest and the newest line | `Shift+Page Up`, `Shift+Page Down`, `Shift+Home`, `Shift+End` | The same |
+
+In the terminal these win over Find in the project, Group and Ask about the selection.
+
 ## Game
 
 | Item | For | Phase |
@@ -195,7 +213,7 @@ has "Start using Git…".
 | Open in Blender | BLN-1 | 2 |
 | Profiler | SCN-16 | 2 |
 | Measure | SCN-35 | Later |
-| Add-ons… | PRJ-7 | Later |
+| Add-ons… | PRJ-7 | 2 |
 | Clean the build files… | PRJ-9 | Later |
 | Open in another code editor | PRJ-5 | Later |
 

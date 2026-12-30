@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
     Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point,
-    ViewSize,
+    UnsavedEdits, ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -36,7 +36,7 @@ pub(crate) const LONG: Duration = Duration::from_secs(120);
 
 /// A process that ends with this value, also when a test fails.
 pub(crate) struct Process {
-    pub(crate) child: Child,
+    pub(crate) child: RefCell<Child>,
     log: Receiver<String>,
 }
 
@@ -68,22 +68,31 @@ impl Process {
                 }
             });
         }
-        Ok(Self { child, log })
+        Ok(Self {
+            child: RefCell::new(child),
+            log,
+        })
     }
 
     pub(crate) fn invite(&mut self, door: &Door) -> io::Result<()> {
-        let input = self.child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
+        let input = self
+            .child
+            .get_mut()
+            .stdin
+            .take()
+            .ok_or(io::ErrorKind::BrokenPipe)?;
         door.invitation().give(input)
     }
 
     /// Closes the input without a word, as an app does that is gone.
     pub(crate) fn close_input(&mut self) {
-        drop(self.child.stdin.take());
+        drop(self.child.get_mut().stdin.take());
     }
 
     pub(crate) fn kill(&mut self) -> io::Result<()> {
-        self.child.kill()?;
-        self.child.wait().map(|_| ())
+        let child = self.child.get_mut();
+        child.kill()?;
+        child.wait().map(|_| ())
     }
 
     /// Waits until the process writes a line with this, and returns it.
@@ -96,6 +105,21 @@ impl Process {
         }
     }
 
+    /// Returns the rest of the log, and how the process ended when it did. A process that says
+    /// nothing for a while goes on.
+    fn last_words(&self) -> (Vec<String>, Option<ExitStatus>) {
+        let mut log = Vec::new();
+        loop {
+            match self.log.recv_timeout(QUIET) {
+                Ok(line) => log.push(line),
+                Err(RecvTimeoutError::Timeout) => return (log, None),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return (log, self.child.borrow_mut().wait().ok());
+                }
+            }
+        }
+    }
+
     /// Waits until the process ended by itself, and returns what it logged.
     pub(crate) fn finish(mut self) -> Outcome<(ExitStatus, Vec<String>)> {
         let mut log = Vec::new();
@@ -103,7 +127,9 @@ impl Process {
             // The output of the process closes when it ends.
             match self.log.recv_timeout(LONG) {
                 Ok(line) => log.push(line),
-                Err(RecvTimeoutError::Disconnected) => return Ok((self.child.wait()?, log)),
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Ok((self.child.get_mut().wait()?, log));
+                }
                 Err(RecvTimeoutError::Timeout) => {
                     return Err(format!("the engine does not end: {log:#?}").into());
                 }
@@ -115,8 +141,9 @@ impl Process {
 impl Drop for Process {
     fn drop(&mut self) {
         // It fails when the process has ended already.
-        drop(self.child.kill());
-        drop(self.child.wait());
+        let child = self.child.get_mut();
+        drop(child.kill());
+        drop(child.wait());
         if thread::panicking() {
             for line in self.log.try_iter() {
                 println!("engine: {line}");
@@ -196,16 +223,41 @@ pub(crate) const fn press(down: bool) -> Input {
 impl Running {
     pub(crate) fn open(&self, project: &Project) -> Outcome {
         let folder = (&project.root()?).into();
-        Ok(self
+        let answer = self
             .engine
-            .ask(OpenProject { folder }, LONG)
-            .wait()
-            .map(|_| ())?)
+            .ask(
+                OpenProject {
+                    folder,
+                    unsaved: UnsavedEdits::Keep,
+                },
+                LONG,
+            )
+            .wait();
+        self.explain("open the project", answer).map(|_| ())
     }
 
-    pub(crate) fn load(&self, path: &str) -> Result<Loaded, AskError> {
+    /// Loads a scene that has to load.
+    pub(crate) fn load(&self, path: &str) -> Outcome<Loaded> {
+        self.explain(&format!("load {path}"), self.try_load(path))
+    }
+
+    /// Loads a scene, for a test that looks at the refusal.
+    pub(crate) fn try_load(&self, path: &str) -> Result<Loaded, AskError> {
         let question = LoadScene { scene: scene(path) };
         self.engine.ask(question, LONG).wait()
+    }
+
+    /// Adds to an error what was asked, and what this engine told and logged.
+    pub(crate) fn explain<T>(&self, step: &str, answer: Result<T, AskError>) -> Outcome<T> {
+        answer.map_err(|error| {
+            let (log, ended) = self.process.last_words();
+            let news: Vec<News> = std::iter::from_fn(|| self.news()).collect();
+            format!(
+                "{error:?} to \"{step}\". The process ended: {ended:?}. The engine told {news:?}, \
+                 with {log:#?}"
+            )
+            .into()
+        })
     }
 
     /// Waits for a picture that shows this input and is as expected.
@@ -329,10 +381,8 @@ impl Running {
         let mut others = Vec::new();
         while start.elapsed() < LONG {
             match self.news() {
-                Some(News::Event(Event::Problem { file, text, reason }))
-                    if text.as_str().contains(part) =>
-                {
-                    return Ok(Event::Problem { file, text, reason });
+                Some(News::Event(event @ Event::Problem { .. })) if says(&event, part) => {
+                    return Ok(event);
                 }
                 Some(News::Event(Event::Problem { text, .. })) => {
                     others.push(text.as_str().to_owned());
@@ -382,4 +432,8 @@ pub(crate) fn is_red([red, green, blue]: [u8; 3]) -> bool {
 
 pub(crate) fn is_green([red, green, blue]: [u8; 3]) -> bool {
     green > 100 && green > red.saturating_mul(2) && green > blue.saturating_mul(2)
+}
+
+fn says(event: &Event, part: &str) -> bool {
+    matches!(event, Event::Problem { text, .. } if text.as_str().contains(part))
 }

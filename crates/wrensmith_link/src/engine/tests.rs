@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use wrensmith_project::{Build, Folders};
 
+use super::shared::Incoming;
 use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat};
 use crate::app::MOST_QUESTIONS;
 use crate::app::tests::{LONG, Outcome, introduction};
@@ -19,7 +20,11 @@ use crate::channel::{Listener, Stream};
 use crate::handshake::{Invitation, Token, Welcome};
 use crate::in_time::{finish, in_time};
 use crate::message::{Asked, Done, InputNumber, PixelSize, Question as _, Refusal};
-use crate::message::{CloseProject, Event, Input, Leaving, Text};
+use crate::message::{
+    CloseProject, Event, Input, Leaving, SceneChanges, SceneState, SceneText, Text, ThingNumber,
+    ThingParts,
+};
+use crate::queue::Next;
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Rubbish, Writer, read_body};
 
 /// An app that says what a test wants.
@@ -35,7 +40,7 @@ impl Puppet {
     }
 
     fn ask(&self, number: u64) -> Outcome {
-        self.say(Kind::Question, number, &CloseProject {}.into_any())
+        self.say(Kind::Question, number, &CloseProject::default().into_any())
     }
 }
 
@@ -260,6 +265,7 @@ fn draw_and_tell(link: &Link) -> Outcome {
         if link
             .tell(Event::Problem {
                 file,
+                scene: None,
                 text,
                 reason: None,
             })
@@ -378,6 +384,76 @@ fn a_busy_engine_hears_that_an_app_left_that_still_runs() -> Outcome {
     Ok(())
 }
 
+/// Reads until the next answer to a ping, and returns its number.
+fn next_pong(messages: &Stream) -> Result<u64, Box<dyn Error>> {
+    let mut reader = Reader::new(messages, LARGEST_MESSAGE);
+    let frame = reader.read()?;
+    assert_eq!(frame.kind, Kind::Pong);
+    Ok(frame.number)
+}
+
+/// Nobody calls `next` here, as while a very long edit goes on.
+#[test]
+fn an_engine_that_says_that_it_works_is_not_silent() -> Outcome {
+    let (link, app) = meet()?;
+    app.say(Kind::Ping, 1, &())?;
+    app.ask(2)?;
+    // The ping is in the engine before the work begins, or comes after that. Both get an answer.
+    let working = link.handle().works(LONG);
+    let messages = app.messages;
+    let (pong, app) = in_time("the ping before the work", move || {
+        let pong = next_pong(&messages).map_err(|error| error.to_string());
+        (pong, Puppet { messages, ..app })
+    });
+    assert_eq!(pong?, 1);
+    app.say(Kind::Ping, 3, &())?;
+    let messages = app.messages;
+    let (pong, app) = in_time("the ping in the work", move || {
+        let pong = next_pong(&messages).map_err(|error| error.to_string());
+        (pong, Puppet { messages, ..app })
+    });
+    assert_eq!(pong?, 3);
+    // The question waits for the main loop.
+    let next = link.shared.inbox.take_within(LONG);
+    assert!(matches!(
+        next,
+        Next::Item(Incoming::Asked { number: 2, .. })
+    ));
+    drop(working);
+    // After it, and after its limit, the main loop has to answer itself.
+    for number in [4, 5] {
+        app.say(Kind::Ping, number, &())?;
+        let next = link.shared.inbox.take_within(LONG);
+        assert!(matches!(next, Next::Item(Incoming::Ping(of)) if of == number));
+        *link.shared.works() = Some(Instant::now());
+    }
+    Ok(())
+}
+
+#[test]
+fn news_that_is_too_large_says_that_everything_changed() -> Outcome {
+    let (link, app) = meet()?;
+    let mut changes = SceneChanges::default();
+    let key = SceneText::from("x".repeat(LARGEST_MESSAGE));
+    changes.parts = vec![ThingParts {
+        thing: ThingNumber(1),
+        keys: vec![key],
+    }];
+    let news = |changes| Event::SceneChanged {
+        scene: "assets/a.bsn".to_owned().try_into().expect("a path"),
+        changes,
+        state: SceneState::new(7),
+    };
+    link.tell(news(changes))?;
+    let messages = app.messages;
+    let told: Option<Event> = in_time("the news", move || {
+        let mut reader = Reader::new(&messages, LARGEST_MESSAGE);
+        read_body(reader.read().ok()?.body)
+    });
+    assert_eq!(told, Some(news(SceneChanges::everything())));
+    Ok(())
+}
+
 #[test]
 fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
     let (link, app) = meet()?;
@@ -389,8 +465,12 @@ fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
     assert!(nothing_waits);
     // The app reads nothing, so in the end the engine cannot get rid of its news.
     let text = Text::new("x".repeat(4000))?;
-    let (file, reason) = (None, None);
-    let event = Event::Problem { file, text, reason };
+    let event = Event::Problem {
+        file: None,
+        scene: None,
+        text,
+        reason: None,
+    };
     while link.tell(event.clone()).is_ok() {}
     let short = Duration::from_millis(50);
     let (read, link) = flush(link, "nobody reads", short);

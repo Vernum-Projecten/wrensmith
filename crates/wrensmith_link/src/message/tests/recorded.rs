@@ -17,7 +17,7 @@ use super::super::key::NAMED_KEYS;
 use super::super::{
     Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Loaded,
     Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question,
-    Reason, ReasonCode, Refusal, Scroll, Text, ViewSize,
+    Reason, ReasonCode, Refusal, Scroll, Text, UnsavedEdits, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -140,13 +140,19 @@ fn questions() -> Vec<Sample> {
     let folder = ProjectFolder::try_from(folder).expect("a complete path");
     let scene = path("assets/village.bsn");
     vec![
-        question(OpenProject { folder }),
-        question(CloseProject {}),
+        question(OpenProject {
+            folder,
+            unsaved: UnsavedEdits::Keep,
+        }),
+        question(CloseProject {
+            unsaved: UnsavedEdits::ThrowAway,
+        }),
         question(LoadScene {
             scene: scene.clone(),
         }),
         question(CloseScene {
             scene: scene.clone(),
+            unsaved: UnsavedEdits::Keep,
         }),
         question(End {}),
         sample("done", Kind::Answer, &Done::new()),
@@ -223,7 +229,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 63] = [
+const REASONS: [ReasonCode; 64] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -287,6 +293,7 @@ const REASONS: [ReasonCode; 63] = [
     ReasonCode::WorkDamaged,
     ReasonCode::WorkFromNewer,
     ReasonCode::WorkNotKept,
+    ReasonCode::TextNotReadable,
 ];
 
 fn from_the_engine() -> Vec<Sample> {
@@ -297,6 +304,7 @@ fn from_the_engine() -> Vec<Sample> {
             Kind::Event,
             &Event::Problem {
                 file: Some(path("assets/house.glb")),
+                scene: None,
                 text: text("the file is missing"),
                 reason: None,
             },
@@ -306,6 +314,7 @@ fn from_the_engine() -> Vec<Sample> {
             Kind::Event,
             &Event::Problem {
                 file: None,
+                scene: None,
                 text: text("the engine does not know these"),
                 reason: Some(Reason {
                     more: 7,
@@ -313,6 +322,16 @@ fn from_the_engine() -> Vec<Sample> {
                         .with("village::Goblin")
                         .with("village::House")
                 }),
+            },
+        ),
+        sample(
+            "problem_of_a_scene",
+            Kind::Event,
+            &Event::Problem {
+                file: Some(path("assets/house.glb")),
+                scene: Some(path("assets/village.bsn")),
+                text: text("the file is missing"),
+                reason: None,
             },
         ),
         sample(
@@ -352,6 +371,18 @@ fn from_the_engine() -> Vec<Sample> {
             },
         ),
         refusal("scene_not_open", Refusal::SceneNotOpen),
+        refusal(
+            "has_unsaved_edits",
+            Refusal::HasUnsavedEdits {
+                scenes: vec![path("assets/a.bsn")],
+            },
+        ),
+        refusal(
+            "open_as",
+            Refusal::OpenAs {
+                scene: path("assets/a.bsn"),
+            },
+        ),
         sample("asked", Kind::Goodbye, &Leaving::Asked),
         sample("no_graphics", Kind::Goodbye, &Leaving::NoGraphics),
     ]

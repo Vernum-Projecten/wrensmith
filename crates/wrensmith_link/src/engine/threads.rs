@@ -81,7 +81,10 @@ fn take_message(shared: &Shared, frame: &Frame<'_>) -> Result<bool, Rubbish> {
                 Incoming::Input { number, input }
             })
         }
-        Kind::Ping => Incoming::Ping(number),
+        Kind::Ping => {
+            shared.ping(number);
+            return Ok(false);
+        }
         Kind::Cancel => {
             shared.cancel(number);
             return Ok(false);
@@ -123,7 +126,13 @@ fn write_messages(shared: &Shared) {
                 }
             }
             Outgoing::Refusal { number, refusal } => write_refusal(&mut writer, *number, refusal),
-            Outgoing::Event(event) => writer.write(Kind::Event, 0, event),
+            Outgoing::Event(event) => match writer.write(Kind::Event, 0, event) {
+                Err(WriteError::DoesNotFit) => match event.shorter() {
+                    Some(shorter) => writer.write(Kind::Event, 0, &shorter),
+                    None => Ok(()),
+                },
+                other => other,
+            },
             Outgoing::Pong(number) => writer.write_empty(Kind::Pong, *number),
             Outgoing::Mark(mark) => {
                 shared.connection.messages.wait_until_read();

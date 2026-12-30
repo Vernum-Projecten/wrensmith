@@ -24,7 +24,7 @@ use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
     Button, CameraMove, CameraStand, End, Event, HandleTool, Input, Key, Modifiers, NamedKey,
     OpenProject, PathInProject, Position, ProjectFolder, SelectHow, SelectWhat, ThingNumber, Undo,
-    ViewChange,
+    UnsavedEdits, ViewChange,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -179,6 +179,7 @@ fn a_picture_of_each_scene() -> Outcome {
     let running = start(ENGINE)?;
     let project_folder = ProjectFolder::from(&project);
     let question = OpenProject {
+        unsaved: UnsavedEdits::Keep,
         folder: project_folder,
     };
     running.engine.ask(question, LONG).wait()?;
@@ -306,7 +307,7 @@ fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)
 /// Asks the system about the process of the engine. Windows has no `ps`.
 #[expect(clippy::disallowed_types, reason = "a measurement asks the system")]
 pub(crate) fn ps(running: &Running, what: &str) -> Outcome<String> {
-    let id = running.process.child.id().to_string();
+    let id = running.process.child.borrow().id().to_string();
     let answer = std::process::Command::new("ps")
         .args(["-o", what, "-p", &id])
         .output()?;

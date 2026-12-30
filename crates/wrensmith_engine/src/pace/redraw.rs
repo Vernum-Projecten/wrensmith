@@ -13,7 +13,8 @@ use bevy::camera::visibility::{
 };
 use bevy::core_pipeline::prepass::PreviousViewData;
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
-use bevy::ecs::component::{ComponentId, ComponentInfo};
+use bevy::ecs::component::{ComponentId, ComponentInfo, Mutable};
+use bevy::ecs::entity::{Entity, EntityHashSet};
 use bevy::ecs::message::{
     MessageReader, MessageRegistry, MessageUpdateSystems, ShouldUpdateMessages,
 };
@@ -28,12 +29,15 @@ use bevy::light::cluster::Clusters;
 use bevy::light::{Cascades, GlobalAmbientLight};
 use bevy::mesh::Mesh;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
-use bevy::pbr::StandardMaterial;
 use bevy::pbr::decal::ForwardDecalMaterial;
+use bevy::pbr::{EntitiesNeedingSpecialization as Entities3d, Material, StandardMaterial};
 use bevy::picking::pointer::PointerInteraction;
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::Shader;
-use bevy::sprite_render::{ColorMaterial, SpriteMeshMaterial, TilemapChunkMaterial};
+use bevy::sprite_render::{
+    ColorMaterial, EntitiesNeedingSpecialization as Entities2d, Material2d, SpriteMeshMaterial,
+    TilemapChunkMaterial,
+};
 use bevy::text::Font;
 use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
@@ -106,6 +110,13 @@ pub(super) fn add_to(app: &mut App) {
             notice_things.pipe(ask_if),
             notice_surroundings,
             (
+                keep_lists::<Entities3d<StandardMaterial>>,
+                keep_lists::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>,
+                keep_lists::<Entities2d<ColorMaterial>>,
+                keep_lists::<Entities2d<SpriteMeshMaterial>>,
+                keep_lists::<Entities2d<TilemapChunkMaterial>>,
+            ),
+            (
                 notice_asset::<Image>,
                 notice_asset::<TextureAtlasLayout>,
                 notice_asset::<Mesh>,
@@ -139,6 +150,54 @@ fn keep_messages(redraw: Res<Redraw>, mut messages: ResMut<MessageRegistry>) {
     } else {
         ShouldUpdateMessages::Waiting
     };
+}
+
+/// The things whose way to be drawn changed in one round. Bevy has such a list for each kind of
+/// material.
+trait ChangedThings: Resource<Mutability = Mutable> {
+    /// Returns those that changed, and those that are drawn no more.
+    fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>);
+}
+
+impl<M: Material> ChangedThings for Entities3d<M> {
+    fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>) {
+        (&mut self.changed, &mut self.removed)
+    }
+}
+
+impl<M: Material2d> ChangedThings for Entities2d<M> {
+    fn lists(&mut self) -> (&mut Vec<Entity>, &mut Vec<Entity>) {
+        (&mut self.changed, &mut self.removed)
+    }
+}
+
+/// Keeps the lists of changed things until the part that draws has seen them.
+///
+/// Bevy makes each list anew in every round. What changed in a round without drawing would keep
+/// the place of its old material, and the next thing that gets this place is drawn like it.
+fn keep_lists<L: ChangedThings>(
+    redraw: Res<Redraw>,
+    mut lists: ResMut<L>,
+    mut kept: Local<(EntityHashSet, EntityHashSet)>,
+) {
+    let (all_changed, all_removed) = &mut *kept;
+    if redraw.drew {
+        all_changed.clear();
+        all_removed.clear();
+    }
+    let (changed, removed) = lists.lists();
+    if changed.is_empty() && removed.is_empty() && all_changed.is_empty() && all_removed.is_empty()
+    {
+        return;
+    }
+    for thing in removed.drain(..) {
+        // It can come back in the same round, and then it stands in both.
+        all_changed.remove(&thing);
+        all_removed.insert(thing);
+    }
+    all_changed.extend(changed.drain(..));
+    changed.extend(all_changed.iter());
+    removed.extend(all_removed.iter());
 }
 
 fn notice_requests(mut requests: MessageReader<RequestRedraw>, mut redraw: ResMut<Redraw>) {
@@ -267,15 +326,26 @@ fn notice_lines(
 
 #[cfg(test)]
 mod tests {
+    use std::any::type_name;
+
     use bevy::app::App;
     use bevy::camera::ClearColor;
+    use bevy::color::Color;
     use bevy::ecs::entity::Entity;
     use bevy::ecs::message::Messages;
+    use bevy::math::Vec2;
+    use bevy::mesh::Mesh2d;
+    use bevy::pbr::StandardMaterial;
+    use bevy::pbr::decal::ForwardDecalMaterial;
+    use bevy::sprite::Sprite;
+    use bevy::sprite_render::{
+        ColorMaterial, MeshMaterial2d, SpriteMeshMaterial, TilemapChunkMaterial,
+    };
     use bevy::transform::components::Transform;
     use bevy::window::{CursorLeft, RequestRedraw};
 
     use super::super::tests::{READY, engine, round};
-    use super::{AFTERWARDS, LONGEST, Outlook, Redraw};
+    use super::{AFTERWARDS, Entities2d, Entities3d, LONGEST, Outlook, Redraw};
 
     fn app() -> App {
         let mut app = engine();
@@ -344,6 +414,78 @@ mod tests {
             }
             assert!(round(&mut app));
         }
+    }
+
+    /// A picture is not drawn in each round, for example while the graphics card is busy.
+    #[test]
+    fn a_changed_thing_waits_for_the_next_round_that_draws() {
+        const BUSY: Outlook = Outlook {
+            can_send: false,
+            ..READY
+        };
+        let mut app = app();
+        let things = [(); 2].map(|()| app.world_mut().spawn(Sprite::default()).id());
+        settle(&mut app);
+        let lists = |app: &App| {
+            let lists = app.world().resource::<Entities2d<SpriteMeshMaterial>>();
+            things.map(|thing| {
+                (
+                    lists.changed.contains(&thing),
+                    lists.removed.contains(&thing),
+                )
+            })
+        };
+        let busy_round = |app: &mut App| {
+            app.main_mut().run_default_schedule();
+            let mut redraw = app.world_mut().resource_mut::<Redraw>();
+            assert!(!redraw.decide(BUSY));
+        };
+        let paint = |app: &mut App, thing: Entity, color| {
+            let sprite = Sprite::from_color(color, Vec2::ONE);
+            app.world_mut().entity_mut(thing).insert(sprite);
+        };
+        paint(&mut app, things[0], Color::WHITE);
+        busy_round(&mut app);
+        paint(&mut app, things[1], Color::BLACK);
+        busy_round(&mut app);
+        for _ in 0..3 {
+            busy_round(&mut app);
+            assert_eq!(lists(&app), [(true, false); 2]);
+        }
+        app.world_mut()
+            .entity_mut(things[1])
+            .remove::<(Sprite, Mesh2d, MeshMaterial2d<SpriteMeshMaterial>)>();
+        busy_round(&mut app);
+        assert!(round(&mut app));
+        assert_eq!(lists(&app), [(true, false), (false, true)]);
+        settle(&mut app);
+        assert!(!round(&mut app));
+        assert_eq!(
+            lists(&app),
+            [(false, false); 2],
+            "each one is handed on once"
+        );
+    }
+
+    /// A new kind of material in a later Bevy fails here, and gets its place in `add_to`.
+    #[test]
+    fn every_list_of_changed_things_is_kept() {
+        let app = engine();
+        let components = app.world().components().iter_registered();
+        let mut names: Vec<String> = components
+            .map(|(_, about)| about.name().to_string())
+            .filter(|name| name.contains("NeedingSpecialization"))
+            .collect();
+        let mut kept = [
+            type_name::<Entities3d<StandardMaterial>>(),
+            type_name::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(),
+            type_name::<Entities2d<ColorMaterial>>(),
+            type_name::<Entities2d<SpriteMeshMaterial>>(),
+            type_name::<Entities2d<TilemapChunkMaterial>>(),
+        ];
+        names.sort_unstable();
+        kept.sort_unstable();
+        assert_eq!(names, kept);
     }
 
     #[test]

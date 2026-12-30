@@ -148,6 +148,8 @@ sequenceDiagram
 - **Inputs** get no answer. Each has a number, and a picture says which input it shows. When the
   engine is far behind, it hears that no key and no button is down any more, so none stays down for
   ever. The newest size, focus, modifiers and place of the pointer still arrive.
+- **Problems** come by themselves and name the scene that has them, also when the file is a model.
+  The app forgets them when it asks for the scene again, and the engine then tells them all anew.
 - **Paths** are places in the project. The one who gets a path resolves it before it touches a
   file.
 - **When the engine dies,** every open question ends at once. The app knows which project and
@@ -156,11 +158,16 @@ sequenceDiagram
   closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
   refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
   the engine, one end can be chance: the system or a person can end a program at any moment. So the
-  app opens the scene once more, and leaves it closed when the engine ends a second time before a
-  picture shows the scene. A scene that makes the engine
-  panic after its first picture is not found.
-- **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
-  it. The engine only counts as there when its main loop gets to its messages. The time that the
+  app opens the scene once more, and leaves it closed when the engine ends a second time in a row
+  while it opens. Any picture shows that the engine works, and then the counting begins anew, also
+  after the tab closed or the person started the 3D view again. A scene that ends the engine after
+  its first picture stays closed after the third time. An hour of work in between begins that
+  counting anew. `scenes.toml` in the data folder keeps these scenes, so the project opens the next
+  time without starting them, until a person opens one again and a picture shows it. A scene is not in
+  it when the engine named a lost graphics card, the system or its own mistake as the reason. Then the
+  pauses begin anew for the other scenes.
+- **When the engine hangs,** the app says so after 5 seconds, or after 2 minutes while the engine says that it
+  works on a scene, and nothing in the app waits for it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
 - **When either side sends rubbish,** the connection ends and says what was wrong. A message that
   is only unknown, as from a newer version, is refused, and the connection stays.
@@ -173,10 +180,30 @@ panel covers. While a panel changes size, the last picture fills it until the ne
 
 ### Agent terminal
 
-A terminal panel runs the vendor's CLI in a pseudo-terminal with the project as
-its working directory. The starting point is the terminal of condr, listed
-in the [reuse map](reuse.md), on the core of Alacritty
-([ADR 0003](adr/0003-run-vendor-clis.md)).
+The crate `wrensmith_terminal` is built, and the main window does not show it yet. Its panel runs any
+program in a pseudo-terminal, unchanged, and knows no tool by name
+([ADR 0003](adr/0003-run-vendor-clis.md), [ADR 0043](adr/0043-terminal.md)). The core is
+`alacritty_terminal`.
+
+```mermaid
+flowchart LR
+  PROG["Program"] -->|bytes| OUT["Thread that reads"]
+  OUT -->|16 buffers of 16 KiB| SCREEN["Thread with the screen"]
+  SCREEN -->|one frame after each drawn one| PANEL["Panel"]
+  PANEL -->|keys, mouse, paste, size| SCREEN
+  SCREEN -->|bytes| IN["Thread that writes"]
+  IN --> PROG
+```
+
+- **Speed.** The window draws a finished frame and never waits for the program. When all buffers are
+  full, the program waits. A terminal that nobody sees makes no frames, and one at rest has only
+  threads that sleep.
+- **Memory.** At most 10,000 older lines are kept, or fewer in a very wide window, so that they take at
+  most 60 MB. Marks above letters and addresses have a limit of 32 MB together.
+- **States.** `State` is starting, running, ended with a code, or could not start with the reason.
+  `TerminalEvent` also tells that a program is busy, went quiet or rang the bell. A terminal cannot
+  know that a program waits for an answer. The hooks of a tool can, and they belong to its adapter.
+- **Text stays here.** The text of a terminal is never written to a file or a log.
 
 An adapter describes each CLI: how to find it, how to read its version, how to
 register an MCP server, and how it reports that it is working, waiting or finished.
@@ -337,11 +364,16 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   Such programs share a list of at most one second old, so together they read at most one each
   second. A list takes about 7 ms on a Mac with 490 processes. While someone waits for programs
   to end, lists are read more often. Nothing is read while nothing runs.
-- **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
-  it the same program, arguments and environment, and `Programs::adopt` ends that program
-  with the app. It uses `fork` on macOS too, and we cannot change that without a copy of our
-  own. The danger is over when the first watch on files has begun, so the app begins that watch
-  and waits for it before it opens a terminal.
+- **Terminal.** `Programs::start_in_terminal` starts a program in a pseudo-terminal, with the same
+  checks, environment and end as any other. On macOS and Linux it opens the terminal with `rustix`, and
+  asks a program to end with `SIGHUP`, as a terminal does when its window closes. On Windows
+  `alacritty_terminal` opens ConPTY. An app that a script started with `&` ignores Ctrl+C, and its
+  programs in a terminal do not. On macOS the app keeps the terminal open until the program ended,
+  because the system drops words that nobody read within a second. The program sees `TERM=xterm-256color`, and no variable of the
+  terminal that Wrensmith itself was started from. Names that begin like a terminal, such as `KITTY_`,
+  go by a rule, and a short list has the others. Settings such as `KITTY_CONFIG_DIRECTORY` stay.
+- **Closing a terminal on Windows.** Before Windows 11 24H2, closing waits until somebody has read all
+  that the program still writes. So one thread closes and another one reads.
 
 What it does not do:
 
@@ -351,8 +383,8 @@ What it does not do:
   - A subreaper (`PR_SET_CHILD_SUBREAPER`) becomes the parent of what its descendants leave
     behind. The guard cannot do it for our programs, because they are children of the app. The
     app itself would then get every such process, also the browser that a tool opened, and could
-    not tell which program it came from. It would have to collect them all, beside GPUI Kit and
-    the terminal, which collect their own. And when the app is killed they go to the next
+    not tell which program it came from. It would have to collect them all, beside GPUI Kit,
+    which collects its own. And when the app is killed they go to the next
     parent, so the guard still does not know them.
   - A control group holds everything that a program starts. An app of a user may only make one
     through `systemd`, which not every Linux has. It would also end what a tool leaves running
@@ -364,17 +396,14 @@ What it does not do:
 
   So all systems with a guard keep the same promise. A program that needs more gets its own
   decision.
-- The terminal collects its own program. After that program ended, its session is lost when
-  all processes in it were replaced by new ones within 3 seconds, because a look comes every 2
-  seconds and may use a list that is 1 second old.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when
   the app and its guard are both killed.
 - An app that is killed in the moment between a start and writing it down leaves that program
   running.
 - On Windows, a program without a window does not hear that it is asked to end. A program in
-  the terminal joins its job just after its start there, so a child from before that moment
-  stays outside. The terminal gives its program every variable of the app, and
-  `ForTerminal::left_out` names the ones that should have gone.
+  the terminal joins its job just after its start there. The app then looks for what it already
+  started and puts that into the job too. Only something whose parent is gone by then stays outside. A
+  variable cannot be left out there, so it is empty.
 
 ### Opening, making and building a project
 
@@ -423,6 +452,44 @@ trust, and a build asks for a new one each time.
 What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
 milliseconds to minutes. It does not tell where a project without Git was downloaded from.
 
+### Git
+
+The part without a window is built, in `wrensmith_git`. The screens are not.
+[ADR 0035](adr/0035-git-in-the-app.md) has the reasons.
+
+- **`GitProgram::open`** finds the Git of the computer, once for the app. `NoGit` says what is missing and
+  how to get it. `look_at` and `copy` get a project from an `Address`. The new folder is a stranger, so
+  the app asks for trust as for any other one.
+- **`GitProgram::repository`** takes a `TrustedGit` and gives a `Repository`, which does everything else:
+  `state`, `changes`, `commit`, `branches`, `switch`, `fetch`, `pull`, `push`, `throw_away`.
+- **`Watch`** hears the progress and the questions of a command, and stops it. A step that writes files goes
+  to its end, because stopping it would leave half of each side.
+- **Questions.** Git and SSH start the app again to ask for a password, a passphrase or a new server
+  (`GIT_ASKPASS`, `SSH_ASKPASS`). The second program sends the question through a private channel and
+  prints the answer. So `main` calls `ask::answer_for_git` right after `guard::stand_when_asked`, before
+  anything else. `GitProgram::open` wants the `Ready` that it gives back. The screen gets a `Question` and
+  answers it. Dropping it says no. No answer is stored.
+- **`GitError`** holds a `Problem`, what helps (`NextStep`) and the full words of Git without a sign-in in
+  them.
+- **Choosing lines.** `ChosenLines` has the ticks for the parts and lines of one file. A commit is made
+  in a private copy of the index, so what somebody put into the index with another tool stays there.
+- **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
+  `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
+  `what_leaving_changes` and `leave`.
+- **After a crash** `State::left_behind` names a folder in the project with files that were on their way
+  out. Tell the person, show the folder, and offer `put_back`. It moves files to free places only. What does
+  not fit stays in the folder, and the state names it until the person deletes it. Git, a commit and the
+  checkpoints pass over the folder. The app remembers its folders in `thrown-away` in its data. With
+  `LeftState::NotKnown` it has no such note. Show the folder then, without the offer.
+- **The proof** for both is an `InCheckpoint`. Implement it for a type that only the function
+  that records a checkpoint makes. It has to say no for each file in `Checkpoints::left_out`, and to compare
+  the content with `Checkpoints::file`.
+- **`tidy`** belongs in the background after a fetch or a commit. Git does not clean up by itself in our
+  commands.
+
+Reading never writes to the index. Everything waits for Git, so it runs in the background, and two commands
+that change a repository must not run at the same time.
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -445,9 +512,29 @@ app measured. Tasks are stored under `.wrensmith/`.
 
 ### Checkpoints
 
-A checkpoint is a commit in a separate Git store that Wrensmith keeps outside the
-project ([ADR 0007](adr/0007-git-checkpoints.md)). The project's own repository is
-never written to.
+The part without a window is built, in `wrensmith_checkpoint`. The screens and the call before an AI
+session are not. [ADR 0007](adr/0007-git-checkpoints.md) has the reasons.
+
+A checkpoint is the state of every file of a project that belongs in it. It lies in
+`checkpoints` in the data folder of the app. No program starts for it, neither Git nor one that the
+project names, and the repository of the project is never written to.
+
+- **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
+  some that only possibly belong to it. Show them, and answer with `Stores::choose`.
+- **`Checkpoints::record`** keeps the present state. `left_out` says what is not in it and why, and
+  `would_leave_out` says that before the first one.
+- **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
+  both sides.
+- **`restore`** records the present state and then brings the earlier one back. `Restored` names what
+  stayed as it is. `NoRights` and `InUse` name what is in the way, and nothing has changed then.
+- **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
+  middle goes on or back with `finish`.
+- **`fetch_from_disks`** belongs after that, and whenever a disk comes back. `Restored::not_connected` names
+  the disks that were away when a restore looked for them. A text that somebody wrote there comes back with this.
+- **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
+
+Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except
+while the files of a restore get their names.
 
 ## The main loop
 
@@ -483,17 +570,19 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
+| `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
-| `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
+| `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |
-| `wrensmith_checkpoint` | Checkpoints in Git | No |
+| `wrensmith_checkpoint` | Recording a project, comparing it and bringing it back | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |
 | `wrensmith_mcp` | The MCP server and its tools | No |
 
