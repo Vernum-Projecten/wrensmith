@@ -21,6 +21,15 @@ Read `.claude/rules/engine.md`, `docs/adr/0013-own-engine.md` and
 - Prove behaviour in a small `App` with a test. For something visible, also run it and look
   at a picture.
 
+## Sharing the computer
+
+Several agents work at the same time, also in the same temporary folder.
+
+- Make a folder of your own there, named after the issue or the commit, with every script, log,
+  copy and build of yours in it. Never write beside it.
+- End a program only by its own number, and only when you started it. Never by its name.
+- Give Cargo at most 6 jobs (`CARGO_BUILD_JOBS=6`), unless the main session says otherwise.
+
 ## Before you hand back
 
 - Run the checks for what you changed, and read their output. With code that is
