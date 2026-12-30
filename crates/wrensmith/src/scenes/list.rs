@@ -55,7 +55,13 @@ impl SceneList {
                     }
                 }),
                 // The person comes back from another program, which can have made a scene.
-                cx.observe_window_activation(window, |this, window, _| this.look_again(window)),
+                cx.observe_window_activation(window, |this, window, _| {
+                    if let Some(look) = &this.look
+                        && window.is_window_active()
+                    {
+                        look.at_once();
+                    }
+                }),
             ],
             project,
             folder: None,

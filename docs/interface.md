@@ -117,8 +117,9 @@ project opens in it with these panels. A bar shows only what works.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
   tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
-  while the window is in front, and later in a very large game. The tabs open again with the project. `Mod+W` closes one while it has the
-  focus, and a middle click does too.
+  while the window is in front, and at once when the window comes back. In a very large game, or while
+  the computer is very busy, it takes longer. The tabs open again with the project. `Mod+W` closes one
+  while it has the focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
 - **Problems**, at the bottom, has what the compiler says, and what the 3D view says about the open
