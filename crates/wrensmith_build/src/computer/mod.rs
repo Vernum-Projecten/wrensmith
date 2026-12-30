@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use semver::Version;
 use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
-use wrensmith_project::settings::{CARGO, GIT, ProgramPlace, Settings};
+use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::{System, bevy};
 
 use crate::ask::{Answer, ask};
@@ -142,19 +142,23 @@ impl Places {
     }
 }
 
-/// Takes the places of Git and Cargo from the settings of the user. They count from the next start on.
+/// Takes the places of Git and Cargo that the user chose. They count from the next start on.
 ///
-/// Call it when the app opens [`Programs`], and each time that the settings changed. It waits for nothing.
-/// These settings never come from a project. Afterwards look at the parts again, because another Git
-/// can be too old, and ask again where Git keeps its settings.
-pub fn use_places(programs: &Programs, settings: &Settings) {
-    for (name, setting) in [("git", &GIT), ("cargo", &CARGO)] {
-        let place = match settings.get(setting) {
+/// Call it when the app opens [`Programs`], and each time that a choice changes, also one that could not be
+/// saved. It waits for nothing. The places come from [`GIT`] and [`CARGO`] or from the user in the app, and never
+/// from a project. Afterwards look at the parts again, because another Git can be too old, and ask again
+/// where Git keeps its settings.
+///
+/// [`GIT`]: wrensmith_project::settings::GIT
+/// [`CARGO`]: wrensmith_project::settings::CARGO
+pub fn use_places(programs: &Programs, git: &ProgramPlace, cargo: &ProgramPlace) {
+    for (name, place) in [("git", git), ("cargo", cargo)] {
+        let place = match place {
             ProgramPlace::System => None,
             ProgramPlace::At(path) => Some(UserChoice::made_by_the_user(path.to_path())),
         };
         if let Err(error) = programs.choose(name, place) {
-            // The settings take full paths only.
+            // A place holds full paths only.
             tracing::warn!(%error, "the place of a program does not count");
         }
     }

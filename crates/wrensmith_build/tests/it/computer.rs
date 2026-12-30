@@ -8,10 +8,8 @@ use std::fs;
 use wrensmith_build::computer::{
     Checked, Help, Part, Places, State, WhyUnknown, check, use_places,
 };
-use wrensmith_project::settings::{
-    CARGO, FullPath, GIT, Place, ProgramPlace, Settings, SettingsFiles,
-};
-use wrensmith_project::{Build, Folders, System, bevy};
+use wrensmith_project::settings::{FullPath, ProgramPlace};
+use wrensmith_project::{System, bevy};
 
 use crate::support::{Answer, App};
 
@@ -118,15 +116,9 @@ fn what_cannot_be_checked_is_unknown() -> Answer {
     Ok(())
 }
 
-/// The settings of a user who chose these files, as the app reads them.
-fn settings(app: &App, git: &str, cargo: &str) -> Result<Settings, Box<dyn std::error::Error>> {
-    let folders = Folders::inside(&app.path("app"), Build::Release);
-    let files = SettingsFiles::new(&folders);
-    for (setting, name) in [(&GIT, git), (&CARGO, cargo)] {
-        let path = FullPath::new(&app.path(name)).ok_or("no full path")?;
-        files.set(Place::User, setting, &ProgramPlace::At(path))?;
-    }
-    Ok(files.read(None))
+fn at(app: &App, name: &str) -> Result<ProgramPlace, Box<dyn std::error::Error>> {
+    let path = FullPath::new(&app.path(name)).ok_or("no full path")?;
+    Ok(ProgramPlace::At(path))
 }
 
 #[test]
@@ -143,7 +135,8 @@ fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
     assert_eq!(state(Part::Git), found("2.54.0"));
     use_places(
         &programs,
-        &settings(&computer.app, "mine/git", "mine/cargo")?,
+        &at(&computer.app, "mine/git")?,
+        &at(&computer.app, "mine/cargo")?,
     );
     assert_eq!(state(Part::Git), found("2.60.0"));
     assert_eq!(state(Part::Rust), found("1.102.0"));
@@ -154,13 +147,14 @@ fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
     fs::write(&broken, "#!/no/such/shell\n")?;
     use_places(
         &programs,
-        &settings(&computer.app, "gone/git", "broken/cargo")?,
+        &at(&computer.app, "gone/git")?,
+        &at(&computer.app, "broken/cargo")?,
     );
     let gone = |place| State::Unknown(WhyUnknown::ChosenDoesNotStart(place));
     assert_eq!(state(Part::Git), gone(computer.app.path("gone/git")));
     assert_eq!(state(Part::Rust), gone(broken));
 
-    use_places(&programs, &Settings::default());
+    use_places(&programs, &ProgramPlace::System, &ProgramPlace::System);
     assert_eq!(state(Part::Git), found("2.54.0"));
     assert_eq!(state(Part::Rust), found("1.101.0"));
     Ok(())
