@@ -8,6 +8,8 @@
 //! - `host/game/disk`: a second disk inside a project
 //! - `full`: a disk of about 40 MB
 //!
+//! The tests with `disk_of_its_own` make one themselves, on macOS.
+//!
 //! With `TMPDIR` on one of them the random tests run there as well.
 
 use std::fs;
@@ -202,5 +204,124 @@ fn a_full_disk_does_not_stay_full() -> Answer {
     far.clean_up(Rule::default(), SystemTime::now(), &quiet())?;
     assert_eq!(checkpoints.bytes()?, before);
     checkpoints.record(asked("two"), &quiet())?;
+    Ok(())
+}
+
+/// A disk in a project that a test can take away.
+#[cfg(target_os = "macos")]
+struct Disk {
+    image: PathBuf,
+    at: PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl Disk {
+    #[expect(clippy::disallowed_types, reason = "only the system makes disks")]
+    fn tool(arguments: &[&std::ffi::OsStr]) -> Answer {
+        let done = std::process::Command::new("/usr/bin/hdiutil")
+            .args(arguments)
+            .output()?;
+        if done.status.success() {
+            Ok(())
+        } else {
+            Err(format!("{arguments:?}: {done:?}").into())
+        }
+    }
+
+    fn make(world: &World) -> Result<Self, Box<dyn std::error::Error>> {
+        let (image, at) = (world.path("disk.dmg"), world.game().join("disk"));
+        let start = ["create", "-size", "20m", "-fs", "APFS"].map(AsRef::as_ref);
+        Self::tool(&[&start[..], &[image.as_os_str()]].concat())?;
+        fs::create_dir_all(&at)?;
+        let disk = Self { image, at };
+        disk.connect()?;
+        Ok(disk)
+    }
+
+    fn connect(&self) -> Answer {
+        let start = ["attach", "-nobrowse", "-mountpoint"].map(AsRef::as_ref);
+        let places = [self.at.as_os_str(), self.image.as_os_str()];
+        Self::tool(&[&start[..], &places[..]].concat())
+    }
+
+    fn take_away(&self) -> Answer {
+        let words = ["detach", "-force"].map(AsRef::as_ref);
+        Self::tool(&[&words[..], &[self.at.as_os_str()]].concat())
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Disk {
+    fn drop(&mut self) {
+        let _gone = self.take_away();
+    }
+}
+
+/// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
+#[cfg(target_os = "macos")]
+fn stopped_with_a_held_file() -> Result<(Disk, World), Box<dyn std::error::Error>> {
+    use std::io::Write as _;
+    let world = World::new()?;
+    let disk = Disk::make(&world)?;
+    for text in ["first", "second"] {
+        world.write("disk/a", text)?;
+        world.write("disk/z", text)?;
+        if text == "first" {
+            world.record()?;
+        }
+    }
+    let mut held = fs::File::options().write(true).open(disk.at.join("a"))?;
+    assert!(!crate::stopped::restore_and_end(
+        world.around(),
+        "changing 1"
+    )?);
+    held.write_all(b"held text")?;
+    Ok((disk, world))
+}
+
+/// Our folder lies on the disk, and no other folder there may take a file.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "it makes a disk"]
+fn disk_of_its_own_that_becomes_a_repository() -> Answer {
+    for way in [
+        wrensmith_checkpoint::Way::On,
+        wrensmith_checkpoint::Way::Back,
+    ] {
+        let (disk, world) = stopped_with_a_held_file()?;
+        world.write("disk/.git/HEAD", "ref: refs/heads/main\n")?;
+        world.write("disk/a", "written since")?;
+        let checkpoints = world.open()?;
+        checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        assert_eq!(checkpoints.unfinished(&quiet())?, None);
+        assert_eq!(fs::read(disk.at.join("a"))?, b"written since");
+        let newest = checkpoints.list()?.0.first().ok_or("none")?.id;
+        let held = checkpoints.file(newest, "a 1".as_ref(), 99, &quiet())?;
+        assert_eq!(held.as_deref(), Some(&b"held text"[..]), "{way:?}");
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "it makes a disk"]
+fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
+    for way in [
+        wrensmith_checkpoint::Way::On,
+        wrensmith_checkpoint::Way::Back,
+    ] {
+        let (disk, world) = stopped_with_a_held_file()?;
+        disk.take_away()?;
+        let checkpoints = world.open()?;
+        let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        assert_eq!(finished.ok_or("nothing")?.not_connected.len(), 1);
+        assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
+        disk.connect()?;
+        let back = checkpoints.fetch_from_disks(&quiet())?;
+        let [one] = back.as_slice() else {
+            return Err(format!("{way:?}: {back:?}").into());
+        };
+        assert_eq!(fs::read(world.game().join(one.now.raw()))?, b"held text");
+    }
     Ok(())
 }

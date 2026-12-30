@@ -60,7 +60,7 @@ mod written;
 
 pub use compare::Changes;
 pub use error::{RestoreError, StoreError};
-pub use restore::{Restored, Unfinished, Way, WhyKept};
+pub use restore::{GivenBack, Restored, Unfinished, Way, WhyKept};
 pub use scan::{LeftOut, Why};
 pub use store::{
     Candidate, Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NeededBy, NewCheckpoint,

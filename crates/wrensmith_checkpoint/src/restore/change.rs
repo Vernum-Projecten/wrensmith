@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,14 +11,13 @@ use wrensmith_project::{
     Links, create_private_folder, flush_folder, move_to_free_name, open_real_file, swap,
 };
 
-use super::journal::Found;
 use super::plan::{Old, Plan, Put, WhyKept};
 use super::stage::Stage;
 use crate::Work;
 use crate::contents::Hash;
 use crate::listing::Entry;
 use crate::rights::Rights;
-use crate::scan::{Stamp, has_real_parents, is_repository};
+use crate::scan::{Stamp, has_real_parents};
 use crate::work::Step;
 
 /// Where the change of a project stopped.
@@ -314,64 +312,6 @@ fn halt(path: &Path, source: io::Error) -> Halt {
     }
 }
 
-/// Gives a file of the user in our folder a place in the project again, and says which one.
-///
-/// It never replaces anything, because nobody knows whether what stands there is recorded. When its own
-/// place is taken, it gets a free name in the same folder, or in one above when that folder is no
-/// folder any more or belongs to another repository.
-pub(super) fn give_back(root: &Path, found: &Found) -> io::Result<PathBuf> {
-    let folder = found.path.parent().unwrap_or(Path::new(""));
-    let mut failed = io::Error::from(io::ErrorKind::NotFound);
-    if can_take(root, folder) {
-        let made = create_private_folder(&root.join(folder));
-        match made.and_then(|()| move_to_free_name(&found.at, &root.join(&found.path))) {
-            Ok(()) => return Ok(found.path.clone()),
-            Err(error) => failed = error,
-        }
-    }
-    let there = folder.ancestors().filter(|above| can_take(root, above));
-    for above in there.filter(|above| root.join(above).is_dir()) {
-        for number in 1..=MOST_NAMES {
-            let path = above.join(numbered(&found.path, number));
-            match move_to_free_name(&found.at, &root.join(&path)) {
-                Ok(()) => return Ok(path),
-                Err(error) => failed = error,
-            }
-            if failed.kind() != io::ErrorKind::AlreadyExists {
-                break;
-            }
-        }
-    }
-    Err(failed)
-}
-
-/// Says whether a file of ours may stand in a folder. One that does not exist yet can be made.
-fn can_take(root: &Path, folder: &Path) -> bool {
-    let within = folder.ancestors();
-    let mut within = within.take_while(|above| !above.as_os_str().is_empty());
-    within.all(|above| {
-        let full = root.join(above);
-        match full.symlink_metadata() {
-            Ok(there) => there.is_dir() && !is_repository(&full),
-            Err(error) => is_nothing(&error),
-        }
-    })
-}
-
-/// Puts a number before the end of a name, so that the file still opens in the same program.
-fn numbered(path: &Path, number: u32) -> OsString {
-    let mut name = path.file_stem().unwrap_or_default().to_owned();
-    name.push(format!(" {number}"));
-    if let Some(end) = path.extension() {
-        name.push(".");
-        name.push(end);
-    }
-    name
-}
-
-/// So many names are tried for a file whose place is taken.
-const MOST_NAMES: u32 = 1_000;
-
 /// Says whether a file is what was recorded, and reads it only when the system says that it changed.
 fn is_same(found: &fs::Metadata, full: &Path, old: &Old) -> io::Result<bool> {
     let is_untouched = !found.is_symlink() && old.stamp == Some(Stamp::of(found));
@@ -480,7 +420,7 @@ fn present(root: &Path, path: &Path) -> io::Result<Present> {
     }
 }
 
-fn is_nothing(error: &io::Error) -> bool {
+pub(super) fn is_nothing(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory

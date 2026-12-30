@@ -35,7 +35,9 @@ pub(super) struct Stage {
 struct Folder {
     /// Its path from the folder of the project.
     path: PathBuf,
-    folder: TempDir,
+    made: TempDir,
+    /// Where another disk begins that it lies on.
+    disk: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -133,9 +135,11 @@ impl Stage {
             .position(|one| one.path.parent().is_some_and(|parent| parent == highest));
         let place = match place {
             Some(place) => place,
-            None => match self.make(root, &highest) {
+            None => match self.make(root, &highest, &highest) {
                 // The highest folder of a disk often belongs to the system.
-                Err(error) if is_refused(&error) && highest != above => self.make(root, above)?,
+                Err(error) if is_refused(&error) && highest != above => {
+                    self.make(root, above, &highest)?
+                }
                 made => made?,
             },
         };
@@ -146,7 +150,7 @@ impl Stage {
             // NOTE: rename(2) of Linux; one disk can be connected at two places, and then the system
             // moves nothing between them.
             Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-                let own = self.make(root, above)?;
+                let own = self.make(root, above, above)?;
                 self.probe(root, above, own)?;
                 Ok(own)
             }
@@ -155,7 +159,8 @@ impl Stage {
         }
     }
 
-    fn make(&mut self, root: &Path, above: &Path) -> io::Result<usize> {
+    /// Makes a folder of ours in a folder of the project. Its disk begins at `disk`.
+    fn make(&mut self, root: &Path, above: &Path, disk: &Path) -> io::Result<usize> {
         let mut builder = tempfile::Builder::new();
         builder.prefix(RESTORING);
         #[cfg(unix)]
@@ -167,7 +172,9 @@ impl Stage {
         let name = folder.path().file_name().unwrap_or_default();
         self.folders.push(Folder {
             path: above.join(name),
-            folder,
+            made: folder,
+            // The first disk is the one of the project, which cannot go away alone.
+            disk: (!disk.as_os_str().is_empty()).then(|| disk.to_owned()),
         });
         Ok(self.folders.len().saturating_sub(1))
     }
@@ -175,7 +182,7 @@ impl Stage {
     /// Moves an empty file into a folder and out again. Only that says for sure whether it works.
     fn probe(&self, root: &Path, above: &Path, folder: usize) -> io::Result<()> {
         let folder = self.folders.get(folder).ok_or(io::ErrorKind::NotFound)?;
-        let probe = folder.folder.path().join("probe");
+        let probe = folder.made.path().join("probe");
         let mut name = folder.path.file_name().unwrap_or_default().to_owned();
         name.push("-probe");
         let there = root.join(above).join(name);
@@ -194,15 +201,17 @@ impl Stage {
             .folders
             .get(spot.folder)
             .ok_or(io::ErrorKind::NotFound)?;
-        Ok(folder.folder.path().join(format!("{}{what}", spot.number)))
+        Ok(folder.made.path().join(format!("{}{what}", spot.number)))
     }
 
     pub(super) fn is_ready(&self, path: &Path) -> bool {
         self.ready.contains(path)
     }
 
-    pub(super) fn folders(&self) -> Vec<PathBuf> {
-        self.folders.iter().map(|one| one.path.clone()).collect()
+    /// Lists our folders, each with the place of its disk when that is another one.
+    pub(super) fn folders(&self) -> impl Iterator<Item = (&Path, Option<&Path>)> {
+        let folders = self.folders.iter();
+        folders.map(|one| (one.path.as_path(), one.disk.as_deref()))
     }
 
     /// Lists the paths that change, each at the place of its number.
@@ -215,7 +224,7 @@ impl Stage {
     /// Leaves our folders to the note. From then on they can hold files of the user.
     pub(super) fn keep(&mut self) {
         for folder in &mut self.folders {
-            folder.folder.disable_cleanup(true);
+            folder.made.disable_cleanup(true);
         }
     }
 
@@ -253,8 +262,8 @@ impl Stage {
             plan.kept.push((path, WhyKept::NoLinks));
         }
         for folder in &self.folders {
-            flush_folder(folder.folder.path());
-            if let Some(above) = folder.folder.path().parent() {
+            flush_folder(folder.made.path());
+            if let Some(above) = folder.made.path().parent() {
                 flush_folder(above);
             }
         }
@@ -365,12 +374,12 @@ fn link(target: &Written, to_folder: bool, at: &Path) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-fn make_link(target: &Path, _to_folder: bool, at: &Path) -> io::Result<()> {
+pub(super) fn make_link(target: &Path, _to_folder: bool, at: &Path) -> io::Result<()> {
     std::os::unix::fs::symlink(target, at)
 }
 
 #[cfg(windows)]
-fn make_link(target: &Path, to_folder: bool, at: &Path) -> io::Result<()> {
+pub(super) fn make_link(target: &Path, to_folder: bool, at: &Path) -> io::Result<()> {
     if to_folder {
         std::os::windows::fs::symlink_dir(target, at)
     } else {

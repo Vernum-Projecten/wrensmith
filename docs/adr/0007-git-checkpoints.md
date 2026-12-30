@@ -51,7 +51,8 @@ starts no program.
 
    When the folder of the project itself goes away in the meantime, there is no checkpoint.
 
-   A file that Git tracks although a rule ignores it is left out too.
+   A file that Git tracks although a rule ignores it is left out too. A secret, and another repository, stays
+   out and is never changed, also in a folder that is left out as a whole.
 6. **Restoring** records the present state first, and compares everything that will go with what the store
    really has. It then writes every earlier file into a folder of ours in the project and compares its
    SHA-256. Only you can open that folder, and a second disk in the project gets one of its own. Only then a
@@ -62,6 +63,9 @@ starts no program.
    back. Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that
    somebody wrote to after it went, because a program still had it open, gets its place back. When something
    else stands there by now, it gets a free name nearby, such as `scene 1.ron`. Nothing is replaced for it.
+   When its own disk has no folder for it, because somebody made a repository there, it is copied to one of
+   the project. A second disk that is not connected does not keep the restore from ending. The answer names
+   that disk, and a text on it comes back into the project when the disk does. Both checkpoints stay until then.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:

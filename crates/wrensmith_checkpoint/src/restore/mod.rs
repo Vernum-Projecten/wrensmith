@@ -12,9 +12,11 @@
 //! - `plan`: what has to happen
 //! - `stage`: gets the files ready
 //! - `change`: changes the project
+//! - `give_back`: gives what a crash left in our folder a place again
 //! - `journal`: the note
 
 mod change;
+mod give_back;
 mod journal;
 mod plan;
 mod stage;
@@ -29,6 +31,7 @@ pub(crate) use journal::Journal;
 pub use plan::WhyKept;
 
 use change::{Change, Clock};
+use give_back::Given;
 use journal::Found;
 use plan::{Old, Plan};
 use stage::Stage;
@@ -51,6 +54,19 @@ pub struct Restored {
     pub removed: Vec<Foreign<PathBuf>>,
     /// What stayed as it is now, and why. The project is not quite as it was there.
     pub kept: Vec<(Foreign<PathBuf>, WhyKept)>,
+    /// Where disks belong that were connected when an earlier try stopped, and are not now. A text can
+    /// lie there that somebody wrote in that moment. [`Checkpoints::fetch_from_disks`] gets it later.
+    pub not_connected: Vec<Foreign<PathBuf>>,
+}
+
+/// A file that a crash left in a folder of ours, and that stands in the project again.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct GivenBack {
+    /// The file that somebody wrote to.
+    pub file: Foreign<PathBuf>,
+    /// Where it stands now. That is another name when something else took its place.
+    pub now: Foreign<PathBuf>,
 }
 
 /// A restore that stopped in the middle, for example when the computer went out.
@@ -143,6 +159,30 @@ impl Checkpoints {
             .map(Some)
     }
 
+    /// Gets files of the user from a disk that was not connected when a restore was finished.
+    ///
+    /// Ask when a project opens, and when a disk comes back. Without such a disk nothing happens. What no
+    /// checkpoint has comes back into the project, under a free name when its own is taken.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RestoreError`] when a file cannot get a place. It waits until the next time then.
+    pub fn fetch_from_disks(&self, work: &Work<'_>) -> Result<Vec<GivenBack>, RestoreError> {
+        let open = self.hold(work)?;
+        let waiting = Journal::waiting(self.folder())?;
+        if waiting.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut back = Vec::new();
+        for journal in &waiting {
+            // A checkpoint has the rest, and nobody writes to a file whose disk was away.
+            let (_rest, given) = self.give_back(&open, journal, work)?;
+            back.extend(given);
+        }
+        Journal::wait_on(&waiting, self.folder(), self.root().folder())?;
+        Ok(back)
+    }
+
     /// Returns the note of a restore that changed something. One that did not is cleaned up here.
     fn stopped(&self) -> Result<Option<Journal>, StoreError> {
         let Some(mut journal) = Journal::open(self.folder())? else {
@@ -165,7 +205,7 @@ impl Checkpoints {
     ) -> Result<Restored, RestoreError> {
         let root = self.root().folder();
         let rest = match &earlier {
-            Some(journal) => self.give_back(open, journal, work)?,
+            Some(journal) => self.give_back(open, journal, work)?.0,
             None => Vec::new(),
         };
         let wanted = self.state(open, &Kept::open(self.folder(), to)?)?;
@@ -174,12 +214,11 @@ impl Checkpoints {
         let (present_id, mut plan) = self.record_whole(open, &wanted, &also, clock, work)?;
         // Both ways of an earlier restore stay as they are, however often it stops.
         let mut journal = earlier.unwrap_or_else(|| Journal::new(present_id, to));
-        let before = journal.before;
         journal.forget_gone(root);
         if plan.is_empty() {
             let kept = self.last_look(&journal, &rest)?;
             journal.close(self.folder(), root)?;
-            return Ok(restored(before, &plan, &kept));
+            return Ok(restored(&journal, &plan, &kept, root));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -188,7 +227,7 @@ impl Checkpoints {
             ));
         }
         let mut stage = Stage::new(root, &plan)?;
-        journal.begin(to, &stage.folders(), &stage.places());
+        journal.begin(root, to, stage.folders(), &stage.places());
         journal.save(self.folder())?;
         let filled = stage.fill(&mut plan, &open.contents, work);
         if let Err(error) = filled.and_then(|()| Ok(work.check()?)) {
@@ -203,6 +242,7 @@ impl Checkpoints {
         // From here on the folders belong to the note.
         stage.keep();
         let changed = Change::new(root, &plan, &stage, clock).run(work);
+        let before = journal.before;
         let mut kept = changed.map_err(|halt| RestoreError::Halted {
             before,
             path: halt.path.into(),
@@ -210,7 +250,7 @@ impl Checkpoints {
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
         journal.close(self.folder(), root)?;
-        Ok(restored(before, &plan, &kept))
+        Ok(restored(&journal, &plan, &kept, root))
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.
@@ -297,13 +337,13 @@ impl Checkpoints {
     ///
     /// That happens when somebody wrote to a file in the moment in which it went, or still had it open.
     /// What a checkpoint has comes back, for another look at the end. Our own files go, because the
-    /// next try writes them again.
+    /// next try writes them again. The second list says what stands where.
     fn give_back(
         &self,
         open: &Open,
         journal: &Journal,
         work: &Work<'_>,
-    ) -> Result<Vec<Rest>, RestoreError> {
+    ) -> Result<(Vec<Rest>, Vec<GivenBack>), RestoreError> {
         let root = self.root().folder();
         let mut states = BTreeMap::new();
         for id in [journal.before, journal.to] {
@@ -313,7 +353,7 @@ impl Checkpoints {
                 states.insert(id, state);
             }
         }
-        let mut rest = Vec::new();
+        let (mut rest, mut back) = (Vec::new(), Vec::new());
         for found in journal.left_behind(root) {
             work.check()?;
             let entry = |id| {
@@ -352,10 +392,17 @@ impl Checkpoints {
                     drop(std::fs::remove_file(&found.at));
                 }
                 Some((_, entry)) => rest.push(Rest { found, entry }),
-                None => drop(give_back(root, journal, &found)?),
+                None => {
+                    let given = give_back(root, journal, &found)?;
+                    back.push(GivenBack {
+                        file: found.path.clone().into(),
+                        now: given.path.into(),
+                    });
+                    rest.extend(given.copied.map(|entry| Rest { found, entry }));
+                }
             }
         }
-        Ok(rest)
+        Ok((rest, back))
     }
 
     /// Looks once more at what an earlier try took away, just before it goes for good.
@@ -367,16 +414,16 @@ impl Checkpoints {
         let mut kept = BTreeMap::new();
         for Rest { found, entry } in rest {
             if !change::is_recorded(&found.at, entry).unwrap_or(false) {
-                let path = give_back(self.root().folder(), journal, found)?;
-                kept.insert(path, WhyKept::ChangedMeanwhile);
+                let given = give_back(self.root().folder(), journal, found)?;
+                kept.insert(given.path, WhyKept::ChangedMeanwhile);
             }
         }
         Ok(kept)
     }
 }
 
-fn give_back(root: &Path, journal: &Journal, found: &Found) -> Result<PathBuf, RestoreError> {
-    change::give_back(root, found).map_err(|source| RestoreError::Halted {
+fn give_back(root: &Path, journal: &Journal, found: &Found) -> Result<Given, RestoreError> {
+    give_back::give_back(root, found).map_err(|source| RestoreError::Halted {
         before: journal.before,
         path: found.path.clone().into(),
         source,
@@ -403,7 +450,13 @@ struct Doubts {
 }
 
 /// Puts together what happened, without what stayed.
-fn restored(before: CheckpointId, plan: &Plan, stayed: &BTreeMap<PathBuf, WhyKept>) -> Restored {
+fn restored(
+    journal: &Journal,
+    plan: &Plan,
+    stayed: &BTreeMap<PathBuf, WhyKept>,
+    root: &Path,
+) -> Restored {
+    let away = journal.away(root).disks();
     let written = plan.put.keys().filter(|path| !stayed.contains_key(*path));
     let removed = plan.remove.keys();
     let removed =
@@ -415,9 +468,10 @@ fn restored(before: CheckpointId, plan: &Plan, stayed: &BTreeMap<PathBuf, WhyKep
         .collect();
     all.sort_by(|(one, _), (other, _)| one.raw().cmp(other.raw()));
     Restored {
-        before,
+        before: journal.before,
         written: written.map(|path| path.clone().into()).collect(),
         removed: removed.map(|path| path.clone().into()).collect(),
         kept: all,
+        not_connected: away.into_iter().map(Foreign::from).collect(),
     }
 }

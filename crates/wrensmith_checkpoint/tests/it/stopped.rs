@@ -353,6 +353,67 @@ fn finishing_deletes_nothing_that_was_written_since_the_crash() -> Answer {
     Ok(())
 }
 
+/// Moves our folder to another place in the project, as if a disk began there, and tells the note.
+fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
+    use wrensmith_project::ProjectRoot;
+    use wrensmith_project::trust::Marks;
+    let names = world.game().read_dir()?.flatten();
+    let mut names = names.map(|entry| entry.file_name().to_string_lossy().into_owned());
+    let ours = names.find(|name| name.starts_with(".wrensmith-restoring-"));
+    let ours = ours.ok_or("no folder of ours")?;
+    let place = world.game().join(disk);
+    std::fs::rename(world.game().join(&ours), place.join(&ours))?;
+    let note = world.store()?.join("restoring.json");
+    let mut text: serde_json::Value = serde_json::from_slice(&std::fs::read(&note)?)?;
+    let mark = Marks::of(&ProjectRoot::open(&place)?).folder;
+    let folder = serde_json::json!({
+        "path": [disk, ours],
+        "disk": { "at": [disk], "mark": mark },
+    });
+    *text.pointer_mut("/tries/0/folders").ok_or("no folders")? = serde_json::json!([folder]);
+    Ok(std::fs::write(note, serde_json::to_vec(&text)?)?)
+}
+
+/// Nobody can wait for ever for a disk, so the restore ends without it.
+#[test]
+fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
+    for way in [Way::On, Way::Back] {
+        let held = b"held text";
+        let world = with_a_held_file(held)?;
+        lies_on_a_disk(&world, "folder")?;
+        let (disk, away) = (world.game().join("folder"), world.path("away"));
+        std::fs::rename(&disk, &away)?;
+        std::fs::create_dir_all(&disk)?;
+        let checkpoints = world.open()?;
+        let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        let finished = finished.ok_or("nothing to finish")?;
+        let places = finished.not_connected.iter().map(ToString::to_string);
+        assert_eq!(places.collect::<Vec<_>>(), ["folder"], "{way:?}");
+        assert_eq!(checkpoints.unfinished(&quiet())?, None);
+        // Nothing changes as long as it is away, and nothing goes that it needs.
+        assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
+        let nothing = Rule { days: 0, newest: 0 };
+        checkpoints.clean_up(nothing, later(), &quiet())?;
+        let needed = checkpoints.delete(finished.before, &quiet());
+        assert!(matches!(needed, Err(StoreError::StillNeeded(_))));
+        std::fs::remove_dir_all(&disk)?;
+        std::fs::rename(&away, &disk)?;
+        let back = checkpoints.fetch_from_disks(&quiet())?;
+        let [one] = back.as_slice() else {
+            return Err(format!("{way:?}: {back:?}").into());
+        };
+        assert_eq!(*one.file.raw(), Path::new("folder").join("a"));
+        assert_eq!(std::fs::read(world.game().join(one.now.raw()))?, held);
+        for entry in disk.read_dir()? {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            assert!(!name.starts_with(".wrensmith-restoring-"), "{name}");
+        }
+        assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
+        checkpoints.delete(finished.before, &quiet())?;
+    }
+    Ok(())
+}
+
 /// The program still has the file open while the restore finishes, and writes only then.
 #[test]
 fn what_is_written_to_a_held_file_while_finishing_is_not_lost() -> Answer {

@@ -424,6 +424,8 @@ project names, and the repository of the project is never written to.
   stayed as it is. `NoRights` and `InUse` name what is in the way, and nothing has changed then.
 - **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
   middle goes on or back with `finish`.
+- **`fetch_from_disks`** belongs after that, and whenever a disk comes back. `Restored::not_connected` names
+  the disks that were away when a restore ended. A text that somebody wrote there comes back with this.
 - **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
 
 Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except
