@@ -36,6 +36,9 @@ pub trait Types {
     ) -> Option<String>;
 }
 
+/// The answer of an edit, the way back, and what is different now for a view and for a copy.
+type Finished<T> = (T, Vec<Change>, (Changes, Touched));
+
 /// An edit that is going on. Every change goes through [`Work::apply`], which keeps the way back.
 pub(crate) struct Work<'a> {
     pub(crate) tree: &'a mut Tree,
@@ -79,10 +82,7 @@ impl<'a> Work<'a> {
     /// Ends the edit. Returns its answer, the way back and what is different now.
     ///
     /// When it failed, or made the scene too large, everything is taken back.
-    pub(crate) fn finish<T>(
-        self,
-        outcome: Result<T, EditError>,
-    ) -> Result<(T, Vec<Change>, (Changes, Touched)), EditError> {
+    pub(crate) fn finish<T>(self, outcome: Result<T, EditError>) -> Result<Finished<T>, EditError> {
         let limits = Limits::default();
         let weight = self.tree.weight;
         let is_too_large = self.tree.length() > limits.bytes || weight.parts > limits.parts;

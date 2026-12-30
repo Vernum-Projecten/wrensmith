@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::document::{
-    Broken, Change, Changes, Document, List, ListId, Part, Seen, Thing, ThingId, Touched, Tree,
+    Broken, Change, Changes, Document, List, ListId, Part, Seen, ThingId, Touched, Tree,
 };
 use crate::file::kept::{KeptFrame, KeptPart, text, trivia};
 use crate::history::Done;
@@ -253,11 +253,7 @@ impl Document {
         let mut lists = BTreeSet::new();
         for new in &content.things {
             let thing = ThingId(new.id);
-            let old = &tree
-                .things
-                .entry(thing)
-                .or_insert_with(Thing::default)
-                .parts;
+            let old = &tree.things.entry(thing).or_default().parts;
             lists.extend(old.iter().filter_map(Part::list));
             let take = old.len();
             let frame = new.frame.open().map_err(|_damaged| Broken)?;
