@@ -113,6 +113,9 @@ fn an_engine_that_rests_still_answers() -> Outcome {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(running.load("assets/a.bsn").is_err(), "no project is open");
+    assert!(
+        running.try_load("assets/a.bsn").is_err(),
+        "no project is open"
+    );
     Ok(())
 }
