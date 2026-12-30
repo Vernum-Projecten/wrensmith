@@ -10,13 +10,15 @@
 use bevy::app::{App, PostStartup, PostUpdate, Startup};
 use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
 use bevy::camera::{
-    Camera, CameraMainTextureUsages, CameraOutputMode, ClearColorConfig, Projection, RenderTarget,
+    Camera, Camera2d, CameraMainTextureUsages, CameraOutputMode, ClearColorConfig, Projection,
+    RenderTarget,
 };
 use bevy::color::Color;
+use bevy::core_pipeline::tonemapping::Tonemapping;
 use bevy::ecs::change_detection::{DetectChanges as _, DetectChangesMut as _, Ref, Res, ResMut};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
-use bevy::ecs::query::{Or, With, Without};
+use bevy::ecs::query::{Has, Or, With, Without};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::{IntoScheduleConfigs as _, SystemSet};
 use bevy::ecs::system::{Commands, Local, Query};
@@ -46,7 +48,7 @@ use super::shift::{Group, Shift, duplicate, remove, shift};
 use crate::pace::Redraw;
 use crate::scene::{self, Scenes, split_done};
 use crate::select::{self, Selected};
-use crate::show::{Helper, unit_at};
+use crate::show::{Helper, Samples, unit_at};
 use crate::view::ViewCamera;
 
 /// How long a handle is, in units of the interface.
@@ -60,11 +62,11 @@ const NEAR: f32 = 10.0;
 const OURS: u64 = 1 << 63;
 
 /// The layer of Bevy's handles.
-const LAYER: usize = 15;
+pub(crate) const LAYER: usize = 15;
 
 /// Everything about the handles that has to happen after Bevy moved them.
 #[derive(Clone, Debug, Eq, Hash, PartialEq, SystemSet)]
-struct AfterHandles;
+pub(super) struct AfterHandles;
 
 /// The thing that the handles really move.
 #[derive(Component, Debug)]
@@ -158,7 +160,9 @@ fn take_over(
             // ones Bevy would let them draw into one texture.
             let own = TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING;
             let own = CameraMainTextureUsages(own);
-            commands.entity(entity).insert((HandleCamera, Helper, own));
+            // The colours are right as they are, and this is one program less for the card.
+            let marks = (HandleCamera, Helper, Tonemapping::None);
+            commands.entity(entity).insert((marks, own));
         }
     }
 }
@@ -231,6 +235,7 @@ type Seeing = (
     &'static GlobalTransform,
     Ref<'static, Projection>,
     Option<Ref<'static, RenderTarget>>,
+    Has<Camera2d>,
 );
 
 type HandleEye = (Entity, &'static mut Camera, &'static mut Projection);
@@ -242,18 +247,22 @@ fn see_handles(
     marked: Query<(), With<TransformGizmoCamera>>,
     pivots: Query<&Transform, (With<Pivot>, With<TransformGizmoFocus>)>,
     mut cameras: Query<HandleEye, (With<HandleCamera>, Without<ViewCamera>)>,
+    samples: Res<Samples>,
     mut settings: ResMut<TransformGizmoSettings>,
     mut commands: Commands,
 ) {
-    let (Ok((view, camera, eye, lens, target)), Ok((entity, mut handles, mut handle_lens))) =
-        (views.single(), cameras.single_mut())
+    let (
+        Ok((view, camera, eye, lens, target, is_flat)),
+        Ok((entity, mut handles, mut handle_lens)),
+    ) = (views.single(), cameras.single_mut())
     else {
         return;
     };
     if !marked.contains(view) {
         commands.entity(view).insert(TransformGizmoCamera);
     }
-    let is_active = camera.is_active && !pivots.is_empty();
+    let is_needed = !pivots.is_empty() || (!is_flat && samples.are_needed(is_flat, &lens));
+    let is_active = camera.is_active && is_needed;
     if handles.is_active != is_active {
         handles.is_active = is_active;
     }

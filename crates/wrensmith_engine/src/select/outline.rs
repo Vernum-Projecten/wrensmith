@@ -22,7 +22,7 @@ use bevy::color::{Color, ColorToComponents as _};
 use bevy::core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin};
 use bevy::core_pipeline::schedule::{Core2d, Core2dSystems};
 use bevy::core_pipeline::tonemapping::{Tonemapping, tonemapping};
-use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut as _, Ref};
+use bevy::ecs::change_detection::{DetectChanges, DetectChangesMut as _, Ref, Res};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
@@ -39,10 +39,11 @@ use bevy::transform::components::Transform;
 
 use super::body::Bodies;
 use super::{SelectedHere, Twin};
+use crate::show::Samples;
 use crate::view::ViewCamera;
 
 /// Only selected things are on this layer. Bevy's handles are on layer 15.
-pub(super) const LAYER: usize = 30;
+pub(crate) const LAYER: usize = 30;
 
 /// The colour of the line in the design.
 pub(crate) const COLOUR: Color = Color::srgb(1.0, 0.6, 0.15);
@@ -226,12 +227,14 @@ fn see_selection(
     views: Query<Watched, With<ViewCamera>>,
     mut followers: Query<Follower, (With<SelectionCamera>, Without<ViewCamera>)>,
     outlined: Query<(), ShowsLine>,
+    samples: Res<Samples>,
     mut commands: Commands,
 ) {
     let Ok((view, view_place, view_lens, target, view_is_flat)) = views.single() else {
         return;
     };
-    let is_active = view.is_active && !outlined.is_empty();
+    let is_needed = !outlined.is_empty() || samples.are_needed(view_is_flat, &view_lens);
+    let is_active = view.is_active && is_needed;
     let Ok((entity, mut camera, mut place, mut lens, is_flat)) = followers.single_mut() else {
         if is_active {
             let mut follower = commands.spawn((

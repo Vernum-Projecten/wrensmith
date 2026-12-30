@@ -327,6 +327,36 @@ fn take_pictures(running: &Running, project: &Project, folder: &Path) -> Outcome
     Ok(())
 }
 
+/// What the tools need is made while the scene opens, and none of it with the light of Bevy, which
+/// takes many seconds on Windows.
+#[test]
+fn a_tool_is_ready_when_the_scene_is() -> Outcome {
+    let project = Project::new()?;
+    let running = two_cubes(&project)?;
+    let news = || -> Outcome<Vec<String>> {
+        running.settle()?;
+        // The log comes over another way than the pictures.
+        std::thread::sleep(Duration::from_millis(100));
+        let lines = running.process.new_lines();
+        let news = lines
+            .iter()
+            .filter_map(|line| line.split_once("a new pipeline name="));
+        Ok(news.map(|(_, name)| name.to_owned()).collect())
+    };
+    assert!(news()?.len() > 20, "the log says nothing");
+    running.click(410.0, 200.0);
+    // The mesh of the model can have other parts than the sample.
+    let made = news()?;
+    assert!(made.len() <= 1, "{made:?}");
+    let is_plain = |name: &String| name == "\"opaque_mesh_pipeline\"";
+    assert!(made.iter().all(is_plain), "{made:?}");
+    for tool in [HandleTool::Move, HandleTool::Turn, HandleTool::Scale] {
+        running.change(vec![ViewChange::Tool(tool)])?;
+        assert_eq!(news()?, [""; 0], "{tool:?}");
+    }
+    Ok(())
+}
+
 /// What each tool and each way to show costs when it is used for the first time. The checks print it
 /// on each system.
 #[test]

@@ -6,6 +6,8 @@ mod drags;
 use bevy::app::App;
 use bevy::asset::Assets;
 use bevy::camera::Camera;
+use bevy::camera::visibility::Visibility;
+use bevy::color::Color;
 use bevy::gizmos::transform_gizmo::{
     TransformGizmoAxis, TransformGizmoCamera, TransformGizmoFocus, TransformGizmoMeshMarker,
     TransformGizmoMode, TransformGizmoSettings, TransformGizmoState, VIEW_CIRCLE_MAJOR,
@@ -13,7 +15,7 @@ use bevy::gizmos::transform_gizmo::{
 };
 use bevy::gizmos_render::transform_gizmo_render::TransformGizmoRenderPlugin;
 use bevy::math::{Quat, Vec2, Vec3};
-use bevy::mesh::Mesh;
+use bevy::mesh::{Mesh, MeshTag};
 use bevy::pbr::StandardMaterial;
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
@@ -24,6 +26,7 @@ use wrensmith_scene::OpenScene;
 
 use crate::questions::{change_view, move_camera, move_things};
 use crate::scene::{self, Scenes, split_done};
+use crate::show::tag;
 use crate::tools::table::{Table, button, camera, key, shift, thing, to};
 
 /// Two cubes, and one inside a thing that is turned and moved.
@@ -312,6 +315,53 @@ fn the_grey_rings_are_grabbed_where_they_are_seen() {
         }
     }
     table.rest();
+}
+
+/// The handles of the tool are the ones in the view, and the one below the pointer is lighter.
+#[test]
+fn a_handle_shows_what_it_does() {
+    let mut table = table();
+    let looks = |table: &mut Table| {
+        let world = table.app.world_mut();
+        let mut handles = world.query::<(&TransformGizmoMeshMarker, &Visibility, &MeshTag)>();
+        let seen = handles
+            .iter(world)
+            .filter(|(_, visibility, _)| **visibility != Visibility::Hidden);
+        let mut seen: Vec<_> = seen
+            .map(|(handle, _, look)| (format!("{:?}", handle.axis), handle.mode, look.value))
+            .collect();
+        seen.sort_by(|one, other| one.0.cmp(&other.0));
+        seen.dedup();
+        seen
+    };
+    let colour = |by: f32, [red, green, blue]: [f32; 3]| {
+        let part = |part: f32| (part * by).min(1.0);
+        tag(Color::srgb(part(red), part(green), part(blue))).value
+    };
+    let (x, y) = ([1.0, 0.0, 0.49], [0.0, 1.0, 0.49]);
+    table.select(&["One"]);
+    let middle = table.place("One").translation();
+    let at_x = table.in_view(middle) + Vec2::new(50.0, 0.0);
+    for (tool, mode) in [
+        (HandleTool::Turn, TransformGizmoMode::Rotate),
+        (HandleTool::Scale, TransformGizmoMode::Scale),
+        (HandleTool::Move, TransformGizmoMode::Translate),
+    ] {
+        change(&mut table, &[ViewChange::Tool(tool)]);
+        table.rounds(1);
+        let seen = looks(&mut table);
+        assert_eq!(seen.len(), 4, "{seen:?}");
+        assert!(seen.iter().all(|(_, of, _)| *of == mode), "{seen:?}");
+        assert_eq!([seen[1].2, seen[2].2], [colour(1.0, x), colour(1.0, y)]);
+    }
+    table.hear(&[to(at_x)]);
+    table.rounds(2);
+    let seen = looks(&mut table);
+    assert_eq!([seen[1].2, seen[2].2], [colour(1.4, x), colour(1.0, y)]);
+    table.hear(&[button(Button::Left, true)]);
+    table.rounds(2);
+    let seen = looks(&mut table);
+    assert_eq!([seen[1].2, seen[2].2], [colour(1.4, x), colour(0.5, y)]);
 }
 
 /// When this fails, Bevy turns the grey rings to the camera, and `face_eye` can go.

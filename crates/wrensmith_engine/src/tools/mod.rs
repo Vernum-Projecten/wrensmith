@@ -7,6 +7,7 @@
 //! agent do the same with the same code.
 
 mod area;
+mod colours;
 mod hand;
 mod handles;
 mod outside;
@@ -21,6 +22,7 @@ use bevy::ecs::resource::Resource;
 use wrensmith_link::message::{HandleSpace, HandleTool, SnapSteps};
 
 pub(crate) use hand::let_go;
+pub(crate) use handles::LAYER;
 pub(crate) use shift::{Group, Shift, shift};
 
 /// It needs the part of Bevy that draws.
@@ -32,6 +34,7 @@ impl Plugin for ToolsPlugin {
         area::add_to(app);
         hand::add_to(app);
         handles::add_to(app);
+        colours::add_to(app);
     }
 }
 

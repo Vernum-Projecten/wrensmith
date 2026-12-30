@@ -44,8 +44,7 @@ use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
 
 use crate::picture::Outlook;
-use crate::select::Numbered;
-use crate::show::{GridLook, Helper};
+use crate::show::{GridLook, Helper, Plain};
 
 /// How many more pictures follow the last change. Bevy needs up to two to bring in a picture or a
 /// material whose parts came later.
@@ -61,6 +60,7 @@ pub(crate) struct Redraw {
     asked: bool,
     left: u8,
     drew: bool,
+    rests: bool,
     /// The rounds without drawing in which the pointer moved.
     kept: u16,
 }
@@ -81,6 +81,7 @@ impl Redraw {
         let wants = self.asked || outlook.owes || self.kept > LONGEST;
         self.drew = outlook.can_send && (wants || self.left > 0);
         self.asked = wants && !self.drew;
+        self.rests = outlook.can_send && !outlook.is_late && !self.drew;
         if self.drew {
             self.left = if wants {
                 AFTERWARDS
@@ -90,6 +91,11 @@ impl Redraw {
             self.kept = 0;
         }
         self.drew
+    }
+
+    /// Whether the app has a picture of everything as it is, with nothing missing.
+    pub(crate) const fn rests(&self) -> bool {
+        self.rests
     }
 
     /// Notes that the last round did not draw, because another one follows right away.
@@ -115,7 +121,7 @@ pub(super) fn add_to(app: &mut App) {
                 keep_lists::<Entities3d<StandardMaterial>>,
                 keep_lists::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>,
                 keep_lists::<Entities3d<GridLook>>,
-                keep_lists::<Entities3d<Numbered>>,
+                keep_lists::<Entities3d<Plain>>,
                 keep_lists::<WireframeEntitiesNeedingSpecialization>,
                 keep_lists::<Entities2d<ColorMaterial>>,
                 keep_lists::<Entities2d<SpriteMeshMaterial>>,
@@ -139,7 +145,7 @@ pub(super) fn add_to(app: &mut App) {
                 notice_asset::<SpriteMeshMaterial>,
                 notice_asset::<TilemapChunkMaterial>,
                 notice_asset::<GridLook>,
-                notice_asset::<Numbered>,
+                notice_asset::<Plain>,
             ),
         ),
     );
@@ -361,7 +367,7 @@ mod tests {
 
     use super::super::tests::{READY, engine, round};
     use super::{
-        AFTERWARDS, ChangedThings, Entities2d, Entities3d, GridLook, LONGEST, Numbered, Outlook,
+        AFTERWARDS, ChangedThings, Entities2d, Entities3d, GridLook, LONGEST, Outlook, Plain,
         Redraw, keep_lists,
     };
 
@@ -521,7 +527,7 @@ mod tests {
             is_kept::<Entities3d<StandardMaterial>>(&mut app),
             is_kept::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(&mut app),
             is_kept::<Entities3d<GridLook>>(&mut app),
-            is_kept::<Entities3d<Numbered>>(&mut app),
+            is_kept::<Entities3d<Plain>>(&mut app),
             is_kept::<WireframeEntitiesNeedingSpecialization>(&mut app),
             is_kept::<Entities2d<ColorMaterial>>(&mut app),
             is_kept::<Entities2d<SpriteMeshMaterial>>(&mut app),

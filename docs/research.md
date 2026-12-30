@@ -47,6 +47,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
 | `MeshPickingPlugin` | `MeshRayCast` of it | The plugin looks at each move of the pointer. We look at a click, and need everything behind too |
 | `TransformGizmoPlugin` | Yes | On a helper, because it writes to one thing and knows no undo |
+| `TransformGizmoRenderPlugin` | Without its material | It gives the handles `StandardMaterial` with `unlit`, which brings the whole arithmetic of the light too. `tools/colours.rs` gives them ours, with the colours of Bevy |
 | `WireframePlugin` | Yes | Where the graphics card can do it. `ViewState` says so |
 | Lights of `bevy_light::gizmos` | For what a light reaches | Only when it is selected alone. The lines of several fill the view |
 | `ShowFrustumGizmo` | No | They go to the farthest place, which is a kilometre as a rule |
@@ -68,9 +69,11 @@ turns them.
 stands still there, and `tools/outside.rs` goes on with it. It uses the arithmetic that Bevy makes public,
 and a test compares both inside the view.
 
-Counted with `the_first_time_of_each_tool` in a scene of two cubes: opening it makes 46 pipelines, the
-first click on a model 4, the first handle 2, the edges of the triangles 1, and a straight view 5, because
-Bevy makes each material anew for a lens without depth. Turning, scaling and a view without light make none.
+Counted with `the_first_time_of_each_tool` in a scene of two cubes, on macOS. Opening it made 46
+pipelines, the first click on a model 4 and the first handle 2. On Windows with a processor in place of a
+graphics card and the compiler FXC, that handle took 13 seconds. Now opening makes 51, a click at most one, for a mesh with other
+parts than the sample of `show/sample.rs`, and a handle none. The edges of the triangles make 1, and a
+straight view 5, because Bevy makes each material anew for a lens without depth.
 
 The colours of the handles are fixed in Bevy. Worked out from pictures of the view with the numbers of
 [Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113) for eyes without the cones for

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Fills a mesh with the colour of its thing. The holes of its material stay holes.
+// Fills a mesh with the colour in its tag, without any light. The holes of its material stay holes.
 
 import bevy_pbr::render::{
     forward_io::VertexOutput,
@@ -38,8 +38,5 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if solid < holes.least {
         discard;
     }
-    // Numbers that follow each other get colours that are far apart.
-    let mixed = get_tag(in.instance_index) * 2654435769u;
-    let colour = vec3<u32>(mixed >> 24u, mixed >> 16u, mixed >> 8u) & vec3(255u);
-    return vec4(vec3<f32>(colour) / 255.0, 1.0);
+    return unpack4x8unorm(get_tag(in.instance_index));
 }

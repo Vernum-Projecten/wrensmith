@@ -6,6 +6,8 @@
 
 mod grid;
 mod marks;
+mod plain;
+mod sample;
 mod shading;
 #[cfg(test)]
 mod tests;
@@ -17,6 +19,8 @@ use wrensmith_link::message::Shading;
 
 pub(crate) use grid::GridLook;
 pub(crate) use marks::unit_at;
+pub(crate) use plain::{Plain, tag};
+pub(crate) use sample::Samples;
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ShowPlugin;
@@ -26,6 +30,8 @@ impl Plugin for ShowPlugin {
         app.init_resource::<Shown>();
         grid::add_to(app);
         marks::add_to(app);
+        plain::add_to(app);
+        sample::add_to(app);
         shading::add_to(app);
     }
 }
