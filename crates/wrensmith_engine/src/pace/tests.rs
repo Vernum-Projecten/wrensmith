@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use bevy::app::App;
 use bevy::asset::{Asset, AssetEvent, AssetId, Assets};
+use bevy::camera::primitives::Aabb;
+use bevy::camera::visibility::DynamicSkinnedMeshBounds;
 use bevy::camera::{Camera2d, Camera3d, ClearColor};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
@@ -17,8 +19,9 @@ use bevy::gizmos::GizmoAsset;
 use bevy::image::{Image, TextureAtlasLayout};
 use bevy::light::atmosphere::ScatteringMedium;
 use bevy::light::{DirectionalLight, PointLight, PointLightShadowMap, SpotLight};
-use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
-use bevy::mesh::{Mesh, Mesh3d};
+use bevy::math::Mat4;
+use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+use bevy::mesh::{Mesh, Mesh3d, VertexAttributeValues};
 use bevy::pbr::decal::ForwardDecalMaterial;
 use bevy::pbr::{MeshMaterial3d, StandardMaterial};
 use bevy::prelude::Cuboid;
@@ -45,7 +48,7 @@ pub(super) const READY: Outlook = Outlook {
     is_late: false,
 };
 
-pub(super) fn engine() -> App {
+pub(crate) fn engine() -> App {
     let settings = WgpuSettings {
         backends: None,
         ..default()
@@ -68,7 +71,7 @@ pub(super) fn engine() -> App {
 }
 
 /// Lets the engine work once, and says whether it wants to draw.
-pub(super) fn round(app: &mut App) -> bool {
+pub(crate) fn round(app: &mut App) -> bool {
     app.main_mut().run_default_schedule();
     let world = app.world_mut();
     let draws = world.resource_mut::<Redraw>().decide(READY);
@@ -106,6 +109,53 @@ fn furnish(app: &mut App) {
         shadow_maps_enabled,
         ..default()
     });
+}
+
+/// The box around such a model comes from its joints, and Bevy writes it in every round.
+#[test]
+fn a_model_with_a_skeleton_rests_until_a_joint_moves() {
+    let mut app = engine();
+    furnish(&mut app);
+    let world = app.world_mut();
+    let mesh = Mesh::from(Cuboid::default());
+    let points = mesh.count_vertices();
+    let mesh = mesh
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_INDEX,
+            VertexAttributeValues::Uint16x4(vec![[0; 4]; points]),
+        )
+        .with_inserted_attribute(
+            Mesh::ATTRIBUTE_JOINT_WEIGHT,
+            vec![[1.0, 0.0, 0.0, 0.0]; points],
+        )
+        .with_generated_skinned_mesh_bounds()
+        .expect("a mesh with joints");
+    let mesh = world.resource_mut::<Assets<Mesh>>().into_inner().add(mesh);
+    let bind = world.resource_mut::<Assets<SkinnedMeshInverseBindposes>>();
+    let inverse_bindposes = bind.into_inner().add(vec![Mat4::IDENTITY]);
+    let joint = world.spawn(Transform::default()).id();
+    let model = world.spawn((
+        Mesh3d(mesh),
+        SkinnedMesh {
+            inverse_bindposes,
+            joints: vec![joint],
+        },
+        DynamicSkinnedMeshBounds,
+        Transform::default(),
+    ));
+    let model = model.id();
+    assert!(rests(&mut app), "a still model is drawn for ever");
+    let middle = |app: &App| app.world().get::<Aabb>(model).map(|around| around.center.x);
+    assert_eq!(middle(&app), Some(0.0));
+    let mut place = app.world_mut().get_mut::<Transform>(joint);
+    place.as_mut().expect("a place").translation.x = 3.0;
+    assert!(round(&mut app), "the joint moved");
+    assert_eq!(
+        middle(&app),
+        Some(3.0),
+        "the box follows in the same picture"
+    );
+    assert!(rests(&mut app));
 }
 
 #[test]

@@ -49,10 +49,15 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    | What a picture unpacks to | 2 GiB | The same picture, 16384 by 16384 with 8 bytes for a point |
    | A side of a picture | What the graphics card says, mostly 16384 | It refuses a longer one, and that ends the engine |
    | Parts of a model inside each other | 256 | The reader of Bevy calls itself for each one |
-   | Places of a part in a model | 1 | glTF asks for it. Two places double the work at each level, so 34 parts never end |
+   | Parts that a model makes | 1,000,000 | As many as a scene may have. A part counts once for each place that it has, and once for each piece of its shape, in all scenes of the file. Two places double the work at each level, so 34 parts could make thousands of millions |
+   | A part inside itself | 0 | It never ends, and Bevy refuses it too |
    | Values that a model counts | What its data holds | Bevy makes them all, whatever the file holds |
    | Values without data in a model | 256 MiB | glTF has them for small changes of a shape |
    | What a model unpacks to | 8 GiB | A hundred pictures of 4096 by 4096 with room for shapes. Each use of a value, a picture or a part counts, as Bevy makes it again |
+
+   In glTF each part has one place. Bevy also draws a part with more of them, and Kenney's models
+   have such parts, so the view shows what the game shows. At night a test shows every model of
+   the examples of Bevy. None may be refused, and the view has to come to rest with each one.
 
    The size of a picture stands in its first bytes. Bevy 0.20.1 turns the limits of the crate
    `image` off, so the engine reads these bytes itself, for PNG, JPEG, HDR and KTX2, and inside a
