@@ -42,12 +42,12 @@ Six things to know for every component:
 | Tabs of scenes and files | The tabs of `Dock` | A middle click closes. The right-click menu is ours |
 | The bar at the top | `TitleBar`, `Toolbar`, `ToolbarGroup`, `DropdownButton` | Nothing moves to a menu by itself when the window is narrow |
 | The bar at the bottom | `StatusBar` | Its two ends both get smaller in a narrow window. Ours stand in its middle, so that the end stays whole |
-| Menus in the window | `AppMenuBar` | Its words stay in the order from left to right in Arabic and Hebrew |
+| Menus in the window | `AppMenuBar` | Its words stay in the order from left to right in Arabic and Hebrew. When the menus do not fit, the row scrolls |
 | Right-click menus | `NativeMenu` | It shows no shortcuts and no red item |
 | Scene tree, folders of the assets | `Tree` | `set_items` clears the selection, so we put it back by id. Search and dragging are ours |
-| Pages of Home and Settings | `Sidebar` | |
+| Pages of Home and Settings | `Sidebar` | Collapsed it is 48 pixels at every text size, and cuts its icons at 200%. The start screen then shows a column of `Button` |
 | Place in the assets | `Breadcrumb` | |
-| Projects, checkpoints, problems, activity | `List` | It has sections, search and rows of different heights |
+| Projects, checkpoints, problems, activity | `List` | It has sections, search and rows of different heights. The heights need `variable_item_height`. While it is not drawn it cannot have the focus, so the page has a focus of its own |
 | Groups in the inspector | `Collapsible` or `Accordion` | |
 | A number with X, Y, Z or a unit | `NumberInput` with `stepper(false)`, prefix and suffix | It takes only a point for decimals |
 | On or off, one of a few, one of many | `Switch`, `ToggleGroup`, `Select` | A click on the chosen `ToggleGroup` item clears it, which we refuse. A segmented `TabBar` shows its choice too weakly in the dark |
@@ -73,7 +73,8 @@ Six things to know for every component:
 | A message for the whole window | `Notification`, through our `messages` | One at a time. Its words are in a `LiveRegion`, because a `Notification` alone is not spoken. It can also go to the system |
 | A message in one panel | `Alert` | |
 | Two buttons before something is lost | `AlertDialog` | |
-| More choices or content | `Dialog` | It puts the focus on the first control, so we set the focus ourselves |
+| More choices or content | `Dialog` | It puts the focus on the first control, so we set the focus ourselves. Enter runs `on_ok` when no button has the focus, so a question about safety returns `false` there |
+| A command to copy | `Clipboard` | Each one needs an id of its own |
 | Empty panels | `Empty` | A `Label` in it has its own colour, so we set the grey |
 | Help beside the work | `TextView`, which shows Markdown | It fetches pictures from the internet, which we block |
 | Shortcuts | `Kbd` | It writes `⌘P` on macOS and `Ctrl+P` elsewhere |

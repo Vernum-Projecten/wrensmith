@@ -383,6 +383,9 @@ fn problem_words(problem: &Problem) -> SharedString {
     match problem {
         Problem::Name(why) => match why {
             NameError::Empty => Text::new("new_project.problem.empty").into(),
+            NameError::Sign(sign) if sign.is_whitespace() => {
+                Text::new("new_project.problem.space").into()
+            }
             NameError::Sign(sign) => {
                 let sign = wrensmith_project::Foreign::from(sign.to_string()).to_string();
                 Text::new("new_project.problem.sign").with(&[("sign", &sign)])

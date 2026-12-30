@@ -113,6 +113,8 @@ line when it has the focus. With strong contrast every field has an edge of more
   the editor.
 - **Build error:** the message stands below the code, and the bar in the 3D view is an `Alert`
   in that view. A `Notification` would cover the panel below.
+- **Get from Git, Learn and Waiting** are on the picture of Home and not in the app. They come
+  with their features. So do pictures of projects, because nothing makes one yet.
 - **MCP server:** the title and the server buttons stay, and the rest scrolls. Without
   connections it says that a tool connects by itself when it starts in the project.
 - **Make a model:** the remove button of a picture shows only under the mouse in `Attachment`.
@@ -154,7 +156,6 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 - An empty 2D scene, playing a 2D scene, and the collision shapes of tiles.
 
-- Setup on Windows, with Visual Studio Build Tools, and on Linux, with a C compiler.
 - The signing row of "Build the game" on Windows. Linux has none.
 - Strong contrast in a whole window. The colours are in the app, and the settings screen shows
   the dark one.

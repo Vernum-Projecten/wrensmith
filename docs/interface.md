@@ -113,8 +113,8 @@ game maker finds things where they expect them. The
 ```
 
 **What works today.** The frame has its bars, its panels, layouts and the command palette. The
-app has no panels of its own yet, so its window says that no project is open and offers to find
-a command or read the guide. A bar shows only what works, so the one at the bottom is not there yet.
+app has no panels of its own yet, so the window of a project shows its [build](#from-the-first-start-to-a-built-game).
+A bar shows only what works, so the one at the bottom is not there yet.
 
 **Panels**
 
@@ -215,6 +215,53 @@ bottom.
   that changed while playing.
 - The top bar and the status bar always stay in the window.
 
+## From the first start to a built game
+
+The app opens with the start screen, without an account or a network. "New project" and "Create
+project" are the two decisions up to a build. Another project takes two as well: which
+folder, and trust. A folder with several games asks for one of them, which makes three.
+
+**The start screen** has two pages, Projects and Setup. When there is no room for their names, only the icons
+stand there, with a tooltip.
+
+- The list has the project that you opened last on top, and it is chosen, so Enter opens it. The
+  search field has the focus. A project that is open says so, or shows how far its build is.
+- A missing project stays in the list and says whether its folder is gone or its disk is not
+  connected. "…" has "Remove from the list", which touches no file of the project.
+- File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The
+  jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
+  you remove one from the jump list, it also leaves the list of the app, because Windows refuses a
+  list that brings it back at once.
+- Opening a project closes the start screen, and closing the last project brings it back.
+
+**A new project** finds a free name by itself, so Enter is enough. What is wrong with a name or folder
+stands below the field while you type. You trust what you just made, so no question follows.
+
+**Opening** looks at the folder first, without running anything. After 0.4 seconds a dialog says so, and
+Cancel stops it.
+
+| The folder | What the app offers |
+| --- | --- |
+| Is a member of a workspace | To open the whole workspace |
+| Has several games | A choice of one |
+| Has another version of Bevy | The guide of Bevy, or an update of the app |
+| Is gone, cannot be read, or has a mistake in its `Cargo.toml` | To look again, or to choose another folder |
+
+**Trust** shows what the project can start, as rows that open. The focus starts on Cancel, so Enter
+agrees to nothing. When a file cannot be read, "Trust and build" is off and the question names the
+file. "Open without trust" opens the window and runs nothing, also no Git. When the settings of Git
+change later, the build goes on and the app uses no Git until you agree. When what Cargo starts changes, the
+next build asks first.
+
+**The build** shows its step, the number of parts and the part of now. It never shows a time that is
+left, because Cargo tells none. "Stop the build" is always there, and "Go on building" uses the
+finished parts. Closing the window stops the build as well, without a question, because nothing gets
+lost. When it ends while you work in another app, a notice of the system says so.
+
+**Setup** names each tool, what it is for, and a command to copy or a page to read. It looks again
+when you come back to the window. When a tool is missing for a build, the project says so in its own
+window, and the build starts when the tool is there.
+
 ## Values in the inspector
 
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
@@ -295,8 +342,9 @@ look different.
 | --- | --- | --- |
 | Start | Get into a project | Open or create |
 | New project | Choose a name, place and template | Create |
-| Trust | Decide about someone else's project | Trust, or open as files only |
+| Trust | Decide about someone else's project | Trust and build, or open without trust |
 | Setup | See what is missing on this computer | Install guide per item |
+| First build | Wait for the build of the game, or do something else | Stop, or go on |
 | Main window | Build and play the game | Play |
 | Code | Change code beside the running game | Save |
 | Check the changes | Check what the agent did | Accept or go back |

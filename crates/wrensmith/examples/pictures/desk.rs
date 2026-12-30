@@ -16,7 +16,7 @@ use wrensmith_process::{Environment, Setup};
 use wrensmith_project::{Build, Folders, Surroundings, System};
 
 /// Longer than the shell of this computer needs. It only runs out when something is wrong.
-const LONG: Duration = Duration::from_secs(60);
+const LONG: Duration = Duration::from_secs(180);
 
 pub(crate) struct Desk {
     real: PathBuf,

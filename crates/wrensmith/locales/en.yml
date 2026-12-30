@@ -350,6 +350,7 @@ new_project:
   problem:
     empty: "Give the project a name."
     sign: "The name cannot have “%{sign}”. Use the letters a to z, digits, - and _."
+    space: "The name cannot have a space. Use - or _ in its place."
     start: "The name has to begin with a letter."
     too_long: "The name can have at most 64 signs."
     word_of_rust: "This is a word of the Rust language. Choose another name."

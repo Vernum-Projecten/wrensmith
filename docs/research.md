@@ -1029,6 +1029,23 @@ others. We show them, and found no page of the maker on the day above that confi
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
+### Recent projects in the systems
+
+Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
+
+- `App::set_dock_menu` fills the menu of the Dock on macOS. `App::update_jump_list` sets the jump
+  list of Windows and returns what the person removed from it (`src/app.rs`).
+- Windows refuses a list that has an entry which the person just removed, so the app takes that
+  project out of its own list too.
+  <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-beginlist>
+- `App::add_recent_document` is there as well. We do not use it, because it takes no name and cannot
+  say that a project is missing.
+- GPUI has no such menu for Linux. The list is in the app and in File > Open recent there.
+- `icon_assets!` takes single icons from the full set, beside the default ones of `Assets`
+  (`gpui-kit-assets`, `src/lib.rs`). <https://gpui-kit.com/docs/assets>
+- `COLLAPSED_WIDTH` of `Sidebar` is 48 pixels at every text size (`gpui-component`,
+  `src/sidebar/mod.rs`).
+
 ## Still to verify
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0

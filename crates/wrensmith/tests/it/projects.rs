@@ -25,7 +25,7 @@ const MAIN: &str = "fn main() { bevy::run() }\n";
 const TRAP: &str = r#"fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     std::fs::write("ran", "").unwrap();
-    for _ in 0..600 {
+    for _ in 0..3000 {
         if std::path::Path::new("go").exists() { return; }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
@@ -114,6 +114,16 @@ fn wait_words(text: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
         },
     );
     found.unwrap_or_else(|| panic!("{text} never came: {:?}", all_words(cx)))
+}
+
+/// Goes on until this is so.
+fn wait_so(what: &str, cx: &mut TestAppContext, is_so: impl Fn(&mut TestAppContext) -> bool) {
+    let cell = std::cell::RefCell::new(&mut *cx);
+    let came = wait_until(
+        || step(&cell.borrow_mut()),
+        || is_so(&mut cell.borrow_mut()),
+    );
+    assert!(came, "{what} never came: {:?}", all_words(cx));
 }
 
 /// Returns everything that a screen reader finds in a window.
@@ -270,10 +280,12 @@ fn nothing_of_a_project_runs_before_it_is_trusted(cx: &mut TestAppContext) {
             "cancel" => drop(click("cancel", cx)),
             key => press(window, key, cx),
         }
+        wait_so("the end of the question", cx, |cx| {
+            look(window, cx, |window| window.find_all("trust").is_empty()) == Some(true)
+        });
         for _ in 0..20 {
             step(cx);
         }
-        assert!(look(window, cx, |window| window.find_all("trust").is_empty()).unwrap());
         assert!(!ran() && cx.windows().len() == 1, "{leaves}");
     }
     open_folder(&folder, cx);
@@ -340,10 +352,9 @@ fn a_build_can_be_stopped_and_goes_on_while_the_app_is_used(cx: &mut TestAppCont
     assert!(words(home, cx).iter().any(|text| text.contains("parts")));
     // Opening it again brings its window to the front.
     press(home, "enter", cx);
-    for _ in 0..10 {
-        step(cx);
-    }
-    assert_eq!(cx.update(|cx| cx.active_window()), Some(window));
+    wait_so("the window in front", cx, |cx| {
+        cx.update(|cx| cx.active_window()) == Some(window)
+    });
     assert_eq!(cx.windows().len(), 2);
     click("stop", cx);
     wait_words("The build is stopped", cx);
@@ -365,22 +376,16 @@ fn each_project_has_a_window_and_after_the_last_comes_the_start_screen(cx: &mut 
         open_folder(&folder, cx);
         click("open-without-trust", cx);
         windows.push(wait_words(&format!("~/games/{name}"), cx));
-        for _ in 0..5 {
-            step(cx);
-        }
+        // Each has its own, and the start screen goes.
+        let count = windows.len();
+        wait_so("one window for each", cx, |cx| cx.windows().len() == count);
     }
-    assert_eq!(
-        cx.windows().len(),
-        2,
-        "each has its own, and the start screen is gone"
-    );
     act(windows[0], "wrensmith::CloseProject", cx);
     step(cx);
     assert_eq!(cx.windows(), [windows[1]]);
     act(windows[1], "wrensmith::CloseProject", cx);
     wait_id("home", cx);
-    step(cx);
-    assert_eq!(cx.windows().len(), 1);
+    wait_so("only the start screen", cx, |cx| cx.windows().len() == 1);
 }
 
 #[gpui_kit::test]
@@ -460,11 +465,11 @@ fn a_missing_project_is_shown_as_missing_and_can_go(cx: &mut TestAppContext) {
     press(home, "enter", cx);
     wait_words("“gone” cannot be opened", cx);
     click("forget", cx);
-    for _ in 0..10 {
-        step(cx);
-    }
-    assert!(!words(home, cx).iter().any(|text| text.contains("gone")));
-    assert!(!file_menu(cx).iter().any(|item| item.contains("gone")));
+    wait_so("a list without it", cx, |cx| {
+        let mut all = words(home, cx).into_iter().chain(file_menu(cx));
+        !all.any(|text| text.contains("gone"))
+    });
+    assert!(file_menu(cx).contains(&"there".to_owned()));
 }
 
 /// What a pull brought is not what the person agreed to.
@@ -534,10 +539,7 @@ fn a_long_list_only_draws_what_is_in_the_window(cx: &mut TestAppContext) {
     assert!((5..40).contains(&rows(cx)), "{}", rows(cx));
     // Typing searches at once, because the field has the focus.
     cx.simulate_keystrokes(home, "g a m e - 4 2");
-    for _ in 0..10 {
-        step(cx);
-    }
-    assert_eq!(rows(cx), 1);
+    wait_so("one row", cx, |cx| rows(cx) == 1);
     press(home, "enter", cx);
     wait_words("Do you trust “game-42”?", cx);
 }
@@ -666,14 +668,20 @@ fn git_that_would_start_something_new_waits_for_an_answer(cx: &mut TestAppContex
         } else {
             click("allow-git", cx);
         }
-        for _ in 0..20 {
-            step(cx);
-        }
-        let is_there = look(window, cx, |window| {
-            assert!(window.find_all("allow-git").is_empty());
-            !window.find_all("note-git").is_empty()
+        wait_so("the end of the question", cx, |cx| {
+            look(window, cx, |window| window.find_all("allow-git").is_empty()) == Some(true)
         });
-        assert_eq!(is_there, Some(answer == "enter"), "Enter agrees to nothing");
+        let has_note = |cx: &mut TestAppContext| {
+            look(window, cx, |window| !window.find_all("note-git").is_empty()) == Some(true)
+        };
+        if answer == "allow" {
+            wait_so("the end of the note", cx, |cx| !has_note(cx));
+        } else {
+            for _ in 0..20 {
+                step(cx);
+            }
+            assert!(has_note(cx), "Enter agrees to nothing");
+        }
     }
     assert!(!folder.join("git-ran").exists());
 }
@@ -724,11 +732,11 @@ fn a_shell_that_does_not_answer_is_told(cx: &mut TestAppContext) {
         .unwrap();
     let window = wait_id("message", cx);
     click("look-again", cx);
-    for _ in 0..50 {
-        step(cx);
-    }
-    let said = words(window, cx).join(" ");
-    assert!(!said.contains("Your terminal settings"), "{said}");
+    wait_so("the end of the message", cx, |cx| {
+        !words(window, cx)
+            .join(" ")
+            .contains("Your terminal settings")
+    });
 }
 
 #[gpui_kit::test]

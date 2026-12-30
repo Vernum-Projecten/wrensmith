@@ -34,10 +34,13 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
-| New project… | `Mod+Shift+N` | PRJ-1 | 1 |
-| Open project… | `Mod+O` | PRJ-2 | 1 |
+| New project… | `Mod+Shift+N` | PRJ-1 | 1, in the app |
+| Open project… | `Mod+O` | PRJ-2 | 1, in the app |
 | Get from Git… | | GIT-4, GIT-10 | 1, lists in 2 |
-| Open recent | | DSK-5 | 1 |
+| Open recent, with the last 10. A missing one says so | | DSK-5 | 1, in the app |
+| Projects, the start screen | | FST-1 | 1, in the app |
+| Show the folder | | PRJ-2 | 1, in the app |
+| Stop trusting this project | | PRJ-4 | 1, in the app |
 | New scene | `Mod+N` | SCN-42 | 1 |
 | Open scene… | | SCN-42 | 1 |
 | Save, Save as…, Save all | `Mod+S` | SCN-2, SCN-42 | 1 |
@@ -48,7 +51,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Move to a new Bevy version… | | PRJ-8 | 2 |
 | Build the game… | | SHP-1 | 4 |
 | Close tab, Close window | `Mod+W` | SAV-2 | 1 |
-| Close project | | SAV-2 | 1 |
+| Close project | | SAV-2 | 1, in the app |
 
 ## Edit
 
@@ -144,7 +147,7 @@ shows them with their keys. They come with the first panel.
 | Play from here | SCN-3 | 1 |
 | Speed of the game | SCN-3 | 1 |
 | Keep the changed values, Throw them away | CTL-3 | 1 |
-| Build, Stop the build | SCN-5 | 1 |
+| Build, Stop the build | SCN-5 | 1, in the app |
 | Go to the next error | SCN-9 | 1 |
 | Checks | TSK-10 | Later |
 | Screen size, Controller | SCN-36 | Later |
@@ -184,6 +187,7 @@ has "Start using Git…".
 
 | Item | For | Phase |
 | --- | --- | --- |
+| Check this computer | PRJ-3 | 1, in the app |
 | New terminal | AI-1 | 1 |
 | MCP server | AI-13 | 1 |
 | Missing files… | AST-3 | 1 |

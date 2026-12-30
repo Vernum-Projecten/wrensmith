@@ -303,7 +303,7 @@ What it does not do:
 
 ### Opening, making and building a project
 
-The part without a window is built. The screens are not. [ADR 0038](adr/0038-open-trust-and-create.md)
+The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)
 has the reasons.
 
 - **Looking.** `look_at` in `wrensmith_project` says whether a folder holds a game, which package it
@@ -337,6 +337,13 @@ has the reasons.
   last 64 KiB of Cargo's words, so nobody has to listen for it to go on. It ends as built, stopped,
   failed or not started. A failure says whether it was the code, the linker, the network, a full disk, a
   missing toolchain, linker or library, or something else.
+
+In the app, `tools` has the one `Programs` and the files of Git, `computer` the check, `home` the
+start screen, `opening` the way from a folder to a window, and `project` one open project with its
+build. `projects` holds what they share: the list, and which project has which window. Reading,
+looking and building run in the background. An `opening` is one at a time, and a second one waits.
+A `Project` belongs to its window, so its build ends with it. `project::Project` keeps the proof of
+trust, and a build asks for a new one each time.
 
 What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
 milliseconds to minutes. It does not tell where a project without Git was downloaded from.
