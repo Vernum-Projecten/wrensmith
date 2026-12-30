@@ -12046,6 +12046,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_console"
+version = "0.0.0"
+dependencies = [
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "wrensmith_desktop"
 version = "0.0.0"
 dependencies = [
@@ -12126,8 +12133,10 @@ name = "wrensmith_process"
 version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
+ "miow",
  "nix",
  "notify",
+ "polling",
  "process-wrap",
  "proptest",
  "rustix",
@@ -12140,6 +12149,8 @@ dependencies = [
  "tracing",
  "win32job",
  "windows-registry 0.101.0",
+ "winsafe",
+ "wrensmith_console",
  "wrensmith_project",
 ]
 
@@ -12178,6 +12189,26 @@ dependencies = [
  "thiserror 2.0.27",
  "wrensmith_bsn",
  "wrensmith_project",
+]
+
+[[package]]
+name = "wrensmith_terminal"
+version = "0.0.0"
+dependencies = [
+ "alacritty_terminal",
+ "async-channel",
+ "gpui-kit",
+ "image",
+ "proptest",
+ "rust-i18n",
+ "serde_json",
+ "sysinfo 0.40.5",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tracing",
+ "unicode-width",
+ "url",
+ "wrensmith_process",
 ]
 
 [[package]]

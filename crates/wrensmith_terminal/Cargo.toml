@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_terminal"
+description = "The terminal of Wrensmith, in which any command line tool runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+autobins = false
+
+# The small programs that the tests start. It is not part of the app.
+[[bin]]
+name = "wrensmith_terminal_helper"
+path = "helper/main.rs"
+test = false
+doc = false
+
+[dependencies]
+alacritty_terminal.workspace = true
+async-channel.workspace = true
+gpui-kit.workspace = true
+rust-i18n.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+unicode-width.workspace = true
+url.workspace = true
+wrensmith_process.workspace = true
+
+[dev-dependencies]
+gpui-kit = { workspace = true, features = ["test-support"] }
+image.workspace = true
+proptest.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

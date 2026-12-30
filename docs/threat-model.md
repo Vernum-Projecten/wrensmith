@@ -63,8 +63,42 @@ cannot make untrusted code safe.
 | T-43 | Recovery data is damaged or changed, and undo then writes something wrong. | It has a checksum and a version, and lies in the data folder that only the user can open. The document is read again, and every step is tried before the scene opens. |
 | T-44 | Another program writes a scene while it is open, and one of the two loses work. | A save compares the file just before it replaces it. A changed file is read again as a step that can be undone, or the user hears which edits are in the way. |
 | T-45 | An editor or an AI tool writes or commits while the app throws changes away or commits, and its work is gone. | Files move aside in one step before they are compared, and nothing is written over. The log of `HEAD` tells which commit came before ours. A pull cannot bring a folder that the app takes for its own, and nothing comes back through a link. Tests let another program act between any two steps, and kill the app. A short moment is left when a merge or a rebase is left ([ADR 0035](adr/0035-git-in-the-app.md)). |
+| T-46 | Text in the terminal, from a file or a page that a tool shows, holds sequences that reach the clipboard, mislead with a title, open an address or answer with a command. | Every sequence goes through a list of what is allowed. The table below says it for each. |
+| T-47 | Text from a page runs as soon as it is pasted in the terminal. | A paste with the end of a line shows its text and asks, unless it is certain that the program with the keyboard knows pasted text. The sequence alone does not count, because a file that is shown can hold it (ADR 0043). For a program that knows it, the marks around it are cleaned out of the text, so that it cannot end them. |
+| T-48 | A program writes without end, or marks and addresses without number, until the computer has no memory. Or its bytes end the thread of the terminal, or keep it busy without an end. | Limits for the lines, the marks, the addresses, the answers and the bytes that wait. The program waits when they are full. The guard keeps what `alacritty_terminal` trusts, such as both halves of a wide sign, and random bytes test that. Random input still finds cases that end or hold up the thread of one terminal. They have to be gone before the app shows a terminal ([issue 220](https://github.com/Vernum-Projecten/wrensmith/issues/220)). |
+
+### What a program in the terminal may do
+
+[ADR 0043](adr/0043-terminal.md) has the reasons, and the [research](research.md#the-terminal) has the
+pages of the other terminals. The tests are in
+`crates/wrensmith_terminal/src/screen/tests/safety.rs`.
+
+| Sequence | What Wrensmith does | What others do |
+| --- | --- | --- |
+| Write to the clipboard (OSC 52) | Nothing | Most allow it. xterm does not |
+| Read the clipboard (OSC 52) | Nothing | kitty, Ghostty and iTerm2 ask. xterm, Alacritty and WezTerm refuse |
+| Change the title (OSC 0, 1, 2), keep and bring it back (CSI 22 t, 23 t) | Nothing. The app gives the name | Most show it |
+| Tell the title back (CSI 21 t) | No answer | xterm and Ghostty have it off, because the answer is typed as if by you |
+| An address behind words (OSC 8) | Shown as a link when it is `http`, `https` or `mailto` with at most 2083 bytes. It opens after a question with the whole address and the host | Most open it with one click and a key. kitty can ask |
+| Ask for a color (OSC 4, 10, 11, 12) | The color as numbers | The same |
+| Change a color (OSC 4, 10, 11, 12) | Only inside this terminal. Text keeps its contrast | Without the contrast |
+| Ask where the cursor is, what the terminal is and how large it is | Numbers in a fixed form | The same |
+| Move, resize or hide the window (CSI t) | Nothing | xterm has it off |
+| Pictures, files and messages (OSC 9, 777, 1337, Sixel, Kitty) | Nothing | Some show them |
+| Bell | The panel tells the app. No sound | A sound or a sign |
+| Paste marks (mode 2004) | The marks are sent as the program asks. They only spare the question when it is certain who asked | The sequence alone spares it |
+| Mouse, focus and the keyboard of kitty | Used as the program asks | The same |
+| Hidden text (SGR 8) | Spaces take its place, so it is never copied, found or read aloud | Hidden and still copied |
+| Repeat a sign (CSI b) | At most 64 screens at once | Up to 65,535 signs for each six bytes |
+
+A program can still draw anything inside its own terminal, also a false question of a shell. It cannot
+draw outside it.
 
 ## Accepted risk
+
+On Windows, `alacritty_terminal` loads a `conpty.dll` from the folder of the app or from your `PATH`.
+Who can write there can change the programs that you start anyway. One in the current folder, which
+can be a downloaded project, keeps the terminal from starting.
 
 A program that runs as the user can read the memory of the app and of the engine. The token
 keeps out a mistake or a program that only tries addresses, and not that one.

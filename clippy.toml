@@ -35,9 +35,9 @@ disallowed-methods = [
   { path = "alloc::vec::Vec::leak", reason = "a text of a project could become an argument of a program" },
   { path = "nix::spawn::posix_spawn", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
   { path = "nix::spawn::posix_spawnp", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
-  # The terminal is the one place that needs these, with what `Programs::for_terminal` returns.
-  { path = "alacritty_terminal::tty::new", reason = "use what `Programs::for_terminal` returns, and `adopt` it", allow-invalid = true },
-  { path = "alacritty_terminal::tty::from_fd", reason = "use what `Programs::for_terminal` returns, and `adopt` it", allow-invalid = true },
+  # `wrensmith_process` is the one place that needs these.
+  { path = "alacritty_terminal::tty::new", reason = "use `Programs::start_in_terminal`", allow-invalid = true },
+  { path = "alacritty_terminal::tty::from_fd", reason = "use `Programs::start_in_terminal`", allow-invalid = true },
 ]
 
 # Programs are only started by `wrensmith_process`, which finds them without the project folder

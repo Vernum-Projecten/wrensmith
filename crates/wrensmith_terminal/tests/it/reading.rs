@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What a screen reader gets.
+
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{Role, TestAppContext, VisualTestContext};
+
+use super::support::{open, press, show};
+
+fn news(cx: &mut VisualTestContext) -> String {
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json());
+    let tree: serde_json::Value = serde_json::from_str(&tree.unwrap_or_default()).unwrap();
+    let nodes = tree["nodes"].as_object().unwrap();
+    let live = nodes.values().find(|node| {
+        node["element_id"]
+            .as_str()
+            .is_some_and(|id| id.contains("terminal-news"))
+    });
+    live.and_then(|node| node["aria"]["label"].as_str())
+        .unwrap_or_default()
+        .to_owned()
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_can_read_every_line(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, |folder| {
+        show(folder, "one \x1b[31mred\x1b[0m\r\n\r\n日本 end")
+    });
+    terminal.has(cx, "end");
+    assert_eq!(terminal.lines(cx), ["one red", "", "日本 end"]);
+    let (role, label) = cx.update(|window, _| {
+        let terminal = window.find("terminal");
+        (terminal.role(), terminal.label().map(str::to_owned))
+    });
+    assert_eq!(role, Some(Role::Terminal));
+    assert_eq!(label.as_deref(), Some("Test"));
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_says_new_lines_once(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, |folder| show(folder, "first\r\nsecond\r\n"));
+    terminal.until(cx, "the first lines", |cx| news(cx) == "first\nsecond");
+    cx.simulate_input("abc");
+    press(cx, "enter");
+    terminal.until(cx, "the answer", |cx| news(cx).contains("[abc"));
+    assert!(!news(cx).contains("first"), "{}", news(cx));
+}

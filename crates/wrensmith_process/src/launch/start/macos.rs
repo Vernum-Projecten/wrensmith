@@ -3,18 +3,15 @@
 
 use std::ffi::CString;
 use std::fs::File;
-use std::io::{self, PipeReader, Read as _, Write as _};
+use std::io::{self, PipeReader};
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::process::ChildStdin;
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
 
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
-use nix::sys::signal::{Signal, kill};
 
-use super::order::{READY, UNKNOWN, VERSION, order};
+use super::hand_over::hand_over;
+use super::order::{IN_TERMINAL, VERSION, order};
 use super::starter::{ANSWER, ORDER};
 use super::{Process, boxed};
 use crate::guard::BECOMES;
@@ -25,8 +22,6 @@ use crate::launch::{App, AppProblem, Blueprint, Input, Output, PipeWriter};
 const SETSID: i32 = 0x0400;
 /// The process gets only the files that are given to it.
 const CLOEXEC_DEFAULT: i32 = 0x4000;
-/// How long the app may take to become the program. It takes about 10 ms.
-const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 
 /// Starts a process that leads a session of its own.
 ///
@@ -37,24 +32,35 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 /// a pipe and becomes the program. The number of the process stays the same. Arguments and
 /// variables of the program stand in the order, because macOS takes `DYLD_` variables away from
 /// a signed app, and other users can read the arguments of a process.
+///
+/// With a `terminal`, that is the input and output of the program, and the blueprint has no say.
 #[expect(
     clippy::disallowed_methods,
     reason = "this is the one place that starts programs"
 )]
-pub(in crate::launch) fn start(blueprint: &Blueprint, app: &App) -> io::Result<Process> {
-    let (input, ours) = match blueprint.input {
-        Input::Nothing => (OwnedFd::from(File::open("/dev/null")?), None),
-        Input::Open => {
+pub(in crate::launch) fn start(
+    blueprint: &Blueprint,
+    app: &App,
+    terminal: Option<&OwnedFd>,
+) -> io::Result<Process> {
+    let (input, ours) = match (terminal, blueprint.input) {
+        (Some(terminal), _) => (terminal.try_clone()?, None),
+        (None, Input::Nothing) => (OwnedFd::from(File::open("/dev/null")?), None),
+        (None, Input::Open) => {
             let (theirs, ours) = io::pipe()?;
             let ours = ChildStdin::from(OwnedFd::from(ours));
             (theirs.into(), Some(PipeWriter(ours)))
         }
     };
+    let output = |wanted| match terminal {
+        Some(terminal) => Ok((terminal.try_clone()?, None)),
+        None => output(wanted),
+    };
     let (their_output, our_output) = output(blueprint.output)?;
     let (their_errors, our_errors) = output(blueprint.errors)?;
     let order = order(std::process::id(), blueprint).written()?;
-    let (their_order, mut our_order) = io::pipe()?;
-    let (mut our_answer, their_answer) = io::pipe()?;
+    let (their_order, our_order) = io::pipe()?;
+    let (our_answer, their_answer) = io::pipe()?;
 
     // A number that is in the way of another one would be closed too early.
     let files = [
@@ -79,7 +85,8 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, app: &App) -> io::Result<P
             io::Error::other(AppProblem::Moved)
         }
     };
-    let arguments = [place.as_os_str(), BECOMES.as_ref(), VERSION.as_ref()]
+    let version = terminal.map_or(VERSION, |_| IN_TERMINAL);
+    let arguments = [place.as_os_str(), BECOMES.as_ref(), version.as_ref()]
         .map(|argument| CString::new(argument.as_bytes()));
     let arguments = arguments.into_iter().collect::<Result<Vec<_>, _>>()?;
     // The new process is the app until it becomes the program, so it loads as the app did.
@@ -96,34 +103,17 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, app: &App) -> io::Result<P
     .map_err(|error| or_moved(error.into()))?;
     drop(files);
 
-    let (says, hears) = mpsc::channel();
-    // The app cannot be kept waiting by a process that hangs, or by another program that holds
-    // the pipe. This thread then stays until the pipe closes.
-    thread::spawn(move || {
-        // One that ended already says so with its answer.
-        drop(our_order.write_all(&order));
-        drop(our_order);
-        let mut answer = Vec::new();
-        drop(says.send(our_answer.read_to_end(&mut answer).map(|_| answer)));
-    });
-    let answer = hears
-        .recv_timeout(ANSWERS_WITHIN)
-        .unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
-    if !matches!(answer.as_deref(), Ok([READY])) {
-        // One that says nothing and stays is no app, and nobody else would end it.
-        kill(pid, Signal::SIGKILL)?;
-        let ended = crate::launch::collect(pid.as_raw().unsigned_abs());
-        return Err(match answer.map_err(or_moved)?.split_first() {
-            Some((&READY, error)) => <[u8; 4]>::try_from(error)
-                .map_or_else(io::Error::other, |error| {
-                    io::Error::from_raw_os_error(i32::from_ne_bytes(error))
-                }),
-            Some((&UNKNOWN, _)) => io::Error::other(AppProblem::Moved),
-            _ => or_moved(io::Error::other(AppProblem::Ended(ended))),
-        });
-    }
+    let id = u32::try_from(pid.as_raw()).map_err(io::Error::other)?;
+    hand_over(id, order, our_order, our_answer).map_err(|error| {
+        // A number of the system is about the program, and not about the app.
+        if error.raw_os_error().is_some() {
+            error
+        } else {
+            or_moved(error)
+        }
+    })?;
     Ok(Process {
-        id: u32::try_from(pid.as_raw()).map_err(io::Error::other)?,
+        id,
         input: ours,
         output: our_output.map(boxed),
         errors: our_errors.map(boxed),
