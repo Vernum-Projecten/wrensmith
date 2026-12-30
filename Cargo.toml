@@ -83,6 +83,7 @@ wrensmith_build = { path = "crates/wrensmith_build" }
 wrensmith_console = { path = "crates/wrensmith_console" }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_link = { path = "crates/wrensmith_link" }
+wrensmith_loader = { path = "crates/wrensmith_loader" }
 wrensmith_process = { path = "crates/wrensmith_process" }
 wrensmith_project = { path = "crates/wrensmith_project" }
 wrensmith_scene = { path = "crates/wrensmith_scene" }

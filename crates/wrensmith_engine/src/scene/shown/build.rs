@@ -23,9 +23,9 @@ use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstance
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
-use super::super::value::{Maker, find_type};
 use super::ShownScene;
 use super::left_out::LeftOut;
+use wrensmith_loader::values::{Maker, find_type};
 
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {

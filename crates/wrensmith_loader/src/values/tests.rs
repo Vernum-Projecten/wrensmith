@@ -106,9 +106,9 @@ struct Strict {
     count: u8,
 }
 
-const EVERY: &str = "wrensmith_engine::scene::value::tests::Every";
-const CHOICE: &str = "wrensmith_engine::scene::value::tests::Choice";
-const STRICT: &str = "wrensmith_engine::scene::value::tests::Strict";
+const EVERY: &str = "wrensmith_loader::values::tests::Every";
+const CHOICE: &str = "wrensmith_loader::values::tests::Choice";
+const STRICT: &str = "wrensmith_loader::values::tests::Strict";
 
 fn app() -> App {
     let mut app = App::new();
@@ -144,7 +144,7 @@ fn make<T: FromReflect>(app: &App, parts: &[&str]) -> (Option<T>, Vec<String>) {
         .collect();
     let name = parts[0].0.type_path();
     let (kind, _) = find_type(&registry, &name).expect("a known type");
-    let made = maker.component(kind, &parts);
+    let made = maker.component(kind, &parts, None);
     let made = made.map(|made| T::from_reflect(&*made).expect("the type itself"));
     (made, maker.misfits)
 }

@@ -1,0 +1,470 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! A small game without pictures, that spawns scene files on the ways of Bevy.
+
+#![expect(
+    clippy::panic_in_result_fn,
+    reason = "a failed assertion ends the test"
+)]
+
+use std::fs;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use bevy::app::{App, TaskPoolPlugin};
+use bevy::asset::{AssetPlugin, AssetServer, Handle, LoadState};
+use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::name::Name;
+use bevy::ecs::observer::On;
+use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::resource::Resource;
+use bevy::ecs::system::ResMut;
+use bevy::ecs::world::World;
+use bevy::math::Vec3;
+use bevy::reflect::Reflect;
+use bevy::reflect::std_traits::ReflectDefault;
+use bevy::scene::{Ready, ScenePatch, ScenePatchInstance, ScenePlugin, WorldSceneExt as _, bsn};
+use bevy::transform::components::Transform;
+use tempfile::TempDir;
+
+use crate::BsnPlugin;
+
+type Answer = Result<(), Box<dyn std::error::Error>>;
+
+/// Loading a small file takes much less, also on a busy computer.
+const LONG: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct House {
+    rooms: u32,
+    height: f32,
+    owner: Option<Entity>,
+}
+
+#[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component, Default)]
+struct Lamp;
+
+#[derive(Clone, Component, Debug, PartialEq, Reflect)]
+#[reflect(Component)]
+#[relationship(relationship_target = Riders)]
+struct RidesOn(Entity);
+
+#[derive(Component, Debug, Default, Reflect)]
+#[reflect(Component, Default)]
+#[relationship_target(relationship = RidesOn)]
+struct Riders(Vec<Entity>);
+
+#[derive(Default, Resource)]
+struct Told(Vec<Entity>);
+
+struct Game {
+    app: App,
+    folder: TempDir,
+}
+
+impl Game {
+    fn new(files: &[(&str, &str)]) -> Result<Self, Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        for (name, text) in files {
+            write(folder.path(), name, text)?;
+        }
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin {
+                // The folder for temporary files is behind a link on macOS, and Bevy watches the real one.
+                file_path: folder.path().canonicalize()?.to_string_lossy().into_owned(),
+                watch_for_changes_override: Some(true),
+                ..AssetPlugin::default()
+            },
+            ScenePlugin,
+            BsnPlugin,
+        ));
+        app.register_type::<Transform>()
+            .register_type::<House>()
+            .register_type::<Lamp>()
+            .register_type::<RidesOn>()
+            .register_type::<Riders>()
+            .init_resource::<Told>()
+            .add_observer(|ready: On<'_, '_, Ready>, mut told: ResMut<'_, Told>| {
+                told.0.push(ready.entity);
+            });
+        app.finish();
+        app.cleanup();
+        Ok(Self { app, folder })
+    }
+
+    /// Loads a file and spawns it, the way a game does that has the path in a variable.
+    fn spawn(&mut self, file: &str) -> Result<Entity, String> {
+        let scene = self.load(file);
+        let world = self.app.world_mut();
+        let entity = world.spawn(ScenePatchInstance(scene)).id();
+        self.until(|world| world.resource::<Told>().0.contains(&entity))?;
+        Ok(entity)
+    }
+
+    fn load(&mut self, file: &str) -> Handle<ScenePatch> {
+        let server = self.app.world().resource::<AssetServer>();
+        server.load(file.to_owned())
+    }
+
+    fn until(&mut self, is_so: impl Fn(&mut World) -> bool) -> Result<(), String> {
+        let begun = Instant::now();
+        while !is_so(self.app.world_mut()) {
+            if begun.elapsed() > LONG {
+                return Err("it did not happen".to_owned());
+            }
+            self.app.update();
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
+    }
+
+    /// Writes a file again, and goes on until what the game shows is so.
+    fn change(
+        &mut self,
+        name: &str,
+        text: &str,
+        is_so: impl Fn(&mut World) -> bool,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        write(self.folder.path(), name, text)?;
+        Ok(self.until(is_so)?)
+    }
+
+    fn get<C: Component + Clone>(&self, entity: Entity) -> Option<C> {
+        self.app.world().get::<C>(entity).cloned()
+    }
+
+    fn children(&self, entity: Entity) -> Vec<Entity> {
+        children(self.app.world(), entity)
+    }
+
+    fn named(&mut self, name: &str) -> Entity {
+        named(self.app.world_mut(), name).unwrap_or(Entity::PLACEHOLDER)
+    }
+}
+
+fn write(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
+    let path = folder.join(name);
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(path, text)
+}
+
+fn children(world: &World, entity: Entity) -> Vec<Entity> {
+    let children = world.get::<Children>(entity);
+    children.map_or_else(Vec::new, |children| children.iter().copied().collect())
+}
+
+fn named(world: &mut World, name: &str) -> Option<Entity> {
+    let mut names = world.query::<(Entity, &Name)>();
+    let found = names.iter(world).find(|(_, it)| it.as_str() == name);
+    found.map(|(entity, _)| entity)
+}
+
+const HOUSE: &str = "wrensmith_loader::tests::House";
+const LAMP: &str = "wrensmith_loader::tests::Lamp";
+const RIDERS: &str = "wrensmith_loader::tests::Riders";
+const PLACE: &str = "bevy_transform::components::transform::Transform";
+
+/// Writes the long names of types into a scene.
+fn scene(text: &str) -> String {
+    text.replace("HOUSE", HOUSE)
+        .replace("LAMP", LAMP)
+        .replace("RIDERS", RIDERS)
+        .replace("PLACE", PLACE)
+        .replace("CHILDREN", "bevy_ecs::hierarchy::Children")
+}
+
+#[test]
+fn a_scene_with_components_of_the_game_is_there_with_its_children() -> Answer {
+    let text = scene(
+        "#Village PLACE { translation: { x: 1.0 } } \
+         CHILDREN [ #First HOUSE { rooms: 3 } CHILDREN [ #Inside LAMP ] -- #Second LAMP ]",
+    );
+    let text = text.replace("{ x: 1.0 }", "glam::Vec3 { x: 1.0 }");
+    let mut game = Game::new(&[("village.bsn", &text)])?;
+    let village = game.spawn("village.bsn")?;
+    assert_eq!(game.named("Village"), village);
+    let place = game.get::<Transform>(village).ok_or("a place")?;
+    assert_eq!(place.translation, Vec3::new(1.0, 0.0, 0.0));
+    let (first, second) = (game.named("First"), game.named("Second"));
+    assert_eq!(game.children(village), [first, second]);
+    let house = game.get::<House>(first).ok_or("a house")?;
+    assert_eq!((house.rooms, house.owner), (3, None));
+    let inside = game.named("Inside");
+    assert_eq!(game.children(first), [inside]);
+    assert_eq!(game.get::<Lamp>(inside), Some(Lamp));
+    let told = &game.app.world().resource::<Told>().0;
+    for entity in [village, first, second, inside] {
+        let times = told.iter().filter(|it| **it == entity).count();
+        assert_eq!(times, 1, "each thing is told once");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_game_uses_a_file_in_bsn_and_puts_more_around_it() -> Answer {
+    let text = scene("#House HOUSE { rooms: 3, height: 2.0 } CHILDREN [ #Inside LAMP ]");
+    let mut game = Game::new(&[("a/house.bsn", &text)])?;
+    let world = game.app.world_mut();
+    let entity = world
+        .queue_spawn_scene(bsn! {
+            :"a/house.bsn"
+            #Mine
+            Lamp
+            Children [ #Added ]
+        })
+        .id();
+    game.until(|world| world.resource::<Told>().0.contains(&entity))?;
+    assert_eq!(game.named("Mine"), entity);
+    assert_eq!(game.get::<House>(entity).ok_or("a house")?.rooms, 3);
+    assert_eq!(game.get::<Lamp>(entity), Some(Lamp));
+    let children = [game.named("Inside"), game.named("Added")];
+    assert_eq!(game.children(entity), children);
+    Ok(())
+}
+
+#[test]
+fn a_part_that_the_game_does_not_know_leaves_the_rest() -> Answer {
+    let text = scene(
+        "#Top village::Gone { size: 3 } HOUSE { rooms: 4, height: \"high\" } \
+         village::Lost [ #Lost ] CHILDREN [ #Under @village::Made LAMP ]",
+    );
+    let mut game = Game::new(&[("top.bsn", &text)])?;
+    let top = game.spawn("top.bsn")?;
+    let house = game.get::<House>(top).ok_or("a house")?;
+    assert_eq!((house.rooms, house.height), (4, 0.0));
+    let under = game.named("Under");
+    assert_eq!(game.children(top), [under]);
+    assert_eq!(game.get::<Lamp>(under), Some(Lamp));
+    assert_eq!(named(game.app.world_mut(), "Lost"), None);
+    Ok(())
+}
+
+#[test]
+fn a_file_that_is_missing_or_wrong_does_not_stop_the_game() -> Answer {
+    let mut game = Game::new(&[("wrong.bsn", "#Top (("), ("bytes.bsn", "")])?;
+    fs::write(game.folder.path().join("bytes.bsn"), [0xFF, 0xFE])?;
+    for file in ["missing.bsn", "wrong.bsn", "bytes.bsn"] {
+        let scene = game.load(file);
+        let entity = game
+            .app
+            .world_mut()
+            .spawn(ScenePatchInstance(scene.clone()))
+            .id();
+        game.until(|world| {
+            let server = world.resource::<AssetServer>();
+            matches!(server.load_state(&scene), LoadState::Failed(_))
+        })?;
+        assert_eq!(game.children(entity), []);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_reference_points_to_the_thing_with_that_name() -> Answer {
+    let text = scene(
+        "#Top HOUSE { owner: Some(#Deep) } \
+         CHILDREN [ HOUSE { owner: Some(#Top) } CHILDREN [ #Deep ] ]",
+    );
+    let mut game = Game::new(&[("top.bsn", &text)])?;
+    let (one, two) = (game.spawn("top.bsn")?, game.spawn("top.bsn")?);
+    for top in [one, two] {
+        let child = *game.children(top).first().ok_or("a child")?;
+        let deep = *game.children(child).first().ok_or("a deep one")?;
+        assert_eq!(game.get::<House>(top).ok_or("a house")?.owner, Some(deep));
+        assert_eq!(game.get::<House>(child).ok_or("a house")?.owner, Some(top));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_scene_in_a_scene_can_be_changed_where_it_is_used() -> Answer {
+    let lamp =
+        scene("#Lamp LAMP HOUSE { rooms: 1, height: 5.0, owner: Some(#Bulb) } CHILDREN [ #Bulb ]");
+    let house = scene(":\"lamp.bsn\" #Middle HOUSE { rooms: 2 }");
+    let top = scene("#Top CHILDREN [ :\"house.bsn\" #Mine CHILDREN [ #Bulb ] -- :\"lamp.bsn\" ]");
+    let files = [
+        ("lamp.bsn", &*lamp),
+        ("house.bsn", &house),
+        ("top.bsn", &top),
+    ];
+    let mut game = Game::new(&files)?;
+    let top = game.spawn("top.bsn")?;
+    let [mine, plain] = game.children(top)[..] else {
+        return Err("two children".into());
+    };
+    assert_eq!(game.named("Mine"), mine);
+    let bulbs = game.children(mine);
+    let house = game.get::<House>(mine).ok_or("a house")?;
+    assert_eq!((house.rooms, house.height), (2, 5.0));
+    assert_eq!(
+        house.owner,
+        bulbs.first().copied(),
+        "a file sees its own names"
+    );
+    assert_eq!(bulbs.len(), 2);
+    assert_eq!(game.get::<House>(plain).ok_or("a house")?.rooms, 1);
+    assert_eq!(game.named("Lamp"), plain);
+    Ok(())
+}
+
+#[test]
+fn a_missing_scene_in_a_scene_leaves_the_rest() -> Answer {
+    let top = scene("#Top CHILDREN [ :\"gone.bsn\" LAMP ]");
+    let mut game = Game::new(&[("top.bsn", &top)])?;
+    let top = game.spawn("top.bsn")?;
+    let child = *game.children(top).first().ok_or("a child")?;
+    assert_eq!(game.get::<Lamp>(child), Some(Lamp));
+    Ok(())
+}
+
+#[test]
+fn scenes_in_a_circle_are_refused() -> Answer {
+    let files = [
+        ("a.bsn", ":\"b.bsn\""),
+        ("b.bsn", ":\"c.bsn\""),
+        ("c.bsn", ":\"a.bsn\""),
+    ];
+    let mut game = Game::new(&files)?;
+    let scene = game.load("a.bsn");
+    game.until(|world| {
+        let server = world.resource::<AssetServer>();
+        matches!(server.load_state(&scene), LoadState::Failed(_))
+    })?;
+    let state = game
+        .app
+        .world()
+        .resource::<AssetServer>()
+        .load_state(&scene);
+    assert!(format!("{state:?}").contains("Circle"), "{state:?}");
+    Ok(())
+}
+
+#[test]
+fn scenes_that_double_each_other_end_at_the_limit() -> Answer {
+    let twice = |name: &str| scene(&format!("CHILDREN [ :\"{name}.bsn\" -- :\"{name}.bsn\" ]"));
+    let mut files = vec![("0.bsn".to_owned(), "#Leaf".to_owned())];
+    for at in 1..40 {
+        files.push((format!("{at}.bsn"), twice(&(at - 1).to_string())));
+    }
+    let files: Vec<(&str, &str)> = files.iter().map(|(a, b)| (&**a, &**b)).collect();
+    let mut game = Game::new(&files)?;
+    let scene = game.load("39.bsn");
+    game.until(|world| {
+        let server = world.resource::<AssetServer>();
+        matches!(server.load_state(&scene), LoadState::Failed(_))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn a_relationship_of_the_game_joins_both_sides() -> Answer {
+    let text = scene("#Horse RIDERS [ #Anna LAMP CHILDREN [ #Hat ] -- #Ben ]");
+    let mut game = Game::new(&[("horse.bsn", &text)])?;
+    let horse = game.spawn("horse.bsn")?;
+    let (anna, ben) = (game.named("Anna"), game.named("Ben"));
+    assert_eq!(game.get::<RidesOn>(anna), Some(RidesOn(horse)));
+    assert_eq!(game.get::<RidesOn>(ben), Some(RidesOn(horse)));
+    let riders = game.app.world().get::<Riders>(horse).ok_or("riders")?;
+    assert_eq!(riders.0, [anna, ben]);
+    assert_eq!(game.children(anna), [game.named("Hat")]);
+    assert_eq!(game.children(horse), []);
+    Ok(())
+}
+
+#[test]
+fn several_things_at_the_top_stand_in_one_with_a_place() -> Answer {
+    let mut game = Game::new(&[("flat.bsn", "#One -- #Two"), ("empty.bsn", "")])?;
+    let flat = game.spawn("flat.bsn")?;
+    assert_eq!(game.get::<Transform>(flat), Some(Transform::IDENTITY));
+    let children = [game.named("One"), game.named("Two")];
+    assert_eq!(game.children(flat), children);
+    let empty = game.spawn("empty.bsn")?;
+    assert_eq!(game.get::<Transform>(empty), None);
+    Ok(())
+}
+
+#[test]
+fn a_thing_without_a_name_and_parts_gets_no_place() -> Answer {
+    let text = scene("#Top CHILDREN [ CHILDREN [ #Under PLACE ] ]");
+    let mut game = Game::new(&[("top.bsn", &text)])?;
+    let top = game.spawn("top.bsn")?;
+    let between = *game.children(top).first().ok_or("a child")?;
+    assert_eq!(game.get::<Transform>(between), None);
+    Ok(())
+}
+
+#[test]
+fn a_changed_file_shows_and_the_game_keeps_what_is_its_own() -> Answer {
+    let before = scene(
+        "#Top HOUSE { rooms: 1 } LAMP \
+         CHILDREN [ #Stays HOUSE { rooms: 1 } -- #Goes -- #Moves ]",
+    );
+    let after = scene(
+        "#Top HOUSE { rooms: 2, owner: Some(#Comes) } \
+         CHILDREN [ #Moves -- #Comes CHILDREN [ #Deep LAMP ] -- #Stays HOUSE { rooms: 1 } ]",
+    );
+    let mut game = Game::new(&[("top.bsn", &before)])?;
+    let (one, two) = (game.spawn("top.bsn")?, game.spawn("top.bsn")?);
+    let [stays, goes, moves] = game.children(one)[..] else {
+        return Err("three children".into());
+    };
+    let world = game.app.world_mut();
+    let own = world.spawn(ChildOf(one)).id();
+    // The game changed what the file does not change.
+    let mut house = world.get_mut::<House>(stays).ok_or("a house")?;
+    house.height = 9.0;
+    game.change("top.bsn", &after, |world| {
+        let rooms = |entity| world.get::<House>(entity).map(|house| house.rooms);
+        rooms(one) == Some(2) && rooms(two) == Some(2)
+    })?;
+    assert_eq!(game.get::<Lamp>(one), None);
+    assert!(game.app.world().get_entity(goes).is_err());
+    let children = game.children(one);
+    let [first, comes, third, last] = children[..] else {
+        return Err(format!("four children, and not {children:?}").into());
+    };
+    assert_eq!([first, third, last], [moves, stays, own]);
+    assert_eq!(game.get::<House>(stays).ok_or("a house")?.height, 9.0);
+    assert_eq!(game.get::<House>(one).ok_or("a house")?.owner, Some(comes));
+    let deep = *game.children(comes).first().ok_or("a deep one")?;
+    assert_eq!(game.get::<Lamp>(deep), Some(Lamp));
+    assert_eq!(game.children(two).len(), 3);
+    Ok(())
+}
+
+#[test]
+fn a_changed_scene_in_a_scene_shows() -> Answer {
+    let top = scene("#Top CHILDREN [ :\"house.bsn\" ]");
+    let house = |rooms: u32| scene(&format!("#House HOUSE {{ rooms: {rooms} }}"));
+    let mut game = Game::new(&[("top.bsn", &top), ("house.bsn", &house(1))])?;
+    let _: Entity = game.spawn("top.bsn")?;
+    let inside = game.named("House");
+    game.change("house.bsn", &house(7), |world| {
+        world
+            .get::<House>(inside)
+            .is_some_and(|house| house.rooms == 7)
+    })
+}
+
+#[test]
+fn a_mistake_in_a_changed_file_keeps_the_scene() -> Answer {
+    let mut game = Game::new(&[("top.bsn", "#Top")])?;
+    let top = game.spawn("top.bsn")?;
+    let scene_file = game.load("top.bsn");
+    game.change("top.bsn", "#Top ((", |world| {
+        let server = world.resource::<AssetServer>();
+        matches!(server.load_state(&scene_file), LoadState::Failed(_))
+    })?;
+    assert_eq!(game.named("Top"), top);
+    let text = scene("#Top LAMP");
+    game.change("top.bsn", &text, |world| world.get::<Lamp>(top).is_some())
+}

@@ -13,10 +13,7 @@ use wrensmith_bsn::{is_name, quote};
 
 /// Writes a value whole, with the name of each type. Returns nothing for one that a scene file
 /// cannot hold, such as a list.
-pub(in crate::scene) fn write(
-    registry: &TypeRegistry,
-    value: &dyn PartialReflect,
-) -> Option<String> {
+pub fn write(registry: &TypeRegistry, value: &dyn PartialReflect) -> Option<String> {
     let mut out = String::new();
     write_into(registry, value, &mut out)?;
     Some(out)

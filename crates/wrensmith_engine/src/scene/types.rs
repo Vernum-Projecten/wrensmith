@@ -10,7 +10,7 @@ use bevy::reflect::{PartialReflect, ReflectMut};
 use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
 use wrensmith_scene::{Step, Types};
 
-use super::value::{Maker, find_type, write};
+use wrensmith_loader::values::{Maker, find_type, write};
 
 /// The types that Bevy has registered, and the ones of the game.
 pub(crate) struct KnownTypes {

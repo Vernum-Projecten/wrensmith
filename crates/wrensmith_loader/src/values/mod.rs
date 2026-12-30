@@ -15,9 +15,12 @@ mod write;
 
 use std::any::TypeId;
 use std::collections::HashSet;
+use std::fmt;
 
 use bevy::asset::{AssetPath, AssetServer, ReflectHandle, UntypedAssetId, UntypedHandle};
 use bevy::ecs::entity::Entity;
+use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
+use bevy::ecs::resource::IsResource;
 use bevy::reflect::enums::{DynamicEnum, DynamicVariant, Enum, EnumInfo, VariantInfo, VariantType};
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::structs::DynamicStruct;
@@ -29,31 +32,41 @@ use bevy::reflect::{
 };
 use wrensmith_bsn::{Fields, ListedValue, NamedValue, Path, Value, ValueKind};
 
-pub(super) use types::{find_type, split};
-pub(super) use write::write;
+pub use types::{find_type, split};
+pub use write::write;
 
 /// The most signs of a value in a message.
 const MOST_SIGNS: usize = 60;
 
 /// Why a value is left out, for the user.
-pub(super) type Misfit = String;
+pub type Misfit = String;
 
 /// Turns the values of a scene into those of Bevy.
-pub(super) struct Maker<'a> {
-    pub(super) registry: &'a TypeRegistry,
-    pub(super) server: &'a AssetServer,
+pub struct Maker<'a> {
+    registry: &'a TypeRegistry,
+    server: &'a AssetServer,
     /// Finds a thing by the name behind `#`.
-    pub(super) find: &'a dyn Fn(&str) -> Option<Entity>,
+    find: &'a dyn Fn(&str) -> Option<Entity>,
     /// The files that the values name.
-    pub(super) files: HashSet<UntypedAssetId>,
+    pub files: HashSet<UntypedAssetId>,
     /// The values that did not fit.
-    pub(super) misfits: Vec<Misfit>,
+    pub misfits: Vec<Misfit>,
     /// The way to the value that is being made, for messages.
     way: Vec<String>,
 }
 
+impl fmt::Debug for Maker<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Maker")
+            .field("files", &self.files)
+            .field("misfits", &self.misfits)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a> Maker<'a> {
-    pub(super) fn new(
+    /// Starts one that knows the types of a game. `find` knows the things in the same file.
+    pub fn new(
         registry: &'a TypeRegistry,
         server: &'a AssetServer,
         find: &'a dyn Fn(&str) -> Option<Entity>,
@@ -71,12 +84,14 @@ impl<'a> Maker<'a> {
     /// Makes a component from its parts, of which a later one goes over an earlier one.
     ///
     /// Returns nothing when none of them fits. A single value that does not fit is only left out.
-    pub(super) fn component(
+    /// `start` is the value from another scene that this one goes over.
+    pub fn component(
         &mut self,
         kind: &TypeRegistration,
         parts: &[(Path<'_>, Fields<'_>)],
+        start: Option<Box<dyn PartialReflect>>,
     ) -> Option<Box<dyn PartialReflect>> {
-        let mut made: Option<Box<dyn PartialReflect>> = None;
+        let mut made = start;
         for (path, fields) in parts {
             self.way = vec![path.type_path().into_owned()];
             let start = match &mut made {
@@ -115,13 +130,17 @@ impl<'a> Maker<'a> {
 
     /// Writes a value over one that is there. A value inside it that does not fit is noted and
     /// left out.
-    pub(super) fn write_value(
+    ///
+    /// # Errors
+    ///
+    /// Returns why the whole value does not fit.
+    pub fn write_value(
         &mut self,
         target: &mut dyn PartialReflect,
         value: &Value<'_>,
     ) -> Result<(), Misfit> {
         let info = target.get_represented_type_info();
-        let info = info.ok_or("the engine does not know this type")?;
+        let info = info.ok_or("Bevy does not know this type")?;
         let kind = self.kind(info.type_id())?;
         if is_whole(kind) || is_option(kind) {
             let made = self.make_value(kind.type_id(), value)?;
@@ -469,14 +488,24 @@ impl<'a> Maker<'a> {
 
     fn kind(&self, wanted: TypeId) -> Result<&'a TypeRegistration, Misfit> {
         let found = self.registry.get(wanted);
-        found.ok_or_else(|| "the engine does not know the type of this value".to_owned())
+        found.ok_or_else(|| "Bevy does not know the type of this value".to_owned())
     }
 }
 
 /// Reads the path of a file. A part of a file needs the file too.
-pub(super) fn file_path(text: &str) -> Option<AssetPath<'static>> {
+#[must_use]
+pub fn file_path(text: &str) -> Option<AssetPath<'static>> {
     let path = AssetPath::try_parse(text).ok()?;
     (!path.path().as_os_str().is_empty()).then(|| path.into_owned())
+}
+
+/// Whether a component can belong to a thing. Bevy keeps a resource as a component of an entity of
+/// its own, and there is only one for the whole game.
+#[must_use]
+pub fn is_part_of_a_thing(kind: &TypeRegistration) -> bool {
+    kind.data::<ReflectComponent>().is_some()
+        && kind.data::<ReflectResource>().is_none()
+        && kind.type_id() != TypeId::of::<IsResource>()
 }
 
 /// Whether a value is written as one, and its fields cannot be changed one by one.
@@ -521,7 +550,7 @@ fn whole(
     made: &dyn PartialReflect,
 ) -> Result<Box<dyn PartialReflect>, Misfit> {
     let from = kind.data::<ReflectFromReflect>();
-    let from = from.ok_or("the engine cannot make a value of this type")?;
+    let from = from.ok_or("Bevy cannot make a value of this type")?;
     let made = from.from_reflect(made);
     let made = made.ok_or("a value is missing, and it has no default")?;
     Ok(made.into_partial_reflect())

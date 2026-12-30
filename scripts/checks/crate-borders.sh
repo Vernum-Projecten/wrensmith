@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Checks which crate may use what. No specification governs this: our own design.
 #   - only the shell, the terminal and wrensmith_ui_* use GPUI, and only through gpui-kit
-#   - only the engine uses Bevy
+#   - only the engine and wrensmith_loader use Bevy
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_project and wrensmith_bsn use none of our crates, wrensmith_link only the
 #     first of the two, and wrensmith_scene only those two
+#   - wrensmith_loader goes into the games of other people, so it uses only wrensmith_bsn
 #   - only wrensmith_console calls Windows itself and may have unsafe code. It uses none of our
 #     crates, and only wrensmith_process uses it
 #   crate-borders.sh              check the workspace
@@ -23,8 +24,8 @@ broken() {
         "\($crate) uses \($uses). Use gpui-kit, which brings the GPUI that belongs to it"
       elif ($uses == "gpui-kit") and ($crate | test("^wrensmith(_terminal|_ui_.+)?$") | not) then
         "\($crate) uses \($uses). Only wrensmith, wrensmith_terminal and wrensmith_ui_* may"
-      elif ($uses | test("^bevy(_|$)")) and ($crate != "wrensmith_engine") then
-        "\($crate) uses \($uses). Only wrensmith_engine may"
+      elif ($uses | test("^bevy(_|$)")) and ($crate | IN("wrensmith_engine", "wrensmith_loader") | not) then
+        "\($crate) uses \($uses). Only wrensmith_engine and wrensmith_loader may"
       elif ($uses | IN("process-wrap", "command-group", "win32job", "shared_child", "duct", "subprocess",
           "async-process", "portable-pty", "xshell")) and ($crate != "wrensmith_process") then
         "\($crate) uses \($uses). Start programs with wrensmith_process"
@@ -39,6 +40,8 @@ broken() {
       elif ($crate == "wrensmith_scene") and ($uses | test("^wrensmith_"))
           and ($uses | IN("wrensmith_project", "wrensmith_bsn") | not) then
         "\($crate) uses \($uses). It may only use wrensmith_project and wrensmith_bsn"
+      elif ($crate == "wrensmith_loader") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_bsn") then
+        "\($crate) uses \($uses). It goes into games, so it may only use wrensmith_bsn"
       elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_console") then
         "\($crate) uses \($uses). Only wrensmith_console calls Windows itself (ADR 0044)"
       elif ($uses == "wrensmith_console") and ($crate != "wrensmith_process") then
@@ -61,7 +64,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
-    "wrensmith_console winsafe"; do
+    "wrensmith_console winsafe" "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link"; do
     read -r crate uses <<< "$pair"
     [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
@@ -69,7 +72,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
-    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys"; do
+    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
+    "wrensmith_loader wrensmith_bsn" "wrensmith_loader bevy" "wrensmith_engine wrensmith_loader"; do
     read -r crate uses <<< "$pair"
     [[ -z "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

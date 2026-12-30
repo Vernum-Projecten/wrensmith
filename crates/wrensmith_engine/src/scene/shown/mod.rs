@@ -32,11 +32,11 @@ use wrensmith_scene::{Changes, Document, PartView, ThingId};
 use super::Files;
 use super::files::name_of;
 use super::problems::Problems;
-use super::value::file_path;
 use crate::view::{self, Stand};
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
+use wrensmith_loader::values::file_path;
 
 /// Lets go of models that come too late.
 pub(super) fn add_to(app: &mut App) {
