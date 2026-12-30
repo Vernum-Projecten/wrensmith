@@ -123,7 +123,7 @@ others.
   Linux. On Windows it keeps its access list and streams, unless it was read-only. Such a file, and one that
   comes back new, gets the access list of the folder of the project. A copy on APFS brings some attributes along by itself.
 - A file that is locked in the Finder is recorded, and a restore leaves it and says so.
-- On Windows a program can change a file and give it its old time and size. A checkpoint then has the
+- On Windows and FAT a program can change a file and give it its old time and size. A checkpoint then has the
   earlier content. A restore compares contents, so it notices this and records the file again.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
 - A program that pauses in the middle of a file leaves half of it there, and the checkpoint has that half.

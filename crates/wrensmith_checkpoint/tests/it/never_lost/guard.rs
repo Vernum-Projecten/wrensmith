@@ -22,7 +22,7 @@ pub(super) struct Guard<'a> {
     pub(super) held: Mutex<Vec<File>>,
     /// Every path that ever had a content, to ask the checkpoints for it.
     pub(super) paths: Mutex<BTreeSet<PathBuf>>,
-    /// Whether something changed without a sign, which Windows allows.
+    /// Whether something changed without a sign, which Windows and FAT allow.
     pub(super) is_hidden: Mutex<bool>,
     /// Whether somebody took rights away, so that the system can refuse something.
     pub(super) is_closed: Mutex<bool>,

@@ -72,7 +72,11 @@ impl Stage {
         let mut refused = BTreeSet::new();
         for path in plan.rights.keys() {
             let full = root.join(path);
-            let found = full.symlink_metadata().map_err(cannot)?;
+            let found = match full.symlink_metadata() {
+                // Somebody deleted it since it was recorded, so there is nothing to open.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                found => found.map_err(cannot)?,
+            };
             // Giving it the rights that it has changes nothing, and only the owner may do it.
             match Rights::of(&found).map_or(Ok(()), |rights| rights.give_folder(&full)) {
                 Err(error) if is_refused(&error) => drop(refused.insert(path.clone())),

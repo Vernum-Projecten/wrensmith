@@ -12,7 +12,7 @@ const COARSEST: Duration = Duration::from_secs(2);
 /// What the system says about a file without reading it.
 ///
 /// On macOS and Linux each change of the content changes this, and no program can set `changed` back.
-/// On Windows a program can change a file and give it its old time again. So whoever takes a file away
+/// On Windows and FAT a program can change a file and give it its old time again. So whoever takes a file away
 /// compares the content.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Stamp {

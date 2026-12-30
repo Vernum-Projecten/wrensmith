@@ -140,6 +140,30 @@ fn a_restore_goes_through_no_link_that_comes_late() -> Answer {
     Ok(())
 }
 
+/// Its rights were about to change, and somebody deletes it.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_goes_while_a_restore_begins_does_not_stop_it() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new()?;
+    world.write("a", "1")?;
+    let folder = world.game().join("folder");
+    fs::create_dir_all(&folder)?;
+    let made = world.record()?;
+    world.write("a", "2")?;
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o700))?;
+    let progress = |progress: Progress| {
+        if progress.step == Step::Checking {
+            let _removed = fs::remove_dir(&folder);
+        }
+    };
+    let work = Work::new(&progress, &|| true);
+    world.open()?.restore(made.id, SystemTime::now(), &work)?;
+    assert_eq!(fs::read(world.game().join("a"))?, b"1");
+    assert!(!folder.exists());
+    Ok(())
+}
+
 /// Everything in it looks deleted when somebody moves the project away.
 #[test]
 fn a_project_that_goes_away_gives_no_checkpoint() -> Answer {
