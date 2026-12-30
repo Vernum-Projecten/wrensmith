@@ -32,7 +32,7 @@ use wrensmith_desktop::{About, Clock};
 use wrensmith_project::Folders;
 
 use crate::window::places;
-use crate::{preferences, recovery};
+use crate::{layouts, preferences, recovery};
 pub(crate) use end::{fail, quit, quit_with};
 use parts::Panics;
 use troubles::Trouble;
@@ -70,6 +70,7 @@ pub(crate) struct Begun {
     install: Option<Box<dyn FnOnce() + Send>>,
     preferences: Option<preferences::Before>,
     places: Option<places::Before>,
+    layouts: Option<layouts::Before>,
     troubles: Vec<Trouble>,
     panics: Panics,
     heard: Receiver<Option<PathBuf>>,
@@ -95,6 +96,7 @@ pub(crate) fn begin(
         install: None,
         preferences: None,
         places: None,
+        layouts: None,
         troubles: Vec::new(),
         panics,
         heard,
@@ -134,6 +136,7 @@ pub(crate) fn begin(
         begun.troubles.push(Trouble::Places);
     }
     begun.places = Some(places);
+    begun.layouts = Some(layouts::Before::read(folders));
     begun.preferences = Some(preferences::Before::read(folders));
     Beginning::First(Box::new(begun))
 }
@@ -190,6 +193,7 @@ impl Begun {
             install: _,
             preferences,
             places,
+            layouts,
             troubles,
             panics,
             heard,
@@ -201,6 +205,9 @@ impl Begun {
         }
         if let Some(before) = preferences {
             preferences::connect(before, cx);
+        }
+        if let Some(before) = layouts {
+            layouts::connect(before, cx);
         }
         asked::keep(&request, cx);
         later::listen(later, cx);

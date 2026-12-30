@@ -17,8 +17,8 @@ use wrensmith_desktop::run::Run;
 use wrensmith_desktop::start::First;
 
 use super::parts;
-use crate::preferences;
 use crate::window::places;
+use crate::{layouts, preferences};
 
 /// How long the end waits for the last choices to be saved. Windows gives an app five
 /// seconds at shutdown.
@@ -63,7 +63,11 @@ pub(super) fn end(ending: Ending, cx: &mut App) {
         return;
     }
     let Kept { first, run, logs } = cx.remove_global::<Kept>();
-    let last = [preferences::save_the_rest(cx), places::save_the_rest(cx)];
+    let last = [
+        preferences::save_the_rest(cx),
+        places::save_the_rest(cx),
+        layouts::save_the_rest(cx),
+    ];
     let saved = cx
         .foreground_executor()
         .block_with_timeout(LAST_SAVES, async {

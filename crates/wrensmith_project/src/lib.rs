@@ -4,8 +4,8 @@
 //! Safe paths, and the files that Wrensmith keeps for a person and a project.
 //!
 //! Everything that reads or writes a file of the user starts here. A [`ProjectPath`]
-//! cannot point outside its project, [`save`] never leaves half a file, and [`settings`]
-//! and [`window_place`] hold what the app remembers. [`look`] says what is in a folder without
+//! cannot point outside its project, [`save`] never leaves half a file, and [`settings`],
+//! [`window_place`] and [`layout`] hold what the app remembers. [`look`] says what is in a folder without
 //! running anything of it, [`trust`] asks for it once, [`recent`] lists what was opened, and
 //! [`create`] makes a new project. All of it works with files, so call it
 //! from a background task and not from the interface thread.
@@ -18,6 +18,7 @@ mod document;
 mod folders;
 mod foreign;
 mod kept;
+pub mod layout;
 pub mod look;
 mod nearby;
 mod path;

@@ -104,9 +104,10 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
-| Command palette… | `Mod+Shift+P` | DSK-6 | 1 |
-| Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, Mixer later |
-| Layouts, Save the layout, Reset the layout | | DSK-7 | 1 |
+| Find a command… | `Mod+Shift+P` | DSK-6 | 1, in the app |
+| Each panel, on or off, such as Assets, Console and Mixer | | DSK-7 | 1, with the first panel. Mixer later |
+| Left side, Right side, Bottom | | DSK-7 | 1, with the first panel |
+| Save the layout…, Reset the layout, Delete the layout… | | DSK-7 | 1, with the first panel |
 | Focus on the selection, Show everything | | SCN-13 | 1 |
 | Look in 3D, Look in 2D | | SCN-45 | 1 |
 | Perspective, Top, Front, Side | | SCN-13 | 1 |
@@ -118,6 +119,22 @@ in a tab ([ADR 0033](adr/0033-open-what-you-change.md)).
 | Larger, Smaller, Normal size | `Mod++`, `Mod+-`, `Mod+0` | DSK-15 | 1, in the app |
 | As the system, Light, Dark | | DSK-4 | 1, in the app |
 | Strong contrast, on or off | | Q-18 | 1, in the app |
+
+## Only in the command palette
+
+These commands have no menu item, because a menu with all of them would be too long. The palette
+shows them with their keys. They come with the first panel.
+
+| Command | Shortcut | For |
+| --- | --- | --- |
+| Go to the next or previous panel | `F6`, `Shift+F6` | DSK-7 |
+| Go to the next or previous tab | macOS: `Option+Command+Right`, `Option+Command+Left`. Windows and Linux: `Ctrl+Page Down`, `Ctrl+Page Up` | DSK-7 |
+| Fill the window with this panel, and go back | `Shift+Escape` | DSK-7 |
+| Move this panel to the left side, the right side, the bottom or the middle | | DSK-7 |
+| Hide this panel | | DSK-7 |
+| Make this panel wider or narrower | `Mod+Shift+F8`, `Mod+Shift+F7` | DSK-7 |
+| Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
+| Use a layout, one command for each | | DSK-7 |
 
 ## Game
 

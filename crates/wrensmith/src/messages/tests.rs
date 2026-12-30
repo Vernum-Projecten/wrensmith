@@ -33,6 +33,30 @@ pub(crate) fn open_topics(cx: &mut TestAppContext) -> Vec<Topic> {
 /// and as the value, so that is how this knows one.
 pub(crate) fn words_of(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
     settle(cx);
+    let nodes = nodes(window, cx);
+    let alert = nodes.values().find(|node| node["aria"]["role"] == "Alert");
+    let Some(children) = alert.and_then(|alert| alert["children"].as_array()) else {
+        return Vec::new();
+    };
+    let children = children.iter().map(|id| &nodes[id.as_str().unwrap()]);
+    children.filter_map(live).collect()
+}
+
+/// Returns everything in a window that a screen reader says by itself.
+pub(crate) fn live_words(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    nodes(window, cx).values().filter_map(live).collect()
+}
+
+fn live(node: &serde_json::Value) -> Option<String> {
+    let aria = &node["aria"];
+    let is_live = aria["role"] == "Status" && aria["label"] == aria["value"];
+    is_live.then(|| aria["label"].as_str().unwrap_or_default().to_owned())
+}
+
+fn nodes(
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> serde_json::Map<String, serde_json::Value> {
     let mut visual = VisualTestContext::from_window(window, cx);
     visual.simulate_accessibility_activation();
     visual.run_until_parked();
@@ -41,17 +65,7 @@ pub(crate) fn words_of(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<
         window.debug_a11y_tree_json().unwrap()
     });
     let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
-    let nodes = tree["nodes"].as_object().unwrap();
-    let alert = nodes.values().find(|node| node["aria"]["role"] == "Alert");
-    let Some(children) = alert.and_then(|alert| alert["children"].as_array()) else {
-        return Vec::new();
-    };
-    children
-        .iter()
-        .map(|id| &nodes[id.as_str().unwrap()]["aria"])
-        .filter(|aria| aria["role"] == "Status" && aria["label"] == aria["value"])
-        .map(|aria| aria["label"].as_str().unwrap().to_owned())
-        .collect()
+    tree["nodes"].as_object().unwrap().clone()
 }
 
 /// Lets a message finish coming or going.

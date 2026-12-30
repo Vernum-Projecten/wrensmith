@@ -132,8 +132,17 @@ impl App {
 
     /// Trusts a project, as somebody who pressed the button.
     pub(crate) fn trust(&self, folder: &Path) -> Result<TrustedProject, Box<dyn Error>> {
+        self.trust_as(folder, &OwnFolders::default())
+    }
+
+    /// The same, for somebody with these folders and settings.
+    pub(crate) fn trust_as(
+        &self,
+        folder: &Path,
+        own: &OwnFolders,
+    ) -> Result<TrustedProject, Box<dyn Error>> {
         let folders = Folders::inside(&self.path("app"), AppBuild::Release);
-        let question = TrustQuestion::about(&look_at(folder)?, &OwnFolders::default());
+        let question = TrustQuestion::about(&look_at(folder)?, own);
         Ok(TrustFile::new(&folders).user_trusts(&question)?.project)
     }
 }

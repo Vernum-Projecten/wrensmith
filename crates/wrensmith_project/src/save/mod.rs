@@ -19,7 +19,7 @@ use std::time::Duration;
 use tempfile::{Builder, NamedTempFile};
 
 pub(crate) use aside::{Copied, copy_aside};
-pub(crate) use lock::{ChangeLock, StillHeld};
+pub(crate) use lock::{ChangeLock, Held, StillHeld};
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";

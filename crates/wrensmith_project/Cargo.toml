@@ -31,9 +31,15 @@ toml_edit.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 rustix.workspace = true
 
-# The standard library does not give the number of a folder on Windows.
+# Who the user is, and the name of another one.
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
+# The standard library gives neither the number of a folder on Windows nor its owner.
 [target.'cfg(windows)'.dependencies]
+gix-sec.workspace = true
 winapi-util.workspace = true
+winsafe.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

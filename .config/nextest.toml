@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# https://nexte.st/docs/features/slow-tests/
+
+# A test that hangs ends by itself and shows what it wrote. Without this the whole job is cut off,
+# and nobody sees why.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 5 }
+
+# These build and play a whole game for each template. It took 43 minutes on Windows.
+[[profile.default.overrides]]
+filter = "package(wrensmith_build) and test(/^slow::/)"
+slow-timeout = { period = "5m", terminate-after = 16 }

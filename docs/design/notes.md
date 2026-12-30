@@ -43,13 +43,7 @@ line when it has the focus. With strong contrast every field has an edge of more
 
 ## The frame
 
-- **Top bar:** nothing moves into a menu by itself when the window is narrow. We choose what
-  does, as in [the smallest window](small-window.jpg).
-- **Assets:** a dock goes under the centre, or under both sides. For our form the tree, the
-  view and the assets are splits in the centre, and only the inspector is a side dock.
 - **The + after the tabs** stands at the far right, where `DockSkin` puts panel buttons.
-- **A dragged tab** shows its title and a plain coloured area where it lands. A panel cannot
-  float or leave its window.
 - **Windows and Linux:** in a narrow window the project name goes first.
 - **Linux:** the window buttons follow the desktop, so they may stand at the left or be
   missing. When the system draws its own title bar there are two bars.

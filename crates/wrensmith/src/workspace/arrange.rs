@@ -1,0 +1,265 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Brings the window in line with what the person wants, in the room that there is.
+
+use gpui_kit::component::dock::{DockArea, NodeId, PaneRef, PanelId};
+use gpui_kit::component::window_paddings;
+use gpui_kit::{App, Context, Edges, Focusable, Pixels, Size, Window};
+
+use super::Workspace;
+use crate::bars;
+use crate::layouts::fit::{Fitted, Room, Sides, fit};
+use crate::layouts::shape::pixels;
+use crate::panels::Side;
+use crate::theme::{scaled, tab_bar_height};
+
+/// GPUI Kit counts a closed side at its size when another one is dragged, so it gets the
+/// smallest one.
+const CLOSED: f32 = 1.;
+
+/// Sizes closer than this are the same, after rounding.
+const SAME: f32 = 0.5;
+
+impl Workspace {
+    /// Runs after every change, also those with the mouse.
+    pub(super) fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.learn(cx);
+        let moved = self.moved(cx);
+        if let Some(name) = moved {
+            self.make_room(name, window, cx);
+        }
+        self.arrange(window, cx);
+        self.save_soon(cx);
+        if let Some(slot) = moved.and_then(|name| self.slots.get(name)) {
+            slot.focus_handle(cx).focus(window, cx);
+        }
+    }
+
+    /// Returns the tabs in which each panel is.
+    fn find_homes(&self, cx: &App) -> Vec<(PanelId, NodeId)> {
+        let mut homes = Vec::new();
+        for side in Side::ALL {
+            if let Some(tree) = self.area.read(cx).layout(side.placement()) {
+                tree.root().walk(&mut |node| {
+                    if let PaneRef::Tabs { panels, .. } = node.kind() {
+                        homes.extend(panels.iter().map(|panel| (*panel, node.id())));
+                    }
+                });
+            }
+        }
+        homes
+    }
+
+    /// Returns the panel that a person dropped in other tabs since the last time.
+    fn moved(&self, cx: &App) -> Option<&'static str> {
+        let now = self.find_homes(cx);
+        let moved = now.into_iter().find(|home| !self.homes.contains(home));
+        let slot = self.slots.find(moved?.0)?;
+        Some(slot.read(cx).name())
+    }
+
+    /// Takes over what the person did with the edges of the sides.
+    pub(super) fn learn(&mut self, cx: &Context<Self>) {
+        let Some(applied) = self.applied else {
+            return;
+        };
+        let scale = scale(cx);
+        for side in Side::ALL {
+            let area = self.area.read(cx);
+            let placement = side.placement();
+            let (Some(size), before) = (area.dock_size(placement), applied.get(side)) else {
+                continue;
+            };
+            let is_open = area.is_dock_open(placement);
+            if !self.has_panels(side, cx) || (!is_open && before.is_none()) {
+                continue;
+            }
+            let Some(wanted) = self.sides.get_mut(side) else {
+                continue;
+            };
+            wanted.is_open = is_open;
+            if is_open && before.is_none_or(|before| (before - size).abs() > pixels(SAME)) {
+                wanted.size = size / scale;
+            }
+            if is_open && before.is_none() {
+                self.sides.prefer(side);
+            }
+        }
+    }
+
+    /// Returns the size of a side, or of the middle, when it is open.
+    pub(super) fn extent(&self, side: Side) -> Option<Size<Pixels>> {
+        self.extent_with(side, self.applied)
+    }
+
+    /// Returns what a side would have with what the person wants now.
+    pub(super) fn would_be(
+        &self,
+        side: Side,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<Size<Pixels>> {
+        let room = room(window, cx);
+        extent(
+            side,
+            fit(&self.open_sides(cx), room),
+            room.size,
+            self.strip.get(),
+        )
+    }
+
+    pub(super) fn extent_with(&self, side: Side, applied: Option<Fitted>) -> Option<Size<Pixels>> {
+        extent(side, applied?, self.room?.size, self.strip.get())
+    }
+
+    /// Returns the sides that the person wants, without those that have nothing to show.
+    fn open_sides(&self, cx: &App) -> Sides {
+        let mut sides = self.sides;
+        for side in Side::ALL {
+            if !self.has_panels(side, cx)
+                && let Some(wanted) = sides.get_mut(side)
+            {
+                wanted.is_open = false;
+            }
+        }
+        sides
+    }
+
+    /// Shows what there is room for.
+    pub(super) fn arrange(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let room = room(window, cx);
+        let fitted = fit(&self.open_sides(cx), room);
+        // The tabs of a closed bottom stay, and a click on one opens it.
+        self.strip.set(if self.has_panels(Side::Bottom, cx) {
+            tab_bar_height(cx)
+        } else {
+            Pixels::ZERO
+        });
+        self.area.update(cx, |area, cx| {
+            area.set_center_min_size(room.middle(), cx);
+            for side in Side::ALL {
+                apply(area, side, fitted.get(side), window, cx);
+            }
+            // The tabs that a person can take away depend on what is hidden.
+            cx.notify();
+        });
+        self.applied = Some(fitted);
+        self.room = Some(room);
+        self.fit_splits(window, cx);
+        self.homes = self.find_homes(cx);
+        self.is_filled = self.is_filling(cx);
+        for slot in self.slots.all() {
+            let abilities = self.abilities(slot.read(cx).name(), cx);
+            slot.update(cx, |slot, cx| slot.set_abilities(abilities, cx));
+        }
+        self.keep_focus(window, cx);
+        self.mark(window, cx);
+        cx.notify();
+    }
+
+    /// Gives the focus to another panel when the one that has it is not on the screen any more.
+    fn keep_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let slots = self.slots.all();
+        let had = slots
+            .into_iter()
+            .find(|slot| slot.read(cx).has_focus(window, cx));
+        if had.is_none_or(|slot| self.is_on_screen(slot.read(cx).name(), cx)) {
+            return;
+        }
+        let next = self.groups(cx).into_iter().next();
+        let next = next.map(|group| group.front.focus_handle(cx));
+        next.unwrap_or_else(|| self.start.focus.clone())
+            .focus(window, cx);
+    }
+}
+
+fn extent(side: Side, applied: Fitted, room: Size<Pixels>, strip: Pixels) -> Option<Size<Pixels>> {
+    let beside = applied.left.unwrap_or_default() + applied.right.unwrap_or_default();
+    let middle = room.width - beside;
+    Some(match side {
+        Side::Left | Side::Right => Size {
+            width: applied.get(side)?,
+            height: room.height,
+        },
+        Side::Bottom => Size {
+            width: middle,
+            height: applied.bottom?,
+        },
+        Side::Middle => Size {
+            width: middle,
+            height: room.height - applied.bottom.unwrap_or(strip),
+        },
+    })
+}
+
+fn apply(
+    area: &mut DockArea,
+    side: Side,
+    fitted: Option<Pixels>,
+    window: &mut Window,
+    cx: &mut Context<DockArea>,
+) {
+    let placement = side.placement();
+    if side == Side::Middle || !area.has_dock(placement) {
+        return;
+    }
+    let is_empty = area
+        .layout(placement)
+        .is_none_or(|tree| tree.panels().next().is_none());
+    if is_empty {
+        area.remove_dock(placement, window, cx);
+        return;
+    }
+    if area.is_dock_open(placement) != fitted.is_some() {
+        area.toggle_dock(placement, window, cx);
+    }
+    area.set_dock_size(placement, fitted.unwrap_or(pixels(CLOSED)), window, cx);
+}
+
+fn room(window: &Window, cx: &Context<Workspace>) -> Room {
+    let size = inside(window.viewport_size(), window_paddings(window));
+    Room {
+        size: Size {
+            width: size.width,
+            height: (size.height - bars::height(cx)).max(Pixels::ZERO),
+        },
+        scale: scale(cx),
+    }
+}
+
+/// Returns the part of a window that a person sees. On Linux its shadow counts as window too.
+fn inside(window: Size<Pixels>, shadow: Edges<Pixels>) -> Size<Pixels> {
+    Size {
+        width: (window.width - shadow.left - shadow.right).max(Pixels::ZERO),
+        height: (window.height - shadow.top - shadow.bottom).max(Pixels::ZERO),
+    }
+}
+
+/// Returns how much larger than 100% the interface is.
+pub(super) fn scale(cx: &Context<Workspace>) -> f32 {
+    scaled(1., cx).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::{Edges, Size};
+
+    use super::{inside, pixels};
+
+    #[test]
+    fn the_shadow_of_a_window_is_no_room_for_panels() {
+        let window = Size {
+            width: pixels(840.),
+            height: pixels(540.),
+        };
+        let seen = inside(window, Edges::all(pixels(20.)));
+        assert_eq!((seen.width, seen.height), (pixels(800.), pixels(500.)));
+        // A window at the edge of the screen has no shadow there.
+        let shadow = Edges {
+            left: pixels(0.),
+            ..Edges::all(pixels(20.))
+        };
+        assert_eq!(inside(window, shadow).width, pixels(820.));
+    }
+}

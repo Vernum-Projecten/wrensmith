@@ -13,13 +13,29 @@ use gpui_kit::{
 use super::Place;
 use crate::language::Text;
 
-/// One item of a menu.
+/// One command of the app: an item of a menu, or one that only the command palette shows.
 #[derive(Debug)]
 pub struct Item {
     pub(super) place: Place,
-    pub(super) name: Text,
+    pub(super) name: Name,
     pub(super) does: Does,
     pub(super) state: State,
+    pub(super) is_in_menu: bool,
+}
+
+/// What an item is called.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Name {
+    /// Words of the app, in the current language.
+    Text(Text),
+    /// Words of the app around a name that a person typed. The text has `%{name}` for it.
+    Named(Text, SharedString),
+}
+
+impl From<Text> for Name {
+    fn from(text: Text) -> Self {
+        Self::Text(text)
+    }
 }
 
 /// What a menu shows about an item, besides its name.
@@ -74,7 +90,16 @@ impl Item {
     /// Returns the text of the item in the current language.
     #[must_use]
     pub fn name(&self) -> SharedString {
-        self.name.into()
+        match &self.name {
+            Name::Text(text) => (*text).into(),
+            Name::Named(text, name) => text.with(&[("name", name)]),
+        }
+    }
+
+    /// Returns whether a menu shows it. The command palette shows every item.
+    #[must_use]
+    pub fn is_in_menu(&self) -> bool {
+        self.is_in_menu
     }
 
     /// Returns the action of the item. Only the menu of the services has none.

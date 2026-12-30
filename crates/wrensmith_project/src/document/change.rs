@@ -112,8 +112,32 @@ pub(crate) fn change(
     access: Access,
     edit: &Edit<'_>,
 ) -> Result<Changed, ChangeError> {
+    change_with(path, format, access, false, edit)
+}
+
+/// The same for a file with a part that the caller cannot use. The old file is copied aside
+/// first, as if it was broken.
+pub(crate) fn change_unusable(
+    path: &Path,
+    format: Format,
+    access: Access,
+    edit: &Edit<'_>,
+) -> Result<Changed, ChangeError> {
+    change_with(path, format, access, true, edit)
+}
+
+fn change_with(
+    path: &Path,
+    format: Format,
+    access: Access,
+    keeps_a_copy: bool,
+    edit: &Edit<'_>,
+) -> Result<Changed, ChangeError> {
     for _ in 0..TRIES {
         let mut before = Before::read(path, format, access)?;
+        if keeps_a_copy && before.bytes.is_some() {
+            before.keep = Some(Keep::Broken);
+        }
         set_version(&mut before.document, format);
         edit(&mut before.document).map_err(|name| ChangeError::NotATable {
             path: path.to_owned(),

@@ -354,7 +354,10 @@ has the reasons.
   remembers the answer in `trust.toml` and gives a `TrustedProject`, unless a settings file cannot be
   read. `Folder::project` of `wrensmith_process` takes that and nothing else. Git needs a
   `TrustedGit`, through `Folder::project_with_git`. That is checked shortly before each command, and Git
-  gets told which repository it was, with `GIT_DIR`. Both
+  gets told which repository it was, with `GIT_DIR`. In a repository of another user there is no
+  `TrustedGit`, and `TrustQuestion::git_refuses` says whose it is and which command allows it. Before the
+  first question the app gives `OwnFolders` the files from `files_of_git` and the variable `SUDO_UID`. When
+  that fails with `FilesUnknown::NoAnswer`, the app asks again before it uses Git. Both
   proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
@@ -436,7 +439,7 @@ sequenceDiagram
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, trust, recent projects and templates | No |
+| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_build` | The check of the computer, a new Git repository and the build of a game | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |

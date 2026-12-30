@@ -20,6 +20,16 @@ menu:
     title: "Add"
   view:
     title: "View"
+    # The list of all commands. The three dots say that it asks something first.
+    command_palette: "Find a command…"
+    # The three sides of the window that hold panels. A check says that the side is open.
+    left_side: "Left side"
+    right_side: "Right side"
+    bottom: "Bottom"
+    # A layout is where all panels are.
+    save_layout: "Save the layout…"
+    reset_layout: "Reset the layout"
+    delete_layout: "Delete the layout…"
     # These three change the size of the whole interface.
     larger: "Larger"
     smaller: "Smaller"
@@ -57,6 +67,71 @@ menu:
     hide_others: "Hide others"
     show_all: "Show all"
     quit: "Quit Wrensmith"
+
+# What a person can do with the panel that has the focus. The command palette shows these too.
+panel:
+  next: "Go to the next panel"
+  previous: "Go to the previous panel"
+  next_tab: "Next tab"
+  previous_tab: "Previous tab"
+  fill_window: "Fill the window with this panel"
+  move_left: "Move this panel to the left side"
+  move_right: "Move this panel to the right side"
+  move_down: "Move this panel to the bottom"
+  move_to_middle: "Move this panel to the middle"
+  hide: "Hide this panel"
+  more: "What you can do with %{name}"
+  wider: "Make this panel wider"
+  narrower: "Make this panel narrower"
+  taller: "Make this panel taller"
+  shorter: "Make this panel shorter"
+
+layout:
+  # The name of the layout that comes with the app.
+  usual: "Default"
+  # %{name} is what a person typed.
+  use: "Use the layout %{name}"
+  cancel: "Cancel"
+  save:
+    title: "Save the layout"
+    name: "Name of the layout"
+    save: "Save"
+    what_it_is: "You can use it in every project."
+    replaces: "This replaces the layout with the same name."
+    # This is the name of the layout that comes with the app, such as Default.
+    taken: "The layout of the app has this name. Choose another one."
+    too_long: "This name is too long. Use at most 40 letters."
+  delete:
+    title: "Delete the layout %{name}?"
+    text: "Your panels stay where they are now. You cannot undo this."
+    delete: "Delete"
+  not_saved:
+    title: "Your layouts were not saved"
+    what_to_do: "Look whether the disk is full, and whether you can write in your own folders."
+    newer: "A newer Wrensmith made the file with your layouts, so this one does not change it."
+    until_the_end: "They count until you quit Wrensmith."
+
+# The bars at the top and the bottom of the main window.
+bar:
+  find: "Find a command"
+  # %{name} is the name of a layout, such as Default.
+  layout: "Layout: %{name}"
+  # The headings in the menu of that button.
+  layouts: "Layouts"
+  panels: "Panels"
+  sides: "Sides"
+
+palette:
+  placeholder: "Find a command"
+  nothing: "No command has these words"
+  nothing_hint: "Type a part of its name, or the name of its menu."
+  # The keys Enter and Escape.
+  enter: "Enter runs it"
+  escape: "Escape closes"
+  escape_clears: "Escape clears the words"
+  # What a screen reader says. %{name} is a command, such as Strong contrast.
+  is_on: "%{name}, on"
+  not_now: "%{name}, not possible now"
 
 about:
   title: "About Wrensmith"
@@ -161,6 +236,17 @@ settings:
     until_the_end: "It counts until you quit Wrensmith."
 
 start:
+  # Stands in the middle of the window while no project is open.
+  no_project:
+    title: "No project is open"
+    text: "Wrensmith cannot open projects yet. That comes in a later version."
+  # Stands there when the person hid or moved every panel of the middle.
+  no_panel:
+    title: "There is no panel here"
+    text: "Every panel of the middle is hidden or moved. Choose one in the View menu, or reset the layout."
+  find: "Find a command"
+  guide: "Read the guide"
+  reset: "Reset the layout"
   # One line for each part that failed, and then what to do.
   trouble:
     title: "Not everything works"

@@ -21,6 +21,7 @@ type Outcome = Result<(), Box<dyn Error>>;
 
 /// A kind of file that is at version 3. Version 2 renamed `size`, and 3 made it a percentage.
 const THIRD: Format = Format {
+    needs: None,
     upgrades: &[
         |document| {
             if let Some(size) = document.remove("size") {

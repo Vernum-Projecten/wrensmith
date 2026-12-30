@@ -24,7 +24,7 @@ use gpui_kit::{
     App, Global, Hsla, Pixels, Rems, Styled, Subscription, Window, WindowAppearance, px, rems,
 };
 
-use crate::menus;
+use crate::menus::{self, SYSTEM};
 use palette::Palette;
 
 pub(crate) use commands::add_items;
@@ -47,6 +47,15 @@ const LARGE_RADIUS: f32 = 8.;
 
 /// The title bar that we draw, in root sizes. It is 34 pixels at 100 percent.
 const TITLE_BAR: f32 = 2.29;
+/// The bar with the tools of the main window: its buttons in root sizes, and the space above
+/// and below them in pixels. It is 38 pixels at 100 percent, and 46 with the window buttons.
+const TOP_BAR: f32 = 1.5;
+const TOP_BAR_SPACE: f32 = 16.;
+const TOP_BAR_SPACE_WITH_BUTTONS: f32 = 24.;
+/// The bar at the bottom of the main window, in root sizes. It is 26 pixels at 100 percent.
+const BOTTOM_BAR: f32 = 1.75;
+/// The tabs of a panel, in root sizes.
+const TAB_BAR: f32 = 2.;
 /// Between a message and the edge of the window, in pixels at 100 percent.
 const MESSAGE_MARGIN: f32 = 16.;
 
@@ -160,7 +169,7 @@ fn sizes(scale: f32, theme: &mut Theme) {
 
     // GPUI Kit places these below a title bar of one height, and ours grows. The width of a
     // message stays, because a wider one leaves the smallest window when a sheet is open.
-    let bar = title_bar(theme);
+    let bar = main_bars(theme);
     let margin = px(MESSAGE_MARGIN * scale);
     theme.sheet.margin_top = bar;
     theme.notification.margins = Edges {
@@ -177,6 +186,46 @@ fn title_bar(theme: &Theme) -> Pixels {
 #[must_use]
 pub fn title_bar_height(cx: &App) -> Pixels {
     title_bar(cx.theme())
+}
+
+/// Returns the height of the bar with the tools of the main window.
+///
+/// macOS puts the window buttons in it, so it is a little higher there, as in the designs.
+pub(crate) fn top_bar_height(cx: &App) -> Pixels {
+    top_bar(cx.theme())
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the buttons grow with the text and the space around them stays"
+)]
+fn top_bar(theme: &Theme) -> Pixels {
+    let space = if crate::window::has_menu_row(SYSTEM) {
+        TOP_BAR_SPACE
+    } else {
+        TOP_BAR_SPACE_WITH_BUTTONS
+    };
+    theme.font_size * TOP_BAR + px(space)
+}
+
+/// Returns the height of everything above the panels of the main window.
+fn main_bars(theme: &Theme) -> Pixels {
+    let menus = if crate::window::has_menu_row(SYSTEM) {
+        title_bar(theme)
+    } else {
+        Pixels::ZERO
+    };
+    menus + top_bar(theme)
+}
+
+/// Returns the height of the tabs of a panel, as GPUI Kit draws them.
+pub(crate) fn tab_bar_height(cx: &App) -> Pixels {
+    cx.theme().font_size * TAB_BAR
+}
+
+/// Returns the height of the bar at the bottom of the main window.
+pub(crate) fn bottom_bar_height(cx: &App) -> Pixels {
+    cx.theme().font_size * BOTTOM_BAR
 }
 
 /// Returns a size of the designs at the size that the person chose.

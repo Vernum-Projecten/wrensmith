@@ -33,6 +33,12 @@ impl Text {
         fill(&t!(self.0), values)
     }
 
+    /// Returns the words of every language that the app has.
+    pub(crate) fn in_every_language(self) -> impl Iterator<Item = String> {
+        let languages = super::known().into_iter();
+        languages.map(move |language| t!(self.0, locale = &language).into_owned())
+    }
+
     /// Returns the form of the text that belongs to a number, with `%{count}` and the other
     /// values replaced.
     ///

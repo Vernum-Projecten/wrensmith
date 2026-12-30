@@ -4,6 +4,7 @@
 //! Compares what we find with what the real Git finds, in many layouts that nobody would think of.
 
 use std::cell::Cell;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -265,12 +266,24 @@ impl Layout {
 }
 
 /// Asks the real Git, without the settings of this computer. Nothing comes back when it refuses.
-#[expect(clippy::disallowed_types, reason = "the test compares us with Git")]
 fn git(
     folder: &Path,
     place: Option<&GitPlace>,
     arguments: &[&str],
 ) -> std::io::Result<Option<String>> {
+    let output = run_git(folder, place, arguments, &[])?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    Ok(output.status.success().then_some(text))
+}
+
+/// Runs the real Git with these variables, and without the settings of this computer.
+#[expect(clippy::disallowed_types, reason = "the test compares us with Git")]
+pub(super) fn run_git(
+    folder: &Path,
+    place: Option<&GitPlace>,
+    arguments: &[&str],
+    variables: &[(&str, &OsStr)],
+) -> std::io::Result<std::process::Output> {
     let mut command = std::process::Command::new("git");
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
@@ -287,14 +300,13 @@ fn git(
             GitTree::None => drop(command.env("GIT_IMPLICIT_WORK_TREE", "0")),
         }
     }
-    let output = command
+    command
         .args(arguments)
         .current_dir(folder)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", none)
-        .output()?;
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    Ok(output.status.success().then_some(text))
+        .envs(variables.iter().copied())
+        .output()
 }
 
 /// Says what is wrong, or whether both found the same repository.

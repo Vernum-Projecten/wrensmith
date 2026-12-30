@@ -11,7 +11,10 @@ use toml_edit::DocumentMut;
 use crate::document::{self, BrokenReason, Format, Found};
 
 /// The first version of a list. Add an upgrade to the format of a list to change it.
-pub(crate) const FIRST: Format = Format { upgrades: &[] };
+pub(crate) const FIRST: Format = Format {
+    upgrades: &[],
+    needs: None,
+};
 
 /// A reason why a list that the app keeps could not be read.
 #[derive(Debug, thiserror::Error)]

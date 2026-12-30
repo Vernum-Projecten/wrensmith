@@ -44,4 +44,10 @@ touches.
 - GitHub's runners are free for public projects, with 5 macOS jobs at a time. If waiting for
   a runner becomes the problem, faster runners of our own are the next step. They need care,
   because a public pull request runs unknown code.
-- A cache above 10 GB costs money, so it is kept below that.
+- A repository has 10 GB for caches, and GitHub removes the one that was used longest ago when it
+  needs room. <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
+  So one set for all jobs has to stay below that.
+- The saved libraries grow with each update, because `rust-cache` 2.9.3 keeps every build of a
+  library that is still in use. One set went from 5.5 to 7.1 GB in a day, by new
+  libraries and by old builds together. The number in `CACHE` in `ci.yml` starts them again, at the
+  price of one slow run on `main`.

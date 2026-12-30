@@ -107,9 +107,11 @@ folder. It left open what happens when the files change afterwards.
     The app does not compare whole files here, because Git writes into its settings with each new
     branch. It reads submodules by any name, and a worktree whose repository lies elsewhere when that
     repository names the worktree back. Your own settings of Git count where they name a folder for
-    hooks inside the project. The app looks for them in `/etc/gitconfig`, `~/.gitconfig` and
-    `~/.config/git/config`, and a file elsewhere has to be given to it. The settings that come with
-    Git itself are not read.
+    hooks inside the project, and where they say something about the owner of a repository. The app asks
+    Git which files those are, with `git var`. A Git before 2.42 cannot tell, and then the app looks in
+    `/etc/gitconfig`, `~/.config/git/config` and `~/.gitconfig`. When the question fails, a setting could
+    be missed, so the app asks again before it uses Git. Settings that only stand in variables,
+    such as `GIT_CONFIG_COUNT`, are not read.
 
     **When one of these files cannot be read, nobody knows what Git starts, so the app does not run it
     there.** That also holds for a `.git` file that leads to a repository which does not name the
@@ -120,9 +122,9 @@ folder. It left open what happens when the files change afterwards.
     we look for it, or a repository that appears in the last moment, does not lead Git to another
     one. What this costs:
 
-    - Git checks who owns a repository (`safe.directory`) only when it looks for one itself, so this
-      turns that check off. The app does not check the owner yet, and the question does not say whose
-      folder it is. The app has to do both before it runs its first Git command.
+    - Git checks who owns a repository (`safe.directory`), and whether a bare one may be used
+      (`safe.bareRepository`), only when it looks for one itself. This turns both checks off, so the
+      app does them. The next part says how.
     - When the settings of the repository name a working folder with `core.worktree`, or say
       `core.bare`, Git only gets `GIT_DIR`. Otherwise it would treat another folder as the working one.
     - Only Git gets these variables. An AI tool or `gh` works in several repositories, and would do all
@@ -131,6 +133,38 @@ folder. It left open what happens when the files change afterwards.
 
     A test makes many random layouts and holds what we find against the real Git: the same folders, or
     the answer that we cannot read it.
+
+    **In a repository of another user the app runs no Git,** by the rules of Git 2.98. The `.git` file,
+    the folder that holds it and the repository have to belong to you. There is no `TrustedGit` for
+    another one, so no part of the app can forget the check, and it is done again shortly before each
+    command. The rest of the project works.
+
+    - What you allowed in your own `safe.directory` counts, and the same key in a repository does not.
+      The app never writes there. It says whose folder it is, and shows the command of Git that allows it.
+      It shows the command only when the path has nothing but letters, digits, spaces and the signs
+      `/ . _ - + , = @ : ( ) [ ] # & ~`. Each shell gives other signs a meaning, and some do so between
+      quotes.
+    - `safe.directory = .` allows a repository only for a command that runs in its first folder. An entry
+      with other upper and lower case counts when the disk takes it for the same folder, which Git on
+      macOS does not do. `~name`, the home folder of another user, allows nothing.
+    - For the administrator the user behind `sudo` counts too. On Windows the group of administrators
+      counts when you are in it, and so does your home folder.
+    - On Windows the app only says that the folder belongs to somebody else, or that the disk keeps no
+      owners. No library that is kept up gives the name of the owner without `unsafe` in our code.
+    - A disk without owners differs by system. macOS gives such a disk to whoever asks, so Git works.
+      Linux takes the owner that was chosen when the disk was connected. On Windows nobody owns a folder
+      on FAT or exFAT. Git for Windows also asks for no owner behind a path that starts with the name of
+      a computer, such as a share or a folder of WSL, because Windows would sign you in there. There Git
+      stops, and so does the app, until you allow the folder.
+    - `git init` works in a folder of somebody else, and every command after it stops. So the app makes
+      no repository there, and the new project works without one.
+    - With `safe.bareRepository = explicit`, Git and the app leave a folder alone that only looks like the
+      inside of `.git`. Git 3.0 will do that without the setting. When it is out, the app has to follow.
+    - A settings file of yours that cannot be read allows nothing.
+
+    A test holds the rules for `safe.directory` and `safe.bareRepository` against the real Git, with
+    `GIT_TEST_ASSUME_DIFFERENT_OWNER`. The rules for disks, shares, `sudo` and administrators come from
+    the source of Git, and only exFAT on macOS was tried.
 13. **A repository inside the project that no file names cannot be found without Git.** Git can run its
     `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as in
     [ADR 0007](0007-git-checkpoints.md), it does so from the second time on. Leaving submodules out
