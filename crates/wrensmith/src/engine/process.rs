@@ -48,8 +48,10 @@ pub(crate) enum Why {
     OtherBevy { needed: Version, found: Version },
     /// The engine cannot open the folder of the project.
     Project,
-    /// It was started and did not come in time, or it ended before.
+    /// It was started and said nothing for a whole minute. The next one would do the same.
     DidNotCome,
+    /// It ended before it was ready.
+    Ended,
     /// The system does not let it work, in the words of the system.
     System(String),
 }
@@ -57,7 +59,7 @@ pub(crate) enum Why {
 impl Why {
     /// Whether the next start can go better.
     pub(super) const fn can_pass(&self) -> bool {
-        matches!(self, Self::DidNotCome | Self::System(_))
+        matches!(self, Self::Ended | Self::System(_))
     }
 }
 
@@ -134,7 +136,7 @@ impl Process {
     /// Waits for the engine to join, or returns why it does not. The answer comes once.
     pub(super) fn joined(&self) -> impl Future<Output = Result<Link, Why>> + use<> {
         let joined = self.joined.clone();
-        async move { joined.recv().await.unwrap_or(Err(Why::DidNotCome)) }
+        async move { joined.recv().await.unwrap_or(Err(Why::Ended)) }
     }
 }
 
@@ -250,6 +252,23 @@ fn not_met(error: MeetError) -> Why {
             found,
         },
         MeetError::Connection(error) => Why::System(error.to_string()),
-        _ => Why::DidNotCome,
+        MeetError::TimedOut => Why::DidNotCome,
+        _ => Why::Ended,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use wrensmith_link::app::MeetError;
+
+    use super::{Why, not_met};
+
+    /// Each try with a silent engine takes a minute, and the person would wait for five of them.
+    #[test]
+    fn a_silent_engine_is_told_at_once_and_one_that_ended_starts_again() {
+        let silent = not_met(MeetError::TimedOut);
+        assert!(matches!(silent, Why::DidNotCome) && !silent.can_pass());
+        let ended = not_met(MeetError::Stopped);
+        assert!(matches!(ended, Why::Ended) && ended.can_pass());
     }
 }

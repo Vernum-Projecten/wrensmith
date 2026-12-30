@@ -17,7 +17,7 @@ use gpui_kit::{
 use super::Opening;
 use super::question::Row;
 use crate::language::Text;
-use crate::pieces::{button, muted};
+use crate::pieces::{at_start, button, muted};
 use crate::theme::TextSizes;
 
 /// So many names stand on one page.
@@ -116,21 +116,21 @@ pub(super) fn draw(
         let count = u64::try_from(hidden).unwrap_or(u64::MAX);
         let opening = opening.clone();
         v_flex()
-            .items_start()
             .gap_2()
             .child(
                 muted("more", Text::new("trust.more").count(count, &[]), cx)
                     .text_small()
                     .text_color(cx.theme().warning),
             )
-            .child(
+            .child(at_start(
                 button("show-more", Text::new("trust.show_more"))
                     .outline()
                     .on_click(move |_, window, cx| {
                         opening.update(cx, |opening, cx| opening.next_page(row, is_last, cx));
                         window.refresh();
                     }),
-            )
+                cx,
+            ))
     });
     let rows = details.into_iter().take(shown).enumerate();
     v_flex()

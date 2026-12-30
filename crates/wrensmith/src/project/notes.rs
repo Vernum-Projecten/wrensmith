@@ -16,7 +16,7 @@ use wrensmith_project::trust::GitTrust;
 use super::{Git, Project};
 use crate::language::Text;
 use crate::opening;
-use crate::pieces::{button, card, mark, text};
+use crate::pieces::{at_start, button, card, mark, text};
 use crate::projects::words;
 
 /// So many names of files stand in one note.
@@ -81,10 +81,9 @@ fn note(id: &'static str, words: SharedString, act: Option<AnyElement>, cx: &App
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .items_start()
                         .gap_2()
                         .child(text("words", words))
-                        .children(act),
+                        .children(act.map(|act| at_start(act, cx))),
                 ),
         )
         .into_any_element()

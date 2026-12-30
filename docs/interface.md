@@ -116,7 +116,8 @@ game maker finds things where they expect them. The
 project opens in it with these panels. A bar shows only what works.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
-  tab in the middle. The tabs open again with the project. `Mod+W` closes one while it has the
+  tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
+  while the window is in front, and later in a very large game. The tabs open again with the project. `Mod+W` closes one while it has the
   focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
@@ -136,7 +137,7 @@ While there is no picture, a card in the tab says why:
 | --- | --- |
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
-| It stopped five times in a row, or cannot start | The reason, and "Start it again" |
+| It stopped five times in a row, said nothing for a minute at its start, or cannot start | The reason, and "Start it again" |
 | The engine says that it stopped because of this scene, it stopped twice in a row while it opened it, or it stopped three times while it was open and never worked for an hour | The reason when the engine knows it. The scene stays closed until "Open it again" |
 | Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |

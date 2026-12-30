@@ -269,6 +269,8 @@ fn sizes(desk: &Desk) -> (Option<(f32, f32)>, usize) {
 }
 
 fn activate(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    // A test window that is in front from its start hears nothing of that.
+    VisualTestContext::from_window(window, cx).deactivate_window();
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -360,14 +362,13 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
     let (desk, folder) = prepare(&["m.bsn", "z.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    activate(window, cx);
     choose("m.bsn", window, cx);
     wait_for("the picture", cx, draws("m.bsn"));
     go_to("z.bsn", window, cx);
     wait_for("the picture", cx, draws("z.bsn"));
+    // Another program makes it while this window is in front.
     write(&folder.join("assets/a.bsn"), "").unwrap();
-    // The person makes it in another program and comes back.
-    VisualTestContext::from_window(window, cx).deactivate_window();
-    activate(window, cx);
     wait_words("a.bsn", cx);
     let search = look(window, cx, |window| {
         let fields = window.find_all_by_role(Role::TextInput);
@@ -653,4 +654,49 @@ fn a_scene_that_ended_the_engine_stays_closed_with_its_project(cx: &mut TestAppC
     wait_id("projects", cx);
     open_folder(&folder, cx);
     wait_for("the picture", cx, draws("crash.bsn"));
+}
+
+#[gpui_kit::test]
+fn the_list_follows_the_files_of_a_game_that_had_none(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&[]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    wait_words("This game has no scenes yet", cx);
+    write(&folder.join("assets/caves/deep.bsn"), "").unwrap();
+    wait_words("deep.bsn, caves", cx);
+    fs::rename(folder.join("assets/caves"), folder.join("assets/holes")).unwrap();
+    wait_words("deep.bsn, holes", cx);
+    fs::remove_file(folder.join("assets/holes/deep.bsn")).unwrap();
+    wait_words("This game has no scenes yet", cx);
+}
+
+#[gpui_kit::test]
+fn an_engine_for_another_bevy_is_told_with_both_versions(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/bevy"), "0.19.0").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("this version of Wrensmith draws Bevy 0.19.0", cx);
+    assert_eq!(starts(&desk).len(), 1, "the next one has the same");
+}
+
+/// The test language of a debug build is the only one from right to left.
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
+fn the_button_of_the_card_is_at_the_right_from_right_to_left(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["empty.bsn"]);
+    desk.speak("ar-XB").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("empty.bsn", window, cx);
+    wait_id("open-again", cx);
+    let (card, button) = look(window, cx, |window| {
+        let bounds = |id| window.find(id).bounds();
+        (bounds("scene-card"), bounds("open-again"))
+    })
+    .unwrap();
+    let (before, behind) = (button.left() - card.left(), card.right() - button.right());
+    assert!(before > behind, "{card:?} {button:?}");
 }

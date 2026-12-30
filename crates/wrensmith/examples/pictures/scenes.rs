@@ -5,6 +5,7 @@
 //! it in the tests shows what can go wrong.
 
 use std::error::Error;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::test::TestWindowExt;
@@ -83,7 +84,48 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     scene.wait_for("open-again")?;
     scene.draw("scene-empty", to)?;
     drop(scene);
+    waits(to)?;
+    right_to_left(to)?;
     troubles(to)
+}
+
+/// What the tab shows until there is a picture.
+fn waits(to: &Path) -> Made {
+    for file in ["waits.bsn", "prepares.bsn", "hangs.bsn"] {
+        let (desk, folder) = game("wrensmith_stand_in", &[(file, "")])?;
+        let sizes = desk.path("programs/sizes");
+        let mut scene = open(desk, &folder)?;
+        show(&mut scene, file)?;
+        if file == "hangs.bsn" {
+            scene.wait_for("start-again")?;
+        } else {
+            // The engine hears the size of the view when it is there, and then of the scene.
+            scene.wait("the engine", &|_| {
+                fs::metadata(&sizes).is_ok_and(|about| about.len() > 0)
+            })?;
+        }
+        scene.has_view = true;
+        let name = file.trim_end_matches(".bsn");
+        scene.draw(&format!("scene-{name}"), to)?;
+    }
+    let (desk, folder) = game("wrensmith_stand_in", &[("island.bsn", "")])?;
+    desk::write(&desk.path("programs/mute"), "")?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "island.bsn")?;
+    scene.wait_for("scene-card")?;
+    scene.draw("scene-starts", to)
+}
+
+fn right_to_left(to: &Path) -> Made {
+    let (desk, folder) = game("wrensmith_stand_in", &[("odd.bsn", ""), ("empty.bsn", "")])?;
+    desk.speak("ar-XB")?;
+    let mut scene = open(desk, &folder)?;
+    show(&mut scene, "odd.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    scene.draw("scene-rtl", to)?;
+    show(&mut scene, "empty.bsn")?;
+    scene.wait_for("open-again")?;
+    scene.draw("scene-rtl-empty", to)
 }
 
 fn troubles(to: &Path) -> Made {
