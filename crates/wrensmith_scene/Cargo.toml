@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_scene"
+description = "Scenes as documents that keep every byte, and every edit as a command with undo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+rmp-serde.workspace = true
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+wrensmith_bsn.workspace = true
+wrensmith_project.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1230,6 +1230,45 @@ The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its 
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
 
+## The text of scenes
+
+Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b04567c04` and in version
+0.20.1. We also ran the reader. [ADR 0042](adr/0042-scene-document.md) has the state of each change.
+
+- The reader for files is the crate `bevy_bsn`, merged as `81f440285` on 15 October 2026. Nothing in
+  its folder changed since. There is no loader and no writer for it.
+  <https://github.com/bevyengine/bevy/pull/26043>
+- It has no comments, no `@` and `~`, no types in `<...>`, no `#Name` as a value, no values in round
+  brackets without a type, and no ranges. The macro has them all.
+  <https://docs.rs/bevy/0.20.1/bevy/scene/macro.bsn.html>
+- `-5` and `1e5` are refused, `1.0e999` becomes endless, and `trueish` becomes two signs. `\x` before
+  a letter of more than one byte can end the program. What is left over at the end is passed over
+  without a word. The open repairs are #27278, #27279 and #27280.
+- Neither the reader nor the macro has a form for a list of values, such as the points of a path.
+- The documentation says that files will not hold expressions of Rust, and that a name with a space
+  goes into the component `Name`. All names in one file belong together.
+- A thing in a scene has no lasting id. `#Name` counts only while a scene is made.
+- The macro takes commas and round brackets around things, and warns that they go. We refuse both and
+  say so.
+
+How long a scene takes, with 100,000 things in 15 MB, on a MacBook with an M5 Pro that was busy with other
+builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
+
+| What | Time |
+| --- | --- |
+| Open, or read by `wrensmith_bsn` alone | 0.13 s |
+| Write as text | 9 ms |
+| Set one value, the first time | 0.1 ms |
+| A step of a drag, of 1,000 | 5 microseconds, 73 at most |
+| Set a value of all things, and undo | 0.43 s, 0.06 s |
+| Rename or duplicate one thing | 68 ms, 49 ms |
+| Move half of the things | 0.24 s |
+| Remove all things, and undo | 0.11 s, 0.05 s |
+| Read the file again with one new thing | 0.43 s |
+| Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
+
+An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.

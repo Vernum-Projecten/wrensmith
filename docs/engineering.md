@@ -46,6 +46,8 @@ flowchart TB
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
   BUILD["wrensmith_build"]
+  SCENE["wrensmith_scene"]
+  BSN["wrensmith_bsn"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -60,6 +62,9 @@ flowchart TB
   LINK --> PRJ
   LSP --> PRJ
   ENG --> LINK
+  ENG --> SCENE
+  SCENE --> BSN
+  SCENE --> PRJ
   MCP --> LINK
   AG --> PRJ
   CHK --> PRJ
@@ -87,6 +92,9 @@ flowchart TB
 - `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
   and the build of a game. A function that runs something in a project takes a
   `TrustedProject`, which only an answer of the user gives.
+- `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
+  scene. A game uses that one too, so it stays small and uses none of our crates
+  ([ADR 0042](adr/0042-scene-document.md)).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
