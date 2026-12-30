@@ -6,6 +6,7 @@
 mod step;
 #[cfg(test)]
 mod tests;
+mod values;
 
 use std::collections::VecDeque;
 
@@ -18,6 +19,7 @@ use crate::file::Fingerprint;
 use crate::reload;
 pub(crate) use step::Step;
 pub use step::{StepId, StepView};
+pub use values::{FoundValues, MissingValue};
 
 /// How much the list of undo may keep.
 #[derive(Clone, Copy, Debug)]

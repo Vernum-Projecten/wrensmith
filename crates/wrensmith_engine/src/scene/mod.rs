@@ -8,6 +8,7 @@
 //! [`value`] turns the values into those of Bevy. The things in the world follow the document, and
 //! only for the scene that is in the view.
 
+mod copy;
 mod files;
 mod letters;
 mod limits;
@@ -32,6 +33,7 @@ use bevy::app::{App, Plugin};
 use bevy::asset::{AssetPlugin, UnapprovedPathMode};
 use bevy::utils::default;
 
+pub(crate) use copy::{SceneCopy, change, complete, hide, show};
 pub(crate) use files::Files;
 pub(crate) use loading::{FILE_THREADS, Loading, SLOW, Signal, Stuck};
 #[cfg(test)]
@@ -69,7 +71,9 @@ impl ScenePlugin {
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Scenes>().init_resource::<ShownScene>();
+        app.init_resource::<Scenes>()
+            .init_resource::<SceneCopy>()
+            .init_resource::<ShownScene>();
         problems::add_to(app);
         refused::add_to(app);
         shapes::add_to(app);

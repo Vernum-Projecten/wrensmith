@@ -3,6 +3,7 @@
 
 //! Questions over a real connection, with both sides in this process and no graphics card.
 
+mod copy;
 mod edits;
 
 use std::fs;

@@ -232,6 +232,15 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         Asked::ListSteps(question, reply) => {
             answer(reply, || scenes::list_steps(world, &question));
         }
+        Asked::ShowScene(question, reply) => answer(reply, || scene::show(world, question)),
+        Asked::ChangeShown(question, reply) => answer(reply, || scene::change(world, question)),
+        Asked::HideScene(_, reply) => answer(reply, || {
+            scene::hide(world);
+            Ok(Done::new())
+        }),
+        Asked::CompleteValues(question, reply) => {
+            answer(reply, || Ok(scene::complete(world, &question)));
+        }
         // The main loop answers `End`. Dropping a newer question says that there is no answer.
         _ => {}
     }
@@ -319,7 +328,7 @@ fn look_at_file(
 }
 
 fn close_project(world: &mut World, questions: &mut Questions) {
-    let had_scenes = !world.resource::<Scenes>().is_empty();
+    let had_scenes = scene::hide(world) | !world.resource::<Scenes>().is_empty();
     let closed = scene::close_all(world);
     let files = world.resource::<Files>().clone();
     let mut disk = world.resource_mut::<Disk>();

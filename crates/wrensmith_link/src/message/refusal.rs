@@ -102,6 +102,10 @@ pub enum Refusal {
     /// The file of the scene waits for no answer.
     #[error("nobody asked this")]
     NothingAsked,
+    /// The engine has another version of the scene in the view, or none. Give it the whole scene with
+    /// [`ShowScene`](super::ShowScene).
+    #[error("the engine has another version of the scene")]
+    OtherVersion,
     /// A reason that this version does not know.
     #[serde(skip)]
     #[error("the engine refused for a reason that this version does not know")]

@@ -26,5 +26,8 @@ pub use document::{
 };
 pub use edit::{EditError, FieldPath, FieldPathError, Step, Types};
 pub use handover::Handover;
-pub use history::{CommandError, Done, InTheWay, OpenScene, ReadAgainError, StepId, StepView};
+pub use history::{
+    CommandError, Done, FoundValues, InTheWay, MissingValue, OpenScene, ReadAgainError, StepId,
+    StepView,
+};
 pub use wrensmith_bsn::{Mistake, MistakeKind, NotYet, NotYetFound};

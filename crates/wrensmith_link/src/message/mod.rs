@@ -51,11 +51,12 @@ pub use question::{
 pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
 pub use scene::{
-    AnswerFileChange, CopiedThings, CopyThings, EditScene, FileAnswer, ForgetWork, GoToStep,
-    KeepWork, ListSteps, ListThings, LookAtScene, PartInfo, ReadThing, Redo, RelatedInfo,
-    SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile,
-    SceneState, SceneText, StepInfo, StepNumber, Steps, ThingContent, ThingHolder, ThingInfo,
-    ThingNumber, ThingParts, ThingPlace, Things, Undo, WorkFolder,
+    AnswerFileChange, ChangeShown, CompleteValues, CompletedValues, CopiedThings, CopyThings,
+    EditScene, FileAnswer, ForgetWork, GoToStep, HideScene, KeepWork, ListSteps, ListThings,
+    LookAtScene, PartInfo, ReadThing, Redo, RelatedInfo, SaveScene, SceneAuthor, SceneBytes,
+    SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile, SceneState, SceneText,
+    ShowScene, StepInfo, StepNumber, Steps, ThingContent, ThingHolder, ThingInfo, ThingNumber,
+    ThingParts, ThingPlace, Things, Undo, ValueInside, WorkFolder,
 };
 pub use text::{Text, TextTooLong};
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};

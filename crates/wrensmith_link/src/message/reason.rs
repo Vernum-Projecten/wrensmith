@@ -213,6 +213,9 @@ pub enum ReasonCode {
     /// The engine draws with DirectX 12, and this version of Bevy then leaves sprites out or puts them
     /// in the wrong place. The scene is right.
     SpritesMisplaced,
+    /// An edit sets a value inside one that the file leaves out. Only the engine knows the values around
+    /// it, and none runs, or it gave no answer in time. The same edit can work later.
+    ViewHasToRun,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

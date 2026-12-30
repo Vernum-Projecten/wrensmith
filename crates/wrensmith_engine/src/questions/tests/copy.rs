@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The app holds the scene, and the view follows a copy of it.
+
+use bevy::ecs::entity::Entity;
+use bevy::ecs::name::Name;
+use bevy::ecs::query::With;
+use bevy::transform::components::Transform;
+use wrensmith_link::app::AskError;
+use wrensmith_link::message::{
+    ChangeShown, CompleteValues, HideScene, Refusal, SceneText, ShowScene, ValueInside,
+};
+use wrensmith_scene::{Author, Command, Edit, OpenScene};
+
+use crate::desk::{Desk, Outcome, Room, scene};
+
+const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+
+/// The side of the app: a scene with its list of undo, and the version that the engine has.
+struct Held {
+    scene: OpenScene,
+    version: u64,
+}
+
+impl Held {
+    fn new(text: &str) -> Outcome<Self> {
+        let scene = OpenScene::from_file(text)?;
+        Ok(Self { scene, version: 0 })
+    }
+
+    fn show(&self, desk: &mut Desk) -> Result<(), AskError> {
+        let pieces = self.scene.document().hand_over();
+        let mut more = u32::try_from(pieces.len()).expect("few pieces");
+        for piece in pieces {
+            more -= 1;
+            desk.ask(ShowScene {
+                scene: scene(),
+                version: self.version,
+                more,
+                piece: piece.into_bytes().into(),
+            })?;
+        }
+        Ok(())
+    }
+
+    fn change(
+        &mut self,
+        change: impl FnOnce(&mut OpenScene) -> wrensmith_scene::Done,
+    ) -> ChangeShown {
+        let done = change(&mut self.scene);
+        self.version += 1;
+        let change = self.scene.document().hand_over_change(&done);
+        ChangeShown {
+            scene: scene(),
+            from: self.version - 1,
+            to: self.version,
+            change: change.into_bytes().into(),
+        }
+    }
+
+    fn duplicate_first(&mut self) -> ChangeShown {
+        let first = self.scene.document().all_things()[0];
+        let edit = Edit::Duplicate {
+            things: vec![first],
+        };
+        let command = Command::new(Author::Person, vec![edit]);
+        self.change(|scene| scene.run(&command).expect("an edit"))
+    }
+}
+
+/// Returns the names of the things in the world.
+fn names(desk: &mut Desk) -> Vec<String> {
+    let world = desk.app.world_mut();
+    let mut names = world.query_filtered::<&Name, With<Transform>>();
+    let mut names: Vec<String> = names.iter(world).map(ToString::to_string).collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn the_view_follows_the_scene_of_the_app() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let mut held = Held::new(&format!("#Door {TRANSFORM}\n"))?;
+    held.show(&mut desk)?;
+    assert_eq!(names(&mut desk), ["Door"]);
+    let change = held.duplicate_first();
+    desk.ask(change)?;
+    assert_eq!(names(&mut desk), ["Door", "Door2"]);
+    let undo = held.change(|scene| scene.undo().expect("a list").expect("a step"));
+    desk.ask(undo)?;
+    assert_eq!(names(&mut desk), ["Door"]);
+    desk.ask(HideScene {})?;
+    assert_eq!(names(&mut desk).len(), 0);
+    // It works too when nothing is there.
+    desk.ask(HideScene {})?;
+    Ok(())
+}
+
+#[test]
+fn a_copy_with_another_version_asks_for_the_whole_scene() -> Outcome {
+    let other = Err(AskError::Refused(Refusal::OtherVersion));
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let mut held = Held::new(&format!("#Door {TRANSFORM}\n"))?;
+    let first = held.duplicate_first();
+    assert_eq!(
+        desk.ask(first.clone()).map(drop),
+        other,
+        "nothing is in the view"
+    );
+    held.show(&mut desk)?;
+    assert_eq!(desk.ask(first).map(drop), other, "it has that already");
+    let _lost = held.duplicate_first();
+    let next = held.duplicate_first();
+    assert_eq!(desk.ask(next).map(drop), other, "one is missing");
+    assert_eq!(names(&mut desk).len(), 2, "the picture stays");
+    held.show(&mut desk)?;
+    assert_eq!(names(&mut desk).len(), 4);
+    let mut broken = held.duplicate_first();
+    broken.change = vec![1, 2, 3].into();
+    assert_eq!(desk.ask(broken).map(drop), other);
+    let next = held.duplicate_first();
+    assert_eq!(desk.ask(next).map(drop), other, "nobody knows what it has");
+    held.show(&mut desk)?;
+    assert_eq!(names(&mut desk).len(), 6);
+    Ok(())
+}
+
+/// Whatever a system of a game does to the world, the scene of the app does not hear of it.
+#[test]
+fn what_a_game_does_to_its_world_does_not_break_the_copy() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let mut held = Held::new(&format!("#Door {TRANSFORM}\n--\n#Wall {TRANSFORM}\n"))?;
+    held.show(&mut desk)?;
+    let world = desk.app.world_mut();
+    let mut things = world.query_filtered::<Entity, With<Name>>();
+    let things: Vec<Entity> = things.iter(world).collect();
+    world.despawn(things[0]);
+    let change = held.duplicate_first();
+    desk.ask(change)?;
+    held.show(&mut desk)?;
+    assert_eq!(names(&mut desk), ["Door", "Door2", "Wall"]);
+    Ok(())
+}
+
+#[test]
+fn the_types_complete_a_value_that_the_file_leaves_out() -> Outcome {
+    let room = Room::with("")?;
+    let mut desk = room.start_empty()?;
+    let value = |part: &str, field: &str| ValueInside {
+        parts: vec![part.into()],
+        field: field.into(),
+        outer: 1,
+        value: "2.0".into(),
+    };
+    let values = vec![
+        value(TRANSFORM, "translation.x"),
+        value("village::Size", "width.x"),
+        value(TRANSFORM, "translation..x"),
+    ];
+    let completed = desk.ask(CompleteValues { values })?.values;
+    let texts: Vec<_> = completed
+        .iter()
+        .map(|it| it.as_ref().map(SceneText::as_str))
+        .collect();
+    assert_eq!(
+        texts,
+        [Some("glam::Vec3 { x: 2.0, y: 0.0, z: 0.0 }"), None, None]
+    );
+    Ok(())
+}

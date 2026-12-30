@@ -8,6 +8,7 @@
 
 mod command;
 mod content;
+mod follow;
 mod keep;
 mod state;
 mod text;
@@ -19,6 +20,9 @@ pub use command::{
 pub use content::{
     CopiedThings, CopyThings, ListSteps, ListThings, PartInfo, ReadThing, RelatedInfo, StepInfo,
     Steps, ThingContent, ThingInfo, Things,
+};
+pub use follow::{
+    ChangeShown, CompleteValues, CompletedValues, HideScene, SceneBytes, ShowScene, ValueInside,
 };
 pub use keep::{ForgetWork, KeepWork, WorkFolder};
 pub use state::{
