@@ -12023,6 +12023,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_desk"
+version = "0.0.0"
+dependencies = [
+ "async-channel",
+ "tempfile",
+ "tracing",
+ "wrensmith_bsn",
+ "wrensmith_link",
+ "wrensmith_project",
+ "wrensmith_scene",
+]
+
+[[package]]
 name = "wrensmith_desktop"
 version = "0.0.0"
 dependencies = [

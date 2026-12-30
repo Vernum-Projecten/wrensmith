@@ -50,6 +50,7 @@ flowchart TB
   GIT["wrensmith_git"]
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
+  OPEN["wrensmith_desk"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -65,6 +66,11 @@ flowchart TB
   LSP --> PRJ
   ENG --> LINK
   ENG --> SCENE
+  APP --> OPEN
+  OPEN --> LINK
+  OPEN --> SCENE
+  OPEN --> BSN
+  OPEN --> PRJ
   SCENE --> BSN
   SCENE --> PRJ
   MCP --> LINK
@@ -107,6 +113,9 @@ flowchart TB
 - `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
   scene. A game uses that one too, so it stays small and uses none of our crates
   ([ADR 0042](adr/0042-scene-document.md)).
+- `wrensmith_desk` holds the scenes that are open, in the app and on a thread of its own: commands, undo, saving,
+  the watch of the files and recovery. The engine never uses it, and follows a copy
+  ([ADR 0048](adr/0048-scenes-in-the-app.md)).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in

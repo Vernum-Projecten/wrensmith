@@ -570,6 +570,7 @@ sequenceDiagram
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
+| `wrensmith_desk` | The open scenes in the app: commands, undo, saving, recovery, and the copy in the engine | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |

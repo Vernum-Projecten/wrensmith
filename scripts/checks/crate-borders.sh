@@ -8,6 +8,7 @@
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_project and wrensmith_bsn use none of our crates, wrensmith_link only the
 #     first of the two, and wrensmith_scene only those two
+#   - the engine never uses wrensmith_desk, because the app holds the scenes (ADR 0048)
 #   - only wrensmith_console calls Windows itself and may have unsafe code. It uses none of our
 #     crates, and only wrensmith_process uses it
 #   crate-borders.sh              check the workspace
@@ -39,6 +40,8 @@ broken() {
       elif ($crate == "wrensmith_scene") and ($uses | test("^wrensmith_"))
           and ($uses | IN("wrensmith_project", "wrensmith_bsn") | not) then
         "\($crate) uses \($uses). It may only use wrensmith_project and wrensmith_bsn"
+      elif ($uses == "wrensmith_desk") and ($crate == "wrensmith_engine") then
+        "\($crate) uses \($uses). The app holds the scenes, and the engine only follows (ADR 0048)"
       elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_console") then
         "\($crate) uses \($uses). Only wrensmith_console calls Windows itself (ADR 0044)"
       elif ($uses == "wrensmith_console") and ($crate != "wrensmith_process") then
@@ -61,7 +64,7 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
-    "wrensmith_console winsafe"; do
+    "wrensmith_console winsafe" "wrensmith_engine wrensmith_desk" "wrensmith_desk bevy_ecs" "wrensmith_desk gpui-kit"; do
     read -r crate uses <<< "$pair"
     [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
@@ -69,7 +72,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
-    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys"; do
+    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
+    "wrensmith wrensmith_desk" "wrensmith_desk wrensmith_scene"; do
     read -r crate uses <<< "$pair"
     [[ -z "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

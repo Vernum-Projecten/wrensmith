@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Everything that the thread of the desk has.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::task::Waker;
+use std::time::Duration;
+
+use async_channel::{Sender, TrySendError};
+use wrensmith_link::message::{Event, PathInProject, SceneChanges};
+use wrensmith_project::ProjectRoot;
+use wrensmith_scene::Done;
+
+use crate::News;
+use crate::bell::Bell;
+use crate::disk::Disk;
+use crate::open::{Opened, Scenes, to_message};
+use crate::questions::Questions;
+use crate::trouble::Trouble;
+use crate::view::View;
+
+/// The most news that waits for an app that is busy.
+const MOST_WAITING: usize = 64;
+
+/// How long the desk rests while edits wait to be kept, or news for the app.
+const SHORT_REST: Duration = Duration::from_millis(200);
+
+/// How long it rests when nothing is to be done. Everything that comes from outside rings.
+const LONG_REST: Duration = Duration::from_secs(60);
+
+#[derive(Debug)]
+pub(crate) struct Room {
+    pub(crate) project: Option<ProjectRoot>,
+    pub(crate) scenes: Scenes,
+    pub(crate) disk: Disk,
+    pub(crate) view: View,
+    pub(crate) questions: Questions,
+    pub(crate) bell: Bell,
+    waker: Waker,
+    waiting: VecDeque<News>,
+    app: Sender<News>,
+}
+
+impl Room {
+    pub(crate) fn new(folder: Option<std::path::PathBuf>, bell: Bell, app: Sender<News>) -> Self {
+        Self {
+            project: None,
+            scenes: Scenes::default(),
+            disk: Disk::new(folder, bell.clone()),
+            view: View::default(),
+            questions: Questions::default(),
+            waker: Waker::from(Arc::new(bell.clone())),
+            bell,
+            waiting: VecDeque::new(),
+            app,
+        }
+    }
+
+    pub(crate) const fn waker(&self) -> &Waker {
+        &self.waker
+    }
+
+    /// Does what can be done now.
+    pub(crate) fn work(&mut self) {
+        self.work_with_the_disk();
+        self.answer_questions();
+        let front = self.scenes.front();
+        let front = front.map(|opened| opened.scene.document());
+        if let Some(in_view) = self.view.work(front, &self.waker) {
+            self.tell(News::InView {
+                scene: in_view.scene,
+                is_empty: in_view.is_empty,
+            });
+        }
+        self.tell_the_app();
+    }
+
+    /// Returns how long the desk may rest when nobody rings.
+    pub(crate) fn rest(&self) -> Duration {
+        let mut scenes = self.scenes.iter();
+        if !self.waiting.is_empty() || scenes.any(|opened| opened.scene.has_unsaved_edits()) {
+            SHORT_REST
+        } else {
+            LONG_REST
+        }
+    }
+
+    /// Changes a scene, lets the view follow, and tells the app. Returns nothing when the scene is not
+    /// open.
+    ///
+    /// `change` returns what it did, or an error when the scene is as it was. How the scene stands can
+    /// be different in both cases.
+    pub(crate) fn edit<T, E>(
+        &mut self,
+        path: &PathInProject,
+        change: impl FnOnce(&mut Opened) -> Result<(T, Done), E>,
+    ) -> Option<Result<T, E>> {
+        let opened = self.scenes.get_mut(path)?;
+        let before = opened.state();
+        let (answer, done) = match change(opened) {
+            Ok((answer, done)) => (Ok(answer), done),
+            Err(error) => (Err(error), Done::default()),
+        };
+        self.view.follow(path, opened.scene.document(), &done);
+        if opened.state() != before || !done.changes.is_empty() {
+            self.tell_changes(path, to_message(&done.changes));
+        }
+        Some(answer)
+    }
+
+    /// Plans to tell the app what is different in a scene.
+    pub(crate) fn tell_changes(&mut self, scene: &PathInProject, changes: SceneChanges) {
+        let Some(state) = self.scenes.get(scene).map(Opened::state) else {
+            return;
+        };
+        let mut changes = changes;
+        if self.waiting.len() >= MOST_WAITING {
+            self.forget_changes(scene);
+            changes = SceneChanges::everything();
+        }
+        self.tell(News::Event(Event::SceneChanged {
+            scene: scene.clone(),
+            changes,
+            state,
+        }));
+    }
+
+    /// Forgets the news about changes of a scene that nobody took yet.
+    pub(crate) fn forget_changes(&mut self, path: &PathInProject) {
+        self.waiting.retain(
+            |news| !matches!(news, News::Event(Event::SceneChanged { scene, .. }) if scene == path),
+        );
+    }
+
+    /// Tells a problem that a scene has with its file or its list of undo.
+    pub(crate) fn tell_problem(&mut self, scene: &PathInProject, trouble: Trouble) {
+        let event = trouble.into_event(Some(scene.clone()), Some(scene.clone()));
+        let news = News::Event(event);
+        if !self.waiting.contains(&news) {
+            self.tell(news);
+        }
+    }
+
+    fn tell(&mut self, news: News) {
+        self.waiting.push_back(news);
+    }
+
+    /// Gives the app as much news as it takes now.
+    fn tell_the_app(&mut self) {
+        while let Some(news) = self.waiting.pop_front() {
+            if let Err(TrySendError::Full(news)) = self.app.try_send(news) {
+                self.waiting.push_front(news);
+                return;
+            }
+        }
+    }
+}
