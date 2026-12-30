@@ -148,8 +148,21 @@ slowest 5%:
 | On the way, 3200 by 2000, 120 a second | 5.9, 6.7 | 3.9, 4.4 |
 | Gap between two, 1280 by 800, 120 a second | 15.6, 16.5 | 8.3, 8.4 |
 
-So the named pipe is fast enough. The gap on Windows comes from the clock, and CI measures it
-again after the repair.
+The gap on Windows came from the clock. After the repair, in run 52663960679 of the same day, the
+engine woke up 0.4 ms late there and made every picture that was asked for:
+
+| `windows-latest`, asked for in 2 seconds | Made | Arrived | Gap, middle and slowest 5% |
+| --- | --- | --- | --- |
+| 1280 by 800, 60 a second: 120 | 121 | 121 | 16.6, 17.1 |
+| 1280 by 800, 120 a second: 240 | 241 | 241 | 8.3, 8.9 |
+| 3200 by 2000, 60 a second: 120 | 120 | 120 | 16.7, 17.8 |
+| 3200 by 2000, 120 a second: 240 | 240 | 137 | 14.6, 15.7 |
+
+The runner of that day was slower than the one before: one large picture took 14.6 ms with
+nothing else to do, and 6.9 ms on the other. So the pipe is fast enough for 60 a second in every
+size that we measured. Large pictures at 120 a second depend on the computer, and #83 measures
+them on a real one with Windows. A view that is too large for the computer shows fewer pictures,
+and always the newest.
 
 ## Consequences
 
