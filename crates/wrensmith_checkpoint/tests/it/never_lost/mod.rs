@@ -340,8 +340,7 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
     if checkpoints.unfinished(&quiet())?.is_some() {
         let is_damaged = *lock(&guard.is_damaged);
         match checkpoints.finish_without_damaged(Way::Back, SystemTime::now(), &quiet()) {
-            // With an error nothing at all is known about the state before.
-            Ok(Some(_)) | Err(RestoreError::Before(StoreError::Damaged(_))) if is_damaged => {}
+            Ok(Some(_)) if is_damaged => {}
             answer => return Err(format!("it stays unfinished: {answer:?}").into()),
         }
     }
@@ -499,7 +498,9 @@ fn record(guard: &Guard<'_>, is_fresh: bool) -> Answer {
         }
         let then = match checkpoints.file(made.id, name.as_ref(), 1_000_000, &quiet()) {
             // Nobody reads the whole store for a checkpoint, so this shows later, and says so.
-            Err(StoreError::Damaged(_)) if *lock(&guard.is_damaged) => continue,
+            Err(StoreError::Damaged(_) | StoreError::NoList(_)) if *lock(&guard.is_damaged) => {
+                continue;
+            }
             then => then?,
         };
         // Neither Windows nor FAT tells about such a change.

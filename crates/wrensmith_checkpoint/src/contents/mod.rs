@@ -178,7 +178,7 @@ impl Contents {
     }
 
     /// Writes down which contents are wrong, when that is news.
-    fn note(&mut self) -> Result<(), StoreError> {
+    pub(crate) fn note(&mut self) -> Result<(), StoreError> {
         if self.broken != self.noted {
             write_json(&self.folder.join(DAMAGED), &self.broken)?;
             self.noted.clone_from(&self.broken);

@@ -18,7 +18,7 @@ impl Checkpoints {
     /// Reads everything that the checkpoints need, and returns the ones that are not whole any more.
     ///
     /// It takes as long as reading the store, so call it when nothing else happens. Another session, or a
-    /// new checkpoint, never waits long for it. What is damaged gets recorded again by the next
+    /// new checkpoint, never waits long for it. Stopping it forgets nothing that it found. What is damaged gets recorded again by the next
     /// [`Checkpoints::record`], as long as the project still has it.
     ///
     /// # Errors
@@ -35,7 +35,6 @@ impl Checkpoints {
         };
         let total = u64::try_from(waiting.len()).ok();
         let mut done = 0_u64;
-        let mut wrong = BTreeSet::new();
         while !waiting.is_empty() {
             let (most, mut room) = MOST_AT_ONCE;
             let mut now = Vec::new();
@@ -46,22 +45,25 @@ impl Checkpoints {
                 room = room.saturating_sub(size);
                 now.push(hash);
             }
-            let open = self.hold(work)?;
+            let mut open = self.hold(work)?;
+            let mut wrong = BTreeSet::new();
             let read = |hash| (hash, open.contents.is_whole(hash, work));
-            in_threads(now.into_iter(), work, read, |(hash, is_whole)| {
+            let looked = in_threads(now.into_iter(), work, read, |(hash, is_whole)| {
                 done = done.saturating_add(1);
                 work.tell(Step::Checking, done, total);
                 if !is_whole? {
                     wrong.insert(hash);
                 }
                 Ok::<(), StoreError>(())
-            })?;
+            });
+            for hash in wrong {
+                open.contents.distrust(hash);
+            }
+            open.contents.note()?;
+            looked?;
             work.check()?;
         }
         let mut open = self.hold(work)?;
-        for hash in wrong {
-            open.contents.distrust(hash);
-        }
         // Another session can have cleaned up or repaired something since then.
         let (_, needed) = self.look(&open, work)?;
         open.contents.look_again(&needed, work)?;

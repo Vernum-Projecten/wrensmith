@@ -37,3 +37,40 @@ pub(super) fn of(folder: &Path) -> Option<String> {
         found.creation_time().unwrap_or(0)
     ))
 }
+
+/// Says whether no other disk can have a folder with the same identity.
+///
+/// FAT counts its years from 1980, so the beginning of that year stands for a moment that it does not know:
+/// <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-dosdatetimetofiletime>
+#[cfg(unix)]
+pub(super) fn is_sure(identity: &str) -> bool {
+    /// The third day of 1980 in nanoseconds since 1970, because the disk has the time of its place.
+    const KNOWN_FROM: u128 = 315_705_600_000_000_000;
+    let made = identity.split_once('-');
+    let made = made.and_then(|(_, made)| made.parse::<u128>().ok());
+    made.is_some_and(|made| made >= KNOWN_FROM)
+}
+
+/// Says whether no other disk can have a folder with the same identity. The number of the disk is in it.
+#[cfg(windows)]
+pub(super) const fn is_sure(_identity: &str) -> bool {
+    true
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::is_sure;
+
+    /// These are from real disks, connected with macOS.
+    #[test]
+    fn the_first_folder_of_a_fat_disk_says_too_little() {
+        for (identity, expected) in [
+            ("5-0", false),
+            ("1-315529200000000000", false),
+            ("892156218-1798644222881472891", true),
+            ("2", false),
+        ] {
+            assert_eq!(is_sure(identity), expected, "{identity}");
+        }
+    }
+}

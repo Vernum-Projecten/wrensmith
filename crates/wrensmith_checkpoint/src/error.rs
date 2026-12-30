@@ -42,6 +42,10 @@ pub enum StoreError {
     /// A file with the checkpoints is broken or gone. Other checkpoints can still be whole.
     #[error("{} is damaged", .0.display())]
     Damaged(PathBuf),
+    /// The list of the first folder of this checkpoint is damaged. The store can have every content of it,
+    /// and nobody knows which file each one was. Other checkpoints can still be whole.
+    #[error("the list of checkpoint {0} is damaged, so nobody knows which files it had")]
+    NoList(CheckpointId),
     /// A newer version of the app wrote it.
     #[error("{} comes from a newer version of the app", .0.display())]
     TooNew(PathBuf),

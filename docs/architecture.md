@@ -508,7 +508,8 @@ A checkpoint is the state of every file of a project that belongs in it. It lies
 project names, and the repository of the project is never written to.
 
 - **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
-  some that only possibly belong to it. Show them, and answer with `Stores::choose`.
+  some that only possibly belong to it. Show them, and answer with `Stores::choose`. `unread` names the
+  stores that are damaged. One of them can be the store of a project that seems to have no checkpoint.
 - **`Checkpoints::record`** keeps the present state, and names earlier checkpoints that are damaged.
   `left_out` says what is not in it and why, and `would_leave_out` says that before the first one.
 - **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
@@ -517,11 +518,14 @@ project names, and the repository of the project is never written to.
   as it is, and `given_back` where a text went that a program wrote during a crash. `NoRights` and `InUse`
   name what is in the way, and nothing has changed then.
 - **`restore_without_damaged`** is the offer after `Damaged`, which names the files that the store has lost.
-  `finish_without_damaged` is the same for a restore that stopped.
+  `finish_without_damaged` is the same for a restore that stopped. `NoList` says that a checkpoint has lost
+  its first list, so nothing of it can come back.
 - **`check`** reads the whole store and returns the damaged checkpoints. Call it when nothing else happens.
+  Stopping it forgets nothing that it found.
 - **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
   middle goes on or back with `finish`.
-- **`fetch_from_disks`** belongs after that, and whenever a disk comes back. `Restored::not_connected` names
+- **`fetch_from_disks`** belongs after that, whenever a disk comes back, and right after a `finish` that names
+  a disk in `not_connected`, because that one can be there by now. `Restored::not_connected` names
   the disks that were away when a restore looked for them. A text that somebody wrote there comes back with this.
 - **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
 

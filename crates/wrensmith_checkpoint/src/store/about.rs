@@ -27,6 +27,9 @@ pub(super) struct About {
     id: Option<String>,
     /// The number of the last checkpoint, so that none gets the number of a deleted one.
     pub(super) last: u64,
+    /// Whether the project uses another store, so that this one only counts when somebody chooses it.
+    #[serde(default)]
+    is_set_aside: bool,
 }
 
 /// How a store fits a project.
@@ -62,11 +65,12 @@ impl About {
             number: marks.folder,
             id: marks.id,
             last: 0,
+            is_set_aside: false,
         }
     }
 
     pub(super) fn open(store: &Path) -> Result<Option<Self>, StoreError> {
-        let path = store.join(FILE);
+        let path = place(store);
         let about: Option<Self> = json::read(&path)?;
         match about {
             Some(about) if about.version > VERSION => Err(StoreError::TooNew(path)),
@@ -75,7 +79,7 @@ impl About {
     }
 
     pub(super) fn save(&self, store: &Path) -> Result<(), StoreError> {
-        json::write(&store.join(FILE), self)
+        json::write(&place(store), self)
     }
 
     pub(super) fn folder(&self) -> Option<PathBuf> {
@@ -84,6 +88,13 @@ impl About {
 
     /// Says whether this belongs to the project, given what we know about it now.
     pub(super) fn matches(&self, now: &Self) -> Option<Match> {
+        match self.fits(now) {
+            Some(Match::Same) if self.is_set_aside => Some(Match::Perhaps(OldPlace::ThisFolder)),
+            fits => fits,
+        }
+    }
+
+    fn fits(&self, now: &Self) -> Option<Match> {
         if self.number.is_some() && self.number == now.number {
             return Some(Match::Same);
         }
@@ -130,10 +141,19 @@ impl About {
         self.number.clone()
     }
 
+    /// Notes that the project uses another store.
+    pub(super) const fn set_aside(&mut self) {
+        self.is_set_aside = true;
+    }
+
     /// Takes over where the project is now. Says whether that is news.
     pub(super) fn follow(&mut self, now: Self) -> bool {
         let id = now.id.or_else(|| self.id.clone());
-        let is_new = self.folder != now.folder || self.number != now.number || self.id != id;
+        let is_new = self.folder != now.folder
+            || self.number != now.number
+            || self.id != id
+            || self.is_set_aside;
+        self.is_set_aside = false;
         self.folder = now.folder;
         self.number = now.number;
         self.id = id;
@@ -141,8 +161,13 @@ impl About {
     }
 }
 
+/// Returns the file that says which project a store belongs to.
+pub(super) fn place(store: &Path) -> PathBuf {
+    store.join(FILE)
+}
+
 /// Takes the project away from a store that is about to be deleted.
 pub(super) fn remove(store: &Path) -> Result<(), StoreError> {
-    let path = store.join(FILE);
+    let path = place(store);
     std::fs::remove_file(&path).map_err(|source| StoreError::at(&path, source))
 }

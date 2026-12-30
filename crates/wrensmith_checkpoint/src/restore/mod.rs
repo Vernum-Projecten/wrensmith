@@ -59,8 +59,8 @@ pub struct Restored {
     /// looked for them. A text can lie there that somebody wrote in that moment.
     /// [`Checkpoints::fetch_from_disks`] gets it when the disk is there.
     pub not_connected: Vec<Foreign<PathBuf>>,
-    /// Texts that a program wrote to an open file while an earlier try stopped. Tell the user where they
-    /// are, because nothing else shows it.
+    /// Texts that a program wrote to an open file while an earlier try stopped, also those that a try
+    /// gave back before this one. Tell the user where they are, because nothing else shows it.
     pub given_back: Vec<GivenBack>,
 }
 
@@ -72,7 +72,8 @@ pub struct GivenBack {
     pub file: Foreign<PathBuf>,
     /// Where it stands now. That is another name when something else took its place.
     pub now: Foreign<PathBuf>,
-    /// The checkpoint that has it under that name. Without one it stands only in the project.
+    /// The checkpoint that has it under that name. Without one it stands only in the project. With
+    /// [`Way::Back`] it can be the other way round, because the state before had no such file.
     pub checkpoint: Option<CheckpointId>,
 }
 
@@ -192,7 +193,9 @@ impl Checkpoints {
 
     /// Finishes a restore that stopped, with everything that the store still has.
     ///
-    /// Offer this after [`RestoreError::Damaged`], as with [`Checkpoints::restore_without_damaged`].
+    /// Offer this after [`RestoreError::Damaged`], as with [`Checkpoints::restore_without_damaged`]. After
+    /// [`StoreError::NoList`] nothing can come back that way. Offer the other way first. This one then ends
+    /// the restore and leaves the project as it is now.
     ///
     /// # Errors
     ///
@@ -241,10 +244,18 @@ impl Checkpoints {
             return Ok(Vec::new());
         }
         let mut back = Vec::new();
-        for journal in &mut waiting {
+        for place in 0..waiting.len() {
+            let Some(journal) = waiting.get_mut(place) else {
+                break;
+            };
             // A checkpoint has the rest, and nobody writes to a file whose disk was away.
-            let (_rest, given) = self.give_back(&open, journal, work)?;
-            back.extend(given);
+            let given = self.give_back(&open, journal, &|_| Ok(()), work);
+            back.extend(journal.given());
+            if let Err(error) = given {
+                // The next time tells what this one gave back.
+                Journal::keep_waiting(&waiting, self.folder())?;
+                return Err(error);
+            }
         }
         Journal::wait_on(waiting, self.folder(), self.root().folder())?;
         Ok(back)
@@ -272,27 +283,36 @@ impl Checkpoints {
         work: &Work<'_>,
     ) -> Result<Restored, RestoreError> {
         let root = self.root().folder();
-        let (rest, mut back) = match &mut earlier {
-            Some(journal) => self.give_back(open, journal, work)?,
-            None => (Vec::new(), Vec::new()),
+        let keep = |journal: &Journal| journal.save(self.folder());
+        let rest = match &mut earlier {
+            Some(journal) => self.give_back(open, journal, &keep, work)?,
+            None => Vec::new(),
         };
-        let wanted = self.state(open, &Kept::open(self.folder(), to)?)?;
+        let wanted = Kept::open(self.folder(), to).and_then(|kept| self.state(open, &kept));
+        let wanted = match wanted {
+            // Otherwise nobody could end a restore whose two checkpoints are both damaged.
+            Err(StoreError::NoList(_) | StoreError::Damaged(_))
+                if earlier.is_some() && if_damaged == IfDamaged::LeaveOut =>
+            {
+                State::unknown(to)
+            }
+            wanted => wanted?,
+        };
         let mut also: BTreeSet<PathBuf> = wanted.entries.keys().cloned().collect();
         also.extend(earlier.iter().flat_map(Journal::places));
         let (present_id, present, mut plan) =
             self.record_whole(open, &wanted, &also, clock, work)?;
-        for one in &mut back {
-            let is_recorded = present.entries.contains_key(one.now.raw());
-            one.checkpoint = is_recorded.then_some(present_id);
-        }
         // Both ways of an earlier restore stay as they are, however often it stops.
         let mut journal = earlier.unwrap_or_else(|| Journal::new(present_id, to));
         journal.forget_gone(root);
+        if journal.has_given(present_id, |now| present.entries.contains_key(now)) {
+            journal.save(self.folder())?;
+        }
         if plan.is_empty() && (wanted.damaged.is_empty() || if_damaged == IfDamaged::LeaveOut) {
             leave_damaged(&mut plan, wanted.damaged);
             let kept = self.last_look(&journal, &rest)?;
             let waits = journal.close(self.folder(), root)?;
-            return Ok(restored(journal.before, &plan, &kept, waits, back));
+            return Ok(restored(&journal, &plan, &kept, waits));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -334,7 +354,7 @@ impl Checkpoints {
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
         let waits = journal.close(self.folder(), root)?;
-        Ok(restored(journal.before, &plan, &kept, waits, back))
+        Ok(restored(&journal, &plan, &kept, waits))
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.
@@ -421,13 +441,14 @@ impl Checkpoints {
     ///
     /// That happens when somebody wrote to a file in the moment in which it went, or still had it open.
     /// What a checkpoint has comes back, for another look at the end. Our own files go, because the
-    /// next try writes them again. The second list says what stands where.
+    /// next try writes them again. The note says what stands where, and `keep` writes it down each time.
     fn give_back(
         &self,
         open: &Open,
         journal: &mut Journal,
+        keep: &dyn Fn(&Journal) -> Result<(), StoreError>,
         work: &Work<'_>,
-    ) -> Result<(Vec<Rest>, Vec<GivenBack>), RestoreError> {
+    ) -> Result<Vec<Rest>, RestoreError> {
         let root = self.root().folder();
         let mut states = BTreeMap::new();
         for id in [journal.before, journal.to] {
@@ -437,7 +458,7 @@ impl Checkpoints {
                 states.insert(id, state);
             }
         }
-        let (mut rest, mut back) = (Vec::new(), Vec::new());
+        let mut rest = Vec::new();
         for found in journal.left_behind(root) {
             work.check()?;
             let entry = |id| {
@@ -478,16 +499,13 @@ impl Checkpoints {
                 Some((_, entry)) => rest.push(Rest { found, entry }),
                 None => {
                     let given = give_back(root, journal, &found)?;
-                    back.push(GivenBack {
-                        file: found.path.clone().into(),
-                        now: given.path.into(),
-                        checkpoint: None,
-                    });
+                    journal.give(&found.path, &given.path);
+                    keep(journal)?;
                     rest.extend(given.copied.map(|entry| Rest { found, entry }));
                 }
             }
         }
-        Ok((rest, back))
+        Ok(rest)
     }
 
     /// Looks once more at what an earlier try took away, just before it goes for good.
@@ -547,11 +565,10 @@ struct Doubts {
 
 /// Puts together what happened, without what stayed.
 fn restored(
-    before: CheckpointId,
+    journal: &Journal,
     plan: &Plan,
     stayed: &BTreeMap<PathBuf, WhyKept>,
     waits: BTreeSet<PathBuf>,
-    given_back: Vec<GivenBack>,
 ) -> Restored {
     let written = plan.put.keys().filter(|path| !stayed.contains_key(*path));
     let removed = plan.remove.keys();
@@ -564,11 +581,11 @@ fn restored(
         .collect();
     all.sort_by(|(one, _), (other, _)| one.raw().cmp(other.raw()));
     Restored {
-        before,
+        before: journal.before,
         written: written.map(|path| path.clone().into()).collect(),
         removed: removed.map(|path| path.clone().into()).collect(),
         kept: all,
         not_connected: waits.into_iter().map(Foreign::from).collect(),
-        given_back,
+        given_back: journal.given(),
     }
 }

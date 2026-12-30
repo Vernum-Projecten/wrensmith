@@ -5,8 +5,8 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{
-    Cause, CheckpointId, Checkpoints, Choice, NeededBy, NewCheckpoint, OldPlace, Opened, Rule,
-    Step, StoreError, Work,
+    Cause, CheckpointId, Checkpoints, Choice, Found, NeededBy, NewCheckpoint, OldPlace, Rule, Step,
+    StoreError, Work,
 };
 
 use crate::support::{Answer, World, asked, later, quiet};
@@ -60,7 +60,7 @@ fn a_copy_and_a_new_clone() -> Answer {
     // Somebody deletes the folder and gets it again.
     fs::remove_dir_all(world.game())?;
     world.write("wrensmith.toml", id("a"))?;
-    let Opened::Choose(found) = world.look_for(&world.game())? else {
+    let Found::Choose(found) = world.look_for(&world.game())?.found else {
         return Err("it did not ask".into());
     };
     let [candidate] = &found[..] else {
@@ -385,7 +385,7 @@ fn a_new_clone_does_not_take_the_checkpoints_of_the_old_folder() -> Answer {
         fs::rename(world.game(), &old)?;
         write_id()?;
         world.write("a", "a new clone")?;
-        let Opened::Choose(found) = world.look_for(&world.game())? else {
+        let Found::Choose(found) = world.look_for(&world.game())?.found else {
             return Err("it did not ask".into());
         };
         assert_eq!(found[0].checkpoints, 1);
@@ -396,6 +396,7 @@ fn a_new_clone_does_not_take_the_checkpoints_of_the_old_folder() -> Answer {
         // The question is old by now, so the answer to it counts no more.
         let late = world.choose(&world.game(), Choice::Use(&found[0]));
         assert!(matches!(late, Err(StoreError::Taken)), "{late:?}");
+        assert_eq!(ids(&world.open()?)?, [], "it asks nothing");
     }
     Ok(())
 }
@@ -416,9 +417,9 @@ fn a_place_that_is_gone_differs_from_one_that_is_not_connected() -> Answer {
     fs::create_dir_all(&other)?;
     fs::write(other.join("wrensmith.toml"), &id)?;
     let place = |world: &World| -> Result<OldPlace, Box<dyn std::error::Error>> {
-        match world.look_for(&world.path("download"))? {
-            Opened::Choose(found) => Ok(found[0].old_place),
-            Opened::Ready(_) => Err("it did not ask".into()),
+        match world.look_for(&world.path("download"))?.found {
+            Found::Choose(found) => Ok(found[0].old_place),
+            Found::Ready(_) => Err("it did not ask".into()),
         }
     };
     fs::rename(&disk, world.path("unplugged"))?;
@@ -431,22 +432,86 @@ fn a_place_that_is_gone_differs_from_one_that_is_not_connected() -> Answer {
     Ok(())
 }
 
-/// A store that possibly belongs to a new project, and that nobody can use.
+/// A store that nobody can use keeps no other project from opening, and the answer names it.
 #[test]
-fn a_broken_store_keeps_no_other_project_from_opening() -> Answer {
-    let world = World::new()?;
-    world.write("a", "a")?;
-    world.record()?;
-    let broken = world.store()?;
-    fs::rename(world.game(), world.path("game-old"))?;
-    world.write("a", "a new clone")?;
-    assert!(matches!(world.look_for(&world.game())?, Opened::Choose(_)));
-    // The disk made a file of the folder with the checkpoints.
-    fs::remove_dir_all(broken.join("checkpoints"))?;
-    fs::write(broken.join("checkpoints"), "")?;
-    let made = world.record()?;
-    assert_eq!(ids(&world.open()?)?, [made.id]);
-    assert!(broken.join("project.json").exists());
+fn a_store_that_cannot_be_read_is_told() -> Answer {
+    #[derive(Debug)]
+    enum Broken {
+        Note,
+        NoNote,
+        List,
+    }
+    for broken in [Broken::Note, Broken::NoNote, Broken::List] {
+        let world = World::new()?;
+        world.write("a", "a")?;
+        world.record()?;
+        let store = world.store()?;
+        fs::rename(world.game(), world.path("game-old"))?;
+        world.write("a", "a new clone")?;
+        let opened = world.look_for(&world.game())?;
+        assert!(matches!(opened.found, Found::Choose(_)) && opened.unread.is_empty());
+        let note = store.join("project.json");
+        match broken {
+            Broken::Note => fs::write(&note, "{")?,
+            Broken::NoNote => fs::remove_file(&note)?,
+            Broken::List => {
+                // The disk made a file of the folder with the checkpoints.
+                fs::remove_dir_all(store.join("checkpoints"))?;
+                fs::write(store.join("checkpoints"), "")?;
+            }
+        }
+        for _ in 0..2 {
+            let opened = world.look_for(&world.game())?;
+            let [unread] = opened.unread.as_slice() else {
+                return Err(format!("{broken:?}: {opened:?}").into());
+            };
+            assert_eq!(unread.folder, store, "{broken:?}");
+        }
+        let made = world.record()?;
+        assert_eq!(ids(&world.open()?)?, [made.id]);
+    }
+    Ok(())
+}
+
+/// Somebody repairs the store of a project that got a new one in the meantime.
+#[test]
+fn a_repaired_store_belongs_to_its_project_again() -> Answer {
+    // Whether something was recorded in the meantime, and whether the old ones are chosen then.
+    for (is_used, takes_old) in [(false, true), (true, true), (true, false)] {
+        let world = World::new()?;
+        world.write("a", "work of weeks")?;
+        let old = [world.record()?.id, world.record()?.id];
+        let note = world.store()?.join("project.json");
+        let text = fs::read(&note)?;
+        fs::write(&note, "{")?;
+        let opened = world.look_for(&world.game())?;
+        let Found::Ready(checkpoints) = opened.found else {
+            return Err("it asks about nothing".into());
+        };
+        assert_eq!((ids(&checkpoints)?.len(), opened.unread.len()), (0, 1));
+        if is_used {
+            checkpoints.record(asked("new"), &quiet())?;
+        }
+        fs::write(&note, &text)?;
+        let expected = if is_used {
+            let Found::Choose(found) = world.look_for(&world.game())?.found else {
+                return Err("two fit, and it did not ask".into());
+            };
+            assert_eq!(found.len(), 2);
+            let count = if takes_old { 2 } else { 1 };
+            let chosen = found.iter().find(|one| one.checkpoints == count);
+            let chosen = Choice::Use(chosen.ok_or("not in the list")?);
+            assert_eq!(ids(&world.choose(&world.game(), chosen)?)?.len(), count);
+            count
+        } else {
+            old.len()
+        };
+        // It asks no more, and the other one is still there.
+        for _ in 0..2 {
+            assert_eq!(ids(&world.open()?)?.len(), expected);
+        }
+        assert_eq!(world.stores().list()?.len(), 2);
+    }
     Ok(())
 }
 

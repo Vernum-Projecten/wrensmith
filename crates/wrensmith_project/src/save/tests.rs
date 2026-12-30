@@ -377,6 +377,32 @@ fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
     Ok(())
 }
 
+/// An editor saves under the old name, just after the file got its second one.
+#[cfg(unix)]
+#[test]
+fn a_file_that_is_saved_under_the_old_name_stays() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let path = |name: &str| folder.path().join(name);
+    let (from, to) = (path("from"), path("to"));
+    fs::write(&from, "one")?;
+    fs::hard_link(&from, &to)?;
+    fs::write(path("saved"), "two")?;
+    fs::rename(path("saved"), &from)?;
+    super::free::remove_old_name(&from, &to);
+    assert_eq!(
+        (fs::read(&to)?, fs::read(&from)?),
+        (b"one".into(), b"two".into())
+    );
+    assert_eq!(folder.path().read_dir()?.count(), 2);
+    // Without that, only the old name goes.
+    fs::remove_file(&from)?;
+    fs::hard_link(&to, &from)?;
+    super::free::remove_old_name(&from, &to);
+    assert_eq!(folder.path().read_dir()?.count(), 1);
+    assert_eq!(fs::read(&to)?, b"one");
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn a_disk_without_that_move_loses_nothing_either() -> io::Result<()> {
