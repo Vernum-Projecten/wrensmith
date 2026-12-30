@@ -22,11 +22,13 @@ use crate::project::{Project, scene};
 
 pub(crate) type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
-/// How long no picture comes when the view is still.
-pub(crate) const SETTLES: Duration = Duration::from_millis(500);
+/// How many pictures follow the one that shows an input. The engine draws them for what Bevy
+/// brings in a little later, see `pace::redraw`.
+pub(crate) const AFTERWARDS: usize = 2;
 
-/// The longest time until a view that nobody touches is still.
-const SETTLED: Duration = Duration::from_secs(20);
+/// Longer than the engine is silent without a reason: it holds a picture back for two seconds
+/// before it says that the graphics card gets ready, and a still view has a round each second.
+pub(crate) const QUIET: Duration = Duration::from_secs(4);
 
 /// More than the slowest computer needs that draws with its processor.
 pub(crate) const LONG: Duration = Duration::from_secs(120);
@@ -130,6 +132,17 @@ pub(crate) struct Running {
     waiting: RefCell<VecDeque<News>>,
     /// Whether the graphics card still gets ready.
     preparing: Cell<bool>,
+    /// Whether the button of the pointer is down, as far as `touch` knows.
+    pressed: Cell<bool>,
+}
+
+/// The pictures around one input.
+pub(crate) struct Touch {
+    /// The ones that were drawn before it.
+    pub(crate) before: usize,
+    /// The ones after the first that shows it.
+    pub(crate) after: usize,
+    last: Picture,
 }
 
 pub(crate) fn expected() -> Expected {
@@ -155,6 +168,7 @@ pub(crate) fn let_in(mut process: Process) -> Outcome<Running> {
         process,
         waiting: RefCell::default(),
         preparing: Cell::new(false),
+        pressed: Cell::new(false),
     })
 }
 
@@ -196,12 +210,25 @@ impl Running {
         shows: InputNumber,
         fits: impl Fn(&Picture) -> bool,
     ) -> Outcome<Picture> {
+        self.look_for_picture(shows, fits, || {})
+    }
+
+    /// The same, and calls `other` for each picture before that.
+    fn look_for_picture(
+        &self,
+        shows: InputNumber,
+        fits: impl Fn(&Picture) -> bool,
+        mut other: impl FnMut(),
+    ) -> Outcome<Picture> {
         let start = Instant::now();
         let mut last = None;
         while start.elapsed() < LONG {
             match self.engine.picture() {
                 Some(picture) if picture.input() >= shows && fits(&picture) => return Ok(picture),
-                Some(picture) => last = Some(picture),
+                Some(picture) => {
+                    other();
+                    last = Some(picture);
+                }
                 None => thread::sleep(Duration::from_millis(1)),
             }
         }
@@ -225,23 +252,52 @@ impl Running {
         }
     }
 
-    /// Counts the pictures until none came for half a second and the graphics card is ready, and
-    /// returns the last one. It gives up after some seconds, so an engine that never rests is
-    /// found by its number.
-    pub(crate) fn settle(&self) -> (usize, Option<Picture>) {
-        let (mut count, mut last, mut since) = (0, None, Instant::now());
-        let (first, mut start) = (Instant::now(), Instant::now());
-        while since.elapsed() < SETTLES && start.elapsed() < SETTLED {
-            self.listen();
-            if self.preparing.get() && first.elapsed() < LONG {
-                (start, since) = (Instant::now(), Instant::now());
+    /// Whether the engine says that the graphics card gets ready.
+    pub(crate) fn is_preparing(&self) -> bool {
+        self.listen();
+        self.preparing.get()
+    }
+
+    /// Presses or releases the button of the pointer, and counts the pictures around that.
+    ///
+    /// Pictures come in the order in which they are drawn, and each one says which input it shows.
+    /// So nothing here depends on how long a picture takes.
+    pub(crate) fn touch(&self) -> Outcome<Touch> {
+        let down = !self.pressed.replace(!self.pressed.get());
+        let sent = Instant::now();
+        let input = self.engine.input(press(down));
+        let mut before = 0;
+        let first = self.look_for_picture(input, |_| true, || before += 1)?;
+        // A picture can be on its way for as long as this one was, and a few can wait in a row.
+        let window = QUIET.max(sent.elapsed() * 4);
+        let start = Instant::now();
+        let mut touch = Touch {
+            before,
+            after: 0,
+            last: first,
+        };
+        while start.elapsed() < window {
+            match self.engine.picture() {
+                Some(picture) => (touch.after, touch.last) = (touch.after + 1, picture),
+                None => thread::sleep(Duration::from_millis(1)),
             }
-            if let Some(picture) = self.engine.picture() {
-                (count, last, since) = (count + 1, Some(picture), Instant::now());
-            }
-            thread::sleep(Duration::from_millis(1));
         }
-        (count, last)
+        Ok(touch)
+    }
+
+    /// Waits until the view is at rest, and returns the last picture. It fails when that does not
+    /// happen.
+    pub(crate) fn settle(&self) -> Outcome<Picture> {
+        let start = Instant::now();
+        let mut pictures = 0;
+        while start.elapsed() < LONG {
+            let touch = self.touch()?;
+            if touch.after <= AFTERWARDS && !self.is_preparing() {
+                return Ok(touch.last);
+            }
+            pictures += touch.before + 1 + touch.after;
+        }
+        Err(format!("the view never rests, and {pictures} pictures came").into())
     }
 
     /// Waits for a problem that has this in its text.

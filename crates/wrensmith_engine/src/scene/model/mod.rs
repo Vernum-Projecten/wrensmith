@@ -49,6 +49,8 @@ pub(super) trait Beside {
     fn size(&self, name: &str) -> Option<u64>;
     /// Reads a file.
     fn read(&self, name: &str) -> Option<Vec<u8>>;
+    /// Hears of a picture that stands in a file of its own.
+    fn note_picture(&self, name: &str);
 }
 
 /// What a model takes.
@@ -271,9 +273,13 @@ impl<B: Beside> Model<'_, B> {
         let mut all = 0_u64;
         for (at, picture) in self.root.images.iter().enumerate() {
             let times = shown.get(&at).copied().unwrap_or(0);
-            if let Some(Source::Here(Some(bytes))) = picture.uri.as_deref().map(Source::of) {
-                let unpacked = check_picture(&bytes, longest)?;
-                all = all.saturating_add(unpacked.saturating_mul(times));
+            match picture.uri.as_deref().map(Source::of) {
+                Some(Source::Here(Some(bytes))) => {
+                    let unpacked = check_picture(&bytes, longest)?;
+                    all = all.saturating_add(unpacked.saturating_mul(times));
+                }
+                Some(Source::Beside(name)) => self.beside.note_picture(&name),
+                _ => {}
             }
             let view = picture.buffer_view.and_then(|view| self.root.get(view));
             if let Some(view) = view {

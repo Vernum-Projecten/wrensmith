@@ -11,7 +11,8 @@ use wrensmith_link::message::{Event, Input, InputNumber, ReasonCode};
 
 use crate::ENGINE;
 use crate::app_side::{
-    LONG, Outcome, is_green, is_red, middle, pixel, pointer, press, start, view,
+    AFTERWARDS, LONG, Outcome, QUIET, Running, is_green, is_red, middle, pixel, pointer, press,
+    start, view,
 };
 use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, write_cube};
 
@@ -164,21 +165,23 @@ fn a_still_view_sends_nothing() -> Outcome {
     running.open(&project)?;
     running.load("assets/deep.bsn")?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    running.settle();
-    let quiet = || {
-        thread::sleep(Duration::from_secs(3));
-        running.engine.picture().is_none()
-    };
-    assert!(quiet(), "nothing changes");
+    running.settle()?;
+    stays_still(&running)?;
     for step in 0..50_u8 {
         running.engine.input(pointer(f32::from(step), 10.0));
         thread::sleep(Duration::from_millis(5));
     }
-    assert!(quiet(), "a pointer that moves changes nothing in this view");
-    let input = running.engine.input(press(true));
-    running.wait_for_picture(input, |_| true)?;
-    let (more, _) = running.settle();
-    assert!(more <= 3, "{more} pictures came after one input");
+    stays_still(&running)
+}
+
+/// The engine draws nothing while nothing happens, and only what belongs to one input after that.
+///
+/// The picture for the input comes after all that were drawn before it, however slow they are.
+fn stays_still(running: &Running) -> Outcome {
+    thread::sleep(QUIET);
+    let touch = running.touch()?;
+    assert_eq!(touch.before, 0, "nothing changed in this view");
+    assert!(touch.after <= AFTERWARDS, "{} pictures more", touch.after);
     Ok(())
 }
 
@@ -190,9 +193,10 @@ fn nothing_is_drawn_before_the_view_has_a_size() -> Outcome {
     running.open(&project)?;
     running.load("assets/flat.bsn")?;
     running.engine.input(Input::Focus { has: true });
-    let (none, _) = running.settle();
-    assert_eq!(none, 0);
+    thread::sleep(QUIET);
     let size = running.engine.input(view(100, 100, 1.0));
+    let first = running.wait_for_picture(InputNumber::default(), |_| true)?;
+    assert!(first.input() >= size, "it was drawn before");
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
     Ok(())
 }
@@ -243,9 +247,8 @@ fn a_still_scene_with_a_bit_of_everything_rests() -> Outcome {
     running.load("assets/a.bsn")?;
     // So much light makes the red cube pale.
     running.wait_for_picture(size, |picture| middle(picture)[0] > 200)?;
-    running.settle();
-    thread::sleep(Duration::from_secs(2));
-    assert!(running.engine.picture().is_none(), "something changes");
+    running.settle()?;
+    stays_still(&running)?;
     while let Some(News::Event(Event::Problem { reason, .. })) = running.news() {
         let code = reason.map(|reason| reason.code);
         // A computer without a graphics card hears that at the start.

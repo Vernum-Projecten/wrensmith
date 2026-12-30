@@ -6,6 +6,7 @@ use bevy::ecs::world::World;
 use wrensmith_link::message::PathInProject;
 
 use super::document::Document;
+use super::problems::Problems;
 use super::shown;
 
 /// The scenes that are open. The one in the view is somewhere else, see [`shown`].
@@ -37,6 +38,7 @@ pub(crate) fn add(world: &mut World, scene: &PathInProject, document: Document) 
 pub(crate) fn show_open(world: &mut World, scene: &PathInProject) -> bool {
     let mut scenes = world.resource_mut::<Scenes>();
     if scenes.shown.as_ref() == Some(scene) {
+        world.resource_mut::<Problems>().tell_again();
         return true;
     }
     let Some(document) = scenes.take_hidden(scene) else {
