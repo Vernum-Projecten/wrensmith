@@ -11,3 +11,4 @@ cc bc8832dd7e667b4eb2ba184342f7a6bd9f9c316aba42880427d8cbea6d46066e # shrinks to
 cc 30f00851efa21318ff96343dad0cba082b104f74b2b117b02e8afb45e9396d01 # shrinks to text = " A{\n} ", has_carriage = true, edits = [[Random { kind: 3, things: [Index(0)], place: Index(0), where_to: 0, text: "", pick: Index(0) }]]
 cc ec53c9ee6abfa1a72f5c90a749c9b70a98fac7228b335923d1a504df2ceedc0a # shrinks to text = " A [ A [ A [ #Door  --  @A{ a: #Door\n} ] ] ] ", pasted = "", pick = Index(0), name = "Door", kind = 0
 cc 597d15545a3a6873c633580d7a5dcdb1f0f19072ffacd94faf5d229f40727984 # shrinks to text = " #Door  #R ::a::B{ a: #Door\n} ", pasted = "", pick = Index(0), name = "Door3", kind = 0
+cc 40be466b6170d1d00dca913e4d0e02bb830644cf7b176c410df379fac9387268 # shrinks to text = " A [ :\"base.bsn\"  // why\n#A /* a /* b */ */#R ::a::B [] ] ", edits = [[Random { kind: 4, things: [Index(9223372036854775808)], place: Index(0), where_to: 0, text: "", pick: Index(0) }]]

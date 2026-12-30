@@ -79,7 +79,7 @@ fn measure(engine: &Engine, duration: Duration) -> Outcome {
     while next_picture(engine)?.input() < number {}
     for _ in 0..20_000 {
         let start = Instant::now();
-        engine.ask(CloseProject {}, LIMIT).wait()?;
+        engine.ask(CloseProject::default(), LIMIT).wait()?;
         times.push(start.elapsed());
     }
     println!("a question and its answer        {}", spread(&mut times));

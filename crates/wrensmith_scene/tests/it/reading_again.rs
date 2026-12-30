@@ -112,7 +112,7 @@ fn a_file_that_is_half_written_changes_nothing() -> Outcome {
     let Err(ReadAgainError::NoScene(mistake)) = scene.read_again(half) else {
         panic!("the bracket is missing");
     };
-    assert_eq!(mistake.line, 10);
+    assert_eq!(mistake.line, 9);
     assert_eq!(scene.document().write(), SCENE);
     Ok(())
 }
@@ -143,5 +143,17 @@ fn things_with_the_same_name_keep_their_order() -> Outcome {
     };
     run(&mut scene, edit)?;
     assert_eq!(scene.document().write(), "#A B(1)\n--\n#A B(3)\n");
+    Ok(())
+}
+
+/// Another program wrote just what stands in the scene, or a crash came right after a save.
+#[test]
+fn a_file_with_the_unsaved_edits_in_it_stands_in_no_way() -> Outcome {
+    let mut scene = OpenScene::from_file("#Door\nSize(1)\n")?;
+    let door = named(&scene, "Door");
+    run(&mut scene, set(door, "Size", "0", "2"))?;
+    let done = scene.read_again("#Door\nSize(2)\n")?;
+    assert_eq!(done.step, None);
+    assert!(!scene.has_unsaved_edits());
     Ok(())
 }

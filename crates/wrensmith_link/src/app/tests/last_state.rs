@@ -7,7 +7,7 @@ use crate::app::LastState;
 use crate::app::last_state::Ended;
 use crate::message::{
     AnyQuestion, CloseProject, CloseScene, InputNumber, LoadScene, OpenProject, PathInProject,
-    ProjectFolder, Question as _,
+    ProjectFolder, Question as _, UnsavedEdits,
 };
 
 fn scene(name: &str) -> PathInProject {
@@ -19,7 +19,11 @@ fn load(name: &str) -> AnyQuestion {
 }
 
 fn close(name: &str) -> AnyQuestion {
-    CloseScene { scene: scene(name) }.into_any()
+    CloseScene {
+        scene: scene(name),
+        unsaved: UnsavedEdits::Keep,
+    }
+    .into_any()
 }
 
 fn folder(name: &str) -> ProjectFolder {
@@ -30,7 +34,11 @@ fn folder(name: &str) -> ProjectFolder {
 
 fn open(name: &str) -> AnyQuestion {
     let folder = folder(name);
-    OpenProject { folder }.into_any()
+    OpenProject {
+        folder,
+        unsaved: UnsavedEdits::Keep,
+    }
+    .into_any()
 }
 
 fn scenes(state: &LastState) -> Vec<&str> {
@@ -87,7 +95,7 @@ fn a_project_that_does_not_open_leaves_nothing_open() {
 #[test]
 fn closing_does_not_touch_what_was_asked_for_later() {
     let mut state = LastState::default();
-    state.asks(1, &CloseProject {}.into_any());
+    state.asks(1, &CloseProject::default().into_any());
     state.asks(2, &open("game"));
     state.asks(3, &load("a"));
     answered(&mut state, 1, Ended::Worked);
@@ -218,7 +226,7 @@ fn any_question() -> impl Strategy<Value = AnyQuestion> {
         prop::sample::select(vec!["a", "b", "c"]).prop_map(load),
         prop::sample::select(vec!["a", "b", "c"]).prop_map(close),
         prop::sample::select(vec!["one", "two"]).prop_map(open),
-        Just(CloseProject {}.into_any()),
+        Just(CloseProject::default().into_any()),
     ]
 }
 
@@ -261,12 +269,12 @@ impl Model {
                 self.scenes.retain(|other| other != scene);
                 self.scenes.push(scene.clone());
             }
-            AnyQuestion::CloseScene(CloseScene { scene }) => {
+            AnyQuestion::CloseScene(CloseScene { scene, .. }) => {
                 let before = self.scenes.len();
                 self.scenes.retain(|other| other != scene);
                 return self.scenes.len() < before;
             }
-            AnyQuestion::End(_) => {}
+            _ => {}
         }
         true
     }

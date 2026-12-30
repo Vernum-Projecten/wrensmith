@@ -1405,7 +1405,6 @@ dependencies = [
  "bevy_input",
  "bevy_input_focus",
  "bevy_light",
- "bevy_log",
  "bevy_material",
  "bevy_math",
  "bevy_mesh",
@@ -5972,23 +5971,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
-name = "jackdaw_bsn"
-version = "0.20.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "edefe90f16cdc66e5eea768bc2c5768dc84411d29b61b03906047b6279c55194"
-dependencies = [
- "bevy",
- "bevy_reflect",
- "log",
- "nom 8.0.0",
- "path-slash",
- "pathdiff",
- "serde",
- "smol_str 0.2.2",
- "thiserror 2.0.27",
-]
-
-[[package]]
 name = "jiff"
 version = "0.2.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7697,18 +7679,6 @@ name = "pastey"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a28d003a040eac4d70a6c40185593e79451f27a6e870dcdfb90b53fa7b2083b"
-
-[[package]]
-name = "path-slash"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e91099d4268b0e11973f036e885d652fb0b21fedcf69738c627f94db6a44f42"
-
-[[package]]
-name = "pathdiff"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df94ce210e5bc13cb6651479fa48d14f601d9858cfe0467f43ae157023b938d3"
 
 [[package]]
 name = "pathfinder_geometry"
@@ -12078,10 +12048,10 @@ dependencies = [
  "base64 0.23.1",
  "bevy",
  "image",
- "jackdaw_bsn",
  "ktx2",
  "libproc",
  "percent-encoding",
+ "proptest",
  "serde",
  "serde_json",
  "sysinfo 0.40.5",
@@ -12089,8 +12059,10 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wgpu 30.0.2",
+ "wrensmith_bsn",
  "wrensmith_link",
  "wrensmith_project",
+ "wrensmith_scene",
 ]
 
 [[package]]

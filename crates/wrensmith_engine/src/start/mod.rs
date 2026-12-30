@@ -57,7 +57,7 @@ const CRASHED: i32 = 101;
 /// can start the engine again.
 pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     if let Err(error) = log::start() {
-        // There is no log to write to. Without one the user misses problems, so this ends here.
+        // There is no log to write to, and without one nobody can find a fault, so this ends here.
         drop(writeln!(io::stderr(), "the engine has no log: {error}"));
         return ExitCode::FAILURE;
     }

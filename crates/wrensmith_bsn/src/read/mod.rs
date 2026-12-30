@@ -205,11 +205,9 @@ impl<'t> Reader<'t> {
 
     /// Refuses the next sign, or the end of the text.
     fn refuse(&self, kind: MistakeKind) -> Mistake {
-        let kind = if self.next.sign == Sign::End {
-            MistakeKind::EndsTooEarly
-        } else {
-            kind
-        };
+        if self.next.sign == Sign::End {
+            return self.lexer.ends_too_early();
+        }
         self.lexer.mistake(kind, self.next.start, self.next.end)
     }
 
