@@ -109,7 +109,11 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
     thread::scope(|scope| {
         let hand_over = move || {
             let work = AssertUnwindSafe(|| picture::hand_over(&device, &pictures, link));
-            panic::catch_unwind(work).unwrap_or_else(|_| stop());
+            match panic::catch_unwind(work) {
+                Ok(Ok(())) => {}
+                Ok(Err(why)) => crash(link, why),
+                Err(_) => stop(),
+            }
         };
         let sender = thread::Builder::new().name("pictures".to_owned());
         if let Err(error) = sender.spawn_scoped(scope, hand_over) {

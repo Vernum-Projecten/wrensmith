@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 use bevy::render::render_resource::{Buffer, MapMode, PollType};
 use bevy::render::renderer::RenderDevice;
@@ -10,13 +10,19 @@ use tracing::warn;
 use wrensmith_link::engine::{Drawing, Link, PixelFormat};
 use wrensmith_link::message::{InputNumber, PixelSize};
 
-/// How long the graphics card may take before the picture is given up.
-const LONGEST: Duration = Duration::from_secs(5);
+use super::pool::GiveBack;
+
+/// How long to wait for the graphics card before the log says so.
+const SLOW: Duration = Duration::from_secs(5);
+
+/// How long the graphics card may take for one picture. A driver that draws with the processor
+/// can need many seconds, and one that hangs never comes back.
+const LONGEST: Duration = Duration::from_secs(60);
 
 /// A picture that the graphics card copies into a buffer.
 pub(crate) struct Copied {
     buffer: Buffer,
-    give_back: Sender<Buffer>,
+    give_back: GiveBack,
     size: PixelSize,
     /// The bytes from one row to the next.
     step: usize,
@@ -29,7 +35,7 @@ impl Copied {
     /// Asks to read the buffer when the work that was handed in before this is done.
     pub(super) fn new(
         buffer: Buffer,
-        give_back: Sender<Buffer>,
+        give_back: GiveBack,
         size: PixelSize,
         step: usize,
         shows: InputNumber,
@@ -51,31 +57,53 @@ impl Copied {
     }
 
     /// Waits for the graphics card.
-    fn wait(self, device: &RenderDevice) -> Option<Drawing> {
+    fn wait(self, device: &RenderDevice) -> Result<Drawing, Failed> {
         let limit = PollType::Wait {
             submission_index: None,
-            timeout: Some(LONGEST),
+            timeout: Some(SLOW),
         };
-        // Bevy also asks the graphics card, so the answer can come while another thread does.
-        if device.poll(limit).is_err() || self.ready.recv_timeout(LONGEST) != Ok(true) {
-            return None;
+        let start = Instant::now();
+        // The only thing that can go wrong here is the time limit.
+        while device.poll(limit.clone()).is_err() {
+            if start.elapsed() > LONGEST {
+                return Err(Failed::Hangs);
+            }
+            warn!(waited = ?start.elapsed(), "the graphics card is slow");
         }
-        let view = self.buffer.slice(..).get_mapped_range().ok()?;
+        // Bevy also asks the graphics card, so the answer can come while another thread does.
+        let view = match self.ready.recv_timeout(SLOW) {
+            Ok(true) => self.buffer.slice(..).get_mapped_range().ok(),
+            _ => None,
+        };
+        let Some(view) = view else {
+            // NOTE: our own design; the pool may be gone when the engine ends.
+            drop(self.give_back.send(None));
+            return Err(Failed::Unreadable);
+        };
         let pixels = Pixels {
             view: Some(view),
             buffer: self.buffer,
             give_back: self.give_back,
         };
         let format = PixelFormat::Bgra8Srgb;
-        Drawing::new(self.size, format, self.step, pixels, self.shows).ok()
+        Drawing::new(self.size, format, self.step, pixels, self.shows)
+            .map_err(|_error| Failed::Unreadable)
     }
+}
+
+/// Why a picture does not reach the app.
+enum Failed {
+    /// Only this one is lost.
+    Unreadable,
+    /// The graphics card does nothing any more.
+    Hangs,
 }
 
 /// The memory of the graphics card, until the picture is sent or a newer one takes its place.
 struct Pixels<V: AsRef<[u8]>> {
     view: Option<V>,
     buffer: Buffer,
-    give_back: Sender<Buffer>,
+    give_back: GiveBack,
 }
 
 impl<V: AsRef<[u8]>> AsRef<[u8]> for Pixels<V> {
@@ -89,19 +117,28 @@ impl<V: AsRef<[u8]>> Drop for Pixels<V> {
         // The graphics card may only write again when nobody can read.
         drop(self.view.take());
         self.buffer.unmap();
-        // NOTE: our own design; a buffer of an old size has nowhere to go and is freed.
-        drop(self.give_back.send(self.buffer.clone()));
+        // NOTE: our own design; the pool may be gone when the engine ends.
+        drop(self.give_back.send(Some(self.buffer.clone())));
     }
 }
 
 /// Hands each picture to the app when the graphics card is done with it. It ends with the Bevy
-/// app.
-pub(crate) fn hand_over(device: &RenderDevice, pictures: &Receiver<Copied>, link: &Link) {
+/// app, or with what to tell the user when the graphics card hangs.
+pub(crate) fn hand_over(
+    device: &RenderDevice,
+    pictures: &Receiver<Copied>,
+    link: &Link,
+) -> Result<(), &'static str> {
     for copied in pictures {
-        if let Some(drawing) = copied.wait(device) {
-            link.show(drawing);
-        } else {
-            warn!("a picture could not be read from the graphics card");
+        match copied.wait(device) {
+            Ok(drawing) => link.show(drawing),
+            Err(Failed::Unreadable) => {
+                warn!("a picture could not be read from the graphics card");
+            }
+            Err(Failed::Hangs) => {
+                return Err("The graphics card does not answer any more, so the view stopped.");
+            }
         }
     }
+    Ok(())
 }

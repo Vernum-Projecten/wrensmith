@@ -2,20 +2,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::sync::mpsc::Sender;
+use std::time::Instant;
 
 use bevy::asset::AssetId;
-use bevy::ecs::change_detection::{Res, ResMut};
+use bevy::ecs::change_detection::{Mut, Res, ResMut};
 use bevy::ecs::resource::Resource;
+use bevy::ecs::world::World;
 use bevy::image::Image;
 use bevy::render::Extract;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::{
-    CommandEncoderDescriptor, TexelCopyBufferInfo, TexelCopyBufferLayout,
+    CommandEncoderDescriptor, PipelineCache, TexelCopyBufferInfo, TexelCopyBufferLayout,
 };
 use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
 use wrensmith_link::message::{InputNumber, PixelSize};
 
+use super::pipelines::{Pipelines, Progress};
 use super::pool::Pool;
 use super::send::Copied;
 use crate::view::View;
@@ -30,7 +33,29 @@ pub(crate) struct Copier {
     to: Sender<Copied>,
     view: Option<AssetId<Image>>,
     shows: InputNumber,
-    missed: bool,
+    last: Last,
+}
+
+/// What became of the last picture.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Last {
+    /// The app gets it.
+    Sent,
+    /// The app gets it, and something is missing in it.
+    SentWithGaps,
+    /// The app does not get it.
+    HeldBack,
+}
+
+/// What the main loop has to know before it draws.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Outlook {
+    /// Whether the app lacks something that can be drawn now.
+    pub(crate) owes: bool,
+    /// Whether a picture that is drawn now would reach the app.
+    pub(crate) can_send: bool,
+    /// Whether to look again soon.
+    pub(crate) soon: bool,
 }
 
 impl Copier {
@@ -40,14 +65,40 @@ impl Copier {
             to,
             view: None,
             shows: InputNumber::default(),
-            missed: false,
+            last: Last::Sent,
         }
     }
 
-    /// Whether the last picture was drawn and never copied.
-    pub(crate) const fn missed(&self) -> bool {
-        self.missed
+    fn outlook(&mut self, progress: Progress) -> Outlook {
+        let has_room = self.pool.has_room();
+        if self.pool.lost_one() {
+            self.last = Last::HeldBack;
+        }
+        let owes = match self.last {
+            Last::Sent => false,
+            Last::SentWithGaps => progress == Progress::Complete,
+            Last::HeldBack => true,
+        };
+        let can_send = has_room && progress != Progress::Making;
+        Outlook {
+            owes,
+            can_send,
+            soon: !can_send,
+        }
     }
+}
+
+/// Moves the pipelines on, and says whether it makes sense to draw. Drawing while something is
+/// not ready would take the time of the processor that makes it.
+pub(crate) fn look_ahead(render: &mut World) -> Outlook {
+    let now = Instant::now();
+    render.resource_scope(|render, mut copier: Mut<Copier>| {
+        render.resource_mut::<PipelineCache>().process_queue();
+        let progress = render.resource_scope(|render, mut pipelines: Mut<Pipelines>| {
+            pipelines.look(render.resource::<PipelineCache>(), now)
+        });
+        copier.outlook(progress)
+    })
 }
 
 pub(super) fn note_view(view: Extract<Res<View>>, mut copier: ResMut<Copier>) {
@@ -58,14 +109,28 @@ pub(super) fn note_view(view: Extract<Res<View>>, mut copier: ResMut<Copier>) {
 /// Tells the graphics card to copy the picture after it is drawn. It returns before that is done.
 pub(super) fn copy(
     mut copier: ResMut<Copier>,
+    mut pipelines: ResMut<Pipelines>,
+    cache: Res<PipelineCache>,
     images: Res<RenderAssets<GpuImage>>,
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
 ) {
+    let now = Instant::now();
+    let progress = pipelines.look(&cache, now);
+    if progress == Progress::Complete {
+        pipelines.done(&cache, now);
+    }
     let Some(view) = copier.view else {
+        copier.last = Last::Sent;
         return;
     };
-    copier.missed = start_copy(&mut copier, images.get(view), &device, &queue).is_none();
+    let is_sent = progress.is_worth_sending()
+        && start_copy(&mut copier, images.get(view), &device, &queue).is_some();
+    copier.last = match progress {
+        _ if !is_sent => Last::HeldBack,
+        Progress::Complete => Last::Sent,
+        _ => Last::SentWithGaps,
+    };
 }
 
 fn start_copy(
@@ -101,4 +166,50 @@ fn start_copy(
     // It ends when the app does, and then nobody needs the picture.
     let picture = Copied::new(buffer, give_back, size, step, copier.shows);
     copier.to.send(picture).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+
+    use super::{Copier, Last, Progress};
+
+    #[test]
+    fn a_picture_that_was_held_back_comes_when_it_is_complete() {
+        let mut copier = Copier::new(channel().0);
+        copier.last = Last::HeldBack;
+        let outlook = copier.outlook(Progress::Making);
+        assert!(outlook.owes && !outlook.can_send && outlook.soon);
+        for progress in [Progress::NotBegun, Progress::Complete] {
+            let outlook = copier.outlook(progress);
+            assert!(
+                outlook.owes && outlook.can_send,
+                "drawing brings the shader in"
+            );
+        }
+    }
+
+    #[test]
+    fn a_picture_that_could_not_be_read_is_drawn_again() {
+        let mut copier = Copier::new(channel().0);
+        assert!(!copier.outlook(Progress::Complete).owes);
+        copier.pool.give_back.send(None).expect("the pool listens");
+        let outlook = copier.outlook(Progress::Complete);
+        assert!(outlook.owes && outlook.can_send);
+    }
+
+    #[test]
+    fn a_picture_with_gaps_is_sent_once_and_again_when_it_is_complete() {
+        let mut copier = Copier::new(channel().0);
+        copier.last = Last::HeldBack;
+        let outlook = copier.outlook(Progress::Late);
+        assert!(outlook.owes && outlook.can_send);
+        copier.last = Last::SentWithGaps;
+        let outlook = copier.outlook(Progress::Late);
+        assert!(
+            !outlook.owes && outlook.can_send,
+            "what the user does still shows"
+        );
+        assert!(copier.outlook(Progress::Complete).owes);
+    }
 }

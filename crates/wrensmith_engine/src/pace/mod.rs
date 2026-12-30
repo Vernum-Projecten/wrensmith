@@ -16,15 +16,13 @@ use std::time::Instant;
 
 use bevy::app::{App, Plugin};
 use bevy::render::RenderApp;
-use bevy::render::render_resource::PipelineCache;
 use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done};
 
-use crate::picture::Copier;
 use crate::questions::Questions;
 use crate::scene::Problems;
 use crate::start::CardWatch;
-use crate::{input, questions, view};
+use crate::{input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -51,6 +49,8 @@ pub(crate) enum Ended {
 
 /// Works until the app ends the engine, or is gone.
 pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
+    view::prepare(app.world_mut());
+    app.update();
     let mut clock = Clock::new(Instant::now());
     loop {
         let heard = match listen(app, link, &clock) {
@@ -59,7 +59,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         };
         clock.begins(Instant::now());
         questions::work(app.world_mut());
-        let drew = update(app);
+        let moves = update(app);
         if let Some(why) = card.lost() {
             return Ended::Broken(why.to_owned());
         }
@@ -69,7 +69,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             return Ended::Broken(why);
         }
         app.world_mut().resource_mut::<Problems>().tell(link);
-        let busy = drew || app.world().resource::<Questions>().is_busy();
+        let busy = moves || app.world().resource::<Questions>().is_busy();
         clock.ends(busy, heard);
     }
 }
@@ -102,34 +102,22 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
     }
 }
 
-/// Lets every system work once, and draws when something asks for it.
+/// Lets every system work once, and draws when something asks for it. Returns whether the next
+/// round has to come soon.
 ///
 /// This is `App::update` with a choice. The part of Bevy that draws hears what changed in rounds
 /// without drawing the next time: the lists of what is gone stay until then, and
 /// `redraw::keep_messages` keeps the messages.
 fn update(app: &mut App) -> bool {
     app.main_mut().run_default_schedule();
-    let owes = owes_a_picture(app);
-    let draws = app.world_mut().resource_mut::<Redraw>().decide(owes);
+    let outlook = app.sub_app_mut(RenderApp).world_mut();
+    let outlook = picture::look_ahead(outlook);
+    let mut redraw = app.world_mut().resource_mut::<Redraw>();
+    let draws = redraw.decide(outlook);
+    let waits = redraw.is_asked() && outlook.soon;
     if draws {
         app.update_sub_app_by_label(RenderApp);
         app.world_mut().clear_trackers();
     }
-    draws
-}
-
-/// Whether the last picture lacked something that comes by itself.
-fn owes_a_picture(app: &App) -> bool {
-    let Some(render) = app.get_sub_app(RenderApp) else {
-        return false;
-    };
-    let compiles = render
-        .world()
-        .get_resource::<PipelineCache>()
-        .is_some_and(|pipelines| pipelines.waiting_pipelines().next().is_some());
-    let missed = render
-        .world()
-        .get_resource::<Copier>()
-        .is_some_and(Copier::missed);
-    compiles || missed
+    draws || waits
 }

@@ -59,6 +59,15 @@ What we met when it ran:
 - The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
   each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
   keeps the messages.
+- Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
+  option for it does nothing. It draws without the ones that are not ready. So a Mac never shows
+  a picture with gaps, and tests on a Mac do not find that. `PipelineCache` tells which ones wait.
+- `extract_cameras` takes the format of a picture from what the graphics card had in the round
+  before, and `Rgba8UnormSrgb` when there was nothing. A new picture for each size of the view
+  had a first round with other pipelines, and was empty. So the view keeps one picture and
+  changes its size.
+- lavapipe of Mesa 26.2.4 on arm64 offers cooperative matrices and refuses them, and then Bevy
+  finds no graphics card. `WGPU_SETTINGS_PRIO=webgpu` avoids that. On x86-64 it works.
 - `camera_system` does not notice when the target of a camera becomes another picture, so the
   engine marks the projection as changed.
 - When the graphics card goes away, most calls of wgpu panic before Bevy's error handler runs. The

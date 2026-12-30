@@ -37,6 +37,8 @@ impl Plugin for ViewPlugin {
 /// The picture that the app sees. It is closed until the app says how large it is.
 #[derive(Default, Resource)]
 pub(crate) struct View {
+    picture: Option<Handle<Image>>,
+    /// The same picture, when the app wants to see it.
     target: Option<ImageRenderTarget>,
     shows: InputNumber,
 }
@@ -67,15 +69,38 @@ pub(crate) fn window(world: &mut World) -> Option<Entity> {
     windows.single(world).ok()
 }
 
+/// Makes the picture before anything is drawn into it.
+///
+/// Bevy looks up the format of the picture in what the graphics card has from the round before.
+/// It takes another format when it finds nothing, and then has to make every pipeline twice.
+pub(crate) fn prepare(world: &mut World) {
+    if world.resource::<View>().picture.is_none() {
+        let picture = new_picture(world);
+        world.resource_mut::<View>().picture = Some(picture);
+    }
+}
+
 /// Gives the view another size, from the next picture on.
 pub(crate) fn resize(world: &mut World, size: ViewSize) {
-    let (width, height) = (size.pixels().width(), size.pixels().height());
-    let same_size = world.resource::<View>().target.clone().filter(|target| {
-        let images = world.resource::<Assets<Image>>();
-        let image = images.get(&target.handle);
-        image.is_some_and(|image| image.width() == width && image.height() == height)
-    });
-    let handle = same_size.map_or_else(|| new_picture(world, width, height), |same| same.handle);
+    prepare(world);
+    let Some(handle) = world.resource::<View>().picture.clone() else {
+        return;
+    };
+    let extent = Extent3d {
+        width: size.pixels().width(),
+        height: size.pixels().height(),
+        depth_or_array_layers: 1,
+    };
+    let mut images = world.resource_mut::<Assets<Image>>();
+    let old = images
+        .get(&handle)
+        .map(|image| image.texture_descriptor.size);
+    // It stays the same picture for Bevy, see `prepare`. Asking for it to change it is a change.
+    if old != Some(extent)
+        && let Some(mut image) = images.get_mut(&handle)
+    {
+        image.texture_descriptor.size = extent;
+    }
     let target = ImageRenderTarget {
         handle,
         scale_factor: size.scale(),
@@ -85,12 +110,8 @@ pub(crate) fn resize(world: &mut World, size: ViewSize) {
     camera::follow_view(world);
 }
 
-fn new_picture(world: &mut World, width: u32, height: u32) -> Handle<Image> {
-    let extent = Extent3d {
-        width,
-        height,
-        depth_or_array_layers: 1,
-    };
+fn new_picture(world: &mut World) -> Handle<Image> {
+    let extent = Extent3d::default();
     let format = TextureFormat::Bgra8UnormSrgb;
     // It exists on the graphics card only, so nothing fills or uploads it.
     let usage = RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD;

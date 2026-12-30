@@ -3,14 +3,18 @@
 
 use std::io;
 
-use tracing::Metadata;
 use tracing::level_filters::LevelFilter;
+use tracing::{Level, Metadata};
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::filter::FilterFn;
 use tracing_subscriber::layer::SubscriberExt as _;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
 use crate::scene::listen_to_the_reader;
+
+/// Set to `all`, it adds the warnings of Bevy and the libraries under it. Only a development build
+/// looks at it, because they hold content of the project.
+const SWITCH: &str = "WRENSMITH_ENGINE_LOG";
 
 /// Writes our own events to the standard error, where the app reads them.
 ///
@@ -23,10 +27,12 @@ pub(super) fn start() {
     } else {
         LevelFilter::INFO
     };
-    let ours = FilterFn::new(|event: &Metadata<'_>| {
-        event
+    let all = cfg!(debug_assertions) && std::env::var_os(SWITCH).is_some_and(|it| it == "all");
+    let ours = FilterFn::new(move |event: &Metadata<'_>| {
+        let is_ours = event
             .module_path()
-            .is_some_and(|module| module.starts_with(env!("CARGO_CRATE_NAME")))
+            .is_some_and(|module| module.starts_with(env!("CARGO_CRATE_NAME")));
+        is_ours || (all && *event.level() <= Level::WARN)
     });
     let lines = tracing_subscriber::fmt::layer()
         .with_ansi(false)

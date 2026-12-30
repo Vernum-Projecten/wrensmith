@@ -4,13 +4,15 @@
 //! The pictures of the view.
 
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wrensmith_link::app::Picture;
 use wrensmith_link::message::{Input, InputNumber};
 
 use crate::ENGINE;
-use crate::app_side::{Outcome, is_green, is_red, middle, pixel, pointer, press, start, view};
+use crate::app_side::{
+    LONG, Outcome, is_green, is_red, middle, pixel, pointer, press, start, view,
+};
 use crate::project::{Project, deep_scene, flat_scene, write_cube};
 
 fn has_size(picture: &Picture, width: u32, height: u32) -> bool {
@@ -113,36 +115,43 @@ fn no_picture_is_torn_while_the_size_changes() -> Outcome {
     running.load("assets/flat.bsn")?;
     let mut last =
         running.wait_for_picture(InputNumber::default(), |picture| is_green(middle(picture)))?;
-    let mut seen = 0;
-    for step in 0..200 {
-        let input = running
-            .engine
-            .input(view(400 + step * 7, 300 + step * 3, 1.0));
-        thread::sleep(Duration::from_millis(3));
+    // A person drags for a second, and a slow computer gets longer. How many pictures come is up
+    // to the computer, and each one has to be right.
+    let (mut seen, mut step, start) = (0, 0, Instant::now());
+    let mut size = (0, 0);
+    let mut input = InputNumber::default();
+    while step < 200 || (seen < 5 && start.elapsed() < LONG) {
+        // Back and forth, one pixel after the other.
+        let along = (step % 400_u32).min(400 - step % 400);
+        size = (400 + along * 7, 300 + along * 3);
+        input = running.engine.input(view(size.0, size.1, 1.0));
+        step += 1;
+        thread::sleep(Duration::from_millis(5));
         while let Some(picture) = running.engine.picture() {
-            assert!(
-                picture.input() >= last.input(),
-                "the pictures keep their order"
-            );
-            let whole = picture
-                .pixels()
-                .chunks(4)
-                .all(|pixel| pixel == &picture.pixels()[..4]);
-            assert!(whole, "{:?} of input {input} is torn", picture.size());
+            check_whole(&picture, &last);
             seen += 1;
             last = picture;
         }
     }
-    assert!(seen > 5, "only {seen} pictures came");
-    let (_, last) = running.settle();
-    if let Some(last) = last {
-        assert!(
-            has_size(&last, 400 + 199 * 7, 300 + 199 * 3),
-            "{:?}",
-            last.size()
-        );
+    println!("{seen} pictures in {step} steps and {:?}", start.elapsed());
+    assert!(seen >= 5, "only {seen} pictures came in {step} steps");
+    // A fast computer has shown the last size already.
+    if last.input() < input {
+        let end = running.wait_for_picture(input, |_| true)?;
+        check_whole(&end, &last);
+        last = end;
     }
+    assert!(has_size(&last, size.0, size.1), "{:?}", last.size());
     Ok(())
+}
+
+/// The picture is green all over, and not older than the last one.
+fn check_whole(picture: &Picture, last: &Picture) {
+    assert!(picture.input() >= last.input(), "they keep their order");
+    let first = &picture.pixels()[..4];
+    assert!(is_green(middle(picture)), "{:?}", middle(picture));
+    let whole = picture.pixels().chunks(4).all(|pixel| pixel == first);
+    assert!(whole, "a picture of {:?} is torn", picture.size());
 }
 
 #[test]

@@ -9,7 +9,9 @@ use wrensmith_link::app::AskError;
 use wrensmith_link::message::{CloseProject, CloseScene, Event, LoadScene, OpenProject, Refusal};
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_green, is_red, middle, start, view};
+use crate::app_side::{
+    LONG, Outcome, Process, Running, is_green, is_red, let_in, middle, start, view,
+};
 use crate::project::{Project, deep_scene, flat_scene, scene, write_cube};
 
 /// Whether a pixel has the colour of a project.
@@ -139,7 +141,11 @@ fn what_is_wrong_with_the_files_of_a_scene_is_told() -> Outcome {
     )?;
     project.write("assets/models/bad.gltf", "no model")?;
     write_cube(&project.path("assets"), [1.0, 0.0, 0.0])?;
-    let running = start(ENGINE)?;
+    // Whoever looks for a fault may have turned on the lines of Bevy, which hold such content.
+    let process = Process::start(ENGINE, |engine| {
+        engine.env_remove("WRENSMITH_ENGINE_LOG");
+    })?;
+    let running = let_in(process)?;
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;

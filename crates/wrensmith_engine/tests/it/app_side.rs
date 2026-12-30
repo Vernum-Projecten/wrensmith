@@ -182,7 +182,8 @@ impl Running {
             }
         }
         let last = last.map(|picture| (picture.size(), picture.input(), middle(&picture)));
-        Err(format!("no such picture, and the last one is {last:?}").into())
+        let log: Vec<String> = self.process.log.try_iter().collect();
+        Err(format!("no such picture, and the last one is {last:?}, with {log:#?}").into())
     }
 
     /// Counts the pictures until none came for half a second, and returns the last one. It gives

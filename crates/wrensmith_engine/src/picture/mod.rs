@@ -9,6 +9,7 @@
 //! gets the memory that the graphics card wrote to.
 
 mod copy;
+mod pipelines;
 mod pool;
 mod send;
 
@@ -19,7 +20,9 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::render::{ExtractSchedule, Render, RenderApp, RenderSystems};
 
-pub(crate) use copy::Copier;
+use copy::Copier;
+pub(crate) use copy::{Outlook, look_ahead};
+use pipelines::Pipelines;
 pub(crate) use send::{Copied, hand_over};
 
 /// Copies every picture of the view and gives it to the thread behind the sender.
@@ -33,6 +36,7 @@ impl Plugin for PicturePlugin {
         };
         render
             .insert_resource(Copier::new(to))
+            .init_resource::<Pipelines>()
             .add_systems(ExtractSchedule, copy::note_view)
             .add_systems(Render, copy::copy.after(RenderSystems::Render));
     }

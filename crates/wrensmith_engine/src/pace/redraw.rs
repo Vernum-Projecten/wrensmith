@@ -26,6 +26,8 @@ use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
 
+use crate::picture::Outlook;
+
 /// How many more pictures follow the last change. Bevy needs up to two to bring in a picture or a
 /// material whose parts came later.
 const AFTERWARDS: u8 = 2;
@@ -50,16 +52,22 @@ impl Redraw {
         self.asked = true;
     }
 
-    /// Decides whether this round draws. `owes` says that the last picture was not complete.
-    pub(super) fn decide(&mut self, owes: bool) -> bool {
-        if std::mem::take(&mut self.asked) || owes || self.kept > LONGEST {
-            self.left = AFTERWARDS;
-            self.drew = true;
-        } else {
-            self.drew = self.left > 0;
-            self.left = self.left.saturating_sub(1);
-        }
+    /// Whether a picture was asked for that could not be drawn yet.
+    pub(super) const fn is_asked(&self) -> bool {
+        self.asked
+    }
+
+    /// Decides whether this round draws. What cannot be sent now stays asked for.
+    pub(super) fn decide(&mut self, outlook: Outlook) -> bool {
+        let wants = self.asked || outlook.owes || self.kept > LONGEST;
+        self.drew = outlook.can_send && (wants || self.left > 0);
+        self.asked = wants && !self.drew;
         if self.drew {
+            self.left = if wants {
+                AFTERWARDS
+            } else {
+                self.left.saturating_sub(1)
+            };
             self.kept = 0;
         }
         self.drew
@@ -184,7 +192,13 @@ mod tests {
     use bevy::transform::components::Transform;
     use bevy::window::{CursorLeft, RequestRedraw};
 
-    use super::{AFTERWARDS, LONGEST, Redraw, add_to};
+    use super::{AFTERWARDS, LONGEST, Outlook, Redraw, add_to};
+
+    const READY: Outlook = Outlook {
+        owes: false,
+        can_send: true,
+        soon: false,
+    };
 
     fn app() -> App {
         let mut app = App::new();
@@ -206,7 +220,7 @@ mod tests {
 
     fn round(app: &mut App) -> bool {
         app.update();
-        app.world_mut().resource_mut::<Redraw>().decide(false)
+        app.world_mut().resource_mut::<Redraw>().decide(READY)
     }
 
     fn settle(app: &mut App) {
@@ -216,15 +230,36 @@ mod tests {
 
     #[test]
     fn a_picture_that_lacked_something_is_drawn_again() {
+        const OWES: Outlook = Outlook {
+            owes: true,
+            ..READY
+        };
         let mut redraw = Redraw::default();
-        assert!(!redraw.decide(false));
+        assert!(!redraw.decide(READY));
         for _ in 0..10 {
-            assert!(redraw.decide(true));
+            assert!(redraw.decide(OWES));
         }
         for _ in 0..AFTERWARDS {
-            assert!(redraw.decide(false));
+            assert!(redraw.decide(READY));
         }
-        assert!(!redraw.decide(false));
+        assert!(!redraw.decide(READY));
+    }
+
+    #[test]
+    fn what_cannot_be_sent_now_is_drawn_later() {
+        const FULL: Outlook = Outlook {
+            can_send: false,
+            soon: true,
+            ..READY
+        };
+        let mut redraw = Redraw::default();
+        redraw.ask();
+        for _ in 0..10 {
+            assert!(!redraw.decide(FULL));
+            assert!(redraw.is_asked());
+        }
+        assert!(redraw.decide(READY));
+        assert!(!redraw.is_asked());
     }
 
     #[test]
@@ -276,7 +311,7 @@ mod tests {
         let mut without = 0;
         for _ in 0..10_000 {
             redraw.keep_message();
-            without = if redraw.decide(false) { 0 } else { without + 1 };
+            without = if redraw.decide(READY) { 0 } else { without + 1 };
             longest = longest.max(without);
         }
         assert_eq!(longest, usize::from(LONGEST));
