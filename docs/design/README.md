@@ -47,6 +47,24 @@ Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
 
 ![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
 
+### Install on macOS
+
+You open the download and drag the app to Applications. The app at the left and the folder at the right are real, and the rest is a picture behind them. Requirements: Q-2.
+
+![Install window on macOS: the app, an arrow and the Applications folder](install-macos.jpg)
+
+### Install on Windows
+
+One page, for the person who is signed in, so Windows does not ask for an administrator. Requirements: Q-2.
+
+![Install window on Windows: the logo, two choices and the button Install](install-windows.jpg)
+
+### Install on Linux
+
+The window belongs to the desktop. We give it the name, the logo, the pictures and the licence. Requirements: Q-3.
+
+![The software window of a Linux desktop with the page of Wrensmith](install-linux.jpg)
+
 ## Build the game
 
 ### Scene
