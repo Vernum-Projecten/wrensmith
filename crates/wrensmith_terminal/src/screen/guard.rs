@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use alacritty_terminal::grid::Dimensions as _;
+use alacritty_terminal::grid::{Dimensions as _, Scroll};
 use alacritty_terminal::index::Line;
 use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Term, TermMode};
@@ -15,6 +15,7 @@ use unicode_width::UnicodeWidthChar as _;
 use super::address::Address;
 use super::budget::Budget;
 use super::keyboard::Keyboards;
+use super::mend;
 use super::replies::{Listener, Replies};
 use crate::look::Palette;
 
@@ -40,11 +41,44 @@ pub(super) struct Guard<'a> {
     pub(super) signs: usize,
     /// The program said that it can tell pasted text from typed text.
     pub(super) asked_for_pasting: &'a mut bool,
+    /// The part of the screen that scrolls begins below the first line.
+    pub(super) scrolls_below: &'a mut bool,
 }
 
 impl Guard<'_> {
     fn is_alternate(&self) -> bool {
         self.term.mode().contains(TermMode::ALT_SCREEN)
+    }
+
+    /// Repairs the line of the cursor after something cut it.
+    fn mend_the_line(&mut self) {
+        let line = self.term.grid().cursor.point.line;
+        mend::wide_signs(self.term, line);
+    }
+
+    /// Another width makes the whole screen scroll again.
+    fn forget_the_part(&mut self, mode: PrivateMode) {
+        if mode == PrivateMode::Named(NamedPrivateMode::ColumnMode) {
+            *self.scrolls_below = false;
+        }
+    }
+
+    /// Does what can move lines up, and keeps in place what a person reads above the screen.
+    ///
+    /// Lines come there only from the top of the screen. `alacritty_terminal` 0.26.0 moves the view
+    /// for every other part too, even past the first line, and then drawing it fails. The next
+    /// release has the repair:
+    /// <https://github.com/alacritty/alacritty/commit/32edde84f56b3706ae7f3734e4cc7b0824462b0b>
+    #[inline]
+    fn moves_up(&mut self, is_below: bool, act: impl FnOnce(&mut Term<Listener>)) {
+        let before = self.term.grid().display_offset();
+        act(self.term);
+        let after = self.term.grid().display_offset();
+        if is_below && after > before {
+            let lines = i32::try_from(after.saturating_sub(before)).unwrap_or(i32::MAX);
+            self.term
+                .scroll_display(Scroll::Delta(lines.saturating_neg()));
+        }
     }
 }
 
@@ -60,12 +94,49 @@ macro_rules! pass_on {
     };
 }
 
+/// Hands a method on that can move up the lines of the part that scrolls.
+macro_rules! move_up {
+    ($($name:ident($($value:ident: $kind:ty),*);)*) => {
+        $(
+            #[inline]
+            fn $name(&mut self, $($value: $kind),*) {
+                self.moves_up(*self.scrolls_below, |term| term.$name($($value),*));
+            }
+        )*
+    };
+}
+
+/// Hands a method on that can cut a wide sign in the line of the cursor.
+macro_rules! cut {
+    ($($name:ident($($value:ident: $kind:ty),*);)*) => {
+        $(
+            fn $name(&mut self, $($value: $kind),*) {
+                self.term.$name($($value),*);
+                self.mend_the_line();
+            }
+        )*
+    };
+}
+
 impl Handler for Guard<'_> {
+    cut! {
+        insert_blank(count: usize);
+        erase_chars(count: usize);
+        delete_chars(count: usize);
+        clear_line(mode: LineClearMode);
+    }
+
+    move_up! {
+        put_tab(count: u16);
+        linefeed();
+        newline();
+        scroll_up(lines: usize);
+    }
+
     pass_on! {
         goto(line: i32, col: usize);
         goto_line(line: i32);
         goto_col(col: usize);
-        insert_blank(count: usize);
         move_up(lines: usize);
         move_down(lines: usize);
         identify_terminal(intermediate: Option<char>);
@@ -74,24 +145,16 @@ impl Handler for Guard<'_> {
         move_backward(col: usize);
         move_down_and_cr(row: usize);
         move_up_and_cr(row: usize);
-        put_tab(count: u16);
         backspace();
         carriage_return();
-        linefeed();
         substitute();
-        newline();
         set_horizontal_tabstop();
-        scroll_up(lines: usize);
         scroll_down(lines: usize);
         insert_blank_lines(lines: usize);
-        delete_lines(lines: usize);
-        erase_chars(count: usize);
-        delete_chars(count: usize);
         move_backward_tabs(count: u16);
         move_forward_tabs(count: u16);
         save_cursor_position();
         restore_cursor_position();
-        clear_line(mode: LineClearMode);
         clear_tabs(mode: TabulationClearMode);
         set_tabs(interval: u16);
         reverse_index();
@@ -99,9 +162,7 @@ impl Handler for Guard<'_> {
         set_mode(mode: Mode);
         unset_mode(mode: Mode);
         report_mode(mode: Mode);
-        unset_private_mode(mode: PrivateMode);
         report_private_mode(mode: PrivateMode);
-        set_scrolling_region(top: usize, bottom: Option<usize>);
         set_keypad_application_mode();
         unset_keypad_application_mode();
         set_active_charset(index: CharsetIndex);
@@ -129,13 +190,30 @@ impl Handler for Guard<'_> {
         {
             // Nobody can copy, find or hear what nobody can see.
             for _ in 0..sign.width().unwrap_or_default() {
-                self.term.input(' ');
+                self.moves_up(*self.scrolls_below, |term| term.input(' '));
             }
             return;
         }
         if self.budget.takes(self.term, sign) {
-            self.term.input(sign);
+            self.moves_up(*self.scrolls_below, |term| term.input(sign));
+            if self.term.mode().contains(TermMode::INSERT) {
+                self.mend_the_line();
+            }
         }
+    }
+
+    fn delete_lines(&mut self, lines: usize) {
+        // The lines below the cursor are the part that scrolls here.
+        let is_below = self.term.grid().cursor.point.line > Line(0);
+        self.moves_up(is_below, |term| term.delete_lines(lines));
+    }
+
+    fn set_scrolling_region(&mut self, top: usize, bottom: Option<usize>) {
+        // `alacritty_terminal` skips a part without lines in the same way.
+        if top < bottom.unwrap_or_else(|| self.term.screen_lines()) {
+            *self.scrolls_below = top > 1;
+        }
+        self.term.set_scrolling_region(top, bottom);
     }
 
     /// Clears the screen. `alacritty_terminal` keeps the old text above it, and would keep an empty
@@ -152,13 +230,20 @@ impl Handler for Guard<'_> {
             return;
         }
         self.term.clear_screen(mode);
+        self.mend_the_line();
     }
 
     fn set_private_mode(&mut self, mode: PrivateMode) {
         if mode == PrivateMode::Named(NamedPrivateMode::BracketedPaste) {
             *self.asked_for_pasting = true;
         }
+        self.forget_the_part(mode);
         self.term.set_private_mode(mode);
+    }
+
+    fn unset_private_mode(&mut self, mode: PrivateMode) {
+        self.forget_the_part(mode);
+        self.term.unset_private_mode(mode);
     }
 
     fn bell(&mut self) {
@@ -167,6 +252,7 @@ impl Handler for Guard<'_> {
 
     fn reset_state(&mut self) {
         self.keyboards.reset();
+        *self.scrolls_below = false;
         self.term.reset_state();
     }
 

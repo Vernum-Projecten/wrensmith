@@ -15,12 +15,13 @@ use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Rgb};
 
 use super::address::Address;
 use super::frame::{Cursor, Frame, Place, Row, Shown};
-use super::{COUNT_AGAIN, Screen};
+use super::{COUNT_AGAIN, Screen, mend};
 use crate::look::{Palette, contrast};
 
 impl Screen {
     /// Makes a picture of what the person sees now.
     pub(crate) fn frame(&mut self) -> Frame {
+        mend::the_last_line(&mut self.term);
         let found = self.look_again();
         let content = self.term.renderable_content();
         let mut painter = Painter {

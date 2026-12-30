@@ -22,6 +22,7 @@ mod frame;
 mod guard;
 mod keyboard;
 mod limit;
+mod mend;
 mod modes;
 mod replies;
 mod search;
@@ -33,8 +34,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use alacritty_terminal::grid::{Dimensions, Scroll};
-use alacritty_terminal::index::Direction;
-use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::index::{Direction, Line};
+use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 use wrensmith_process::TerminalSize;
 
@@ -79,6 +80,7 @@ pub(crate) struct Screen {
     /// not done.
     waiting: usize,
     asked_for_pasting: bool,
+    scrolls_below: bool,
 }
 
 impl Screen {
@@ -102,6 +104,7 @@ impl Screen {
             counted: None,
             waiting: 0,
             asked_for_pasting: false,
+            scrolls_below: false,
         }
     }
 
@@ -118,6 +121,7 @@ impl Screen {
             pixels: self.pixels,
             signs,
             asked_for_pasting: &mut self.asked_for_pasting,
+            scrolls_below: &mut self.scrolls_below,
         };
         self.limiter
             .feed(bytes, |part| self.parser.advance(&mut guard, part));
@@ -157,6 +161,7 @@ impl Screen {
             pixels: self.pixels,
             signs,
             asked_for_pasting: &mut self.asked_for_pasting,
+            scrolls_below: &mut self.scrolls_below,
         };
         self.parser.stop_sync(&mut guard);
     }
@@ -173,7 +178,7 @@ impl Screen {
 
     pub(crate) fn modes(&self) -> Modes {
         let term = *self.term.mode();
-        let alternate = term.contains(alacritty_terminal::term::TermMode::ALT_SCREEN);
+        let alternate = term.contains(TermMode::ALT_SCREEN);
         Modes {
             term,
             tells_apart: self.keyboards.tells_apart(alternate),
@@ -183,8 +188,20 @@ impl Screen {
     pub(crate) fn resize(&mut self, size: TerminalSize) {
         self.pixels = (size.width, size.height);
         let dimensions = Size::from(size);
+        if (dimensions.columns(), dimensions.screen_lines())
+            != (self.term.columns(), self.term.screen_lines())
+        {
+            // The whole screen scrolls again in another size.
+            self.scrolls_below = false;
+        }
         self.term.set_options(config(dimensions));
         self.term.resize(dimensions);
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            // These lines are cut at the new width. The others go on in the next line.
+            for line in 0..dimensions.screen_lines() {
+                mend::wide_signs(&mut self.term, Line::from(line));
+            }
+        }
     }
 
     pub(crate) fn set_palette(&mut self, palette: Palette) {
@@ -220,6 +237,7 @@ impl Screen {
     /// Looks for a text, or stops when there is none.
     pub(crate) fn search(&mut self, text: &str) {
         self.search = Search::new(text);
+        mend::the_last_line(&mut self.term);
         if let Some(search) = &mut self.search {
             self.term.selection = None;
             search.go(&mut self.term, Direction::Left);
@@ -230,6 +248,7 @@ impl Screen {
 
     /// Goes to the next place that was found: up to older lines, or down.
     pub(crate) fn search_further(&mut self, up: bool) {
+        mend::the_last_line(&mut self.term);
         if let Some(search) = &mut self.search {
             let direction = if up {
                 Direction::Left

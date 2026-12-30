@@ -54,7 +54,7 @@ impl Search {
         let start = Point::new(term.topmost_line(), Column(0));
         let end = Point::new(term.bottommost_line(), term.last_column());
         let mut found = Found::default();
-        for place in RegexIter::new(start, end, Direction::Right, term, &mut self.pattern) {
+        for place in places(start, end, term, &mut self.pattern) {
             if found.count == MOST {
                 found.more = true;
                 break;
@@ -98,12 +98,29 @@ impl Search {
         let furthest = top - MOST_LINES_BEFORE;
         let start = start.max(Point::new(furthest.max(term.topmost_line()), Column(0)));
         let end = Point::new(bottom, term.last_column());
-        RegexIter::new(start, end, Direction::Right, term, &mut self.pattern).collect()
+        places(start, end, term, &mut self.pattern).collect()
     }
 }
 
 /// How far a line that goes on is followed to above the screen.
 const MOST_LINES_BEFORE: usize = 100;
+
+/// Finds the places that begin between two points, from above to below.
+///
+/// `RegexIter` 0.26.0 only stops at exactly the end. A wide sign that had no room at the end of the last
+/// line ends in the next one, and then it goes round through all lines without an end.
+fn places<'a>(
+    start: Point,
+    end: Point,
+    term: &'a Term<Listener>,
+    pattern: &'a mut RegexSearch,
+) -> impl Iterator<Item = Match> + 'a {
+    let mut before = None;
+    RegexIter::new(start, end, Direction::Right, term, pattern).take_while(move |place| {
+        let at = *place.start();
+        at <= end && before.replace(at).is_none_or(|before| before < at)
+    })
+}
 
 fn selected(term: &Term<Listener>) -> Option<Point> {
     let range = term.selection.as_ref()?.to_range(term)?;

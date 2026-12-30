@@ -64,4 +64,8 @@ pause, and work with a keyboard, an input method and a screen reader.
   would show as hidden has spaces there.
 - On Windows we live with what the core does: a variable is emptied and not removed, and a closed
   terminal leaves one waiting thread and its handles behind until the app ends.
+- An app that was started with Ctrl+C ignored passes that on. On macOS and Linux each program in the
+  terminal gets the usual answer back. On Windows that needs one call without a safe library, and is
+  not built yet: whether we make a small crate for it, as [ADR 0011](0011-engineering-standards.md)
+  allows, is open.
 - A line of tests holds each rule: every byte stream that `proptest` makes up runs through the guard.

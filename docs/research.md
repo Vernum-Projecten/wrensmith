@@ -906,6 +906,33 @@ What other terminals let a program do, by their own documentation:
 - `alacritty_terminal` 0.26 asks Windows for a `conpty.dll` before it uses the one of the system.
   Windows looks in the folder of the app, its own folders, the current folder and `PATH`.
   <https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order>
+- `alacritty_terminal` 0.26.0 moves the view when lines go up in a part of the screen that begins below
+  the first line, even past the oldest line. Drawing then ends the thread in a debug build, and reads a
+  wrong line in a release build. Alacritty repaired it on 20 December 2026, and no release has it yet.
+  We put the view back until then.
+  <https://github.com/alacritty/alacritty/commit/32edde84f56b3706ae7f3734e4cc7b0824462b0b>
+- A program can delete half of a wide sign, and four parts of `alacritty_terminal` 0.26.0 trust that both
+  halves are there. Drawing the cursor, moving in the text and copying look before the first column and
+  end the thread ([9140](https://github.com/alacritty/alacritty/issues/9140)). The search goes round
+  without an end, which
+  [a commit of 20 December](https://github.com/alacritty/alacritty/commit/407c3980a89f5e938d0bc3facfa2222fe0af2a79)
+  repairs in part. We found another endless search in ordinary use: a wide sign that starts below the lowest
+  line that you see. Copying a line can also add a sign of the line before it
+  ([9052](https://github.com/alacritty/alacritty/issues/9052)). Both reports are closed, and the code was the
+  same on 30 December 2026. Our guard keeps the halves together.
+- Alacritty takes no text or code that an AI made, and that includes reports of a fault.
+  <https://github.com/alacritty/alacritty/blob/master/CONTRIBUTING.md>
+- On Windows a program inherits that Ctrl+C is ignored, and a program in a process group of its own
+  begins that way. `SetConsoleCtrlHandler(NULL, FALSE)` ends it for a process and what it starts after.
+  <https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler>
+  Microsoft calls it when
+  [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/WindowsTerminal/main.cpp)
+  starts, and in [`node-pty`](https://github.com/microsoft/node-pty/blob/main/src/win/conpty.cc) for each
+  terminal. A
+  [test of VS Code](https://github.com/microsoft/vscode/blob/main/copilot_shim/tests/conpty.rs) says that a
+  test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
+- We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
+  only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call.
 
 ## AI models on the user's own computer
 

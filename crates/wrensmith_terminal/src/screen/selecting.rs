@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use alacritty_terminal::grid::Dimensions as _;
-use alacritty_terminal::index::{Column, Direction, Point, Side};
-use alacritty_terminal::selection::{Selection, SelectionType};
+use alacritty_terminal::index::{Column, Direction, Line, Point, Side};
+use alacritty_terminal::selection::{Selection, SelectionRange, SelectionType};
+use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{TermMode, viewport_to_point};
 use alacritty_terminal::vi_mode::ViMotion;
 
-use super::{Place, Screen};
+use super::{Place, Screen, mend};
 
 /// Says how much one press selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,9 +71,38 @@ impl Screen {
     }
 
     /// Returns the text that is selected.
-    pub(crate) fn selected(&self) -> Option<String> {
-        let text = self.term.selection_to_string()?;
+    pub(crate) fn selected(&mut self) -> Option<String> {
+        mend::the_last_line(&mut self.term);
+        let selection = self.term.selection.as_ref()?;
+        let SelectionRange {
+            start,
+            end,
+            is_block,
+        } = selection.to_range(&self.term)?;
+        let text = if is_block {
+            let lines = (start.line.0..=end.line.0).map(|line| {
+                let at = |column| Point::new(Line(line), column);
+                let text = self.text(at(start.column), at(end.column));
+                text.trim_end().to_owned()
+            });
+            lines.collect::<Vec<_>>().join("\n")
+        } else if selection.ty == SelectionType::Lines {
+            self.text(start, end) + "\n"
+        } else {
+            self.text(start, end)
+        };
         (!text.is_empty()).then_some(text)
+    }
+
+    /// Returns the text between two places.
+    fn text(&self, start: Point, mut end: Point) -> String {
+        // A wide sign without room begins on the next line, and leaves an empty cell here.
+        // `alacritty_terminal` 0.26.0 would add a sign of the line before it.
+        let last = &self.term.grid()[end];
+        if last.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) && end > start {
+            end.column = Column(end.column.0.saturating_sub(1));
+        }
+        self.term.bounds_to_string(start, end)
     }
 
     /// Begins or ends selecting with the keyboard.
@@ -92,6 +122,7 @@ impl Screen {
         if !self.is_marking() {
             return;
         }
+        mend::the_last_line(&mut self.term);
         let begun = self.term.vi_mode_cursor.point;
         if !extends {
             self.term.selection = None;

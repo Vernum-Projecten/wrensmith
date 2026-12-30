@@ -3,12 +3,14 @@
 
 use std::mem::size_of;
 
-use alacritty_terminal::term::cell::Cell;
+use alacritty_terminal::grid::Dimensions as _;
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::term::cell::{Cell, Flags};
 use proptest::prelude::*;
 
 use super::{after, answer, lines, size};
 use crate::look::for_tests;
-use crate::screen::{Motion, Place, Screen, Unit};
+use crate::screen::{Motion, Place, SCREENS_AT_ONCE, Screen, Unit};
 
 #[test]
 fn nothing_reads_or_sets_the_clipboard() {
@@ -32,9 +34,13 @@ fn hidden_text_is_not_there_to_copy_or_find() {
 /// Six bytes can ask for 65,535 signs, and a program can write them without end.
 #[test]
 fn a_repeated_sign_fills_the_screen_and_holds_up_nothing() {
-    let begun = std::time::Instant::now();
-    let mut screen = after(format!("a{}", "\x1b[65535b".repeat(2_000)));
-    assert!(begun.elapsed() < std::time::Duration::from_secs(1));
+    let text = format!("a{}", "\x1b[65535b".repeat(2_000));
+    let mut screen = after(&text);
+    // The lines that went up say how many signs were really written.
+    let cells = 20 * 4;
+    let written = screen.term.history_size() * 20;
+    let most = text.len() + cells * SCREENS_AT_ONCE;
+    assert!((cells..=most).contains(&written), "{written} of {most}");
     assert_eq!(lines(&screen.frame())[..3], [&*"a".repeat(20); 3]);
     // As much as a line needs is always there.
     let mut screen = after("\x1b[H-\x1b[19b".repeat(500));
@@ -173,6 +179,163 @@ fn a_cell_is_as_small_as_the_limit_counts_on() {
 }
 
 /// Parts of sequences come far more often than chance would bring them.
+/// Only lines that go up at the top of the screen move what a person reads above it. Each of these once
+/// moved it past the first line, and drawing that ended the app.
+#[test]
+fn a_part_of_the_screen_that_scrolls_leaves_the_lines_above_in_place() {
+    let start = "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix";
+    for part in [
+        "\x1b[2;1H\x1b[M",
+        "\x1b[2;1H\x1b[2M",
+        "\x1b[2;4r\x1b[S",
+        // The second one is no part of a screen, so the first one still counts.
+        "\x1b[2;4r\x1b[3;2r\x1b[S",
+        "\x1b[2;4r\x1b[4;1H\n",
+        "\x1b[2;4r\x1b[4;1H\x1bE",
+        "\x1b[2;4r\x1b[4;20Hab",
+        "\x1b[2;4r\x1b[4;20Ha\t",
+        "\x1b[2;4r\x1b[4;20H\x1b[8mab",
+    ] {
+        for offset in 1..=2 {
+            let mut screen = after(start);
+            screen.scroll(offset);
+            let before = lines(&screen.frame());
+            screen.feed(part.repeat(3).as_bytes());
+            let above = usize::try_from(offset).unwrap_or_default();
+            let now = lines(&screen.frame());
+            assert_eq!(now[..above], before[..above], "{part:?}");
+            assert_eq!(screen.term.grid().display_offset(), above, "{part:?}");
+        }
+    }
+}
+
+/// Random bytes found this one.
+#[test]
+fn a_line_that_goes_away_below_what_was_found_ends_nothing() {
+    let mut screen = Screen::new(size(19, 1), for_tests());
+    screen.feed("\u{23a}        \0          ".as_bytes());
+    screen.resize(size(2, 19));
+    screen.search("\u{23a}");
+    screen.feed("\t\t\u{65e5}\u{2588}\x1b[M".as_bytes());
+    assert_eq!(screen.frame().rows.len(), 19);
+}
+
+/// A program can take away the first half of a wide sign, or the line that another one goes on in.
+#[test]
+fn half_a_sign_and_half_a_line_end_nothing() {
+    for bytes in [
+        // The cursor stands on it.
+        "\u{65e5}\r\x1b[P",
+        "\u{65e5}\x1b[P\r\x1b[P",
+        // The empty cell before a sign that had no room comes to the last line.
+        "\x1b[3;20H\u{65e5}\x1b[H\x1b[L",
+        // So does a line that went on in the next one.
+        "\x1b[3;1H0123456789012345678901\x1b[H\x1b[L",
+    ] {
+        let mut screen = after(bytes);
+        assert_eq!(screen.frame().rows.len(), 4);
+        screen.select_all();
+        let _text = screen.selected();
+        screen.select(Unit::Word, Place { line: 0, column: 0 }, false);
+        let _text = screen.selected();
+        screen.search("a");
+        screen.mark(true);
+        for motion in [
+            Motion::Left,
+            Motion::WordLeft,
+            Motion::Bottom,
+            Motion::Right,
+        ] {
+            screen.mark_to(motion, true);
+        }
+        let _text = screen.selected();
+        assert_eq!(screen.frame().rows.len(), 4);
+    }
+}
+
+/// The wide sign stands on the next line, which is not selected.
+#[test]
+fn a_line_with_no_room_for_a_wide_sign_copies_only_its_own() {
+    let mut screen = after("first\r\n0123456789012345678\u{65e5}");
+    let start = Place { line: 1, column: 0 };
+    let end = Place {
+        line: 1,
+        column: 19,
+    };
+    for unit in [Unit::Sign, Unit::Columns] {
+        screen.select(unit, start, false);
+        screen.select_to(end, true);
+        assert_eq!(screen.selected().as_deref(), Some("0123456789012345678"));
+    }
+}
+
+/// The whole screen goes up again after these, and the person keeps reading the same lines.
+#[test]
+fn new_lines_move_along_what_is_read_above_them() {
+    let start = "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix";
+    for whole in ["", "\x1b[2;4r\x1b[r", "\x1b[2;4r\x1b[?3h", "\x1b[2;3r\x1bc"] {
+        let mut screen = after(whole);
+        screen.feed(start.as_bytes());
+        screen.scroll(2);
+        let before = lines(&screen.frame());
+        screen.feed(b"\x1b[4;1H\nseven");
+        let now = lines(&screen.frame());
+        assert_eq!(now, before, "{whole:?}");
+    }
+}
+
+/// The empty cell at the end of the lowest line belongs to a sign that nobody sees yet.
+#[test]
+fn a_search_for_a_wide_sign_below_the_lowest_line_comes_to_an_end() {
+    let mut screen = after("\x1b[4;1H0123456789012345678\u{65e5}");
+    screen.search("\u{65e5}");
+    screen.scroll(1);
+    let frame = screen.frame();
+    assert_eq!(frame.below, 1);
+    assert_eq!(frame.found.map(|found| found.count), Some(1));
+}
+
+/// Says whether each half of a wide sign has the other one beside it.
+fn is_whole(screen: &Screen) -> bool {
+    let grid = screen.term.grid();
+    (screen.term.topmost_line().0..=screen.term.bottommost_line().0).all(|line| {
+        let has = |column: usize, half| {
+            column < grid.columns() && grid[Line(line)][Column(column)].flags.contains(half)
+        };
+        !has(0, Flags::WIDE_CHAR_SPACER)
+            && (0..grid.columns()).all(|column| {
+                has(column, Flags::WIDE_CHAR) == has(column + 1, Flags::WIDE_CHAR_SPACER)
+            })
+    })
+}
+
+/// The search of `alacritty_terminal` 0.26.0 found the same half again and again.
+#[test]
+fn a_search_for_a_wide_sign_that_was_cut_comes_to_an_end() {
+    for cut in [
+        "xx\u{65e5}xx\x1b[4G\x1b[X",
+        "xx\u{65e5}xx\x1b[4G\x1b[K",
+        "xx\u{65e5}xx\x1b[4G\x1b[J",
+        "xx\u{65e5}xx\x1b[3G\x1b[1K",
+        "xx\u{65e5}xx\x1b[3G\x1b[1J",
+        "xx\u{65e5}xx\x1b[4G\x1b[P",
+        "xx\u{65e5}xx\x1b[4G\x1b[@",
+        "\x1b[19G\u{65e5}\x1b[H\x1b[@",
+        "\x1b[4hxx\u{65e5}xx\x1b[4Ga",
+    ] {
+        let mut screen = after(cut);
+        assert!(is_whole(&screen), "{cut:?}");
+        screen.search("\u{65e5}");
+        let found = screen.frame().found;
+        assert_eq!(found.map(|found| found.count), Some(0), "{cut:?}");
+    }
+    // The other screen has no next line for what does not fit any more.
+    let mut screen = after("\x1b[?1049h\x1b[H1234\u{65e5}");
+    screen.resize(size(5, 4));
+    screen.resize(size(20, 4));
+    assert!(is_whole(&screen));
+}
+
 fn stream() -> impl Strategy<Value = Vec<u8>> {
     let part = prop_oneof![
         any::<Vec<u8>>(),
@@ -181,6 +344,7 @@ fn stream() -> impl Strategy<Value = Vec<u8>> {
         "\x1b\\][0-9]{1,3};[ -~]{0,20}(\x07|\x1b\\\\)".prop_map(String::into_bytes),
         "\x1b[ -~]".prop_map(String::into_bytes),
         "[\r\n\t\x08]{1,3}".prop_map(String::into_bytes),
+        "(日|👍|a){1,3}(\r|\x08|\x1b\\[[0-3]?[@GHJKLMPSTX]){1,3}".prop_map(String::into_bytes),
         "(日|👍|\u{301}|\u{200d}|█){1,5}".prop_map(String::into_bytes),
     ];
     prop::collection::vec(part, 0..60).prop_map(|parts| parts.concat())
@@ -197,7 +361,7 @@ proptest! {
         columns in 0_u16..60,
         height in 0_u16..20,
         scroll in -30..30,
-        text in "\\PC{0,4}",
+        text in "\\PC{0,4}|日|a|👍",
     ) {
         let mut screen = Screen::new(size(columns, height), for_tests());
         screen.feed(&first);
@@ -213,7 +377,13 @@ proptest! {
         screen.mark_to(Motion::PageUp, true);
         screen.mark_to(Motion::Down, true);
         let _text = screen.selected();
+        screen.select_all();
+        let _text = screen.selected();
+        screen.mark_to(Motion::Right, false);
+        screen.mark_to(Motion::WordLeft, true);
         screen.wait_no_longer();
+        prop_assert!(screen.term.grid().display_offset() <= screen.term.history_size());
+        prop_assert!(is_whole(&screen), "a wide sign lost a half");
         let frame = screen.frame();
         let _links = frame.addresses();
         let after = Screen::new(size(height, columns), for_tests()).frame();
