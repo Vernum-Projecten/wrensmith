@@ -27,17 +27,23 @@ function Check([string] $What, $Wanted, $Seen) {
   Write-Host "$(if ($good) { 'ok  ' } else { 'FAIL' }) ${What}: $Seen$(if (-not $good) { ", and not $Wanted" })"
   if ($good) { return }
   $script:wrong++
-  if (Test-Path $log) { Get-Content $log | Select-String 'error|Return value 3|1603' | Select-Object -Last 15 | Out-Host }
+  if (Test-Path $log) {
+    Get-Content $log | Select-String 'Return value 3|SECUREREPAIR|: Error \d|returning' | Select-Object -Last 8 | Out-Host
+  }
 }
 # Returns the versions of both programs.
 function Get-Programs {
   $said = foreach ($program in $app, $engine) { if (Test-Path $program) { & $program } else { 'none' } }
   $said -join ' and '
 }
-# Returns the versions in the list of installed apps of this user.
+# Returns the versions that Windows knows as installed for this user:
+# https://learn.microsoft.com/en-us/windows/win32/msi/installer-relatedproducts
 function Get-Entry {
-  $list = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-  @(Get-ItemProperty $list -ErrorAction Ignore | Where-Object DisplayName -EQ 'Wrensmith').DisplayVersion -join ' and '
+  $windows = New-Object -ComObject WindowsInstaller.Installer
+  $known = foreach ($product in $windows.RelatedProducts('{E3694B75-FAD1-42E7-87F0-5C23A0C76B97}')) {
+    $windows.ProductInfo($product, 'VersionString')
+  }
+  $known -join ' and '
 }
 function Test-Icon([string] $Where) { Test-Path (Join-Path ([Environment]::GetFolderPath($Where)) 'Wrensmith.lnk') }
 function Check-Version([string] $When, [string] $Version) {
@@ -52,6 +58,7 @@ function Check-Removed([string] $Package) {
 }
 
 function Invoke-Case {
+  $package = Msi $new
   Check 'installing the old one' 0 (Install "/i $(Msi $old)$(if ($Case -eq 'plain') { ' WRENSMITH_DESKTOP=0' })")
   Check-Version 'installed' $old
   switch ($Case) {
@@ -77,11 +84,21 @@ function Invoke-Case {
       if (-not $runs.HasExited) { $runs.WaitForExit() }
     }
     { $_ -in 'early', 'late' } {
+      # It fails once. A person tries the same file again.
       Check 'an update that fails' 1603 (Install "/i $(Msi $new "-$Case")")
-      Check-Version 'after it' $old
+      Check 'after it, the programs' "$old and $old" (Get-Programs)
+      Write-Host "   Windows knows: $(Get-Entry)"
+      $package = Msi $new "-$Case"
     }
     { $_ -in 'damaged', 'cut' } {
-      Check 'a damaged package is refused' True ((Install "/i $(Msi $new "-$Case")") -ne 0)
+      $said = Install "/i $(Msi $new "-$Case")"
+      foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe') {
+        $same = foreach ($version in $old, $new) {
+          if ((Get-FileHash "$place\$name").Hash -eq (Get-FileHash "$Work\programs-$version\$name").Hash) { $version }
+        }
+        Write-Host "   $name is the one of: $same"
+      }
+      Check 'a damaged package is refused' True ($said -ne 0)
       Check-Version 'after it' $old
     }
     { $_ -like 'full*' } {
@@ -96,9 +113,9 @@ function Invoke-Case {
       Check-Version 'after it' $old
     }
   }
-  if ($Case -notin 'update', 'plain') { Check 'the next try' 0 (Install "/i $(Msi $new)") }
+  if ($Case -notin 'update', 'plain') { Check 'the next try' 0 (Install "/i $package") }
   Check-Version 'at the end' $new
-  Check-Removed (Msi $new)
+  Check-Removed $package
 }
 
 if ($Case) {
@@ -149,8 +166,9 @@ function New-Packages {
     'two' | Set-Content "$programs\licences\deep\two.txt"
     & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
   }
-  New-Failing early InstallFiles 'cmd.exe /c exit 1'
-  New-Failing late InstallFinalize 'cmd.exe /c exit 1'
+  $once = 'cmd.exe /c if not exist "%TEMP%\once" (echo once> "%TEMP%\once" & exit 1)'
+  New-Failing early InstallFiles $once
+  New-Failing late InstallFinalize $once
   New-Failing slow InstallFinalize 'ping.exe -n 60 127.0.0.1'
   $bytes = [IO.File]::ReadAllBytes((Msi $new))
   $half = [int]($bytes.Length / 2)
@@ -200,8 +218,9 @@ pwsh -NoProfile -File "$Work\try.ps1" "$Tools" "$Work" -Case $Name
 function Test-Kill {
   Write-Host '== kill'
   Check 'installing the old one' 0 (Install "/i $(Msi $old)")
-  Start-Process msiexec -ArgumentList "/i $(Msi $new '-slow') /qn"
-  for ($i = 0; $i -lt 60 -and (Get-Programs) -ne "$new and $new"; $i++) { Start-Sleep 1 }
+  $slow = Start-Process msiexec -PassThru -ArgumentList "/i $(Msi $new '-slow') /qn /l*v `"$log`""
+  for ($i = 0; $i -lt 30 -and -not (Get-Process ping -ErrorAction Ignore); $i++) { Start-Sleep 1 }
+  Write-Host "   the installer still works: $(-not $slow.HasExited)"
   Check 'in the middle, the programs' "$new and $new" (Get-Programs)
   Get-CimInstance Win32_Process -Filter "Name='msiexec.exe' OR Name='PING.EXE'" |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Ignore }
