@@ -64,4 +64,4 @@
   - [0035: Git is a full part of the app](adr/0035-git-in-the-app.md)
   - [0036: Follow Bevy](adr/0036-follow-bevy.md)
   - [0037: Pictures go over a socket of their own](adr/0037-pictures-without-shared-memory.md)
-  - [0038: Scenes are `.bsn` files](adr/0039-scene-files.md)
+  - [0039: Scenes are `.bsn` files](adr/0039-scene-files.md)
