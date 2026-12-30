@@ -51,6 +51,7 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 - Calls itself "Very early in dev, expect bugs and changes!"
 - No built-in agent terminal, Blender integration or project checkpoints were
   found. These are where Wrensmith adds something.
+- Wrensmith builds on no part of it ([ADR 0041](adr/0041-no-jackdaw.md)).
 
 ## Related crates
 

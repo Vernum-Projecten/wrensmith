@@ -49,5 +49,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0036](0036-follow-bevy.md) | Keep a list of what Bevy has, and move projects along with rules | Accepted |
 | [0037](0037-pictures-without-shared-memory.md) | Pictures go over a socket of their own, and messages are MessagePack | Accepted |
 | [0038](0038-open-trust-and-create.md) | How a project is looked at, trusted, made and built | Accepted |
+| [0041](0041-no-jackdaw.md) | No parts of another editor in our engine | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

@@ -89,7 +89,7 @@ the order.
 | A vendor changes its CLI or terms. | Small adapters, three vendors, and a documented review before each release. |
 | Agents claim success for work that is wrong. | The app measures proof itself, and a person plays before accepting. |
 | Agent apps change fast. | Keep the vendor side behind small adapters. Put the effort into what is special about games. |
-| A full editor is a lot of work. | Build one panel at a time, each useful in the example game, and reuse Jackdaw's small libraries. |
+| A full editor is a lot of work. | Build one panel at a time, each useful in the example game, and use what Bevy already has. |
 | Without a game of our own we miss what hurts. | Find testers from phase 2 on, and let them make their own games. |
 | A library we chose stops following Bevy. | One boundary per area ([ADR 0022](adr/0022-game-libraries.md)), and a game opens without it. |
 | The project grows into an engine. | The non-goals, and the list of what is left out in the [comparison](comparison.md). |
