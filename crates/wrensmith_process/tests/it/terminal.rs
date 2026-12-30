@@ -326,15 +326,21 @@ fn a_shell_ends_by_itself_when_its_terminal_goes_away() -> Answer {
 
 #[test]
 fn a_program_in_the_terminal_gets_the_environment_of_the_user() -> Answer {
+    const FOREIGN: [&str; 3] = ["KITTY_WINDOW_ID", "TMUX", "VSCODE_INJECTION"];
     let mut app = App::new()?;
-    for name in ["KITTY_WINDOW_ID", "TMUX", "VSCODE_INJECTION"] {
+    for name in FOREIGN {
         app.set(name, "1");
     }
     app.set("LANG", "");
     let programs = app.open()?;
-    let start = app
-        .start(HELPER)?
-        .argument(Word::fixed("environment"))
+    let mut start = app.start(HELPER)?.argument(Word::fixed("environment"));
+    for name in ["ADDED", "TERM", "COLORTERM", "HOME", "LC_CTYPE", "PATH"]
+        .into_iter()
+        .chain(FOREIGN)
+    {
+        start = start.argument(Word::fixed(name));
+    }
+    let start = start
         .set("ADDED", Word::fixed("a b"))
         .set("TERM", Word::fixed("chosen"))
         .unset("HOME");
@@ -350,7 +356,7 @@ fn a_program_in_the_terminal_gets_the_environment_of_the_user() -> Answer {
         assert!(said.text.contains("PATH=/from/the/shell:"));
         assert!(said.text.contains("LC_CTYPE="));
         assert!(!lines.iter().any(|line| line.starts_with("HOME=")));
-        for name in ["KITTY_WINDOW_ID=", "TMUX=", "VSCODE_INJECTION="] {
+        for name in FOREIGN {
             assert!(!lines.iter().any(|line| line.starts_with(name)), "{name}");
         }
     }

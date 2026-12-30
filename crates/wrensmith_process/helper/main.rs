@@ -5,6 +5,7 @@
 
 use std::env;
 use std::error::Error;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -27,7 +28,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     let rest: Vec<PathBuf> = arguments.map(PathBuf::from).collect();
     match (task.to_str().unwrap_or_default(), rest.as_slice()) {
         ("arguments", rest) => print_arguments(rest)?,
-        ("environment", _) => print_environment()?,
+        ("environment", names) => print_environment(names)?,
         ("copy", _) => drop(io::copy(&mut io::stdin(), &mut io::stdout())?),
         ("code", [code]) => {
             let code: u8 = code.to_str().unwrap_or_default().parse()?;
@@ -61,9 +62,17 @@ fn print_arguments(arguments: &[PathBuf]) -> Answer {
     Ok(())
 }
 
-fn print_environment() -> Answer {
+/// Prints the variables with these names, in this order, or all of them without a name. The terminal of
+/// Windows breaks a long line anywhere, so a test in it asks for the few that it looks at.
+fn print_environment(names: &[PathBuf]) -> Answer {
     let mut out = io::stdout().lock();
-    for (name, value) in env::vars_os() {
+    let of = |name: &PathBuf| Some((name.into(), env::var_os(name)?));
+    let variables: Vec<(OsString, OsString)> = if names.is_empty() {
+        env::vars_os().collect()
+    } else {
+        names.iter().filter_map(of).collect()
+    };
+    for (name, value) in variables {
         out.write_all(name.as_encoded_bytes())?;
         out.write_all(b"=")?;
         out.write_all(value.as_encoded_bytes())?;
