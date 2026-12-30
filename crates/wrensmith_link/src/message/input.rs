@@ -37,7 +37,8 @@ impl fmt::Display for InputNumber {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Input {
-    /// The view has this size from now on. Pictures get it as soon as the engine can.
+    /// The view has this size from now on. The engine draws a picture for it as soon as it can,
+    /// also when the size stays the same.
     View {
         /// The new size.
         size: ViewSize,
@@ -87,7 +88,11 @@ pub enum Input {
         has: bool,
     },
     /// Some inputs were lost, because the engine did not get to them for a long time.
-    /// No key, button or modifier is down from here on.
+    /// No key and no button is down from here on.
+    ///
+    /// The newest [`View`](Self::View), [`Focus`](Self::Focus) and
+    /// [`Modifiers`](Self::Modifiers), and the place of the pointer, are never lost. The ones
+    /// that waited come after this.
     AllReleased {},
 }
 

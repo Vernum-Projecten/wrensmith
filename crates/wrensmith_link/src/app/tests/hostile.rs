@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::{Gone, Kind, LONG, NO_PULSE, News, Outcome, Pulse, end_of, hear, meet};
 use crate::app::AskError;
 use crate::message::{CloseProject, Done, Leaving, Refusal};
-use crate::wire::Rubbish;
+use crate::wire::{LARGEST_MESSAGE, Reader, Rubbish};
 
 #[test]
 fn an_answer_to_no_question_ends_the_connection() -> Outcome {
@@ -92,6 +92,30 @@ fn what_cannot_be_read_is_left_out_and_the_connection_stays() -> Outcome {
 
     puppet.say(Kind::Goodbye, 0, &"a goodbye of tomorrow")?;
     assert_eq!(end_of(&engine), Some(Gone::Left(Leaving::Unknown)));
+    Ok(())
+}
+
+#[test]
+fn a_question_with_no_time_goes_out_before_it_is_taken_back() -> Outcome {
+    let (engine, puppet) = meet(NO_PULSE)?;
+    let mut reader = Reader::new(&puppet.messages, LARGEST_MESSAGE);
+    for _ in 0..2000 {
+        let late = engine.ask(CloseProject {}, Duration::ZERO).wait();
+        assert_eq!(late, Err(AskError::TimedOut));
+        let asked = loop {
+            let frame = reader.read()?;
+            if frame.kind != Kind::Ping {
+                break (frame.kind, frame.number);
+            }
+        };
+        assert_eq!(asked.0, Kind::Question);
+        let taken_back = reader.read()?;
+        assert_eq!(
+            (taken_back.kind, taken_back.number),
+            (Kind::Cancel, asked.1)
+        );
+        puppet.say(Kind::Refusal, asked.1, &Refusal::NotBegun)?;
+    }
     Ok(())
 }
 

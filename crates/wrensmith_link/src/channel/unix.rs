@@ -104,6 +104,26 @@ impl Stream {
         self.0.set_write_timeout(limit)
     }
 
+    /// Reads what is there, or returns nothing when nothing comes in this time.
+    pub(super) fn read_within(
+        &self,
+        buffer: &mut [u8],
+        limit: Duration,
+    ) -> io::Result<Option<usize>> {
+        self.0.set_read_timeout(Some(limit))?;
+        match (&self.0).read(buffer) {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                Ok(None)
+            }
+            read => read.map(Some),
+        }
+    }
+
     /// Ends the connection, also for a thread that waits in it.
     pub(crate) fn close(&self) {
         // It fails when the other side was first.

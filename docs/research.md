@@ -196,6 +196,15 @@ Read on 2026-12-30 on crates.io, docs.rs and in the source of each version, for 
 - `interprocess` opens pipes in overlapped mode, so one thread can read while another writes.
   Nothing in it ends a read of another thread. So both sides say goodbye, and the engine closes
   first.
+- When every instance of a named pipe is taken, `CreateFile` says that the pipe is busy, also
+  when nobody will make a new one. `connect_by_path` of `interprocess` then waits without a limit,
+  so we use the way with one. `PIPE_NOWAIT` is only there for old programs, and we use it for the
+  greeting alone, because nothing else in the library limits a read.
+  <https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-client>
+  <https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-setnamedpipehandlestate>
+- The standard library does not say whether an `Instant` counts sleep. On Windows it does, because
+  the counter below it does. <https://doc.rust-lang.org/std/time/struct.Instant.html>
+  <https://learn.microsoft.com/en-us/windows/win32/sysinfo/acquiring-high-resolution-time-stamps>
 - Shared memory is `memfd_create` on Linux, `shm_open` on macOS and `CreateFileMapping` on
   Windows. On Linux the other process can shorten it, which ends the reader with `SIGBUS`, unless
   the memory is sealed. <https://man7.org/linux/man-pages/man2/memfd_create.2.html>,

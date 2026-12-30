@@ -13,9 +13,12 @@ mod unix;
 mod windows;
 
 use std::fmt;
-use std::io;
+use std::io::{self, Read};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::awake::Patience;
 
 #[cfg(unix)]
 pub(crate) use unix::{Listener, Stream};
@@ -47,6 +50,31 @@ impl Address {
 impl fmt::Debug for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Address")
+    }
+}
+
+/// Reads from a connection with one time limit for everything together. A limit for each read
+/// would let the other side send one byte at a time for ever.
+pub(crate) struct Timed<'a> {
+    stream: &'a Stream,
+    patience: Patience,
+}
+
+impl<'a> Timed<'a> {
+    pub(crate) fn new(stream: &'a Stream, limit: Duration) -> Self {
+        let patience = Patience::new(limit);
+        Self { stream, patience }
+    }
+}
+
+impl Read for Timed<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        loop {
+            let wait = self.patience.next_wait().ok_or(io::ErrorKind::TimedOut)?;
+            if let Some(read) = self.stream.read_within(buffer, wait)? {
+                return Ok(read);
+            }
+        }
     }
 }
 

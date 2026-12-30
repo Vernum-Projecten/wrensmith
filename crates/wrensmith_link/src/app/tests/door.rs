@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wrensmith_project::{Build, Folders};
 
@@ -56,7 +57,48 @@ fn strangers_do_not_come_in_and_the_engine_still_does() -> Outcome {
     let app = door.wait(&expected(NO_PULSE), LONG)?;
     assert_eq!(app.introduction(), &introduction());
     assert!(engine.join().expect("no panic").is_ok());
-    drop((silent, loud, liar, early));
+    for stranger in [silent, loud, liar, early] {
+        let mut stranger = &stranger;
+        // Writing fails when the door has closed the connection, and reading ends then.
+        let start = Instant::now();
+        while stranger.write_all(&[0]).is_ok() {
+            assert!(start.elapsed() < LONG, "a stranger can stay");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let heard = stranger.read(&mut [0; 64]);
+        assert!(matches!(heard, Ok(0) | Err(_)), "a stranger hears nothing");
+    }
+    Ok(())
+}
+
+#[test]
+fn strangers_who_talk_slowly_only_keep_the_engine_waiting_for_a_moment() -> Outcome {
+    let (_around, door) = open()?;
+    let strangers: Vec<_> = (0..8)
+        .map(|_| Stream::connect(&door.invitation().address))
+        .collect::<Result<_, _>>()?;
+    for stranger in &strangers {
+        // The start of a greeting that is long enough for everything that follows.
+        let mut stranger = stranger;
+        stranger.write_all(&[0, 0, 63, 0, 2])?;
+    }
+    let (stop, stopped) = channel::<()>();
+    let slow = thread::spawn(move || {
+        while stopped.recv_timeout(Duration::from_millis(100)) == Err(RecvTimeoutError::Timeout) {
+            for stranger in &strangers {
+                let mut stranger = stranger;
+                // It fails when the door is closed for this one.
+                drop(stranger.write_all(&[0]));
+            }
+        }
+    });
+    let invitation = door.invitation().clone();
+    let engine = thread::spawn(move || Link::join(invitation, introduction(), LONG));
+    let app = door.wait(&expected(NO_PULSE), LONG)?;
+    assert_eq!(app.introduction(), &introduction());
+    assert!(engine.join().expect("no panic").is_ok());
+    drop(stop);
+    slow.join().expect("no panic");
     Ok(())
 }
 
@@ -96,6 +138,7 @@ fn versions_that_do_not_fit_are_explained_to_both() -> Outcome {
             "0.20.1",
         ),
         (Protocols::OURS, "0.21.0"),
+        (Protocols::OURS, "0.20.1-rc.1"),
     ];
     for (protocols, bevy) in cases {
         let (_around, door) = open()?;
@@ -109,7 +152,10 @@ fn versions_that_do_not_fit_are_explained_to_both() -> Outcome {
             (Some(MeetError::EngineTooNew { .. }), Some(JoinError::AppTooOld { .. }))
                 if protocols.oldest == 2 => {}
             (Some(MeetError::OtherBevy { expected, found }), Some(JoinError::OtherBevy)) => {
-                assert_eq!((expected.minor, found.minor), (20, 21));
+                assert_eq!(
+                    (expected.to_string(), found.to_string()),
+                    ("0.20.1".into(), bevy.into())
+                );
             }
             other => panic!("{other:?}"),
         }

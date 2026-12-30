@@ -7,7 +7,7 @@
 use std::thread;
 use std::time::Duration;
 
-use wrensmith_link::app::{AskError, Door, Gone, MeetError, News, Pulse};
+use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
 use wrensmith_link::message::{Done, Input, PixelSize, ViewSize};
 use wrensmith_project::{Build, Folders};
 
@@ -37,22 +37,18 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     engine.input(Input::Focus { has: true });
     assert_eq!(game.open(&engine).wait(), Err(AskError::Gone));
 
-    let suspects: Vec<_> = state.loading().cloned().collect();
+    let suspects: Vec<_> = state.suspects().cloned().collect();
     assert_eq!(suspects, [game.path("crash.bsn")]);
     let (again, process) = meet(Pulse::default())?;
-    let opened = again.open_again(&state, &suspects, LONG);
-    assert_eq!(opened.project.ok_or("a project")?.wait(), Ok(Done::new()));
-    let scenes: Vec<_> = opened
-        .scenes
-        .into_iter()
-        .map(|(scene, pending)| (scene, pending.wait()))
-        .collect();
+    let opened = within(LONG, again.open_again(&state, &suspects, LONG)).ok_or("in time")?;
     let worked = Ok(Done::new());
+    assert_eq!(opened.project.as_ref(), Some(&worked));
+    assert_eq!(opened.not_tried, []);
     let expected = [
         (game.path("one.bsn"), worked.clone()),
         (game.path("two.bsn"), worked),
     ];
-    assert_eq!(scenes, expected);
+    assert_eq!(opened.scenes, expected);
     let picture = within(LONG, again.next_picture())
         .flatten()
         .ok_or("a picture")?;
@@ -60,6 +56,62 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     drop(again);
     assert!(process.finish()?.success());
     Ok(())
+}
+
+/// After a crash in the middle of several scenes nobody knows which one it was. Opening them
+/// again finds it, also when it crashes the engine just after it worked.
+#[test]
+fn opening_again_finds_the_one_scene_that_crashes_the_engine() -> Outcome {
+    for (bad, with_view) in [
+        ("crash.bsn", true),
+        ("crash.bsn", false),
+        ("later.bsn", true),
+    ] {
+        let game = Game::new()?;
+        let (engine, _process) = meet(Pulse::default())?;
+        if with_view {
+            let pixels = PixelSize::new(64, 32).ok_or("a size")?;
+            let size = ViewSize::new(pixels, 1.0).ok_or("a scale")?;
+            engine.input(Input::View { size });
+        }
+        let all = ["one.bsn", "two.bsn", bad, "three.bsn"].map(|name| game.path(name));
+        let _opening = game.open(&engine);
+        let _loading: Vec<_> = all
+            .iter()
+            .map(|scene| game.load(&engine, scene.as_str(), LONG))
+            .collect();
+        let first = state_at_the_end(&engine)?;
+        assert!(first.suspects().any(|scene| *scene == all[2]));
+        assert!(first.scenes().eq(&all));
+
+        let (engine, _process) = meet(Pulse::default())?;
+        let opened = within(LONG, engine.open_again(&first, &[], LONG)).ok_or("in time")?;
+        assert_eq!(opened.not_tried, [all[3].clone()]);
+        let second = state_at_the_end(&engine)?;
+        assert!(second.suspects().eq([&all[2]]), "{second:?}");
+        assert!(second.scenes().eq(&all), "none is forgotten: {second:?}");
+
+        let suspects: Vec<_> = second.suspects().cloned().collect();
+        let (engine, process) = meet(Pulse::default())?;
+        let again = engine.open_again(&second, &suspects, LONG);
+        let opened = within(LONG, again).ok_or("in time")?;
+        assert_eq!(opened.scenes.len(), 3);
+        assert!(opened.scenes.iter().all(|(_, answer)| answer.is_ok()));
+        assert!(engine.state().suspects().next().is_none());
+        drop(engine);
+        assert!(process.finish()?.success());
+    }
+    Ok(())
+}
+
+/// Waits until the engine is gone, and returns what was open.
+fn state_at_the_end(engine: &Engine) -> Result<LastState, Box<dyn std::error::Error>> {
+    loop {
+        if let News::Gone { how, state } = hear(engine)? {
+            assert_eq!(how, Gone::Lost);
+            return Ok(state);
+        }
+    }
 }
 
 #[test]
@@ -111,8 +163,8 @@ fn an_engine_that_hangs_is_noticed_and_nobody_waits_for_it() -> Outcome {
 }
 
 /// Whether the engine has a scene that it does not finish.
-fn is_hanging(engine: &wrensmith_link::app::Engine) -> bool {
-    engine.state().loading().next().is_some()
+fn is_hanging(engine: &Engine) -> bool {
+    engine.state().suspects().next().is_some()
 }
 
 #[cfg(unix)]

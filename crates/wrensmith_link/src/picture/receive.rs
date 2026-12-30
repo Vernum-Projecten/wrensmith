@@ -67,13 +67,19 @@ impl fmt::Debug for Picture {
     }
 }
 
-/// Reads every picture that comes and keeps the newest, until the connection ends.
-pub(crate) fn receive(mut from: impl Read, newest: &Queue<Picture>) -> ReadError {
+/// Reads every picture that comes and keeps the newest, until the connection ends. `arrived`
+/// hears of each one.
+pub(crate) fn receive(
+    mut from: impl Read,
+    newest: &Queue<Picture>,
+    arrived: impl Fn(&Picture),
+) -> ReadError {
     // The memory of a picture that nobody took serves the next one.
     let mut spare = Vec::new();
     loop {
         match receive_one(&mut from, std::mem::take(&mut spare)) {
             Ok(picture) => {
+                arrived(&picture);
                 if let Some(old) = newest.put_newest(picture) {
                     spare = old.pixels;
                 }

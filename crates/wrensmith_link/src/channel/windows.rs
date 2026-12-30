@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io::{self, Read, Write};
+use std::thread;
 use std::time::Duration;
 
+use interprocess::ConnectWaitMode;
 use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
 use interprocess::os::windows::named_pipe::{DuplexPipeStream, PipeListener, PipeListenerOptions};
 use interprocess::os::windows::security_descriptor::SecurityDescriptor;
@@ -12,7 +14,15 @@ use wrensmith_project::Folders;
 
 use super::{Address, ROOM_FOR_PICTURES, random_name, rights};
 
-/// A named pipe, which is gone when this is dropped.
+/// How long to wait for a place at a pipe. It is longer than a stranger can keep one.
+const CONNECT: Duration = Duration::from_secs(5);
+
+/// How often to look whether something came.
+const POLL: Duration = Duration::from_millis(5);
+
+/// A named pipe, where nobody comes in any more when this is dropped.
+///
+/// Its name stays as long as one of its connections is open.
 #[derive(Debug)]
 pub(crate) struct Listener {
     pipe: PipeListener<Bytes, Bytes>,
@@ -51,15 +61,41 @@ impl Listener {
 pub(crate) struct Stream(DuplexPipeStream<Bytes>);
 
 impl Stream {
+    /// Connects, or gives up after some seconds.
+    ///
+    /// When the listener is gone and a connection is still open, the system says that the pipe
+    /// is busy, and would wait for a place for ever.
     pub(crate) fn connect(address: &Address) -> io::Result<Self> {
-        DuplexPipeStream::connect_by_path(address.here()?).map(Self)
+        let wait = ConnectWaitMode::Timeout(CONNECT);
+        DuplexPipeStream::connect_by_path_with_wait_mode(address.here()?, wait).map(Self)
+    }
+
+    /// Reads what is there, or returns nothing when nothing comes in this time.
+    ///
+    /// The library says the same when nothing is there and when the other side is gone, so
+    /// this returns nothing for both.
+    pub(super) fn read_within(
+        &self,
+        buffer: &mut [u8],
+        limit: Duration,
+    ) -> io::Result<Option<usize>> {
+        self.0.set_nonblocking(true)?;
+        let read = (&self.0).read(buffer);
+        self.0.set_nonblocking(false)?;
+        match read {
+            Ok(0) => {}
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            read => return read.map(Some),
+        }
+        thread::sleep(limit.min(POLL));
+        Ok(None)
     }
 
     /// The pipe got its room when it was made.
     #[expect(clippy::unused_self, reason = "a socket needs it")]
     pub(crate) fn make_room(&self, _: usize) {}
 
-    /// Pipes have no time limits. Who waits for one has the limit.
+    /// Pipes have no time limits for writing. What is written with one has room in the pipe.
     #[expect(
         clippy::unused_self,
         clippy::unnecessary_wraps,
@@ -100,10 +136,11 @@ impl Write for &Stream {
 #[cfg(test)]
 mod tests {
     use std::error::Error;
+    use std::time::Instant;
 
     use wrensmith_project::Build;
 
-    use super::{Address, Folders, Listener, Stream};
+    use super::{Address, CONNECT, Folders, Listener, Stream};
 
     #[test]
     fn the_pipe_is_gone_with_its_listener() -> Result<(), Box<dyn Error>> {
@@ -113,6 +150,21 @@ mod tests {
         assert!(Stream::connect(&address).is_ok());
         drop(listener);
         assert!(Stream::connect(&address).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_connection_that_stays_open_lets_nobody_wait_for_ever() -> Result<(), Box<dyn Error>> {
+        let around = tempfile::tempdir()?;
+        let listener = Listener::open(&Folders::inside(around.path(), Build::Release))?;
+        let address = listener.address().clone();
+        let engine = Stream::connect(&address)?;
+        let app = listener.accept()?;
+        drop(listener);
+        let start = Instant::now();
+        assert!(Stream::connect(&address).is_err());
+        assert!(start.elapsed() < CONNECT * 4, "{:?}", start.elapsed());
+        drop((engine, app));
         Ok(())
     }
 

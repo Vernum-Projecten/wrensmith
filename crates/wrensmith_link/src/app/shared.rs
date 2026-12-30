@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use super::last_state::LastState;
+use super::last_state::{Ended, LastState};
 use super::outbox::{MOST_WAITING, Outgoing, add_input};
 use super::waits::Waits;
 use super::{Gone, News, Pulse};
@@ -36,6 +36,8 @@ pub(super) struct Shared {
     pub(super) waits: Waits,
     last_input: AtomicU64,
     state: Mutex<LastState>,
+    /// Has never anything in it, and wakes when scenes are not new any more.
+    pub(super) settled: Queue<()>,
     /// Closed when the connection is over.
     pub(super) over: Queue<()>,
     /// Whether somebody said already how it ended.
@@ -52,6 +54,7 @@ impl Shared {
             waits: Waits::new(pulse, Instant::now()),
             last_input: AtomicU64::new(0),
             state: Mutex::new(LastState::default()),
+            settled: Queue::new(0),
             over: Queue::new(1),
             ended: Mutex::new(false),
         }
@@ -65,6 +68,51 @@ impl Shared {
         if let Input::View { size } = &input {
             self.state().set_view(*size);
         }
+        self.send_input(input)
+    }
+
+    /// Notes how a question ended in the engine, before the app hears it.
+    pub(super) fn answered(&self, number: u64, how: Ended) {
+        let mut state = self.state();
+        if state.answered(number, how) {
+            // The first picture after this shows the scene. The lock keeps the size the newest.
+            if let Some(size) = state.view() {
+                state.expects(number, self.send_input(Input::View { size }));
+            }
+            drop(state);
+            self.waits.settle_later(number);
+        }
+    }
+
+    /// Notes a picture that arrived.
+    pub(super) fn shown(&self, input: InputNumber) {
+        if self.state().shown(input) {
+            self.settled.change(|_| {});
+        }
+    }
+
+    /// Notes that the scenes of these questions are not new any more.
+    pub(super) fn settle(&self, questions: &[u64]) {
+        self.state().settle(questions);
+        self.settled.change(|_| {});
+    }
+
+    /// Tells the app when the engine became silent, or answers again.
+    pub(super) fn tell_pulse(&self) {
+        // Inside the lock of the news, so two threads cannot swap theirs.
+        self.news.change(|waiting| {
+            let silent = self.waits.news();
+            waiting.extend(silent.map(|silent| {
+                if silent {
+                    News::Silent
+                } else {
+                    News::Answering
+                }
+            }));
+        });
+    }
+
+    fn send_input(&self, input: Input) -> InputNumber {
         let mut number = 0;
         self.outbox.change(|waiting| {
             // Inside the lock, so numbers go out in their order.
@@ -105,6 +153,7 @@ impl Shared {
         self.outbox.close();
         self.waits.close();
         self.pictures.close();
+        self.settled.close();
         self.news.put_always(News::Gone { how, state });
         self.news.close();
         self.connection.messages.close();

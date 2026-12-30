@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use crate::message::{AnyQuestion, PathInProject, ProjectFolder, ViewSize};
+use std::collections::VecDeque;
+
+use crate::message::{
+    AnyQuestion, CloseScene, InputNumber, LoadScene, PathInProject, ProjectFolder, Refusal,
+    ViewSize,
+};
 
 /// What is open in the engine, as far as the app knows.
 ///
@@ -9,39 +14,115 @@ use crate::message::{AnyQuestion, PathInProject, ProjectFolder, ViewSize};
 /// changes in a scene are not in it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LastState {
+    /// What was open before the first of `steps`.
+    before: Open,
+    /// The steps since the oldest one without an answer, in the order in which the engine
+    /// takes them.
+    steps: VecDeque<Step>,
+    /// What is open after all of them.
+    after: Open,
+    view: Option<ViewSize>,
+    /// The scenes that were loaded a moment ago.
+    fresh: Vec<Fresh>,
+}
+
+/// How a question ended in the engine.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Ended {
+    Worked,
+    /// The engine began with it, and it did not work.
+    Failed,
+    /// The engine never began, so nothing changed.
+    NotBegun,
+}
+
+impl From<&Refusal> for Ended {
+    fn from(refusal: &Refusal) -> Self {
+        match refusal {
+            Refusal::NotBegun | Refusal::NotUnderstood => Self::NotBegun,
+            _ => Self::Failed,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Open {
     project: Option<ProjectFolder>,
     scenes: Vec<Scene>,
-    view: Option<ViewSize>,
-    /// The questions that will change this when they work.
-    asked: Vec<(u64, AnyQuestion)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 struct Scene {
     path: PathInProject,
-    /// The questions that ask to load it. It was open before when `open` is set.
-    loading: Vec<u64>,
+    /// It worked before.
     open: bool,
+    /// The engine has to load it, and gave no answer yet.
+    loading: bool,
+}
+
+impl Scene {
+    const fn planned(path: PathInProject) -> Self {
+        Self {
+            path,
+            open: false,
+            loading: false,
+        }
+    }
+
+    /// Whether the app only means to ask for it later.
+    const fn is_planned(&self) -> bool {
+        !self.open && !self.loading
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Step {
+    Asked {
+        number: u64,
+        question: AnyQuestion,
+        ended: Option<Ended>,
+    },
+    Planned(Vec<PathInProject>),
+}
+
+/// A scene that worked, and that no picture has shown yet.
+#[derive(Clone, Debug, PartialEq)]
+struct Fresh {
+    question: u64,
+    scene: PathInProject,
+    /// A picture with this input shows it.
+    proof: Option<InputNumber>,
 }
 
 impl LastState {
     /// Returns the project that is open.
     #[must_use]
     pub const fn project(&self) -> Option<&ProjectFolder> {
-        self.project.as_ref()
+        self.after.project.as_ref()
     }
 
-    /// Returns the scenes that are open or being loaded. The last one is in the view.
+    /// Returns the scenes that are open, being loaded, or still to be opened again. The last
+    /// one is in the view.
     pub fn scenes(&self) -> impl Iterator<Item = &PathInProject> {
-        self.scenes.iter().map(|scene| &scene.path)
+        self.after.scenes.iter().map(|scene| &scene.path)
     }
 
-    /// Returns the scenes that the engine was asked to load, and that it did not finish. When
-    /// it crashed, one of them may be the reason.
-    pub fn loading(&self) -> impl Iterator<Item = &PathInProject> {
-        self.scenes
+    /// Returns the scenes that may be the reason when the engine crashed just now.
+    ///
+    /// These are the ones that it did not finish, and the ones that it finished without a
+    /// picture since then, for at most 2 seconds. An engine that crashes takes its last answers
+    /// with it, so after several questions at once there are innocent scenes in here.
+    /// [`Engine::open_again`](super::Engine::open_again) asks for one after the other, and after
+    /// a crash in there only one is left.
+    ///
+    /// A scene that crashes the engine later is not in here, for example when one of its models
+    /// arrives after the first picture. Nobody knows then which one it was.
+    pub fn suspects(&self) -> impl Iterator<Item = &PathInProject> {
+        let is_fresh = |path: &PathInProject| self.fresh.iter().any(|fresh| fresh.scene == *path);
+        self.after
+            .scenes
             .iter()
-            .filter(|scene| !scene.loading.is_empty())
+            .filter(move |scene| scene.loading || is_fresh(&scene.path))
             .map(|scene| &scene.path)
     }
 
@@ -55,80 +136,172 @@ impl LastState {
         self.view = Some(view);
     }
 
-    /// Notes a question that goes to the engine.
+    /// Notes a question that goes to the engine. The numbers come in their order.
     pub(super) fn asks(&mut self, number: u64, question: &AnyQuestion) {
-        match question {
-            AnyQuestion::LoadScene(question) => {
-                let at = self.position(&question.scene);
-                let mut scene = at.map_or_else(
-                    || Scene {
-                        path: question.scene.clone(),
-                        loading: Vec::new(),
-                        open: false,
-                    },
-                    |at| self.scenes.remove(at),
-                );
-                scene.loading.push(number);
-                self.scenes.push(scene);
-            }
-            // The project counts from the start, so a crash while it opens is tried again.
-            AnyQuestion::OpenProject(question) => {
-                self.project = Some(question.folder.clone());
-                self.scenes.clear();
-            }
-            AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_) | AnyQuestion::End(_) => {}
+        if !matches!(question, AnyQuestion::End(_)) {
+            self.add(Step::Asked {
+                number,
+                question: question.clone(),
+                ended: None,
+            });
         }
-        self.asked.push((number, question.clone()));
     }
 
-    /// Notes how the engine answered.
-    pub(super) fn answered(&mut self, number: u64, worked: bool) {
-        let Some(at) = self.asked.iter().position(|(other, _)| *other == number) else {
-            return;
+    /// Notes scenes that the app is going to ask for, so a crash before that forgets none.
+    pub(super) fn plans(&mut self, scenes: Vec<PathInProject>) {
+        self.add(Step::Planned(scenes));
+    }
+
+    /// Returns whether a scene still waits to be asked for.
+    pub(super) fn is_planned(&self, scene: &PathInProject) -> bool {
+        let mut scenes = self.after.scenes.iter();
+        scenes.any(|other| other.path == *scene && other.is_planned())
+    }
+
+    fn add(&mut self, step: Step) {
+        self.after.take(&step);
+        self.steps.push_back(step);
+        self.forget_what_is_over();
+    }
+
+    /// Notes how a question ended. Returns whether it loaded a scene.
+    pub(super) fn answered(&mut self, number: u64, how: Ended) -> bool {
+        let found = self.steps.iter_mut().find_map(|step| match step {
+            Step::Asked {
+                number: other,
+                question,
+                ended,
+            } if *other == number => {
+                *ended = Some(how);
+                Some(question.clone())
+            }
+            _ => None,
+        });
+        let Some(question) = found else {
+            return false;
         };
-        match self.asked.remove(at).1 {
-            AnyQuestion::LoadScene(_) => {
-                let scene = self
-                    .scenes
-                    .iter_mut()
-                    .find(|scene| scene.loading.contains(&number));
-                if let Some(scene) = scene {
-                    scene.loading.retain(|other| *other != number);
-                    scene.open |= worked;
-                }
-                self.scenes
-                    .retain(|scene| scene.open || !scene.loading.is_empty());
-            }
-            AnyQuestion::CloseScene(question) if worked => {
-                // One that is asked for again since then stays.
-                if let Some(at) = self.position(&question.scene) {
-                    if let Some(scene) = self.scenes.get_mut(at) {
-                        scene.open = false;
-                    }
-                    self.scenes
-                        .retain(|scene| !scene.loading.is_empty() || scene.open);
-                }
-            }
-            AnyQuestion::CloseProject(_) if worked && !self.opens_later(number) => {
-                self.project = None;
-                self.scenes.clear();
-            }
-            AnyQuestion::OpenProject(_) if !worked && !self.opens_later(number) => {
-                self.project = None;
-                self.scenes.clear();
-            }
-            _ => {}
+        self.forget_what_is_over();
+        self.after = self.before.clone();
+        for step in &self.steps {
+            self.after.take(step);
+        }
+        let (AnyQuestion::LoadScene(question), Ended::Worked) = (question, how) else {
+            return false;
+        };
+        self.fresh.push(Fresh {
+            question: number,
+            scene: question.scene,
+            proof: None,
+        });
+        true
+    }
+
+    /// Puts the steps up to the first one without an answer behind us.
+    fn forget_what_is_over(&mut self) {
+        while let Some(step) = self.steps.pop_front_if(|step| step.is_over()) {
+            self.before.take(&step);
         }
     }
 
-    /// Whether a project is being opened that was asked for after this question.
-    fn opens_later(&self, number: u64) -> bool {
-        self.asked.iter().any(|(other, question)| {
-            *other > number && matches!(question, AnyQuestion::OpenProject(_))
-        })
+    /// Notes which input a picture shows when it shows the scene of this question.
+    pub(super) fn expects(&mut self, question: u64, proof: InputNumber) {
+        for fresh in &mut self.fresh {
+            if fresh.question == question {
+                fresh.proof = Some(proof);
+            }
+        }
     }
 
-    fn position(&self, path: &PathInProject) -> Option<usize> {
-        self.scenes.iter().position(|scene| scene.path == *path)
+    /// Notes a picture. Returns whether it is the first one of a scene.
+    pub(super) fn shown(&mut self, input: InputNumber) -> bool {
+        let before = self.fresh.len();
+        self.fresh
+            .retain(|fresh| fresh.proof.is_none_or(|proof| input < proof));
+        self.fresh.len() < before
+    }
+
+    /// Notes that enough time went by since these questions were answered.
+    pub(super) fn settle(&mut self, questions: &[u64]) {
+        self.fresh
+            .retain(|fresh| !questions.contains(&fresh.question));
+    }
+
+    /// Whether the scene of this question worked a moment ago, and no picture shows it yet.
+    pub(super) fn is_fresh(&self, question: u64) -> bool {
+        self.fresh.iter().any(|fresh| fresh.question == question)
+    }
+}
+
+impl Step {
+    const fn is_over(&self) -> bool {
+        match self {
+            Self::Asked { ended, .. } => ended.is_some(),
+            Self::Planned(_) => true,
+        }
+    }
+}
+
+impl Open {
+    /// Does what the engine does with a step. One without an answer counts as far as a crash
+    /// in the middle of it has to be tried again.
+    fn take(&mut self, step: &Step) {
+        let (question, ended) = match step {
+            Step::Planned(scenes) => return self.plan(scenes),
+            Step::Asked {
+                question, ended, ..
+            } => (question, *ended),
+        };
+        match (question, ended) {
+            (_, Some(Ended::NotBegun)) => {}
+            (AnyQuestion::OpenProject(question), _) => {
+                self.scenes.clear();
+                let works = ended != Some(Ended::Failed);
+                self.project = works.then(|| question.folder.clone());
+            }
+            (AnyQuestion::CloseProject(_), Some(Ended::Worked)) => *self = Self::default(),
+            (AnyQuestion::LoadScene(question), None) => self.load(&question.scene).loading = true,
+            (AnyQuestion::LoadScene(question), Some(Ended::Worked)) => {
+                self.load(&question.scene).open = true;
+            }
+            (AnyQuestion::CloseScene(question), Some(Ended::Worked)) => {
+                self.scenes.retain(|scene| scene.path != question.scene);
+            }
+            (
+                AnyQuestion::LoadScene(LoadScene { scene })
+                | AnyQuestion::CloseScene(CloseScene { scene }),
+                Some(Ended::Failed),
+            ) => {
+                self.scenes
+                    .retain(|other| other.path != *scene || !other.is_planned());
+            }
+            (
+                AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_) | AnyQuestion::End(_),
+                _,
+            ) => {}
+        }
+    }
+
+    fn plan(&mut self, scenes: &[PathInProject]) {
+        if self.project.is_none() {
+            return;
+        }
+        for path in scenes {
+            if self.scenes.iter().all(|scene| scene.path != *path) {
+                self.scenes.push(Scene::planned(path.clone()));
+            }
+        }
+    }
+
+    /// Returns the scene, which is in the view now. The ones that are planned come after it.
+    fn load(&mut self, path: &PathInProject) -> &mut Scene {
+        let at = self.scenes.iter().position(|scene| scene.path == *path);
+        let scene = at.map_or_else(|| Scene::planned(path.clone()), |at| self.scenes.remove(at));
+        let planned = self
+            .scenes
+            .iter()
+            .rev()
+            .take_while(|scene| scene.is_planned());
+        let place = self.scenes.len().saturating_sub(planned.count());
+        self.scenes.insert_mut(place, scene)
     }
 }

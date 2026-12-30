@@ -16,17 +16,19 @@ pub(crate) mod tests;
 mod threads;
 mod waits;
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::future::poll_fn;
 use std::io;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use semver::Version;
 
 pub use crate::handshake::{Abilities, Introduction};
 use crate::message::{
-    Event, Input, InputNumber, Leaving, LoadScene, OpenProject, PathInProject, Question,
+    Done, Event, Input, InputNumber, Leaving, LoadScene, OpenProject, PathInProject, Question,
 };
 pub use crate::picture::{Picture, PixelFormat};
 use crate::queue::Next;
@@ -44,7 +46,8 @@ pub const MOST_QUESTIONS: usize = 64;
 pub struct Expected {
     /// The version of the app, which the engine writes to its log.
     pub app: Version,
-    /// The Bevy of the project. The engine fits when the first two numbers are the same.
+    /// The Bevy of the project. The engine fits when the first two numbers are the same. A
+    /// version before a release, such as `0.21.0-rc.1`, only fits itself.
     pub bevy: Version,
     /// How to notice an engine that hangs.
     pub pulse: Pulse,
@@ -147,8 +150,8 @@ impl Engine {
 
     /// Tells the engine what the user does in the view, and returns the number of it.
     ///
-    /// It always works. When the engine is far behind, it gets [`Input::AllReleased`] and the
-    /// newest size in place of what it missed.
+    /// It always works. When the engine is far behind, it gets [`Input::AllReleased`] in place
+    /// of what it missed, and then the newest size, focus, modifiers and place of the pointer.
     #[expect(clippy::must_use_candidate, reason = "few callers need the number")]
     pub fn input(&self, input: Input) -> InputNumber {
         self.shared.input(input)
@@ -186,10 +189,15 @@ impl Engine {
 
     /// Opens again what was open in an engine that is gone.
     ///
-    /// The scenes in `leave_closed` stay closed. Put the ones there that
-    /// [`LastState::loading`] gives when the engine crashed twice in a row, because they may
-    /// be why (Q-19).
-    pub fn open_again(
+    /// It opens one scene after the other, and goes on when the engine has drawn a picture with
+    /// it, or 2 seconds after its answer. So when the engine crashes again,
+    /// [`LastState::suspects`] has one scene. Open that state with the scene in `leave_closed`,
+    /// because it may be why (Q-19).
+    ///
+    /// Each question has this `limit`. The scenes that it did not come to stay in
+    /// [`state`](Self::state), also when you drop the future. It leaves out what the user
+    /// closed in the meantime, and ends when another project opens.
+    pub async fn open_again(
         &self,
         last: &LastState,
         leave_closed: &[PathInProject],
@@ -198,28 +206,81 @@ impl Engine {
         if let Some(size) = last.view() {
             self.input(Input::View { size });
         }
-        let project = last.project().cloned();
-        let project = project.map(|folder| self.ask(OpenProject { folder }, limit));
-        let scenes = last
+        let mut waiting: VecDeque<_> = last
             .scenes()
             .filter(|scene| !leave_closed.contains(scene))
-            .map(|scene| {
-                let scene = scene.clone();
-                (scene.clone(), self.ask(LoadScene { scene }, limit))
-            })
+            .cloned()
             .collect();
-        OpenedAgain { project, scenes }
+        let mut scenes = Vec::new();
+        let project = last.project().cloned();
+        let project = project.map(|folder| self.ask(OpenProject { folder }, limit));
+        self.shared.state().plans(waiting.iter().cloned().collect());
+        let project = match project {
+            Some(answer) => Some(answer.await),
+            None => None,
+        };
+        while matches!(project, Some(Ok(_)))
+            && let Some(scene) = waiting.pop_front()
+        {
+            if !self.shared.state().is_planned(&scene) {
+                continue;
+            }
+            let question = scene.clone();
+            let answer = self.ask(LoadScene { scene: question }, limit);
+            let number = answer.number();
+            let answer = answer.await;
+            // The engine still works on this one, or does not work at all.
+            let goes_on = !matches!(
+                answer,
+                Err(AskError::TimedOut | AskError::TooMany | AskError::Gone)
+            );
+            scenes.push((scene, answer));
+            if !goes_on {
+                break;
+            }
+            if let Some(number) = number
+                && !self.settled(number).await
+            {
+                break;
+            }
+        }
+        let not_tried = waiting.into();
+        OpenedAgain {
+            project,
+            scenes,
+            not_tried,
+        }
+    }
+
+    /// Waits until the scene of a question is no suspect any more. Returns false when the
+    /// engine is gone.
+    async fn settled(&self, question: u64) -> bool {
+        poll_fn(|context| {
+            // First the waker, so nothing that happens after this look is missed.
+            if self.shared.settled.poll_take(context).is_ready() {
+                Poll::Ready(false)
+            } else if self.shared.state().is_fresh(question) {
+                Poll::Pending
+            } else {
+                Poll::Ready(true)
+            }
+        })
+        .await
     }
 }
 
-/// The answers to [`Engine::open_again`].
-#[derive(Debug)]
-#[must_use = "dropping an answer takes the question back"]
+/// What became of [`Engine::open_again`].
+#[derive(Clone, Debug, PartialEq)]
+#[must_use = "a scene that did not open needs a word to the user"]
+#[non_exhaustive]
 pub struct OpenedAgain {
     /// Whether the project opened, when there was one.
-    pub project: Option<Pending<crate::message::Done>>,
+    pub project: Option<Result<Done, AskError>>,
     /// Whether each scene opened. The last one is in the view.
-    pub scenes: Vec<(PathInProject, Pending<crate::message::Done>)>,
+    pub scenes: Vec<(PathInProject, Result<Done, AskError>)>,
+    /// The scenes after one that took too long or ended the engine, or all of them when the
+    /// project did not open.
+    pub not_tried: Vec<PathInProject>,
 }
 
 impl Drop for Engine {

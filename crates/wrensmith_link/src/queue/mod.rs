@@ -10,7 +10,9 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::awake::Patience;
 
 pub(crate) struct Queue<T> {
     state: Mutex<State<T>>,
@@ -160,13 +162,22 @@ impl<T> Queue<T> {
 
     /// Takes the next item, and waits at most this long for it.
     pub(crate) fn take_within(&self, limit: Duration) -> Next<T> {
-        let state = self.lock();
-        let (state, _) = self
-            .changed
-            .wait_timeout_while(state, limit, |state| {
-                !state.closed && state.items.is_empty()
-            })
-            .unwrap_or_else(PoisonError::into_inner);
+        self.take_patiently(&mut Patience::new(limit))
+    }
+
+    /// Takes the next item, and waits for it as long as there is patience.
+    pub(crate) fn take_patiently(&self, patience: &mut Patience) -> Next<T> {
+        let mut state = self.lock();
+        while !state.closed && state.items.is_empty() {
+            let Some(wait) = patience.next_wait() else {
+                break;
+            };
+            state = self
+                .changed
+                .wait_timeout(state, wait)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
         self.take_from(state)
     }
 
@@ -198,9 +209,4 @@ impl<T> fmt::Debug for Queue<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Queue").finish_non_exhaustive()
     }
-}
-
-/// Returns how much of a time limit is left.
-pub(crate) fn left(start: Instant, limit: Duration) -> Duration {
-    limit.saturating_sub(start.elapsed())
 }

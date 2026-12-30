@@ -6,12 +6,13 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
+use super::last_state::Ended;
 use super::outbox::Outgoing;
 use super::shared::Shared;
 use super::waits::{Outcome, Task};
 use super::{Gone, News};
 use crate::message::{Leaving, Refusal};
-use crate::picture::receive;
+use crate::picture::{Picture, receive};
 use crate::queue::Next;
 use crate::wire::{
     Frame, Kind, LARGEST_MESSAGE, ReadError, Reader, Rubbish, WriteError, Writer, read_body,
@@ -62,12 +63,12 @@ fn take_message(shared: &Shared, frame: &Frame<'_>) -> Result<Option<Leaving>, R
     let number = frame.number;
     match frame.kind {
         Kind::Answer => {
-            shared.state().answered(number, true);
+            shared.answered(number, Ended::Worked);
             shared.waits.end(number, Outcome::Answered(frame.body))?;
         }
         Kind::Refusal => {
-            shared.state().answered(number, false);
             let refusal = read_body(frame.body).unwrap_or(Refusal::Unknown);
+            shared.answered(number, (&refusal).into());
             shared.waits.end(number, Outcome::Refused(refusal))?;
         }
         Kind::Event => {
@@ -76,9 +77,8 @@ fn take_message(shared: &Shared, frame: &Frame<'_>) -> Result<Option<Leaving>, R
             shared.news.put_waiting(news);
         }
         Kind::Pong => {
-            if shared.waits.pong(number)? {
-                shared.news.put_always(News::Answering);
-            }
+            shared.waits.pong(number)?;
+            shared.tell_pulse();
         }
         Kind::Goodbye => {
             return Ok(Some(read_body(frame.body).unwrap_or(Leaving::Unknown)));
@@ -113,7 +113,7 @@ fn write_messages(shared: &Shared) {
                 return;
             }
             (Err(WriteError::DoesNotFit), Outgoing::Question { number, .. }) => {
-                shared.state().answered(number, false);
+                shared.answered(number, Ended::NotBegun);
                 // It is only gone already when the connection is over.
                 let _known = shared.waits.end(number, Outcome::DoesNotFit);
             }
@@ -124,7 +124,8 @@ fn write_messages(shared: &Shared) {
 }
 
 fn read_pictures(shared: &Shared) {
-    match receive(&shared.connection.pictures, &shared.pictures) {
+    let shown = |picture: &Picture| shared.shown(picture.input());
+    match receive(&shared.connection.pictures, &shared.pictures, shown) {
         ReadError::Rubbish(rubbish) => shared.end(Gone::Rubbish(rubbish)),
         ReadError::Gone(_) => {
             // The messages know better why, so they come first.
@@ -145,7 +146,8 @@ fn keep_time(shared: &Shared) {
                 }
             }
             Task::Ping(number) => shared.outbox.put_always(Outgoing::Ping(number)),
-            Task::Silent => shared.news.put_always(News::Silent),
+            Task::Silent => shared.tell_pulse(),
+            Task::Settled(questions) => shared.settle(&questions),
             Task::End => return,
         }
     }

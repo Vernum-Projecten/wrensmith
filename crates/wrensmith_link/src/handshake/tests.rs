@@ -44,7 +44,11 @@ fn an_engine_fits_every_patch_of_its_bevy() {
         )
     };
     assert!(same("0.20.0", "0.20.4"));
-    assert!(same("0.20.1", "0.20.0-rc.2"));
+    assert!(same("0.21.0-rc.1", "0.21.0-rc.1"));
+    assert!(same("0.20.1", "0.20.1+a-build"));
+    assert!(!same("0.21.0", "0.21.0-rc.1"));
+    assert!(!same("0.21.0-rc.1", "0.21.0-rc.2"));
+    assert!(!same("0.21.1-rc.1", "0.21.0-rc.1"));
     assert!(!same("0.20.1", "0.21.0"));
     assert!(!same("1.20.1", "0.20.1"));
 }

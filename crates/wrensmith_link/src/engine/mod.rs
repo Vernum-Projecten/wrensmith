@@ -14,17 +14,18 @@ use std::io;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use semver::Version;
 
+use crate::awake::Patience;
 use crate::channel::{ROOM_FOR_PICTURES, Stream};
 pub use crate::handshake::{Abilities, Introduction};
 use crate::handshake::{Greeting, Invitation, Protocols, Welcome, WhyNot};
 use crate::message::{Asked, Event, Input, InputNumber, Leaving, Refusal, reply_to};
 use crate::picture::Numbered;
 pub use crate::picture::{Drawing, DrawingError, PixelFormat};
-use crate::queue::{Next, NoPlace, Queue, left};
+use crate::queue::{Next, NoPlace, Queue};
 use crate::wire::{
     Kind, LARGEST_GREETING, ReadError, Reader, Rubbish, WriteError, Writer, read_body,
 };
@@ -175,9 +176,9 @@ impl Link {
     /// Waits for the next message, at most until the next picture is due.
     #[must_use]
     pub fn next_within(&self, limit: Duration) -> Option<FromApp> {
-        let start = Instant::now();
+        let mut patience = Patience::new(limit);
         loop {
-            let incoming = self.shared.inbox.take_within(left(start, limit));
+            let incoming = self.shared.inbox.take_patiently(&mut patience);
             match self.message(incoming) {
                 Taken::Message(message) => return Some(message),
                 Taken::Handled => {}
@@ -203,7 +204,7 @@ impl Link {
             } => {
                 let slip = ReplySlip::new(number, cancelled, Arc::clone(&self.shared));
                 if slip.is_cancelled() {
-                    slip.refuse(Refusal::Cancelled);
+                    slip.refuse(Refusal::NotBegun);
                     return Taken::Handled;
                 }
                 FromApp::Asked(reply_to(question, slip))

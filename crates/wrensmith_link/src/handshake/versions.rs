@@ -52,7 +52,10 @@ impl Protocols {
     }
 }
 
-/// Whether two versions of Bevy open the same projects. Its minor versions break them.
+/// Whether two versions of Bevy open the same projects. Its minor versions break them, and
+/// each version before a release can break them too.
 pub(crate) fn same_line(one: &Version, other: &Version) -> bool {
     (one.major, one.minor) == (other.major, other.minor)
+        && one.pre == other.pre
+        && (one.pre.is_empty() || one.patch == other.patch)
 }

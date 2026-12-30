@@ -24,7 +24,15 @@ pub(crate) struct Game {
 impl Game {
     pub(crate) fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let folder = tempfile::tempdir()?;
-        for name in ["one.bsn", "two.bsn", "crash.bsn", "hang.bsn", "long.bsn"] {
+        for name in [
+            "one.bsn",
+            "two.bsn",
+            "three.bsn",
+            "crash.bsn",
+            "later.bsn",
+            "hang.bsn",
+            "long.bsn",
+        ] {
             std::fs::write(folder.path().join(name), "")?;
         }
         let root = ProjectRoot::open(folder.path())?;
@@ -102,7 +110,34 @@ fn a_question_that_takes_too_long_is_taken_back() -> Outcome {
     assert_eq!(process.hear()?, "cancelled");
     // The engine goes on with the next one.
     assert_eq!(game.load(&engine, "one.bsn", LONG).wait(), Ok(Done::new()));
-    assert!(engine.state().loading().next().is_none());
+    let long = game.path("long.bsn");
+    assert!(engine.state().suspects().all(|scene| *scene != long));
+    Ok(())
+}
+
+#[test]
+fn a_project_that_is_taken_back_in_time_leaves_the_old_one_open() -> Outcome {
+    let game = Game::new()?;
+    let other = Game::new()?;
+    let (engine, process) = meet(Pulse::default())?;
+    game.open(&engine).wait()?;
+    game.load(&engine, "one.bsn", LONG).wait()?;
+    let busy = game.load(&engine, "long.bsn", LONG);
+    assert_eq!(process.hear()?, "loading");
+    // The engine still works on the scene, so it cannot begin with this.
+    drop(other.open(&engine));
+    drop(busy);
+    game.load(&engine, "two.bsn", LONG).wait()?;
+    let state = engine.state();
+    let project = state
+        .project()
+        .map(wrensmith_link::message::ProjectFolder::path);
+    assert_eq!(project, Some(game.root.folder()));
+    assert!(
+        state
+            .scenes()
+            .eq([&game.path("one.bsn"), &game.path("two.bsn")])
+    );
     Ok(())
 }
 
@@ -128,14 +163,16 @@ fn too_many_questions_are_refused_here_and_not_there() -> Outcome {
 fn what_the_engine_tells_arrives_in_order() -> Outcome {
     let (engine, process) = meet(Pulse::default())?;
     let texts: Vec<_> = (0..200).map(|number| format!("problem {number}")).collect();
+    // The stand-in may tell 256 things before the app takes one.
     for text in &texts {
         let text = Text::new(text.clone())?;
         engine.input(Input::Text { text });
-        // One at a time, because the stand-in gives up when the app is behind.
+    }
+    for expected in &texts {
         let News::Event(Event::Problem { text, file: None }) = hear(&engine)? else {
             return Err("a problem".into());
         };
-        assert!(texts.iter().any(|other| other == text.as_str()));
+        assert_eq!(text.as_str(), expected);
     }
     let text = Text::new("leave")?;
     engine.input(Input::Text { text });

@@ -45,7 +45,7 @@ fn over(pictures: Vec<Drawing>) -> Vec<Picture> {
         let mut bytes = Vec::new();
         send(&mut bytes, &waiting).expect("a list takes everything");
         assert!(matches!(
-            receive(bytes.as_slice(), &newest),
+            receive(bytes.as_slice(), &newest, |_| {}),
             ReadError::Gone(_)
         ));
         if let Next::Item(picture) = newest.take() {
@@ -143,7 +143,7 @@ fn a_view_that_changes_needs_no_agreement() {
     }
     let newest = Queue::new(1);
     assert!(matches!(
-        receive(bytes.as_slice(), &newest),
+        receive(bytes.as_slice(), &newest, |_| {}),
         ReadError::Gone(_)
     ));
     let Next::Item(last) = newest.take() else {
@@ -169,7 +169,7 @@ fn a_picture_that_lies_about_itself_is_rubbish() {
     for (at, byte) in [(0, b'X'), (7, 2), (8, 0xff), (11, 0), (12, 0xff), (15, 0)] {
         let mut bad = good;
         bad[at] = byte;
-        let ended = receive(bad.as_slice(), &Queue::new(1));
+        let ended = receive(bad.as_slice(), &Queue::new(1), |_| {});
         assert!(
             matches!(ended, ReadError::Rubbish(Rubbish::NoPicture)),
             "{at}"
@@ -187,7 +187,7 @@ fn a_picture_that_is_cut_off_never_shows() {
     };
     let newest = Queue::new(1);
     let from = Cursor::new(header.write()).chain(&[1_u8; 100][..]);
-    assert!(matches!(receive(from, &newest), ReadError::Gone(_)));
+    assert!(matches!(receive(from, &newest, |_| {}), ReadError::Gone(_)));
     assert_eq!(newest.take(), Next::Nothing);
 }
 
@@ -220,6 +220,6 @@ proptest! {
 
     #[test]
     fn any_bytes_are_a_picture_or_an_error(bytes in any::<Vec<u8>>()) {
-        drop(receive(bytes.as_slice(), &Queue::new(1)));
+        drop(receive(bytes.as_slice(), &Queue::new(1), |_| {}));
     }
 }

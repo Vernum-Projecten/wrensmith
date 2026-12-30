@@ -3,34 +3,39 @@
 
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use semver::Version;
 use wrensmith_project::Folders;
 
 use super::shared::Connection;
 use super::{Engine, Expected};
-use crate::channel::{Listener, ROOM_FOR_PICTURES, Stream};
+use crate::awake::Patience;
+use crate::channel::{Listener, ROOM_FOR_PICTURES, Stream, Timed};
 use crate::handshake::{Greeting, Invitation, Protocols, Token, Welcome, WhyNot, same_line};
-use crate::queue::{Next, Queue, left};
+use crate::queue::{Next, Queue};
 use crate::wire::{Kind, LARGEST_GREETING, Reader, WriteError, Writer, read_body};
 
 /// Connections that may say who they are at the same time. The engine makes two.
 const GUESTS_AT_ONCE: usize = 8;
 
-/// How long a connection may take to say who it is, where the system can limit that.
-const SLOWEST: Duration = Duration::from_secs(5);
+/// How long a connection may take to say who it is, from its first byte to its last.
+const SLOWEST: Duration = Duration::from_secs(3);
 
 /// How long to wait when a connection cannot be accepted. The other side may just be gone.
 const PAUSE: Duration = Duration::from_millis(20);
 
-/// The place where one engine can come in. It is gone when the engine is in.
+/// The place where one engine can come in. Nobody can come in after it.
+///
+/// Its socket is gone then. On Windows the name of the pipe stays until the engine is gone,
+/// and whoever tries it gets an error after some seconds.
 #[derive(Debug)]
 pub struct Door {
     invitation: Invitation,
     guests: Arc<Queue<Guest>>,
+    places: Arc<Queue<()>>,
     stop: Arc<AtomicBool>,
 }
 
@@ -100,15 +105,20 @@ impl Door {
             token: Token::random()?,
         };
         let guests = Arc::new(Queue::new(GUESTS_AT_ONCE));
+        let places = Arc::new(Queue::new(GUESTS_AT_ONCE));
+        for _ in 0..GUESTS_AT_ONCE {
+            places.put_always(());
+        }
         let stop = Arc::new(AtomicBool::new(false));
         let door = Self {
             invitation,
             guests: Arc::clone(&guests),
+            places: Arc::clone(&places),
             stop: Arc::clone(&stop),
         };
         thread::Builder::new()
             .name("engine door".to_owned())
-            .spawn(move || accept_all(&listener, &stop, &guests))?;
+            .spawn(move || accept_all(&listener, &stop, &guests, &places))?;
         Ok(door)
     }
 
@@ -134,10 +144,10 @@ impl Door {
     /// Returns an error when the engine does not come, or does not fit. The engine hears why,
     /// and ends by itself.
     pub fn wait(self, expected: &Expected, limit: Duration) -> Result<Engine, MeetError> {
-        let start = Instant::now();
+        let mut patience = Patience::new(limit);
         let mut welcomed: Option<(Connected, Token)> = None;
         loop {
-            let guest = match self.guests.take_within(left(start, limit)) {
+            let guest = match self.guests.take_patiently(&mut patience) {
                 Next::Item(guest) => guest,
                 Next::Nothing => return Err(MeetError::TimedOut),
                 Next::Closed => return Err(MeetError::Stopped),
@@ -254,15 +264,25 @@ impl Drop for Door {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
         self.guests.close();
+        self.places.close();
         // Accepting waits for a connection, so make one. Without it the thread stays until
         // the process ends, and does nothing.
         drop(Stream::connect(&self.invitation.address));
     }
 }
 
-fn accept_all(listener: &Listener, stop: &AtomicBool, guests: &Arc<Queue<Guest>>) {
-    let busy = Arc::new(AtomicUsize::new(0));
-    loop {
+fn accept_all(
+    listener: &Listener,
+    stop: &AtomicBool,
+    guests: &Arc<Queue<Guest>>,
+    places: &Arc<Queue<()>>,
+) {
+    // Without a place the next one waits outside, and is not sent away. It can be the engine.
+    while places.take_waiting().is_some() {
+        let place = Place(Arc::clone(places));
+        if stop.load(Ordering::Acquire) {
+            return;
+        }
         let accepted = listener.accept();
         if stop.load(Ordering::Acquire) {
             return;
@@ -271,19 +291,16 @@ fn accept_all(listener: &Listener, stop: &AtomicBool, guests: &Arc<Queue<Guest>>
             thread::sleep(PAUSE);
             continue;
         };
-        let place = Place::take(&busy);
         let guests = Arc::clone(guests);
-        // Without a place or a thread the connection closes.
-        if let Some(place) = place {
-            let thread = thread::Builder::new().name("engine guest".to_owned());
-            drop(thread.spawn(move || {
-                if let Some(guest) = Guest::listen_to(stream) {
-                    // It fails when nobody waits any more, and the connection closes.
-                    drop(guests.put(guest));
-                }
-                drop(place);
-            }));
-        }
+        let thread = thread::Builder::new().name("engine guest".to_owned());
+        // Without a thread the connection closes.
+        drop(thread.spawn(move || {
+            if let Some(guest) = Guest::listen_to(stream) {
+                // Nobody takes it when the wait is over, and the connection closes.
+                guests.put_waiting(guest);
+            }
+            drop(place);
+        }));
     }
 }
 
@@ -292,7 +309,7 @@ impl Guest {
     fn listen_to(stream: Stream) -> Option<Self> {
         // NOTE: our own design; whoever does not greet as an engine does gets no answer.
         stream.limit_waits(Some(SLOWEST)).ok()?;
-        let mut reader = Reader::new(&stream, LARGEST_GREETING);
+        let mut reader = Reader::new(Timed::new(&stream, SLOWEST), LARGEST_GREETING);
         let frame = reader.read().ok()?;
         let greeting = (frame.kind == Kind::Greeting)
             .then(|| read_body(frame.body))
@@ -302,17 +319,10 @@ impl Guest {
 }
 
 /// One of the places for guests at the same time, which comes free when this is dropped.
-struct Place(Arc<AtomicUsize>);
-
-impl Place {
-    fn take(busy: &Arc<AtomicUsize>) -> Option<Self> {
-        let place = Self(Arc::clone(busy));
-        (busy.fetch_add(1, Ordering::AcqRel) < GUESTS_AT_ONCE).then_some(place)
-    }
-}
+struct Place(Arc<Queue<()>>);
 
 impl Drop for Place {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
+        self.0.put_always(());
     }
 }

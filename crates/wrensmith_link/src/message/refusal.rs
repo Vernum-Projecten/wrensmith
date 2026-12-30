@@ -16,9 +16,12 @@ pub enum Refusal {
     /// The engine dropped the question without a result, which is a mistake in the engine.
     #[error("the engine gave no answer")]
     NotAnswered,
-    /// The question was taken back before it was done.
+    /// The question was taken back before it was done. Something may have changed already.
     #[error("the question was taken back")]
     Cancelled,
+    /// The question was taken back before the engine began with it, so nothing changed.
+    #[error("the question was taken back before the engine began")]
+    NotBegun,
     /// The result is too large for one message.
     #[error("the answer is too large")]
     AnswerTooLarge,

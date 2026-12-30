@@ -126,7 +126,7 @@ fn a_dropped_question_and_a_cancelled_one_get_their_answer() -> Outcome {
     let refused = |number, refusal| (Kind::Refusal, number, Some(refusal));
     assert_eq!(said[1], refused(1, Refusal::NotAnswered));
     assert_eq!(said[2], refused(2, Refusal::Cancelled));
-    assert_eq!(said[3], refused(3, Refusal::Cancelled));
+    assert_eq!(said[3], refused(3, Refusal::NotBegun));
     Ok(())
 }
 

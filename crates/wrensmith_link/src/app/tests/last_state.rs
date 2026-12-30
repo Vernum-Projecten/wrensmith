@@ -4,9 +4,10 @@
 use proptest::prelude::{Just, Strategy, prop, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
 use crate::app::LastState;
+use crate::app::last_state::Ended;
 use crate::message::{
-    AnyQuestion, CloseProject, CloseScene, LoadScene, OpenProject, PathInProject, ProjectFolder,
-    Question as _,
+    AnyQuestion, CloseProject, CloseScene, InputNumber, LoadScene, OpenProject, PathInProject,
+    ProjectFolder, Question as _,
 };
 
 fn scene(name: &str) -> PathInProject {
@@ -32,31 +33,37 @@ fn scenes(state: &LastState) -> Vec<&str> {
     state.scenes().map(PathInProject::as_str).collect()
 }
 
-fn loading(state: &LastState) -> Vec<&str> {
-    state.loading().map(PathInProject::as_str).collect()
+fn suspects(state: &LastState) -> Vec<&str> {
+    state.suspects().map(PathInProject::as_str).collect()
+}
+
+/// Notes an answer, and that nothing is new any more.
+fn answered(state: &mut LastState, number: u64, how: Ended) {
+    state.answered(number, how);
+    state.settle(&[number]);
 }
 
 #[test]
 fn the_last_loaded_scene_is_in_the_view_and_an_unfinished_one_is_known() {
     let mut state = LastState::default();
     state.asks(1, &open("game"));
-    state.answered(1, true);
+    answered(&mut state, 1, Ended::Worked);
     state.asks(2, &load("a"));
-    state.answered(2, true);
+    answered(&mut state, 2, Ended::Worked);
     state.asks(3, &load("b"));
-    state.answered(3, true);
+    answered(&mut state, 3, Ended::Worked);
     state.asks(4, &load("a"));
     assert_eq!(
-        (scenes(&state), loading(&state)),
+        (scenes(&state), suspects(&state)),
         (vec!["b", "a"], vec!["a"])
     );
-    state.answered(4, true);
+    answered(&mut state, 4, Ended::Worked);
     state.asks(5, &load("broken"));
-    assert_eq!(loading(&state), ["broken"]);
-    state.answered(5, false);
-    assert_eq!((scenes(&state), loading(&state)), (vec!["b", "a"], vec![]));
+    assert_eq!(suspects(&state), ["broken"]);
+    answered(&mut state, 5, Ended::Failed);
+    assert_eq!((scenes(&state), suspects(&state)), (vec!["b", "a"], vec![]));
     state.asks(6, &close("b"));
-    state.answered(6, true);
+    answered(&mut state, 6, Ended::Worked);
     assert_eq!(scenes(&state), ["a"]);
 }
 
@@ -65,11 +72,11 @@ fn a_project_that_does_not_open_leaves_nothing_open() {
     let mut state = LastState::default();
     state.asks(1, &open("one"));
     state.asks(2, &load("a"));
-    state.answered(1, true);
-    state.answered(2, true);
+    answered(&mut state, 1, Ended::Worked);
+    answered(&mut state, 2, Ended::Worked);
     state.asks(3, &open("two"));
     assert!(state.project().is_some());
-    state.answered(3, false);
+    answered(&mut state, 3, Ended::Failed);
     assert_eq!((state.project(), scenes(&state)), (None, vec![]));
 }
 
@@ -79,17 +86,99 @@ fn closing_does_not_touch_what_was_asked_for_later() {
     state.asks(1, &CloseProject {}.into_any());
     state.asks(2, &open("game"));
     state.asks(3, &load("a"));
-    state.answered(1, true);
+    answered(&mut state, 1, Ended::Worked);
     assert!(state.project().is_some());
     assert_eq!(scenes(&state), ["a"]);
-    state.answered(2, true);
-    state.answered(3, true);
+    answered(&mut state, 2, Ended::Worked);
+    answered(&mut state, 3, Ended::Worked);
     state.asks(4, &close("a"));
     state.asks(5, &load("a"));
-    state.answered(4, true);
+    answered(&mut state, 4, Ended::Worked);
     assert_eq!(scenes(&state), ["a"]);
-    state.answered(5, true);
+    answered(&mut state, 5, Ended::Worked);
     assert_eq!(scenes(&state), ["a"]);
+}
+
+#[test]
+fn a_project_that_the_engine_never_began_to_open_leaves_the_old_one_open() {
+    let mut state = LastState::default();
+    state.asks(1, &open("one"));
+    state.asks(2, &load("a"));
+    state.asks(3, &open("two"));
+    state.asks(4, &load("b"));
+    // The answers to what was asked before still count for the old one.
+    answered(&mut state, 1, Ended::Worked);
+    answered(&mut state, 2, Ended::Worked);
+    assert_eq!(scenes(&state), ["b"]);
+    let old = |state: &LastState| {
+        let AnyQuestion::OpenProject(question) = open("one") else {
+            return false;
+        };
+        state.project() == Some(&question.folder)
+    };
+    assert!(!old(&state));
+    answered(&mut state, 3, Ended::NotBegun);
+    assert!(old(&state));
+    assert_eq!(scenes(&state), ["a", "b"]);
+    answered(&mut state, 4, Ended::Failed);
+    assert_eq!(scenes(&state), ["a"]);
+}
+
+#[test]
+fn a_scene_is_a_suspect_until_a_picture_shows_it_or_some_time_went_by() {
+    let mut state = LastState::default();
+    state.asks(1, &open("game"));
+    state.answered(1, Ended::Worked);
+    state.asks(2, &load("a"));
+    state.asks(3, &load("b"));
+    assert!(state.answered(2, Ended::Worked), "it loaded a scene");
+    state.expects(2, InputNumber(7));
+    assert_eq!(suspects(&state), ["a", "b"]);
+    assert!(!state.shown(InputNumber(6)));
+    assert_eq!(suspects(&state), ["a", "b"]);
+    assert!(state.shown(InputNumber(8)));
+    assert_eq!(suspects(&state), ["b"]);
+    // No picture proves this one, because the engine has no size yet.
+    assert!(state.answered(3, Ended::Worked));
+    assert!(!state.shown(InputNumber(9)));
+    assert!(state.is_fresh(3));
+    state.settle(&[3]);
+    assert!(suspects(&state).is_empty() && !state.is_fresh(3));
+}
+
+#[test]
+fn scenes_that_are_planned_are_not_forgotten_and_are_no_suspects() {
+    let mut state = LastState::default();
+    state.asks(1, &open("game"));
+    state.plans(["a", "b", "c"].map(scene).into());
+    answered(&mut state, 1, Ended::Worked);
+    state.asks(2, &load("a"));
+    answered(&mut state, 2, Ended::Worked);
+    state.asks(3, &load("b"));
+    assert_eq!(
+        (scenes(&state), suspects(&state)),
+        (vec!["a", "b", "c"], vec!["b"]),
+        "the order stays, so the last one is in the view again"
+    );
+    assert!(state.is_planned(&scene("c")) && !state.is_planned(&scene("b")));
+    answered(&mut state, 3, Ended::Failed);
+    // Closing one that was never opened fails in the engine, and still means it.
+    state.asks(4, &close("c"));
+    answered(&mut state, 4, Ended::Failed);
+    assert_eq!(scenes(&state), ["a"]);
+
+    state.asks(5, &open("broken"));
+    state.plans(vec![scene("d")]);
+    answered(&mut state, 5, Ended::Failed);
+    assert!(state.project().is_none() && scenes(&state).is_empty());
+}
+
+fn any_end() -> impl Strategy<Value = Ended> {
+    prop_oneof![
+        6 => Just(Ended::Worked),
+        1 => Just(Ended::Failed),
+        1 => Just(Ended::NotBegun),
+    ]
 }
 
 fn any_question() -> impl Strategy<Value = AnyQuestion> {
@@ -109,7 +198,18 @@ struct Model {
 }
 
 impl Model {
-    fn does(&mut self, question: &AnyQuestion, works: bool) -> bool {
+    fn does(&mut self, question: &AnyQuestion, how: Ended) -> Ended {
+        if how == Ended::NotBegun {
+            return how;
+        }
+        if self.tries(question, how == Ended::Worked) {
+            Ended::Worked
+        } else {
+            Ended::Failed
+        }
+    }
+
+    fn tries(&mut self, question: &AnyQuestion, works: bool) -> bool {
         match question {
             AnyQuestion::OpenProject(question) => {
                 self.scenes.clear();
@@ -142,28 +242,24 @@ proptest! {
     /// The questions go out faster than the answers come back.
     #[test]
     fn it_agrees_with_the_engine_when_everything_is_answered(
-        steps in prop::collection::vec((any_question(), prop::bool::weighted(0.8), 0..4_usize), 0..30),
+        steps in prop::collection::vec((any_question(), any_end(), 0..4_usize), 0..30),
     ) {
         let (mut state, mut model) = (LastState::default(), Model::default());
         let mut answers = std::collections::VecDeque::new();
-        for (number, (question, works, answered)) in (1..).zip(&steps) {
+        for (number, (question, how, answers_now)) in (1..).zip(&steps) {
             state.asks(number, question);
-            answers.push_back((number, model.does(question, *works)));
-            for _ in 0..*answered {
-                if let Some((number, worked)) = answers.pop_front() {
-                    state.answered(number, worked);
+            answers.push_back((number, model.does(question, *how)));
+            for _ in 0..*answers_now {
+                if let Some((number, how)) = answers.pop_front() {
+                    answered(&mut state, number, how);
                 }
             }
         }
-        for (number, worked) in answers {
-            state.answered(number, worked);
+        for (number, how) in answers {
+            answered(&mut state, number, how);
         }
-        prop_assert!(state.loading().next().is_none());
+        prop_assert!(state.suspects().next().is_none());
         prop_assert_eq!(state.project(), model.project.as_ref());
-        let mut open: Vec<_> = state.scenes().cloned().collect();
-        let mut really: Vec<_> = model.scenes;
-        open.sort();
-        really.sort();
-        prop_assert_eq!(open, really);
+        prop_assert_eq!(state.scenes().cloned().collect::<Vec<_>>(), model.scenes);
     }
 }

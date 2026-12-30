@@ -40,6 +40,11 @@ fn tell(what: &str) -> io::Result<()> {
     output.flush()
 }
 
+fn crash() -> io::Result<()> {
+    tell("crashing")?;
+    std::process::abort()
+}
+
 pub(crate) fn introduction() -> Introduction {
     Introduction {
         engine: "0.1.0".parse().expect("a version"),
@@ -55,10 +60,14 @@ fn play() -> Outcome {
     let mut project: Option<ProjectRoot> = None;
     let mut scenes: Vec<PathInProject> = Vec::new();
     let mut size = PixelSize::new(4, 4).ok_or("a size")?;
+    let mut crashes_later = false;
     loop {
         let Some(message) = link.next_within(LONG) else {
             return Err("the test forgot this process".into());
         };
+        if crashes_later && matches!(message, FromApp::Input { .. }) {
+            crash()?;
+        }
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
                 scenes.clear();
@@ -84,9 +93,10 @@ fn play() -> Outcome {
                 };
                 let file = question.scene.resolve(project)?;
                 match question.scene.as_str() {
-                    "crash.bsn" => {
-                        tell("crashing")?;
-                        std::process::abort();
+                    "crash.bsn" => crash()?,
+                    "later.bsn" => {
+                        reply.give(Done::new());
+                        crashes_later = true;
                     }
                     "hang.bsn" => {
                         tell("hanging")?;

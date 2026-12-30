@@ -43,7 +43,7 @@
 //! }
 //! while let Some(news) = engine.news() {
 //!     if let News::Gone { how, state } = news {
-//!         println!("{how:?}, while it loaded {:?}", state.loading().next());
+//!         println!("{how:?}, and it may be {:?}", state.suspects().next());
 //!     }
 //! }
 //! # Ok(())
@@ -96,6 +96,7 @@
 )]
 
 pub mod app;
+mod awake;
 pub mod channel;
 pub mod engine;
 mod handshake;

@@ -222,6 +222,7 @@ fn from_the_engine() -> Vec<Sample> {
         refusal("not_understood", Refusal::NotUnderstood),
         refusal("not_answered", Refusal::NotAnswered),
         refusal("cancelled", Refusal::Cancelled),
+        refusal("not_begun", Refusal::NotBegun),
         refusal("answer_too_large", Refusal::AnswerTooLarge),
         refusal("no_project", Refusal::NoProject),
         refusal(

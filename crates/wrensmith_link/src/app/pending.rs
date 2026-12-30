@@ -79,17 +79,17 @@ pub(super) fn ask<Q: Question>(
         }
     };
     let question = question.into_any();
-    match shared.waits.add(limit, Box::new(tell)) {
-        Ok(number) => {
-            shared.state().asks(number, &question);
-            shared
-                .outbox
-                .put_always(Outgoing::Question { number, question });
-            Pending {
-                answer,
-                question: Some((number, Arc::clone(shared))),
-            }
-        }
+    let send = |number| {
+        shared.state().asks(number, &question);
+        shared
+            .outbox
+            .put_always(Outgoing::Question { number, question });
+    };
+    match shared.waits.add(limit, Box::new(tell), send) {
+        Ok(number) => Pending {
+            answer,
+            question: Some((number, Arc::clone(shared))),
+        },
         Err(NoRoom::TooMany) => Pending::over(answer, AskError::TooMany),
         Err(NoRoom::Gone) => Pending::over(answer, AskError::Gone),
     }
@@ -113,6 +113,11 @@ impl<A> Pending<A> {
     pub fn wait(self) -> Result<A, AskError> {
         // The queue only ends without an answer when somebody took it before.
         self.answer.take_waiting().unwrap_or(Err(AskError::Gone))
+    }
+
+    /// Returns the number of the question, when it was sent.
+    pub(super) fn number(&self) -> Option<u64> {
+        self.question.as_ref().map(|(number, _)| *number)
     }
 
     /// Lets the engine go on, and forgets the answer.

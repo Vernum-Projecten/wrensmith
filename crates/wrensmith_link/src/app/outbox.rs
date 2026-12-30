@@ -31,7 +31,7 @@ pub(super) fn add_input(waiting: &mut VecDeque<Outgoing>, number: u64, input: In
         return;
     }
     if waiting.len() >= MOST_WAITING {
-        drop_inputs(waiting, number);
+        drop_inputs(waiting);
     }
     waiting.push_back(Outgoing::Input { number, input });
 }
@@ -44,32 +44,56 @@ fn only_the_newest_counts(before: &Input, after: &Input) -> bool {
     )
 }
 
-/// Gives up the inputs that wait, and says so. A key that went up must not stay down for ever.
-fn drop_inputs(waiting: &mut VecDeque<Outgoing>, number: u64) {
-    let (mut view, mut focus) = (None, None);
-    waiting.retain_mut(|outgoing| {
-        let Outgoing::Input { input, .. } = outgoing else {
-            return true;
+/// A thing that an input says anew each time, so the newest input about it is enough.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Lasting {
+    View,
+    Pointer,
+    Modifiers,
+    Focus,
+}
+
+fn lasting(input: &Input) -> Option<Lasting> {
+    match input {
+        Input::View { .. } => Some(Lasting::View),
+        Input::PointerMoved { .. } | Input::PointerLeft {} => Some(Lasting::Pointer),
+        Input::Modifiers { .. } => Some(Lasting::Modifiers),
+        Input::Focus { .. } => Some(Lasting::Focus),
+        Input::Button { .. }
+        | Input::Wheel { .. }
+        | Input::Key { .. }
+        | Input::Text { .. }
+        | Input::AllReleased {} => None,
+    }
+}
+
+/// Gives up the inputs that wait, and says so. A key that went up must not stay down for ever,
+/// and a click must not land where the pointer was before.
+fn drop_inputs(waiting: &mut VecDeque<Outgoing>) {
+    let mut first = None;
+    let mut kept: Vec<(Lasting, Outgoing)> = Vec::new();
+    for outgoing in std::mem::take(waiting) {
+        let Outgoing::Input { number, input } = outgoing else {
+            waiting.push_back(outgoing);
+            continue;
         };
-        match input {
-            Input::View { .. } => view = Some(input.clone()),
-            Input::Focus { .. } => focus = Some(input.clone()),
-            _ => {}
+        first.get_or_insert(number);
+        if let Some(about) = lasting(&input) {
+            kept.retain(|(other, _)| *other != about);
+            kept.push((about, Outgoing::Input { number, input }));
         }
-        false
-    });
-    let kept = [view, focus, Some(Input::AllReleased {})];
-    waiting.extend(
-        kept.into_iter()
-            .flatten()
-            .map(|input| Outgoing::Input { number, input }),
-    );
+    }
+    if let Some(number) = first {
+        let input = Input::AllReleased {};
+        waiting.push_back(Outgoing::Input { number, input });
+    }
+    waiting.extend(kept.into_iter().map(|(_, outgoing)| outgoing));
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Input, MOST_WAITING, Outgoing, VecDeque, add_input};
-    use crate::message::{Button, PixelSize, Point, ViewSize};
+    use crate::message::{Button, Modifiers, PixelSize, Point, ViewSize};
 
     fn moved(x: f32) -> Input {
         let to = Point::new(x, 0.0).expect("a number");
@@ -121,7 +145,7 @@ mod tests {
     }
 
     #[test]
-    fn an_engine_that_is_far_behind_gets_the_size_and_no_key_that_stays_down() {
+    fn an_engine_that_is_far_behind_gets_what_still_counts_and_no_key_that_stays_down() {
         let mut waiting = VecDeque::from([Outgoing::Cancel(1)]);
         add_input(&mut waiting, 1, view(10));
         add_input(&mut waiting, 2, press(true));
@@ -134,11 +158,39 @@ mod tests {
         assert_eq!(waiting.len(), MOST_WAITING);
         add_input(&mut waiting, last + 1, moved(7.0));
         assert_eq!(waiting.front(), Some(&Outgoing::Cancel(1)));
-        let left: Vec<_> = inputs(&waiting)
-            .into_iter()
-            .map(|(_, input)| input)
-            .collect();
-        let focus = Input::Focus { has: true };
-        assert_eq!(left, [view(20), focus, Input::AllReleased {}, moved(7.0)]);
+        let expected = [
+            (1, Input::AllReleased {}),
+            (3, view(20)),
+            (4, Input::Focus { has: true }),
+            (last + 1, moved(7.0)),
+        ];
+        assert_eq!(inputs(&waiting), expected);
+    }
+
+    #[test]
+    fn a_click_after_lost_inputs_lands_where_the_pointer_is() {
+        let down = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        let shift = Input::Modifiers { down };
+        for pointer in [moved(500.0), Input::PointerLeft {}] {
+            let mut waiting = VecDeque::new();
+            add_input(&mut waiting, 1, moved(10.0));
+            add_input(&mut waiting, 2, shift.clone());
+            let last = u64::try_from(MOST_WAITING).expect("a small number");
+            for number in 3..last {
+                add_input(&mut waiting, number, press(number % 2 == 0));
+            }
+            add_input(&mut waiting, last, pointer.clone());
+            add_input(&mut waiting, last + 1, press(true));
+            let expected = [
+                (1, Input::AllReleased {}),
+                (2, shift.clone()),
+                (last, pointer),
+                (last + 1, press(true)),
+            ];
+            assert_eq!(inputs(&waiting), expected);
+        }
     }
 }
