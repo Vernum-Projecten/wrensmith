@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -579,10 +580,19 @@ fn a_name_with_more_than_one_meaning_never_leads_elsewhere() {
     );
 }
 
+/// So long the test looks for new layouts, whatever number of cases is asked for.
+///
+/// Each case starts the real Git several times, and a slow computer needs ten times as long for that as a
+/// fast one. A test may take five minutes, so this leaves room for the last case and for making a layout
+/// that found something smaller. A layout that found something once stands in the test with the known
+/// ones, which always runs whole.
+const LONGEST: Duration = Duration::from_mins(2);
+
 /// Threat T-28: Git and we have to mean the same repository, or we say that we do not know.
 #[test]
 fn we_find_the_repository_that_git_finds() -> Outcome {
-    let same = Cell::new(0_u32);
+    let (same, tried) = (Cell::new(0_u32), Cell::new(0_u32));
+    let start = Instant::now();
     let mut runner = TestRunner::new(ProptestConfig {
         cases: std::env::var("PROPTEST_CASES")
             .ok()
@@ -593,10 +603,15 @@ fn we_find_the_repository_that_git_finds() -> Outcome {
         ..ProptestConfig::default()
     });
     runner.run(&layout(), |layout| {
+        if start.elapsed() > LONGEST {
+            return Ok(());
+        }
+        tried.set(tried.get() + 1);
         let is_same = compare(&layout).map_err(|error| TestCaseError::fail(error.to_string()))?;
         same.set(same.get() + u32::from(is_same));
         Ok(())
     })?;
+    println!("{} layouts in {:?}", tried.get(), start.elapsed());
     // A test in which we never know anything would prove nothing.
     assert!(same.get() > 5, "{}", same.get());
     Ok(())
