@@ -42,7 +42,7 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
 
    | What | Limit | Why |
    | --- | --- | --- |
-   | Brackets inside each other | 256 | A file could use up the stack, and that ends the engine |
+   | Brackets inside each other | 254 | A file could use up the stack, and that ends the engine. The writer of `jackdaw_bsn` loses what stands deeper |
    | Things, names and components | 1,000,000 | The reader needs about 400 bytes for each |
    | A scene file | 16 MiB | A hundred thousand ordinary things take 490 MB in the engine |
    | Any other file | 2 GiB | The largest picture of a graphics card is as large |
@@ -91,9 +91,12 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    A file also waits before it is unpacked, until there is room for it. The engine knows what
    pictures and models unpack to, and counts it four times, because it is there so often for a
    moment: for Bevy, for the part that draws, on its way to the graphics card, and on a card that
-   shares the memory of the computer. Files above 64 MiB are read one after the other. An eighth of the limit stays free for everything else. When no
-   other file can give memory back, the view leaves the file out and the user hears how much it
-   needs.
+   shares the memory of the computer. The data of a model counts on top of that, three times for a
+   `.glb` file: the reader of Bevy holds it so often, and macOS keeps that memory until the pictures
+   are on the card. We measured 3.7 GB for a file of 598 MiB with 704 MiB of pictures, and count
+   4.6. Files above 64 MiB are read one after the other. An eighth of the limit stays free for
+   everything else. When no other file can give memory back, the view leaves the file out and the
+   user hears how much it needs.
 
    The net holds for memory, and not for time while the main loop is busy. A round of Bevy that takes
    minutes, or never ends, is not found here: the engine is silent then, and the app has to notice.

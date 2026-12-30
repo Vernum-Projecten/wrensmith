@@ -36,4 +36,4 @@ pub use foreign::Foreign;
 pub use kept::ListError;
 pub use path::{PathError, ProjectPath, ProjectRoot};
 pub use readable::readable;
-pub use save::{Access, SaveError, create_private_folder, save};
+pub use save::{Access, SaveError, Saving, create_private_folder, save, save_if};

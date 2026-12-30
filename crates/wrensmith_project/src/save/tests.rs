@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use super::flush::flush_with;
 use super::{
-    Access, ChangeLock, LEFT_BEHIND, PAUSES, SaveError, Saving, copy_aside, save, save_if,
-    with_patience,
+    Access, ChangeLock, LEFT_BEHIND, PAUSES, SaveError, Saving, copy_aside, look_and_try, save,
+    save_if, with_patience,
 };
 use crate::folders::{Build, Folders};
 
@@ -67,6 +67,46 @@ fn another_error_is_not_tried_again() {
     );
     assert!(result.is_err());
     assert_eq!(tries, 1);
+}
+
+/// Saves over a file that is held for two tries. `look` gets the number of the look.
+fn save_over_held(
+    mut look: impl FnMut(usize) -> Result<bool, &'static str>,
+) -> (Result<Result<Saving, io::ErrorKind>, &'static str>, usize) {
+    let (mut looks, mut tries) = (0, 0);
+    let answer = look_and_try(
+        |error| error.kind() == io::ErrorKind::ResourceBusy,
+        |_| {},
+        &mut || {
+            looks += 1;
+            look(looks)
+        },
+        || {
+            tries += 1;
+            if tries > 2 {
+                Ok(())
+            } else {
+                Err(io::ErrorKind::ResourceBusy.into())
+            }
+        },
+    );
+    let answer = answer.map(|saving| saving.map_err(|error| error.kind()));
+    (answer, tries)
+}
+
+/// On Windows a try can be two seconds after the first look.
+#[test]
+fn a_file_that_changes_while_it_is_held_is_not_replaced() {
+    assert_eq!(save_over_held(|_| Ok(true)), (Ok(Ok(Saving::Saved)), 3));
+    let changed = save_over_held(|look| Ok(look < 3));
+    assert_eq!(changed, (Ok(Ok(Saving::Stopped)), 2));
+    // Who holds the file can also keep us from reading it for a moment.
+    let unreadable = save_over_held(|look| if look == 2 { Err("held") } else { Ok(true) });
+    assert_eq!(unreadable, (Ok(Ok(Saving::Saved)), 3));
+    let broken = save_over_held(|_| Err("broken"));
+    assert_eq!(broken, (Err("broken"), 0));
+    let gone = save_over_held(|look| if look == 1 { Ok(true) } else { Err("gone") });
+    assert_eq!(gone, (Err("gone"), 1));
 }
 
 #[test]

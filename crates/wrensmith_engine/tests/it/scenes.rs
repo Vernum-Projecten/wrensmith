@@ -288,7 +288,7 @@ fn what_is_no_component_is_told_and_changes_nothing() -> Outcome {
     let input = running.engine.input(view(64, 64, 1.0));
     let picture = running.wait_for_picture(input, |_| true)?;
     assert!(!is_red(middle(&picture)), "it changed the background");
-    running.settle();
+    running.settle()?;
     while let Some(news) = running.news() {
         // Without a graphics card the engine tells that too, and names no file.
         let is_about_file = matches!(news, News::Event(Event::Problem { file: Some(_), .. }));

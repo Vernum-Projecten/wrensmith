@@ -1,0 +1,276 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Adding, changing and removing the parts of a thing.
+
+use wrensmith_bsn::{Limits, PartKind, read_part};
+
+use super::error::Step;
+use super::fields::{self, Style};
+use super::{EditError, Work};
+use crate::document::{Broken, Change, Frame, Kind, ListId, Listed, Part, ThingId, key_of};
+use crate::text::{Text, common_indent, glue, has_comment, reindent};
+
+const SPACE: [char; 4] = [' ', '\t', '\r', '\n'];
+
+impl Work<'_> {
+    /// Finds the part with a key. The last one counts for the game.
+    pub(crate) fn find_part(&self, thing: ThingId, key: &str) -> Result<usize, EditError> {
+        let key = key_of(key).unwrap_or_else(|| key.to_owned());
+        let parts = &self.thing(thing)?.parts;
+        let at = parts.iter().rposition(|part| part.key() == key);
+        at.ok_or(EditError::NoPart(thing))
+    }
+
+    fn part(&self, thing: ThingId, at: usize) -> Result<&Part, EditError> {
+        let part = self.thing(thing)?.parts.get(at);
+        part.ok_or(EditError::NoPart(thing))
+    }
+
+    /// Changes the text of a part and nothing around it.
+    pub(super) fn set_core(
+        &mut self,
+        thing: ThingId,
+        at: usize,
+        core: &str,
+    ) -> Result<(), EditError> {
+        let part = self.part(thing, at)?;
+        let text = format!("{}{core}{}", part.lead(), part.trail());
+        let part = Part::read(part.gap.clone(), text.into())?;
+        self.put_parts(thing, at, 1, vec![part])
+    }
+
+    /// Sets a value in a part, or leaves it out when there is none.
+    pub(crate) fn set_value(
+        &mut self,
+        thing: ThingId,
+        key: &str,
+        steps: &[Step],
+        value: Option<&str>,
+    ) -> Result<(), EditError> {
+        let mut at = self.find_part(thing, key)?;
+        let key = self.part(thing, at)?.key();
+        // Of two parts with the same key, the last one that has the value counts.
+        let parts = &self.thing(thing)?.parts;
+        let same = parts.iter().enumerate().rev();
+        let same = same.filter(|(_, part)| part.key() == key);
+        let has_value = |part: &Part| fields::has(part.core(), steps);
+        if let Some((found, _)) = same.into_iter().find(|(_, part)| has_value(part)) {
+            at = found;
+        }
+        let part = self.part(thing, at)?;
+        if matches!(part.kind, Kind::List(_)) {
+            return Err(EditError::NoValues);
+        }
+        let core = match value {
+            Some(value) => {
+                let indent = self.tree.part_indent(thing, at);
+                let style = Style {
+                    newline: self.tree.newline,
+                    indent: &indent,
+                    unit: &self.tree.unit,
+                };
+                fields::set(part.core(), steps, value, style)?
+            }
+            None => fields::clear(part.core(), steps, self.tree.newline)?,
+        };
+        self.set_core(thing, at, &core)
+    }
+
+    /// Reads a part that someone gives: a component, a template or another scene.
+    fn new_part(text: &str) -> Result<String, EditError> {
+        let part = read_part(text, Limits::default())?;
+        if matches!(part.kind, PartKind::Name(_)) {
+            return Err(EditError::NotAPart);
+        }
+        Ok(part.text.to_owned())
+    }
+
+    /// Adds a component, a template or another scene, where Bevy and a person look for it.
+    pub(crate) fn add_part(&mut self, thing: ThingId, text: &str) -> Result<(), EditError> {
+        let core = Self::new_part(text)?;
+        let key = key_of(&core).ok_or(EditError::NotAPart)?;
+        let parts = &self.thing(thing)?.parts;
+        if parts.iter().any(|part| part.key() == key) {
+            return Err(EditError::PartIsThere(thing));
+        }
+        let is_scene = |part: &Part| matches!(part.kind, Kind::Scene { .. } | Kind::Template);
+        let at = match core.chars().next() {
+            // The macro only takes it at the start.
+            Some(':') => 0,
+            // The components behind it go over what it brings.
+            Some('@') => {
+                let is_head = |part: &Part| is_scene(part) || matches!(part.kind, Kind::Name);
+                parts.iter().take_while(|part| is_head(part)).count()
+            }
+            _ => {
+                let last = parts.iter().rposition(|part| part.list().is_none());
+                last.map_or(0, |last| last.saturating_add(1))
+            }
+        };
+        self.insert_part(thing, at, &core, None)
+    }
+
+    /// Puts a part in the place of another one.
+    pub(crate) fn replace_part(
+        &mut self,
+        thing: ThingId,
+        key: &str,
+        text: &str,
+    ) -> Result<(), EditError> {
+        let core = Self::new_part(text)?;
+        let at = self.find_part(thing, key)?;
+        if matches!(self.part(thing, at)?.kind, Kind::List(_) | Kind::Name) {
+            return Err(EditError::NotAPart);
+        }
+        let new = key_of(&core).ok_or(EditError::NotAPart)?;
+        let mut others = self.thing(thing)?.parts.iter().enumerate();
+        if others.any(|(other, part)| other != at && part.key() == new) {
+            return Err(EditError::PartIsThere(thing));
+        }
+        let indent = self.tree.part_indent(thing, at);
+        let core = reindent(&core, &common_indent(&core), &indent, self.tree.newline);
+        self.set_core(thing, at, &core)
+    }
+
+    /// Puts a part before the one at a place. With a list, the text is its start.
+    pub(super) fn insert_part(
+        &mut self,
+        thing: ThingId,
+        at: usize,
+        core: &str,
+        list: Option<ListId>,
+    ) -> Result<(), EditError> {
+        let newline = self.tree.newline;
+        let indent = self.tree.indent_of(thing);
+        let core = reindent(core, &common_indent(core), &indent, newline);
+        let found = self.thing(thing)?;
+        let (parts, count) = (&found.parts, found.parts.len());
+        let has_line = |part: &Part| part.gap.as_str().contains('\n');
+        let in_lines = if count > 1 {
+            parts.iter().skip(1).any(has_line)
+        } else {
+            found.list.is_none_or(|list| self.tree.is_in_lines(list))
+        };
+        let is_behind_comment = at.checked_sub(1).and_then(|at| parts.get(at));
+        let is_behind_comment = is_behind_comment.is_some_and(|part| {
+            wrensmith_bsn::trivia::ends_in_line_comment(part.last_text().as_str())
+        });
+        let line = format!("{newline}{indent}");
+        let between = if in_lines || list.is_some() || is_behind_comment {
+            Text::from(line)
+        } else {
+            Text::from(" ")
+        };
+        let gap = if at == 0 {
+            Text::default()
+        } else {
+            between.clone()
+        };
+        let text = Text::from(core);
+        let part = if let Some(list) = list {
+            let end = text.len();
+            let path = text.as_str().trim_end_matches('[').to_owned();
+            let depth = read_part(&path, Limits::default())?.depth;
+            let close = Text::from("]");
+            let kind = Kind::List(Box::new(Listed { list, close }));
+            Part::new(gap, text, 0..end, depth, kind)
+        } else {
+            Part::read(gap, text)?
+        };
+        let mut put = vec![part];
+        let mut take = 0;
+        if let Some(next) = parts.get(at)
+            && (at == 0 || next.gap.is_empty())
+        {
+            let mut next = next.clone();
+            let own = std::mem::take(&mut next.gap);
+            next.gap = if own.is_empty() { between } else { own };
+            put.push(next);
+            take = 1;
+        }
+        self.put_parts(thing, at, take, put)?;
+        self.close_thing(thing)
+    }
+
+    /// Removes a part. The comments that belong to nobody stay.
+    pub(crate) fn remove_part(&mut self, thing: ThingId, at: usize) -> Result<(), EditError> {
+        let newline = self.tree.newline;
+        let part = self.part(thing, at)?;
+        let gap = part.gap.clone();
+        let next = self.thing(thing)?.parts.get(at.saturating_add(1)).cloned();
+        let loose = if has_comment(gap.as_str()) {
+            gap.as_str().trim_end_matches(SPACE).to_owned()
+        } else {
+            String::new()
+        };
+        let Some(mut next) = next else {
+            self.put_parts(thing, at, 1, Vec::new())?;
+            if !loose.is_empty() {
+                self.add_behind(thing, &loose)?;
+            }
+            return self.close_thing(thing);
+        };
+        next.gap = if at == 0 {
+            Text::from(next.gap.as_str().trim_start_matches(SPACE))
+        } else if !loose.is_empty() || has_comment(next.gap.as_str()) {
+            Text::from(glue(&loose, next.gap.as_str(), newline))
+        } else if gap.is_empty() {
+            if next.gap.is_empty() {
+                Text::from(" ")
+            } else {
+                next.gap
+            }
+        } else {
+            gap
+        };
+        self.put_parts(thing, at, 2, vec![next])
+    }
+
+    /// Puts comments that belong to nobody behind a thing.
+    fn add_behind(&mut self, thing: ThingId, comments: &str) -> Result<(), EditError> {
+        let newline = self.tree.newline;
+        let found = self.tree.things.get(&thing).ok_or(Broken)?;
+        if found.frame.separator {
+            let rest = glue(comments, found.frame.rest.as_str(), newline);
+            let rest = Text::from(glue_separator(&rest, newline));
+            let frame = Frame {
+                rest,
+                ..found.frame.clone()
+            };
+            return self.apply(Change::Frame { thing, frame });
+        }
+        let list = found.list.ok_or(Broken)?;
+        let tail = glue(comments, &self.tail(list)?, newline);
+        self.set_tail(list, &tail)
+    }
+
+    /// Makes sure that a thing ends where it should: an empty one needs a `--`, and a line comment
+    /// at its end a new line.
+    fn close_thing(&mut self, thing: ThingId) -> Result<(), EditError> {
+        let newline = self.tree.newline;
+        let found = self.tree.things.get(&thing).ok_or(Broken)?;
+        let mut frame = found.frame.clone();
+        let list = found.list.ok_or(Broken)?;
+        if found.parts.is_empty() && !frame.separator {
+            frame.separator = true;
+        }
+        if !frame.separator {
+            let tail = self.tail(list)?;
+            return self.set_tail(list, &tail);
+        }
+        let ends_open = self.ends_open(thing);
+        if ends_open {
+            let rest = glue("//", frame.rest.as_str(), newline);
+            frame.rest = Text::from(rest.strip_prefix("//").unwrap_or(&rest));
+        }
+        frame.rest = Text::from(glue_separator(frame.rest.as_str(), newline));
+        self.set_frame(thing, frame)
+    }
+}
+
+/// Makes sure that a line comment does not swallow the `--` behind it.
+fn glue_separator(rest: &str, newline: &str) -> String {
+    let closed = glue(rest, "--", newline);
+    closed.strip_suffix("--").unwrap_or(rest).to_owned()
+}

@@ -19,8 +19,8 @@ use crate::trouble::Trouble;
 
 /// The deepest brackets in a scene, also the ones of a type inside a type. The reader and the
 /// things that are made from it call themselves for each one, and a file could otherwise use up
-/// the stack.
-const DEEPEST: usize = 256;
+/// the stack. The writer leaves out what stands deeper than this, without a word.
+const DEEPEST: usize = 254;
 
 /// The most things, names and components in a scene. The reader needs about 400 bytes for each, and
 /// the smallest one takes three signs in the file. Ordinary things have four or five.

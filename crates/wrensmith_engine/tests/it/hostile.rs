@@ -114,9 +114,7 @@ fn a_world_of_bevy_stays_out_of_the_view() -> Outcome {
                 break;
             }
         }
-        let (_, picture) = running.settle();
-        let input = running.engine.input(view(66, 66, 1.0));
-        let picture = picture.map_or_else(|| running.wait_for_picture(input, |_| true), Ok)?;
+        let picture = running.settle()?;
         assert!(!is_red(middle(&picture)), "{file} changed the background");
         still_works(&running)?;
     }
@@ -158,7 +156,7 @@ fn a_model_that_goes_too_deep_is_refused() -> Outcome {
     running.load("assets/a.bsn")?;
     running.hear_problem("inside each other")?;
     running.load("assets/b.bsn")?;
-    running.settle();
+    running.settle()?;
     assert!(running.news().is_none(), "it is no problem");
     still_works(&running)
 }

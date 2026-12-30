@@ -229,6 +229,23 @@ Every edit is a command, whoever makes it ([ADR 0020](adr/0020-commands-and-undo
 The engine runs commands and keeps the list for undo. Menus, shortcuts, the command
 palette and the MCP tools come from the same register.
 
+The crate `wrensmith_scene` does this for scenes, without Bevy
+([ADR 0042](adr/0042-scene-document.md)). The engine does not use it yet.
+
+- **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
+  the text in one place.
+- **A thing** has a number that stays the same through edits, undo, a crash and a file that is read
+  again. It never stands in the file.
+- **After each command** the engine hears which things came, moved, changed and went, and brings the
+  world of Bevy along.
+- **Each open scene** has its list of steps, with names and authors. A drag is one step. The list has a limit
+  for memory.
+- **A crash** loses nothing that was written as recovery data, in the data folder of the user.
+- **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
+
+`wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
+with it too.
+
 ### Changes while the game runs
 
 Values go straight to the running game, changed assets are loaded again, and the code of
@@ -456,6 +473,8 @@ sequenceDiagram
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
+| `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
