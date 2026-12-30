@@ -58,10 +58,10 @@ impl Workspace {
         }
     }
 
-    /// Gives every split the sizes that its shares mean in this window.
-    pub(super) fn divide_splits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for side in Side::ALL {
-            for split in self.splits(side, cx) {
+    /// Gives the splits of some sides the sizes that their shares mean in this window.
+    fn divide_splits(&mut self, sides: &[Side], window: &mut Window, cx: &mut Context<Self>) {
+        for side in sides {
+            for split in self.splits(*side, cx) {
                 self.area.update(cx, |area, cx| {
                     area.set_split_sizes(split.node, split.wanted, window, cx);
                 });
@@ -116,8 +116,16 @@ impl Workspace {
             // The tabs that a person can take away depend on what is hidden.
             cx.notify();
         });
-        self.applied = Some(fitted);
+        let before = self.applied.replace(fitted);
         self.room = Some(room);
+        // A closed side has no size, so the shares of a file wait until it opens. The middle is
+        // always open, and new when the whole layout is.
+        let opens = |side: &Side| match before {
+            None => true,
+            Some(before) => before.get(*side).is_none() && fitted.get(*side).is_some(),
+        };
+        let opened: Vec<_> = Side::ALL.into_iter().filter(opens).collect();
+        self.divide_splits(&opened, window, cx);
         self.is_filled = self.is_filling(cx);
         for slot in self.slots.all() {
             let abilities = self.abilities(slot.read(cx).name(), cx);

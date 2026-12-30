@@ -51,6 +51,14 @@ struct Unusable {
     named: BTreeSet<String>,
 }
 
+/// The layouts with a name, as the file has them.
+#[derive(Debug, Default)]
+pub(super) struct Named {
+    pub(super) usable: Vec<NamedLayout>,
+    /// The names of the others, or nothing when the file does not say which names it has.
+    pub(super) unusable: Option<BTreeSet<String>>,
+}
+
 impl Files {
     pub(super) fn new(folders: &Folders) -> Self {
         Self {
@@ -153,17 +161,22 @@ impl Files {
 
     /// Reads the layouts with a name. One that cannot be used stays in the file, and nobody is
     /// offered it.
-    pub(super) fn read_named(&self) -> Vec<NamedLayout> {
-        let mut named = usable(self.disk.read_named()).unwrap_or_default();
-        named.retain(|layout| {
-            let works = parse(&layout.panels).is_some();
-            if !works {
-                tracing::warn!("a layout with a name cannot be read");
-                self.unusable().named.insert(layout.name.clone());
-            }
-            works
-        });
-        named
+    pub(super) fn read_named(&self) -> Named {
+        let Some(named) = usable(self.disk.read_named()) else {
+            return Named::default();
+        };
+        let (usable, others): (Vec<_>, Vec<_>) = named
+            .into_iter()
+            .partition(|layout| parse(&layout.panels).is_some());
+        let others: BTreeSet<_> = others.into_iter().map(|layout| layout.name).collect();
+        for _ in &others {
+            tracing::warn!("a layout with a name cannot be read");
+        }
+        self.unusable().named.extend(others.iter().cloned());
+        Named {
+            usable,
+            unusable: Some(others),
+        }
     }
 }
 
@@ -254,10 +267,18 @@ mod tests {
             save("Two"),
         ];
         let answers = changes.map(|change| files.change(change));
-        assert!(files.read_named().is_empty(), "nothing is written yet");
+        assert!(
+            files.read_named().usable.is_empty(),
+            "nothing is written yet"
+        );
         files.work();
         assert!(answers.iter().all(|it| matches!(it.try_recv(), Ok(Ok(())))));
-        let names: Vec<_> = files.read_named().into_iter().map(|it| it.name).collect();
+        let names: Vec<_> = files
+            .read_named()
+            .usable
+            .into_iter()
+            .map(|it| it.name)
+            .collect();
         assert_eq!(names, ["Two"]);
     }
 

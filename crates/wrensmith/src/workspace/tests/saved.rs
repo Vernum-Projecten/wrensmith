@@ -232,6 +232,30 @@ fn a_window_does_not_bring_back_the_name_of_a_deleted_layout(cx: &mut TestAppCon
     assert_eq!(saved(around.path()).unwrap().name, None);
 }
 
+/// A name that cannot be found is not deleted when nobody could read all the names.
+#[gpui_kit::test]
+fn a_window_keeps_its_name_when_the_named_layouts_cannot_be_read(cx: &mut TestAppContext) {
+    let unusable = "version = 1\n[[layout]]\nname = \"Mine\"\npanels = \"{\"\n";
+    for text in ["version = 9\n", "[[layout", unusable] {
+        let around = tempfile::tempdir().unwrap();
+        let mut first = cx.new_app();
+        let window = start(around.path(), &mut first);
+        save_as_mine(window, &mut first);
+        wait(&mut first);
+        first.quit();
+        fs::write(around.path().join("data/layouts.toml"), text).unwrap();
+        let mut second = cx.new_app();
+        let window = start(around.path(), &mut second);
+        let name = name_of(&workspace(&second), &second);
+        assert_eq!(name.as_deref(), Some("Mine"), "{text}");
+        act(window, toggle("scene"), &mut second);
+        act(window, CloseWindow, &mut second);
+        second.quit();
+        let kept = saved(around.path()).unwrap().name;
+        assert_eq!(kept.as_deref(), Some("Mine"), "{text}");
+    }
+}
+
 #[gpui_kit::test]
 fn a_layout_that_was_not_written_is_tried_again_at_the_end(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();

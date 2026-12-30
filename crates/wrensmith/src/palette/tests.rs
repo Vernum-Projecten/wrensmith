@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use gpui_kit::component::WindowExt;
+use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     Action, AnyWindowHandle, AppContext, MouseButton, Pixels, Point, Role, TestAppContext, point,
@@ -146,6 +146,36 @@ fn an_open_menu_closes_when_the_palette_opens(cx: &mut TestAppContext) {
         press(window, "escape", cx);
         let after = cx.update_window(window, |_, window, cx| window.focused(cx));
         assert!(after.unwrap() == *before.as_ref().unwrap(), "{button}");
+    }
+}
+
+/// GPUI Kit draws the chosen row in grey, and ours has the blue of every other list.
+#[gpui_kit::test]
+fn the_blue_follows_the_arrow_keys(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    open(window, cx);
+    for (key, chosen) in [("down", 1), ("down", 2), ("up", 1), ("a", 0)] {
+        press(window, key, cx);
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let row = window.find_all_by_role(Role::ListBoxOption)[chosen].clone();
+            assert_eq!(row.selected(), Some(true), "{key}");
+            let quads = window.painted_quads().into_iter();
+            let blue = quads.filter(|quad| quad.background == cx.theme().list_active.into());
+            // GPUI can draw one of them in several pieces.
+            let mut blue: Vec<_> = blue.map(|quad| quad.bounds).collect();
+            blue.dedup();
+            let [quad] = blue[..] else {
+                panic!("{key}: {blue:?}");
+            };
+            let scale = window.scale_factor();
+            let wrong = |one: Pixels, other: Pixels| (one - other).abs() > px(1.);
+            let (seen, row) = (quad.map(|it| px(it.as_f32() / scale)), row.bounds());
+            assert!(!wrong(seen.left(), row.left()) && !wrong(seen.right(), row.right()));
+            assert!(!wrong(seen.top(), row.top()) && !wrong(seen.bottom(), row.bottom()));
+        })
+        .unwrap();
     }
 }
 

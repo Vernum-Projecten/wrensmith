@@ -14,6 +14,7 @@ pub(crate) mod shape;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -27,7 +28,7 @@ use crate::menus::{self, MenuName};
 use crate::messages::{self, Message, Offer, Topic, words};
 use crate::tasks;
 use crate::workspace::Workspace;
-use files::{Change, Files};
+use files::{Change, Files, Named};
 use shape::Arrangement;
 
 pub(crate) use commands::{
@@ -38,7 +39,7 @@ pub(crate) use files::write;
 /// The files, and what they said before the first window opened.
 pub(crate) struct Before {
     files: Arc<Files>,
-    named: Vec<NamedLayout>,
+    named: Named,
 }
 
 impl Before {
@@ -57,6 +58,8 @@ struct Layouts {
     files: Option<Arc<Files>>,
     /// The layouts that a person saved, in the order of their names.
     named: Vec<NamedLayout>,
+    /// The names in the file that nobody is offered, or nothing when they are not known.
+    unusable: Option<BTreeSet<String>>,
     open: Vec<WeakEntity<Workspace>>,
 }
 
@@ -66,7 +69,8 @@ impl Global for Layouts {}
 pub(crate) fn connect(before: Before, cx: &mut App) {
     let this = cx.default_global::<Layouts>();
     this.files = Some(before.files);
-    this.named = before.named;
+    this.named = before.named.usable;
+    this.unusable = before.named.unusable;
     list(cx);
 }
 
@@ -131,6 +135,16 @@ pub(crate) fn named(name: &str, cx: &App) -> Option<Arrangement> {
     files::parse(&layout.panels)
 }
 
+/// Whether a layout with this name is gone. One that could not be read still has its name.
+pub(crate) fn is_deleted(name: &str, cx: &App) -> bool {
+    let Some(layouts) = cx.try_global::<Layouts>() else {
+        return true;
+    };
+    let others = layouts.unusable.as_ref();
+    let is_known = layouts.named.iter().any(|layout| layout.name == name);
+    !is_known && others.is_some_and(|others| !others.contains(name))
+}
+
 /// Keeps a layout under a name, in place of an earlier one with that name.
 pub(crate) fn save_named(layout: NamedLayout, cx: &mut App) {
     let named = &mut cx.default_global::<Layouts>().named;
@@ -145,6 +159,9 @@ pub(crate) fn save_named(layout: NamedLayout, cx: &mut App) {
 pub(crate) fn remove_named(name: &SharedString, cx: &mut App) {
     let this = cx.default_global::<Layouts>();
     this.named.retain(|layout| layout.name != name.as_ref());
+    if let Some(others) = &mut this.unusable {
+        others.remove(name.as_ref());
+    }
     let open = this.open.clone();
     for window in open.iter().filter_map(WeakEntity::upgrade) {
         window.update(cx, |window, cx| window.forget(name, cx));

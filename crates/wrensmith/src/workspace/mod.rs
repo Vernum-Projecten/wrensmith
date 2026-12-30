@@ -89,7 +89,7 @@ impl Workspace {
         // A layout can be deleted while another project is open.
         let name = known_name
             .clone()
-            .filter(|name| layouts::named(name, cx).is_some());
+            .filter(|name| !layouts::is_deleted(name, cx));
         let is_forgotten = name != known_name;
         let slots = Slots::new(kinds, cx.weak_entity());
         let strip = Rc::new(Cell::new(Pixels::ZERO));
@@ -170,7 +170,6 @@ impl Workspace {
             tracing::error!(%error, "a layout was not used");
         }
         self.arrange(window, cx);
-        self.divide_splits(window, cx);
     }
 
     /// Returns the layout as the files keep it: with the sizes that the person wants.

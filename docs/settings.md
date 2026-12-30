@@ -159,7 +159,8 @@ remembers:
   A new panel gets its usual place.
 - A layout with a name that cannot be read is not offered. It stays in the file, and the log says
   so. The file is copied beside itself before you replace that layout. You cannot use the name of
-  the layout of the app. When a layout is deleted, a project that used it keeps its panels and loses the name.
+  the layout of the app. When a layout is deleted, a project that used it keeps its panels and
+  loses the name. It keeps the name when the file with the names cannot be read.
 - When the panels of a window cannot be written, the app tries again with the next change and when
   it ends.
 - A file that is broken or from a newer Wrensmith is not used. The panels then stand where they
