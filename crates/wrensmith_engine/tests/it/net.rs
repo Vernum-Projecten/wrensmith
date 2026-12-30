@@ -234,6 +234,10 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
 
 /// Together they would take twice the limit, and more than one of them fits.
 #[test]
+#[cfg_attr(
+    windows,
+    ignore = "without a graphics card the pictures stay in the memory of the engine, so it ends (#147)"
+)]
 fn files_that_do_not_fit_in_memory_are_left_out() -> Outcome {
     const LIMIT: &str = "3000";
     const PICTURES: usize = 12;
