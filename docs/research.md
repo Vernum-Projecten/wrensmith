@@ -1262,6 +1262,12 @@ Git 2.54:
   the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
   `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
   2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
+  2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
+  <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
+- Tried on macOS 27.2 on 2026-12-30 with Git 2.54.0: a commit signed with an SSH key, a project from a real
+  OpenSSH 10.5 server on the same computer with a new server and a key with a passphrase, and Git LFS 3.8.1
+  for looking, committing and throwing away. A hardware key and the key store of a system were not tried.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
