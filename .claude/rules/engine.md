@@ -7,8 +7,8 @@ paths: ["crates/wrensmith_engine/**"]
 # Engine code
 
 - This is the only crate that uses Bevy. No Bevy type crosses `wrensmith_link`.
-- This is our own engine (ADR 0013). A small Jackdaw crate may be a dependency,
-  behind a type of our own. Its editor crates may not.
+- This is our own engine (ADR 0013), with no part of another editor in it (ADR 0041). Undo is our own,
+  and scene files use Bevy's reader. `jackdaw_bsn` only reads until #148 replaces it.
 - Use published crates that all target the same Bevy minor version.
 - One plugin per subject. Components hold data and systems hold behaviour.
 - A system asks for only the data it needs. State its order where the order

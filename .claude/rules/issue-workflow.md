@@ -105,7 +105,7 @@ Labels carry what the platform has no field for. Bootstrap them once with
   small and meaningful.
 - **Workflow:** `on-hold` (the owner decided to wait, so nobody starts on it until the
   owner removes the label), `security`, `dependencies` (Dependabot), `blocked-upstream`
-  (waits on a Bevy, Jackdaw, GPUI or vendor CLI change), `research`
+  (waits on a Bevy, GPUI or vendor CLI change), `research`
   (an investigation whose deliverable is cited evidence and a
   recommendation), `accessibility` (something that is hard or impossible to use
   for people with a disability).
