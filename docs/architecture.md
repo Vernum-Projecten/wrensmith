@@ -531,6 +531,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
+| `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |

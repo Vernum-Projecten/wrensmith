@@ -47,6 +47,7 @@ process-wrap = { workspace = true, features = ["creation-flags", "job-object", "
 win32job.workspace = true
 windows-registry.workspace = true
 winsafe.workspace = true
+wrensmith_console.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

@@ -12029,6 +12029,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_console"
+version = "0.0.0"
+dependencies = [
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "wrensmith_desktop"
 version = "0.0.0"
 dependencies = [
@@ -12126,6 +12133,7 @@ dependencies = [
  "win32job",
  "windows-registry 0.101.0",
  "winsafe",
+ "wrensmith_console",
  "wrensmith_project",
 ]
 

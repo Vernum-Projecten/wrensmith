@@ -967,7 +967,10 @@ What other terminals let a program do, by their own documentation:
   [test of VS Code](https://github.com/microsoft/vscode/blob/main/copilot_shim/tests/conpty.rs) says that a
   test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
 - We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
-  only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call.
+  only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
+  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
+  ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
 ## AI models on the user's own computer
 

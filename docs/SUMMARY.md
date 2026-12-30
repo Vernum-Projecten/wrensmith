@@ -70,3 +70,4 @@
   - [0041: No parts of another editor in our engine](adr/0041-no-jackdaw.md)
   - [0042: A scene is a document that keeps every byte](adr/0042-scene-document.md)
   - [0043: What the terminal lets a program do](adr/0043-terminal.md)
+  - [0044: One small crate calls Windows for Ctrl+C](adr/0044-one-crate-with-unsafe.md)
