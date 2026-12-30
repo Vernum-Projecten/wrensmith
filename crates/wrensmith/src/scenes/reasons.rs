@@ -15,6 +15,18 @@ pub(crate) fn told(problem: &Problem) -> SharedString {
     words(problem.reason.as_ref(), &problem.text).into()
 }
 
+/// Returns the path of a file that has no place in the project, as the scene has it.
+pub(crate) fn path_outside(problem: &Problem) -> Option<&str> {
+    let reason = problem.reason.as_ref().filter(|_| problem.file.is_none())?;
+    let place = match reason.code {
+        ReasonCode::FileMissing | ReasonCode::FileOutside | ReasonCode::FileOfUnknownKind => 0,
+        // Before it stands what went wrong.
+        ReasonCode::FileRefused | ReasonCode::FileBroken => 1,
+        _ => return None,
+    };
+    Some(reason.values.get(place)?.as_str())
+}
+
 /// Says a reason in plain words. A newer engine can have one that this app does not know, and then
 /// its own words stand here.
 pub(super) fn words(reason: Option<&Reason>, english: &message::Text) -> String {
@@ -90,4 +102,28 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::SystemRefused => Text::new("reason.system_refused"),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use wrensmith_link::message::{PathInProject, Reason, ReasonCode, Text};
+
+    use super::path_outside;
+    use crate::engine::Problem;
+
+    #[test]
+    fn a_file_without_a_place_in_the_project_has_its_path() {
+        let of = |file: Option<PathInProject>, reason| {
+            let (text, reason) = (Text::shortened("It is gone."), Some(reason));
+            path_outside(&Problem { file, text, reason }).map(ToOwned::to_owned)
+        };
+        let outside = Reason::new(ReasonCode::FileOutside).with("../a.png");
+        assert_eq!(of(None, outside.clone()).as_deref(), Some("../a.png"));
+        let refused = Reason::new(ReasonCode::FileRefused).with("It is locked.");
+        assert_eq!(of(None, refused.clone()), None);
+        let refused = refused.with("../a.png");
+        assert_eq!(of(None, refused).as_deref(), Some("../a.png"));
+        let file = PathInProject::try_from("assets/a.png".to_owned()).unwrap();
+        assert_eq!(of(Some(file), outside), None);
+    }
 }

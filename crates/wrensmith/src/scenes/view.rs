@@ -28,7 +28,7 @@ pub(super) struct SceneView {
     pub(super) project: Entity<Project>,
     pub(super) engine: Entity<Engine>,
     pub(super) scene: PathInProject,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     /// The tab is in front of the others.
     is_in_front: bool,
     /// The picture on the screen. It stays while the engine starts again.
@@ -64,12 +64,9 @@ impl SceneView {
                 cx.observe_window_visibility(window, |this, _, window, cx| {
                     this.tell(window, cx);
                 }),
-                cx.on_focus_in(&focus, window, |this, window, cx| {
-                    this.tell(window, cx);
-                    this.tell_focus(true, window, cx);
-                }),
+                cx.on_focus_in(&focus, window, Self::tell),
                 cx.on_focus_out(&focus, window, |this, _, window, cx| {
-                    this.tell_focus(false, window, cx);
+                    this.tell_focus(window, cx);
                 }),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
@@ -89,7 +86,7 @@ impl SceneView {
 
     /// Lets the engine draw for this view, or not when nobody sees it. Two views can stand beside
     /// each other, and then the one with the focus has it.
-    fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_seen = self.is_in_front && window.is_visible();
         let is_in_use = self.focus.contains_focused(window, cx);
         let scene = &self.scene;
@@ -100,6 +97,7 @@ impl SceneView {
                 engine.show(scene, cx);
             }
         });
+        self.tell_focus(window, cx);
     }
 
     fn take_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -142,6 +140,7 @@ impl Document for SceneView {
         if !is_seen {
             // A large picture would stay in the memory for each open tab.
             self.drop_picture(window);
+            self.held = Held::default();
         }
         self.tell(window, cx);
     }
@@ -152,10 +151,6 @@ impl Render for SceneView {
         let is_live = self.is_live(cx);
         let label = Text::new("scene.view").with(&[("name", &name(&self.scene))]);
         let picture = self.picture.clone();
-        if !is_live {
-            // The next engine knows of nothing that is down.
-            self.held = Held::default();
-        }
         let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
         let measured = canvas(
@@ -168,9 +163,7 @@ impl Render for SceneView {
                 window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
             move |bounds, hitbox, window, _| {
-                if is_live {
-                    inputs::listen(&own, &hitbox, window);
-                }
+                inputs::listen(&own, &hitbox, window);
                 if let Some(picture) = picture {
                     paint(picture, bounds, window);
                 }

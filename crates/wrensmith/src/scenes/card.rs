@@ -172,7 +172,9 @@ impl SceneView {
         };
         button(id, name)
             .primary()
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
+                // The button goes with the card.
+                this.focus.focus(window, cx);
                 let scene = &this.scene;
                 match way {
                     Way::Decide => this.project.update(cx, |project, cx| project.ask_again(cx)),
@@ -182,6 +184,7 @@ impl SceneView {
                     Way::StartAgain => this.engine.update(cx, crate::engine::Engine::start_again),
                     Way::ShowThis => this.engine.update(cx, |engine, cx| engine.show(scene, cx)),
                 }
+                this.tell_focus(window, cx);
             }))
     }
 }

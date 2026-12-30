@@ -14,12 +14,14 @@
 //! - `screen`: its pictures
 
 mod blame;
+mod closed;
 mod problems;
 mod process;
 mod screen;
 mod tries;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -36,6 +38,7 @@ use wrensmith_project::trust::TrustedProject;
 
 use crate::tools;
 use blame::{Ends, With};
+use closed::Closed;
 use problems::Problems;
 use process::Process;
 use tries::Tries;
@@ -60,6 +63,13 @@ pub(crate) struct Engine {
     has_focus: bool,
     view: Option<ViewSize>,
     scenes: BTreeMap<PathInProject, Scene>,
+    /// The scenes that have a tab and were in front once.
+    tabs: BTreeSet<PathInProject>,
+    closed: Closed,
+    /// Whether the scenes are known that ended an engine before the project was opened.
+    knows_left_closed: bool,
+    /// The scene that ended an engine and that a person opened again. No picture showed it yet.
+    on_trial: Option<PathInProject>,
     ends: Ends,
     problems: Problems,
     tries: Tries,
@@ -74,6 +84,8 @@ pub(crate) struct Engine {
 #[derive(Clone, Eq, PartialEq)]
 struct Trusted {
     folder: ProjectFolder,
+    /// The same folder, for the files of the app.
+    place: PathBuf,
     bevy: Version,
 }
 
@@ -161,6 +173,10 @@ impl Engine {
             has_focus: false,
             view: None,
             scenes: BTreeMap::new(),
+            tabs: BTreeSet::new(),
+            closed: Closed::new(),
+            knows_left_closed: false,
+            on_trial: None,
             ends: Ends::default(),
             problems: Problems::default(),
             tries: Tries::default(),
@@ -180,9 +196,13 @@ impl Engine {
     pub(crate) fn allow(&mut self, _: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
         // As `cargo run` does it, the files of a game are beside its `Cargo.toml`.
         let folder = game.manifest.absolute().parent();
-        let folder = folder.and_then(|it| ProjectFolder::try_from(it.as_os_str().to_owned()).ok());
-        let game = folder.map(|folder| Trusted {
+        let folder = folder.and_then(|it| {
+            let folder = ProjectFolder::try_from(it.as_os_str().to_owned()).ok()?;
+            Some((folder, it.to_owned()))
+        });
+        let game = folder.map(|(folder, place)| Trusted {
             folder,
+            place,
             bevy: match &game.bevy.version {
                 BevyVersion::Exact(version) => version.clone(),
                 // Without a lock file Cargo takes the newest one that fits, and the engine too.
@@ -202,6 +222,8 @@ impl Engine {
         self.game = None;
         self.stop(cx);
         self.scenes.clear();
+        self.knows_left_closed = false;
+        self.on_trial = None;
         self.ends = Ends::default();
         self.problems = Problems::default();
         cx.notify();
@@ -210,6 +232,7 @@ impl Engine {
     /// Draws this scene from now on, and starts the engine when it does not run.
     pub(crate) fn show(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         let was_seen = std::mem::replace(&mut self.is_seen, true);
+        self.tabs.insert(scene.clone());
         if self.front.as_ref() != Some(scene) {
             self.front = Some(scene.clone());
             self.screen.update(cx, |screen, _| screen.clear());
@@ -231,6 +254,8 @@ impl Engine {
     /// Notes that nobody sees a scene any more, because another tab or window is over it.
     pub(crate) fn hide(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         if self.is_seen && self.front.as_ref() == Some(scene) {
+            // Nobody hears any more when something goes up.
+            self.input(scene, Input::AllReleased {});
             self.set_focus(scene, false);
             self.is_seen = false;
             self.pictures = None;
@@ -241,13 +266,17 @@ impl Engine {
     /// Forgets a scene whose tab closed.
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.ends.forget(scene);
+        self.tabs.remove(scene);
         self.let_go(scene, cx);
     }
 
     fn let_go(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.hide(scene, cx);
-        self.scenes.remove(scene);
-        self.problems.forget(scene);
+        // Only a person can open one that ended the engine, also in a new tab.
+        if !matches!(self.scenes.get(scene), Some(Scene::LeftClosed)) {
+            self.scenes.remove(scene);
+            self.problems.forget(scene);
+        }
         if self.front.as_ref() == Some(scene) {
             self.front = None;
             self.loading = None;
@@ -285,15 +314,22 @@ impl Engine {
     }
 
     /// Notes whether the keyboard belongs to the view of a scene.
-    pub(crate) fn set_focus(&mut self, scene: &PathInProject, has: bool) {
-        if self.front.as_ref() == Some(scene) && self.has_focus != has {
+    ///
+    /// Returns whether that is new.
+    pub(crate) fn set_focus(&mut self, scene: &PathInProject, has: bool) -> bool {
+        let is_new = self.front.as_ref() == Some(scene) && self.has_focus != has;
+        if is_new {
             self.has_focus = has;
             self.input(scene, Input::Focus { has });
         }
+        is_new
     }
 
     /// Opens the file of a scene once more. The person can have changed it, or wants another try.
     pub(crate) fn open_again(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if matches!(self.scenes.remove(scene), Some(Scene::LeftClosed)) {
+            self.on_trial = Some(scene.clone());
+        }
         // The engine shows a scene that is open as it was.
         self.let_go(scene, cx);
         self.show(scene, cx);
@@ -337,7 +373,7 @@ impl Engine {
 
     /// Returns everything that the engine said about the open scenes and about itself.
     pub(crate) fn problems(&self) -> impl Iterator<Item = &Problem> {
-        self.problems.iter()
+        self.problems.of_all(&self.tabs)
     }
 
     /// Whether the tab in front waits for its scene. One that crashed the engine stays closed.
@@ -375,8 +411,17 @@ impl Engine {
         };
         let programs = tools::programs(cx);
         let folders = tools::folders(cx);
+        let game = self.game.as_ref().filter(|_| !self.knows_left_closed);
+        let left_closed = game.and_then(|game| Closed::find(game.place.clone(), cx));
         self.work = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(pause).await;
+            if let Some(left_closed) = left_closed {
+                let found = left_closed.await;
+                let goes_on = this.update(cx, |this, cx| this.take_left_closed(found, cx));
+                if !goes_on.unwrap_or(false) {
+                    return;
+                }
+            }
             // The window can close at any moment, and the engine ends with it.
             let (Some(programs), Some(folders)) = (programs.await, folders) else {
                 drop(this.update(cx, |this, cx| this.gave_up(Some(Why::NoPrograms), cx)));
@@ -411,6 +456,27 @@ impl Engine {
             }
         }));
         cx.notify();
+    }
+
+    /// Leaves these scenes closed, and says whether the engine is still needed.
+    fn take_left_closed(&mut self, found: BTreeSet<PathInProject>, cx: &mut Context<Self>) -> bool {
+        self.knows_left_closed = true;
+        for scene in found {
+            self.scenes.entry(scene).or_insert(Scene::LeftClosed);
+        }
+        let is_wanted = self.is_wanted();
+        if !is_wanted {
+            self.stage = Stage::Rests;
+        }
+        cx.notify();
+        is_wanted
+    }
+
+    fn remember(&self, scene: &PathInProject, is_closed: bool, cx: &mut Context<Self>) {
+        if let Some(game) = &self.game {
+            let place = game.place.clone();
+            self.closed.remember(place, scene.clone(), is_closed, cx);
+        }
     }
 
     fn did_not_join(&mut self, why: Why, cx: &mut Context<Self>) {
@@ -539,6 +605,12 @@ impl Engine {
                 }
                 let told = this.update(cx, |this, cx| {
                     this.ends.works();
+                    if this.on_trial.is_some() && this.on_trial == this.front {
+                        this.on_trial = None;
+                        if let Some(scene) = this.front.clone() {
+                            this.remember(&scene, false, cx);
+                        }
+                    }
                     this.screen.update(cx, |_, cx| cx.notify());
                 });
                 if told.is_err() {
@@ -563,6 +635,12 @@ impl Engine {
                 reason,
             }) => {
                 let problem = Problem { file, text, reason };
+                // The engine can still tell about a scene whose tab closed. The card of one that
+                // ends the engine says why.
+                let is_open = scene.as_ref().is_none_or(|scene| self.tabs.contains(scene));
+                if !is_open && !problem.is_fatal() {
+                    return;
+                }
                 if !self.problems.add(scene, problem) {
                     return;
                 }
@@ -574,21 +652,23 @@ impl Engine {
     }
 
     /// Leaves a scene closed when the engine ends because of it.
-    fn find_the_guilty(&mut self, state: &LastState) {
+    fn find_the_guilty(&mut self, state: &LastState, worked: Duration, cx: &mut Context<Self>) {
         let mut suspects = state.suspects();
         let with = match (state.blamed(), suspects.next(), suspects.next()) {
             (Some(scene), ..) => With::Named(scene),
             (None, Some(scene), None) => With::Opening(scene),
             // The next start opens only one of them, and then it is clear.
             (None, Some(_), Some(_)) => return,
-            (None, None, _) => match &self.front {
+            // The last one is in the view. The one in front can be one that did not open.
+            (None, None, _) => match state.scenes().last() {
                 Some(scene) => With::Drawing(scene),
                 None => return,
             },
         };
-        if self.ends.add(with) {
+        if self.ends.add(with, worked) {
             let (With::Named(scene) | With::Opening(scene) | With::Drawing(scene)) = with;
             self.scenes.insert(scene.clone(), Scene::LeftClosed);
+            self.remember(scene, true, cx);
             // The others get all their tries.
             self.tries = Tries::default();
         }
@@ -597,16 +677,17 @@ impl Engine {
     /// Goes on after the engine ended without being asked.
     fn gone(&mut self, how: Gone, state: &LastState, cx: &mut Context<Self>) {
         tracing::warn!(?how, "the engine is gone");
+        let mut worked = Duration::ZERO;
         if let Stage::Runs(running) = &self.stage {
             let now = cx.background_executor().now();
-            let worked = now.saturating_duration_since(running.since);
+            worked = now.saturating_duration_since(running.since);
             self.tries.worked_for(worked);
         }
         if how == Gone::Left(Leaving::NoGraphics) {
             self.gave_up(Some(Why::NoGraphics), cx);
             return;
         }
-        self.find_the_guilty(state);
+        self.find_the_guilty(state, worked, cx);
         self.stop(cx);
         if self.is_wanted() {
             self.begin_after_a_pause(None, cx);

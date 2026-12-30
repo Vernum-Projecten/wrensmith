@@ -3,7 +3,7 @@
 
 //! What the engine says about the open scenes and about itself.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use wrensmith_link::message::{PathInProject, Reason, ReasonCode, Text};
 
@@ -88,13 +88,17 @@ impl Problems {
         self.scenes.get(scene).map_or(&[], Vec::as_slice)
     }
 
-    pub(super) fn iter(&self) -> impl Iterator<Item = &Problem> {
-        self.engine.iter().chain(self.scenes.values().flatten())
+    /// Returns what belongs to the engine and to these scenes.
+    pub(super) fn of_all(&self, open: &BTreeSet<PathInProject>) -> impl Iterator<Item = &Problem> {
+        let scenes = self.scenes.iter().filter(|(scene, _)| open.contains(scene));
+        self.engine.iter().chain(scenes.flat_map(|(_, list)| list))
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use wrensmith_link::message::{PathInProject, Reason, ReasonCode, Text};
 
     use super::{Problem, Problems};
@@ -116,10 +120,12 @@ mod tests {
         assert!(!all.add(Some(one.clone()), missing("a tree")));
         assert!(all.add(Some(two.clone()), missing("a tree")));
         assert!(all.add(None, missing("a card")));
-        assert_eq!(all.iter().count(), 3);
+        let open = BTreeSet::from([one.clone(), two.clone()]);
+        assert_eq!(all.of_all(&open).count(), 3);
+        assert_eq!(all.of_all(&BTreeSet::new()).count(), 1);
         all.forget(&one);
         assert_eq!((all.of(&one).len(), all.of(&two).len()), (0, 1));
         all.forget_the_engine();
-        assert_eq!(all.iter().count(), 1);
+        assert_eq!(all.of_all(&open).count(), 1);
     }
 }

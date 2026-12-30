@@ -33,7 +33,7 @@ impl SceneView {
     }
 
     fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
-        if place.is_over || !self.held.buttons.is_empty() {
+        if !self.held.buttons.is_empty() || (place.is_over && self.is_live(cx)) {
             self.held.is_inside = true;
             if let Some(to) = point_in(at, place.bounds, place.scale) {
                 self.give(Input::PointerMoved { to }, cx);
@@ -69,6 +69,10 @@ impl SceneView {
             return;
         }
         if let Some(key) = Key::of(&event.keystroke.key) {
+            if event.is_held && !self.held.keys.contains(&key) && can_change(key) {
+                // It went down under another name, and Shift came or went since.
+                self.release(|held| can_change(*held), cx);
+            }
             if !self.held.keys.contains(&key) {
                 self.held.keys.push(key);
             }
@@ -87,7 +91,11 @@ impl SceneView {
 
     pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &Context<Self>) {
         if let Some(key) = Key::of(&event.keystroke.key) {
-            self.release(|held| *held == key, cx);
+            if self.held.keys.contains(&key) {
+                self.release(|held| *held == key, cx);
+            } else if can_change(key) {
+                self.release(|held| can_change(*held), cx);
+            }
         }
     }
 
@@ -115,19 +123,39 @@ impl SceneView {
         }
     }
 
-    /// Tells the engine whether the keyboard belongs to this view.
-    pub(super) fn tell_focus(&mut self, has: bool, window: &Window, cx: &mut Context<Self>) {
-        // Without the focus no key is down for the engine.
-        self.held.keys.clear();
+    /// Tells the engine whether the keyboard belongs to this view, when that is new.
+    pub(super) fn tell_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let has = window.is_window_active() && self.focus.contains_focused(window, cx);
         let down = modifiers(window.modifiers());
         let scene = &self.scene;
-        self.engine.update(cx, |engine, _| {
-            engine.set_focus(scene, has);
-            if has {
+        let is_new = self.engine.update(cx, |engine, _| {
+            let is_new = engine.set_focus(scene, has);
+            if is_new && has {
                 engine.input(scene, Input::Modifiers { down });
             }
+            is_new
         });
+        if is_new {
+            // Without the focus no key is down for the engine.
+            self.held.keys.clear();
+        }
     }
+
+    /// Notes that the buttons went up where the view did not hear it, such as over a dialog.
+    fn lift(&mut self, cx: &Context<Self>) {
+        for button in std::mem::take(&mut self.held.buttons) {
+            self.press(button, false, cx);
+        }
+    }
+}
+
+/// Whether a key can have another name when it goes up than when it went down.
+///
+/// GPUI names a key by the sign that it writes, and Shift changes that: `1` becomes `!`, and on a
+/// French keyboard `é` becomes `2`. Only the letters from A to Z keep their name on every keyboard.
+/// GPUI does not say which place on the keyboard it was.
+fn can_change(key: Key) -> bool {
+    matches!(key, Key::Sign(sign) if !sign.is_ascii_alphabetic())
 }
 
 /// Where the view is at the moment of an event.
@@ -152,7 +180,12 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
     window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
         if phase.bubble() {
             let place = at(window);
-            own.update(cx, |view, cx| view.pointer(event.position, place, cx));
+            own.update(cx, |view, cx| {
+                if event.pressed_button.is_none() {
+                    view.lift(cx);
+                }
+                view.pointer(event.position, place, cx);
+            });
         }
     });
     let own = view.clone();
@@ -166,8 +199,10 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
         let place = at(window);
         if phase.bubble() && place.is_over {
             own.update(cx, |view, cx| {
-                view.pointer(event.position, place, cx);
-                view.press(event.button, true, cx);
+                if view.is_live(cx) {
+                    view.pointer(event.position, place, cx);
+                    view.press(event.button, true, cx);
+                }
             });
         }
     });
@@ -188,8 +223,16 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
             && hitbox.should_handle_scroll(window)
             && let Some(by) = scroll(event.delta, window.scale_factor())
         {
-            own.update(cx, |view, cx| view.give(Input::Wheel { by }, cx));
-            cx.stop_propagation();
+            let is_live = own.update(cx, |view, cx| {
+                let is_live = view.is_live(cx);
+                if is_live {
+                    view.give(Input::Wheel { by }, cx);
+                }
+                is_live
+            });
+            if is_live {
+                cx.stop_propagation();
+            }
         }
     });
 }

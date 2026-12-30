@@ -152,7 +152,9 @@ sequenceDiagram
   app opens the scene once more, and leaves it closed when the engine ends a second time in a row
   while it opens. Any picture shows that the engine works, and then the counting begins anew, also
   after the tab closed or the person started the 3D view again. A scene that ends the engine after
-  its first picture stays closed after the third time, however much time is between them. Then the
+  its first picture stays closed after the third time. An hour of work in between begins that
+  counting anew. `scenes.toml` in the data folder keeps these scenes, so the project opens the next
+  time without starting them, until a person opens one again and a picture shows it. Then the
   pauses begin anew for the other scenes.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the

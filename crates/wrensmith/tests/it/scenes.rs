@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, AppContext, KeyUpEvent, Keystroke, Modifiers, MouseButton, Role, ScrollDelta,
-    ScrollEvent, TestAppContext, VisualTestContext, Window, point, px,
+    AnyWindowHandle, AppContext, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Role,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, px,
 };
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
@@ -498,4 +498,159 @@ fn the_pointer_the_wheel_and_the_keys_go_to_the_engine(cx: &mut TestAppContext) 
     ];
     wait_so("the keys", cx, |_| came(&desk, &keys));
     assert!(!inputs(&desk).iter().any(|it| it.contains("Tab")));
+}
+
+fn key(name: &str) -> Keystroke {
+    Keystroke {
+        key: name.into(),
+        modifiers: Modifiers::default(),
+        key_char: None,
+    }
+}
+
+fn key_down(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    VisualTestContext::from_window(window, cx).simulate_event(KeyDownEvent {
+        keystroke: key(name),
+        is_held: false,
+        prefer_character_input: false,
+    });
+}
+
+fn key_up(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let keystroke = key(name);
+    VisualTestContext::from_window(window, cx).simulate_event(KeyUpEvent { keystroke });
+}
+
+#[gpui_kit::test]
+fn the_view_has_the_keyboard_after_its_scene_opened_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["empty.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("empty.bsn", window, cx);
+    wait_words("This scene is empty", cx);
+    let before = inputs(&desk).len();
+    click("open-again", cx);
+    wait_so("the keyboard", cx, |_| {
+        let mut last = inputs(&desk).into_iter().skip(before);
+        last.rfind(|it| it.contains("Focus")) == Some("Focus { has: true }".into())
+    });
+    // Then the engine hears when it goes, and lets go of every key.
+    VisualTestContext::from_window(window, cx).deactivate_window();
+    wait_so("the end of it", cx, |_| {
+        let mut last = inputs(&desk).into_iter().skip(before);
+        last.rfind(|it| it.contains("Focus")) == Some("Focus { has: false }".into())
+    });
+}
+
+#[gpui_kit::test]
+fn what_goes_up_while_the_engine_is_busy_is_not_lost(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    let inside = view.origin + point(px(10.), px(20.));
+    let none = Modifiers::default();
+    VisualTestContext::from_window(window, cx).simulate_mouse_down(
+        inside,
+        MouseButton::Right,
+        none,
+    );
+    key_down("w", window, cx);
+    // The engine hangs with this one.
+    key_down("z", window, cx);
+    wait_words("The 3D view is busy", cx);
+    VisualTestContext::from_window(window, cx).simulate_mouse_up(inside, MouseButton::Right, none);
+    key_up("w", window, cx);
+    fs::write(desk.path("programs/goes-on"), "").unwrap();
+    let up = [
+        "Button { button: Right, down: false }",
+        "Key { key: Sign('w'), down: false, again: false }",
+    ];
+    wait_so("what went up", cx, |_| came(&desk, &up));
+}
+
+/// The names come from an American, a German and a French keyboard.
+#[gpui_kit::test]
+fn a_key_goes_up_also_when_shift_changed_its_name(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    key_down("w", window, cx);
+    for (down, up) in [("!", "1"), ("2", "@"), ("\u{df}", "?"), ("\u{e9}", "2")] {
+        key_down(down, window, cx);
+        key_up(up, window, cx);
+        let sign = down.chars().next().unwrap();
+        let up = format!("Key {{ key: Sign({sign:?}), down: false, again: false }}");
+        wait_so("the key", cx, |_| came(&desk, &[&up]));
+    }
+    let w = "Key { key: Sign('w'), down: false";
+    assert!(!came(&desk, &[w]), "this one is still down");
+}
+
+#[gpui_kit::test]
+fn a_scene_that_closed_while_it_opened_leaves_no_problems(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["odd-slow.bsn", "island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("odd-slow.bsn", window, cx);
+    wait_so("the question", cx, |_| desk.path("programs/asked").exists());
+    act(window, "panel::CloseTab", cx);
+    fs::write(desk.path("programs/goes-on"), "").unwrap();
+    // The engine told the others before it opens this one.
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let said = words(window, cx);
+    assert!(said.iter().any(|it| it == "0 errors"), "{said:?}");
+}
+
+#[gpui_kit::test]
+fn the_scene_that_was_in_the_view_is_blamed_and_not_a_broken_one(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "mistake.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for times in 1..=3 {
+        go_to("island.bsn", window, cx);
+        wait_so("the engine", cx, |_| starts(&desk).len() == times);
+        wait_for("the picture", cx, draws("island.bsn"));
+        go_to("mistake.bsn", window, cx);
+        click("open-again", cx);
+        wait_words("This scene cannot be opened", cx);
+        end(starts(&desk)[times - 1]);
+        if times < 3 {
+            wait_so("the next engine", cx, |_| starts(&desk).len() == times + 1);
+        }
+    }
+    wait_words("This scene cannot be opened", cx);
+    go_to("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ended_the_engine_stays_closed_with_its_project(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["crash.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("crash.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 2);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    let window = wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 2, "nothing of it started");
+    // The person repaired it.
+    fs::write(desk.path("programs/repaired"), "").unwrap();
+    click("open-again", cx);
+    wait_for("the picture", cx, draws("crash.bsn"));
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    wait_for("the picture", cx, draws("crash.bsn"));
 }

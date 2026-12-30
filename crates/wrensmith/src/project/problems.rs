@@ -11,6 +11,7 @@ use gpui_kit::{
     Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 use wrensmith_build::{BuildMessage, Weight};
+use wrensmith_link::message::PathInProject;
 use wrensmith_project::Foreign;
 
 use super::Project;
@@ -131,11 +132,12 @@ impl Row {
     }
 
     fn of_the_engine(one: &Problem) -> Self {
-        let file = one.file.as_ref();
+        let file = one.file.as_ref().map(PathInProject::as_str);
+        let file = file.or_else(|| reasons::path_outside(one));
         Self {
             is_error: one.is_error(),
             words: reasons::told(one),
-            place: file.map(|file| Foreign::<String>::from(file.as_str()).to_string()),
+            place: file.map(|file| Foreign::<String>::from(file).to_string()),
         }
     }
 }

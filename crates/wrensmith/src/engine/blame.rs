@@ -7,11 +7,15 @@
 //! one end proves nothing, unless the engine could still say what the reason was.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use wrensmith_link::message::PathInProject;
 
-/// So many ends with the same scene open are no chance any more, however much time is between them.
+/// So many ends with the same scene open are no chance any more.
 const MOST_ENDS: u32 = 3;
+
+/// An engine that worked for so long had no trouble with its scene, so the counting begins anew.
+const LONG_WORK: Duration = Duration::from_hours(1);
 
 /// What was open when the engine ended.
 #[derive(Clone, Copy, Debug)]
@@ -33,8 +37,9 @@ pub(super) struct Ends {
 }
 
 impl Ends {
-    /// Notes an end, and says whether the scene stays closed from now on.
-    pub(super) fn add(&mut self, with: With<'_>) -> bool {
+    /// Notes the end of an engine that worked for so long, and says whether the scene stays closed
+    /// from now on.
+    pub(super) fn add(&mut self, with: With<'_>, worked: Duration) -> bool {
         let (scene, is_clear) = match with {
             With::Named(scene) => (scene, true),
             With::Opening(scene) => (scene, self.opening.as_ref() == Some(scene)),
@@ -46,6 +51,9 @@ impl Ends {
             With::Drawing(_) => None,
         };
         let count = self.counts.entry(scene.clone()).or_default();
+        if worked >= LONG_WORK {
+            *count = 0;
+        }
         *count = count.saturating_add(1);
         is_clear || *count >= MOST_ENDS
     }
@@ -66,7 +74,11 @@ impl Ends {
 mod tests {
     use wrensmith_link::message::PathInProject;
 
-    use super::{Ends, With};
+    use std::time::Duration;
+
+    use super::{Ends, LONG_WORK, With};
+
+    const SOON: Duration = Duration::from_secs(5);
 
     fn scenes() -> [PathInProject; 2] {
         ["a.bsn", "b.bsn"].map(|name| PathInProject::try_from(name.to_owned()).unwrap())
@@ -76,22 +88,28 @@ mod tests {
     fn a_scene_that_never_opens_is_known_after_the_second_end() {
         let [a, b] = scenes();
         let mut ends = Ends::default();
-        assert!(!ends.add(With::Opening(&a)));
-        assert!(!ends.add(With::Opening(&b)), "that is another one");
-        assert!(ends.add(With::Opening(&b)));
-        assert!(ends.add(With::Opening(&b)), "a person gave it one more try");
-        assert!(ends.add(With::Named(&a)), "the engine knows it");
+        assert!(!ends.add(With::Opening(&a), SOON));
+        assert!(!ends.add(With::Opening(&b), SOON), "that is another one");
+        assert!(ends.add(With::Opening(&b), SOON));
+        assert!(
+            ends.add(With::Opening(&b), SOON),
+            "a person gave it one more try"
+        );
+        assert!(ends.add(With::Named(&a), SOON), "the engine knows it");
     }
 
     #[test]
     fn two_ends_by_chance_blame_nobody() {
         let [a, _] = scenes();
         let mut ends = Ends::default();
-        assert!(!ends.add(With::Opening(&a)));
+        assert!(!ends.add(With::Opening(&a), SOON));
         ends.works();
-        assert!(!ends.add(With::Opening(&a)), "the engine worked since");
+        assert!(
+            !ends.add(With::Opening(&a), SOON),
+            "the engine worked since"
+        );
         ends.forget(&a);
-        assert!(!ends.add(With::Opening(&a)), "its tab closed since");
+        assert!(!ends.add(With::Opening(&a), SOON), "its tab closed since");
     }
 
     #[test]
@@ -99,15 +117,32 @@ mod tests {
         let [a, b] = scenes();
         let mut ends = Ends::default();
         for _ in 0..2 {
-            assert!(!ends.add(With::Drawing(&a)));
+            assert!(!ends.add(With::Drawing(&a), SOON));
             ends.works();
         }
-        assert!(!ends.add(With::Drawing(&b)), "each one has its own number");
+        assert!(
+            !ends.add(With::Drawing(&b), SOON),
+            "each one has its own number"
+        );
         ends.works();
-        assert!(ends.add(With::Drawing(&a)));
+        assert!(ends.add(With::Drawing(&a), SOON));
         ends.works();
-        assert!(ends.add(With::Drawing(&a)), "a person gave it one more try");
+        assert!(
+            ends.add(With::Drawing(&a), SOON),
+            "a person gave it one more try"
+        );
         ends.forget(&a);
-        assert!(!ends.add(With::Drawing(&a)));
+        assert!(!ends.add(With::Drawing(&a), SOON));
+    }
+
+    #[test]
+    fn hours_of_work_forgive_a_scene() {
+        let [a, _] = scenes();
+        let mut ends = Ends::default();
+        for worked in [SOON, SOON, LONG_WORK, SOON] {
+            assert!(!ends.add(With::Drawing(&a), worked));
+            ends.works();
+        }
+        assert!(ends.add(With::Drawing(&a), SOON));
     }
 }
