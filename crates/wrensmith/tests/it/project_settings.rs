@@ -96,6 +96,28 @@ fn a_later_start_opens_its_project_and_brings_an_open_one_forward(cx: &mut TestA
     cx.quit();
 }
 
+/// Nothing that a person opens goes away, whatever they answer about the one before it (DSK-14).
+#[gpui_kit::test]
+fn folders_that_come_during_a_question_wait_for_it(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let games = ["first", "second", "third"].map(|name| game(&desk, name, ""));
+    start(&desk, cx);
+    open_folder(&games[0], cx);
+    wait_id("trust", cx);
+    start_again(&desk, &games[1], cx);
+    wait_words("“second” comes after this one.", cx);
+    start_again(&desk, &games[2], cx);
+    wait_words("2 more folders come after this one, first “second”.", cx);
+    // Leaving the first one leaves only that one.
+    click("cancel", cx);
+    wait_words("Do you trust “second”?", cx);
+    assert!(window_of("first", cx).is_none());
+    trust("second", cx);
+    wait_words("Do you trust “third”?", cx);
+    trust("third", cx);
+    cx.quit();
+}
+
 /// All windows have the look of the person, whatever project they show. The app does not even read
 /// what a project says, because no setting can stand there yet.
 #[gpui_kit::test]

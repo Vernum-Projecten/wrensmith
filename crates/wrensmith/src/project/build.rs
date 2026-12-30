@@ -12,14 +12,14 @@ use gpui_kit::{App, Context, SharedString, SystemNotification};
 use wrensmith_build::{
     Build, BuildEvent, BuildMessage, Failure, NotStarted, Outcome, Progress, Weight,
 };
-use wrensmith_process::StartError;
+use wrensmith_process::{FindError, StartError};
 use wrensmith_project::Foreign;
 use wrensmith_project::trust::TrustEnded;
 
 use super::Project;
 use super::play::Playing;
 use crate::language::Text;
-use crate::{tasks, tools};
+use crate::{computer, tasks, tools};
 
 /// How often to look what the build has to tell.
 pub(super) const LOOK: Duration = Duration::from_millis(100);
@@ -309,6 +309,9 @@ pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
     match why {
         NotStarted::TrustEnded(why) => Why::Trust(why),
         NotStarted::FolderGone => Why::FolderGone,
+        NotStarted::Cargo(StartError::Find(FindError::ChosenIsNoProgram(file))) => {
+            Why::Other(computer::chosen_does_not_start(&file))
+        }
         NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
         NotStarted::Cargo(
             error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),

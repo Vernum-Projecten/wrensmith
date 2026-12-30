@@ -29,6 +29,8 @@ pub(super) struct Row {
     pub(super) what: Option<Text>,
     /// The part needs the whole width, so it stands below the name.
     pub(super) is_wide: bool,
+    /// It stands below another one, with a line between them.
+    pub(super) is_divided: bool,
 }
 
 impl Row {
@@ -54,11 +56,10 @@ impl Row {
         let words = [Some(self.name), self.what].into_iter().flatten();
         SettingItem::render(move |options, _, cx| {
             let is_narrow = options.layout().is_vertical();
-            let is_first = options.item_ix() == 0;
             let row = self.draw(part(cx), more(cx), is_narrow, cx);
             v_flex()
                 .w_full()
-                .when(!is_first, |this| divided(this, cx))
+                .when(self.is_divided, |this| divided(this, cx))
                 .child(row)
         })
         .keywords(words.map(SharedString::from))
@@ -131,29 +132,37 @@ pub(super) fn divided(row: Div, cx: &App) -> Div {
     row.pt_4().border_t_1().border_color(cx.theme().border)
 }
 
-/// Returns what counts when nobody chose anything.
-fn usual(setting: Name) -> SharedString {
+/// Returns the words for what counts when nobody chose anything, when it has a name.
+fn usual(setting: Name) -> Option<SharedString> {
     let text = match setting {
         Name::Theme | Name::Language => Text::new("editor_settings.follow_system"),
-        // The shortcuts have a table, where each command has a value of its own.
-        Name::Git | Name::Cargo | Name::Shortcuts => Text::new("editor_settings.found_by_system"),
+        Name::Git | Name::Cargo | Name::Shortcuts => return None,
         Name::Contrast => Text::new("editor_settings.off"),
         Name::Size => Text::new("editor_settings.normal"),
     };
-    text.into()
+    Some(text.into())
 }
 
 /// Shows that the file has something for this setting that does not count, and two ways out.
 fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
     let problem = preferences::problem(setting, cx)?;
-    let usual = usual(setting);
-    let value = [("value", usual.as_str())];
+    let (title, use_usual) = if let Some(usual) = usual(setting) {
+        let value = [("value", usual.as_str())];
+        (
+            Text::new("editor_settings.not_used").with(&value),
+            Text::new("editor_settings.use_usual").with(&value),
+        )
+    } else {
+        (
+            Text::new("editor_settings.program_not_used").into(),
+            Text::new("editor_settings.use_usual_program").into(),
+        )
+    };
     let title = if problem.says_what_is_used {
         problem.words.clone()
     } else {
-        Text::new("editor_settings.not_used").with(&value)
+        title
     };
-    let use_usual = Text::new("editor_settings.use_usual").with(&value);
     let use_usual = button("use-usual", use_usual).on_click(move |_, _, cx| {
         preferences::change(Edit::PutBack(setting), cx);
     });

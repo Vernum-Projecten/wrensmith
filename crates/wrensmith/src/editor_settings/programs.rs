@@ -6,10 +6,11 @@
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::alert::Alert;
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::setting::{SettingGroup, SettingPage};
+use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement, PathPromptOptions, SharedString,
@@ -123,13 +124,18 @@ impl Programs {
     }
 }
 
-pub(super) fn page(card: GroupBoxVariant, programs: &Entity<Programs>) -> SettingPage {
+pub(super) fn page(
+    card: GroupBoxVariant,
+    programs: &Entity<Programs>,
+    is_searching: bool,
+) -> SettingPage {
     let git = Row {
         setting: Name::Git,
         id: "git",
         name: Text::new("editor_settings.git"),
         what: Some(Text::new("editor_settings.git_what")),
         is_wide: false,
+        is_divided: false,
     };
     let cargo = Row {
         setting: Name::Cargo,
@@ -137,6 +143,7 @@ pub(super) fn page(card: GroupBoxVariant, programs: &Entity<Programs>) -> Settin
         name: Text::new("editor_settings.cargo"),
         what: Some(Text::new("editor_settings.cargo_what")),
         is_wide: false,
+        is_divided: !is_searching,
     };
     let rows = [git, cargo].map(|row| {
         let (chooses, tells) = (programs.clone(), programs.clone());
@@ -155,9 +162,16 @@ pub(super) fn page(card: GroupBoxVariant, programs: &Entity<Programs>) -> Settin
         };
         row.item_with(part, move |cx| facts(setting, &tells, cx))
     });
+    let names = [git, cargo].map(|row| SharedString::from(row.name));
+    let intro = SettingItem::render(|_, _, cx| {
+        let words = Text::new("editor_settings.programs_what");
+        let muted = cx.theme().muted_foreground;
+        Label::new(words).id("programs-what").text_color(muted)
+    });
+    let intro = intro.keywords(names);
     SettingPage::new(Text::new("editor_settings.programs"))
-        .description(Text::new("editor_settings.programs_what"))
         .icon(IconName::SquareTerminal)
+        .group(SettingGroup::new().item(intro))
         .group(SettingGroup::new().variant(card).items(rows))
 }
 
@@ -211,7 +225,6 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
     let runs = part == Part::Rust && is_chosen && projects::the(cx).read(cx).is_one_busy(cx);
     let muted = cx.theme().muted_foreground;
     let mono = cx.theme().mono_font_family.clone();
-    let danger = cx.theme().danger;
     v_flex()
         .w_full()
         .min_w_0()
@@ -219,12 +232,16 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
         .when_some(file, |this, file| {
             let file = Foreign::<PathBuf>::from(file.as_path()).to_string();
             this.child(Label::new(file).id("file").font_family(mono).min_w_0())
+                .when(!is_chosen, |this| {
+                    let words = Text::new("editor_settings.found_by_itself");
+                    this.child(Label::new(words).id("found").text_color(muted))
+                })
         })
         .when_some(words, |this, words: SharedString| {
             this.child(Label::new(words).id("version").text_color(muted))
         })
         .when_some(trouble, |this, trouble| {
-            this.child(Label::new(trouble).id("trouble").text_color(danger))
+            this.child(Alert::error("trouble", SharedString::from(trouble)))
         })
         .when(runs, |this| {
             let words = Text::new("editor_settings.runs_on");

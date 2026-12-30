@@ -29,7 +29,7 @@ use crate::{
 
 pub use icons::Icons;
 
-pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
+pub(crate) use help::{OpenLicence, OpenLicences, OpenSource, OpenWebsite};
 
 /// The main window could not be opened.
 #[derive(Debug, thiserror::Error)]

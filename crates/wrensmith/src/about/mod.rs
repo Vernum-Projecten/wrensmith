@@ -3,31 +3,35 @@
 
 //! The About window: what this app is, and the facts a report of a problem needs.
 
+mod computer;
 mod facts;
 
 use std::sync::Arc;
+use std::time::Duration;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::description_list::DescriptionList;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, App, Axis, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement,
-    IntoElement, OperatingSystem, ParentElement, Rems, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowOptions, actions,
-    div, img, prelude::FluentBuilder, px, rems, size,
+    Action, App, AppContext, Axis, Bounds, ClickEvent, ClipboardItem, Context, Div, Entity,
+    FocusHandle, Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems,
+    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    WindowBounds, WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
 };
 
-use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
+use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
-use crate::theme::{self, TextSizes};
+use crate::pieces::at_start;
+use crate::theme::{self, TextSizes, scaled};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, preferences, window};
+use computer::Computer;
 use facts::Facts;
 
 actions!(
@@ -59,6 +63,9 @@ pub(crate) fn add_items(menus: &mut Menus) {
     menus.shortcut("escape", Box::new(CloseWindow), CONTEXT);
 }
 
+/// As long as `Clipboard` of GPUI Kit shows it.
+const SHOWS_COPIED: Duration = Duration::from_secs(2);
+
 /// A window narrower than this puts each fact below its name.
 const NARROW: Rems = Rems(26.);
 
@@ -73,7 +80,16 @@ fn open(cx: &mut App) {
     reason = "the system places and limits windows in pixels"
 )]
 fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
-    let bounds = Bounds::centered(None, size(px(480.), px(440.)), cx);
+    // Everything is in view. The bar that we draw on Windows takes room from it.
+    let draws_bar = system == OperatingSystem::Windows;
+    let height = if draws_bar { 430. } else { 395. };
+    let wanted = size(scaled(520., cx), scaled(height, cx));
+    // Large text can want more than the screen has, and its bars need some room too.
+    let screen = cx
+        .primary_display()
+        .map(|it| it.bounds().size.map(|side| side * 0.9));
+    let wanted = screen.map_or(wanted, |screen| wanted.min(&screen));
+    let bounds = Bounds::centered(None, wanted, cx);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(360.), px(320.))),
@@ -83,28 +99,46 @@ fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
 
 struct AboutWindow {
     facts: Facts,
+    /// Reads what only the system knows. It is gone when that is there.
+    reading: Option<Task<()>>,
+    /// Runs while the button says that the facts were copied.
+    copied: Option<Task<()>>,
     logo: Arc<Image>,
     focus: FocusHandle,
+    /// The main button, which has the focus first.
+    close: FocusHandle,
     _place: Option<Entity<Remembered>>,
     _subscriptions: [Subscription; 3],
 }
 
 impl AboutWindow {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
-        focus.focus(window, cx);
+        let close = cx.focus_handle();
+        close.focus(window, cx);
+        let compositor = cx.compositor_name().to_owned();
+        let read = cx.background_spawn(async move { Computer::read(&compositor) });
         // Wayland knows the graphics card only after the first frame.
         cx.on_next_frame(window, |this, window, cx| {
-            let card = facts::graphics_card(window);
-            if card != this.facts.graphics_card {
-                this.facts.graphics_card = card;
+            if let Some(card) = window.gpu_specs() {
+                this.facts.graphics_card = computer::graphics_card(&card);
                 cx.notify();
             }
         });
         Self {
-            facts: Facts::read(window, cx),
+            facts: Facts::of_the_app(),
+            copied: None,
+            reading: Some(cx.spawn(async move |this, cx| {
+                let read = read.await;
+                // Fails when the window closed in the meantime.
+                drop(this.update(cx, |this, cx| {
+                    this.facts.take(read);
+                    this.reading = None;
+                    cx.notify();
+                }));
+            })),
             logo: logo::large(),
-            focus,
+            focus: cx.focus_handle(),
+            close,
             _place: Remembered::new(Which::About, window, cx),
             _subscriptions: [
                 theme::follow_system(window, cx),
@@ -113,43 +147,99 @@ impl AboutWindow {
             ],
         }
     }
-}
 
-impl Render for AboutWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let title_bar = window::draws_title_bar(SYSTEM, window);
-        // Large text in a small window leaves no room for two things beside each other.
-        let narrow = window.viewport_size().width < NARROW.to_pixels(window.rem_size());
-        let layout = if narrow {
+    fn heading(&self, is_narrow: bool, cx: &App) -> Div {
+        let row = div().flex().flex_shrink_0().gap_5();
+        let row = if is_narrow {
+            row.flex_col()
+        } else {
+            row.flex_row_dir(cx).items_center()
+        };
+        row.child(at_start(img(Arc::clone(&self.logo)).size_20(), cx).w_auto())
+            .child(
+                v_flex()
+                    .min_w_0()
+                    .gap_1p5()
+                    .child(Label::new(APP_NAME).text_2xl().font_semibold())
+                    .child(
+                        Label::new(Text::new("about.tagline"))
+                            .text_color(cx.theme().muted_foreground),
+                    ),
+            )
+    }
+
+    fn list(&self, is_narrow: bool, cx: &App) -> DescriptionList {
+        let layout = if is_narrow {
             Axis::Vertical
         } else {
             Axis::Horizontal
         };
         let list = DescriptionList::new()
+            .large()
             .columns(1)
             .bordered(false)
             .layout(layout)
             .label_width(rems(8.));
         let muted = cx.theme().description_list_label_foreground;
         let rows = self.facts.rows().into_iter().enumerate();
-        let facts = rows.fold(list, |list, (row, (name, value))| {
+        rows.fold(list, |list, (row, (name, value))| {
             // Labels, because a screen reader does not read the plain text of a list.
             let name = Label::new(name).id(("name", row)).text_color(muted);
             let value = Label::new(value).id(("value", row));
             list.item(name.into_any_element(), value.into_any_element(), 1)
-        });
-        let copy = Clipboard::new("copy").small().value(self.facts.text());
-        let copy_text = Text::new("about.copy");
-        let copy = if narrow {
-            // The text of this button is always one line, so it stands beside the button.
-            h_flex()
-                .flex_row_dir(cx)
-                .gap_1()
-                .child(copy.accessibility_label(copy_text))
-                .child(Label::new(copy_text).flex_1().min_w_0())
+        })
+    }
+
+    /// Puts the facts on the clipboard, and shows that for a moment.
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(self.facts.text()));
+        self.copied = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHOWS_COPIED).await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.copied = None;
+                cx.notify();
+            }));
+        }));
+        cx.notify();
+    }
+
+    fn footer(&self, cx: &Context<Self>) -> Div {
+        // NOTE: gpui-component 1.2.0, `clipboard.rs`: `Clipboard` always looks like plain text.
+        let copy = Button::new("copy")
+            .tooltip(Text::new("about.copy_tip"))
+            .on_click(cx.listener(|this, _, _, cx| this.copy(cx)));
+        let copy = if self.copied.is_some() {
+            copy.icon(IconName::Check).label(Text::new("about.copied"))
         } else {
-            h_flex().child(copy.label(copy_text))
+            copy.label(Text::new("about.copy"))
         };
+        h_flex()
+            .flex_row_dir(cx)
+            .flex_shrink_0()
+            .flex_wrap()
+            .justify_end()
+            .gap_2()
+            .child(copy)
+            .child(
+                Button::new("close")
+                    .primary()
+                    .track_focus(&self.close)
+                    .label(Text::new("about.close"))
+                    .on_click(close),
+            )
+    }
+}
+
+fn close(_: &ClickEvent, window: &mut Window, cx: &mut App) {
+    window.dispatch_action(Box::new(CloseWindow), cx);
+}
+
+impl Render for AboutWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Large text in a small window leaves no room for two things beside each other.
+        let is_narrow = window.viewport_size().width < NARROW.to_pixels(window.rem_size());
+        let draws_bar = window::draws_title_bar(SYSTEM, window);
         closes_window(v_flex())
             .key_context(CONTEXTS)
             .track_focus(&self.focus)
@@ -157,10 +247,8 @@ impl Render for AboutWindow {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .text_normal()
-            .when(title_bar, |this| {
-                // Beside the window buttons, large text can leave room for no letter at all.
-                let title = (!narrow).then(|| Label::new(TITLE).min_w_0().truncate());
-                this.child(window::title_bar(cx).children(title))
+            .when(draws_bar, |this| {
+                this.child(single::title_bar(TITLE, is_narrow, cx))
             })
             .child(
                 v_flex()
@@ -169,49 +257,31 @@ impl Render for AboutWindow {
                     .min_h_0()
                     .overflow_y_scroll()
                     .p_6()
-                    .gap_4()
-                    .child(
-                        div()
-                            .flex()
-                            .map(|this| {
-                                if narrow {
-                                    this.flex_col()
-                                } else {
-                                    this.flex_row_dir(cx).items_center()
-                                }
-                            })
-                            .flex_shrink_0()
-                            .gap_4()
-                            .child(
-                                h_flex()
-                                    .flex_row_dir(cx)
-                                    .flex_shrink_0()
-                                    .child(img(Arc::clone(&self.logo)).size_16()),
-                            )
-                            .child(
-                                v_flex()
-                                    .min_w_0()
-                                    .child(Label::new(APP_NAME).text_xl().font_semibold())
-                                    .child(Label::new(Text::new("about.tagline"))),
-                            ),
-                    )
-                    .child(div().flex_shrink_0().child(facts))
+                    .gap_5()
+                    .child(self.heading(is_narrow, cx))
+                    .child(div().flex_shrink_0().child(self.list(is_narrow, cx)))
                     .child(
                         h_flex()
                             .flex_row_dir(cx)
                             .flex_shrink_0()
                             .flex_wrap()
-                            .gap_3()
+                            .gap_4()
                             .child(link("website", Text::new("about.website"), OpenWebsite))
-                            .child(link("guide", Text::new("about.guide"), OpenGuide))
                             .child(link("source", Text::new("about.source_code"), OpenSource))
-                            .child(link("licence", Text::new("about.licence"), OpenLicence)),
+                            .child(link("licence", Text::new("about.licence"), OpenLicence))
+                            .child(link("licences", Text::new("about.licences"), OpenLicences)),
                     )
-                    .child(
-                        // The button has no edge, so its icon stands under the text above it.
-                        copy.flex_shrink_0().ms(rems(-0.5), cx),
-                    ),
+                    // Large text would leave no room for the facts above a fixed row.
+                    .when(is_narrow, |this| this.child(self.footer(cx))),
             )
+            .when(!is_narrow, |this| {
+                this.child(
+                    self.footer(cx)
+                        .p_4()
+                        .border_t_1()
+                        .border_color(cx.theme().border),
+                )
+            })
     }
 }
 
@@ -239,6 +309,7 @@ mod tests {
     use gpui_kit::{OperatingSystem, TestAppContext};
 
     use super::options;
+    use crate::theme::{InterfaceSize, Look, set_look};
 
     #[gpui_kit::test]
     fn windows_leaves_the_title_bar_to_the_app(cx: &mut TestAppContext) {
@@ -251,8 +322,34 @@ mod tests {
             let options = cx.update(|cx| options(system, cx));
             let bar = options.titlebar.unwrap();
             assert_eq!(bar.appears_transparent, ours, "{system:?}");
-            assert_eq!(options.is_minimizable, ours, "{system:?}");
             assert!(bar.title.is_some(), "the taskbar shows the title");
         }
+    }
+
+    #[gpui_kit::test]
+    fn the_window_opens_larger_for_large_text_and_never_larger_than_the_screen(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(crate::start);
+        let opens = |percent| {
+            cx.update(|cx| {
+                let size = InterfaceSize::new(percent);
+                set_look(
+                    Look {
+                        size,
+                        ..Look::default()
+                    },
+                    cx,
+                );
+                let options = options(OperatingSystem::Mac, cx);
+                let screen = cx.primary_display().unwrap().bounds().size;
+                (options.window_bounds.unwrap().get_bounds().size, screen)
+            })
+        };
+        let (normal, _) = opens(100);
+        let (large, screen) = opens(200);
+        assert!(large.width > normal.width * 1.5, "{large:?}");
+        assert!(large.height > normal.height * 1.5, "{large:?}");
+        assert!(large.width <= screen.width && large.height <= screen.height);
     }
 }

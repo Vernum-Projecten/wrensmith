@@ -578,3 +578,36 @@ fn macos_is_asked_where_its_disks_are(cx: &mut TestAppContext) {
     wait_id("projects", cx);
     wait_so("the question", cx, |_| desk.home().join("listed").is_file());
 }
+
+/// GPUI Kit draws this menu itself on Linux. On macOS and Windows it is the system's own, which no
+/// test can reach.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn a_right_click_on_a_project_has_the_choices_of_its_button(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    remember(&desk, std::slice::from_ref(&folder));
+    start(&desk, cx);
+    let home = wait_words("herd", cx);
+    let row = look(home, cx, |window| {
+        let rows = window.find_all_by_role(Role::ListItem);
+        rows.first().map(|row| row.bounds().center())
+    });
+    let row = row.flatten().unwrap();
+    let mut person = gpui_kit::VisualTestContext::from_window(home, cx);
+    person.simulate_mouse_down(
+        row,
+        gpui_kit::MouseButton::Right,
+        gpui_kit::Modifiers::default(),
+    );
+    person.simulate_mouse_up(
+        row,
+        gpui_kit::MouseButton::Right,
+        gpui_kit::Modifiers::default(),
+    );
+    let shown = words(home, cx);
+    for name in ["Open", "Show the folder", "Remove from the list"] {
+        assert!(shown.iter().any(|it| it == name), "{name}: {shown:?}");
+    }
+    assert_eq!(cx.windows().len(), 1, "the project did not open");
+}

@@ -5,14 +5,18 @@
 
 use std::collections::HashMap;
 
+use gpui_kit::assets::IconName;
 use gpui_kit::component::WindowExt;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Context, Global, OperatingSystem, Render, Window, WindowId,
-    WindowOptions,
+    AnyWindowHandle, App, AppContext, Context, Global, IntoElement, OperatingSystem, ParentElement,
+    Render, Styled, Window, WindowId, WindowOptions, div,
 };
 
 use crate::language::Text;
+use crate::window::CloseWindow;
 use crate::{tasks, window};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -102,8 +106,25 @@ pub(crate) fn options(title: Text, system: OperatingSystem, cx: &App) -> WindowO
         window::options(title, cx)
     };
     WindowOptions {
-        // The title bar that we draw on Windows has a button for it, which has to work.
-        is_minimizable: windows,
+        is_minimizable: false,
         ..options
     }
+}
+
+/// Returns the bar that we draw, with only the button that such a window needs.
+pub(crate) fn title_bar(title: Text, is_narrow: bool, cx: &App) -> impl IntoElement + use<> {
+    // Beside the button, large text can leave room for no letter at all.
+    let title = (!is_narrow).then(|| Label::new(title).min_w_0().truncate());
+    window::title_bar(cx)
+        .window_controls(false)
+        .child(div().flex_1().min_w_0().children(title))
+        .child(
+            Button::new("close-window")
+                .ghost()
+                .icon(IconName::WindowClose)
+                // As the button of Windows itself. Escape closes too.
+                .tab_stop(false)
+                .accessibility_label(Text::new("menu.file.close_window"))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseWindow), cx)),
+        )
 }

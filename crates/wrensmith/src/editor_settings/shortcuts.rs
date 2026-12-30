@@ -8,7 +8,6 @@ use gpui_kit::base::actions::{Cancel, Confirm};
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{ButtonVariant, ButtonVariants};
 use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
@@ -22,47 +21,66 @@ use gpui_kit::{
 use wrensmith_project::settings::Shortcut;
 
 use super::key_field::KeyField;
-use super::row::{divided, warning};
+use super::row::warning;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::keys::Command;
 use crate::menus::{Menus, SYSTEM};
-use crate::pieces::{button, button_with_icon};
-use crate::preferences::{self, Edit, Name, NewKeys};
+use crate::pieces::{button, button_with_icon, card};
+use crate::preferences::{self, Edit, Name, NewKeys, NotUsed};
 use crate::theme::{TextSizes, scaled};
 
-/// Makes the page. `find` takes keys, and then only the commands with these keys are there.
-pub(super) fn page(card: GroupBoxVariant, find: &Entity<KeyField>, cx: &App) -> SettingPage {
-    let page = SettingPage::new(Text::new("editor_settings.shortcuts")).icon(IconName::Keyboard);
-    let mut groups = vec![SettingGroup::new().item(tools(find.clone()))];
-    let pressed = find.read(cx).pressed().cloned();
-    let mut menu = SharedString::default();
-    let commands = cx.global::<Menus>().commands().into_iter();
-    let found: Vec<_> = commands
-        .filter(|command| {
-            pressed
-                .as_ref()
-                .is_none_or(|pressed| command.has(std::slice::from_ref(pressed)))
-        })
+/// Makes the page. `find` takes keys, and then only the commands with these keys are there. The
+/// search of the window finds them by their name and their menu.
+pub(super) fn page(find: &Entity<KeyField>, search: &str, cx: &App) -> SettingPage {
+    let commands = cx.global::<Menus>().commands();
+    let words = commands.iter();
+    let words: Vec<_> = words
+        .flat_map(|command| [command.name.clone(), command.menu.clone()])
         .collect();
+    let search = search.trim().to_lowercase();
+    let has_name = |command: &Command| {
+        let mut words = [&command.name, &command.menu].into_iter();
+        words.any(|words| words.to_lowercase().contains(&search))
+    };
+    let pressed = find.read(cx).pressed().cloned();
+    let has_keys = |command: &Command| match &pressed {
+        Some(pressed) => command.has(std::slice::from_ref(pressed)),
+        None => true,
+    };
+    let found: Vec<_> = commands
+        .into_iter()
+        .filter(|command| has_name(command) && has_keys(command))
+        .collect();
+    let list = SettingItem::render(move |_, _, cx| list(&found, cx));
+    SettingPage::new(Text::new("editor_settings.shortcuts"))
+        .icon(IconName::Keyboard)
+        .group(
+            SettingGroup::new()
+                .item(tools(find.clone()).keywords(words.clone()))
+                .item(list.keywords(words)),
+        )
+}
+
+fn list(found: &[Command], cx: &App) -> AnyElement {
     if found.is_empty() {
-        let nothing = SettingItem::render(|_, _, cx| {
-            let words = Text::new("editor_settings.nothing_with_keys");
-            let muted = cx.theme().muted_foreground;
-            Label::new(words).id("nothing").text_color(muted)
-        });
-        groups.push(SettingGroup::new().item(nothing));
+        let words = Text::new("editor_settings.nothing_with_keys");
+        let muted = cx.theme().muted_foreground;
+        return Label::new(words)
+            .id("nothing")
+            .text_color(muted)
+            .into_any_element();
     }
-    for command in found {
-        if command.menu != menu {
-            menu = command.menu.clone();
-            groups.push(SettingGroup::new().variant(card));
-        }
-        if let Some(group) = groups.pop() {
-            groups.push(group.item(row(command)));
-        }
-    }
-    page.groups(groups)
+    let rows = found.iter().enumerate().map(|(place, command)| {
+        v_flex()
+            .px_4()
+            .py_2()
+            .when(place > 0, |this| {
+                this.border_t_1().border_color(cx.theme().border)
+            })
+            .child(draw(command, cx))
+    });
+    card(cx).children(rows).into_any_element()
 }
 
 /// The field that finds a command by its keys, and the button for all of them.
@@ -84,22 +102,12 @@ fn tools(find: Entity<KeyField>) -> SettingItem {
     })
 }
 
-fn row(command: Command) -> SettingItem {
-    let words = [command.name.clone(), command.menu.clone()];
-    SettingItem::render(move |options, _, cx| {
-        let row = draw(&command, cx);
-        v_flex()
-            .w_full()
-            .when(options.item_ix() > 0, |this| divided(this, cx))
-            .child(row)
-    })
-    .keywords(words)
-}
-
 fn draw(command: &Command, cx: &App) -> impl IntoElement + use<> {
     let id = command.id;
     let muted = cx.theme().muted_foreground;
-    let is_chosen = preferences::current(cx).shortcuts.contains_key(id);
+    let wrong = preferences::wrong_keys(id, cx);
+    // Wrong ones have a button of their own that takes them away.
+    let is_chosen = wrong.is_none() && preferences::current(cx).shortcuts.contains_key(id);
     let source = Text::new("editor_settings.chosen_by_you");
     let name = h_flex()
         .flex_row_dir(cx)
@@ -126,6 +134,9 @@ fn draw(command: &Command, cx: &App) -> impl IntoElement + use<> {
     let other = button("change", Text::new("editor_settings.change"))
         .accessibility_label(Text::new("editor_settings.change_name").with(&named))
         .on_click(move |_, window, cx| ask(to_change.clone(), window, cx));
+    // Room for both, so that the keys of all rows stand below each other.
+    let buttons = h_flex().flex_row_dir(cx).flex_wrap().justify_end();
+    let buttons = buttons.min_w(rems(13.)).gap_3();
     v_flex()
         .id(id)
         .test_support()
@@ -141,18 +152,12 @@ fn draw(command: &Command, cx: &App) -> impl IntoElement + use<> {
                 .w_full()
                 .min_w_0()
                 .gap_3()
-                .child(
-                    v_flex()
-                        .min_w(rems(9.))
-                        .flex_1()
-                        .child(name)
-                        .child(menu.text_color(muted)),
-                )
+                .child(name.min_w(rems(9.)).flex_1())
+                .child(menu.w(rems(6.)).text_color(muted))
                 .child(keys(command, cx))
-                .children(put_back)
-                .child(other),
+                .child(buttons.children(put_back).child(other)),
         )
-        .children(problem(command, cx))
+        .children(problem(command, wrong, cx))
 }
 
 /// Shows the keys, and says them to a screen reader.
@@ -162,7 +167,7 @@ fn keys(command: &Command, cx: &App) -> AnyElement {
         .test_support()
         .flex_row_dir(cx)
         .gap_2();
-    let place = place.flex_wrap().role(Role::Label);
+    let place = place.flex_wrap().min_w(rems(9.)).role(Role::Label);
     if command.keys.is_empty() {
         let none = SharedString::from(Text::new("editor_settings.no_keys"));
         let muted = cx.theme().muted_foreground;
@@ -187,9 +192,9 @@ fn words(all: &[Vec<gpui_kit::Keystroke>]) -> String {
 }
 
 /// Shows keys in the file that do not count, or keys that run another command too.
-fn problem(command: &Command, cx: &App) -> Option<AnyElement> {
+fn problem(command: &Command, wrong: Option<NotUsed>, cx: &App) -> Option<AnyElement> {
     let id = command.id;
-    if let Some(wrong) = preferences::wrong_keys(id, cx) {
+    if let Some(wrong) = wrong {
         let title = Text::new("editor_settings.wrong_keys").into();
         let words = Text::new("editor_settings.use_ours");
         let ours = button("use-usual", words).on_click(move |_, _, cx| {

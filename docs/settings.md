@@ -93,7 +93,10 @@ A command that is not in the table has the keys of the app. An empty list means 
 menus show the first keys of a list. The names stand between quotes, and a name that the app does not
 know stays in the file.
 
-> The app does not follow the places of programs and the shortcuts yet. That comes with the settings window.
+Keys that no keyboard has do not count, and neither do keys that only type something, such as `a` or
+`shift-a`. The command then has the keys of the app, and the settings window shows what stands in the
+file. When two commands have the same keys, only one of them works, and the window says which two.
+A command for one thing out of several, such as a panel or a recent project, has no keys of its own.
 
 A file for a project on this computer says which project it belongs to:
 
@@ -181,7 +184,7 @@ whole file, and not only to the settings in it.
 
 The first time, the main window opens in the middle of the main screen and fits on it. On
 Linux with Wayland, the system decides both, because apps cannot ask it for the main screen. After
-that, the main window and the About window open where they were, with the same size, also when they
+that, the main window, the About window and the editor settings open where they were, with the same size, also when they
 were maximised or in full screen. If the screen is gone or became smaller, the window opens on
 a screen that is there and fits on it. The old place stays in the file until you move the window,
 so it counts again when the screen is back. The app writes the place half a second after you stop

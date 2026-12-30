@@ -239,7 +239,8 @@ fn all_shortcuts_go_back_together(cx: &mut TestAppContext) {
     see(settings, cx, |window, cx| window.click("put-all-back", cx));
     crate::messages::tests::settle(cx);
     assert!(read(around.path()).contains("Larger"));
-    press(&["enter"], settings, cx);
+    // The button that changes nothing comes first.
+    press(&["tab", "enter"], settings, cx);
     crate::messages::tests::settle(cx);
     let text = read(around.path());
     assert!(

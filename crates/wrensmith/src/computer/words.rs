@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::SharedString;
 use wrensmith_build::computer::{Checked, Part, State, WhyUnknown};
@@ -66,13 +66,16 @@ fn visual_studio(names: &[String]) -> SharedString {
     }
 }
 
+/// Says that a program which the person chose does not start, and where to choose another one.
+pub(crate) fn chosen_does_not_start(file: &Path) -> SharedString {
+    let file = Foreign::<PathBuf>::from(file).to_string();
+    Text::new("computer.unknown.chosen_does_not_start").with(&[("file", &file)])
+}
+
 fn unknown(why: &WhyUnknown) -> SharedString {
     match why {
         WhyUnknown::DidNotStart => Text::new("computer.unknown.did_not_start").into(),
-        WhyUnknown::ChosenDoesNotStart(file) => {
-            let file = Foreign::<PathBuf>::from(file.as_path()).to_string();
-            Text::new("computer.unknown.chosen_does_not_start").with(&[("file", &file)])
-        }
+        WhyUnknown::ChosenDoesNotStart(file) => chosen_does_not_start(file),
         WhyUnknown::TookTooLong => Text::new("computer.unknown.took_too_long").into(),
         WhyUnknown::GaveAnError(error) => {
             Text::new("computer.unknown.gave_an_error").with(&[("error", &shown(error))])

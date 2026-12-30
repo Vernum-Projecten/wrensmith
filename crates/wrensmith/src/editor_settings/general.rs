@@ -23,13 +23,14 @@ use crate::language::{self, Text};
 use crate::preferences::{self, Edit, Name};
 use crate::theme::{InterfaceSize, sample};
 
-pub(super) fn page(card: GroupBoxVariant) -> SettingPage {
+pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
     let theme = Row {
         setting: Name::Theme,
         id: "theme",
         name: Text::new("editor_settings.theme"),
         what: None,
         is_wide: true,
+        is_divided: false,
     };
     let strong = Row {
         setting: Name::Contrast,
@@ -37,6 +38,7 @@ pub(super) fn page(card: GroupBoxVariant) -> SettingPage {
         name: Text::new("editor_settings.contrast"),
         what: Some(Text::new("editor_settings.contrast_what")),
         is_wide: false,
+        is_divided: !is_searching,
     };
     let text_size = Row {
         setting: Name::Size,
@@ -44,6 +46,7 @@ pub(super) fn page(card: GroupBoxVariant) -> SettingPage {
         name: Text::new("editor_settings.text_size"),
         what: Some(Text::new("editor_settings.text_size_what")),
         is_wide: false,
+        is_divided: !is_searching,
     };
     let language = Row {
         setting: Name::Language,
@@ -51,6 +54,7 @@ pub(super) fn page(card: GroupBoxVariant) -> SettingPage {
         name: Text::new("editor_settings.language"),
         what: Some(Text::new("editor_settings.language_what")),
         is_wide: false,
+        is_divided: !is_searching,
     };
     let look = SettingGroup::new()
         .variant(card)

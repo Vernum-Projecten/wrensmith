@@ -154,21 +154,29 @@ palette:
 
 about:
   title: "About Wrensmith"
-  tagline: "A game editor for Rust and Bevy"
+  tagline: "Make games with Bevy, by hand and with your own AI"
   failed: "The About window could not be opened. Try again."
   version: "Version"
+  # The version and the day on which it was made, such as "0.1.0, 2027-01-12".
+  version_of: "%{version}, %{day}"
   commit: "Commit"
-  build_date: "Build date"
+  # The app was made from this commit and from changes that are in no commit.
+  changed: "%{commit}, with later changes"
   system: "System"
-  architecture: "Architecture"
   graphics_card: "Graphics card"
   # Stands in place of a fact that the app cannot find out.
   not_known: "Not known"
+  # The name of a system, such as Windows.
+  version_not_known: "%{name} (version not known)"
   website: "Website"
-  guide: "Guide"
   source_code: "Source code"
   licence: "Licence"
-  copy: "Copy this information"
+  licences: "Licences of what we use"
+  copy: "Copy"
+  # The same button for two seconds after the click.
+  copied: "Copied"
+  copy_tip: "Copy these facts, for a report of a problem"
+  close: "Close"
   # One line of the copied information, such as "Version: 1.2.0".
   copied_line: "%{name}: %{value}"
 
@@ -317,8 +325,10 @@ editor_settings:
   git_what: "Keeps the versions of your project"
   cargo: "Cargo"
   cargo_what: "Builds your game with Rust"
-  # The program is the one that a terminal finds.
-  found_by_system: "The one of the system"
+  # Wrensmith found the program where a terminal finds it.
+  found_by_itself: "Found by itself"
+  program_not_used: "This does not work in your settings file, so the usual program is used."
+  use_usual_program: "Use the usual one"
   choose: "Choose…"
   choose_name: "Choose another file: %{name}"
   # The button in the dialog of the system that chooses a file.
@@ -488,6 +498,10 @@ opening:
   open: "Open"
   cancel: "Cancel"
   looking: "Wrensmith reads what is in the folder. Nothing of it runs."
+  # Somebody opened these while the question about another folder was open.
+  waiting:
+    one: "“%{name}” comes after this one."
+    other: "%{count} more folders come after this one, first “%{name}”."
   look_again: "Look again"
   choose_another: "Choose another folder…"
   open_workspace: "Open the whole workspace"

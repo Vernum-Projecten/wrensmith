@@ -16,7 +16,6 @@ mod tests_of_keys;
 mod tests_of_programs;
 
 use gpui_kit::component::group_box::GroupBoxVariant;
-use gpui_kit::component::label::Label;
 use gpui_kit::component::setting::{Settings, SettingsState};
 use gpui_kit::component::{ActiveTheme, StyledExt, v_flex};
 use gpui_kit::{
@@ -165,13 +164,19 @@ impl Render for SettingsWindow {
             Contrast::Normal => GroupBoxVariant::Fill,
             Contrast::Strong => GroupBoxVariant::Outline,
         };
+        // A search can leave out the row above another one, and with it the need for a line.
+        let search = self.state.read(cx).query(cx);
+        let is_searching = !search.trim().is_empty();
+        let general = general::page(card, is_searching);
+        let shortcuts = shortcuts::page(&self.find, &search, cx);
+        let programs = programs::page(card, &self.programs, is_searching);
         let settings = Settings::new("editor-settings")
             .state(&self.state)
             .sidebar_width(list)
             .sidebar_size_range(scaled(120., cx).min(list)..most.max(list))
-            .page(general::page(card).header_style(&heading))
-            .page(shortcuts::page(card, &self.find, cx).header_style(&heading))
-            .page(programs::page(card, &self.programs).header_style(&heading));
+            .page(general.header_style(&heading))
+            .page(shortcuts.header_style(&heading))
+            .page(programs.header_style(&heading));
         closes_window(v_flex())
             .key_context(CONTEXTS)
             .track_focus(&self.focus)
@@ -180,8 +185,7 @@ impl Render for SettingsWindow {
             .text_color(cx.theme().foreground)
             .text_normal()
             .when(title_bar, |this| {
-                let title = Label::new(TITLE).min_w_0().truncate();
-                this.child(window::title_bar(cx).child(title))
+                this.child(single::title_bar(TITLE, false, cx))
             })
             .child(div().flex_1().min_h_0().child(settings))
     }

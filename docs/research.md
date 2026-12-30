@@ -232,6 +232,7 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
 | [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` and `MessageBox` without `unsafe` in our code. One person | Two lines |
 | [`objc2-app-kit`](https://docs.rs/objc2-app-kit/0.3.2/objc2_app_kit/), [`objc2-foundation`](https://docs.rs/objc2-foundation/0.3.2/objc2_foundation/), [`objc2`](https://docs.rs/objc2/0.6.5/objc2/) | 0.3.2, 0.3.2, 0.6.5 | MIT; `objc2-app-kit` also Zlib or Apache-2.0 | `NSAlert` without `unsafe` in our code. GPUI has them already, so they add no crate to the build. The `objc2` project | One function in `app/alert.rs` |
+| [`objc2-metal`](https://docs.rs/objc2-metal/0.3.2/objc2_metal/) | 0.3.2 | MIT, Zlib or Apache-2.0 | Names the graphics card of a Mac. `gpu_specs` of GPUI 0.3.0 gives nothing there (`gpui_platform_macos`, `window.rs`). GPUI has the crate already. The `objc2` project | One function in `about/computer.rs` |
 
 - `tracing-appender` 0.2.6 starts a new file by time only. Its builder can keep the last
   files by number, and has no limit in bytes, for one file or for all together. So the
@@ -1066,6 +1067,21 @@ this can take several weeks and hundreds of installs, with no exact number. Sign
 version with the same name lets a new version keep that trust. An unsigned one starts from
 zero each time.
 
+## Licences of the libraries
+
+Read on 30 December 2026.
+
+- [`cargo-about`](https://embarkstudios.github.io/cargo-about/) 0.9.3 (MIT or Apache-2.0, Embark
+  Studios) reads the lock file and writes every licence with its copyright. `about.toml` holds the
+  licences of `deny.toml`, and `site/licences.hbs` makes the page <https://wrensmith.eu/licences/>.
+  A licence that it does not know stops the build of the site.
+- `cargo deny` checks the same licences and writes no texts, so it cannot replace this.
+- [Packaging](https://gpui-kit.com/docs/packaging/) of GPUI Kit asks for the notices in each
+  package. It names no tool. The installers can make their file with the same `about.toml`.
+- GPUI Kit 1.2.0 gives a right click on a tab to nobody (`dock/tab_panel.rs`). An element of our own
+  in the tab would hear it, and then the tab has no name for a screen reader. So the button beside
+  the tabs has that menu.
+
 ## Blender licence
 
 Read on 29 December 2026. The owner supplied the text of Blender's licence page.
@@ -1215,6 +1231,25 @@ installers have to carry `Inter-LICENSE.txt` and `JetBrainsMono-LICENSE.txt` fro
 `crates/wrensmith/fonts/`. These are the files of the makers, with the copyright of 2016 for
 Inter and of 2020 for JetBrains Mono, the same as inside the fonts. `LICENSES/OFL-1.1.txt`
 names the font of the website only. No installer exists yet. <https://openfontlicense.org>
+
+### Work of others inside our libraries (2026-12-30)
+
+`cargo-about` reads the licence that a package names, and misses what stands inside it. `clarify` in
+`about.toml` adds a text from the package or from its repository, with a checksum
+(<https://embarkstudios.github.io/cargo-about/cli/generate/config.html>). It only warns when the
+checksum differs, so `scripts/site/build.sh` fails on that warning.
+
+- `gpui-kit-assets` 1.2.0 holds the icons of Lucide (ISC, `LICENSE-LUCIDE`).
+- `bevy_text` 0.20.1 holds a part of Fira Mono (OFL-1.1) with `default_font`. The engine needs it: a text
+  in a scene that names no font is drawn with it, as in the game.
+  <https://github.com/bevyengine/bevy/blob/v0.20.1/CREDITS.md>
+- `bevy_core_pipeline` 0.20.1 holds tables of Tony McMapface (MIT or Apache-2.0), AgX and Blender's
+  Filmic, with `tonemapping_luts`. Its `luts/info.txt` says where they come from. AgX has no licence:
+  <https://github.com/sobotka/AgX/issues/20>, <https://github.com/MrLixm/AgXc/issues/29>.
+- `bevy_anti_alias` 0.20.1 holds the tables of SMAA with `smaa_luts`. The features for the tables of blue
+  noise, of area lights and of `F_AB` (`stbn`, `ltc`, `dfg`) are off, so those are not in the engine.
+- 96 libraries had a licence without the name of a holder. Apache-2.0 asks for no such name, and 74 of them offer
+  it. Thirteen others have the real text in their repository or package. Nine name nobody there either.
 
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
@@ -1606,6 +1641,23 @@ in with their own account.
   <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
+
+## Exchanging two files on macOS
+
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
+`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+
+| macOS | FAT | exFAT | HFS+ | APFS |
+|---|---|---|---|---|
+| 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
+| 27.2 | Refused | Refused | Refused | Done |
+
+- `RENAME_EXCL` never replaced a file, on all of them.
+- What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
+  [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
+  We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
+  A list of the kinds that can do it would work too, but it would say nothing about a network disk.
+- The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
 
 ## Pictures and reports with a pull request
 

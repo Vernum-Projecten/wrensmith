@@ -208,6 +208,23 @@ fn no_place_and_no_shortcut_is_used_twice() {
 }
 
 #[test]
+fn about_stands_first_and_alone_on_macos_and_last_in_help_elsewhere() {
+    for system in SYSTEMS {
+        let (name, about) = if system == OperatingSystem::Mac {
+            ("Wrensmith", 0)
+        } else {
+            ("Help", usize::MAX)
+        };
+        let menus = texts(menus(system).native());
+        let (_, items) = menus.iter().find(|(menu, _)| menu == name).unwrap();
+        let place = about.min(items.len() - 1);
+        assert_eq!(items[place], "About Wrensmith", "{system:?}: {items:?}");
+        let beside = if place == 0 { 1 } else { place - 1 };
+        assert_eq!(items[beside], "-", "{system:?}: {items:?}");
+    }
+}
+
+#[test]
 fn shortcuts_use_the_modifier_of_the_system() {
     for system in SYSTEMS {
         let mac = system == OperatingSystem::Mac;
@@ -282,7 +299,8 @@ fn every_shortcut_of_a_part_stands_in_the_documentation() {
 fn every_shortcut_is_bound_and_a_menu_shows_the_keys_of_its_item(cx: &mut TestAppContext) {
     cx.update(wrensmith::start);
     cx.update(|cx| {
-        for shortcut in menus(SYSTEM).shortcuts() {
+        let menus = menus(SYSTEM);
+        for shortcut in menus.shortcuts() {
             assert!(shortcut.binding(cx).is_some(), "{}", shortcut.keys());
         }
         // Escape closes the About window too, and a menu shows the first keys.

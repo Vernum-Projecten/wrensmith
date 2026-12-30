@@ -68,7 +68,7 @@ pub(super) fn press(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppCont
 pub(super) fn says(words: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
     let tree = see(window, cx, |window, _| window.debug_a11y_tree_json());
-    tree.unwrap().to_string().contains(words)
+    tree.unwrap().contains(words)
 }
 
 fn click_at(place: Point<Pixels>, window: &mut Window, cx: &mut App) {

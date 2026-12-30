@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Licences of what we use, Wrensmith</title>
+<meta name="description" content="The libraries and fonts in Wrensmith, with their licences.">
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="band licences">
+  <h1>Licences of what we use</h1>
+  <p><a href="/">Wrensmith</a> is made with the work of many people. Here are their licences, for the newest source on Windows, macOS and Linux.</p>
+  <h2>Fonts and icons</h2>
+  <ul>
+    <li>Inter, under the <a href="Inter-LICENSE.txt">SIL Open Font License 1.1</a></li>
+    <li>JetBrains Mono, under the <a href="JetBrainsMono-LICENSE.txt">SIL Open Font License 1.1</a></li>
+    <li>Fira Mono by the Mozilla Foundation and Telefonica, under the SIL Open Font License 1.1, at <code>bevy_text</code> below</li>
+    <li>The icons of Lucide, under the ISC licence, at <code>gpui-kit-assets</code> below</li>
+  </ul>
+  <h2>Tables and shaders inside Bevy</h2>
+  <p>Bevy holds work of others, and the view of a scene needs it.</p>
+  <ul>
+    <li><a href="https://github.com/h3r2tic/tony-mc-mapface">Tony McMapface</a> and a shader for reflections by Tomasz Stachowiak, under the <a href="tony-mc-mapface.txt">MIT licence</a> or Apache 2.0</li>
+    <li><a href="https://github.com/sobotka/AgX">AgX</a> by Troy Sobotka, as a <a href="https://github.com/MrLixm/AgXc">table by MrLixm</a>. Both published it without naming a licence.</li>
+    <li>The Filmic colours of Blender, in a table that the makers of Bevy <a href="https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/tonemapping/luts/info.txt">made with Blender</a></li>
+    <li>The colours of ACES from <a href="https://github.com/TheRealMJP/BakingLab">Baking Lab</a> by MJP and David Neubelt, under the <a href="baking-lab.txt">MIT licence</a></li>
+    <li><a href="https://github.com/KhronosGroup/ToneMapping">PBR Neutral</a> and parts of the <a href="https://github.com/KhronosGroup/glTF-Sample-Renderer">glTF Sample Renderer</a> by the Khronos Group, under Apache 2.0</li>
+    <li>Smaller pictures with <a href="https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK">FidelityFX</a> by AMD, under the <a href="fidelityfx.txt">MIT licence</a></li>
+    <li>Soft shadows in corners from <a href="https://github.com/GameTechDev/XeGTAO">XeGTAO</a> by Intel, under the <a href="xegtao.txt">MIT licence</a>, and <a href="https://github.com/cdrinmatane/SSRT3">SSRT3</a>, under the <a href="ssrt3.txt">MIT licence</a></li>
+    <li>Smooth edges with FXAA from <a href="https://github.com/kosua20/Rendu">Rendu</a>, under the <a href="rendu.txt">MIT licence</a>, and <a href="https://github.com/FyroxEngine/Fyrox">Fyrox</a>, under the <a href="fyrox.txt">MIT licence</a></li>
+    <li>SMAA by Jorge Jimenez and others, and sharpening by AMD, at <code>bevy_anti_alias</code> below</li>
+    <li>The sky by Eric Bruneton and INRIA, at <code>bevy_pbr</code> below</li>
+  </ul>
+  <h2>Libraries</h2>
+  <p>These name nobody who holds the copyright, in their package or in their repository: <code>block2</code>, <code>objc-sys</code>, <code>objc2</code>, <code>objc2-app-kit</code> 0.2.2, <code>objc2-encode</code> and <code>objc2-foundation</code>, made by Mads Marquart and Steven Sheldon, and <code>seahash</code>, made by ticki and Tom Almeida. Their licence below has an empty place for the name.</p>
+  <p>On Linux, <code>wayland-protocols-plasma</code> follows the <a href="https://invent.kde.org/libraries/plasma-wayland-protocols">descriptions of KDE</a>. Most of them are under the <a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">LGPL 2.1</a> or later.</p>
+  <ul>
+    {{#each overview}}
+    <li>{{name}}: {{count}}</li>
+    {{/each}}
+  </ul>
+  {{#each licenses}}
+  <details>
+    <summary>{{#each used_by}}{{#unless @first}}, {{/unless}}{{crate.name}}{{/each}} <span>{{name}}</span></summary>
+    <ul>
+      {{#each used_by}}
+      <li><a href="https://crates.io/crates/{{crate.name}}/{{crate.version}}">{{crate.name}} {{crate.version}}</a></li>
+      {{/each}}
+    </ul>
+    <pre>{{text}}</pre>
+  </details>
+  {{/each}}
+</main>
+</body>
+</html>

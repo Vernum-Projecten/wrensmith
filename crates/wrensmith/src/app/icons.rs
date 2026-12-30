@@ -18,6 +18,7 @@ icon_assets!(
         FolderX,
         GitBranch,
         House,
+        Keyboard,
         SlidersHorizontal,
         SquareTerminal,
         Wrench,
