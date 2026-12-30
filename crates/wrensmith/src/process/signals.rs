@@ -75,7 +75,7 @@ fn ignored() -> Option<u64> {
 /// Returns the signals that this process ignores, one bit for each, the first signal lowest.
 ///
 /// The program that starts us can ask for it, as `nohup` does.
-/// NOTE: proc_pid_status(5), `SigIgn`; POSIX.1-2024, exec; it stays so in a new program.
+/// NOTE: `proc_pid_status(5)`, `SigIgn`; POSIX.1-2024, exec; it stays so in a new program.
 #[cfg(not(target_os = "macos"))]
 fn ignored() -> Option<u64> {
     ignored_in(&std::fs::read_to_string("/proc/self/status").ok()?)
