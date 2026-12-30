@@ -124,6 +124,13 @@ a command or read the guide. A bar shows only what works, so the one at the bott
 - You drag a tab to another place, or an edge to make a side larger. The palette has a command
   for each of these, and the keys are in [Menus](menus.md#only-in-the-command-palette). Only the
   mouse can split an area into a new one.
+- The parts of a split keep their shares in every window. A hidden part keeps its share too, and
+  the others divide its room.
+- A part is at least 100 pixels. When you drop a panel where there is less, its side gets larger as
+  far as the middle allows. When that is not enough, the panel joins the tabs where you dropped it.
+- In a smaller window the last parts of a split go until there is room again. The View menu
+  brings such a panel back as a tab beside the others. Nothing stands outside the window.
+- A panel that you drop has the focus. Escape lets go of a panel that you carry.
 - A side that is empty or closed has no tabs to drop on. While you carry a panel, a place to
   drop it appears at that edge, and the panel opens the side.
 - A hidden panel comes back where it was. A panel keeps its content when it moves, and when you

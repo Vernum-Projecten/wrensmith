@@ -115,8 +115,7 @@ pub(crate) fn complete(state: DockAreaState, kinds: &[PanelKind]) -> DockAreaSta
 
 /// Returns what a file keeps of the layout in a window.
 ///
-/// A split keeps the shares of its parts
-/// and not their pixels, so a window of another size does not make another layout.
+/// A split keeps the shares of its parts and not their pixels, so a window of another size does not make another layout.
 pub(crate) fn to_keep(mut state: DockAreaState) -> DockAreaState {
     let mut seen = BTreeSet::new();
     let center = tidy(&state.center, &mut seen);
@@ -138,7 +137,9 @@ fn shares(state: &mut PanelState) {
     if let PanelInfo::Stack { sizes, .. } = &mut state.info {
         let all: f32 = sizes.iter().map(|size| f32::from(*size)).sum();
         for size in sizes {
-            *size = pixels((f32::from(*size) / all.max(1.) * WHOLE).round());
+            // A hundredth is far less than a pixel in any window.
+            let share = f32::from(*size) / all.max(f32::MIN_POSITIVE) * WHOLE;
+            *size = pixels((share * 100.).round() / 100.);
         }
     }
     state.children.iter_mut().for_each(shares);
@@ -249,5 +250,20 @@ pub(crate) fn set_dock(state: &mut DockAreaState, side: Side, wanted: Pixels, is
         return;
     };
     let dock = DockState::new(dock.panel().clone(), dock.placement(), wanted, is_open);
+    *slot(state, side) = Some(dock);
+}
+
+/// Changes the panels of one side.
+pub(crate) fn change_dock(
+    state: &mut DockAreaState,
+    side: Side,
+    change: impl FnOnce(&mut PanelState),
+) {
+    let Some(dock) = dock(state, side) else {
+        return;
+    };
+    let mut panel = dock.panel().clone();
+    change(&mut panel);
+    let dock = DockState::new(panel, dock.placement(), dock.size(), dock.open());
     *slot(state, side) = Some(dock);
 }

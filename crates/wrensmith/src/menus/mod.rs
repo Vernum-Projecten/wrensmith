@@ -241,6 +241,15 @@ pub(crate) fn close_open(
     if window.context_stack().iter().any(|it| it.contains(MENU)) {
         window.dispatch_action(Box::new(Cancel), cx);
     }
+    after_menu(window, cx, then);
+}
+
+/// Calls `then` when a menu that closes now gave the focus back.
+pub(crate) fn after_menu(
+    window: &mut Window,
+    cx: &mut App,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
     // The menu asks its popover to close in between, and that gives the focus back.
     window.defer(cx, |window, cx| window.defer(cx, then));
 }

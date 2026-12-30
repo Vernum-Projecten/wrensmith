@@ -98,6 +98,7 @@ impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // GPUI draws the window again when the person lets go anywhere.
         self.drags &= cx.has_active_drag();
+        self.note_drawn(cx);
         v_flex()
             .size_full()
             .on_drag_move(cx.listener(|this, _: &DragMoveEvent<DragPanel>, _, cx| {

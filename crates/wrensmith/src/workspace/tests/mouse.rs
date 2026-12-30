@@ -3,7 +3,7 @@
 
 //! Tabs and edges that a person moves, and the commands on what has the focus.
 
-use gpui_kit::component::window_paddings;
+use gpui_kit::component::{ActiveTheme, window_paddings};
 use gpui_kit::{Decorations, Tiling};
 
 use super::*;
@@ -284,17 +284,22 @@ fn a_split_in_a_split_fills_its_place(cx: &mut TestAppContext) {
     wait(cx);
     save_as_mine(window, cx);
     act(window, named("Mine"), cx);
-    assert_eq!(places(window, cx), without);
+    assert_same(&places(window, cx), &without);
     go_to("console", window, cx);
     act(window, panels::Taller, cx);
     let taller = places(window, cx);
-    let height = |of: &std::collections::BTreeMap<String, Bounds<Pixels>>| of["Tools"].size.height;
+    let height = |of: &Places| of["Tools"].size.height;
     assert_eq!(height(&taller), height(&without) + px(32.));
     // The last part has the room of the hidden one too, so it can give all of that.
     for _ in 0..20 {
         act(window, panels::Taller, cx);
     }
-    assert_eq!(places(window, cx)["Task"].size.height, px(100.));
+    // The tabs above it are in the least size too.
+    let task = places(window, cx)["Task"];
+    assert_eq!(
+        task.bottom() - places(window, cx)["Tools"].bottom(),
+        px(100.)
+    );
 }
 
 /// Without any panel the empty middle is all that can have the focus.
@@ -408,14 +413,7 @@ fn a_side_that_opens_later_has_the_sizes_of_the_last_time(cx: &mut TestAppContex
         if has_room {
             act(window, panels::ToggleRightSide, &mut second);
         }
-        // The file has whole shares of 1000, so a part can differ by less than a pixel.
-        let after = places(window, &mut second);
-        assert!(after.keys().eq(before.keys()));
-        for (name, place) in after {
-            let off = |of: fn(&Bounds<Pixels>) -> Pixels| (of(&place) - of(&before[&name])).abs();
-            let most = off(Bounds::top).max(off(Bounds::bottom));
-            assert!(most < px(1.), "{width_at_the_start}: {name} {place:?}");
-        }
+        assert_same(&places(window, &mut second), &before);
         second.quit();
     }
 }
@@ -450,4 +448,185 @@ fn a_window_of_another_size_keeps_the_shares(cx: &mut TestAppContext) {
         assert_eq!(places(window, &mut second), smaller, "hides: {hides}");
         second.quit();
     }
+}
+
+/// Five panels want to stand beside each other in a side that has room for three.
+#[gpui_kit::test]
+fn a_side_grows_for_its_parts_and_then_takes_tabs(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    let drop = |tab: &str, cx: &mut TestAppContext| {
+        let at = tab_at(tab, window, cx);
+        drag(window, at, point(px(1430.), px(500.)), cx);
+        places(window, cx)
+    };
+    for (count, tab) in ["Task", "Tools", "File", "Add"].into_iter().enumerate() {
+        let all = drop(tab, cx);
+        let on_the_right = all.values().filter(|it| it.left() >= all["Game"].right());
+        assert_eq!(on_the_right.count(), count + 2, "{all:?}");
+        assert_no_overlap(&all, 1440., 900.);
+    }
+    assert_eq!(width(Side::Right, cx), Some(px(500.)));
+    // The parts that have no room in a small window come back later.
+    let before = places(window, cx);
+    resize_window(window, 800., 500., cx);
+    let small = places(window, cx);
+    assert_no_overlap(&small, 800., 500.);
+    assert!(small.len() < before.len());
+    // A part that is not there joins the tabs of the one beside it.
+    act(window, toggle("scene"), cx);
+    assert_eq!(focused(window, cx), Some("scene"));
+    assert_no_overlap(&places(window, cx), 800., 500.);
+    let tab = tab_at("Game", window, cx);
+    drag(window, tab, point(px(790.), px(250.)), cx);
+    assert_eq!(focused(window, cx), Some("view"));
+    assert_no_overlap(&places(window, cx), 800., 500.);
+}
+
+#[gpui_kit::test]
+fn the_focus_goes_with_a_dropped_panel(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    // Beside the view, and then as a tab with it.
+    for to in [point(px(1000.), px(200.)), point(px(500.), px(400.))] {
+        let tab = tab_at("Tools", window, cx);
+        drag(window, tab, to, cx);
+        assert_eq!(side("console", cx), Some(Side::Middle));
+        assert_eq!(focused(window, cx), Some("console"));
+    }
+    act(window, panels::Hide, cx);
+    assert!(!on_screen(cx).contains(&"console"));
+}
+
+#[gpui_kit::test]
+fn the_focus_stays_in_the_window_when_the_layout_button_hides_a_panel(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let choose = |name: &str, cx: &mut TestAppContext| {
+        click_label("Layout: Default", window, cx);
+        let at = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let items = window.find_all_by_role(Role::MenuItem);
+            let item = items.iter().find(|item| item.label() == Some(name));
+            item.unwrap().bounds().center()
+        });
+        let at = at.unwrap();
+        drag(window, at, at, cx);
+    };
+    go_to("inspector", window, cx);
+    choose("Edit", cx);
+    assert!(!on_screen(cx).contains(&"inspector"));
+    assert_eq!(focused(window, cx), Some("agent"), "the tab beside it");
+    choose("Edit", cx);
+    assert_eq!(focused(window, cx), Some("inspector"));
+}
+
+#[gpui_kit::test]
+fn escape_lets_go_of_a_panel(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    let tab = tab_at("Tools", window, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.pointer_down(tab, MouseButton::Left, cx);
+        for to in [point(px(900.), px(300.)), point(px(1000.), px(200.))] {
+            window.pointer_move(to, Some(MouseButton::Left), cx);
+            window.render_frame(cx);
+        }
+        assert!(cx.has_active_drag());
+    })
+    .unwrap();
+    let marks = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            let colour = cx.theme().drop_target.into();
+            let quads = window.painted_quads().into_iter();
+            quads.filter(|quad| quad.background == colour).count()
+        })
+        .unwrap()
+    };
+    assert!(marks(cx) > 0);
+    cx.simulate_keystrokes(window, "escape");
+    assert!(!cx.update(|cx| cx.has_active_drag()));
+    assert_eq!(marks(cx), 0);
+    cx.update_window(window, |_, window, cx| {
+        window.pointer_up(point(px(1000.), px(200.)), MouseButton::Left, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(side("console", cx), Some(Side::Bottom));
+}
+
+/// A person sees where the focus is, also when it is on the empty middle.
+#[gpui_kit::test]
+fn the_empty_middle_shows_a_ring(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    go_to("view", window, cx);
+    act(window, panels::Hide, cx);
+    go_to("scene", window, cx);
+    cx.simulate_keystrokes(window, "f6");
+    let has_ring = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let ring = cx.theme().ring;
+        let scale = window.scale_factor();
+        // The middle has what the left and the right side leave.
+        let is_middle = |width: f32| (width / scale - 860.).abs() < 1.;
+        let quads = window.painted_quads().into_iter();
+        let mut rings = quads.filter(|quad| quad.border_color == ring);
+        rings.any(|quad| is_middle(quad.bounds.size.width.as_f32()))
+    });
+    assert!(has_ring.unwrap());
+}
+
+/// Shows the menu of the tabs that have no room, in the narrowest part of a side.
+#[gpui_kit::test]
+fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Game", "Tools"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(1430.), px(500.)), cx);
+    }
+    go_to("scene", window, cx);
+    act(window, panels::MoveRight, cx);
+    resize_window(window, 800., 500., cx);
+    let arrow = point(px(559.), px(61.));
+    drag(window, arrow, arrow, cx);
+    let items = |cx: &mut TestAppContext| {
+        cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find_all_by_role(Role::MenuItem).len()
+        })
+        .unwrap()
+    };
+    assert_eq!(items(cx), 3, "the menu is open");
+    cx.update_window(window, |_, window, cx| {
+        window.pointer_move(point(px(500.), px(118.)), None, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(items(cx), 3);
+}
+
+/// The part with the focus has no room when the window gets smaller.
+#[gpui_kit::test]
+fn the_focus_leaves_a_part_without_room(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    resize_window(window, 1440., 900., cx);
+    for tab in ["Task", "Add", "File", "Tools"] {
+        let tab = tab_at(tab, window, cx);
+        drag(window, tab, point(px(1430.), px(500.)), cx);
+    }
+    let last = focused(window, cx).unwrap();
+    assert!(on_screen(cx).contains(&last));
+    resize_window(window, 800., 500., cx);
+    assert!(!on_screen(cx).contains(&last), "{last} has no room");
+    let now = focused(window, cx).unwrap();
+    assert!(on_screen(cx).contains(&now), "{now} has the focus");
 }

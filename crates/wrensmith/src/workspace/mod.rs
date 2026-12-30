@@ -10,6 +10,7 @@
 mod arrange;
 mod carry;
 mod commands;
+mod parts;
 mod skin;
 mod slot;
 mod slots;
@@ -19,11 +20,12 @@ mod tests;
 mod tree;
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::Theme;
-use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, PanelStyle};
+use gpui_kit::component::dock::{DockArea, DockEvent, DockSkin, NodeId, PanelId, PanelStyle};
 use gpui_kit::{
     App, AppContext, Context, Entity, Pixels, SharedString, Subscription, Task, Window,
 };
@@ -33,6 +35,7 @@ use crate::layouts::fit::{Fitted, Room, Sides, Wanted};
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Known};
 use crate::panels::{Content, PanelKind, Side};
+use parts::Splits;
 use skin::Skin;
 use slots::Slots;
 
@@ -58,6 +61,11 @@ pub(crate) struct Workspace {
     applied: Option<Fitted>,
     /// What the panels share.
     room: Option<Room>,
+    splits: Splits,
+    /// How large each split was when the window was drawn.
+    drawn: HashMap<NodeId, Pixels>,
+    /// The tabs in which each panel was. A difference comes from the mouse.
+    homes: Vec<(PanelId, NodeId)>,
     /// One group of panels fills the window.
     is_filled: bool,
     /// A person carries a panel through the window.
@@ -116,6 +124,9 @@ impl Workspace {
             sides: wanted(&Arrangement::default()),
             applied: None,
             room: None,
+            splits: Splits::new(),
+            drawn: HashMap::new(),
+            homes: Vec::new(),
             is_filled: false,
             drags: false,
             saved: None,
@@ -169,12 +180,14 @@ impl Workspace {
         if let Err(error) = loaded {
             tracing::error!(%error, "a layout was not used");
         }
+        self.read_splits(cx);
         self.arrange(window, cx);
     }
 
     /// Returns the layout as the files keep it: with the sizes that the person wants.
     fn state(&self, cx: &App) -> Arrangement {
         let mut state = self.area.read(cx).dump(cx);
+        self.write_splits(&mut state, cx);
         for side in Side::ALL {
             if let Some(wanted) = self.sides.get(side) {
                 shape::set_dock(&mut state, side, wanted.size, wanted.is_open);

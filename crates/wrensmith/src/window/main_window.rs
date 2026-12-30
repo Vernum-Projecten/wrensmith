@@ -189,6 +189,12 @@ impl Render for MainWindow {
             .size_full()
             .bg(cx.theme().tab_bar)
             .text_normal()
+            // GPUI Kit lets go of what a person drags at the mouse only.
+            .capture_key_down(|event, window, cx| {
+                if event.keystroke.key == "escape" && cx.stop_active_drag(window) {
+                    cx.stop_propagation();
+                }
+            })
             .on_action(move |_: &OpenPalette, window, cx| palette::open(&home, window, cx));
         let top = self.bars.top(cx);
         let window = match &self.menu_bar {

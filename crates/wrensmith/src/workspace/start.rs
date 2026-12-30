@@ -78,6 +78,9 @@ impl Render for Start {
             .size_full()
             .overflow_y_scroll()
             .track_focus(&self.focus)
+            .border_1()
+            .border_color(cx.theme().transparent)
+            .focus_visible(|style| style.border_color(cx.theme().ring))
             .bg(cx.theme().tab_bar)
             .text_normal()
             .child(

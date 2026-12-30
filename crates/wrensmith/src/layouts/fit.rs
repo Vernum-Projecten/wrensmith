@@ -78,6 +78,15 @@ pub(crate) struct Fitted {
 }
 
 impl Fitted {
+    pub(crate) fn set(&mut self, side: Side, extent: Option<Pixels>) {
+        match side {
+            Side::Left => self.left = extent,
+            Side::Right => self.right = extent,
+            Side::Bottom => self.bottom = extent,
+            Side::Middle => {}
+        }
+    }
+
     pub(crate) fn get(&self, side: Side) -> Option<Pixels> {
         match side {
             Side::Left => self.left,

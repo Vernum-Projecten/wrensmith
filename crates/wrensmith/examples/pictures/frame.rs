@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use gpui_kit::component::{ActiveTheme, IconName, v_flex};
 use gpui_kit::{
     AnyWindowHandle, App, Context, FocusHandle, Focusable, HeadlessAppContext, InteractiveElement,
-    IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, assets::Assets,
-    div, platform, px, size,
+    IntoElement, ParentElement, Pixels, Point, Render, Role, StatefulInteractiveElement, Styled,
+    Window, assets::Assets, div, platform, point, px, size,
 };
 use serde_json::{Value, json};
 use wrensmith::bars::{self, Spot, StatusWords};
@@ -287,27 +287,79 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     type_keys(&mut cx, window, "escape");
     run(&mut cx, window, "panel::Toggle", panel("view"))?;
     picture(&mut cx, window, &to.join("frame-no-middle.png"))?;
+    // The person walks to the empty middle, which then has the ring.
+    for _ in 0..8 {
+        type_keys(&mut cx, window, "f6");
+        let is_there = cx.update_window(window, |_, window, cx| {
+            let focused = window.focused(cx);
+            focused.is_some_and(|focused| focused.is_rendered(window))
+                && window
+                    .context_stack()
+                    .iter()
+                    .all(|it| !it.contains("Panel"))
+        })?;
+        if is_there {
+            break;
+        }
+    }
+    picture(&mut cx, window, &to.join("frame-no-middle-focus.png"))?;
     run(&mut cx, window, "layout::Reset", None)?;
     run(&mut cx, window, "panel::Toggle", panel("agent"))?;
     run(&mut cx, window, "panel::FillWindow", None)?;
     picture(&mut cx, window, &to.join("frame-filled.png"))?;
     run(&mut cx, window, "panel::FillWindow", None)?;
     run(&mut cx, window, "panel::Toggle", panel("scene"))?;
-    cx.update_window(window, |_, window, cx| {
-        use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
-        use gpui_kit::{MouseButton, point};
-        window.render_frame(cx);
-        let tab = window.find_by_label("Console").bounds().center();
-        window.pointer_down(tab, MouseButton::Left, cx);
-        for at in [
-            tab + point(px(9.), px(-9.)),
-            point(px(300.), px(400.)),
-            point(px(20.), px(400.)),
-        ] {
-            window.pointer_move(at, Some(MouseButton::Left), cx);
-        }
-    })?;
+    carry(&mut cx, window, "Console", point(px(20.), px(400.)))?;
     picture(&mut cx, window, &to.join("frame-carry.png"))?;
+    type_keys(&mut cx, window, "escape");
+    five_in_a_side(&mut cx, window, to)
+}
+
+/// Drops more panels beside each other than the smallest window has room for.
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+fn five_in_a_side(cx: &mut HeadlessAppContext, window: AnyWindowHandle, folder: &Path) -> Made {
+    run(cx, window, "layout::Reset", None)?;
+    for tab in ["Console", "Assets", "Scene", "Agent"] {
+        let to = point(px(1430.), px(500.));
+        carry(cx, window, tab, to)?;
+        cx.update_window(window, |_, window, cx| {
+            use gpui_kit::test::TestEventExt;
+            window.pointer_up(to, gpui_kit::MouseButton::Left, cx);
+        })?;
+        cx.run_until_parked();
+    }
+    picture(cx, window, &folder.join("frame-five.png"))?;
+    resize(cx, window, size(px(800.), px(500.)))?;
+    picture(cx, window, &folder.join("frame-five-smallest.png"))?;
+    Ok(())
+}
+
+/// Takes a tab and holds it over a place.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the places in a window are pixels"
+)]
+fn carry(
+    cx: &mut HeadlessAppContext,
+    window: AnyWindowHandle,
+    tab: &str,
+    to: Point<Pixels>,
+) -> Made {
+    use gpui_kit::MouseButton;
+    use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let tabs = window.find_all_by_role(Role::Tab);
+        let found = tabs.iter().find(|it| it.label() == Some(tab));
+        let tab = found.ok_or("no such tab")?.bounds().center();
+        window.pointer_down(tab, MouseButton::Left, cx);
+        for at in [tab + point(px(9.), px(-9.)), point(px(300.), px(400.)), to] {
+            window.pointer_move(at, Some(MouseButton::Left), cx);
+            window.render_frame(cx);
+        }
+        Ok::<_, &'static str>(())
+    })??;
+    cx.run_until_parked();
     Ok(())
 }
 
@@ -331,8 +383,8 @@ fn type_keys(cx: &mut HeadlessAppContext, window: AnyWindowHandle, keys: &str) {
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
 #[expect(clippy::print_stdout, reason = "the numbers are the result")]
 pub(crate) fn measure() -> Made {
+    use gpui_kit::MouseButton;
     use gpui_kit::test::{TestEventExt, TestWindowExt};
-    use gpui_kit::{MouseButton, point};
     let (mut cx, window) = open(fill)?;
     resize(&mut cx, window, size(px(1440.), px(900.)))?;
     let report = |name: &str, mut times: Vec<Duration>| {

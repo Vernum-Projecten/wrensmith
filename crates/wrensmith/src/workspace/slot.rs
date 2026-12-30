@@ -37,6 +37,8 @@ pub(super) struct Slot {
     /// Built when the panel is shown for the first time.
     content: Option<Content>,
     is_shown: bool,
+    /// There is room for the part that it is in.
+    fits: bool,
     /// What the window says about it. A slot cannot ask that while it is drawn.
     abilities: Abilities,
     /// Has the focus while there is no content.
@@ -56,6 +58,7 @@ impl Slot {
             what,
             content: None,
             is_shown: false,
+            fits: true,
             abilities: Abilities::default(),
             focus: cx.focus_handle(),
             tabs: cx.focus_handle(),
@@ -74,6 +77,18 @@ impl Slot {
 
     pub(super) fn is_shown(&self) -> bool {
         self.is_shown && !matches!(self.what, What::Gone(_))
+    }
+
+    /// Whether the panel or its tab is in the window.
+    pub(super) fn is_there(&self) -> bool {
+        self.is_shown() && self.fits
+    }
+
+    pub(super) fn set_fits(&mut self, fits: bool, cx: &mut Context<Self>) {
+        if self.fits != fits {
+            self.fits = fits;
+            cx.notify();
+        }
     }
 
     /// Shows the panel in its place, or hides it. Its view stays.
@@ -126,7 +141,7 @@ impl BasePanel for Slot {
     }
 
     fn visible(&self, _: &App) -> bool {
-        self.is_shown()
+        self.is_there()
     }
 
     /// Closing would forget the place. Hiding keeps it.
@@ -190,7 +205,8 @@ impl Panel for Slot {
                     drop(workspace.update(cx, |it, cx| it.fill(name, window, cx)));
                 })
         });
-        let menu = Button::new("more")
+        // GPUI Kit names the button for hidden tabs "more". Two with one name share one menu.
+        let menu = Button::new("panel-menu")
             .icon(IconName::Ellipsis)
             .accessibility_label(more.clone())
             .tooltip(more);

@@ -5,7 +5,8 @@
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Action, App, Axis, Context, Entity, Focusable, InteractiveElement, Pixels, SharedString, Window,
+    Action, App, Axis, Context, Entity, FocusHandle, Focusable, InteractiveElement, SharedString,
+    Window,
 };
 use wrensmith_project::layout::NamedLayout;
 
@@ -14,7 +15,7 @@ use super::arrange::scale;
 use super::slots::id;
 use super::tree::focused;
 use crate::layouts::shape::Arrangement;
-use crate::layouts::{self, Delete, Reset, Save, Use, shape};
+use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::menus::{self, Menus, State};
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
@@ -23,9 +24,6 @@ use crate::theme::scaled;
 
 /// How far one press of a key moves an edge, at a text size of 100%.
 const STEP: f32 = 32.;
-
-/// A part of a split never gets smaller than this, because GPUI Kit does not allow it.
-const LEAST: f32 = 100.;
 
 impl Workspace {
     /// Shows a panel and goes to it, or hides it when the person sees it.
@@ -53,8 +51,9 @@ impl Workspace {
             area.set_zoomed_out(window, cx);
             area.select_panel(id(&slot), window, cx);
         });
+        self.make_room(name, window, cx);
         self.changed(window, cx);
-        slot.focus_handle(cx).focus(window, cx);
+        go_to(&slot.focus_handle(cx), window, cx);
     }
 
     /// Hides a panel. The focus goes to the panel that takes its place, or else to another one.
@@ -75,11 +74,21 @@ impl Workspace {
                 .update(cx, |area, cx| area.set_zoomed_out(window, cx));
         }
         self.changed(window, cx);
+        let first = || self.groups(cx).into_iter().next().map(|group| group.front);
+        let next = beside.or_else(first).map(|next| next.focus_handle(cx));
+        let next = next.unwrap_or_else(|| self.start.focus.clone());
         if had_focus {
-            let first = || self.groups(cx).into_iter().next().map(|group| group.front);
-            let next = beside.or_else(first).map(|next| next.focus_handle(cx));
-            next.as_ref().unwrap_or(&self.start.focus).focus(window, cx);
+            next.focus(window, cx);
         }
+        // An open menu has the focus now, and gives it back to the panel that is gone.
+        let own = slot.focus_handle(cx);
+        menus::after_menu(window, cx, move |window, cx| {
+            let focused = window.focused(cx);
+            let is_there = focused.is_some_and(|focused| focused.is_rendered(window));
+            if !is_there || own.contains_focused(window, cx) {
+                next.focus(window, cx);
+            }
+        });
     }
 
     fn open(&mut self, side: Side) {
@@ -191,21 +200,13 @@ impl Workspace {
         self.learn(cx);
         let step = if grows { STEP } else { -STEP };
         if let Some(split) = self.split_around(name, axis, cx) {
-            let side = self.side_of(name, cx);
-            let splits = side.map_or_else(Vec::new, |side| self.splits(side, cx));
-            let Some(sizes) = splits.into_iter().find(|sizes| sizes.node == split.node) else {
-                return;
-            };
-            if let Some(sizes) = divide(
-                &sizes.wanted,
-                &sizes.seen,
-                split.own,
-                split.other,
-                scaled(step, cx),
-            ) {
+            let parts = self.splits.get(&split.node);
+            let step = scaled(step, cx);
+            if let Some(sizes) = parts.and_then(|it| it.divide(split.own, split.other, step)) {
                 self.area.update(cx, |area, cx| {
                     area.set_split_sizes(split.node, sizes, window, cx);
                 });
+                self.changed(window, cx);
             }
             return;
         }
@@ -424,6 +425,14 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     })
 }
 
+/// Gives the focus to a part, also when the command comes from an open menu.
+fn go_to(focus: &FocusHandle, window: &mut Window, cx: &mut App) {
+    focus.focus(window, cx);
+    // The menu gives the focus back to where it was, and that part can be gone.
+    let focus = focus.clone();
+    menus::after_menu(window, cx, move |window, cx| focus.focus(window, cx));
+}
+
 /// Returns the place after or before `now` in a ring, or its first or last place.
 fn step(now: Option<usize>, count: usize, forward: bool) -> Option<usize> {
     let last = count.checked_sub(1)?;
@@ -436,44 +445,9 @@ fn step(now: Option<usize>, count: usize, forward: bool) -> Option<usize> {
     })
 }
 
-/// Moves room between two parts of a split. Nothing when there is none to move.
-///
-/// `wanted` has the hidden parts too, and `seen` is what is on the screen.
-fn divide(
-    wanted: &[Pixels],
-    seen: &[Option<Pixels>],
-    own: usize,
-    other: usize,
-    step: Pixels,
-) -> Option<Vec<Pixels>> {
-    let least = shape::pixels(LEAST);
-    let (now, beside) = ((*seen.get(own)?)?, (*seen.get(other)?)?);
-    let step = if step > Pixels::ZERO {
-        step.min((beside - least).max(Pixels::ZERO))
-    } else {
-        step.max((least - now).min(Pixels::ZERO))
-    };
-    let before: Pixels = wanted.iter().copied().sum();
-    let mut wanted = wanted.to_vec();
-    for (at, step) in [(own, step), (other, -step)] {
-        let size = wanted.get_mut(at)?;
-        *size = (*size + step).max(least);
-    }
-    let mut excess = wanted.iter().copied().sum::<Pixels>() - before;
-    // The last part stands in the room of the hidden ones, so it can give more than its own.
-    for (size, seen) in wanted.iter_mut().zip(seen) {
-        if seen.is_none() {
-            let gives = excess.min(*size - least).max(Pixels::ZERO);
-            *size -= gives;
-            excess -= gives;
-        }
-    }
-    (step != Pixels::ZERO).then_some(wanted)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{divide, shape::pixels, step};
+    use super::step;
 
     #[test]
     fn going_on_from_the_last_one_starts_again() {
@@ -483,28 +457,5 @@ mod tests {
         assert_eq!(step(Some(2), 3, true), Some(0));
         assert_eq!(step(Some(0), 3, false), Some(2));
         assert_eq!(step(Some(1), 3, true), Some(2));
-    }
-
-    #[test]
-    fn a_part_takes_room_from_its_neighbour_until_that_is_small() {
-        let sizes = |sizes: &[f32]| sizes.iter().copied().map(pixels).collect::<Vec<_>>();
-        let move_edge = |start: &[f32], other, by| {
-            let start = sizes(start);
-            let seen: Vec<_> = start.iter().copied().map(Some).collect();
-            divide(&start, &seen, 0, other, pixels(by))
-        };
-        let start = [200., 120., 300.];
-        assert_eq!(move_edge(&start, 1, 32.), Some(sizes(&[220., 100., 300.])));
-        assert_eq!(move_edge(&start, 1, -32.), Some(sizes(&[168., 152., 300.])));
-        assert_eq!(move_edge(&[200., 100.], 1, 32.), None);
-        assert_eq!(move_edge(&start, 7, 32.), None);
-    }
-
-    #[test]
-    fn a_part_that_stands_in_the_room_of_a_hidden_one_gives_that_room_too() {
-        let sizes = |sizes: [f32; 3]| sizes.map(pixels);
-        let seen = [Some(pixels(200.)), None, Some(pixels(420.))];
-        let grown = divide(&sizes([200., 310., 110.]), &seen, 0, 2, pixels(32.));
-        assert_eq!(grown, Some(sizes([232., 288., 100.]).to_vec()));
     }
 }

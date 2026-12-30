@@ -9,6 +9,7 @@
 )]
 
 mod mouse;
+mod random;
 mod saved;
 
 use std::cell::Cell;
@@ -480,21 +481,54 @@ fn the_panels_work_with_small_text(cx: &mut TestAppContext) {
     assert_eq!(width(Side::Right, cx), Some(px(180.)));
 }
 
-/// Returns where the panels on the screen are, by their names.
-fn places(
-    window: AnyWindowHandle,
-    cx: &mut TestAppContext,
-) -> std::collections::BTreeMap<String, Bounds<Pixels>> {
+/// Where the panels on the screen are, by their names.
+type Places = std::collections::BTreeMap<String, Bounds<Pixels>>;
+
+fn places(window: AnyWindowHandle, cx: &mut TestAppContext) -> Places {
+    let places = places_or_none(window, cx);
+    assert!(!places.is_empty());
+    places
+}
+
+fn places_or_none(window: AnyWindowHandle, cx: &mut TestAppContext) -> Places {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let panels = window.find_all_by_role(Role::TabPanel);
-        assert!(!panels.is_empty());
         let named = panels
             .iter()
             .map(|panel| (panel.label().unwrap_or_default().to_owned(), panel.bounds()));
         named.collect()
     })
     .unwrap()
+}
+
+/// Rounding can move an edge by a pixel.
+fn assert_same(one: &Places, other: &Places) {
+    assert!(one.keys().eq(other.keys()), "{one:?} and {other:?}");
+    for (name, place) in one {
+        let edges = |of: &Bounds<Pixels>| [of.left(), of.top(), of.right(), of.bottom()];
+        let mut pairs = edges(place).into_iter().zip(edges(&other[name]));
+        let is_same = pairs.all(|(one, other)| (one - other).abs() <= px(1.));
+        assert!(is_same, "{name}: {one:?} and {other:?}");
+    }
+}
+
+fn assert_no_overlap(all: &Places, width: f32, height: f32) {
+    for (name, place) in all {
+        let is_inside = place.left() >= px(-1.)
+            && place.top() >= px(-1.)
+            && place.right() <= px(width + 1.)
+            && place.bottom() <= px(height + 1.);
+        assert!(
+            is_inside,
+            "{name} stands outside {width} by {height}: {all:?}"
+        );
+        for (other, beside) in all.iter().filter(|(other, _)| *other > name) {
+            let both = place.intersect(beside).size;
+            let is_free = both.width <= px(1.) || both.height <= px(1.);
+            assert!(is_free, "{name} lies over {other}: {all:?}");
+        }
+    }
 }
 
 /// Puts the console beside the view, in the middle.

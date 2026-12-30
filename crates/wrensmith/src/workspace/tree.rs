@@ -3,13 +3,12 @@
 
 //! Questions about where the panels are.
 
-use gpui_kit::component::dock::{DockState, NodeId, PaneNode, PaneRef, PanelId, PanelState};
-use gpui_kit::{Along, App, Axis, Entity, Pixels, Size, Window};
+use gpui_kit::component::dock::{NodeId, PaneNode, PaneRef, PanelId};
+use gpui_kit::{App, Axis, Entity, Window};
 
 use super::Workspace;
 use super::slot::Slot;
 use super::slots::id;
-use crate::layouts::shape;
 use crate::panels::Side;
 
 /// Panels that share one place, of which one is on the screen.
@@ -40,29 +39,6 @@ pub(super) struct Split {
     pub(super) other: usize,
 }
 
-/// The sizes of the parts of a split.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Sizes {
-    pub(super) node: NodeId,
-    /// As GPUI Kit remembers them. Together they fill the split, with the hidden parts too.
-    pub(super) wanted: Vec<Pixels>,
-    /// As they are on the screen, or nothing for a hidden part.
-    pub(super) seen: Vec<Option<Pixels>>,
-}
-
-/// GPUI Kit gives the room of the hidden parts to the last one that is there.
-fn seen(wanted: &[Pixels], is_drawn: &[bool], whole: Pixels) -> Vec<Option<Pixels>> {
-    let parts = wanted.iter().zip(is_drawn);
-    let mut seen: Vec<_> = parts
-        .map(|(size, is_drawn)| is_drawn.then_some(*size))
-        .collect();
-    let free = whole - seen.iter().flatten().copied().sum();
-    if let Some(last) = seen.iter_mut().flatten().last() {
-        *last += free;
-    }
-    seen
-}
-
 impl Workspace {
     /// Returns the side where a panel is, also when it is hidden.
     pub(super) fn side_of(&self, name: &str, cx: &App) -> Option<Side> {
@@ -82,6 +58,7 @@ impl Workspace {
         self.node_in(side, id(&self.slots.get(name)?), cx)
     }
 
+    /// Whether the person wants to see a panel. There can be no room for it.
     pub(super) fn is_shown(&self, panel: PanelId, cx: &App) -> bool {
         let slot = self.slots.find(panel);
         slot.is_some_and(|slot| slot.read(cx).is_shown())
@@ -108,7 +85,7 @@ impl Workspace {
         };
         let shown = |panel: &PanelId| {
             let slot = self.slots.find(*panel)?;
-            slot.read(cx).is_shown().then_some(slot)
+            slot.read(cx).is_there().then_some(slot)
         };
         let front = panels.get(active_ix).and_then(shown);
         let panels: Vec<_> = panels.iter().filter_map(shown).collect();
@@ -193,69 +170,17 @@ impl Workspace {
         found
     }
 
-    fn is_drawn(&self, node: &PaneNode, cx: &App) -> bool {
+    pub(super) fn is_drawn(&self, node: &PaneNode, cx: &App) -> bool {
         let mut is_drawn = false;
         node.walk(&mut |node| {
             if let PaneRef::Tabs { panels, .. } = node.kind() {
-                is_drawn |= panels.iter().any(|panel| self.is_shown(*panel, cx));
+                is_drawn |= panels.iter().any(|panel| {
+                    let slot = self.slots.find(*panel);
+                    slot.is_some_and(|slot| slot.read(cx).is_there())
+                });
             }
         });
         is_drawn
-    }
-
-    /// Returns every split of a side with the sizes of its parts in this window.
-    ///
-    /// A layout from a file has shares, and GPUI Kit takes them for pixels.
-    pub(super) fn splits(&self, side: Side, cx: &App) -> Vec<Sizes> {
-        let area = self.area.read(cx);
-        let state = area.dump(cx);
-        let state = match side {
-            Side::Middle => Some(&state.center),
-            Side::Left | Side::Right | Side::Bottom => {
-                shape::dock(&state, side).map(DockState::panel)
-            }
-        };
-        let mut found = Vec::new();
-        if let (Some(tree), Some(state), Some(size)) =
-            (area.layout(side.placement()), state, self.extent(side))
-        {
-            self.measure(tree.root(), state, size, &mut found, cx);
-        }
-        found
-    }
-
-    /// `state` is the layout of the same moment, which has the same form as the tree.
-    fn measure(
-        &self,
-        node: &PaneNode,
-        state: &PanelState,
-        size: Size<Pixels>,
-        found: &mut Vec<Sizes>,
-        cx: &App,
-    ) {
-        let (PaneRef::Split { axis, children, .. }, Some(sizes)) =
-            (node.kind(), state.info.sizes())
-        else {
-            return;
-        };
-        let all: Pixels = sizes.iter().copied().sum();
-        if all <= Pixels::ZERO {
-            return;
-        }
-        let whole = size.along(axis);
-        let wanted: Vec<_> = sizes.iter().map(|size| *size * (whole / all)).collect();
-        let is_drawn = children.iter().map(|child| self.is_drawn(child, cx));
-        let seen = seen(&wanted, &is_drawn.collect::<Vec<_>>(), whole);
-        let parts = children.iter().zip(&state.children);
-        for ((child, state), (wanted, seen)) in parts.zip(wanted.iter().zip(&seen)) {
-            let size = size.apply_along(axis, |_| seen.unwrap_or(*wanted));
-            self.measure(child, state, size, found, cx);
-        }
-        found.push(Sizes {
-            node: node.id(),
-            wanted,
-            seen,
-        });
     }
 
     pub(super) fn abilities(&self, name: &str, cx: &App) -> Abilities {
@@ -285,7 +210,7 @@ pub(super) fn focused(groups: &[Group], window: &Window, cx: &App) -> Option<usi
         .position(|group| group.front.read(cx).has_focus(window, cx))
 }
 
-fn holds(node: &PaneNode, panel: PanelId) -> bool {
+pub(super) fn holds(node: &PaneNode, panel: PanelId) -> bool {
     let mut holds = false;
     node.walk(&mut |node| {
         if let PaneRef::Tabs { panels, .. } = node.kind() {
