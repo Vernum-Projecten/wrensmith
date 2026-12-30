@@ -158,6 +158,25 @@ fn escape_leaves_a_thing_where_an_agent_put_it() {
     assert_eq!(two, Vec3::new(2.0, 0.0, 0.0), "nobody else moved this one");
 }
 
+#[test]
+fn escape_takes_the_size_of_a_thing_with_a_long_number_back() {
+    let things = [
+        camera(),
+        thing("One", [0.313_123_4, 0.0, 0.0], ""),
+        thing("Two", [2.0, 0.0, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &["One", "Two"]);
+    change(&mut table, &[ViewChange::Tool(HandleTool::Scale)]);
+    table.select(&["One"]);
+    let before = table.inner_place("One");
+    let start = grab(&mut table, before.translation);
+    drag_on(&mut table, start, 40.0);
+    assert_ne!(table.inner_place("One").scale, before.scale);
+    an_agent_moves(&mut table, "Two");
+    escape(&mut table);
+    assert_eq!(table.inner_place("One"), before);
+}
+
 /// Where the pointer began means another place in a view of another size.
 #[test]
 fn a_view_of_another_size_ends_a_drag() {

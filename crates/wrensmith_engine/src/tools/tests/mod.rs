@@ -7,7 +7,7 @@ use bevy::app::App;
 use bevy::asset::Assets;
 use bevy::camera::Camera;
 use bevy::camera::visibility::Visibility;
-use bevy::color::{Color, Srgba};
+use bevy::color::Color;
 use bevy::gizmos::transform_gizmo::{
     TransformGizmoAxis, TransformGizmoCamera, TransformGizmoFocus, TransformGizmoMeshMarker,
     TransformGizmoMode, TransformGizmoSettings, TransformGizmoState, VIEW_CIRCLE_MAJOR,
@@ -28,6 +28,7 @@ use crate::questions::{change_view, move_camera, move_things};
 use crate::scene::{self, Scenes, split_done};
 use crate::show::{AXES, tag};
 use crate::tools::table::{Table, button, camera, key, shift, thing, to};
+use crate::tools::{darker, lighter};
 
 /// Two cubes, and one inside a thing that is turned and moved.
 fn table() -> Table {
@@ -334,13 +335,7 @@ fn a_handle_shows_what_it_does() {
         seen.dedup();
         seen
     };
-    let colour = |by: f32, axis: Color| {
-        let Srgba {
-            red, green, blue, ..
-        } = axis.to_srgba();
-        let [red, green, blue] = [red, green, blue].map(|part| (part * by).min(1.0));
-        tag(Color::srgb(red, green, blue)).value
-    };
+    let look = |colour: Color| tag(colour).value;
     let [x, y, _] = AXES;
     table.select(&["One"]);
     let middle = table.place("One").translation();
@@ -355,16 +350,16 @@ fn a_handle_shows_what_it_does() {
         let seen = looks(&mut table);
         assert_eq!(seen.len(), 4, "{seen:?}");
         assert!(seen.iter().all(|(_, of, _)| *of == mode), "{seen:?}");
-        assert_eq!([seen[1].2, seen[2].2], [colour(1.0, x), colour(1.0, y)]);
+        assert_eq!([seen[1].2, seen[2].2], [look(x), look(y)]);
     }
     table.hear(&[to(at_x)]);
     table.rounds(2);
     let seen = looks(&mut table);
-    assert_eq!([seen[1].2, seen[2].2], [colour(1.4, x), colour(1.0, y)]);
+    assert_eq!([seen[1].2, seen[2].2], [look(lighter(x)), look(y)]);
     table.hear(&[button(Button::Left, true)]);
     table.rounds(2);
     let seen = looks(&mut table);
-    assert_eq!([seen[1].2, seen[2].2], [colour(1.4, x), colour(0.5, y)]);
+    assert_eq!([seen[1].2, seen[2].2], [look(lighter(x)), look(darker(y))]);
 }
 
 /// When this fails, Bevy turns the grey rings to the camera, and `face_eye` can go.

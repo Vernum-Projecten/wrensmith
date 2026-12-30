@@ -21,6 +21,8 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::resource::Resource;
 use wrensmith_link::message::{HandleSpace, HandleTool, SnapSteps};
 
+#[cfg(test)]
+pub(crate) use colours::{darker, lighter};
 pub(crate) use hand::let_go;
 pub(crate) use handles::LAYER;
 pub(crate) use shift::{Group, Shift, shift};

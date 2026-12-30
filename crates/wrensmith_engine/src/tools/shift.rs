@@ -151,12 +151,22 @@ impl Group {
     /// Leaves out what is not where a shift brought it, because somebody else moved it since.
     pub(super) fn leave_others(&mut self, world: &World, shift: Shift) {
         let shown = world.resource::<ShownScene>();
-        let middle = self.middle;
+        let (middle, moves) = (self.middle, self.moves(shift));
         self.all.retain(|start| {
             let entity = shown.entity_of(start.thing);
             let now = entity.and_then(|entity| world.get::<Transform>(entity));
-            now.is_some_and(|now| *now == start.after(shift, middle))
+            let mut brought = start.after(shift, middle);
+            if !moves {
+                // The edit left the place as it was, with every digit.
+                brought.translation = start.place.translation;
+            }
+            now.is_some_and(|now| *now == brought)
         });
+    }
+
+    /// Whether a shift writes the places too. One thing that is scaled stays where it is.
+    fn moves(&self, shift: Shift) -> bool {
+        !matches!(shift, Shift::Scale(..)) || self.all.len() > 1
     }
 
     /// Whether every thing that is still there is where it was before a shift.
@@ -213,7 +223,7 @@ impl Group {
                     });
                 }
             };
-            if !matches!(shift, Shift::Scale(..)) || self.all.len() > 1 {
+            if self.moves(shift) {
                 set("translation", write_vector(new.translation));
             }
             match shift {

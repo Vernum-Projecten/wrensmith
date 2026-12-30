@@ -10,7 +10,7 @@
 use bevy::app::{App, PostStartup, PostUpdate};
 use bevy::asset::Assets;
 use bevy::camera::visibility::{Visibility, VisibilitySystems};
-use bevy::color::{Color, Srgba};
+use bevy::color::{Color, Mix as _, Srgba};
 use bevy::ecs::change_detection::{DetectChangesMut as _, Res, ResMut};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::query::With;
@@ -26,8 +26,9 @@ use bevy::pbr::{MeshMaterial3d, StandardMaterial};
 use super::handles::AfterHandles;
 use crate::show::{AXES, Plain, tag};
 
-/// How much lighter Bevy makes the handle below the pointer.
-const LIGHTER: f32 = 1.4;
+/// How far the handle below the pointer goes to white. Bevy only makes it a little stronger, and then
+/// a red one looks like the darker green one to people without the cones for red.
+const TO_WHITE: f32 = 0.5;
 
 pub(super) fn add_to(app: &mut App) {
     app.add_systems(PostStartup, dress).add_systems(
@@ -75,26 +76,37 @@ fn paint(
         } else {
             Visibility::Hidden
         });
-        let by = match lit {
-            Some(axis) if axis == handle.axis => LIGHTER,
-            _ if state.active => INACTIVE_ALPHA,
-            _ => 1.0,
-        };
-        look.set_if_neq(tag(colour_of(handle.axis, by)));
+        let colour = colour_of(handle.axis);
+        look.set_if_neq(tag(match lit {
+            Some(axis) if axis == handle.axis => lighter(colour),
+            _ if state.active => darker(colour),
+            _ => colour,
+        }));
     }
 }
 
-fn colour_of(axis: TransformGizmoAxis, by: f32) -> Color {
+const fn colour_of(axis: TransformGizmoAxis) -> Color {
     let [x, y, z] = AXES;
-    let colour = match axis {
+    match axis {
         TransformGizmoAxis::X => x,
         TransformGizmoAxis::Y => y,
         TransformGizmoAxis::Z => z,
         TransformGizmoAxis::View => COLOR_VIEW,
-    };
-    let Srgba {
-        red, green, blue, ..
-    } = colour.to_srgba();
-    let [red, green, blue] = [red, green, blue].map(|part| (part * by).min(1.0));
-    Color::srgb(red, green, blue)
+    }
+}
+
+/// The colour of the handle below the pointer.
+pub(crate) fn lighter(colour: Color) -> Color {
+    colour.to_srgba().mix(&Srgba::WHITE, TO_WHITE).into()
+}
+
+/// The colour of the others during a drag, as Bevy makes it.
+pub(crate) fn darker(colour: Color) -> Color {
+    let colour = colour.to_srgba();
+    Srgba::rgb(
+        colour.red * INACTIVE_ALPHA,
+        colour.green * INACTIVE_ALPHA,
+        colour.blue * INACTIVE_ALPHA,
+    )
+    .into()
 }

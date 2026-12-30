@@ -13,6 +13,7 @@ use super::{AXES, Shown};
 use crate::pace::tests::round;
 use crate::questions::change_view;
 use crate::tools::table::{Table, camera, thing};
+use crate::tools::{darker, lighter};
 
 fn table() -> Table {
     Table::with(&[camera(), thing("Box", [0.0; 3], "")], &["Box"])
@@ -121,7 +122,11 @@ fn everybody_can_tell_the_axes_apart() {
     let [x, y, z] = AXES;
     for eye in eyes {
         let eye = Mat3::from_cols_array_2d(&eye);
-        for (one, other) in [(x, y), (x, z), (y, z)] {
+        let plain = [(x, y), (x, z), (y, z)];
+        // The handle that is dragged, beside the others.
+        let dragged = [(x, y), (x, z), (y, x), (y, z), (z, x), (z, y)];
+        let dragged = dragged.map(|(one, other)| (lighter(one), darker(other)));
+        for (one, other) in plain.into_iter().chain(dragged) {
             let apart = seen(one, eye).distance(&seen(other, eye));
             assert!(apart > 0.2, "{one:?} and {other:?}: {apart}");
         }
