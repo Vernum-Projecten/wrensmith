@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes the .dmg for macOS (ADR 0008, ADR 0030). It publishes nothing. Without the secrets it still
+# Makes the .dmg for macOS (ADR 0008, ADR 0047). It publishes nothing. Without the secrets it still
 # works, and the name of the file says that it is not signed.
 name: macOS download
 
@@ -11,9 +11,31 @@ on:
 permissions: {}
 
 jobs:
+  # GitHub makes an environment that a job names and that is not there, without protection. This job
+  # names none, and the others wait for it.
+  protected:
+    name: protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # Reads who has to approve.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Somebody has to approve a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          packaging/protected.sh --self-test
+          packaging/protected.sh release
+
   # Code of others runs while this builds, so no secret is near.
   build:
     name: build
+    needs: protected
     runs-on: macos-latest
     timeout-minutes: 45
     permissions:
@@ -37,7 +59,7 @@ jobs:
 
   package:
     name: package
-    needs: build
+    needs: [protected, build]
     runs-on: macos-latest
     timeout-minutes: 60
     # Holds the secrets, and the owner approves each use.

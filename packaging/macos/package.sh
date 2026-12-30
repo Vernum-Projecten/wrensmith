@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Makes the .dmg for macOS from the two programs (ADR 0030), and prints its name.
+# Makes the .dmg for macOS from the two programs (ADR 0047), and prints its name.
 #   package.sh <version> <folder of the programs> <new folder for the result>
 #   package.sh --self-test    prove the answers about certificates
 # It reads these, and a file of the repository never holds them:
