@@ -5,19 +5,20 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`. With a file `dies` there, it ends before it joins.
+//! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
 
 use std::error::Error;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write as _};
-use std::time::Duration;
+use std::path::Path;
+use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Loaded, PathInProject, PixelSize, Reason, ReasonCode,
-    Refusal, Text,
+    Asked, Done, Event, Input, InputNumber, Key, Loaded, PathInProject, PixelSize, Reason,
+    ReasonCode, Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -33,8 +34,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let starts = program.with_file_name("starts");
     let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
     writeln!(starts, "{}", process::id())?;
-    let sizes = program.with_file_name("sizes");
-    let mut sizes = OpenOptions::new().create(true).append(true).open(sizes)?;
+    let open = |name| {
+        let file = program.with_file_name(name);
+        OpenOptions::new().create(true).append(true).open(file)
+    };
+    let (mut sizes, mut inputs) = (open("sizes")?, open("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
@@ -53,7 +57,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
-                if scene.contains("crash") {
+                if scene.contains("slow") {
+                    File::create(program.with_file_name("asked"))?;
+                    wait(&program.with_file_name("goes-on"));
+                }
+                if scene.contains("crash") && !program.with_file_name("repaired").exists() {
                     crash();
                 }
                 if scene.contains("once") {
@@ -73,6 +81,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     crash();
                 }
+                if scene.contains("odd") {
+                    for problem in odd(&question.scene) {
+                        link.tell(problem)?;
+                    }
+                }
                 match load(project.as_ref(), question.scene.as_str()) {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
                     Err(why) => reply.refuse(why),
@@ -91,6 +104,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                 writeln!(sizes, "{} {}", pixels.width(), pixels.height())?;
                 link.show(drawing(pixels, number)?);
             }
+            FromApp::Input { input, .. } => {
+                writeln!(inputs, "{input:?}")?;
+                // It hangs until the test lets it go on.
+                if matches!(input, Input::Key { key, down: true, .. } if Key::of("z") == Some(key))
+                {
+                    wait(&program.with_file_name("goes-on"));
+                }
+            }
             FromApp::Gone(_) => break,
             _ => {}
         }
@@ -104,13 +125,48 @@ fn crash() -> ! {
     process::exit(101)
 }
 
+/// Hangs until the test makes this file.
+fn wait(file: &Path) {
+    let start = Instant::now();
+    while !file.exists() && start.elapsed() < LONG {
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Names a scene as the reason for the end, as the engine does when the memory is full.
 fn blame(scene: PathInProject) -> Event {
     Event::Problem {
-        file: Some(scene),
+        file: Some(scene.clone()),
+        scene: Some(scene),
         text: Text::shortened("The memory is full."),
-        reason: Some(Reason::new(ReasonCode::MemoryFull)),
+        reason: Some(Reason::new(ReasonCode::MemoryFull).with("512")),
     }
+}
+
+/// What the engine says about a scene that has a part of the game and a model that is gone. The
+/// last one comes from an engine that is newer than the app.
+fn odd(scene: &PathInProject) -> Vec<Event> {
+    let model = PathInProject::try_from("assets/fox\u{202e}.glb".to_owned()).ok();
+    let goblin = Reason::new(ReasonCode::UnknownComponents).with("village::Goblin");
+    let problem = |file, text, reason| Event::Problem {
+        file,
+        scene: Some(scene.clone()),
+        text: Text::shortened(text),
+        reason,
+    };
+    vec![
+        problem(Some(scene.clone()), "It is unknown.", Some(goblin)),
+        problem(
+            model,
+            "It is gone.",
+            Some(Reason::new(ReasonCode::FileMissing)),
+        ),
+        problem(
+            None,
+            "The moon is full.",
+            Some(Reason::new(ReasonCode::Unknown)),
+        ),
+    ]
 }
 
 /// Says whether nothing stands in the scene.

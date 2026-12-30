@@ -225,7 +225,7 @@ impl Drop for Working {
 fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
     // The text can name files of the project, and the app keeps this line in its log.
     error!(?why, "the engine stops");
-    if link.tell(why.into_event(scene)).is_ok() && !link.flush(LAST_WORDS) {
+    if link.tell(why.into_event(scene.clone(), scene)).is_ok() && !link.flush(LAST_WORDS) {
         warn!("the app does not hear why");
     }
     #[expect(

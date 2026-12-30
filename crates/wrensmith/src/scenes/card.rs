@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use super::view::SceneView;
-use super::words;
+use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
 use crate::pieces::{button, card, text};
@@ -64,9 +64,9 @@ impl Says {
                 Text::new("scene.not_trusted"),
                 Way::Decide,
             ),
-            Status::LeftClosed => Self::stands(
+            Status::LeftClosed(why) => Self::stands(
                 Text::new("scene.left_closed.title"),
-                Text::new("scene.left_closed.text"),
+                why.map_or_else(|| Text::new("scene.left_closed.text").into(), reasons::told),
                 Way::OpenAgain,
             ),
             Status::Refused(why) => Self::stands(
@@ -172,7 +172,9 @@ impl SceneView {
         };
         button(id, name)
             .primary()
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
+                // The button goes with the card.
+                this.focus.focus(window, cx);
                 let scene = &this.scene;
                 match way {
                     Way::Decide => this.project.update(cx, |project, cx| project.ask_again(cx)),
@@ -182,6 +184,7 @@ impl SceneView {
                     Way::StartAgain => this.engine.update(cx, crate::engine::Engine::start_again),
                     Way::ShowThis => this.engine.update(cx, |engine, cx| engine.show(scene, cx)),
                 }
+                this.tell_focus(window, cx);
             }))
     }
 }

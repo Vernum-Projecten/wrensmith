@@ -6,6 +6,8 @@
 //! Bevy looks for the files of a game in the folder `assets` beside its `Cargo.toml`, and names
 //! them from there: <https://docs.rs/bevy/0.20.1/bevy/asset/struct.AssetPlugin.html>.
 
+mod file;
+
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -13,6 +15,8 @@ use std::path::{Path, PathBuf};
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::is_folder;
 use crate::path::ProjectRoot;
+
+pub use file::SceneFile;
 
 /// The folder of a game with its scenes, models, pictures and sounds.
 pub const ASSETS: &str = "assets";

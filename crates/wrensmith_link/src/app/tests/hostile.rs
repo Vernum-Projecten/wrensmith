@@ -205,8 +205,13 @@ fn the_scene_that_the_engine_blames_is_the_only_suspect() -> Outcome {
     }
     let problem = |file, code| {
         let (text, reason) = (Text::shortened("it stops"), Some(Reason::new(code)));
-        let file = Some(file);
-        engine.say(Kind::Event, 0, &Event::Problem { file, text, reason })
+        let problem = Event::Problem {
+            file: Some(file),
+            scene: None,
+            text,
+            reason,
+        };
+        engine.say(Kind::Event, 0, &problem)
     };
     // Most problems do not end the engine.
     problem(scene("b.bsn")?, ReasonCode::UnknownComponents)?;

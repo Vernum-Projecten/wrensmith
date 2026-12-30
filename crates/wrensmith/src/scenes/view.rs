@@ -9,13 +9,14 @@ use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable,
+    App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
     InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
     ScaledPixels, Size, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
     point,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
+use super::inputs::{self, Held};
 use super::name;
 use crate::engine::{Engine, Status};
 use crate::language::Text;
@@ -27,11 +28,12 @@ pub(super) struct SceneView {
     pub(super) project: Entity<Project>,
     pub(super) engine: Entity<Engine>,
     pub(super) scene: PathInProject,
-    focus: FocusHandle,
+    pub(super) focus: FocusHandle,
     /// The tab is in front of the others.
     is_in_front: bool,
     /// The picture on the screen. It stays while the engine starts again.
     picture: Option<Arc<RenderImage>>,
+    pub(super) held: Held,
     _changes: Vec<Subscription>,
 }
 
@@ -63,6 +65,9 @@ impl SceneView {
                     this.tell(window, cx);
                 }),
                 cx.on_focus_in(&focus, window, Self::tell),
+                cx.on_focus_out(&focus, window, |this, _, window, cx| {
+                    this.tell_focus(window, cx);
+                }),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
@@ -75,12 +80,13 @@ impl SceneView {
             focus,
             is_in_front: false,
             picture: None,
+            held: Held::default(),
         }
     }
 
     /// Lets the engine draw for this view, or not when nobody sees it. Two views can stand beside
     /// each other, and then the one with the focus has it.
-    fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_seen = self.is_in_front && window.is_visible();
         let is_in_use = self.focus.contains_focused(window, cx);
         let scene = &self.scene;
@@ -91,6 +97,7 @@ impl SceneView {
                 engine.show(scene, cx);
             }
         });
+        self.tell_focus(window, cx);
     }
 
     fn take_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -133,6 +140,7 @@ impl Document for SceneView {
         if !is_seen {
             // A large picture would stay in the memory for each open tab.
             self.drop_picture(window);
+            self.held = Held::default();
         }
         self.tell(window, cx);
     }
@@ -143,17 +151,19 @@ impl Render for SceneView {
         let is_live = self.is_live(cx);
         let label = Text::new("scene.view").with(&[("name", &name(&self.scene))]);
         let picture = self.picture.clone();
+        let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
         let measured = canvas(
             move |bounds, window, cx| {
-                let Some(size) = view_size(bounds, window.scale_factor()) else {
-                    return;
-                };
-                if engine.read(cx).needs_size(&scene, size) {
+                if let Some(size) = view_size(bounds, window.scale_factor())
+                    && engine.read(cx).needs_size(&scene, size)
+                {
                     engine.update(cx, |engine, cx| engine.resize(size, cx));
                 }
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
-            move |bounds, (), window, _| {
+            move |bounds, hitbox, window, _| {
+                inputs::listen(&own, &hitbox, window);
                 if let Some(picture) = picture {
                     paint(picture, bounds, window);
                 }
@@ -162,6 +172,9 @@ impl Render for SceneView {
         let card = self.card(window, cx);
         div()
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
+            .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
+            .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))
             .size_full()
             .relative()
             .bg(cx.theme().tab_bar)
