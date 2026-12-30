@@ -17,7 +17,7 @@ use super::view::SceneView;
 use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
-use crate::pieces::{button, card, text};
+use crate::pieces::{at_start, button, card, text};
 use crate::window::reading;
 
 /// What a person can do about it.
@@ -127,7 +127,7 @@ impl SceneView {
         let says = Says::of(status, self.is_live(cx))?;
         let spinner = says.is_busy.then(|| Spinner::new().small());
         let more = says.more.map(|more| text("what", more));
-        let way = says.way.map(|way| Self::button(way, cx));
+        let way = says.way.map(|way| at_start(Self::button(way, cx), cx));
         let card = card(cx)
             .id("scene-card")
             .test_support()
@@ -135,7 +135,6 @@ impl SceneView {
             .m_auto()
             .p_4()
             .gap_3()
-            .items_start()
             .child(
                 h_flex()
                     .flex_row_dir(cx)

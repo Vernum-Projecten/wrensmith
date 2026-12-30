@@ -818,6 +818,10 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   it on macOS 27.2 on 2026-12-30: 48 processes began four watches each while other builds ran,
   and 18 of them were not done after 60 seconds. A sample of one showed `FSEventStreamStart`,
   `FSEventStreamStop` and `FSEventsGetCurrentEventId` waiting for an answer.
+- `FSEvents` also loses messages on a busy Mac. We measured it on macOS 27.2 on 2026-12-30 with
+  `notify` 9.0.1 and a load of about 40: of 60 new files, one each quarter of a second, 9 were told
+  the first time and 7 the second, up to 4 seconds late. So the list of scenes reads the folders
+  itself. Reading the names of 10,000 files took 157 ms at that load.
 - The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
   `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
   session, and on macOS for its own `setsid`, which is not stable either.

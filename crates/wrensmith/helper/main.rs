@@ -6,9 +6,10 @@
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
 //! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
+//! With `mute` it never joins, and `bevy` has another version of Bevy for it.
 
 use std::error::Error;
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -34,21 +35,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let starts = program.with_file_name("starts");
     let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
     writeln!(starts, "{}", process::id())?;
-    let open = |name| {
+    let list = |name| {
         let file = program.with_file_name(name);
         OpenOptions::new().create(true).append(true).open(file)
     };
-    let (mut sizes, mut inputs) = (open("sizes")?, open("inputs")?);
+    let (mut sizes, mut inputs) = (list("sizes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
-    let introduction = Introduction {
-        engine: env!("CARGO_PKG_VERSION").parse()?,
-        bevy: "0.20.1".parse()?,
-        abilities: Abilities::all(),
-    };
-    let link = Link::join(Invitation::get(io::stdin().lock())?, introduction, LONG)?;
+    let link = join(&program)?;
     let mut project = None;
+    // These get no answer.
+    let mut open = Vec::new();
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
@@ -71,11 +69,25 @@ fn main() -> Result<(), Box<dyn Error>> {
                         crash();
                     }
                 }
+                if scene.contains("waits") {
+                    open.push(reply);
+                    continue;
+                }
+                if scene.contains("prepares") {
+                    link.tell(Event::Preparing { goes_on: true })?;
+                }
                 if scene.contains("hangs") {
                     thread::sleep(LONG);
                 }
                 if scene.contains("guilty") {
                     link.tell(blame(question.scene.clone()))?;
+                    if !link.flush(LONG) {
+                        return Err("the app did not hear it".into());
+                    }
+                    crash();
+                }
+                if scene.contains("lost") {
+                    link.tell(lost())?;
                     if !link.flush(LONG) {
                         return Err("the app did not hear it".into());
                     }
@@ -125,6 +137,23 @@ fn crash() -> ! {
     process::exit(101)
 }
 
+fn join(program: &Path) -> Result<Link, Box<dyn Error>> {
+    if program.with_file_name("mute").exists() {
+        thread::sleep(LONG);
+    }
+    let bevy = match fs::read_to_string(program.with_file_name("bevy")) {
+        Ok(other) => other,
+        Err(_usual) => "0.20.1".to_owned(),
+    };
+    let introduction = Introduction {
+        engine: env!("CARGO_PKG_VERSION").parse()?,
+        bevy: bevy.parse()?,
+        abilities: Abilities::all(),
+    };
+    let invitation = Invitation::get(io::stdin().lock())?;
+    Ok(Link::join(invitation, introduction, LONG)?)
+}
+
 /// Hangs until the test makes this file.
 fn wait(file: &Path) {
     let start = Instant::now();
@@ -140,6 +169,16 @@ fn blame(scene: PathInProject) -> Event {
         scene: Some(scene),
         text: Text::shortened("The memory is full."),
         reason: Some(Reason::new(ReasonCode::MemoryFull).with("512")),
+    }
+}
+
+/// Says that the graphics card is gone, which is the fault of no scene.
+fn lost() -> Event {
+    Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened("The card is gone."),
+        reason: Some(Reason::new(ReasonCode::GraphicsLost)),
     }
 }
 

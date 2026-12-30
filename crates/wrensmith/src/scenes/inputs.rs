@@ -22,6 +22,8 @@ pub(super) struct Held {
     is_inside: bool,
     /// As long as one is down, the view follows the pointer outside too.
     buttons: Vec<MouseButton>,
+    /// Whether GPUI knows when none is down. On Wayland it forgets the others when one goes up.
+    are_buttons_known: bool,
     keys: Vec<Key>,
     /// Command on a Mac.
     has_platform: bool,
@@ -54,6 +56,7 @@ impl SceneView {
         if down {
             self.held.buttons.push(button);
         }
+        self.held.are_buttons_known = down;
         let button = match button {
             MouseButton::Left => Button::Left,
             MouseButton::Right => Button::Right,
@@ -69,9 +72,8 @@ impl SceneView {
             return;
         }
         if let Some(key) = Key::of(&event.keystroke.key) {
-            if event.is_held && !self.held.keys.contains(&key) && can_change(key) {
-                // It went down under another name, and Shift came or went since.
-                self.release(|held| can_change(*held), cx);
+            if event.is_held && !self.held.keys.contains(&key) {
+                self.release_as(key, cx);
             }
             if !self.held.keys.contains(&key) {
                 self.held.keys.push(key);
@@ -93,8 +95,8 @@ impl SceneView {
         if let Some(key) = Key::of(&event.keystroke.key) {
             if self.held.keys.contains(&key) {
                 self.release(|held| *held == key, cx);
-            } else if can_change(key) {
-                self.release(|held| can_change(*held), cx);
+            } else {
+                self.release_as(key, cx);
             }
         }
     }
@@ -111,6 +113,21 @@ impl SceneView {
         self.held.has_platform = event.modifiers.platform;
         let down = modifiers(event.modifiers);
         self.give(Input::Modifiers { down }, cx);
+    }
+
+    /// Lets go of a key that went down under another name, before Shift or `AltGr` came or went.
+    ///
+    /// GPUI does not say which place on the keyboard it was. A key that goes up too early is down
+    /// again after its next press, and one that stays down never ends.
+    fn release_as(&mut self, now: Key, cx: &Context<Self>) {
+        if !matches!(now, Key::Sign(_)) {
+            return;
+        }
+        if self.held.keys.iter().any(|held| can_change(*held)) {
+            self.release(|held| can_change(*held), cx);
+        } else if can_change(now) {
+            self.release(|held| matches!(held, Key::Sign(_)), cx);
+        }
     }
 
     fn release(&mut self, goes_up: impl Fn(&Key) -> bool, cx: &Context<Self>) {
@@ -141,19 +158,22 @@ impl SceneView {
         }
     }
 
-    /// Notes that the buttons went up where the view did not hear it, such as over a dialog.
+    /// Notes that the buttons went up where the view did not hear it.
     fn lift(&mut self, cx: &Context<Self>) {
+        if !self.held.are_buttons_known {
+            return;
+        }
         for button in std::mem::take(&mut self.held.buttons) {
             self.press(button, false, cx);
         }
     }
 }
 
-/// Whether a key can have another name when it goes up than when it went down.
+/// Whether a key can write another sign when no modifier is down.
 ///
-/// GPUI names a key by the sign that it writes, and Shift changes that: `1` becomes `!`, and on a
-/// French keyboard `é` becomes `2`. Only the letters from A to Z keep their name on every keyboard.
-/// GPUI does not say which place on the keyboard it was.
+/// GPUI names a key by the sign that it writes: Shift makes `!` of `1`, and on a French keyboard `2`
+/// of `é`. On Linux `AltGr` makes `@` of `q`. Shift alone never changes the name of a letter from A
+/// to Z.
 fn can_change(key: Key) -> bool {
     matches!(key, Key::Sign(sign) if !sign.is_ascii_alphabetic())
 }
@@ -210,7 +230,8 @@ pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Win
     window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
         let place = at(window);
         own.update(cx, |view, cx| {
-            if phase.bubble() && view.held.buttons.contains(&event.button) {
+            // Something over the view can keep it for itself, but it hears it only after this.
+            if phase.capture() && view.held.buttons.contains(&event.button) {
                 view.pointer(event.position, place, cx);
                 view.press(event.button, false, cx);
                 view.pointer(event.position, place, cx);

@@ -269,6 +269,8 @@ fn sizes(desk: &Desk) -> (Option<(f32, f32)>, usize) {
 }
 
 fn activate(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    // A test window that is in front from its start hears nothing of that.
+    VisualTestContext::from_window(window, cx).deactivate_window();
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
@@ -360,14 +362,13 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
     let (desk, folder) = prepare(&["m.bsn", "z.bsn"]);
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
+    activate(window, cx);
     choose("m.bsn", window, cx);
     wait_for("the picture", cx, draws("m.bsn"));
     go_to("z.bsn", window, cx);
     wait_for("the picture", cx, draws("z.bsn"));
+    // Another program makes it while this window is in front.
     write(&folder.join("assets/a.bsn"), "").unwrap();
-    // The person makes it in another program and comes back.
-    VisualTestContext::from_window(window, cx).deactivate_window();
-    activate(window, cx);
     wait_words("a.bsn", cx);
     let search = look(window, cx, |window| {
         let fields = window.find_all_by_role(Role::TextInput);
@@ -653,4 +654,142 @@ fn a_scene_that_ended_the_engine_stays_closed_with_its_project(cx: &mut TestAppC
     wait_id("projects", cx);
     open_folder(&folder, cx);
     wait_for("the picture", cx, draws("crash.bsn"));
+}
+
+#[gpui_kit::test]
+fn the_list_follows_the_files_of_a_game_that_had_none(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&[]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    wait_words("This game has no scenes yet", cx);
+    write(&folder.join("assets/caves/deep.bsn"), "").unwrap();
+    wait_words("deep.bsn, caves", cx);
+    fs::rename(folder.join("assets/caves"), folder.join("assets/holes")).unwrap();
+    wait_words("deep.bsn, holes", cx);
+    fs::remove_file(folder.join("assets/holes/deep.bsn")).unwrap();
+    wait_words("This game has no scenes yet", cx);
+}
+
+#[gpui_kit::test]
+fn an_engine_for_another_bevy_is_told_with_both_versions(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/bevy"), "0.19.0").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("this version of Wrensmith draws Bevy 0.19.0", cx);
+    assert_eq!(starts(&desk).len(), 1, "the next one has the same");
+}
+
+/// The test language of a debug build is the only one from right to left.
+#[cfg(debug_assertions)]
+#[gpui_kit::test]
+fn the_button_of_the_card_is_at_the_right_from_right_to_left(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["empty.bsn"]);
+    desk.speak("ar-XB").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("empty.bsn", window, cx);
+    wait_id("open-again", cx);
+    let (card, button) = look(window, cx, |window| {
+        let bounds = |id| window.find(id).bounds();
+        (bounds("scene-card"), bounds("open-again"))
+    })
+    .unwrap();
+    let (before, behind) = (button.left() - card.left(), card.right() - button.right());
+    assert!(before > behind, "{card:?} {button:?}");
+}
+
+#[gpui_kit::test]
+fn a_button_stays_down_while_another_one_clicks(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    let inside = view.origin + point(px(10.), px(20.));
+    let (left, right, none) = (MouseButton::Left, MouseButton::Right, Modifiers::default());
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_down(inside, right, none);
+    person.simulate_mouse_down(inside, left, none);
+    person.simulate_mouse_up(inside, left, none);
+    // On Wayland GPUI knows of no button after any one went up.
+    person.simulate_mouse_move(inside + point(px(5.), px(5.)), None, none);
+    wait_so("the move", cx, |_| {
+        came(&desk, &["button: Left, down: false", "PointerMoved"])
+    });
+    let up = "Button { button: Right, down: false }";
+    assert!(!came(&desk, &[up]), "{:?}", inputs(&desk));
+    VisualTestContext::from_window(window, cx).simulate_mouse_up(inside, right, none);
+    wait_so("the end", cx, |_| came(&desk, &[up]));
+}
+
+/// On Linux a key has the sign that `AltGr` gives it, and here that is a German keyboard.
+#[gpui_kit::test]
+fn a_key_goes_up_also_when_alt_gr_changed_its_name(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    for (down, up) in [("@", "q"), ("q", "@")] {
+        key_down(down, window, cx);
+        // The app took this one when it went down.
+        key_up("enter", window, cx);
+        cx.run_until_parked();
+        let early = format!("Key {{ key: Sign('{down}'), down: false");
+        assert!(!came(&desk, &[&early]), "{:?}", inputs(&desk));
+        key_up(up, window, cx);
+        let up = format!("Key {{ key: Sign('{down}'), down: false, again: false }}");
+        wait_so("the key", cx, |_| came(&desk, &[&up]));
+    }
+}
+
+/// Returns the file with the scenes that stay closed.
+fn closed_scenes(desk: &Desk) -> String {
+    let folders = desk.folders().unwrap();
+    fs::read_to_string(folders.data().join("scenes.toml")).unwrap_or_default()
+}
+
+#[gpui_kit::test]
+fn two_scenes_that_open_again_are_both_forgiven(cx: &mut TestAppContext) {
+    let names = ["crash-a.bsn", "crash-b.bsn"];
+    let (desk, folder) = prepare(&names);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for name in names {
+        choose(name, window, cx);
+        wait_words("This scene stays closed", cx);
+    }
+    wait_so("the list", cx, |_| {
+        names.iter().all(|name| closed_scenes(&desk).contains(name))
+    });
+    fs::write(desk.path("programs/repaired"), "").unwrap();
+    click("open-again", cx);
+    go_to("crash-a.bsn", window, cx);
+    click("open-again", cx);
+    wait_for("the picture", cx, draws("crash-a.bsn"));
+    go_to("crash-b.bsn", window, cx);
+    wait_for("the picture", cx, draws("crash-b.bsn"));
+    wait_so("an empty list", cx, |_| {
+        !names.iter().any(|name| closed_scenes(&desk).contains(name))
+    });
+}
+
+#[gpui_kit::test]
+fn a_scene_is_not_remembered_when_the_engine_had_another_reason(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["lost.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("lost.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    wait_words("The connection to the graphics card was lost", cx);
+    assert_eq!(starts(&desk).len(), 2);
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    assert!(!closed_scenes(&desk).contains("lost.bsn"));
 }

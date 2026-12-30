@@ -22,7 +22,7 @@ use super::words::{self, Way};
 use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame, problems};
 use crate::computer::{self, ShowComputer};
 use crate::language::Text;
-use crate::pieces::{button, card, command, muted, text};
+use crate::pieces::{at_start, button, card, command, muted, text};
 use crate::theme::TextSizes;
 
 /// So many lines of the words of Cargo stand on the page. The button copies more.
@@ -127,7 +127,7 @@ impl Page {
     fn failed(&self, title: Text, what: SharedString, way: Way, cx: &Context<Self>) -> Parts {
         let project = self.project.read(cx);
         let mut middle = vec![text("what", what).into_any_element()];
-        middle.extend(counts(project));
+        middle.extend(counts(project, cx));
         let mut buttons = match way {
             Way::BuildAgain => vec![build_again().primary()],
             Way::RunAgain => vec![
@@ -307,7 +307,7 @@ fn built(project: &Project, cx: &App) -> Parts {
     if let Some(line) = project.run_command() {
         middle.push(command("run", 0, line, cx));
     }
-    middle.extend(counts(project));
+    middle.extend(counts(project, cx));
     let mut buttons = vec![run_game(Text::new("game.run")).primary(), build_again()];
     buttons.extend(show_problems(project));
     buttons.push(show_folder());
@@ -406,7 +406,7 @@ fn show_problems(project: &Project) -> Option<Button> {
 }
 
 /// Says how much the compiler has to say. The panel with the problems has it all.
-fn counts(project: &Project) -> Option<AnyElement> {
+fn counts(project: &Project, cx: &App) -> Option<AnyElement> {
     let told = &project.build;
     if told.messages.is_empty() {
         return None;
@@ -425,9 +425,8 @@ fn counts(project: &Project) -> Option<AnyElement> {
             .id("counts")
             .test_support()
             .w_full()
-            .items_start()
             .gap_2()
-            .children(lines)
+            .children(lines.into_iter().map(|line| at_start(line, cx)))
             .into_any_element(),
     )
 }

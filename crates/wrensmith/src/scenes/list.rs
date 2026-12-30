@@ -15,14 +15,14 @@ use gpui_kit::{
     Window, div, rems,
 };
 use wrensmith_link::message::PathInProject;
-use wrensmith_project::{Foreign, ProjectRoot, scenes};
+use wrensmith_project::{Foreign, scenes};
 
+use super::look::{EVERY, Found, Look};
 use super::{SCENE, name};
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
 use crate::pieces::{mark, muted, text};
 use crate::project::Project;
-use crate::tasks;
 use crate::theme::TextSizes;
 
 /// The panel with every scene of the game. A click or Enter opens one.
@@ -34,15 +34,10 @@ pub(super) struct SceneList {
     list: Entity<ListState<Rows>>,
     /// Has the focus while there is no list.
     focus: FocusHandle,
-    looking: Option<Task<()>>,
+    look: Option<Look>,
+    listens: Option<Task<()>>,
+    _repeats: Task<()>,
     _changes: [Subscription; 2],
-}
-
-/// What one look at the disk found.
-struct Found {
-    scenes: Vec<PathInProject>,
-    /// Something could not be read, so a scene can be missing.
-    is_incomplete: bool,
 }
 
 impl SceneList {
@@ -56,13 +51,15 @@ impl SceneList {
             _changes: [
                 cx.observe_in(&project, window, |this, project, window, cx| {
                     if this.folder != project.read(cx).game_folder() {
-                        this.look(window, cx);
+                        this.begin(window, cx);
                     }
                 }),
-                // The person can have made a scene in another program.
-                cx.observe_window_activation(window, |this, window, cx| {
-                    if window.is_window_active() {
-                        this.look(window, cx);
+                // The person comes back from another program, which can have made a scene.
+                cx.observe_window_activation(window, |this, window, _| {
+                    if let Some(look) = &this.look
+                        && window.is_window_active()
+                    {
+                        look.at_once();
                     }
                 }),
             ],
@@ -71,24 +68,48 @@ impl SceneList {
             found: None,
             list: cx.new(|cx| ListState::new(rows, window, cx).searchable(true)),
             focus: cx.focus_handle(),
-            looking: None,
+            look: None,
+            listens: None,
+            _repeats: cx.spawn_in(window, async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(EVERY).await;
+                    if this
+                        .update_in(cx, |this, window, _| this.look_again(window))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            }),
         };
-        this.look(window, cx);
+        this.begin(window, cx);
         this
     }
 
-    /// Looks for the scenes on the disk. The list of the last look stays until then.
-    fn look(&mut self, window: &Window, cx: &mut Context<Self>) {
+    /// Looks for the scenes of another folder. The old list stays until the first ones are there.
+    fn begin(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.folder = self.project.read(cx).game_folder();
         let Some(folder) = self.folder.clone() else {
             return;
         };
-        let looks = tasks::on_own_thread("scenes", move || find(folder), cx);
-        self.looking = Some(cx.spawn_in(window, async move |this, cx| {
-            let found = looks.await;
-            // Fails when the window closed in the meantime.
-            drop(this.update_in(cx, |this, window, cx| this.take(found, window, cx)));
+        let (look, found) = Look::begin(folder, cx);
+        self.look = Some(look);
+        self.listens = Some(cx.spawn_in(window, async move |this, cx| {
+            while let Ok(found) = found.recv().await {
+                let taken = this.update_in(cx, |this, window, cx| this.take(found, window, cx));
+                if taken.is_err() {
+                    return;
+                }
+            }
         }));
+    }
+
+    fn look_again(&self, window: &Window) {
+        if let Some(look) = &self.look
+            && window.is_window_active()
+        {
+            look.again();
+        }
     }
 
     fn take(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
@@ -112,27 +133,6 @@ impl SceneList {
     fn has_list(&self) -> bool {
         let found = self.found.as_ref();
         found.is_some_and(|found| !found.scenes.is_empty())
-    }
-}
-
-fn find(folder: PathBuf) -> Found {
-    let Ok(game) = ProjectRoot::open(folder) else {
-        return Found {
-            scenes: Vec::new(),
-            is_incomplete: true,
-        };
-    };
-    let found = scenes::find(&game);
-    let count = found.scenes.len();
-    let scenes: Vec<_> = found
-        .scenes
-        .into_iter()
-        // The engine cannot be asked for a name that is no text.
-        .filter_map(|scene| PathInProject::new(&game.resolve(scene).ok()?).ok())
-        .collect();
-    Found {
-        is_incomplete: found.incomplete || scenes.len() < count,
-        scenes,
     }
 }
 

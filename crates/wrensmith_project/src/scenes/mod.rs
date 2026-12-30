@@ -31,6 +31,8 @@ pub struct Found {
     pub scenes: Vec<PathBuf>,
     /// Whether something could not be read or was too much, so that a scene can be missing.
     pub incomplete: bool,
+    /// Whether it stopped before the end, because it took too long or there was too much.
+    pub cut_short: bool,
 }
 
 /// Finds the scenes of a game in the folder with its `Cargo.toml`.
@@ -78,7 +80,8 @@ pub fn find(game: &ProjectRoot) -> Found {
             }
         }
     }
-    found.incomplete |= budget.is_spent();
+    found.cut_short = budget.is_spent();
+    found.incomplete |= found.cut_short;
     found.scenes.sort();
     found
 }
@@ -131,7 +134,7 @@ mod tests {
             found,
             Found {
                 scenes,
-                incomplete: false
+                ..Found::default()
             }
         );
     }
