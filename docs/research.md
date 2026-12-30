@@ -1644,7 +1644,9 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
 | 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
 | 27.2 | Refused | Refused | Refused | Done |
 
-- `RENAME_EXCL` never replaced a file, on all of them.
+- `RENAME_EXCL` refused a place where a file was already, on all of them. A file that comes in the same
+  moment was not tried this way. FAT before 27.2 does not promise the flag and still says that it moved the
+  file, so it possibly only looks first.
 - What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
   [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.

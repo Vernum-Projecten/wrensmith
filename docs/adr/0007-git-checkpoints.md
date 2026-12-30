@@ -99,6 +99,12 @@ starts no program.
    - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
      to a file that is gone. The same goes for one that has the file mapped into its memory, when the system
      does not show the change yet. The version before that is in the checkpoint.
+   - **A second gap stays on some disks:** FAT and exFAT on macOS, and some of a network, know no move that
+     refuses a taken place, and no second name for a file. There the app looks whether the place is free and
+     then moves the file. A file that another program makes between the two is written over. A program that
+     aimed for that moment met it with 2 of 400 files on FAT, and with none on APFS. An empty file that holds
+     the place first would not close it, because most programs write into such a file or replace it. After a
+     crash the empty file would also stand where a file of yours belongs.
 9. **Git shows the restored files as changes.** The branch, the index, the stash and a merge that is
    going on stay as they are.
 10. **One session works on a store at a time,** also from another app. The others wait and can stop
