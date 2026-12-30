@@ -1,15 +1,27 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use bevy::app::App;
+use bevy::asset::Assets;
+use bevy::camera::Camera;
+use bevy::gizmos::transform_gizmo::{
+    TransformGizmoAxis, TransformGizmoCamera, TransformGizmoFocus, TransformGizmoMeshMarker,
+    TransformGizmoMode, TransformGizmoSettings, TransformGizmoState, VIEW_CIRCLE_MAJOR,
+    VIEW_RING_MAJOR,
+};
+use bevy::gizmos_render::transform_gizmo_render::TransformGizmoRenderPlugin;
 use bevy::math::{Quat, Vec2, Vec3};
+use bevy::mesh::Mesh;
+use bevy::pbr::StandardMaterial;
+use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
-    Amount, Button, HandleSpace, HandleTool, Key, MoveThings, NamedKey, Position, SceneAuthor,
-    SnapSteps, ThingMove, ThingNumber, ViewChange,
+    Amount, Button, CameraMove, CameraStand, HandleSpace, HandleTool, Key, MoveThings, NamedKey,
+    Position, SceneAuthor, SnapSteps, ThingMove, ThingNumber, ViewChange,
 };
 use wrensmith_scene::OpenScene;
 
 use super::table::{Table, button, camera, key, shift, thing, to};
-use crate::questions::{change_view, move_things};
+use crate::questions::{change_view, move_camera, move_things};
 use crate::scene::{self, Scenes, split_done};
 
 /// Two cubes, and one inside a thing that is turned and moved.
@@ -240,4 +252,90 @@ fn scaling_keeps_the_rest_of_the_place() {
     assert!(place.scale.x > 1.1, "{place:?}");
     assert_eq!((place.scale.y, place.scale.z), (1.0, 1.0));
     assert_eq!(place.translation, middle);
+}
+
+/// Returns where the grey ring or the grey circle is drawn.
+fn grey_ring(app: &mut App, mode: TransformGizmoMode) -> GlobalTransform {
+    let world = app.world_mut();
+    let mut meshes = world.query::<(&TransformGizmoMeshMarker, &GlobalTransform)>();
+    let is_it = |mesh: &TransformGizmoMeshMarker| {
+        mesh.axis == TransformGizmoAxis::View && mesh.mode == mode
+    };
+    let mut found = meshes.iter(world).filter(|(mesh, _)| is_it(mesh));
+    *found.next().expect("a grey ring").1
+}
+
+#[test]
+fn the_grey_rings_are_grabbed_where_they_are_seen() {
+    let mut table = table();
+    let place = |x, y, z| Position::new(x, y, z).expect("a place");
+    let stand = CameraStand {
+        at: place(5.0, 4.0, 6.0),
+        target: place(0.0, 0.0, 0.0),
+    };
+    move_camera(table.app.world_mut(), &CameraMove::Stand(stand)).expect("it moves");
+    table.rest();
+    let rings = [
+        (
+            HandleTool::Move,
+            TransformGizmoMode::Translate,
+            VIEW_CIRCLE_MAJOR,
+        ),
+        (
+            HandleTool::Turn,
+            TransformGizmoMode::Rotate,
+            VIEW_RING_MAJOR,
+        ),
+    ];
+    // The holder is turned, so its own axes are others than those of the world.
+    table.select(&["Holder"]);
+    for (tool, mode, radius) in rings {
+        for space in [HandleSpace::World, HandleSpace::Local] {
+            change(
+                &mut table,
+                &[ViewChange::Tool(tool), ViewChange::Space(space)],
+            );
+            let ring = grey_ring(&mut table.app, mode);
+            for step in 0..8_u8 {
+                let angle = f32::from(step) * std::f32::consts::FRAC_PI_4 + 0.2;
+                let on_ring = Vec3::new(angle.cos(), 0.0, angle.sin()) * radius;
+                let at = table.in_view(ring.transform_point(on_ring));
+                table.hear(&[to(at)]);
+                table.rounds(1);
+                let state = table.app.world().resource::<TransformGizmoState>();
+                let hovered = state.hovered_axis;
+                let is_grey = hovered == Some(TransformGizmoAxis::View);
+                assert!(is_grey, "{tool:?} {space:?} {step}: {hovered:?}");
+            }
+        }
+    }
+    table.rest();
+}
+
+/// When this fails, Bevy turns the grey rings to the camera, and `face_eye` can go.
+#[test]
+fn bevy_leaves_the_grey_rings_flat() {
+    let mut app = App::new();
+    app.init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<TransformGizmoSettings>()
+        .init_resource::<TransformGizmoState>()
+        .add_plugins(TransformGizmoRenderPlugin);
+    let eye = Transform::from_xyz(5.0, 4.0, 6.0).looking_at(Vec3::ZERO, Vec3::Y);
+    let eye = (
+        Camera::default(),
+        TransformGizmoCamera,
+        eye,
+        GlobalTransform::from(eye),
+    );
+    app.world_mut().spawn(eye);
+    app.world_mut()
+        .spawn((TransformGizmoFocus, Transform::default()));
+    app.update();
+    for mode in [TransformGizmoMode::Translate, TransformGizmoMode::Rotate] {
+        let ring = grey_ring(&mut app, mode);
+        assert!(ring.scale().x > 0.1, "Bevy placed nothing: {ring:?}");
+        let across = ring.up().as_vec3();
+        assert!(near(across, Vec3::Y, 1e-4), "{mode:?} looks along {across}");
+    }
 }

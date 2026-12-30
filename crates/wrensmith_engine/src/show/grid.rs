@@ -16,6 +16,7 @@ use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::component::Component;
 use bevy::ecs::query::With;
 use bevy::ecs::system::{Commands, Query};
+use bevy::gizmos::transform_gizmo::{COLOR_X, COLOR_Y, COLOR_Z};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::material::AlphaMode;
 use bevy::math::Vec3;
@@ -113,9 +114,10 @@ fn lay(
     let grey = |light, strength| Color::srgba(light, light, light, strength).to_linear();
     let look = GridLook {
         colours: Colours {
-            x_axis: Color::srgb(0.85, 0.25, 0.3).to_linear(),
-            y_axis: Color::srgb(0.3, 0.75, 0.35).to_linear(),
-            z_axis: Color::srgb(0.25, 0.45, 0.95).to_linear(),
+            // The handles have these, and Bevy lets nobody choose them.
+            x_axis: COLOR_X.to_linear(),
+            y_axis: COLOR_Y.to_linear(),
+            z_axis: COLOR_Z.to_linear(),
             small: grey(0.5, 0.35),
             large: grey(0.6, 0.6),
         },

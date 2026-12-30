@@ -62,6 +62,11 @@ Built and looked at on macOS on 30 December 2026, with Bevy 0.20.1 (#93).
   each round, so they run only while they move something. Otherwise the view would never rest.
 - The handles move one thing in the world of Bevy. They hold a helper in the middle of the selection
   here, and what it does becomes a command with undo.
+- Bevy draws the grey ring and the grey circle of the handles flat, and looks for the pointer where
+  they would face the camera. We turn the two to the camera. A test fails when Bevy does it itself,
+  and then ours goes. See [Research](../research.md#the-tools-of-a-3d-view).
+- The colours of the handles cannot be chosen. The axes of our grid have the same three, and a test
+  says that people who see red and green alike can tell them apart.
 - `InfiniteGridPlugin` is in `bevy_dev_tools`, which brings sound and Bevy UI into the engine. On Linux
   the engine would need the sound library of the system. We adapted its shader instead.
 - Bevy has no line around a selected thing. A second camera sees only the selection, and Bevy's

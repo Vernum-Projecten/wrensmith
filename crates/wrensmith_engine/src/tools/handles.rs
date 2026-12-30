@@ -24,7 +24,8 @@ use bevy::ecs::world::World;
 use bevy::gizmos::transform_gizmo::{
     TransformGizmoAxis, TransformGizmoCamera, TransformGizmoFocus, TransformGizmoMeshMarker,
     TransformGizmoMode, TransformGizmoPlugin, TransformGizmoRoot, TransformGizmoSettings,
-    TransformGizmoSpace, TransformGizmoState, TransformGizmoSystems,
+    TransformGizmoSpace, TransformGizmoState, TransformGizmoSystems, effective_space,
+    gizmo_rotation,
 };
 use bevy::gizmos_render::transform_gizmo_render::TransformGizmoRenderPlugin;
 use bevy::math::{Quat, Vec3};
@@ -111,7 +112,7 @@ pub(super) fn add_to(app: &mut App) {
         )
         .add_systems(
             PostUpdate,
-            (move_things, ask)
+            (move_things, face_eye, ask)
                 .chain()
                 .in_set(AfterHandles)
                 .after(TransformGizmoSystems)
@@ -373,6 +374,34 @@ fn go_on(world: &mut World, mut drag: Drag) -> Drag {
         }
     }
     drag
+}
+
+/// Turns the grey ring and the grey circle to the eye, where Bevy looks for the pointer.
+///
+/// Bevy 0.20.1 leaves them flat in `bevy_gizmos_render/src/transform_gizmo_render.rs`, and so did its
+/// main branch on 30 December 2026, <https://github.com/bevyengine/bevy/tree/dcba42879860>. Nobody had
+/// reported it. This goes when `bevy_leaves_the_grey_rings_flat` fails.
+fn face_eye(
+    settings: Res<TransformGizmoSettings>,
+    views: Query<&GlobalTransform, With<TransformGizmoCamera>>,
+    pivots: Query<&GlobalTransform, With<TransformGizmoFocus>>,
+    mut meshes: Query<(&TransformGizmoMeshMarker, &mut Transform)>,
+) {
+    let (Ok(eye), Ok(pivot)) = (views.single(), pivots.single()) else {
+        return;
+    };
+    // They are inside what Bevy turns like this.
+    let around = gizmo_rotation(pivot, effective_space(&settings));
+    let facing = Quat::from_rotation_arc(Vec3::Y, eye.back().as_vec3());
+    let turn = around.inverse() * facing;
+    for (mesh, mut place) in &mut meshes {
+        // The third grey one is a cube, which goes with the arrows.
+        let is_round = mesh.mode != TransformGizmoMode::Scale;
+        if mesh.axis == TransformGizmoAxis::View && is_round {
+            let new = place.with_rotation(turn);
+            place.set_if_neq(new);
+        }
+    }
 }
 
 /// Whether the pointer is over a handle, or drags one.

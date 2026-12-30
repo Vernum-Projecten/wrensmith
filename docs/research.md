@@ -53,6 +53,20 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `InfiniteGridPlugin` | Its shader | The crate brings sound and Bevy UI |
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
 
+The grey ring and the grey circle of the handles turn around the line of sight and move along the
+plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
+turns only what holds them. So they lie flat, while `transform_gizmo_hover` looks for the pointer on a ring
+that faces the camera. The
+[main branch](https://github.com/bevyengine/bevy/blob/dcba42879860faf8513a4b53c1cc2b8b04567c04/crates/bevy_gizmos_render/src/transform_gizmo_render.rs)
+of 30 December 2026 does the same. No issue or pull request about it was found that day, and the open
+[#27285](https://github.com/bevyengine/bevy/pull/27285) is about things inside others. `tools/handles.rs`
+turns them.
+
+The colours of the handles are fixed in Bevy. Worked out from pictures of the view with the numbers of
+[Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113) for eyes without the cones for
+green, our first red and green in the grid were 2.9 apart (OKLab, times 100), and those of Bevy are
+12.6. So the grid has the colours of Bevy.
+
 ### Bevy without a window
 
 Read on 30 December 2026 in the source of Bevy 0.20.1 and wgpu 30.0.2, and in the examples

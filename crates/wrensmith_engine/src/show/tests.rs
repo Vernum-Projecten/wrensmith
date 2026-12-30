@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use bevy::asset::Assets;
+use bevy::color::color_difference::EuclideanDistance as _;
+use bevy::color::{Color, ColorToComponents as _, LinearRgba, Oklaba};
+use bevy::gizmos::transform_gizmo::{COLOR_X, COLOR_Y, COLOR_Z};
+use bevy::math::{Mat3, Vec3};
 use bevy::pbr::StandardMaterial;
 use bevy::pbr::wireframe::WireframeConfig;
 use wrensmith_link::message::{HelperKind, Refusal, Shading, ViewChange};
@@ -80,4 +84,41 @@ fn each_helper_that_changes_is_drawn_and_then_the_view_rests() {
     let unknown = ViewChange::Shading(Shading::Unknown);
     let refused = change_view(table.app.world_mut(), &[unknown]);
     assert_eq!(refused, Err(Refusal::NotUnderstood));
+}
+
+/// Returns a colour as somebody sees it who lacks one kind of cone, by Machado, Oliveira and
+/// Fernandes (2009), <https://doi.org/10.1109/TVCG.2009.113>.
+fn seen(color: Color, by: Mat3) -> Oklaba {
+    let color = by.transpose() * color.to_linear().to_vec3();
+    let color = color.clamp(Vec3::ZERO, Vec3::ONE);
+    LinearRgba::rgb(color.x, color.y, color.z).into()
+}
+
+#[test]
+fn everybody_can_tell_the_axes_apart() {
+    // Without the cones for red, for green and for blue. A row for each colour that comes out.
+    let eyes = [
+        [
+            [0.152_286, 1.052_583, -0.204_868],
+            [0.114_503, 0.786_281, 0.099_216],
+            [-0.003_882, -0.048_116, 1.051_998],
+        ],
+        [
+            [0.367_322, 0.860_646, -0.227_968],
+            [0.280_085, 0.672_501, 0.047_413],
+            [-0.011_82, 0.042_94, 0.968_881],
+        ],
+        [
+            [1.255_528, -0.076_749, -0.178_779],
+            [-0.078_411, 0.930_809, 0.147_602],
+            [0.004_733, 0.691_367, 0.303_9],
+        ],
+    ];
+    for eye in eyes {
+        let eye = Mat3::from_cols_array_2d(&eye);
+        for (one, other) in [(COLOR_X, COLOR_Y), (COLOR_X, COLOR_Z), (COLOR_Y, COLOR_Z)] {
+            let apart = seen(one, eye).distance(&seen(other, eye));
+            assert!(apart > 0.2, "{one:?} and {other:?}: {apart}");
+        }
+    }
 }
