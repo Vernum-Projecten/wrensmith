@@ -104,9 +104,6 @@ fn line(found: &Found) -> Words {
 fn say(trouble: &Trouble) -> SharedString {
     match trouble {
         Trouble::Value(setting, reason, _) => needs(setting, *reason),
-        Trouble::NotAllowed(setting) => {
-            Text::new("settings.problem.not_allowed").with(&[("setting", setting)])
-        }
         Trouble::NoTexts(language) => {
             Text::new("settings.problem.no_texts").with(&[("language", language)])
         }

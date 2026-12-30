@@ -6,21 +6,15 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use async_channel::Sender;
-use wrensmith_project::create_private_folder;
+use wrensmith_project::Stamp;
 use wrensmith_project::settings::SettingsFiles;
 
 use super::trouble::{self, Failure, Found, Reading};
 use super::values::{Edit, Values};
-use super::watch::{Watch, WatchError};
 use crate::saving::Inbox;
-
-/// The name of the file that a person's choices go to.
-pub(super) const FILE: &str = "settings.toml";
 
 pub(super) struct Files {
     settings: SettingsFiles,
-    folder: PathBuf,
     /// The choices to save.
     pub(super) wanted: Inbox<Edit>,
 }
@@ -37,19 +31,18 @@ pub(super) struct Round {
 }
 
 impl Files {
-    pub(super) fn new(settings: SettingsFiles, folder: PathBuf) -> Self {
+    pub(super) fn new(settings: SettingsFiles) -> Self {
         Self {
             settings,
-            folder,
             wanted: Inbox::new(),
         }
     }
 
     pub(super) fn file(&self) -> PathBuf {
-        self.folder.join(FILE)
+        self.settings.user_file()
     }
 
-    /// Saves the choices that wait, and reads the files.
+    /// Saves the choices that wait, and reads the file of the person.
     pub(super) fn work(&self) -> Round {
         self.wanted.empty(|wanted| {
             let newest: BTreeMap<_, _> =
@@ -81,9 +74,11 @@ impl Files {
         })
     }
 
-    /// Watches the folder of the file, which has to be there for that.
-    pub(super) fn watch(&self, changed: Sender<()>) -> Result<Watch, WatchError> {
-        create_private_folder(&self.folder).map_err(WatchError::Folder)?;
-        Watch::start(&self.file(), changed)
+    /// Says what tells a change of the file. Nothing stands for one that is not there or cannot
+    /// be asked for.
+    pub(super) fn stamp(&self) -> Option<Stamp> {
+        // This is about the file behind a link.
+        let found = self.file().metadata().ok()?;
+        Some(Stamp::of(&found))
     }
 }

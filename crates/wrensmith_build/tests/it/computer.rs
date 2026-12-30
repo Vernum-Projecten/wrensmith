@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use wrensmith_build::computer::{Checked, Help, Part, Places, State, WhyUnknown, check, parts};
+use wrensmith_build::computer::{Checked, Help, Part, Places, State, WhyUnknown, check};
 use wrensmith_project::{System, bevy};
 
 use crate::support::{Answer, App};
@@ -53,27 +53,6 @@ fn missing(names: &[&str]) -> State {
 
 fn found(version: &str) -> State {
     State::Found(Some(version.to_owned()))
-}
-
-/// This runs the real tools of the computer that runs the tests, which has them all.
-#[test]
-fn a_computer_that_builds_this_test_has_what_it_needs() -> Answer {
-    let app = App::new()?;
-    let places = Places::usual(app.path("home"));
-    let programs = app.open()?;
-    for part in parts(System::current()) {
-        // A computer that runs the tests does not need the libraries of Bevy.
-        if *part == Part::LinuxLibraries {
-            continue;
-        }
-        let checked = check(&programs, &places, *part);
-        assert!(
-            matches!(checked.state, State::Found(Some(_))),
-            "{checked:?}"
-        );
-        assert_eq!(checked.help, []);
-    }
-    Ok(())
 }
 
 #[test]

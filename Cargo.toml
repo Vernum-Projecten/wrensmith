@@ -69,12 +69,12 @@ tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std"] }
 unicode-ident = "1.0.27"
 unicode-width = "0.2.3"
-url = "2.5.9"
 # The version of Bevy. With `std`, a mistake in one shader is not mixed up with those of other threads.
 wgpu = { version = "=30.0.2", default-features = false, features = ["std"] }
 widestring = "1.2"
 win32job = "2.1"
 winapi-util = "0.1.11"
+url = "2.5.9"
 windows-registry = "0.101"
 windows-sys = "0.101.0"
 winsafe = { version = "0.0.29", features = ["user"] }

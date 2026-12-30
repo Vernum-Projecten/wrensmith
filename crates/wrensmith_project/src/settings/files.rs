@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use toml_edit::{DocumentMut, Item, Table, TableLike, Value, value};
 
 use super::projects::{self, ProjectFile};
-use super::setting::{Layer, Setting, Settings};
+use super::setting::{Check, Layer, Setting, Settings};
 use super::{ALL, Kind, Level, Place, Problem, ProblemKind, ValueMark, ValueProblem};
 use crate::document::{self, ChangeError, Changed, Format, Found, formats};
 use crate::folders::Folders;
@@ -52,8 +52,8 @@ pub struct SettingsFiles {
 }
 
 /// A file and how it is kept.
-struct Target {
-    file: PathBuf,
+pub(super) struct Target {
+    pub(super) file: PathBuf,
     format: Format,
     access: Access,
 }
@@ -74,6 +74,15 @@ impl SettingsFiles {
     /// is in [`Settings::problems`].
     #[must_use]
     pub fn read(&self, project: Option<&ProjectRoot>) -> Settings {
+        self.read_known(project, &ALL)
+    }
+
+    /// Reads the files, and looks for problems in these settings.
+    pub(super) fn read_known(
+        &self,
+        project: Option<&ProjectRoot>,
+        known: &[&dyn Check],
+    ) -> Settings {
         let mut places = vec![Place::User];
         if let Some(project) = project {
             places.extend([Place::SharedProject(project), Place::LocalProject(project)]);
@@ -93,13 +102,16 @@ impl SettingsFiles {
                 },
                 Err(error) => problems.push(Problem {
                     // Only the shared file can be a link that leads away.
-                    file: PathBuf::from(SHARED),
+                    file: project.map_or_else(
+                        || PathBuf::from(SHARED),
+                        |project| project.folder().join(SHARED),
+                    ),
                     level,
                     kind: ProblemKind::Path(error),
                 }),
             }
         }
-        Settings::new(layers, problems, &ALL)
+        Settings::new(layers, problems, known)
     }
 
     /// Writes one setting in one place.
@@ -138,6 +150,12 @@ impl SettingsFiles {
     /// is no error.
     pub fn reset<T>(&self, place: Place<'_>, setting: &Setting<T>) -> Result<Changed, SetError> {
         self.change(place, setting, None)
+    }
+
+    /// Returns the settings file of the user, to follow or to show it. It does not have to be there.
+    #[must_use]
+    pub fn user_file(&self) -> PathBuf {
+        self.folder.join("settings.toml")
     }
 
     /// Lists the settings files of projects on this computer, with the folder of each.
@@ -189,10 +207,10 @@ impl SettingsFiles {
     }
 
     /// Finds the file of a place. The shared file never leads out of its project.
-    fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
+    pub(super) fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
         Ok(match place {
             Place::User => Target {
-                file: self.folder.join("settings.toml"),
+                file: self.user_file(),
                 format: formats::SETTINGS,
                 access: Access::OnlyUser,
             },

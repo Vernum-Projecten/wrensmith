@@ -139,7 +139,7 @@ fn above(file: &impl AsFd) -> io::Result<OwnedFd> {
     Ok(rustix::io::fcntl_dupfd_cloexec(file, ANSWER + 1)?)
 }
 
-/// The app watches its settings with `FSEvents`, about when the first programs start.
+/// A part of the app can begin a watch on files with `FSEvents`, about when the first programs start.
 ///
 /// macOS sets up `FSEvents` once in a process. A copy that `fork` makes at that moment is ended
 /// by the system, so each round here needs a new process.

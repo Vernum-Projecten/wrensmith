@@ -5,7 +5,7 @@
 
 use async_channel::Receiver;
 use gpui_kit::{AnyWindowHandle, App};
-use wrensmith_desktop::start::Incoming;
+use wrensmith_desktop::start::{Incoming, Request};
 
 use super::asked;
 use super::end::is_quitting;
@@ -50,8 +50,13 @@ fn take(incoming: Incoming, cx: &mut App) {
         return;
     };
     tracing::info!("a later start handed over");
+    open(&request, cx);
+}
+
+/// Comes to the front, and opens what a person asked for outside the app.
+pub(super) fn open(request: &Request, cx: &mut App) {
     come_forward(cx);
-    asked::open(&request, cx);
+    asked::open(request, cx);
 }
 
 /// Brings the window that a person used last to the front.
