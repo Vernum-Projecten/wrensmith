@@ -16,7 +16,9 @@ use super::Problems;
 use crate::trouble::Trouble;
 
 const TEXT: &str = "This computer draws with DirectX 12. Bevy 0.20 then leaves sprites out or puts \
-                    them in the wrong place, in the view and in a game. The scene itself is right.";
+                    them in the wrong place, in the view and in a game. The scene itself is right. \
+                    Vulkan does not have this fault, and Bevy takes it when the driver of the \
+                    graphics card has it.";
 
 pub(super) fn add_to(app: &mut App) {
     app.add_systems(Update, warn_of_missing_sprites);

@@ -7,7 +7,7 @@ use crate::app::LastState;
 use crate::app::last_state::Ended;
 use crate::message::{
     AnyQuestion, CloseProject, CloseScene, InputNumber, LoadScene, OpenProject, PathInProject,
-    ProjectFolder, Question as _, UnsavedEdits,
+    ProjectFolder, Question as _, Refusal, UnsavedEdits,
 };
 
 fn scene(name: &str) -> PathInProject {
@@ -90,6 +90,25 @@ fn a_project_that_does_not_open_leaves_nothing_open() {
     assert!(state.project().is_some());
     answered(&mut state, 3, Ended::Failed);
     assert_eq!((state.project(), scenes(&state)), (None, vec![]));
+}
+
+/// After a crash the project has to come back, so a question that changed nothing leaves it as it is.
+#[test]
+fn a_project_with_unsaved_edits_stays_open_when_another_is_refused() {
+    let refusal = Refusal::HasUnsavedEdits {
+        scenes: vec![scene("a")],
+    };
+    let mut state = LastState::default();
+    state.asks(1, &open("one"));
+    state.asks(2, &load("a"));
+    answered(&mut state, 1, Ended::Worked);
+    answered(&mut state, 2, Ended::Worked);
+    state.asks(3, &open("two"));
+    answered(&mut state, 3, Ended::from(&refusal));
+    assert_eq!(
+        (state.project(), scenes(&state)),
+        (Some(&folder("one")), vec!["a"])
+    );
 }
 
 #[test]
