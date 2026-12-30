@@ -11,6 +11,7 @@ use bevy::ecs::world::World;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
+use super::build::is_children;
 
 /// Up to so many things find their place one by one. For more, the whole list is made again.
 const FEW: usize = 16;
@@ -27,6 +28,8 @@ pub(super) fn place(
     for thing in things {
         // The order at the top means nothing to Bevy.
         let owner = document.thing(*thing).and_then(|thing| thing.owner());
+        // What another list means is up to the game, and it moves nothing along by itself.
+        let owner = owner.filter(|(_, list)| is_children(list.raw()));
         let owner = owner.map(|(owner, _)| owner);
         if let Some(owner) = owner {
             by_owner.entry(owner).or_default().push(*thing);
@@ -54,9 +57,9 @@ pub(super) fn place(
 }
 
 fn place_all(world: &mut World, shown: &ShownScene, parent: Entity, owner: &ThingView<'_>) {
-    let things = owner.lists().flat_map(|list| list.things());
-    let things = things.filter_map(|thing| shown.things.get(&thing.id()).copied());
-    let mut all: Vec<Entity> = things.collect();
+    let things = children_in(owner).filter_map(|thing| shown.things.get(&thing.id()).copied());
+    let mut all: Vec<Entity> = shown.children_of_base(world, owner.id()).collect();
+    all.extend(things);
     if let Some(children) = world.get::<Children>(parent) {
         // A model in this thing brought these along.
         let ours: EntityHashSet = all.iter().copied().collect();
@@ -76,18 +79,16 @@ fn place_few(
     things: &[ThingId],
 ) {
     let before = |thing: ThingId| {
-        let lists = owner.lists();
         let mut last = None;
-        for list in lists {
-            for other in list.things() {
-                if other.id() == thing {
-                    return last;
-                }
-                last = Some(other.id());
+        for other in children_in(owner) {
+            if other.id() == thing {
+                return last;
             }
+            last = Some(other.id());
         }
         last
     };
+    let of_base = shown.children_of_base(world, owner.id()).count();
     let mut waiting: HashMap<ThingId, Option<ThingId>> = things
         .iter()
         .map(|thing| (*thing, before(*thing)))
@@ -108,9 +109,16 @@ fn place_few(
             .flat_map(|all| all.iter())
             .filter(|child| **child != entity);
         let found = before.and_then(|before| others.position(|child| child == before));
-        let place = found.map_or(0, |place| place.saturating_add(1));
+        let place = found.map_or(of_base, |place| place.saturating_add(1));
         world.entity_mut(parent).insert_children(place, &[entity]);
     }
+}
+
+/// Returns the things that stand in this one, in their order.
+fn children_in<'d>(owner: &ThingView<'d>) -> impl Iterator<Item = ThingView<'d>> {
+    let lists = owner.lists();
+    let lists = lists.filter(|list| is_children(list.relationship().raw()));
+    lists.flat_map(|list| list.things())
 }
 
 fn parent_of(world: &World, thing: Entity) -> Option<Entity> {
@@ -149,7 +157,7 @@ pub(super) fn remove(world: &mut World, shown: &mut ShownScene, things: &[ThingI
         shown.entities.remove(thing);
     }
     for thing in things {
-        shown.lists.remove(thing);
+        shown.remove_base(world, *thing);
     }
     let is_outer = |thing: &Entity| {
         let parent = parent_of(world, *thing);

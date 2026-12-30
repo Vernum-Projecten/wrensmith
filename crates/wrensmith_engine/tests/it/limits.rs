@@ -17,9 +17,8 @@ fn show(file: &str, content: &[u8], thing: &str) -> Outcome<(Project, Running)> 
     let project = Project::new()?;
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     project.write(&format!("assets/{file}"), content)?;
-    let cube = deep_scene(1)?;
-    let scene = cube.trim_end_matches(']');
-    project.write("assets/a.bsn", format!("{scene} -- {thing} {TRANSFORM} ]"))?;
+    let scene = deep_scene(1)?;
+    project.write("assets/a.bsn", format!("{scene} -- {thing} {TRANSFORM}"))?;
     project.write("assets/good.bsn", flat_scene([0.0, 0.8, 0.0]))?;
     let running = start(ENGINE)?;
     let input = running.engine.input(view(64, 64, 1.0));

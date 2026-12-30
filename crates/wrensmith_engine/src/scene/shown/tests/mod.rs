@@ -3,6 +3,8 @@
 
 //! The view follows each edit, and then has the same as a view that was made anew.
 
+mod bases;
+
 use std::collections::BTreeMap;
 
 use bevy::app::App;

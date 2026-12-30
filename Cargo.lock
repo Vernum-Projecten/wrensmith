@@ -12269,6 +12269,7 @@ dependencies = [
  "icu_properties",
  "jiff 1.1.1",
  "nix",
+ "proc-macro2",
  "proptest",
  "rustix",
  "semver",

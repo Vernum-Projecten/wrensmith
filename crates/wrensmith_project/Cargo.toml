@@ -21,6 +21,8 @@ glob.workspace = true
 icu_locale_core = { workspace = true, features = ["alloc"] }
 icu_properties = { workspace = true, features = ["compiled_data"] }
 jiff.workspace = true
+# Finds a place in the code of a game. It divides code into words, and calls itself for no bracket.
+proc-macro2.workspace = true
 semver.workspace = true
 serde.workspace = true
 sha2.workspace = true

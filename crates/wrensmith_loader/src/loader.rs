@@ -3,7 +3,7 @@
 
 //! The loader of Bevy for a scene file.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io;
 use std::sync::Arc;
@@ -14,7 +14,7 @@ use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::{FromWorld, World};
 use bevy::reflect::TypePath;
 use bevy::scene::ScenePatch;
-use tracing::error;
+use tracing::{error, info};
 use wrensmith_bsn::Mistake;
 
 use crate::build::FileScene;
@@ -30,6 +30,18 @@ const DEEPEST: usize = 64;
 pub struct BsnLoader {
     registry: AppTypeRegistry,
     server: AssetServer,
+    keeps_unknown_lists: bool,
+}
+
+impl BsnLoader {
+    /// Also makes the things in a list whose type is unknown, and lets them belong to nothing.
+    ///
+    /// An editor does not have the types of the game, and shows as much as it can.
+    #[must_use]
+    pub const fn keep_unknown_lists(mut self) -> Self {
+        self.keeps_unknown_lists = true;
+        self
+    }
 }
 
 impl fmt::Debug for BsnLoader {
@@ -43,6 +55,7 @@ impl FromWorld for BsnLoader {
         Self {
             registry: world.resource::<AppTypeRegistry>().clone(),
             server: world.resource::<AssetServer>().clone(),
+            keeps_unknown_lists: false,
         }
     }
 }
@@ -83,13 +96,12 @@ impl AssetLoader for BsnLoader {
         reader.read_to_end(&mut bytes).await?;
         let path = context.path().clone_owned();
         let sources = self.read_all(&path, bytes, context).await?;
+        let no_loader = self.endings_without_loader(&sources).await;
         let flat = {
             let registry = self.registry.read();
-            Flat::of(&path, &sources, &registry, &self.server)?
+            Flat::of(&path, &sources, &registry, &self.server, no_loader)?
         };
-        for left_out in &flat.left_out {
-            error!("{left_out}");
-        }
+        tell(&path, &flat.left_out);
         Ok(ScenePatch {
             scene: Some(Box::new(FileScene(Arc::new(flat)))),
             // A picture that is missing would keep the whole scene away.
@@ -100,6 +112,21 @@ impl AssetLoader for BsnLoader {
 
     fn extensions(&self) -> &[&str] {
         &["bsn"]
+    }
+}
+
+/// Writes to the log what is left out.
+///
+/// The server of a game can be built without the parts of Bevy that draw, and uses the same scenes.
+/// So a part of Bevy that is not there is no mistake.
+fn tell(path: &AssetPath<'_>, left_out: &[LeftOut]) {
+    let (of_bevy, others): (Vec<_>, Vec<_>) = left_out.iter().partition(|it| it.is_part_of_bevy());
+    for left_out in others {
+        error!("{left_out}");
+    }
+    let names: BTreeSet<&str> = of_bevy.iter().map(|it| &*it.what).collect();
+    if !names.is_empty() {
+        info!("{path}: this program runs without {names:?}, so they are left out");
     }
 }
 
@@ -146,6 +173,31 @@ impl BsnLoader {
         Ok(sources)
     }
 
+    /// Finds the kinds of files that nothing in this program loads, among those that the scenes name.
+    async fn endings_without_loader(&self, sources: &Sources) -> HashSet<String> {
+        let endings: BTreeSet<&String> = sources.values().flat_map(|it| &it.endings).collect();
+        let mut missing = HashSet::new();
+        for ending in endings {
+            // Bevy looks for the whole ending first, such as `scn.ron`, and then for the rest of it.
+            let mut rest = Some(ending.as_str());
+            while let Some(part) = rest {
+                if self
+                    .server
+                    .get_asset_loader_with_extension(part)
+                    .await
+                    .is_ok()
+                {
+                    break;
+                }
+                rest = part.split_once('.').map(|(_, rest)| rest);
+            }
+            if rest.is_none() {
+                missing.insert(ending.clone());
+            }
+        }
+        missing
+    }
+
     async fn read_other(
         &self,
         base: &AssetPath<'static>,
@@ -160,7 +212,12 @@ impl BsnLoader {
     fn read(&self, path: &AssetPath<'static>, bytes: &[u8]) -> Result<Source, BsnLoaderError> {
         let text = str::from_utf8(bytes)?;
         let registry = self.registry.read();
-        Ok(Source::read(path, text, &registry)?)
+        Ok(Source::read(
+            path,
+            text,
+            &registry,
+            self.keeps_unknown_lists,
+        )?)
     }
 }
 

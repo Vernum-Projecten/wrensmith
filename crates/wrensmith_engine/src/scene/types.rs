@@ -49,7 +49,7 @@ impl Types for KnownTypes {
         // A value that points to a thing cannot be written whole, so nobody has to be found.
         let nobody = |_: &str| None;
         let mut maker = Maker::new(&registry, &self.server, &nobody);
-        let mut component = maker.component(kind, &found)?;
+        let mut component = maker.component(kind, &found, None)?;
         let outer = follow(&mut *component, way)?;
         maker.misfits.clear();
         let value = read_value(value, Limits::default()).ok()?;

@@ -17,10 +17,14 @@ use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
 use wrensmith_project::{PathError, ProjectRoot};
 
-use super::limits::{Beyond, LARGEST_FILE, read_at_most};
+use super::limits::{Beyond, LARGEST_FILE, LARGEST_SCENE, read_at_most};
 use super::loading::{Content, Loading, Underway};
 use super::model::{Beside, check_model};
 use super::picture::check_picture;
+use super::shown::files_in;
+
+/// How much larger a scene is in memory than its text. Four times that counts, as for each file.
+const SIZE_OF_SCENE: u64 = 8;
 
 /// The folder where a game made with Bevy keeps its files.
 pub(super) const ASSETS: &str = "assets";
@@ -154,7 +158,13 @@ impl Files {
     /// Reads a file as a whole, which every loader of Bevy does too.
     fn read_all(&self, path: &Path, moves: impl FnMut()) -> Result<Checked, AssetReaderError> {
         let (place, _) = self.measure(path)?;
-        let bytes = read_at_most(&place, LARGEST_FILE, moves);
+        let is_scene = path.extension().is_some_and(|kind| kind == "bsn");
+        let largest = if is_scene {
+            LARGEST_SCENE
+        } else {
+            LARGEST_FILE
+        };
+        let bytes = read_at_most(&place, largest, moves);
         let bytes = bytes.map_err(|error| not_there(error, path))?;
         let longest = self.longest_side();
         let beside = Neighbours {
@@ -166,7 +176,12 @@ impl Files {
         let picture = check_picture(&bytes, longest).map_err(io::Error::from)?;
         let model = check_model(&bytes, longest, &beside).map_err(io::Error::from)?;
         let own = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-        let made = picture.saturating_add(model.made);
+        let mut made = picture.saturating_add(model.made);
+        let mut pictures = beside.pictures.into_inner();
+        if is_scene {
+            made = own.saturating_mul(SIZE_OF_SCENE);
+            pictures = files_in_scene(&bytes);
+        }
         // The reader of models holds the data of a `.glb` file three times, and a system can keep
         // that for a while after it is done.
         let held = own.saturating_add(model.data.saturating_mul(2));
@@ -177,7 +192,7 @@ impl Files {
             bytes,
             size,
             beside: beside.data.into_inner(),
-            pictures: beside.pictures.into_inner(),
+            pictures,
         })
     }
 
@@ -226,8 +241,23 @@ struct Checked {
     size: u64,
     /// The names of the files that its reader reads itself.
     beside: BTreeSet<String>,
-    /// The names of the pictures that Bevy reads after it.
+    /// The names of the pictures and other files that Bevy reads after it.
     pictures: BTreeSet<String>,
+}
+
+/// Returns the names of the files that another scene names.
+fn files_in_scene(bytes: &[u8]) -> BTreeSet<String> {
+    let scene = str::from_utf8(bytes).ok();
+    // The loader says what is wrong with it.
+    let scene = scene.and_then(|text| wrensmith_bsn::read(text).ok());
+    let mut names = BTreeSet::new();
+    let mut waiting = scene.map_or_else(Vec::new, |scene| scene.things);
+    while let Some(thing) = waiting.pop() {
+        let parts = thing.parts.iter();
+        names.extend(parts.flat_map(|part| files_in(&part.kind)));
+        waiting.extend(thing.lists.into_iter().flat_map(|(_, things)| things));
+    }
+    names
 }
 
 /// Returns the name of a file below `assets` in the project.

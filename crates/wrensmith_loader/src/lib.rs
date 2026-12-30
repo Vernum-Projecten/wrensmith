@@ -26,7 +26,8 @@
 //! - A component needs `#[derive(Reflect)]` and `#[reflect(Component)]`. With `Default` in the
 //!   second one too, a file can leave out values.
 //! - A part that the game does not know, or a value that does not fit, is left out. The log names
-//!   the file and the line, and everything else is there.
+//!   the file and the line, and everything else is there. The server of a game can run without the
+//!   parts of Bevy that draw. They are left out there, and that is no error.
 //! - `:"tree.bsn"` starts a thing from another file, and what stands behind it goes over that.
 //! - A file with several things at the top becomes one entity with these things in it. It has a
 //!   place, so they stand where the file says.

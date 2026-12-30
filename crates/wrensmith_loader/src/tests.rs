@@ -17,7 +17,7 @@ use async_channel::Sender;
 use bevy::app::{App, TaskPoolPlugin};
 use bevy::asset::io::memory::{Dir, MemoryAssetReader};
 use bevy::asset::io::{AssetSourceBuilder, AssetSourceEvent, AssetSourceId, AssetWatcher};
-use bevy::asset::{AssetApp as _, AssetPlugin, AssetServer, Handle, LoadState};
+use bevy::asset::{AssetApp as _, AssetPlugin, AssetServer, Assets, Handle, LoadState};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -34,6 +34,7 @@ use bevy::scene::{Ready, ScenePatch, ScenePatchInstance, ScenePlugin, WorldScene
 use bevy::transform::components::Transform;
 
 use crate::BsnPlugin;
+use crate::host::{LeftOut, LoadedScene};
 
 type Answer = Result<(), Box<dyn std::error::Error>>;
 
@@ -496,6 +497,27 @@ fn a_mistake_in_a_changed_file_keeps_the_scene() -> Answer {
     assert_eq!(game.named("Top"), top);
     let text = scene("#Top LAMP");
     game.change("top.bsn", &text, |world| world.get::<Lamp>(top).is_some())
+}
+
+/// The scene of the 3D template, in a game without anything that draws.
+#[test]
+fn a_game_without_pictures_has_the_places_and_the_code_of_a_scene() -> Answer {
+    let text =
+        include_str!("../../wrensmith_project/templates/empty-3d/files/assets/scenes/first.bsn");
+    let mut game = Game::new(&[("first.bsn", text)])?;
+    let first = game.spawn("first.bsn")?;
+    assert_eq!(game.children(first).len(), 4);
+    let cube = game.named("Cube");
+    let place = game.get::<Transform>(cube).ok_or("a place")?;
+    assert_eq!(place.translation, Vec3::new(0.0, 0.5, 0.0));
+    let world = game.app.world();
+    let file = world.get::<ScenePatchInstance>(first).ok_or("a file")?;
+    let patches = world.resource::<Assets<ScenePatch>>();
+    let scene = patches.get(&file.0).and_then(LoadedScene::of);
+    let scene = scene.ok_or("a scene")?;
+    assert_ne!(scene.left_out().len(), 0);
+    assert!(scene.left_out().iter().all(LeftOut::is_part_of_bevy));
+    Ok(())
 }
 
 /// Wrensmith writes a new file and swaps it with the old one, and so do many editors. Bevy has its own

@@ -227,15 +227,13 @@ fn a_still_scene_with_a_bit_of_everything_rests() -> Outcome {
     let project = Project::new()?;
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     let scene = format!(
-        "bevy_ecs::hierarchy::Children [
-            #Camera bevy_camera::components::Camera3d
+        "#Camera bevy_camera::components::Camera3d
             {TRANSFORM} {{ translation: glam::Vec3 {{ x: 0.0, y: 0.0, z: 6.0 }} }}
             -- #Cube {TRANSFORM}
             bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")
             -- #Text {TRANSFORM} bevy_sprite::text2d::Text2d(\"a\")
             -- #Sprite {TRANSFORM} bevy_sprite::sprite::Sprite
-            {} {} {}
-        ]",
+            {} {} {}",
         light("directional_light::DirectionalLight"),
         light("point_light::PointLight"),
         light("spot_light::SpotLight"),

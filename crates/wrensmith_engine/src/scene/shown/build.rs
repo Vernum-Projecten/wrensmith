@@ -8,24 +8,24 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use bevy::asset::AssetServer;
-use bevy::camera::visibility::Visibility;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
 use bevy::ecs::observer::On;
-use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
-use bevy::ecs::resource::IsResource;
+use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ecs::world::World;
 use bevy::reflect::{PartialReflect, TypeRegistration, TypeRegistry};
-use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
+use wrensmith_loader::host::{self, LoadedScene};
+use wrensmith_loader::values::{Maker, find_type, is_part_of_a_thing};
+use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
+use super::base::MOST;
 use super::left_out::LeftOut;
-use wrensmith_loader::values::{Maker, find_type};
 
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
@@ -81,8 +81,11 @@ impl<'a> Builder<'a> {
     pub(super) fn look_at(&mut self, world: &mut World, shown: &ShownScene, thing: ThingId) {
         self.look_at_owners(&[thing]);
         if let Some(view) = self.document.thing(thing) {
-            for (kind, parts) in self.components(world, &view, Wanted::All) {
-                drop(self.value(shown, kind, &parts, &mut Vec::new()));
+            if let Some(scene) = shown.scene_of(thing) {
+                self.left_out.add_scene(scene);
+            }
+            for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
+                drop(self.value(shown, thing, kind, &parts, &mut Vec::new()));
             }
         }
     }
@@ -92,11 +95,16 @@ impl<'a> Builder<'a> {
         let Some(view) = self.document.thing(thing) else {
             return;
         };
-        for (kind, parts) in self.components(world, &view, Wanted::All) {
+        if !shown.bring_base(world, &view) {
+            self.left_out.too_many = Some(MOST);
+        }
+        if let Some(scene) = shown.scene_of(thing) {
+            self.left_out.add_scene(scene);
+        }
+        for (kind, parts) in self.components(world, shown, &view, Wanted::All) {
             self.insert(world, shown, thing, kind, &parts);
         }
         name(world, shown, &view);
-        complete(world, shown, &view);
     }
 
     /// Makes the components of a thing again that have changed parts.
@@ -110,9 +118,12 @@ impl<'a> Builder<'a> {
         let Some(view) = self.document.thing(thing) else {
             return;
         };
+        if shown.has_other_base(&view) {
+            return self.make_anew(world, shown, thing);
+        }
         let kinds = keys.iter().filter_map(|key| {
             let (kind, _) = find_type(self.registry, key)?;
-            (is_component(kind) && !is_name(kind)).then(|| kind.type_id())
+            (is_part_of_a_thing(kind) && !is_name(kind)).then(|| kind.type_id())
         });
         let kinds: HashSet<TypeId> = kinds.collect();
         let wanted = Wanted::Some {
@@ -120,20 +131,22 @@ impl<'a> Builder<'a> {
             kinds: &kinds,
         };
         let mut gone = kinds.clone();
-        for (kind, parts) in self.components(world, &view, wanted) {
+        for (kind, parts) in self.components(world, shown, &view, wanted) {
             if self.insert(world, shown, thing, kind, &parts) {
                 gone.remove(&kind.type_id());
             }
         }
-        // A list that gets a part is a thing like any other, and has a place only of its own.
-        let was_list = shown.lists.remove(&thing) && !is_list(&view);
-        if gone.is_empty() && !was_list {
+        if gone.is_empty() {
             name(world, shown, &view);
-            complete(world, shown, &view);
             return;
         }
         // Another component can need the one that is gone, and then Bevy gives it a default. It
         // does that only when the other one comes, so all of them come again.
+        self.make_anew(world, shown, thing);
+    }
+
+    /// Takes everything from a thing but what is in it, and makes it again.
+    pub(super) fn make_anew(&mut self, world: &mut World, shown: &mut ShownScene, thing: ThingId) {
         if let Some(entity) = shown.things.get(&thing).copied() {
             remove_models(world, shown, entity);
             if let Ok(mut entity) = world.get_entity_mut(entity) {
@@ -147,11 +160,28 @@ impl<'a> Builder<'a> {
     fn components(
         &mut self,
         world: &mut World,
+        shown: &ShownScene,
         thing: &ThingView<'a>,
         wanted: Wanted<'_>,
     ) -> Vec<Component<'a, 'a>> {
         let mut found: Vec<Component<'a, 'a>> = Vec::new();
         let mut places: HashMap<TypeId, usize> = HashMap::new();
+        // What the thing says itself goes over what another scene brings.
+        let scene = shown.scene_of(thing.id()).into_iter();
+        for kind in scene.flat_map(LoadedScene::kinds) {
+            let is_wanted = match wanted {
+                Wanted::All => true,
+                Wanted::Some { kinds, .. } => kinds.contains(&kind),
+            };
+            if is_wanted
+                && let Some(kind) = self.registry.get(kind)
+                && !is_relationship(world, kind)
+            {
+                places.insert(kind.type_id(), found.len());
+                found.push((kind, Vec::new()));
+            }
+        }
+        let mut has_scene = false;
         for view in thing.parts() {
             let is_wanted = || match wanted {
                 Wanted::All => true,
@@ -165,12 +195,21 @@ impl<'a> Builder<'a> {
             };
             let (path, fields) = match part {
                 PartKind::Component { path, fields } => (path, fields),
-                other => {
-                    if is_wanted() {
-                        self.note(&other);
+                PartKind::Scene { file, .. } => {
+                    if std::mem::replace(&mut has_scene, true) {
+                        let misfit = format!("`{file}`: a thing can start from one scene only");
+                        self.left_out.misfits.insert(misfit);
                     }
                     continue;
                 }
+                PartKind::Template { path, .. } | PartKind::TemplateValue { path, .. } => {
+                    if is_wanted() {
+                        let templates = &mut self.left_out.templates;
+                        templates.insert(path.type_path().into_owned());
+                    }
+                    continue;
+                }
+                _ => continue,
             };
             let name = path.type_path();
             let Some((kind, _)) = find_type(self.registry, &name) else {
@@ -185,7 +224,7 @@ impl<'a> Builder<'a> {
                 self.left_out.misfits.insert(misfit);
                 continue;
             }
-            if !is_component(kind) {
+            if !is_part_of_a_thing(kind) {
                 if is_wanted() {
                     self.left_out.no_components.insert(name.into_owned());
                 }
@@ -212,19 +251,6 @@ impl<'a> Builder<'a> {
         found
     }
 
-    fn note(&mut self, part: &PartKind<'_>) {
-        match part {
-            PartKind::Template { path, .. } | PartKind::TemplateValue { path, .. } => {
-                let templates = &mut self.left_out.templates;
-                templates.insert(path.type_path().into_owned());
-            }
-            PartKind::Scene { file, .. } => {
-                self.left_out.scenes.insert(file.clone().into_owned());
-            }
-            _ => {}
-        }
-    }
-
     /// Makes a component and puts it on its thing. Returns whether that worked.
     fn insert(
         &mut self,
@@ -235,7 +261,7 @@ impl<'a> Builder<'a> {
         parts: &[(Path<'_>, Fields<'_>)],
     ) -> bool {
         let mut asked = Vec::new();
-        let made = self.value(shown, kind, parts, &mut asked);
+        let made = self.value(shown, thing, kind, parts, &mut asked);
         for name in asked {
             shown.names.is_asked(name, thing);
         }
@@ -255,6 +281,7 @@ impl<'a> Builder<'a> {
     fn value(
         &mut self,
         shown: &ShownScene,
+        thing: ThingId,
         kind: &TypeRegistration,
         parts: &[(Path<'_>, Fields<'_>)],
         asked: &mut Vec<String>,
@@ -265,7 +292,12 @@ impl<'a> Builder<'a> {
             shown.things.get(&shown.names.find(name)?).copied()
         };
         let mut maker = Maker::new(self.registry, self.server, &find);
-        let made = maker.component(kind, parts);
+        let base = shown.bases.get(&thing);
+        let start = base.and_then(|base| {
+            let scene = base.scene.as_ref()?;
+            scene.component(kind.type_id(), self.registry, self.server, &base.inside)
+        });
+        let made = maker.component(kind, parts, start);
         shown.add_files(maker.files);
         self.left_out.misfits.extend(maker.misfits);
         made
@@ -309,7 +341,12 @@ fn name(world: &mut World, shown: &ShownScene, view: &ThingView<'_>) {
     let Ok(mut entity) = world.get_entity_mut(*entity) else {
         return;
     };
-    let new = view.name().map(|name| Name::new(name.into_raw()));
+    let base = || shown.scene_of(view.id())?.name().map(ToOwned::to_owned);
+    let new = view
+        .name()
+        .map(Foreign::into_raw)
+        .or_else(base)
+        .map(Name::new);
     if entity.get::<Name>() == new.as_ref() {
         return;
     }
@@ -323,39 +360,6 @@ fn name(world: &mut World, shown: &ShownScene, view: &ThingView<'_>) {
     }
 }
 
-/// Whether a thing has nothing but other things in it. Some editors write the things at the top like
-/// that.
-fn is_list(view: &ThingView<'_>) -> bool {
-    view.parts().next().is_none()
-}
-
-/// Gives a thing what the view needs and the scene leaves out.
-fn complete(world: &mut World, shown: &mut ShownScene, view: &ThingView<'_>) {
-    let Some(entity) = shown.things.get(&view.id()) else {
-        return;
-    };
-    let Ok(mut entity) = world.get_entity_mut(*entity) else {
-        return;
-    };
-    // Bevy only finds the place of a thing when all around it have one.
-    if is_list(view) {
-        entity.insert(Transform::default());
-        shown.lists.insert(view.id());
-    }
-    // A scene leaves out the usual one. Without it, Bevy does not hide what is inside a hidden thing.
-    if entity.contains::<Transform>() && !entity.contains::<Visibility>() {
-        entity.insert(Visibility::Inherited);
-    }
-}
-
-/// Whether a thing can have it. Bevy keeps a resource as a component of a thing of its own, and
-/// there is only one for the whole game.
-fn is_component(kind: &TypeRegistration) -> bool {
-    kind.data::<ReflectComponent>().is_some()
-        && kind.data::<ReflectResource>().is_none()
-        && kind.type_id() != TypeId::of::<IsResource>()
-}
-
 fn is_name(kind: &TypeRegistration) -> bool {
     kind.type_id() == TypeId::of::<Name>()
 }
@@ -366,12 +370,10 @@ fn is_relationship(world: &mut World, kind: &TypeRegistration) -> bool {
     let Some(component) = kind.data::<ReflectComponent>() else {
         return false;
     };
-    let id = component.register_component(world);
-    let about = world.components().get_info(id);
-    about.is_some_and(|about| about.relationship_accessor().is_some())
+    host::is_relationship(world, component)
 }
 
-fn is_children(relationship: &str) -> bool {
+pub(super) fn is_children(relationship: &str) -> bool {
     let of_bevy = relationship.starts_with("bevy") && relationship.ends_with("::Children");
     relationship == "Children" || of_bevy
 }

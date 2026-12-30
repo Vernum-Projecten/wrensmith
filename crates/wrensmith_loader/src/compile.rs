@@ -4,6 +4,7 @@
 //! One file, with each part found in the registry of Bevy. The scenes in it are only named.
 
 use std::any::TypeId;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bevy::asset::AssetPath;
@@ -14,13 +15,15 @@ use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 
 use crate::left_out::{LeftOut, Why};
 use crate::relation::Relation;
-use crate::values::find_type;
+use crate::values::{file_path, find_type, texts_in};
 
 /// The things of a file. Each one stands behind the one that it is in.
 #[derive(Debug, Default)]
 pub(crate) struct Source {
     pub(crate) things: Vec<SourceThing>,
     pub(crate) left_out: Vec<LeftOut>,
+    /// The endings of the files that its values name.
+    pub(crate) endings: BTreeSet<String>,
 }
 
 #[derive(Debug, Default)]
@@ -71,6 +74,7 @@ impl Source {
         path: &AssetPath<'static>,
         text: &str,
         registry: &TypeRegistry,
+        keeps_unknown_lists: bool,
     ) -> Result<Self, Mistake> {
         let scene = wrensmith_bsn::read(text)?;
         let mut reader = Reader {
@@ -91,15 +95,14 @@ impl Source {
             reader.thing(thing, owner);
             for (related, things) in thing.lists.iter().rev() {
                 let name = related.path.type_path();
-                match Relation::find(registry, &name) {
-                    Ok(relation) => {
-                        let owner = Some((at, relation));
-                        waiting.extend(things.iter().rev().map(|thing| (thing, owner)));
-                    }
-                    Err(problem) => {
-                        let why = Why::Relationship(problem);
-                        reader.leave_out(related.start, &name, why);
-                    }
+                let relation = Relation::find(registry, &name).or_else(|problem| {
+                    let why = Why::Relationship(problem);
+                    reader.leave_out(related.start, &name, why);
+                    keeps_unknown_lists.then_some(Relation::Unknown).ok_or(())
+                });
+                if let Ok(relation) = relation {
+                    let owner = Some((at, relation));
+                    waiting.extend(things.iter().rev().map(|thing| (thing, owner)));
                 }
             }
         }
@@ -192,6 +195,9 @@ impl Reader<'_> {
         if let Err(why) = is_component(kind) {
             return self.leave_out(path.start, &name, why);
         }
+        let files = texts_in(fields).filter_map(file_path);
+        let endings = files.filter_map(|file| Some(file.get_full_extension()?.to_owned()));
+        self.source.endings.extend(endings);
         let kind = kind.type_id();
         let known = thing.components.iter_mut();
         match known.into_iter().find(|known| known.kind == kind) {

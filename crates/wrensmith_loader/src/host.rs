@@ -55,6 +55,14 @@ impl LoadedScene {
         flat_of(&resolved.scene).cloned().map(Self)
     }
 
+    /// Counts the things and their components.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        let things = self.0.things.iter();
+        let sizes = things.map(|thing| thing.components.len().saturating_add(1));
+        sizes.sum()
+    }
+
     /// Returns what the files say and the scene does not have.
     #[must_use]
     pub fn left_out(&self) -> &[LeftOut] {

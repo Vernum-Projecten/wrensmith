@@ -35,12 +35,10 @@ fn still_works(running: &Running) -> Outcome {
 /// A scene that shows a file with a world of Bevy.
 fn with_world(file: &str) -> String {
     format!(
-        "bevy_ecs::hierarchy::Children [
-            #Camera bevy_camera::components::Camera2d
+        "#Camera bevy_camera::components::Camera2d
             --
             #World {TRANSFORM}
-            bevy_world_serialization::components::DynamicWorldRoot(\"{file}\")
-        ]"
+            bevy_world_serialization::components::DynamicWorldRoot(\"{file}\")"
     )
 }
 

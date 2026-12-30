@@ -10,6 +10,7 @@
 mod leaf;
 #[cfg(test)]
 mod tests;
+mod texts;
 mod types;
 mod write;
 
@@ -17,7 +18,9 @@ use std::any::TypeId;
 use std::collections::HashSet;
 use std::fmt;
 
-use bevy::asset::{AssetPath, AssetServer, ReflectHandle, UntypedAssetId, UntypedHandle};
+use bevy::asset::{
+    AssetPath, AssetServer, ReflectAsset, ReflectHandle, UntypedAssetId, UntypedHandle,
+};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::ecs::resource::IsResource;
@@ -32,6 +35,7 @@ use bevy::reflect::{
 };
 use wrensmith_bsn::{Fields, ListedValue, NamedValue, Path, Value, ValueKind};
 
+pub use texts::texts_in;
 pub use types::{find_type, split};
 pub use write::write;
 
@@ -51,6 +55,11 @@ pub struct Maker<'a> {
     pub files: HashSet<UntypedAssetId>,
     /// The values that did not fit.
     pub misfits: Vec<Misfit>,
+    /// The endings of files that this program has no loader for. Without its plugins, a type of Bevy
+    /// is there and its files are not, and Bevy panics when it is asked for one.
+    pub(crate) no_loader: Option<&'a HashSet<String>>,
+    /// The files that were left out for that.
+    pub(crate) not_loaded: Vec<String>,
     /// The way to the value that is being made, for messages.
     way: Vec<String>,
 }
@@ -77,6 +86,8 @@ impl<'a> Maker<'a> {
             find,
             files: HashSet::new(),
             misfits: Vec::new(),
+            no_loader: None,
+            not_loaded: Vec::new(),
             way: Vec::new(),
         }
     }
@@ -443,13 +454,29 @@ impl<'a> Maker<'a> {
         let made = if path.is_empty() {
             UntypedHandle::default_for_type(asset)
         } else {
-            let path = file_path(path).ok_or("this is no path of a file")?;
-            self.server.load_builder().load_erased(asset, path)
+            let file = file_path(path).ok_or("this is no path of a file")?;
+            if self.is_without_loader(asset, &file) {
+                self.not_loaded.push(path.clone().into_owned());
+                UntypedHandle::default_for_type(asset)
+            } else {
+                let made = self.server.load_builder().load_erased(asset, file);
+                self.files.insert(made.id());
+                made
+            }
         };
-        if !path.is_empty() {
-            self.files.insert(made.id());
-        }
         Ok(handle.typed(made).into_partial_reflect())
+    }
+
+    /// Whether this program runs without the part of Bevy that a file needs.
+    fn is_without_loader(&self, asset: TypeId, file: &AssetPath<'_>) -> bool {
+        // A plugin that brings files of its own says so here, with or without a loader.
+        let is_there = self.registry.get_type_data::<ReflectAsset>(asset).is_some();
+        let ending = file.get_full_extension();
+        !is_there
+            && self
+                .no_loader
+                .zip(ending)
+                .is_some_and(|(endings, ending)| endings.contains(ending))
     }
 
     /// Returns the choice that a name ends with, when the type has choices. Refuses the name of

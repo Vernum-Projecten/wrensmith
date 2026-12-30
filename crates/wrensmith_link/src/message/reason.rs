@@ -213,6 +213,9 @@ pub enum ReasonCode {
     /// The engine draws with DirectX 12, and this version of Bevy then leaves sprites out or puts them
     /// in the wrong place. The scene is right.
     SpritesMisplaced,
+    /// The game says what these lists of things mean, so the view shows the things at their own place.
+    /// Its values are the names of the lists.
+    OwnRelationships,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

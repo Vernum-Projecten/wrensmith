@@ -1,0 +1,419 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! A scene in a scene, and the same scene in a game that uses our loader.
+
+use std::any::TypeId;
+use std::fs;
+use std::time::Instant;
+
+use bevy::MinimalPlugins;
+use bevy::app::App;
+use bevy::asset::{AssetPlugin, AssetServer};
+use bevy::camera::visibility::Visibility;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::name::Name;
+use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
+use bevy::ecs::world::World;
+use bevy::scene::{ScenePatchInstance, ScenePlugin};
+use bevy::transform::TransformPlugin;
+use bevy::transform::components::{GlobalTransform, Transform};
+use tempfile::TempDir;
+use wrensmith_link::message::{Event, ReasonCode};
+use wrensmith_loader::BsnPlugin;
+use wrensmith_project::ProjectRoot;
+
+use super::*;
+use crate::desk::{LONG, Outcome, SCENE as PLACE};
+use crate::scene::Files;
+
+/// Writes short names as Bevy needs them.
+fn whole(text: &str) -> String {
+    text.replace("Transform", TRANSFORM)
+        .replace("CHILDREN", CHILDREN)
+        .replace("Link", LINK)
+        .replace("Visibility", VISIBILITY)
+}
+
+/// A project with some scenes, of which the first one is open.
+struct Both {
+    folder: TempDir,
+    view: App,
+    text: String,
+}
+
+impl Both {
+    fn new(files: &[(&str, &str)]) -> Outcome<Self> {
+        let folder = tempfile::tempdir()?;
+        fs::create_dir_all(folder.path().join("assets"))?;
+        for (name, text) in files {
+            fs::write(folder.path().join("assets").join(name), whole(text))?;
+        }
+        let text = whole(files.first().ok_or("a scene")?.1);
+        let mut view = app();
+        let files = view.world().resource::<Files>().clone();
+        files.open(ProjectRoot::open(folder.path())?);
+        add(view.world_mut(), opened(&path(), &text));
+        let mut both = Self { folder, view, text };
+        both.rest()?;
+        Ok(both)
+    }
+
+    /// Goes on until every scene in the scene is there, or cannot be read.
+    fn rest(&mut self) -> Outcome {
+        let begun = Instant::now();
+        loop {
+            self.view.update();
+            let world = self.view.world();
+            let server = world.resource::<AssetServer>();
+            let bases = &world.resource::<ShownScene>().bases;
+            let is_done = bases
+                .values()
+                .map(|base| server.load_state(&base.file))
+                .all(|state| state.is_loaded() || state.is_failed());
+            if is_done {
+                // Bevy tells it in the next round, and a place counts in the one after.
+                for _ in 0..3 {
+                    self.view.update();
+                }
+                return Ok(());
+            }
+            if begun.elapsed() > LONG {
+                return Err("a scene is not read".into());
+            }
+        }
+    }
+
+    /// Runs an edit, and gives the game the same scene.
+    fn run(&mut self, edit: Edit) -> Outcome {
+        assert!(run(&mut self.view, edit));
+        self.rest()?;
+        self.text = scene(&self.view).document().write();
+        fs::write(self.folder.path().join(PLACE), &self.text)?;
+        Ok(())
+    }
+
+    /// Returns what a game makes of the scene.
+    fn game(&self) -> Outcome<Vec<Node>> {
+        let mut game = App::new();
+        game.add_plugins((
+            MinimalPlugins,
+            AssetPlugin {
+                file_path: self
+                    .folder
+                    .path()
+                    .join("assets")
+                    .to_string_lossy()
+                    .into_owned(),
+                watch_for_changes_override: Some(false),
+                ..AssetPlugin::default()
+            },
+            TransformPlugin,
+            ScenePlugin,
+            BsnPlugin,
+        ));
+        game.register_type::<Link>()
+            .register_type::<Transform>()
+            .register_type::<Visibility>();
+        game.finish();
+        game.cleanup();
+        let file = game.world().resource::<AssetServer>().load("a.bsn");
+        let first = game.world_mut().spawn(ScenePatchInstance(file)).id();
+        let begun = Instant::now();
+        while game.world().get::<Children>(first).is_none() {
+            if begun.elapsed() > LONG {
+                return Err("the game has no scene".into());
+            }
+            game.update();
+        }
+        game.update();
+        let world = game.world();
+        // Several things at the top stand in one that the game spawns.
+        let tops = scene(&self.view).document().things().count();
+        Ok(if tops == 1 {
+            vec![node(world, first)]
+        } else {
+            children(world, first).map(|top| node(world, top)).collect()
+        })
+    }
+
+    fn view(&self) -> Vec<Node> {
+        let world = self.view.world();
+        let shown = world.resource::<ShownScene>();
+        let tops = scene(&self.view).document().things();
+        tops.map(|top| node(world, shown.things[&top.id()]))
+            .collect()
+    }
+
+    /// Checks that the view has what the game has, and that nothing else is left in the view.
+    fn check(&self) -> Outcome {
+        let view = self.view();
+        assert_eq!(view, self.game()?, "{}", self.text);
+        let mut places = self.view.world().try_query::<(Entity, &Transform)>();
+        let places = places.as_mut().ok_or("places")?;
+        let world = self.view.world();
+        let shown = world.resource::<ShownScene>();
+        let tops = scene(&self.view).document().things();
+        let tops: Vec<Entity> = tops.map(|top| shown.things[&top.id()]).collect();
+        let is_left = |thing: &Entity| {
+            let top = world.get::<Name>(*thing).is_some().then(|| {
+                let mut top = *thing;
+                while let Some(of) = world.get::<ChildOf>(top) {
+                    top = of.parent();
+                }
+                top
+            });
+            top.is_some_and(|top| !tops.contains(&top))
+        };
+        let left = places.iter(world).map(|(thing, _)| thing).filter(is_left);
+        let left: Vec<_> = left.map(|thing| world.get::<Name>(thing)).collect();
+        assert_eq!(left, [], "nothing else is in the view");
+        Ok(())
+    }
+
+    fn reasons(&self) -> Vec<(ReasonCode, Vec<String>)> {
+        let problems = self.view.world().resource::<Problems>();
+        let reasons = problems.waiting().filter_map(|event| match event {
+            Event::Problem { reason, .. } => reason.clone(),
+            _ => None,
+        });
+        let reasons = reasons.map(|reason| {
+            let values = reason.values.iter().map(|value| value.as_str().to_owned());
+            (reason.code, values.collect())
+        });
+        reasons.collect()
+    }
+}
+
+/// A thing in the world with everything in it.
+#[derive(Debug, PartialEq)]
+struct Node {
+    name: String,
+    /// Where it is drawn, and whether.
+    stands: Option<GlobalTransform>,
+    /// What it points to, by the name of that.
+    link: Option<String>,
+    /// Each component with its values.
+    components: Vec<String>,
+    children: Vec<Self>,
+}
+
+fn children(world: &World, thing: Entity) -> impl Iterator<Item = Entity> + '_ {
+    let children = world.get::<Children>(thing).into_iter();
+    children.flat_map(|children| children.iter().copied())
+}
+
+fn node(world: &World, thing: Entity) -> Node {
+    let name = |thing: Entity| format!("{:?}", world.get::<Name>(thing));
+    // These differ by their nature, or say which entity it is.
+    let others = [
+        TypeId::of::<ScenePatchInstance>(),
+        TypeId::of::<Children>(),
+        TypeId::of::<ChildOf>(),
+        TypeId::of::<Link>(),
+    ];
+    let registry = world.resource::<AppTypeRegistry>().read();
+    let entity = world.entity(thing);
+    let kinds = world.inspect_entity(thing).expect("it is there");
+    let kinds = kinds.filter(|(_, kind)| kind.type_id().is_none_or(|id| !others.contains(&id)));
+    let mut components: Vec<String> = kinds
+        .map(|(_, kind)| {
+            let id = kind.type_id().expect("a type of Rust");
+            let value = registry.get_type_data::<ReflectComponent>(id);
+            let value = value.and_then(|component| component.reflect(entity));
+            format!("{} {value:?}", kind.name())
+        })
+        .collect();
+    components.sort();
+    Node {
+        name: name(thing),
+        stands: entity.get().copied(),
+        link: entity.get::<Link>().map(|link| name(link.0)),
+        components,
+        children: children(world, thing)
+            .map(|child| node(world, child))
+            .collect(),
+    }
+}
+
+const TREE: &str = "#Tree Transform { scale: glam::Vec3 { x: 2.0 } } Visibility Link(#Leaf)
+CHILDREN [
+    #Trunk Transform { translation: glam::Vec3 { y: 3.0 } } Link(#Tree)
+    CHILDREN [ #Leaf Transform { translation: glam::Vec3 { x: 5.0 } } ]
+    --
+    #Nest Transform :\"nest.bsn\"
+]";
+const NEST: &str = "#Egg Transform { translation: glam::Vec3 { z: 1.0 } } -- #Feather";
+const WOOD: &str = "#Wood Transform Visibility
+CHILDREN [
+    :\"tree.bsn\" #Oak Transform { translation: glam::Vec3 { x: 1.0 } }
+    CHILDREN [ #Swing Transform Link(#Oak) -- #Rope ]
+    --
+    #Pine :\"tree.bsn\" Visibility::Hidden
+    --
+    CHILDREN [ #Loose Transform { translation: glam::Vec3 { x: 7.0 } } ]
+    --
+    #Bare CHILDREN [ #Also Transform ]
+]";
+
+fn wood() -> Outcome<Both> {
+    Both::new(&[("a.bsn", WOOD), ("tree.bsn", TREE), ("nest.bsn", NEST)])
+}
+
+#[test]
+fn a_scene_in_a_scene_is_in_the_view_what_it_is_in_the_game() -> Outcome {
+    let both = wood()?;
+    both.check()?;
+    let view = both.view();
+    let oak = &view[0].children[0];
+    let names: Vec<&str> = oak.children.iter().map(|child| &*child.name).collect();
+    assert!(names[0].contains("Trunk") && names[2].contains("Swing"));
+    assert!(oak.link.as_ref().is_some_and(|link| link.contains("Leaf")));
+    assert_eq!(both.reasons(), []);
+    Ok(())
+}
+
+#[test]
+fn each_edit_around_a_scene_in_a_scene_shows_as_in_the_game() -> Outcome {
+    let mut both = wood()?;
+    let of = |both: &Both, name: &str| named(&both.view, name);
+    let key = |text: &str| whole(text);
+    let oak = of(&both, "Oak");
+    // Without its own part, the thing has the one of the other scene.
+    both.run(Edit::RemovePart {
+        things: vec![oak],
+        part: key("Transform"),
+    })?;
+    both.check()?;
+    both.run(Edit::AddPart {
+        things: vec![oak],
+        part: key("Transform { translation: glam::Vec3 { z: 4.0 } }"),
+    })?;
+    both.check()?;
+    let swing = of(&both, "Swing");
+    both.run(Edit::Move {
+        things: vec![swing],
+        place: Place::FirstIn(Holder::Thing {
+            thing: of(&both, "Pine"),
+            relationship: CHILDREN.to_owned(),
+        }),
+    })?;
+    both.check()?;
+    let base = scene(&both.view).document().thing(oak).ok_or("the oak")?;
+    let base = base.parts().find(|part| part.text().raw().contains(".bsn"));
+    let base = base.ok_or("the other scene")?.key().into_raw();
+    both.run(Edit::RemovePart {
+        things: vec![oak],
+        part: base,
+    })?;
+    both.check()?;
+    both.run(Edit::AddPart {
+        things: vec![oak],
+        part: ":\"nest.bsn\"".to_owned(),
+    })?;
+    both.check()?;
+    both.run(Edit::Remove { things: vec![oak] })?;
+    both.check()?;
+    // Everything comes back, also what the document does not have.
+    assert!(change(&mut both.view, |scene| scene.undo().ok()?));
+    both.rest()?;
+    both.text = scene(&both.view).document().write();
+    fs::write(both.folder.path().join(PLACE), &both.text)?;
+    both.check()?;
+    take(both.view.world_mut());
+    let world = both.view.world();
+    let mut names = world.try_query::<&Name>().ok_or("names")?;
+    let left: Vec<_> = names
+        .iter(world)
+        .filter(|name| name.contains('e'))
+        .collect();
+    assert_eq!(left, Vec::<&Name>::new());
+    Ok(())
+}
+
+#[test]
+fn what_is_wrong_in_a_scene_in_a_scene_is_told() -> Outcome {
+    let both = Both::new(&[
+        (
+            "a.bsn",
+            "#Top CHILDREN [ :\"b.bsn\" -- #Gone :\"gone.bsn\" -- #Broken :\"broken.bsn\" ]",
+        ),
+        (
+            "b.bsn",
+            "#House village::Tiles(3) Transform { translation: 3 }
+             village::Birds [ #Crow Transform { translation: glam::Vec3 { x: 2.0 } } ]
+             CHILDREN [ :\"gone.bsn\" #Shed ]",
+        ),
+        ("broken.bsn", "#One (("),
+    ])?;
+    let mut both = both;
+    for _ in 0..8 {
+        both.view.update();
+    }
+    let reasons = both.reasons();
+    let has = |code: ReasonCode, value: &str| {
+        let mut all = reasons.iter();
+        all.any(|(found, values)| *found == code && values.iter().any(|it| it.contains(value)))
+    };
+    assert!(
+        has(ReasonCode::UnknownComponents, "village::Tiles"),
+        "{reasons:?}"
+    );
+    assert!(
+        has(ReasonCode::OwnRelationships, "village::Birds"),
+        "{reasons:?}"
+    );
+    assert!(has(ReasonCode::OtherScenes, "gone.bsn"), "{reasons:?}");
+    assert!(
+        has(ReasonCode::ValueRefused, "b.bsn, line 1"),
+        "{reasons:?}"
+    );
+    assert!(
+        reasons
+            .iter()
+            .any(|(code, _)| *code == ReasonCode::FileMissing)
+    );
+    assert!(
+        reasons
+            .iter()
+            .any(|(code, _)| *code == ReasonCode::FileBroken)
+    );
+    // The birds are there, at their own place.
+    let world = both.view.world();
+    let mut names = world
+        .try_query::<(&Name, Option<&ChildOf>)>()
+        .ok_or("one")?;
+    let crow = names.iter(world).find(|(name, _)| name.as_str() == "Crow");
+    assert_eq!(crow.ok_or("the crow")?.1, None);
+    Ok(())
+}
+
+/// Scenes that each stand ten times in the next one make a hundred thousand things from a few words.
+#[test]
+fn scenes_in_scenes_cannot_fill_the_memory() -> Outcome {
+    let ten = |file: &str| {
+        let one = format!(":\"{file}\"");
+        format!("CHILDREN [ {} ]", vec![one; 10].join(" -- "))
+    };
+    let many = format!("CHILDREN [ {} ]", vec!["#A Transform"; 100].join(" -- "));
+    let mut files = vec![("a.bsn".to_owned(), ten("1.bsn"))];
+    for at in 1..3 {
+        files.push((format!("{at}.bsn"), ten(&format!("{}.bsn", at + 1))));
+    }
+    files.push(("3.bsn".to_owned(), many));
+    let files: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(name, text)| (&**name, &**text))
+        .collect();
+    let both = Both::new(&files)?;
+    let shown = both.view.world().resource::<ShownScene>();
+    assert!(shown.size_of_bases <= 10_000, "{}", shown.size_of_bases);
+    let told = both.reasons();
+    assert!(
+        told.iter()
+            .any(|(code, _)| *code == ReasonCode::SceneTooLarge),
+        "{told:?}"
+    );
+    Ok(())
+}

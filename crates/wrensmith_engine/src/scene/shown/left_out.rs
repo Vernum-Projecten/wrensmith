@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use wrensmith_link::message::{Reason, ReasonCode};
+use wrensmith_loader::host::{LoadedScene, Why};
 
 use crate::trouble::Trouble;
 
@@ -23,15 +24,39 @@ pub(super) struct LeftOut {
     pub(super) relationships: BTreeSet<String>,
     /// The values that do not fit.
     pub(super) misfits: BTreeSet<String>,
+    /// The most parts that other scenes may bring, when they have more.
+    pub(super) too_many: Option<usize>,
 }
 
 impl LeftOut {
+    /// Adds what is left out of another scene that a thing starts from.
+    pub(super) fn add_scene(&mut self, scene: &LoadedScene) {
+        for left_out in scene.left_out() {
+            let name = left_out.what.clone();
+            match &left_out.why {
+                Why::UnknownType => drop(self.unknown.insert(name)),
+                Why::NoComponent | Why::OfTheGame => drop(self.no_components.insert(name)),
+                Why::Template => drop(self.templates.insert(name)),
+                Why::Scene(_) => drop(self.scenes.insert(name)),
+                // The engine has every loader of Bevy, and tells of other files itself.
+                Why::NoLoader => {}
+                Why::Relationship(_) => drop(self.relationships.insert(name)),
+                why => {
+                    let (file, line) = (&left_out.file, left_out.line);
+                    self.misfits.insert(format!("{file}, line {line}: {why}"));
+                }
+            }
+        }
+    }
+
     /// Adds what was found, and returns what is new in it.
     pub(super) fn add(&mut self, found: Self) -> Self {
         fn add(known: &mut BTreeSet<String>, found: BTreeSet<String>) -> BTreeSet<String> {
             let new = found.into_iter().filter(|name| known.insert(name.clone()));
             new.collect()
         }
+        let too_many = found.too_many.filter(|_| self.too_many.is_none());
+        self.too_many = self.too_many.or(too_many);
         Self {
             unknown: add(&mut self.unknown, found.unknown),
             no_components: add(&mut self.no_components, found.no_components),
@@ -39,6 +64,7 @@ impl LeftOut {
             scenes: add(&mut self.scenes, found.scenes),
             relationships: add(&mut self.relationships, found.relationships),
             misfits: add(&mut self.misfits, found.misfits),
+            too_many,
         }
     }
 
@@ -66,21 +92,39 @@ impl LeftOut {
                  file."
             )
         });
-        let relationships = tell_names(ReasonCode::ShownAsChildren, &self.relationships, |names| {
-            format!(
-                "The view shows these relationships as if they were `Children`: {names}. They \
-                     stay in the file."
-            )
-        });
+        let relationships = tell_names(
+            ReasonCode::OwnRelationships,
+            &self.relationships,
+            |names| {
+                format!(
+                    "The game says what these lists of things mean: {names}. In the view, the things \
+                 in them stand at their own place."
+                )
+            },
+        );
         let misfits = self.misfits.iter().map(|misfit| {
             let text = format!("The view leaves out a value. {misfit}. It stays in the file.");
             Trouble::new(ReasonCode::ValueRefused, text).with(misfit)
         });
-        [unknown, no_components, templates, scenes, relationships]
-            .into_iter()
-            .flatten()
-            .chain(misfits)
-            .collect()
+        let too_many = self.too_many.map(|most| {
+            let text = format!(
+                "The view leaves out a scene in this scene, because all of them together have more \
+                 than {most} things and components. The game cannot load that either."
+            );
+            Trouble::new(ReasonCode::SceneTooLarge, text).with(&most.to_string())
+        });
+        [
+            unknown,
+            no_components,
+            templates,
+            scenes,
+            relationships,
+            too_many,
+        ]
+        .into_iter()
+        .flatten()
+        .chain(misfits)
+        .collect()
     }
 }
 

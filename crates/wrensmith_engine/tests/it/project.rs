@@ -64,14 +64,12 @@ pub(crate) fn sprite(colour: [f32; 3], width: f32, height: f32) -> String {
 /// A scene for a flat camera, with one square in the middle.
 pub(crate) fn flat_scene(colour: [f32; 3]) -> String {
     format!(
-        "bevy_ecs::hierarchy::Children [
-            #Camera
+        "#Camera
             bevy_camera::components::Camera2d
             --
             #Square
             {}
-            {TRANSFORM}
-        ]",
+            {TRANSFORM}",
         sprite(colour, 100.0, 100.0)
     )
 }
@@ -80,8 +78,7 @@ pub(crate) fn flat_scene(colour: [f32; 3]) -> String {
 pub(crate) fn deep_scene(cubes: u16) -> Result<String, fmt::Error> {
     let side = f32::from(cubes).sqrt().ceil();
     let mut text = String::from(
-        "bevy_ecs::hierarchy::Children [
-        #Camera
+        "#Camera
         bevy_camera::components::Camera3d
         ",
     );
@@ -115,7 +112,6 @@ pub(crate) fn deep_scene(cubes: u16) -> Result<String, fmt::Error> {
             "
         )?;
     }
-    text.push(']');
     Ok(text)
 }
 

@@ -4,7 +4,7 @@
 //! A scene with the scenes in it, ready to be spawned.
 
 use std::any::TypeId;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -29,6 +29,8 @@ pub(crate) struct Flat {
     /// The files that were put together here, which is one for each use of a scene.
     files: usize,
     pub(crate) left_out: Vec<LeftOut>,
+    /// The endings of files that this program has no loader for.
+    no_loader: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -99,6 +101,7 @@ impl Flat {
         sources: &Sources,
         registry: &TypeRegistry,
         server: &AssetServer,
+        no_loader: HashSet<String>,
     ) -> Result<Self, TooLarge> {
         let mut flat = Self {
             path: path.clone(),
@@ -106,6 +109,7 @@ impl Flat {
             marks: HashMap::new(),
             files: 0,
             left_out: Vec::new(),
+            no_loader,
         };
         let mut flattener = Flattener {
             sources,
@@ -161,7 +165,14 @@ impl Flat {
                 };
                 let what = path.type_path().into_owned();
                 let mut maker = Maker::new(registry, server, &find);
+                maker.no_loader = Some(&self.no_loader);
                 made = maker.component(kind, &[(path, fields)], made);
+                left_out.extend(maker.not_loaded.into_iter().map(|file| LeftOut {
+                    file: layer.path.clone(),
+                    line: *line,
+                    what: file,
+                    why: Why::NoLoader,
+                }));
                 left_out.extend(maker.misfits.into_iter().map(|misfit| LeftOut {
                     file: layer.path.clone(),
                     line: *line,

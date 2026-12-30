@@ -22,6 +22,8 @@ pub(crate) enum Relation {
     Child,
     /// A relationship of the game, by the type of its list.
     Other(TypeId),
+    /// One that nobody here knows. The things are there, and belong to nothing.
+    Unknown,
 }
 
 impl Relation {
@@ -45,11 +47,15 @@ impl Relation {
         thing: Entity,
         owner: Entity,
     ) -> Result<(), &'static str> {
-        let Self::Other(list) = self else {
-            if let Ok(mut thing) = world.get_entity_mut(thing) {
-                thing.insert(ChildOf(owner));
+        let list = match self {
+            Self::Child => {
+                if let Ok(mut thing) = world.get_entity_mut(thing) {
+                    thing.insert(ChildOf(owner));
+                }
+                return Ok(());
             }
-            return Ok(());
+            Self::Unknown => return Ok(()),
+            Self::Other(list) => list,
         };
         let kind = counterpart(world, registry, list)
             .ok_or("the game does not have both sides of this relationship")?;

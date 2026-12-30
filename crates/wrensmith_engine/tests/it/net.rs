@@ -147,14 +147,14 @@ fn project(kind: &str, pictures: usize) -> Outcome<Project> {
         project.path("assets/models/good.gltf"),
     )?;
     project.write("assets/good.bsn", cube.replace("cube.gltf", "good.gltf"))?;
-    let mut text = cube.trim_end_matches(']').to_owned();
+    let mut text = cube;
     for number in 0..pictures {
         let file = format!("{number}.{kind}");
         project.write(&format!("assets/{file}"), "text")?;
         let sprite = format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
         text = format!("{text} -- {sprite} {TRANSFORM}");
     }
-    project.write("assets/a.bsn", format!("{text} ]"))?;
+    project.write("assets/a.bsn", text)?;
     Ok(project)
 }
 
@@ -267,14 +267,14 @@ fn files_that_do_not_fit_in_memory_are_left_out() -> Outcome {
     let project = project("png", 0)?;
     let mut picture = io::Cursor::new(Vec::new());
     GrayImage::new(8192, 8192).write_to(&mut picture, ImageFormat::Png)?;
-    let mut text = deep_scene(1)?.trim_end_matches(']').to_owned();
+    let mut text = deep_scene(1)?;
     for number in 0..PICTURES {
         let file = format!("{number}.png");
         project.write(&format!("assets/{file}"), picture.get_ref())?;
         let sprite = format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
         text = format!("{text} -- {sprite} {TRANSFORM}");
     }
-    project.write("assets/a.bsn", format!("{text} ]"))?;
+    project.write("assets/a.bsn", text)?;
     let running = let_in(start_part("never reads to the end", |engine| {
         engine.env("WRENSMITH_ENGINE_MEMORY", LIMIT);
     })?)?;

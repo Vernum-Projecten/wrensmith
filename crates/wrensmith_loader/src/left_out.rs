@@ -18,6 +18,18 @@ pub struct LeftOut {
     pub why: Why,
 }
 
+impl LeftOut {
+    /// Whether this program runs without a part of Bevy that it needs. A name can also only look so.
+    #[must_use]
+    pub fn is_part_of_bevy(&self) -> bool {
+        match self.why {
+            Why::UnknownType => self.what.starts_with("bevy_"),
+            Why::NoLoader => true,
+            _ => false,
+        }
+    }
+}
+
 impl fmt::Display for LeftOut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Self {
@@ -61,6 +73,9 @@ pub enum Why {
     /// A list of things does not work as one.
     #[error("{0}")]
     Relationship(&'static str),
+    /// The program has nothing that loads files like this.
+    #[error("this program loads no files of this kind")]
+    NoLoader,
     /// The value does not fit its type.
     #[error("{0}")]
     Value(String),

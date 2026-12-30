@@ -56,5 +56,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0043](0043-terminal.md) | What the terminal lets a program do | Accepted |
 | [0044](0044-one-crate-with-unsafe.md) | One small crate calls Windows for Ctrl+C | Accepted |
 | [0045](0045-many-small-releases.md) | Many small releases up to a stable 1.0.0 | Accepted |
+| [0049](0049-scenes-in-games.md) | A game reads its scenes with a small library of ours, until Bevy can | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.
