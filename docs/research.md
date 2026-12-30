@@ -149,6 +149,10 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   so ours are kept by `tasks::keep` or by their owner.
 - Full screen on a real system: GPUI 0.3.0 can first make an ordinary window and enlarge it a
   moment later, so the first measure of a window is not yet how it was asked for.
+- Ending an app on Windows from outside: GPUI 0.3.0 has a hidden window for its own messages. It
+  passes `WM_CLOSE` on to the system, which removes that window (`platform.rs` of
+  `gpui_platform_windows`). `taskkill` without `/F` can send it there, and then the app stays
+  without a window. Read in the source on 2026-12-30, and **not seen on a computer yet**.
 - Wayland with a scale such as 150 percent: GPUI 0.3.0 measures the screen of a window with the
   real scale, and the screens in its list with the next whole number. We always take the screen
   from the list. **No such screen was tried,** a test has the numbers.

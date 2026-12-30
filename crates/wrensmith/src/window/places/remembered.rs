@@ -71,11 +71,7 @@ impl Remembered {
     /// Runs for every small step of a move, so it writes nothing.
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.latest = self.measure(window, cx).or(self.latest.take());
-        let mode = self.latest.as_ref().map(|place| place.mode);
-        if mode == Some(self.asked) {
-            // It is there now, so another mode from here on is a choice of the person.
-            self.opened.retain(|place| place.mode == self.asked);
-        }
+        self.reached();
         self.quiet = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(QUIET).await;
             // Fails when the window closed, and that saved the place already.
@@ -90,8 +86,19 @@ impl Remembered {
                 self.normal = Some(place.bounds);
             }
             self.latest = Some(place);
+            // X11 tells when a window became full screen, but not when it was maximised.
+            self.reached();
         }
         self.save_now(cx);
+    }
+
+    /// Notices that the window is as we asked for. Another mode from then on is a choice of
+    /// the person.
+    fn reached(&mut self) {
+        let mode = self.latest.as_ref().map(|place| place.mode);
+        if mode == Some(self.asked) {
+            self.opened.retain(|place| place.mode == self.asked);
+        }
     }
 
     /// Saves the last place when it is new.

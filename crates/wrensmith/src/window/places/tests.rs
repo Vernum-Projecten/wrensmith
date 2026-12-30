@@ -16,11 +16,11 @@ use gpui_kit::{
     WindowBounds, WindowOptions, div, point, px, size,
 };
 use wrensmith_project::window_place::{
-    Rect, Screen, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
+    Rect, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
 };
 
 use super::remembered::QUIET;
-use super::{Before, Remembered, Which, connect, in_the_middle, restore, screens};
+use super::{Before, Remembered, Which, connect, restore, screens};
 use crate::process::tests::{folders, start_app};
 use crate::{About, CloseWindow};
 
@@ -305,23 +305,4 @@ fn a_window_that_was_enlarged_later_can_become_normal_again(cx: &mut TestAppCont
         }
         cx.quit();
     }
-}
-
-/// The main window is larger than the screen of a small laptop, and Windows does not shrink it.
-#[test]
-fn the_first_window_fits_on_a_small_screen() {
-    let screen = |width, height| Screen {
-        id: "small".to_owned(),
-        bounds: rect(0., 0., width, height),
-        usable: rect(0., 30., width, height - 30.),
-    };
-    let wanted = WindowBounds::Windowed(screens::bounds(&rect(5., 5., 1440., 900.)));
-    for (screen, expected) in [
-        (screen(1024., 768.), rect(0., 30., 1024., 738.)),
-        (screen(2000., 1030.), rect(280., 80., 1440., 900.)),
-    ] {
-        let placed = in_the_middle(wanted, Some(&screen)).get_bounds();
-        assert_eq!(placed, screens::bounds(&expected));
-    }
-    assert_eq!(in_the_middle(wanted, None), wanted);
 }

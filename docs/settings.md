@@ -130,7 +130,8 @@ whole file, and not only to the settings in it.
 
 ## Window places
 
-The first time, the main window opens in the middle of the main screen and fits on it. After
+The first time, the main window opens in the middle of the main screen and fits on it. On
+Linux with Wayland, the system decides both, because apps cannot ask it for the main screen. After
 that, the main window and the About window open where they were, with the same size, also when they
 were maximised or in full screen. If the screen is gone or became smaller, the window opens on
 a screen that is there and fits on it. The old place stays in the file until you move the window,

@@ -16,12 +16,11 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gpui_kit::{
-    App, AppContext, Bounds, Global, Pixels, Size, Task, WeakEntity, WindowBounds, WindowOptions,
+    App, AppContext, Global, Pixels, Size, Task, WeakEntity, WindowBounds, WindowOptions,
 };
 use wrensmith_project::Folders;
 use wrensmith_project::window_place::{
-    Screen, WindowFile, WindowFileError, WindowLimits, WindowMode, WindowOwner, WindowPlace,
-    WindowPlaces,
+    WindowFile, WindowFileError, WindowLimits, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
 };
 
 use crate::saving::Inbox;
@@ -132,17 +131,11 @@ fn known(which: Which, smallest: Size<Pixels>, cx: &App) -> Option<WindowPlace> 
     place.fit(&screens::all(cx), limits)
 }
 
-/// Opens the window where it was. When that is not known, it opens in the middle of the main
-/// screen as the options say, and no larger than there is room.
+/// Opens the window where it was, or as the options say when that is not known.
 pub(crate) fn restore(which: Which, options: WindowOptions, cx: &App) -> WindowOptions {
     let smallest = options.window_min_size.unwrap_or_default();
     let Some(place) = known(which, smallest, cx) else {
-        return WindowOptions {
-            window_bounds: options
-                .window_bounds
-                .map(|wanted| in_the_middle(wanted, screens::all(cx).first())),
-            ..options
-        };
+        return options;
     };
     let bounds = screens::bounds(&place.bounds);
     WindowOptions {
@@ -154,16 +147,6 @@ pub(crate) fn restore(which: Which, options: WindowOptions, cx: &App) -> WindowO
         display_id: screens::display(&place, cx),
         ..options
     }
-}
-
-/// A window that is larger than the screen can have its title bar out of reach.
-fn in_the_middle(wanted: WindowBounds, screen: Option<&Screen>) -> WindowBounds {
-    let (WindowBounds::Windowed(bounds), Some(screen)) = (wanted, screen) else {
-        return wanted;
-    };
-    let room = screens::bounds(&screen.usable);
-    let size = bounds.size.min(&room.size);
-    WindowBounds::Windowed(Bounds::centered_at(room.center(), size))
 }
 
 /// Saves a place in the background.
