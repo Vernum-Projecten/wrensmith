@@ -33,8 +33,6 @@ jobs:
         shell: bash
     env:
       CARGO_INCREMENTAL: "0"
-      # Random input: 256 tries for each test in a pull request, and 40 times as many here.
-      PROPTEST_CASES: "10240"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,16 +51,9 @@ jobs:
       # room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
-        with:
-          tool: cargo-nextest@0.9.154
       - name: Build the app as people get it
         run: cargo build --release --locked --workspace
-      - name: Tests on that build, with much random input
-        run: cargo nextest run --release --locked --workspace --no-fail-fast
       - name: Start, end and crash the real app
-        # A test that fails does not hide what the app itself does.
-        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
@@ -70,6 +61,49 @@ jobs:
           else
             cargo run --release --locked -p wrensmith --example whole_app
           fi
+
+  random:
+    name: random (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      # The app is made as small as it gets, and that takes minutes for each test program on
+      # Windows. A test does not need it.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      # Random input: 256 tries for each test in a pull request, and 40 times as many here.
+      PROPTEST_CASES: "10240"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries for windows on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
+            libssl-dev libzstd-dev libasound2-dev \
+            xvfb libvulkan1 mesa-vulkan-drivers \
+            fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+      # No saved libraries: the room for them belongs to the pull requests.
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: Tests in a release build, with much random input
+        run: cargo nextest run --release --locked --workspace --no-fail-fast
 
   # A new project takes the newest versions that fit, so a release of someone else can break it.
   templates:
@@ -117,7 +151,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [release, templates]
+    needs: [release, random, templates]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

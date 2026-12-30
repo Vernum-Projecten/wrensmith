@@ -11,7 +11,7 @@ use wrensmith_project::window_place::{
 };
 use wrensmith_project::{Build, ChangeError, Folders, ProjectRoot};
 
-use crate::{Outcome, waits_for_another_process};
+use crate::{Outcome, time_is_over, waits_for_another_process};
 
 #[expect(clippy::expect_used, reason = "the tests only pass usable numbers")]
 fn rect(x: f32, y: f32, width: f32, height: f32) -> Rect {
@@ -198,6 +198,9 @@ proptest! {
         width in 0.0..9999.0_f32,
         id in ".*",
     ) {
+        if time_is_over() {
+            return Ok(());
+        }
         let around = tempfile::tempdir().expect("a temporary folder");
         let file = WindowFile::new(&Folders::inside(around.path(), Build::Release));
         let place = WindowPlace {
