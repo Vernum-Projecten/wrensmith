@@ -168,7 +168,7 @@ impl Desk {
     pub(crate) fn script(&self, name: &str, text: &str) -> io::Result<()> {
         use std::os::unix::fs::PermissionsExt as _;
         self.write(name, &format!("#!/bin/sh\n{text}\n"))?;
-        fs::set_permissions(self.path(name), fs::Permissions::from_mode(0o755))
+        fs::set_permissions(self.path(name), fs::Permissions::from_mode(0o700))
     }
 
     /// Writes a game that uses a crate called `bevy` in its own folder, so nothing is downloaded.
