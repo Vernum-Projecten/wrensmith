@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes the AppImage and the .deb, and starts both on another Ubuntu (ADR 0047). It publishes nothing
+# Makes the AppImage and the .deb, and starts both on three versions of Ubuntu (ADR 0047). It publishes nothing
 # and has no secret.
 name: Linux download
 
@@ -94,7 +94,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-latest]
+        # By number, because "latest" becomes another one by itself.
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -127,6 +128,7 @@ jobs:
           }
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick mesa-vulkan-drivers libvulkan1
+          dpkg-query --show --showformat='Mesa on this Ubuntu: ${Version}\n' mesa-vulkan-drivers
           mkdir pictures
           chmod +x made/*.AppImage
           export APPIMAGE_EXTRACT_AND_RUN=1
