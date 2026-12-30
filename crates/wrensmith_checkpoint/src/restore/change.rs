@@ -159,10 +159,7 @@ impl<'a> Change<'a> {
                 return Ok(Taken::Kept(WhyKept::Locked));
             }
             moved => {
-                if let Some(name) = moved?.as_deref().and_then(Path::file_name) {
-                    let beside = path.with_file_name(name);
-                    self.kept.insert(beside, WhyKept::ChangedMeanwhile);
-                }
+                self.note_beside(path, moved?.as_deref());
             }
         }
         if self.is_moved_whole(path, old, aside.clone())? {
@@ -171,6 +168,14 @@ impl<'a> Change<'a> {
         // Somebody wrote to it in the last moment.
         drop(move_to_free_place(&aside, &full)?);
         Ok(Taken::Kept(WhyKept::ChangedMeanwhile))
+    }
+
+    /// Tells about an earlier version that an editor saved while the file moved, beside the last one.
+    fn note_beside(&mut self, path: &Path, earlier: Option<&Path>) {
+        if let Some(name) = earlier.and_then(Path::file_name) {
+            let beside = path.with_file_name(name);
+            self.kept.insert(beside, WhyKept::ChangedMeanwhile);
+        }
     }
 
     /// Puts a file or link in its place.
@@ -549,6 +554,28 @@ mod tests {
             assert_eq!(fs::read_to_string(root.join(name))?, "too late");
         }
         assert!(change.moved.is_empty());
+        Ok(())
+    }
+
+    /// Only a disk that moves nothing in one step has such a version, so this tells about one by hand.
+    #[test]
+    fn a_version_beside_the_file_is_told() -> Answer {
+        let folder = tempfile::tempdir()?;
+        let plan = plan(folder.path())?;
+        let stage = Stage::new(folder.path(), &plan)?;
+        let mut change = Change::new(
+            folder.path(),
+            &plan,
+            &stage,
+            Clock::starting(SystemTime::now()),
+        );
+        let path = Path::new("scenes/a.bsn");
+        change.note_beside(path, None);
+        assert!(change.kept.is_empty());
+        change.note_beside(path, Some(&folder.path().join("scenes/a 1.bsn")));
+        let told: Vec<_> = change.kept.into_iter().collect();
+        let beside = PathBuf::from("scenes/a 1.bsn");
+        assert_eq!(told, [(beside, WhyKept::ChangedMeanwhile)]);
         Ok(())
     }
 

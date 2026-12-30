@@ -377,6 +377,43 @@ fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
     Ok(())
 }
 
+/// An editor makes its file at any moment, also between a look at the place and the move there.
+#[cfg(unix)]
+#[test]
+fn the_old_name_goes_back_without_replacing_anything() -> io::Result<()> {
+    use super::free::settle_old_name;
+    let folder = tempfile::tempdir()?;
+    let path = |name: &str| folder.path().join(name);
+    let (from, aside, moved) = (path("scene"), path("scene 1"), path("moved"));
+    fs::write(&moved, "one")?;
+    let start = std::sync::Barrier::new(2);
+    for round in 0..4_000 {
+        fs::write(&aside, "two")?;
+        let saved = std::thread::scope(|scope| {
+            let editor = scope.spawn(|| {
+                start.wait();
+                for _ in 0..round % 60 {
+                    std::hint::spin_loop();
+                }
+                fs::File::create_new(&from).is_ok()
+            });
+            start.wait();
+            settle_old_name(&from, aside.clone(), &moved);
+            editor.join().unwrap_or(false)
+        });
+        // The new file is empty, so nothing else has this length there.
+        if saved {
+            assert_eq!(fs::read(&from)?, b"", "{round}");
+            assert_eq!(fs::read(&aside)?, b"two", "{round}");
+            fs::remove_file(&aside)?;
+        } else {
+            assert_eq!(fs::read(&from)?, b"two", "{round}");
+        }
+        fs::remove_file(&from)?;
+    }
+    Ok(())
+}
+
 /// An editor saves under the old name, just after the file got its second one, and perhaps once more.
 #[cfg(unix)]
 #[test]
