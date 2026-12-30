@@ -30,3 +30,12 @@ name it in your report.
 Write temporary check code only in your own worktree. Report per criterion: passes, fails
 or not tested, with the exact command and output. Write "not tested" when you could not
 test it, and name the system you ran on.
+
+## Sharing the computer
+
+Several agents work at the same time, also in the same temporary folder.
+
+- Make a folder of your own there, named after the issue or the commit, with every script, log,
+  copy and build of yours in it. Never write beside it.
+- End a program only by its own number, and only when you started it. Never by its name.
+- Give Cargo at most 6 jobs (`CARGO_BUILD_JOBS=6`), unless the main session says otherwise.

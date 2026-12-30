@@ -234,3 +234,15 @@ pub(crate) fn is_freed(file: &Path) -> std::io::Result<bool> {
     let file = File::open(file)?;
     Ok(in_time(move || file.lock().is_ok()).unwrap_or(false))
 }
+
+/// Says whether the process that held this file is gone already.
+///
+/// Windows unlocks the files of a process a moment after its end, so there it may take a while.
+/// NOTE: Microsoft, `LockFileEx`, <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex>
+pub(crate) fn is_gone(file: &Path) -> std::io::Result<bool> {
+    if cfg!(windows) {
+        is_freed(file)
+    } else {
+        Ok(!is_held(file)?)
+    }
+}

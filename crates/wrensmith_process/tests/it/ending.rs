@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use wrensmith_process::{Ended, StartError, Word};
 
-use crate::support::{Answer, App, HELPER, LONG, is_freed, is_held};
+use crate::support::{Answer, App, HELPER, LONG, is_freed, is_gone, is_held};
 
 #[test]
 fn a_program_ends_with_its_child() -> Answer {
@@ -16,7 +16,7 @@ fn a_program_ends_with_its_child() -> Answer {
     let mut running = app.family(&programs, "family")?;
     assert!(is_held(&app.path("mine"))? && is_held(&app.path("child"))?);
     running.end(LONG)?;
-    assert!(!is_held(&app.path("mine"))? && !is_held(&app.path("child"))?);
+    assert!(is_gone(&app.path("mine"))? && is_gone(&app.path("child"))?);
     Ok(())
 }
 
@@ -25,7 +25,7 @@ fn a_child_in_a_group_of_its_own_ends_too() -> Answer {
     let app = App::new()?;
     let programs = app.open()?;
     app.family(&programs, "family-apart")?.end(Duration::ZERO)?;
-    assert!(!is_held(&app.path("mine"))? && !is_held(&app.path("child"))?);
+    assert!(is_gone(&app.path("mine"))? && is_gone(&app.path("child"))?);
     Ok(())
 }
 
@@ -42,7 +42,7 @@ fn a_child_that_outlives_its_program_ends_with_the_app() -> Answer {
     assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
     assert!(is_held(&child)?);
     programs.end_all(Duration::ZERO)?;
-    assert!(!is_held(&child)?);
+    assert!(is_gone(&child)?);
     Ok(())
 }
 
@@ -65,7 +65,7 @@ fn closing_the_app_ends_every_program_and_no_other() -> Answer {
     let running = app.family(&programs, "family")?;
     programs.end_all(LONG)?;
     assert!(running.ended().is_some());
-    assert!(!is_held(&app.path("mine"))? && !is_held(&app.path("child"))?);
+    assert!(is_gone(&app.path("mine"))? && is_gone(&app.path("child"))?);
     assert!(is_held(&stranger.path("mine"))? && is_held(&stranger.path("child"))?);
     Ok(())
 }
@@ -198,7 +198,7 @@ fn a_process_that_only_its_session_ties_to_the_program_ends_too() -> Answer {
     assert_eq!(crate::support::said(running.output()), "held\n");
     assert!(is_held(&last)?);
     running.end(Duration::ZERO)?;
-    assert!(!is_held(&last)?);
+    assert!(is_gone(&last)?);
     Ok(())
 }
 
