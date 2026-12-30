@@ -11977,6 +11977,7 @@ dependencies = [
  "icu_locale_core",
  "icu_plurals",
  "image",
+ "jiff 1.1.1",
  "notify",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -11993,7 +11994,9 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "winsafe",
+ "wrensmith_build",
  "wrensmith_desktop",
+ "wrensmith_process",
  "wrensmith_project",
 ]
 

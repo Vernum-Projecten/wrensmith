@@ -17,7 +17,7 @@ use crate::Foreign;
 use crate::folders::Folders;
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, WRITTEN};
-use crate::look::{FileProblem, LocalCode, Look};
+use crate::look::{FileProblem, FileProblemKind, LocalCode, Look};
 use crate::path::ProjectRoot;
 
 /// The folders of the user whose settings do not belong to a project.
@@ -118,7 +118,7 @@ pub struct TrustQuestion {
     /// The code of the project that runs while Cargo builds it. Ask [`LocalCode::runs`] before you say
     /// that there is none.
     pub code: LocalCode,
-    /// Settings that Cargo, `rustup` or `rust-analyzer` would read and we cannot. As long as there is
+    /// Settings that Cargo, `rustup` or `rust-analyzer` would read and we cannot, and adapters. As long as there is
     /// one, the project cannot be trusted, so say which and why.
     pub unreadable: Vec<FileProblem>,
     /// Every other file that could not be read.
@@ -183,7 +183,11 @@ impl TrustQuestion {
             git: fingerprint_of_git(&repository),
             problems: look.problems.clone(),
             incomplete: look.incomplete || !all_of_them || budget.is_spent(),
-            unreadable: programs.unreadable,
+            unreadable: programs
+                .unreadable
+                .into_iter()
+                .chain(adapters.iter().filter_map(Adapter::problem))
+                .collect(),
             origin: repository.origin,
             git_refuses: repository.refuses,
             git_settings: repository.programs,
@@ -208,8 +212,17 @@ const MOST_ADAPTERS: usize = 100;
 
 struct Adapter {
     path: PathBuf,
-    /// The text, or nothing when it cannot be read.
-    text: Option<String>,
+    text: Result<String, FileProblemKind>,
+}
+
+impl Adapter {
+    fn problem(&self) -> Option<FileProblem> {
+        let kind = self.text.as_ref().err()?.clone();
+        Some(FileProblem {
+            file: self.path.clone().into(),
+            kind,
+        })
+    }
 }
 
 fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
@@ -217,6 +230,7 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
     if folder.symlink_metadata().is_err() {
         return Vec::new();
     }
+    let mut problem = FileProblemKind::Unreadable(std::io::ErrorKind::Other);
     let entries = root.resolve(ADAPTERS).ok();
     let entries = entries.and_then(|folder| folder.absolute().read_dir().ok());
     let files: Option<Vec<PathBuf>> = entries.map(|entries| {
@@ -227,16 +241,24 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
             .take(MOST_ADAPTERS)
             .collect()
     });
+    if files
+        .as_ref()
+        .is_some_and(|files| files.len() >= MOST_ADAPTERS)
+    {
+        problem = FileProblemKind::TooLarge;
+    }
     let Some(files) = files.filter(|files| files.len() < MOST_ADAPTERS) else {
         return vec![Adapter {
             path: ADAPTERS.into(),
-            text: None,
+            text: Err(problem),
         }];
     };
     let mut adapters: Vec<Adapter> = files
         .into_iter()
         .map(|path| Adapter {
-            text: read::text(root, &path, WRITTEN).ok().flatten(),
+            // One that leads to nothing is none that can be read either.
+            text: read::text(root, &path, WRITTEN)
+                .and_then(|text| text.ok_or(FileProblemKind::Missing)),
             path,
         })
         .collect();
@@ -248,10 +270,10 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
 /// cannot be read.
 pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Option<String> {
     let programs = programs::read(root, own, &Budget::new(TIME, &|| true));
-    programs
-        .unreadable
-        .is_empty()
-        .then(|| fingerprint(&programs.files, &adapters(root)))
+    let adapters = adapters(root);
+    let is_known =
+        programs.unreadable.is_empty() && adapters.iter().all(|adapter| adapter.text.is_ok());
+    is_known.then(|| fingerprint(&programs.files, &adapters))
 }
 
 /// Calculates one value for everything that Git would start now, and says in which repository. `asked` is
@@ -293,8 +315,8 @@ fn fingerprint(files: &[(PathBuf, String)], adapters: &[Adapter]) -> String {
         all.add(b"adapter");
         all.add(adapter.path.as_os_str().as_encoded_bytes());
         match &adapter.text {
-            Some(text) => all.add(text.as_bytes()),
-            None => all.add(b"unreadable"),
+            Ok(text) => all.add(text.as_bytes()),
+            Err(_) => all.add(b"unreadable"),
         }
     }
     hex(&all.0.finalize())

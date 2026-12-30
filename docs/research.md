@@ -1142,6 +1142,51 @@ The page about Cursor stands at an address of Grok, because the address of Curso
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
+### How a folder is written
+
+VS Code writes the home folder as `~` on macOS and Linux, and never on Windows. Read on 2026-12-30 in
+[`labels.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/base/common/labels.ts). We do the same.
+
+### Recent projects in the systems
+
+Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
+
+- `App::set_dock_menu` fills the menu of the Dock on macOS. `App::update_jump_list` sets the jump
+  list of Windows and returns what the person removed from it (`src/app.rs`).
+- Windows refuses a list that has an entry which the person just removed, so the app takes that
+  project out of its own list too.
+  <https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icustomdestinationlist-beginlist>
+- `App::add_recent_document` is there as well. We do not use it, because it takes no name and cannot
+  say that a project is missing.
+- GPUI has no such menu for Linux. The list is in the app and in File > Open recent there.
+- `icon_assets!` takes single icons from the full set, beside the default ones of `Assets`
+  (`gpui-kit-assets`, `src/lib.rs`). <https://gpui-kit.com/docs/assets>
+- `COLLAPSED_WIDTH` of `Sidebar` is 48 pixels at every text size (`gpui-component`,
+  `src/sidebar/mod.rs`).
+
+### Questions, windows and running a game
+
+Read on 2026-12-30.
+
+- Firefox keeps the buttons of a dialog off for 1000 milliseconds, with
+  `security.dialog_enable_delay`.
+  <https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js>
+- AppKit asks an app whether it ends after its last window, and either answer is allowed
+  (`applicationShouldTerminateAfterLastWindowClosed`). The page about windows in the Human Interface
+  Guidelines says nothing about an app without windows.
+  <https://developer.apple.com/documentation/appkit/nsapplicationdelegate/applicationshouldterminateafterlastwindowclosed(_:)>
+- `cargo run` builds what changed and starts the program in the folder where Cargo was started. It sets
+  `CARGO_MANIFEST_DIR` for the program too, which our own test shows.
+  <https://doc.rust-lang.org/cargo/commands/cargo-run.html>
+- Cargo writes "Running" with the program to its errors just before it starts it, and "could not
+  determine which binary to run" when a project has several (`src/ops/cargo_run.rs`, Cargo 1.101,
+  tried here).
+- `mount` of macOS lists every disk with `getmntinfo` and `MNT_NOWAIT`, so it waits for none of them.
+  `sysinfo` 0.40.5 asks each disk and leaves out those of a network.
+  <https://github.com/apple-oss-distributions/diskdev_cmds/blob/main/mount.tproj/mount.c>
+- An area with a scroll bar of GPUI Kit 1.2.0 scrolls to what gets the focus with the keyboard, and a
+  plain `overflow_y_scroll` does not (`gpui-base`, `src/reveal_tab_focus.rs`).
+
 ## When a pipe of Windows closes
 
 Read on 30 December 2026 in the documentation of Microsoft and the source of `interprocess` 2.4.11.

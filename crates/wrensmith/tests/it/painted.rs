@@ -18,6 +18,8 @@ use image::RgbaImage;
 use wrensmith::bars::{self, Spot, StatusWords};
 use wrensmith::panels::{self, PanelKind, Side};
 use wrensmith::{MainWindow, Text};
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::layout::LayoutOwner;
 
 use crate::drawn::Drawn;
 
@@ -89,7 +91,9 @@ fn prepare(cx: &mut App) {
     panels::add(PanelKind::new("scene", title, Side::Left, 10, build), cx);
     bars::add(Spot::Saving, |_, _| Long, cx);
     bars::add(Spot::Errors, |_, _| Errors, cx);
-    MainWindow::open(cx).detach();
+    let folder = ProjectRoot::open(env!("CARGO_MANIFEST_DIR"));
+    let owner = folder.map_or(LayoutOwner::App, LayoutOwner::Project);
+    MainWindow::open_for(owner, cx).detach();
 }
 
 /// Opens it in an app that remembers the letters it paints.

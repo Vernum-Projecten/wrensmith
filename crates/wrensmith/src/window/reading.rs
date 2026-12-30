@@ -4,17 +4,44 @@
 //! Text above buttons that stay in place. When large text needs more room than there is, the
 //! text scrolls with the mouse and the keyboard, and a bar shows that there is more.
 
-use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
+use gpui_kit::base::LayoutDirection;
+use gpui_kit::component::scroll::{ScrollableElement, Scrollbar, ScrollbarMode};
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    AnyElement, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, ScrollHandle,
-    StatefulInteractiveElement, Styled, TestSupportExt, div, point,
+    AnyElement, App, Div, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels,
+    ScrollHandle, StatefulInteractiveElement, Styled, TestSupportExt, Window, div, point,
 };
 
 /// The part of the visible text that one press of an arrow key moves.
 const LINE: f32 = 0.2;
 /// The same for a page key, which leaves a little of the old text.
 const PAGE: f32 = 0.9;
+
+/// Lets a whole page scroll, and brings what gets the focus with the keyboard into view.
+///
+/// GPUI Kit does the second only in an area that has a bar of its own.
+pub(crate) fn page<E>(page: E, window: &mut Window, cx: &mut App) -> impl IntoElement + use<E>
+where
+    E: StatefulInteractiveElement + Styled + IntoElement + 'static,
+{
+    let scroll = window.use_keyed_state("page-scroll", cx, |_, _| ScrollHandle::default());
+    let scroll = scroll.read(cx).clone();
+    v_flex()
+        .relative()
+        .size_full()
+        .child(page.size_full().overflow_y_scroll().track_scroll(&scroll))
+        .vertical_scrollbar(&scroll)
+}
+
+/// Keeps a column that is narrower than its page at the side where a line begins.
+pub(crate) fn column(cx: &App) -> Div {
+    let column = v_flex().w_full();
+    if LayoutDirection::global(cx).is_rtl() {
+        column.ml_auto()
+    } else {
+        column
+    }
+}
 
 /// Draws text that takes the room that is left, and scrolls inside it.
 pub(crate) fn text(
@@ -44,6 +71,8 @@ pub(crate) fn text(
                 .inset_0()
                 .child(Scrollbar::vertical(scroll).mode(ScrollbarMode::Always)),
         )
+        // This one can hide itself. It brings what gets the focus into view.
+        .vertical_scrollbar(scroll)
 }
 
 /// Lets the arrow and page keys scroll the text while the focus is on a button beside it.

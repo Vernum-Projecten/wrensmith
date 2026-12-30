@@ -13,9 +13,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::ActiveTheme;
-use gpui_kit::{
-    AnyWindowHandle, App, AsyncApp, Font, FontWeight, GlyphId, application, assets::Assets, font,
-};
+use gpui_kit::{AnyWindowHandle, App, AsyncApp, Font, FontWeight, GlyphId, application, font};
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, set_look};
 use wrensmith::{About, CloseWindow, MainWindow};
 
@@ -37,7 +35,7 @@ const WRITINGS: [&str; 9] = [
 ];
 
 fn main() {
-    application().with_assets(Assets).run(|cx| {
+    application().with_assets(wrensmith::Icons).run(|cx| {
         wrensmith::start(cx);
         // Quitting would end the process with success on macOS, whatever was drawn.
         cx.on_app_quit(|_| {

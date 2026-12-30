@@ -58,12 +58,27 @@ fn unhandled(window: AnyWindowHandle, cx: &mut TestAppContext) -> gpui_kit::Resu
 }
 
 #[gpui_kit::test]
-async fn only_the_edit_items_need_a_text_field(cx: &mut TestAppContext) {
+async fn only_what_needs_a_text_field_or_a_project_is_off(cx: &mut TestAppContext) {
     cx.update(wrensmith::start);
     cx.update(MainWindow::open).await.unwrap();
     // GPUI disables what nothing handles. Its window always handles Copy.
     let dead = unhandled(cx.windows()[0], cx).unwrap();
-    assert_eq!(dead, ["Undo", "Redo", "Cut", "Paste", "Select all"]);
+    // The start screen has no project either.
+    let expected = [
+        "Show the folder",
+        "Stop trusting this project",
+        "Close project",
+        "Undo",
+        "Redo",
+        "Cut",
+        "Paste",
+        "Select all",
+        "Run the game",
+        "Stop the game",
+        "Build",
+        "Stop the build",
+    ];
+    assert_eq!(dead, expected);
 }
 
 struct TextField(Entity<InputState>);
@@ -90,8 +105,15 @@ async fn the_edit_items_act_on_a_text_field(cx: &mut TestAppContext) {
     assert_eq!(
         dead,
         [
+            "Show the folder",
+            "Stop trusting this project",
             "Close window",
+            "Close project",
             "Find a command…",
+            "Run the game",
+            "Stop the game",
+            "Build",
+            "Stop the build",
             "Minimise",
             if SYSTEM == OperatingSystem::Mac {
                 "Zoom"
@@ -109,21 +131,31 @@ fn each_system_has_its_menus_in_the_planned_order() {
     let view = "Find a command…|-|Larger|Smaller|Normal size|-|As the system|Light|Dark|-|\
                 Strong contrast";
     let window = "Minimise|Maximise|Full screen";
+    // The projects that were opened before come into "Open recent" when there are any.
+    let file = "New project…|Open project…|Projects|-|Show the folder|\
+                Stop trusting this project|-|Close window|Close project";
+    let others_file = format!("{file}|-|Quit Wrensmith");
+    let game = ("Game", "Run the game|Stop the game|-|Build|Stop the build");
+    let tools = ("Tools", "Check this computer");
     let mac = [
         (
             "Wrensmith",
             "About Wrensmith|-|Services|-|Hide|Hide others|Show all|-|Quit Wrensmith",
         ),
-        ("File", "Close window"),
+        ("File", file),
         ("Edit", edit),
         ("View", view),
+        game,
+        tools,
         ("Window", "Minimise|Zoom|Full screen"),
         ("Help", "Guide|Report a problem…|Website"),
     ];
     let others = [
-        ("File", "Close window|-|Quit Wrensmith"),
+        ("File", others_file.as_str()),
         ("Edit", edit),
         ("View", view),
+        game,
+        tools,
         ("Window", window),
         ("Help", "Guide|Report a problem…|Website|-|About Wrensmith"),
     ];
@@ -317,18 +349,24 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
 async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt;
 
-    let count = |cx: &mut TestAppContext| {
+    let names = |cx: &mut TestAppContext| -> Vec<String> {
         cx.run_until_parked();
         cx.update_window(cx.windows()[0], |_, window, cx| {
             window.render_frame(cx);
-            window.find_all("menu").len()
+            let menus = window.find_all("menu");
+            let names = menus.iter().filter_map(|menu| menu.label());
+            names.map(ToOwned::to_owned).collect()
         })
         .unwrap()
     };
     cx.update(wrensmith::start);
     cx.update(MainWindow::open).await.unwrap();
-    assert_eq!(count(cx), 5);
+    let before = names(cx);
+    assert!(before.contains(&"File".to_owned()), "{before:?}");
+    assert!(!before.contains(&"Git".to_owned()));
     cx.update(|cx| add(cx, feature::add_items));
-    // The feature brings the menus Git and Tools.
-    assert_eq!(count(cx), 7);
+    let mut after = names(cx);
+    assert!(after.contains(&"Git".to_owned()), "{after:?}");
+    after.retain(|name| before.contains(name));
+    assert_eq!(after, before, "the others stay as they are");
 }

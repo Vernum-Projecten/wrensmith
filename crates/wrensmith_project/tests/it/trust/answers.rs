@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::look::RunsCode;
+use wrensmith_project::look::{FileProblemKind, RunsCode};
 use wrensmith_project::trust::{
     AskBecause, GitTrust, NewTrust, NotRemembered, OwnFolders, Trust, TrustEnded,
 };
@@ -575,5 +575,28 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
     let second = place.file.trust_new(&new.create()?, &own)?;
     assert!(matches!(second, NewTrust::Ask(_)));
     ProjectRoot::open(place.around.path().join("second"))?;
+    Ok(())
+}
+
+/// An adapter names a program, so one that nobody could read is no answer, before and after.
+#[test]
+fn an_adapter_that_cannot_be_read_is_not_trusted() -> Outcome {
+    let place = Place::new()?;
+    let adapter = "wrensmith-adapters/agent.toml";
+    place.write(adapter, "command = \"good\"")?;
+    let granted = place.file.user_trusts(&place.question()?)?;
+    granted.remembered?;
+    let large = |command: &str| format!("# {}\ncommand = \"{command}\"", "x".repeat(1024 * 1024));
+    place.write(adapter, &large("good"))?;
+    let question = place.question()?;
+    let problem = question.unreadable.first().ok_or("it is not named")?;
+    assert_eq!(problem.kind, FileProblemKind::TooLarge);
+    assert_eq!(problem.file.raw(), Path::new(adapter));
+    assert!(place.file.user_trusts(&question).is_err());
+    assert!(matches!(
+        granted.project.still_holds(),
+        Err(TrustEnded::Unreadable)
+    ));
+    assert_eq!(place.asks()?, AskBecause::Unreadable);
     Ok(())
 }

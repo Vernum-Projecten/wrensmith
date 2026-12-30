@@ -30,7 +30,7 @@
 /base/primitives/hover-card    look  The finished part is /component/hover-card
 /base/primitives/input         use   Under the finished part, or for a part of our own
 /base/primitives/link          use   Under the finished part, or for a part of our own
-/base/primitives/nav-stack     look  Steps that go back and forward, such as the first start (#88)
+/base/primitives/nav-stack     no    The start screen has two pages beside each other, and no steps
 /base/primitives/number-input  use   Under the finished part, or for a part of our own
 /base/primitives/otp-input     no    The finished part is /component/otp-input
 /base/primitives/pagination    no    The finished part is /component/pagination

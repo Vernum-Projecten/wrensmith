@@ -76,8 +76,7 @@ fn entries(before: &FocusHandle, window: &Window, cx: &App) -> Vec<Entry> {
         if action.partial_eq(&OpenPalette) {
             return None;
         }
-        let (name, Place(menu, ..)) = (item.name(), item.place());
-        let place = menu.text();
+        let (name, place) = (item.name(), item.menu());
         Some(Entry {
             words: Words::new(&name, &place),
             name,

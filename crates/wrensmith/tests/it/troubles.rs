@@ -1,0 +1,353 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What the app says when a folder, a tool or the shell does not do what it should, and how it
+//! works from right to left and with large text.
+
+#![expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+
+use std::fs;
+
+use gpui_kit::base::LayoutDirection;
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{
+    AnyWindowHandle, AppContext, Bounds, Pixels, TestAppContext, VisualTestContext, px, size,
+};
+use wrensmith::theme::{InterfaceSize, Look, set_look};
+
+use crate::desk::write;
+use crate::person::*;
+
+fn bounds(
+    id: &'static str,
+    window: AnyWindowHandle,
+    cx: &mut TestAppContext,
+) -> Option<Bounds<Pixels>> {
+    look(window, cx, |window| Some(window.try_find(id)?.bounds())).flatten()
+}
+
+/// Says whether somebody else than an administrator runs the tests, who may read everything.
+#[cfg(unix)]
+fn has_limits(folder: &std::path::Path) -> bool {
+    fs::read_dir(folder).is_err()
+}
+
+#[cfg(unix)]
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn allow(folder: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(unix)]
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn a_message_covers_no_button(has_projects: bool, cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    desk.asks_the_system = true;
+    desk.script("shell", "exit 3").unwrap();
+    if has_projects {
+        remember(&desk, &[desk.game("herd", MAIN).unwrap()]);
+    }
+    start(&desk, cx);
+    let page = if has_projects {
+        "projects"
+    } else {
+        "nothing-title"
+    };
+    let window = wait_id(page, cx);
+    cx.simulate_window_resize(window, size(px(1200.), px(760.)));
+    wait_id("message", cx);
+    read(cx);
+    let message = bounds("message", window, cx).unwrap();
+    for button in ["new-project", "open-project"] {
+        let button = bounds(button, window, cx).unwrap();
+        assert!(!message.intersects(&button), "{message:?} {button:?}");
+    }
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_message_covers_no_button_of_the_first_start(cx: &mut TestAppContext) {
+    a_message_covers_no_button(false, cx);
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_message_covers_no_button_of_the_list(cx: &mut TestAppContext) {
+    a_message_covers_no_button(true, cx);
+}
+
+#[gpui_kit::test]
+fn typing_replaces_the_name_that_the_app_chose(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    write(&desk.games().join("my-game/notes.txt"), "").unwrap();
+    start(&desk, cx);
+    let window = click("new-project", cx);
+    wait_words("my-game-2", cx);
+    read(cx);
+    VisualTestContext::from_window(window, cx).simulate_input("moon");
+    let place = shown(&desk, &desk.games().join("moon"));
+    wait_words(&place, cx);
+}
+
+#[gpui_kit::test]
+fn a_wrong_name_is_told_under_the_name(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let window = click("new-project", cx);
+    read(cx);
+    VisualTestContext::from_window(window, cx).simulate_input("moon garden");
+    wait_words("The name cannot have a space", cx);
+    let problem = bounds("name-hint", window, cx).unwrap();
+    let folder = bounds("choose", window, cx).unwrap();
+    assert!(problem.bottom() <= folder.top());
+    // Escape leaves the page, also from a field.
+    press(window, "escape", cx);
+    wait_id("nothing-title", cx);
+}
+
+#[gpui_kit::test]
+fn a_project_whose_folder_is_gone_says_so(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    fs::rename(&folder, desk.games().join("elsewhere")).unwrap();
+    click("run-game", cx);
+    wait_work("The folder of the project is gone", cx);
+}
+
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_folder_without_rights_says_who_can_change_that(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let (closed, fixed) = (
+        desk.game("closed", MAIN).unwrap(),
+        desk.game("fixed", MAIN).unwrap(),
+    );
+    allow(&closed, 0o000);
+    allow(&fixed, 0o555);
+    if !has_limits(&closed) {
+        return;
+    }
+    start(&desk, cx);
+    open_folder(&closed, cx);
+    wait_words("Wrensmith may not read this folder", cx);
+    click("cancel", cx);
+    open_folder(&fixed, cx);
+    click("trust", cx);
+    wait_work("Wrensmith may not write in the folder of the project", cx);
+    for folder in [closed, fixed] {
+        allow(&folder, 0o755);
+    }
+}
+
+/// The question about one project never stands in the window of another.
+#[gpui_kit::test]
+fn a_question_has_the_start_screen_and_not_another_project(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folders = ["one", "two"].map(|name| desk.game(name, MAIN).unwrap());
+    start(&desk, cx);
+    open_folder(&folders[0], cx);
+    click("open-without-trust", cx);
+    let one = wait_id("project", cx);
+    wait_so("one window", cx, |cx| cx.windows().len() == 1);
+    act(one, "wrensmith::OpenProject", cx);
+    let second = folders[1].clone();
+    cx.simulate_path_prompt_response(move |_| Some(vec![second]));
+    let asks = wait_id("trust", cx);
+    assert_ne!(asks, one);
+    // The start screen came for the question only.
+    click("cancel", cx);
+    wait_so("one window", cx, |cx| cx.windows() == [one]);
+    // The way back to all projects is in the window itself.
+    click("all-projects", cx);
+    let home = wait_id("projects", cx);
+    assert!(home != one && cx.windows().len() == 2);
+}
+
+/// A tool that works in a terminal is not missing when only the start files are broken.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_shell_that_fails_is_named_before_a_tool_that_is_missing(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    desk.asks_the_system = true;
+    desk.script("shell", "exit 3").unwrap();
+    desk.script(
+        "tools/rustc",
+        "echo \"error: rustup could not choose a version of rustc to run\" >&2; exit 1",
+    )
+    .unwrap();
+    start(&desk, cx);
+    wait_work("Your shell did not tell which variables you have set", cx);
+    act(cx.windows()[0], "wrensmith::ShowComputer", cx);
+    wait_work("It is here, without a version of Rust to use", cx);
+    wait_words("look at the start files of your shell first", cx);
+}
+
+#[gpui_kit::test]
+fn the_question_tells_an_unknown_bevy_and_code_from_outside(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.games().join("odd");
+    let manifest = "[package]\nname = \"odd\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+        [dependencies]\nbevy = { git = \"https://example.com/bevy\" }\n\
+        shared = { path = \"../shared\" }\n[workspace]\n";
+    write(&folder.join("Cargo.toml"), manifest).unwrap();
+    write(&folder.join("src/main.rs"), MAIN).unwrap();
+    let shared = "[package]\nname = \"shared\"\nversion = \"0.1.0\"\n";
+    write(&desk.games().join("shared/Cargo.toml"), shared).unwrap();
+    write(&desk.games().join("shared/src/lib.rs"), "").unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    let window = wait_id("trust", cx);
+    let said = words(window, cx);
+    let has = |text: &str| said.iter().any(|it| it.contains(text));
+    assert!(has("does not know which version of Bevy"), "{said:?}");
+    assert!(has("It uses code from another folder"), "{said:?}");
+    assert!(!has("Some files of the project cannot be read"));
+    assert!(has(
+        "does not ask again when its code or a build script changes"
+    ));
+}
+
+/// Git that says nothing about its settings may hide a program, so the app uses no Git.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn git_without_an_answer_is_not_used_and_asked_again(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let git = "case \" $* \" in *\" var \"*) echo x >> \"$HOME/asked\"\n\
+        [ -e \"$HOME/repaired\" ] || exit 3;; esac\nPATH=\"${PATH#*:}\" exec git \"$@\"";
+    desk.script("tools/git", git).unwrap();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    wait_words("It is not known what Git starts here", cx);
+    click("trust", cx);
+    wait_words("Git did not say where your own settings are", cx);
+    let asked = fs::read_to_string(desk.home().join("asked")).unwrap();
+    assert!(
+        asked.lines().count() >= 2,
+        "one answer that fails is no answer"
+    );
+    fs::write(desk.home().join("repaired"), "").unwrap();
+    click("look-at-git", cx);
+    wait_so("an answer about Git", cx, |cx| {
+        !all_words(cx)
+            .iter()
+            .any(|text| text.contains("Git did not say where"))
+    });
+}
+
+/// No game goes on alone when the app is gone.
+#[gpui_kit::test]
+fn the_end_of_the_app_ends_what_it_started(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let main = "fn main() { for beat in 0..30_000 { \
+        std::fs::write(\"beat\", beat.to_string()).unwrap(); \
+        std::thread::sleep(std::time::Duration::from_millis(20)); } }";
+    let folder = desk.game("herd", main).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    click("run-game", cx);
+    let beat = || fs::read_to_string(folder.join("beat")).unwrap_or_default();
+    wait_so("the game", cx, |_| !beat().is_empty());
+    // This keeps the project and its game, so only the end of the app can end the program.
+    let window = wait_id("project", cx);
+    let kept = cx.update_window(window, |view, _, _| view).unwrap();
+    cx.quit();
+    let before = beat();
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert_eq!(beat(), before);
+    drop(kept);
+}
+
+/// The bar at the side stands at the end of the line, and every screen draws.
+#[gpui_kit::test]
+fn the_screens_work_from_right_to_left(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    remember(&desk, std::slice::from_ref(&folder));
+    desk.speak("ar-XB").unwrap();
+    start(&desk, cx);
+    assert_eq!(
+        cx.update(|cx| LayoutDirection::global(cx)),
+        LayoutDirection::Rtl
+    );
+    let is_left_of = |first, second, window, cx: &mut TestAppContext| {
+        let [first, second] = [first, second].map(|id| bounds(id, window, cx).unwrap());
+        assert!(first.right() <= second.left(), "{first:?} {second:?}");
+    };
+    let home = wait_id("projects", cx);
+    // The bar at the side is at the right now.
+    let list = bounds("project-list", home, cx).unwrap();
+    assert!(list.left() < px(1.), "{list:?}");
+    is_left_of("new-project", "open-project", home, cx);
+    // It stands at the end of the bar at the top.
+    let find = bounds("find-command", home, cx).unwrap();
+    assert!(find.right() < list.right() / 2., "{find:?}");
+    #[cfg(target_os = "macos")]
+    assert!(
+        find.left() >= px(80.),
+        "the window buttons are there: {find:?}"
+    );
+    click("new-project", cx);
+    wait_id("create", cx);
+    is_left_of("choose", "back", home, cx);
+    is_left_of("create", "back", home, cx);
+    press(home, "escape", cx);
+    wait_id("projects", cx);
+    press(home, "enter", cx);
+    let window = wait_id("trust", cx);
+    is_left_of("open-without-trust", "cancel", window, cx);
+    click("trust", cx);
+    let window = wait_id("run-game", cx);
+    is_left_of("run-game", "all-projects", window, cx);
+    is_left_of("build-again", "run-game", window, cx);
+}
+
+/// Two hundred percent in the smallest window, with nothing but the keyboard.
+#[gpui_kit::test]
+fn a_new_project_is_made_with_the_keyboard_at_the_largest_size(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let window = wait_id("home", cx);
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    let look_now = Look {
+        size: InterfaceSize::LARGEST,
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look_now, cx));
+    cx.run_until_parked();
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-shift-n"
+    } else {
+        "ctrl-shift-n"
+    };
+    press(window, keys, cx);
+    wait_id("create", cx);
+    read(cx);
+    for _ in 0..30 {
+        let has_focus = look(window, cx, |window| window.find("create").focused());
+        if has_focus == Some(Some(true)) {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    // What has the focus is in view.
+    let button = bounds("create", window, cx).unwrap();
+    assert!(
+        button.top() >= px(0.) && button.bottom() <= px(500.),
+        "{button:?}"
+    );
+    press(window, "enter", cx);
+    wait_id("project", cx);
+    assert!(desk.games().join("my-game/Cargo.toml").is_file());
+}

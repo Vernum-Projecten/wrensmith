@@ -66,6 +66,18 @@ impl Menus {
         self.push(place, name.into(), Does::Action(Box::new(action)), true);
     }
 
+    /// Adds an item to a menu inside a menu. Those of one name stand together, in one group.
+    pub(crate) fn item_in(
+        &mut self,
+        under: Text,
+        place: Place,
+        name: impl Into<Name>,
+        action: impl Action,
+    ) {
+        let does = Does::Action(Box::new(action));
+        self.push_in(Some(under), place, name.into(), does, true);
+    }
+
     /// Adds a command that only the command palette shows, under the name of its menu.
     pub fn command(&mut self, place: Place, name: impl Into<Name>, action: impl Action) {
         self.push(place, name.into(), Does::Action(Box::new(action)), false);
@@ -88,6 +100,14 @@ impl Menus {
         self.items.retain(|item| {
             let Place(in_menu, in_group, _) = item.place;
             (in_menu, in_group) != (menu, group)
+        });
+    }
+
+    /// Takes out what a menu inside a menu holds, and leaves the rest of its group.
+    pub(crate) fn clear_submenu(&mut self, menu: MenuName, group: u16) {
+        self.items.retain(|item| {
+            let Place(in_menu, in_group, _) = item.place;
+            item.under.is_none() || (in_menu, in_group) != (menu, group)
         });
     }
 
@@ -135,8 +155,20 @@ impl Menus {
     }
 
     fn push(&mut self, place: Place, name: Name, does: Does, is_in_menu: bool) {
+        self.push_in(None, place, name, does, is_in_menu);
+    }
+
+    fn push_in(
+        &mut self,
+        under: Option<Text>,
+        place: Place,
+        name: Name,
+        does: Does,
+        is_in_menu: bool,
+    ) {
         self.items.push(Item {
             place,
+            under,
             name,
             does,
             state: State::default(),
@@ -180,17 +212,31 @@ impl Menus {
         for name in MenuName::ALL {
             let mut items = Vec::new();
             let mut last_group = None;
+            let mut inside: Option<(Text, Vec<MenuItem>)> = None;
+            let submenu = |(name, items): (Text, Vec<MenuItem>)| {
+                MenuItem::submenu(Menu::new(name).items(items))
+            };
             for item in self.items.iter().filter(|item| item.is_in_menu) {
                 let Place(menu, group, _) = item.place;
                 if menu != name {
                     continue;
                 }
+                if inside.as_ref().map(|(name, _)| *name) != item.under {
+                    items.extend(inside.take().map(submenu));
+                }
                 if last_group.is_some_and(|last| last != group) {
                     items.push(MenuItem::separator());
                 }
                 last_group = Some(group);
-                items.push(item.native());
+                match item.under {
+                    Some(name) => {
+                        let (_, inside) = inside.get_or_insert_with(|| (name, Vec::new()));
+                        inside.push(item.native());
+                    }
+                    None => items.push(item.native()),
+                }
             }
+            items.extend(inside.take().map(submenu));
             if !items.is_empty() {
                 menus.push(Menu::new(name.text()).items(items));
             }

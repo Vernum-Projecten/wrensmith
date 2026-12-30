@@ -79,6 +79,17 @@ impl Home {
         logs.map(|log| log.matches(text).count()).sum()
     }
 
+    /// Returns the numbers that stand behind a text in the logs.
+    pub(crate) fn numbers(&self, text: &str) -> Vec<u64> {
+        let read = |path: PathBuf| fs::read_to_string(path).unwrap_or_default();
+        let logs: String = self.files(".log").into_iter().map(read).collect();
+        let number = |rest: &str| {
+            let digits = rest.chars().take_while(char::is_ascii_digit);
+            digits.collect::<String>().parse().ok()
+        };
+        logs.split(text).skip(1).filter_map(number).collect()
+    }
+
     /// Waits until the logs have a text so many times.
     pub(crate) fn until_logged(&self, text: &str, times: usize) -> Result<(), Box<dyn Error>> {
         let start = Instant::now();

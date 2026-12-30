@@ -1,0 +1,563 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The page that makes a new project. Everything on it has an answer already, so one button is
+//! enough.
+
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::{LayoutDirection, LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::ButtonVariants;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::radio::{Radio, RadioGroup};
+use gpui_kit::component::{ActiveTheme, Disableable, StyledExt, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    App, AppContext, Context, Div, Entity, Focusable, Hsla, InteractiveElement, IntoElement,
+    ParentElement, PathPromptOptions, Render, SharedString, Styled, Subscription, Task, Window,
+    actions, div, rems,
+};
+use wrensmith_project::bevy;
+use wrensmith_project::create::{
+    CreateError, Created, NameError, NewProject, PlaceProblem, ProjectName, Template, templates,
+};
+
+use super::ShowProjects;
+use crate::language::Text;
+use crate::menus::Menus;
+use crate::opening;
+use crate::pieces::{button, button_with_icon, card, heading, muted, text};
+use crate::projects::{self, last_place, words};
+use crate::tasks;
+use crate::theme::TextSizes;
+use crate::window::reading;
+
+actions!(
+    wrensmith,
+    [
+        /// Goes back to the projects without making one.
+        LeaveNewProject,
+    ]
+);
+
+const CONTEXT: &str = "NewProject";
+
+/// The name that is there before the person chose one.
+const NAME: &str = "my-game";
+/// The folder in the home folder that new projects go into.
+const FOLDER: &str = "games";
+/// So many numbers are tried behind that name.
+const TRIES: u32 = 100;
+
+/// What stands in the way of a new project.
+#[derive(Debug)]
+enum Problem {
+    Name(NameError),
+    Place(PlaceProblem),
+    /// It is not about what the person typed.
+    Other(CreateError),
+}
+
+impl From<CreateError> for Problem {
+    fn from(error: CreateError) -> Self {
+        match error {
+            CreateError::Name(why) => Self::Name(why),
+            CreateError::Place(why) => Self::Place(why),
+            error => Self::Other(error),
+        }
+    }
+}
+
+/// Lets Escape leave the page, also from a field.
+pub(super) fn add_items(menus: &mut Menus) {
+    menus.shortcut("escape", Box::new(LeaveNewProject), CONTEXT);
+}
+
+pub(super) struct NewProjectPage {
+    templates: Vec<Template>,
+    chosen: usize,
+    name: Entity<InputState>,
+    folder: Entity<InputState>,
+    wants_git: bool,
+    wants_instructions: bool,
+    home: Option<PathBuf>,
+    /// The folder that the app or the system named, with its words in the field. The words leave
+    /// out signs that nobody sees, so they are not always its path.
+    named: Option<(SharedString, PathBuf)>,
+    problem: Option<Problem>,
+    is_making: bool,
+    /// The name that the next drawing selects.
+    selects: Option<Entity<InputState>>,
+    /// Looks at the place that the person typed. Another one takes its place.
+    checks: Task<()>,
+    asks: Option<Task<()>>,
+    _changes: [Subscription; 2],
+}
+
+impl NewProjectPage {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let projects = projects::the(cx);
+        let projects = projects.read(cx);
+        let home = projects.home().map(Path::to_owned);
+        let parent = last_place(projects.recent())
+            .map(Path::to_owned)
+            .or_else(|| Some(home.as_ref()?.join(FOLDER)));
+        let place = parent
+            .as_deref()
+            .map(|parent| words::folder(parent, home.as_deref()));
+        let named = place.clone().zip(parent.clone());
+        let name = cx.new(|cx| InputState::new(window, cx).default_value(NAME));
+        let folder =
+            cx.new(|cx| InputState::new(window, cx).default_value(place.unwrap_or_default()));
+        // Nobody chose this name, so the page takes one that is free.
+        let free = move || {
+            let parent = parent?;
+            let template = templates().ok()?.into_iter().next()?;
+            let numbered = (2..TRIES).map(|number| format!("{NAME}-{number}"));
+            let mut tried = std::iter::once(NAME.to_owned()).chain(numbered);
+            tried.find(|name| {
+                let name = ProjectName::new(name);
+                name.is_ok_and(|name| project(name, &parent, &template, true).check().is_ok())
+            })
+        };
+        let free = tasks::on_own_thread("name", free, cx);
+        let checks = cx.spawn_in(window, async move |this, cx| {
+            let free = free.await;
+            // Fails when the person left the page.
+            drop(this.update_in(cx, |this, window, cx| {
+                if let Some(free) = free.filter(|_| this.name.read(cx).value() == NAME) {
+                    this.name
+                        .update(cx, |name, cx| name.set_value(free, window, cx));
+                    this.selects = Some(this.name.clone());
+                }
+                this.check(cx);
+            }));
+        });
+        Self {
+            templates: templates().unwrap_or_else(|error| {
+                tracing::error!(%error, "a template of the app is broken");
+                Vec::new()
+            }),
+            chosen: 0,
+            _changes: [
+                cx.subscribe(&name, Self::changed),
+                cx.subscribe(&folder, Self::changed),
+            ],
+            name,
+            folder,
+            wants_git: true,
+            wants_instructions: true,
+            home,
+            named,
+            problem: None,
+            is_making: false,
+            selects: None,
+            checks,
+            asks: None,
+        }
+    }
+
+    fn changed(&mut self, _: Entity<InputState>, event: &InputEvent, cx: &mut Context<Self>) {
+        if matches!(event, InputEvent::Change) {
+            self.check(cx);
+        }
+    }
+
+    pub(super) fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.name.focus_handle(cx).focus(window, cx);
+        self.selects = Some(self.name.clone());
+        cx.notify();
+    }
+
+    fn typed_name(&self, cx: &App) -> Result<ProjectName, NameError> {
+        ProjectName::new(self.name.read(cx).value().trim())
+    }
+
+    fn parent(&self, cx: &App) -> PathBuf {
+        let text = self.folder.read(cx).value();
+        let named = self.named.as_ref().and_then(|(words, folder)| {
+            let rest = text.trim().strip_prefix(words.as_ref())?;
+            let inside = rest.strip_prefix(['/', MAIN_SEPARATOR]);
+            // A person can write a folder behind it.
+            (rest.is_empty() || inside.is_some()).then(|| match inside.unwrap_or_default() {
+                "" => folder.clone(),
+                inside => folder.join(inside),
+            })
+        });
+        named.unwrap_or_else(|| words::typed(&text, self.home.as_deref()))
+    }
+
+    /// Finds out what is in the way of what the person typed.
+    fn check(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let name = match self.typed_name(cx) {
+            Ok(name) => name,
+            Err(why) => {
+                self.problem = Some(Problem::Name(why));
+                self.checks = Task::ready(());
+                return;
+            }
+        };
+        if matches!(self.problem, Some(Problem::Name(_))) {
+            self.problem = None;
+        }
+        let (parent, template) = (self.parent(cx), self.templates.get(self.chosen).cloned());
+        let check = move || {
+            let template = template?;
+            project(name, &parent, &template, true).check().err()
+        };
+        let checked = tasks::on_own_thread("place", check, cx);
+        self.checks = cx.spawn(async move |this, cx| {
+            let problem = checked.await;
+            // Fails when the person left the page.
+            drop(this.update(cx, |this, cx| {
+                this.problem = problem.map(Problem::Place);
+                cx.notify();
+            }));
+        });
+    }
+
+    /// Makes the project and opens it. A second click does nothing.
+    fn make(&mut self, cx: &mut Context<Self>) {
+        if self.is_making {
+            return;
+        }
+        let Ok(name) = self.typed_name(cx) else {
+            return self.check(cx);
+        };
+        let Some(template) = self.templates.get(self.chosen).cloned() else {
+            return;
+        };
+        let (parent, with_instructions) = (self.parent(cx), self.wants_instructions);
+        let (title, wants_git) = (name.to_string(), self.wants_git);
+        self.is_making = true;
+        cx.notify();
+        let create = move || project(name, &parent, &template, with_instructions).create();
+        let making = tasks::on_own_thread("new project", create, cx);
+        // It is finished also when the person leaves the page, so it always opens.
+        let task = cx.spawn(async move |this, cx| {
+            let made: Result<Created, CreateError> = making.await;
+            cx.update(|cx| match made {
+                Ok(created) => {
+                    opening::open_new(&created, title, wants_git, cx);
+                }
+                Err(error) => {
+                    tracing::warn!("a project was not made");
+                    // Fails when the person left the page.
+                    drop(this.update(cx, |this, cx| {
+                        this.is_making = false;
+                        this.problem = Some(error.into());
+                        cx.notify();
+                    }));
+                }
+            });
+        });
+        tasks::keep(task, cx);
+    }
+
+    /// Asks the system for the folder.
+    fn choose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(Text::new("opening.choose").into()),
+        });
+        self.asks = Some(cx.spawn_in(window, async move |this, cx| {
+            // Without a dialog of the system the person can still type the folder.
+            let Ok(Ok(Some(folders))) = chosen.await else {
+                return;
+            };
+            let Some(folder) = folders.into_iter().next() else {
+                return;
+            };
+            // Fails when the person left the page.
+            drop(this.update_in(cx, |this, window, cx| {
+                let shown = words::folder(&folder, this.home.as_deref());
+                this.named = Some((shown.clone(), folder));
+                this.folder
+                    .update(cx, |input, cx| input.set_value(shown, window, cx));
+                this.check(cx);
+            }));
+        }));
+    }
+
+    fn templates(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let cards = self.templates.iter().enumerate().map(|(place, template)| {
+            let (name, what) = template_words(template);
+            let is_chosen = place == self.chosen;
+            Radio::new(template.id())
+                .accessibility_label(name)
+                .w_full()
+                .p_4()
+                .bg(cx.theme().background)
+                .border_1()
+                .border_color(if is_chosen {
+                    cx.theme().ring
+                } else {
+                    cx.theme().border
+                })
+                .rounded(cx.theme().radius_lg)
+                .child(heading("name", name))
+                .child(muted("what", what, cx))
+        });
+        RadioGroup::vertical("templates")
+            .w_full()
+            .selected_index(Some(self.chosen))
+            .children(cards)
+            .on_change(cx.listener(|this, place: &usize, _, cx| {
+                this.chosen = *place;
+                cx.notify();
+            }))
+    }
+
+    fn form(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let of_name = self.problem.as_ref();
+        let of_name = of_name.filter(|problem| matches!(problem, Problem::Name(_)));
+        let of_name =
+            of_name.map(|problem| hint("name-hint", problem_words(problem), cx.theme().danger));
+        let problem = self.problem.as_ref().map(problem_words);
+        let has_bad_name = of_name.is_some();
+        let place = self.parent(cx).join(self.name.read(cx).value().trim());
+        let place = words::folder(&place, self.home.as_deref());
+        let (words, is_problem) = match problem {
+            Some(problem) => (problem, true),
+            None => (
+                Text::new("new_project.place").with(&[("folder", &place)]),
+                false,
+            ),
+        };
+        let git = Checkbox::new("git")
+            .label(SharedString::from(Text::new("new_project.git")))
+            .checked(self.wants_git)
+            .on_change(cx.listener(|this, wants: &bool, _, cx| {
+                this.wants_git = *wants;
+                cx.notify();
+            }));
+        let instructions = Checkbox::new("instructions")
+            .label(SharedString::from(Text::new("new_project.instructions")))
+            .checked(self.wants_instructions)
+            .on_change(cx.listener(|this, wants: &bool, _, cx| {
+                this.wants_instructions = *wants;
+                cx.notify();
+            }));
+        let choose = button("choose", Text::new("new_project.choose"))
+            .on_click(cx.listener(|this, _, window, cx| this.choose(window, cx)));
+        v_flex()
+            .w_full()
+            .gap_4()
+            .child(
+                field(
+                    "name-label",
+                    Text::new("new_project.name"),
+                    Input::new(&self.name)
+                        .bg_field(cx)
+                        .aria_label(Text::new("new_project.name")),
+                )
+                .children(of_name),
+            )
+            .child(field(
+                "folder-label",
+                Text::new("new_project.folder"),
+                h_flex()
+                    .flex_row_dir(cx)
+                    .flex_wrap()
+                    .w_full()
+                    .gap_2()
+                    .child(
+                        gpui_kit::div().flex_1().min_w(rems(12.)).child(
+                            Input::new(&self.folder)
+                                .bg_field(cx)
+                                .aria_label(Text::new("new_project.folder")),
+                        ),
+                    )
+                    .child(choose),
+            ))
+            .when(!has_bad_name, |this| {
+                let colour = if is_problem {
+                    cx.theme().danger
+                } else {
+                    cx.theme().muted_foreground
+                };
+                this.child(hint("hint", words, colour))
+            })
+            .child(git)
+            .child(instructions)
+    }
+}
+
+/// Selects the name that the app chose, so that typing replaces it.
+fn select_the_name(name: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    let focus = name.focus_handle(cx);
+    // Runs when this drawing is done, because only a field that is drawn hears a command.
+    window.defer(cx, move |window, cx| {
+        if focus.is_focused(window) {
+            window.dispatch_action(Box::new(SelectAll), cx);
+        }
+    });
+}
+
+/// Says something about the field above it, also to a screen reader when it changes.
+fn hint(id: &'static str, words: SharedString, colour: Hsla) -> impl IntoElement {
+    let words = LiveRegion::new("words", words).w_full();
+    div()
+        .id(id)
+        .test_support()
+        .w_full()
+        .text_small()
+        .text_color(colour)
+        .child(words)
+}
+
+fn field(id: &'static str, name: Text, input: impl IntoElement) -> Div {
+    v_flex().w_full().gap_1().child(text(id, name)).child(input)
+}
+
+fn project<'a>(
+    name: ProjectName,
+    parent: &'a Path,
+    template: &'a Template,
+    instructions_for_ai: bool,
+) -> NewProject<'a> {
+    NewProject {
+        name,
+        parent,
+        template,
+        instructions_for_ai,
+    }
+}
+
+/// Returns the name of a template, and what is in it.
+fn template_words(template: &Template) -> (Text, Text) {
+    match template.id() {
+        "empty-3d" => (
+            Text::new("template.empty_3d.name"),
+            Text::new("template.empty_3d.what"),
+        ),
+        "empty-2d" => (
+            Text::new("template.empty_2d.name"),
+            Text::new("template.empty_2d.what"),
+        ),
+        _ => (
+            Text::new("template.other.name"),
+            Text::new("template.other.what"),
+        ),
+    }
+}
+
+fn problem_words(problem: &Problem) -> SharedString {
+    match problem {
+        Problem::Name(why) => match why {
+            NameError::Empty => Text::new("new_project.problem.empty").into(),
+            NameError::Sign(sign) if sign.is_whitespace() => {
+                Text::new("new_project.problem.space").into()
+            }
+            NameError::Sign(sign) => {
+                let sign = wrensmith_project::Foreign::from(sign.to_string()).to_string();
+                Text::new("new_project.problem.sign").with(&[("sign", &sign)])
+            }
+            NameError::Start => Text::new("new_project.problem.start").into(),
+            NameError::TooLong => Text::new("new_project.problem.too_long").into(),
+            NameError::WordOfRust => Text::new("new_project.problem.word_of_rust").into(),
+            NameError::Taken => Text::new("new_project.problem.taken_name").into(),
+            NameError::KeptByWindows => Text::new("new_project.problem.windows").into(),
+        },
+        Problem::Place(why) => match why {
+            PlaceProblem::NotAbsolute(_) => Text::new("new_project.problem.not_absolute").into(),
+            PlaceProblem::Taken(_) => Text::new("new_project.problem.taken").into(),
+            PlaceProblem::NotAFolder(_) => Text::new("new_project.problem.not_a_folder").into(),
+            PlaceProblem::NoRights { .. } => Text::new("new_project.problem.no_rights").into(),
+            PlaceProblem::DiskFull { .. } => Text::new("new_project.problem.disk_full").into(),
+            _ => Text::new("new_project.problem.place").into(),
+        },
+        Problem::Other(error) => {
+            let reason = wrensmith_project::Foreign::from(error.to_string()).to_string();
+            Text::new("new_project.problem.system").with(&[("reason", &reason)])
+        }
+    }
+}
+
+impl Render for NewProjectPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(name) = self.selects.take() {
+            select_the_name(&name, window, cx);
+        }
+        let back = button_with_icon(
+            "back",
+            if LayoutDirection::global(cx).is_rtl() {
+                IconName::ArrowRight
+            } else {
+                IconName::ArrowLeft
+            },
+            Text::new("new_project.back"),
+            cx,
+        )
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowProjects), cx));
+        let is_off = self.problem.is_some() || self.is_making || self.templates.is_empty();
+        let create = button("create", Text::new("new_project.create"))
+            .primary()
+            .loading(self.is_making)
+            .disabled(is_off)
+            .on_click(cx.listener(|this, _, _, cx| this.make(cx)));
+        let version = bevy::SUPPORTED.to_string();
+        let what = Text::new("new_project.what").with(&[("version", &version)]);
+        let page = v_flex()
+            .id("new-project-page")
+            .test_support()
+            .p_6()
+            .key_context(CONTEXT)
+            .on_action(|_: &LeaveNewProject, window, cx| {
+                window.dispatch_action(Box::new(ShowProjects), cx);
+            })
+            .child(
+                reading::column(cx)
+                    .max_w(rems(40.))
+                    .flex_shrink_0()
+                    .gap_4()
+                    // Enter in a field makes the project, as the button does.
+                    .on_action(
+                        cx.listener(|this, _: &gpui_kit::component::input::Enter, _, cx| {
+                            if this.problem.is_none() {
+                                this.make(cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_row_dir(cx)
+                            .flex_wrap()
+                            .gap_3()
+                            .child(back)
+                            .child(
+                                gpui_kit::component::label::Label::new(Text::new(
+                                    "new_project.title",
+                                ))
+                                .id("title")
+                                .text_xl()
+                                .font_semibold(),
+                            ),
+                    )
+                    .child(self.templates(cx))
+                    .child(self.form(cx))
+                    .child(
+                        card(cx)
+                            .p_4()
+                            .gap_2()
+                            .child(text("what", what))
+                            .child(muted(
+                                "first-build",
+                                Text::new("new_project.first_build"),
+                                cx,
+                            )),
+                    )
+                    .child(h_flex().flex_row_dir(cx).justify_flex_end().child(create))
+                    .when(self.templates.is_empty(), |this| {
+                        this.child(text("no-templates", Text::new("new_project.no_templates")))
+                    }),
+            );
+        reading::page(page, window, cx)
+    }
+}

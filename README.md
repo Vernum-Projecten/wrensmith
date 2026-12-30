@@ -73,6 +73,11 @@ What is in the code today:
 
 - A window with the menus of each system, a light, a dark and a strong contrast theme, and one
   size for the whole interface.
+- A list of your projects, and a new project from a template. An existing Bevy project opens after a
+  question about trust, and nothing of it runs before you agree.
+- A check of the computer that says what is missing and how to install it, on each system.
+- The first build of a game, with its progress and a way to stop it, and a button that runs the
+  game in a window of its own.
 - The frame of the main window: a place for panels that you can move, resize and hide, layouts
   that come back after a restart, and a command palette. No panel fills it yet.
 - An engine of its own, on Bevy, that opens a scene and draws it. The window does not show it yet.
@@ -81,7 +86,7 @@ What is in the code today:
 - One running app at a time: a second start brings the first one to the front.
 - Checks on Windows, macOS and Linux for every change.
 
-There is no 3D view, no project to open and no AI tool in it yet. The
+There is no 3D view, no Play button and no AI tool in it yet. The
 [issues of version 0.1.0](https://github.com/Vernum-Projecten/wrensmith/milestone/2) show what is
 being worked on. To see the window for yourself, follow
 [CONTRIBUTING.md](CONTRIBUTING.md) and run `cargo run`.

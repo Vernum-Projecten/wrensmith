@@ -50,8 +50,8 @@ fn take(incoming: Incoming, cx: &mut App) {
         return;
     };
     tracing::info!("a later start handed over");
-    asked::keep(&request, cx);
     come_forward(cx);
+    asked::open(&request, cx);
 }
 
 /// Brings the window that a person used last to the front.
