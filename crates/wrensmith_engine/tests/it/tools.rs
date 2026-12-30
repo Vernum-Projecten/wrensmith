@@ -67,7 +67,16 @@ impl Running {
     }
 
     pub(crate) fn select(&self, what: SelectWhat, how: SelectHow) -> Outcome<Vec<ThingNumber>> {
-        let scene = scene(SCENE);
+        self.select_in(SCENE, what, how)
+    }
+
+    pub(crate) fn select_in(
+        &self,
+        scene: &str,
+        what: SelectWhat,
+        how: SelectHow,
+    ) -> Outcome<Vec<ThingNumber>> {
+        let scene = crate::project::scene(scene);
         Ok(self.ask(Select { scene, what, how })?.things)
     }
 

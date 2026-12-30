@@ -43,6 +43,12 @@ pub(crate) struct View {
 }
 
 impl View {
+    /// Returns how many pixels one unit of the interface is.
+    pub(crate) fn scale(&self) -> f32 {
+        let target = self.target.as_ref();
+        target.map_or(1.0, |target| target.scale_factor)
+    }
+
     pub(crate) fn image(&self) -> Option<AssetId<Image>> {
         self.target.as_ref().map(|target| target.handle.id())
     }
@@ -70,8 +76,7 @@ pub(crate) fn window(world: &mut World) -> Option<Entity> {
 
 /// Returns how many pixels one unit of the interface is.
 pub(crate) fn scale(world: &World) -> f32 {
-    let target = world.resource::<View>().target.as_ref();
-    target.map_or(1.0, |target| target.scale_factor)
+    world.resource::<View>().scale()
 }
 
 /// Returns how high the view is, in units of the interface.

@@ -48,10 +48,11 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `MeshPickingPlugin` | `MeshRayCast` of it | The plugin looks at each move of the pointer. We look at a click, and need everything behind too |
 | `TransformGizmoPlugin` | Yes | On a helper, because it writes to one thing and knows no undo |
 | `WireframePlugin` | Yes | Where the graphics card can do it. `ViewState` says so |
-| Lights of `bevy_light::gizmos` | For what a selected light reaches | |
+| Lights of `bevy_light::gizmos` | For what a light reaches | Only when it is selected alone. The lines of several fill the view |
 | `ShowFrustumGizmo` | No | They go to the farthest place, which is a kilometre as a rule |
 | `InfiniteGridPlugin` | Its shader | The crate brings sound and Bevy UI |
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
+| `ExtendedMaterial` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
@@ -61,6 +62,10 @@ that faces the camera. The
 of 30 December 2026 does the same. No issue or pull request about it was found that day, and the open
 [#27285](https://github.com/bevyengine/bevy/pull/27285) is about things inside others. `tools/handles.rs`
 turns them.
+
+`transform_gizmo_drag` asks `Window::cursor_position`, which has no place outside the window. So a drag
+stands still there, and `tools/outside.rs` goes on with it. It uses the arithmetic that Bevy makes public,
+and a test compares both inside the view.
 
 The colours of the handles are fixed in Bevy. Worked out from pictures of the view with the numbers of
 [Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113) for eyes without the cones for

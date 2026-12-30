@@ -3,15 +3,17 @@
 
 use bevy::asset::Assets;
 use bevy::camera::visibility::RenderLayers;
-use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
-use bevy::mesh::{Mesh, Mesh3d};
+use bevy::mesh::{Mesh, Mesh3d, MeshTag};
 use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use wrensmith_link::message::{
     Button, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat, ViewChange,
 };
 
+use super::Twin;
 use crate::questions::{change_view, select_things};
 use crate::scene::{self, KnownTypes, split_done};
 use crate::tools::table::{SIZE, Table, button, camera, key, shift, thing, to};
@@ -115,8 +117,8 @@ fn a_part_of_a_model_selects_its_thing() {
     click(&mut table, at);
     assert_eq!(table.selected(), ["Side"]);
     let is_outlined = |table: &Table| {
-        let layers = table.app.world().get::<RenderLayers>(part);
-        layers.is_some_and(|layers| layers.intersects(&RenderLayers::layer(30)))
+        let children = table.app.world().get::<Children>(part);
+        children.is_some_and(|children| !children.is_empty())
     };
     table.rounds(1);
     assert!(is_outlined(&table), "the outline goes around the part too");
@@ -125,7 +127,7 @@ fn a_part_of_a_model_selects_its_thing() {
     assert!(!is_outlined(&table));
     assert!(
         table.app.world().get::<RenderLayers>(part).is_none(),
-        "as it was"
+        "the part itself stays as it is"
     );
 }
 
@@ -275,4 +277,63 @@ fn a_hidden_thing_is_not_found() {
     assert_eq!(table.selected(), ["Back"]);
     table.drag(Button::Left, &[Vec2::splat(2.0), SIZE - 2.0]);
     assert_eq!(table.selected(), ["Back"]);
+}
+
+/// Returns the number of the line around each part, in the order of the numbers.
+fn numbers(table: &mut Table) -> Vec<(bevy::ecs::entity::Entity, u32)> {
+    let world = table.app.world_mut();
+    let mut twins = world.query_filtered::<(&ChildOf, &MeshTag, &RenderLayers), With<Twin>>();
+    let twins = twins.iter(world).map(|(of, tag, layers)| {
+        assert_eq!(*layers, RenderLayers::layer(30), "only one camera sees it");
+        (of.parent(), tag.value)
+    });
+    let mut twins: Vec<_> = twins.collect();
+    twins.sort_unstable_by_key(|(_, number)| *number);
+    twins
+}
+
+#[test]
+fn each_selected_thing_has_a_line_of_its_own() {
+    let inner = thing("Inner", [0.0, 2.0, 0.0], "");
+    let things = [
+        camera(),
+        thing("Outer", [0.0; 3], &inner),
+        thing("Other", [0.0, 0.0, -3.0], ""),
+    ];
+    let mut table = Table::with(&things, &["Outer", "Inner", "Other"]);
+    let [outer, inner, other] =
+        ["Outer", "Inner", "Other"].map(|name| table.entity(table.thing(name)));
+    assert_eq!(numbers(&mut table).len(), 0);
+    table.select(&["Other", "Outer"]);
+    table.rest();
+    let found = numbers(&mut table);
+    let of = |entity| {
+        found
+            .iter()
+            .find(|(of, _)| *of == entity)
+            .expect("a line")
+            .1
+    };
+    assert_eq!(found.len(), 3);
+    assert_eq!(of(outer), of(inner), "what is inside belongs to it");
+    assert_ne!(of(outer), of(other));
+    // On its own it has a line of its own, and the first two stay as they are.
+    table.select(&["Other", "Outer", "Inner"]);
+    table.rest();
+    let found = numbers(&mut table);
+    let of = |entity| {
+        found
+            .iter()
+            .find(|(of, _)| *of == entity)
+            .expect("a line")
+            .1
+    };
+    assert_eq!(found.len(), 3);
+    assert_ne!(of(outer), of(inner));
+    // The twins are no things of the scene.
+    click(&mut table, SIZE / 2.0);
+    assert_eq!(table.selected(), ["Outer"]);
+    table.select(&[]);
+    table.rest();
+    assert_eq!(numbers(&mut table).len(), 0);
 }

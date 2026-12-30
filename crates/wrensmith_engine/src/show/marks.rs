@@ -16,9 +16,9 @@ use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::query::With;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
-use bevy::ecs::system::{Commands, Query, SystemParam};
+use bevy::ecs::system::{Commands, Local, Query, SystemParam};
 use bevy::gizmos::AppGizmoBuilder as _;
-use bevy::gizmos::config::{GizmoConfig, GizmoConfigGroup, GizmoLineConfig};
+use bevy::gizmos::config::{GizmoConfig, GizmoConfigGroup, GizmoConfigStore};
 use bevy::gizmos::gizmos::Gizmos;
 use bevy::light::gizmos::{LightGizmoColor, LightGizmoConfigGroup, ShowLightGizmo};
 use bevy::math::{Isometry3d, Quat, Vec3};
@@ -29,13 +29,21 @@ use bevy::transform::components::GlobalTransform;
 use super::Shown;
 use crate::pace::Redraw;
 use crate::select::{Bodies, COLOUR, Mark, Marks, SelectedHere};
-use crate::view::ViewCamera;
+use crate::view::{View, ViewCamera};
 
 /// How large a mark is from its middle, in units of the interface.
 const SIZE: f32 = 7.0;
 
+/// How wide a line and the dark one below it are, in units of the interface.
+const LINE: f32 = 1.0;
+const EDGE: f32 = 2.5;
+
 /// How far the lines of a camera go, in units of the scene.
 const REACH: f32 = 1.5;
+
+/// The most that they take of the view, in units of the interface. Near a camera they would run
+/// through all of it.
+const REACH_IN_VIEW: f32 = 60.0;
 
 /// The lines of the marks, over everything else.
 #[derive(Debug, Default, GizmoConfigGroup, Reflect)]
@@ -46,25 +54,35 @@ struct MarkLines;
 struct MarkEdges;
 
 pub(super) fn add_to(app: &mut App) {
+    // Bevy counts the widths in pixels, so `fit_screen` makes them right.
     // The later group wins only where it is nearer, and Bevy does not say which one it draws first.
     // So the edges are a little farther away, and still in front of the whole scene.
-    let lines = |width, depth_bias| GizmoConfig {
+    let lines = |depth_bias| GizmoConfig {
         depth_bias,
-        line: GizmoLineConfig {
-            width,
-            ..GizmoLineConfig::default()
-        },
         ..GizmoConfig::default()
     };
-    app.insert_gizmo_config(MarkEdges, lines(4.0, -0.99))
-        .insert_gizmo_config(MarkLines, lines(1.75, -1.0))
-        .insert_gizmo_config(LightGizmoConfigGroup::default(), lines(1.5, -1.0))
+    app.insert_gizmo_config(MarkEdges, lines(-0.99))
+        .insert_gizmo_config(MarkLines, lines(-1.0))
+        // These end at the ground and at a wall, as the light does.
+        .insert_gizmo_config(LightGizmoConfigGroup::default(), lines(0.0))
         .add_systems(
             PostUpdate,
-            (show_reach, ask, draw)
+            (fit_screen, show_reach, ask, draw)
                 .chain()
                 .after(TransformSystems::Propagate),
         );
+}
+
+/// Draws the lines as wide on a fine screen as on any other.
+fn fit_screen(view: Res<View>, mut lines: ResMut<GizmoConfigStore>, mut seen: Local<f32>) {
+    let scale = view.scale();
+    if seen.to_bits() == scale.to_bits() {
+        return;
+    }
+    *seen = scale;
+    lines.config_mut::<MarkEdges>().0.line.width = EDGE * scale;
+    lines.config_mut::<MarkLines>().0.line.width = LINE * scale;
+    lines.config_mut::<LightGizmoConfigGroup>().0.line.width = LINE * scale;
 }
 
 fn ask(shown: Res<Shown>, selected: SelectedHere, mut redraw: ResMut<Redraw>) {
@@ -73,7 +91,7 @@ fn ask(shown: Res<Shown>, selected: SelectedHere, mut redraw: ResMut<Redraw>) {
     }
 }
 
-/// Shows how far the selected lights reach.
+/// Shows how far the selected light reaches. The lines of several run through the whole view.
 fn show_reach(
     selected: SelectedHere,
     shown: Res<Shown>,
@@ -85,7 +103,9 @@ fn show_reach(
         return;
     }
     let things = selected.entities();
-    let wanted: Vec<Entity> = things.filter(|thing| marks.is_light(*thing)).collect();
+    let mut wanted: Vec<Entity> = things.take(2).collect();
+    let is_alone = wanted.len() == 1;
+    wanted.retain(|thing| is_alone && marks.is_light(*thing));
     for entity in reaching.iter().filter(|entity| !wanted.contains(entity)) {
         commands.entity(entity).remove::<ShowLightGizmo>();
     }
@@ -160,7 +180,8 @@ fn draw(
                 let middle = Isometry3d::new(place.translation(), eye.rotation());
                 pen.circle(middle, unit * SIZE * 0.5, color);
                 if let Ok(lens) = lenses.get(entity) {
-                    sight(&mut pen, place, lens, color);
+                    let reach = REACH.min(unit * REACH_IN_VIEW);
+                    sight(&mut pen, place, (lens, reach), color);
                 }
             }
             Mark::Empty => pen.cross(place, unit * SIZE, color),
@@ -202,9 +223,14 @@ fn light(pen: &mut Pen<'_, '_>, place: Vec3, eye: &GlobalTransform, size: f32, c
     }
 }
 
-/// What a camera sees.
-fn sight(pen: &mut Pen<'_, '_>, place: &GlobalTransform, lens: &Projection, color: Color) {
-    let (near, far) = (0.0, REACH.min(lens.far()));
+/// What a camera sees, up to some distance.
+fn sight(
+    pen: &mut Pen<'_, '_>,
+    place: &GlobalTransform,
+    (lens, reach): (&Projection, f32),
+    color: Color,
+) {
+    let (near, far) = (0.0, reach.min(lens.far()));
     let corners = lens.get_frustum_corners(-near, -far);
     if corners.iter().any(|corner| !corner.is_finite()) {
         return;

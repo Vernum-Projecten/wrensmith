@@ -11,6 +11,7 @@ mod outline;
 mod pick;
 #[cfg(test)]
 mod tests;
+mod twin;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -30,6 +31,7 @@ use crate::scene::{Scenes, ShownScene};
 pub(crate) use body::{Bodies, Body};
 pub(crate) use outline::COLOUR;
 pub(crate) use pick::{Mark, Marks, Picker};
+use twin::Twin;
 
 /// A click so near to the last one means the same place, in units of the interface.
 const SAME_PLACE: f32 = 4.0;
@@ -40,6 +42,7 @@ pub(crate) struct SelectPlugin;
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
         outline::add_to(app);
+        twin::add_to(app);
     }
 }
 

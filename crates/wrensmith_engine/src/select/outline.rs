@@ -3,8 +3,8 @@
 
 //! The line around what is selected.
 //!
-//! Bevy 0.20 has no outline. A second camera sees only the selected things, wherever they stand,
-//! and an effect of ours turns its picture into a line. All pieces of that are Bevy's: a layer, a
+//! Bevy 0.20 has no outline. A second camera sees only the selected things, wherever they stand, each
+//! mesh in the colour of its thing, and an effect of ours turns its picture into lines. All pieces of that are Bevy's: a layer, a
 //! camera that adds to the picture of another one, and a material for the whole screen. The camera
 //! rests while nothing is selected.
 
@@ -30,18 +30,19 @@ use bevy::ecs::query::{Added, Changed, Has, Or, With, Without};
 use bevy::ecs::schedule::{IntoScheduleConfigs as _, ScheduleConfigs, ScheduleLabel};
 use bevy::ecs::system::{BoxedSystem, Commands, EntityCommands, Query};
 use bevy::math::Vec4;
+use bevy::mesh::Mesh3d;
 use bevy::render::RenderApp;
 use bevy::render::extract_component::ExtractComponent;
 use bevy::render::render_resource::{BlendState, ShaderType, TextureUsages};
 use bevy::shader::ShaderRef;
 use bevy::transform::components::Transform;
 
-use super::SelectedHere;
 use super::body::Bodies;
+use super::{SelectedHere, Twin};
 use crate::view::ViewCamera;
 
 /// Only selected things are on this layer. Bevy's handles are on layer 15.
-const LAYER: usize = 30;
+pub(super) const LAYER: usize = 30;
 
 /// The colour of the line in the design.
 pub(crate) const COLOUR: Color = Color::srgb(1.0, 0.6, 0.15);
@@ -70,6 +71,8 @@ struct DeepOutline {
     edge: Vec4,
     width: f32,
     edge_width: f32,
+    /// Whether another colour means another thing.
+    has_numbers: u32,
 }
 
 /// The same for a flat view, which Bevy draws in steps of its own.
@@ -80,6 +83,7 @@ struct FlatOutline {
     edge: Vec4,
     width: f32,
     edge_width: f32,
+    has_numbers: u32,
 }
 
 impl DeepOutline {
@@ -90,6 +94,7 @@ impl DeepOutline {
             edge: Color::BLACK.with_alpha(0.6).to_linear().to_vec4(),
             width: (1.5 * scale).max(1.0),
             edge_width: (0.75 * scale).max(1.0),
+            has_numbers: 1,
         }
     }
 }
@@ -101,12 +106,15 @@ impl From<DeepOutline> for FlatOutline {
             edge,
             width,
             edge_width,
+            ..
         } = deep;
         Self {
             line,
             edge,
             width,
             edge_width,
+            // A picture has many colours of its own.
+            has_numbers: 0,
         }
     }
 }
@@ -139,16 +147,17 @@ struct Outlined(Option<RenderLayers>);
 
 type OtherLayers = (With<Outlined>, Changed<RenderLayers>);
 
-type NewParts = Or<(Added<Aabb>, Changed<ChildOf>)>;
+pub(super) type NewParts = (Or<(Added<Aabb>, Changed<ChildOf>)>, Without<Twin>);
 
-/// Puts each part of what is selected on the layer, and takes everything else off.
+/// Puts each part of what is selected on the layer, and takes everything else off. A mesh in a view
+/// with depth has a twin there.
 fn put_on_layer(
     selected: SelectedHere,
     bodies: Bodies,
     new: Query<(), NewParts>,
     changed: Query<(Entity, &RenderLayers), OtherLayers>,
     outlined: Query<(Entity, &Outlined)>,
-    layers: Query<&RenderLayers>,
+    all: Query<(Option<&RenderLayers>, Has<Mesh3d>)>,
     mut commands: Commands,
 ) {
     let layer = RenderLayers::layer(LAYER);
@@ -164,7 +173,10 @@ fn put_on_layer(
         return;
     }
     let things = selected.entities();
-    let wanted: HashSet<Entity> = things.flat_map(|thing| bodies.parts(thing)).collect();
+    let wanted = things.flat_map(|thing| bodies.parts(thing));
+    let wanted: HashSet<Entity> = wanted
+        .filter(|part| all.get(*part).is_ok_and(|(_, is_mesh)| !is_mesh))
+        .collect();
     for (entity, Outlined(before)) in &outlined {
         if !wanted.contains(&entity) {
             let mut entity = commands.entity(entity);
@@ -178,7 +190,7 @@ fn put_on_layer(
     let mut wanted: Vec<Entity> = wanted.into_iter().collect();
     wanted.sort_unstable();
     for entity in wanted.into_iter().filter(|part| !outlined.contains(*part)) {
-        let before = layers.get(entity).ok().cloned();
+        let before = all.get(entity).ok().and_then(|(layers, _)| layers.cloned());
         let now = before.clone().unwrap_or_default().union(&layer);
         commands.entity(entity).insert((Outlined(before), now));
     }
@@ -204,11 +216,13 @@ type Follower = (
     Has<Camera2d>,
 );
 
+type ShowsLine = Or<(With<Outlined>, With<Twin>)>;
+
 /// Lets the second camera stand where the first one stands, while something is selected.
 fn see_selection(
     views: Query<Watched, With<ViewCamera>>,
     mut followers: Query<Follower, (With<SelectionCamera>, Without<ViewCamera>)>,
-    outlined: Query<(), With<Outlined>>,
+    outlined: Query<(), ShowsLine>,
     mut commands: Commands,
 ) {
     let Ok((view, view_place, view_lens, target, view_is_flat)) = views.single() else {

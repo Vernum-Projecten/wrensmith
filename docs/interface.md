@@ -155,7 +155,9 @@ that a key, a menu or an agent can do the same.
 | Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
 | `Escape` | Takes a box or the drag of a handle back |
 
-- The selection has an orange line with a dark edge around it, also where something stands before it.
+- Each selected thing has an orange line with a dark edge around it, also where something stands
+  before it. In a flat scene, things that overlap have one line together. One selected light also shows how
+  far it reaches.
   A light, a camera, and a thing without a body have a mark of the same size at every distance. A
   click on the mark selects the thing. Each of the three kinds of marks can be turned off.
 - A hidden thing cannot be selected in the view.

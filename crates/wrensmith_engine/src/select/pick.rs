@@ -27,6 +27,7 @@ use bevy::shape::{Aabb3d, RayCast3d};
 use bevy::transform::components::GlobalTransform;
 use wrensmith_scene::ThingId;
 
+use super::Twin;
 use super::body::Bodies;
 use crate::scene::ShownScene;
 use crate::show::Shown;
@@ -117,7 +118,10 @@ impl Marks<'_, '_> {
     }
 }
 
-type WithoutRays = Or<(With<SkinnedMesh>, (Without<Mesh3d>, Without<Mesh2d>))>;
+type WithoutRays = (
+    Or<(With<SkinnedMesh>, (Without<Mesh3d>, Without<Mesh2d>))>,
+    Without<Twin>,
+);
 
 type Boxed = (
     Entity,
@@ -135,7 +139,8 @@ pub(crate) struct Picker<'w, 's> {
     rays: MeshRayCast<'w, 's>,
     skeletons: Query<'w, 's, (), With<SkinnedMesh>>,
     boxes: Query<'w, 's, Boxed, WithoutRays>,
-    bodies: Query<'w, 's, Boxed>,
+    bodies: Query<'w, 's, Boxed, Without<Twin>>,
+    twins: Query<'w, 's, (), With<Twin>>,
     marks: Marks<'w, 's>,
 }
 
@@ -149,7 +154,12 @@ impl Picker<'_, '_> {
     /// Returns what the line meets, with how far away it is, in no order.
     fn hits(&mut self, ray: Ray3d) -> Vec<(Entity, f32)> {
         let (scene, parents, skeletons) = (&self.scene, &self.parents, &self.skeletons);
-        let is_ours = |entity| !skeletons.contains(entity) && scene.contains(entity, parents);
+        let twins = &self.twins;
+        let is_ours = |entity| {
+            !skeletons.contains(entity)
+                && !twins.contains(entity)
+                && scene.contains(entity, parents)
+        };
         let settings = MeshRayCastSettings {
             visibility: RayCastVisibility::Visible,
             filter: &is_ours,

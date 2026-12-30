@@ -70,7 +70,8 @@ Built and looked at on macOS on 30 December 2026, with Bevy 0.20.1 (#93).
 - `InfiniteGridPlugin` is in `bevy_dev_tools`, which brings sound and Bevy UI into the engine. On Linux
   the engine would need the sound library of the system. We adapted its shader instead.
 - Bevy has no line around a selected thing. A second camera sees only the selection, and Bevy's
-  `FullscreenMaterial` turns that into a line.
+  `FullscreenMaterial` turns that into lines. Each selected mesh has a twin there, with a number in
+  Bevy's `MeshTag`, so every thing has a line of its own.
 - Cameras with one target share a texture, and only the first one clears it. A camera that draws over
   another one needs `CameraMainTextureUsages` of its own.
 

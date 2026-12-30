@@ -6,15 +6,18 @@
 use bevy::camera::primitives::Aabb;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
+use bevy::ecs::query::Without;
 use bevy::ecs::system::{Query, SystemParam};
 use bevy::math::Vec3;
 use bevy::transform::components::GlobalTransform;
+
+use super::Twin;
 
 /// The things that can be seen, and what is in what.
 #[derive(SystemParam)]
 pub(crate) struct Bodies<'w, 's> {
     children: Query<'w, 's, &'static Children>,
-    boxes: Query<'w, 's, (&'static Aabb, &'static GlobalTransform)>,
+    boxes: Query<'w, 's, (&'static Aabb, &'static GlobalTransform), Without<Twin>>,
     places: Query<'w, 's, &'static GlobalTransform>,
 }
 
