@@ -93,9 +93,14 @@ fn meet(pulse: Pulse) -> Result<(Engine, Puppet), Box<dyn Error>> {
 fn shared_without_threads(pulse: Pulse) -> Result<Shared, Box<dyn Error>> {
     let around = tempfile::tempdir()?;
     let listener = Listener::open(&Folders::inside(around.path(), Build::Release))?;
+    // Windows has room for the next one only after this one is accepted.
+    let connect = || {
+        let ours = Stream::connect(listener.address())?;
+        listener.accept().map(|_| ours)
+    };
     let connection = Connection {
-        messages: Stream::connect(listener.address())?,
-        pictures: Stream::connect(listener.address())?,
+        messages: connect()?,
+        pictures: connect()?,
         protocol: 1,
         introduction: introduction(),
     };
