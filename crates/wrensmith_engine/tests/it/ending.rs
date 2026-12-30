@@ -9,6 +9,7 @@
 )]
 
 use std::env;
+use std::io::Write as _;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
@@ -40,6 +41,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
     let ended = wrensmith_engine::run(move |app: &mut App| {
         match part.as_str() {
             "panics" => app.add_systems(Update, panic_on_a_key),
+            "hangs" => app.add_systems(Update, hang_on_a_key),
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
             _ => app.add_systems(Update, fail_on_a_key),
         };
@@ -53,6 +55,16 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
 
 fn panic_on_a_key(keys: Res<ButtonInput<KeyCode>>) {
     assert!(!keys.just_pressed(KeyCode::KeyX), "a secret of the project");
+}
+
+/// A round that never ends, as a file that makes ever more things would cause.
+fn hang_on_a_key(keys: Res<ButtonInput<KeyCode>>) {
+    if keys.just_pressed(KeyCode::KeyX) {
+        writeln!(std::io::stderr(), "it hangs").expect("the test reads this");
+    }
+    while keys.just_pressed(KeyCode::KeyX) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }
 
 fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDevice>) {
@@ -200,6 +212,29 @@ fn it_ends_when_the_app_leaves() -> Outcome {
     running.wait_for_picture(first, |_| true)?;
     drop(running.engine);
     running.process.finish()?;
+    Ok(())
+}
+
+#[test]
+fn a_busy_engine_ends_soon_after_its_app() -> Outcome {
+    let running = start_with("hangs")?;
+    press_x(&running);
+    running.process.wait_for_line("it hangs")?;
+    // The user moves the pointer on, and the engine takes none of it.
+    for step in 0..2000_u16 {
+        running
+            .engine
+            .input(crate::app_side::pointer(f32::from(step), 1.0));
+    }
+    let left = Instant::now();
+    drop(running.engine);
+    let (status, _) = running.process.finish()?;
+    assert!(!status.success(), "it did not end by itself");
+    let took = left.elapsed();
+    assert!(
+        took < std::time::Duration::from_secs(10),
+        "it took {took:?}"
+    );
     Ok(())
 }
 

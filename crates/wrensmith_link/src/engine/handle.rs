@@ -33,8 +33,7 @@ impl Handle {
 
     /// Waits until the connection is over, and says who ended it.
     ///
-    /// It hears that also while the main loop is busy. When more than a thousand messages wait
-    /// for the main loop, it hears it only after the loop took some.
+    /// It hears that also while the main loop is busy.
     #[must_use]
     pub fn wait_for_the_end(&self) -> Ended {
         self.0.over.wait_for_the_end()

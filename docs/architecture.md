@@ -94,14 +94,14 @@ camera of the view are not built, and the app does not start the engine yet.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
-  on. The log holds only our own lines, without content of the project (Q-15). `RUST_LOG` does
+  on. It has an English text and a code with values, so the app can say it in another language. The log holds only our own lines, without content of the project (Q-15). `RUST_LOG` does
   not change that.
 - **Ends.** Each end can be told apart:
 
 | What happens | What the app hears | Exit code |
 | --- | --- | --- |
 | The app asks for the end | An answer, then `Left(Asked)` | 0 |
-| The app is gone | Nothing. The engine ends by itself | 1 |
+| The app is gone | Nothing. The engine ends by itself, at the latest after a second, also in the middle of its work | 1 |
 | Nothing can draw | `Left(NoGraphics)` | 1 |
 | A panic, or a lost graphics card | A `Problem` when it can still be sent, then `Lost` | 101 |
 

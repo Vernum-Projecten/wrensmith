@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::io;
+use std::io::{self, Read as _};
 use std::sync::Arc;
 use std::thread;
 
-use super::Gone;
 use super::shared::{Incoming, Outgoing, Shared};
+use super::{Ended, Gone};
 use crate::alarm::Alarm;
 use crate::message::{InputNumber, Refusal};
 use crate::picture::send;
@@ -19,10 +19,11 @@ type Thread = (&'static str, fn(&Shared));
 
 /// Starts the threads of a connection. They end with it, or with the process.
 pub(super) fn start(shared: &Arc<Shared>) -> io::Result<()> {
-    let threads: [Thread; 3] = [
+    let threads: [Thread; 4] = [
         ("app reader", read_messages),
         ("app writer", write_messages),
         ("app pictures", send_pictures),
+        ("app watch", watch),
     ];
     let alarm: Option<Thread> = Alarm::NEEDED.then_some(("app alarm", ring));
     for (name, run) in threads.into_iter().chain(alarm) {
@@ -96,6 +97,17 @@ fn take_message(shared: &Shared, frame: &Frame<'_>) -> Result<bool, Rubbish> {
     };
     shared.inbox.put_waiting(incoming);
     Ok(false)
+}
+
+/// Waits for the end of the app on the connection for pictures, where the app never writes. The
+/// other one can stand still, when the main loop is busy and more messages wait than fit.
+fn watch(shared: &Shared) {
+    let mut nothing = [0; 64];
+    while (&shared.connection.pictures)
+        .read(&mut nothing)
+        .is_ok_and(|bytes| bytes > 0)
+    {}
+    shared.over.note(Ended::ByTheApp);
 }
 
 fn write_messages(shared: &Shared) {

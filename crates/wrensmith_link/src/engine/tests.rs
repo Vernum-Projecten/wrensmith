@@ -345,6 +345,17 @@ fn a_busy_engine_hears_who_ended_the_connection() -> Outcome {
     let handle = link.handle();
     drop(app);
     assert_eq!(handle.wait_for_the_end(), Ended::ByTheApp);
+    // More than the engine takes in, so it does not read as far as the end.
+    let (link, app) = meet()?;
+    let handle = link.handle();
+    for number in 0..1100 {
+        app.say(Kind::Input, number, &Input::Focus { has: true })?;
+    }
+    drop(app);
+    let (tell, told) = channel();
+    thread::spawn(move || tell.send(handle.wait_for_the_end()));
+    assert_eq!(told.recv_timeout(LONG)?, Ended::ByTheApp);
+    drop(link);
     let (link, app) = meet()?;
     let handle = link.handle();
     let waiting = thread::spawn(move || handle.wait_for_the_end());

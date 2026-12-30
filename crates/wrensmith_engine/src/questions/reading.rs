@@ -8,6 +8,7 @@ use tracing::error;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{Question, ReasonCode, Refusal};
 
+use crate::scene::Files;
 use crate::trouble::Trouble;
 
 /// The stack of a thread that reads. The reader of scenes calls itself for each bracket.
@@ -25,8 +26,15 @@ impl<Q: Question, T: Send + 'static> Reading<Q, T> {
     pub(super) fn start(
         question: Q,
         reply: Reply<Q>,
+        files: &Files,
         work: impl FnOnce() -> Result<T, Refusal> + Send + 'static,
     ) -> Option<Self> {
+        let files = files.clone();
+        let work = move || {
+            let result = work();
+            files.have_news();
+            result
+        };
         let started: io::Result<_> = thread::Builder::new()
             .name("disk".to_owned())
             .stack_size(STACK)

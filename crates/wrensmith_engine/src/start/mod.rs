@@ -16,14 +16,14 @@ use std::thread;
 use std::time::Duration;
 
 use bevy::app::App;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use wrensmith_link::Invitation;
-use wrensmith_link::engine::{Abilities, Introduction, Link};
+use wrensmith_link::engine::{Abilities, Handle, Introduction, Link};
 use wrensmith_link::message::{Leaving, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
-use crate::scene::Problems;
+use crate::scene::{Files, Problems};
 use crate::trouble::Trouble;
 pub(crate) use graphics::CardWatch;
 use graphics::Graphics;
@@ -36,6 +36,12 @@ const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
 /// How long the last message of a crash gets to leave the process.
 const LAST_WORDS: Duration = Duration::from_millis(200);
+
+/// What a process returns when it ends for another reason, the number of `ExitCode::FAILURE`.
+const FAILED: i32 = 1;
+
+/// How long the engine may work on after the app is gone.
+const LAST_ROUND: Duration = Duration::from_secs(1);
 
 /// What a process returns after a panic, the same number that Rust uses.
 const CRASHED: i32 = 101;
@@ -81,12 +87,30 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
         return ExitCode::FAILURE;
     };
     info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
+    end_with_the_app(link.handle());
     let ended = work(&link, graphics, more);
     info!("the engine ends: {ended:?}");
     match ended {
         Ended::Asked => ExitCode::SUCCESS,
         Ended::Gone(_) => ExitCode::FAILURE,
         Ended::Broken(why) => crash(&link, why),
+    }
+}
+
+/// Ends the process some time after the app is gone, also when Bevy is in a round that takes long
+/// or never ends. Nobody could end it then, and it would keep the memory and the graphics card.
+fn end_with_the_app(app: Handle) {
+    let watch = move || {
+        if app.wait_for_the_end() == wrensmith_link::engine::Ended::ByTheApp {
+            thread::sleep(LAST_ROUND);
+            warn!("the engine ends in the middle of its work, because the app is gone");
+            #[expect(clippy::exit, reason = "the main thread may never return")]
+            process::exit(FAILED)
+        }
+    };
+    let started = thread::Builder::new().name("end".to_owned()).spawn(watch);
+    if let Err(error) = started {
+        error!("the engine cannot watch the app: {error}");
     }
 }
 
@@ -126,6 +150,8 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
             let software = graphics.is_software();
             let mut app = plugins::app(graphics, copied);
             more(&mut app);
+            let files = app.world().resource::<Files>();
+            files.tell_main_loop(link.handle());
             if software {
                 app.world_mut().resource_mut::<Problems>().add(
                     None,

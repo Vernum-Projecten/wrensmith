@@ -94,7 +94,8 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             // The old one closes also when the new one cannot be opened.
             close_project(world, questions);
             let folder = question.folder.clone();
-            let reading = Reading::start(question, reply, move || {
+            let files = world.resource::<Files>();
+            let reading = Reading::start(question, reply, files, move || {
                 let opened = folder.open();
                 opened.map_err(|error| scene::explain_path(&error).in_project())
             });
@@ -114,7 +115,9 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
                 return;
             }
             let path = question.scene.clone();
-            let reading = Reading::start(question, reply, move || scene::read(&path, &project));
+            let files = world.resource::<Files>();
+            let read = move || scene::read(&path, &project);
+            let reading = Reading::start(question, reply, files, read);
             questions.reading = reading.map(Answering::LoadScene);
         }
         Asked::CloseScene(question, reply) => {

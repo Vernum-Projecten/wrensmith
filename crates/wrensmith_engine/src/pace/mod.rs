@@ -90,7 +90,12 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
     let mut heard = false;
     loop {
         let Some(message) = link.next_within(clock.rest(Instant::now(), heard)) else {
-            return Ok(heard);
+            if clock.rest(Instant::now(), heard).is_zero() {
+                return Ok(heard);
+            }
+            // A file was read. What is made from it comes in the next rounds.
+            heard = true;
+            continue;
         };
         heard = true;
         match message {

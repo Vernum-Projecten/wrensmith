@@ -101,7 +101,7 @@ pub(super) struct Over {
 
 impl Over {
     /// Notes the end. The first one counts.
-    fn note(&self, by: Ended) {
+    pub(super) fn note(&self, by: Ended) {
         let mut how = self.how.lock().unwrap_or_else(PoisonError::into_inner);
         how.get_or_insert(by);
         drop(how);

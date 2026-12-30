@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use bevy::app::{App, Plugin};
 use bevy::asset::AssetApp as _;
@@ -12,6 +12,7 @@ use bevy::asset::io::{
 };
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
+use wrensmith_link::engine::Handle;
 use wrensmith_project::{PathError, ProjectRoot};
 
 use super::limits::{LARGEST_FILE, check_model, read_at_most};
@@ -21,7 +22,14 @@ pub(super) const ASSETS: &str = "assets";
 
 /// The files of the project that is open. The threads of Bevy that load files share it.
 #[derive(Clone, Default, Resource)]
-pub(crate) struct Files(Arc<RwLock<Option<ProjectRoot>>>);
+pub(crate) struct Files(Arc<Shared>);
+
+#[derive(Default)]
+struct Shared {
+    project: RwLock<Option<ProjectRoot>>,
+    /// Lets the main loop come round when something was read.
+    main_loop: OnceLock<Handle>,
+}
 
 impl Files {
     pub(crate) fn open(&self, project: ProjectRoot) {
@@ -33,14 +41,29 @@ impl Files {
     }
 
     fn set(&self, project: Option<ProjectRoot>) {
-        *self.0.write().unwrap_or_else(|broken| {
-            self.0.clear_poison();
+        let place = &self.0.project;
+        *place.write().unwrap_or_else(|broken| {
+            place.clear_poison();
             broken.into_inner()
         }) = project;
     }
 
+    /// Takes the way to the main loop. The first one counts.
+    pub(crate) fn tell_main_loop(&self, main_loop: Handle) {
+        drop(self.0.main_loop.set(main_loop));
+    }
+
+    /// Says that something was read. The main loop rests between two rounds and would find it
+    /// only then.
+    pub(crate) fn have_news(&self) {
+        if let Some(main_loop) = self.0.main_loop.get() {
+            main_loop.wake();
+        }
+    }
+
     pub(crate) fn project(&self) -> Option<ProjectRoot> {
-        let project = self.0.read().unwrap_or_else(PoisonError::into_inner);
+        let project = self.0.project.read();
+        let project = project.unwrap_or_else(PoisonError::into_inner);
         project.clone()
     }
 
@@ -102,7 +125,9 @@ fn meta_of(path: &Path) -> PathBuf {
 )]
 impl AssetReader for Files {
     async fn read<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
-        self.read_all(path)
+        let read = self.read_all(path);
+        self.have_news();
+        read
     }
 
     async fn read_meta<'a>(&'a self, path: &'a Path) -> Result<impl Reader + 'a, AssetReaderError> {
