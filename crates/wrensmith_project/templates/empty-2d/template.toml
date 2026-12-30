@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# What the app shows comes from the texts for `empty-2d`.
+version = 1
+kind = "2d"
+order = 2

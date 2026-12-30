@@ -1,0 +1,31 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2024"
+rust-version = "{{rust}}"
+publish = false
+
+[dependencies]
+bevy = "{{bevy}}"
+
+[features]
+# Builds faster after a change: cargo run --features dev
+# Never give a game that is built with this to others. It needs a library of Bevy beside it.
+dev = ["bevy/dynamic_linking"]
+
+# Bevy is slow without optimization. Your own code gets a little, so that it still builds fast,
+# and everything else gets all of it, once.
+# https://bevy.org/learn/quick-start/getting-started/setup/
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# Smaller and faster, for the game that you give to others: cargo build --release
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
+# This project stands on its own, also inside the folder of another one.
+[workspace]

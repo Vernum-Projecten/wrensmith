@@ -20,15 +20,30 @@ pub(super) struct Stored {
 /// ones of a tool that was installed since. `PATH` is that of the computer, then that of the
 /// user, then what only the app had. For every other variable the app's own value wins, and
 /// new ones are added.
+///
+/// A new one that names a variable that nobody has is left out. As a folder in `TMP` it would
+/// not exist, and the linker of Microsoft then fails instead of looking at `TEMP`.
+/// <https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104>
 pub(super) fn joined(
     of_the_app: &Environment,
     computer: &[Stored],
     user: &[Stored],
 ) -> Environment {
     let mut environment = of_the_app.clone();
-    for stored in user.iter().chain(computer) {
-        if environment.get(&stored.name).is_none() {
-            environment.set(&stored.name, value_of(stored, of_the_app));
+    // Windows fills in the values that name others last.
+    // https://learn.microsoft.com/en-us/windows/win32/sysinfo/registry-value-types
+    for expands in [false, true] {
+        for stored in user.iter().chain(computer) {
+            let is_path = stored.name.eq_ignore_ascii_case("PATH");
+            if stored.expands != expands || is_path || environment.get(&stored.name).is_some() {
+                continue;
+            }
+            match value_of(stored, &environment) {
+                Expanded::Whole(value) => environment.set(&stored.name, value),
+                Expanded::WithUnknown(_) => {
+                    tracing::debug!(name = stored.name, "a variable names an unknown one");
+                }
+            }
         }
     }
     let mut folders: Vec<String> = Vec::new();
@@ -47,7 +62,9 @@ pub(super) fn joined(
     for list in [computer, user] {
         for stored in list {
             if stored.name.eq_ignore_ascii_case("PATH") {
-                add(&value_of(stored, of_the_app));
+                let (Expanded::Whole(list) | Expanded::WithUnknown(list)) =
+                    value_of(stored, &environment);
+                add(&list);
             }
         }
     }
@@ -60,35 +77,51 @@ pub(super) fn joined(
     environment
 }
 
-fn value_of(stored: &Stored, environment: &Environment) -> String {
+/// Is a text in which the names between percent signs are filled in.
+#[derive(Debug, PartialEq, Eq)]
+enum Expanded {
+    Whole(String),
+    /// A name in it is not known.
+    WithUnknown(String),
+}
+
+fn value_of(stored: &Stored, environment: &Environment) -> Expanded {
     if stored.expands {
         expanded(&stored.value, environment)
     } else {
-        stored.value.clone()
+        Expanded::Whole(stored.value.clone())
     }
 }
 
 /// Fills in `%NAME%`. A name that is not known stays as it stands, as Windows does it.
 ///
 /// <https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-expandenvironmentstringsw>
-fn expanded(text: &str, environment: &Environment) -> String {
+fn expanded(text: &str, environment: &Environment) -> Expanded {
     let mut out = String::new();
+    let mut all_known = true;
     let mut rest = text;
     while let Some((before, after)) = rest.split_once('%') {
         out.push_str(before);
-        let known = after.split_once('%').and_then(|(name, behind)| {
+        let named = after.split_once('%');
+        let known = named.and_then(|(name, behind)| {
             Some((environment.get(name).and_then(OsStr::to_str)?, behind))
         });
         if let Some((value, behind)) = known {
             out.push_str(value);
             rest = behind;
         } else {
+            // One percent sign alone is only text.
+            all_known &= named.is_none();
             out.push('%');
             rest = after;
         }
     }
     out.push_str(rest);
-    out
+    if all_known {
+        Expanded::Whole(out)
+    } else {
+        Expanded::WithUnknown(out)
+    }
 }
 
 #[cfg(test)]
@@ -144,8 +177,39 @@ mod tests {
         let environment = app(&[("HERE", "x")]);
         assert_eq!(
             expanded("%HERE%-%GONE%-100%", &environment),
-            "x-%GONE%-100%"
+            Expanded::WithUnknown("x-%GONE%-100%".into())
         );
-        assert_eq!(expanded("50% %HERE%", &environment), "50% x");
+        assert_eq!(
+            expanded("%HERE% 100%", &environment),
+            Expanded::Whole("x 100%".into())
+        );
+    }
+
+    /// Someone installs a tool that puts `%TOOL%\bin` in the path, while the app runs.
+    #[test]
+    fn a_value_can_name_a_variable_that_is_new_as_well() {
+        let environment = joined(
+            &app(&[("PATH", r"C:\Windows")]),
+            &[
+                stored("PATH", r"%TOOL%\bin"),
+                stored("TOOL", r"C:\tool"),
+                stored("DATA", r"%TOOL%\data"),
+            ],
+            &[],
+        );
+        let path = OsStr::new(r"C:\tool\bin;C:\Windows");
+        assert_eq!(environment.get("PATH"), Some(path));
+        assert_eq!(environment.get("DATA"), Some(OsStr::new(r"C:\tool\data")));
+    }
+
+    #[test]
+    fn a_folder_that_names_an_unknown_variable_does_not_replace_a_good_one() {
+        let environment = joined(
+            &app(&[("TEMP", r"C:\good")]),
+            &[],
+            &[stored("TMP", r"%USERPROFILE%\AppData\Local\Temp")],
+        );
+        assert_eq!(environment.get("TMP"), None);
+        assert_eq!(environment.get("TEMP"), Some(OsStr::new(r"C:\good")));
     }
 }

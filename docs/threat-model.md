@@ -18,8 +18,8 @@ cannot make untrusted code safe.
 
 | Id | Threat | Planned defence |
 | --- | --- | --- |
-| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. |
-| T-2 | A project ships an MCP file or AI instructions that attack the user. | The trust prompt lists these files. Vendor approval prompts stay on. |
+| T-1 | Opening a downloaded project runs its `build.rs` or macros, also through `rust-analyzer`. | Trust prompt before the first build and before `rust-analyzer` starts. An untrusted project opens as files only. Running a program in a project takes a proof of trust, which the compiler checks (ADR 0038). |
+| T-2 | A project ships an MCP file or AI instructions that attack the user. | The trust prompt lists these files, also ones in the folder of a tool that we do not know. A new one is reported later. Vendor approval prompts stay on. |
 | T-3 | Text in an asset, log or web page steers the AI. | Tool results are marked as data. Risky actions keep the vendor's approval step. |
 | T-4 | A web page or other local program calls the control endpoint. | Wrensmith's endpoint is a socket or named pipe that only the user can open. |
 | T-5 | Copied code brings a flaw or a licence problem. | Its origin and commit are recorded, it gets tests and review (ADR 0014). |
@@ -33,17 +33,29 @@ cannot make untrusted code safe.
 | T-13 | Another user or program reads the pictures of the game, or gives the app wrong ones. | Pictures use no shared memory ([ADR 0037](adr/0037-pictures-without-shared-memory.md)). They come over the same private socket or pipe as the messages, with a token of their own. |
 | T-14 | An AI tool does more than the user wants. | Rights per kind of action, for all tools. Going back to a checkpoint stays with the user. |
 | T-15 | Our Git setting for merging scenes runs a program in someone else's project. | It is set only after asking, and starts only our own installed program. |
-| T-16 | An adapter file in a downloaded project starts a harmful program. | Adapters come with the app or from the user's own settings folder. One in a project counts only after the trust prompt, which shows its command. |
+| T-16 | An adapter file in a downloaded project starts a harmful program. | Adapters come with the app or from the user's own settings folder. One in a project counts only after the trust prompt, which shows its command. A change asks again. |
 | T-17 | A text from an agent, an add-on or a project shows a picture from the internet, and so tells a server who reads it. | `TextView` fetches such pictures by itself, so the app gives it a loader that only opens files of the project. |
 | T-18 | A project holds a program with the name of a tool, such as `git.exe`, and the app starts that one. | Programs are looked for in the user's `PATH` only, and never in the project or the current folder. On Windows a batch file does not look there either. |
 | T-19 | A file name or a text with a sign such as `&` runs a command in a batch file on Windows (CVE-2024-24576). | Arguments are a list. The standard library quotes them for a batch file, and what cannot be quoted is refused. |
 | T-20 | A program of the user comes to the app in place of the engine. | The engine shows a random token that counts once. It gets it through its standard input, which no list of processes shows. Without it a connection is closed without a word, and within 3 seconds when it says nothing or talks slowly. The engine waits outside until then. Nobody can come in after the engine. On Windows the name of the pipe stays until the engine is gone, and nothing behind it answers. |
 | T-21 | A broken or changed engine sends messages that harm the app. | A message has a limit for its size and depth, and takes memory only as it comes. Paths, sizes, numbers and texts are checked while they are read. What nobody can send ends the connection, and an engine that is too fast has to wait. |
+| T-22 | A trusted project names another program later, in `.cargo/config.toml`, `rust-toolchain.toml` or `rust-analyzer.toml`, for example after a pull. | The app compares every file that these tools read, with the files that they include, when a project opens and before each build. A change asks again, and a file that cannot be read stops the build. |
+| T-23 | A folder above the project holds a `.cargo/config.toml` of someone else, as in `C:\` where every user can write. | The trust prompt shows it with its full path. The user's own Cargo folder is left out. |
+| T-24 | The address of a Git server holds a password or a key, and the prompt or a log shows it. | The app shows the server and the path only. Values of settings never reach a log. |
+| T-25 | A name in a project turns the direction of the text or holds signs that nobody sees, so that the prompt shows something else. | Names and values of a project are a type of their own, whose text for the screen writes such signs out. |
+| T-26 | A folder with the public id of a trusted project takes its place. | The app keeps the number of the folder on its disk, and asks again. |
+| T-27 | A link in a downloaded project leads to a server, and Windows signs the user in there. | On Windows the app reads a link before it follows it, and never follows one to another computer. |
+| T-28 | Git starts a program in a trusted project that nobody saw: a new hook, a file that its settings include, or a submodule. | Git needs a proof of its own. Shortly before each command the app compares the settings that start programs, the names of the hooks and the files that the settings include. It runs no Git when one cannot be read or when another repository lies in the folder, and tells Git which repository was checked. A file that changes between that look and the start is not noticed, and neither is another text in a known hook. |
+| T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
 
 ## Accepted risk
 
 A program that runs as the user can read the memory of the app and of the engine. The token
 keeps out a mistake or a program that only tries addresses, and not that one.
+
+Code that comes into a trusted project with a pull runs without a new question. A build script can do
+nothing that the game cannot do, and asking after each change would teach people to agree without
+reading.
 
 An AI tool the user approves has the rights that tool asks for. Wrensmith does
 not sandbox it. Vendor sandboxes, where they exist, remain under the user's

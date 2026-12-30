@@ -252,6 +252,24 @@ fn replace(temporary: NamedTempFile, target: &Path) -> io::Result<()> {
     renamed
 }
 
+/// Gives a finished folder its name. An empty folder of that name makes room for it.
+///
+/// A folder with something in it stays, also when it got that in the last moment.
+pub(crate) fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
+    with_patience(is_held, thread::sleep, || {
+        if cfg!(windows) && target.is_dir() {
+            // Windows moves no folder to a name that is taken. This fails when it is not empty.
+            fs::remove_dir(target)?;
+        }
+        // NOTE: rename(2) replaces an empty folder and refuses one that is not empty.
+        fs::rename(folder, target)
+    })?;
+    if let Some(parent) = target::folder(target) {
+        flush_folder(parent);
+    }
+    Ok(())
+}
+
 /// Tries again with growing pauses while `is_temporary` says that waiting may help.
 fn with_patience(
     is_temporary: impl Fn(&io::Error) -> bool,

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::borrow::Cow;
-use std::path::Path;
+use std::path::{Component, Path, Prefix};
 
 /// Returns a path as a person writes it, and as every tool understands it.
 ///
@@ -41,6 +41,35 @@ pub(crate) fn without(path: &str) -> Option<String> {
     .then_some(short)
 }
 
+/// Says whether a path that a file names can only mean what its text says.
+///
+/// Windows reads many texts in another way: `repo.` and `repo ` are `repo`, `a:b` is a hidden part of
+/// `a`, `nul` is a device, and `C:repo` and `\repo` depend on where a program runs. We ask Windows in a
+/// form that takes each name as it is, so we would look for something else than Git or Cargo opens.
+/// <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file>
+pub(crate) fn is_clear(named: &Path) -> bool {
+    if !cfg!(windows) {
+        return true;
+    }
+    let is_whole = named.is_absolute();
+    named.components().all(|part| match part {
+        Component::Prefix(prefix) => {
+            is_whole && matches!(prefix.kind(), Prefix::Disk(_) | Prefix::UNC(..))
+        }
+        Component::RootDir => is_whole,
+        Component::CurDir | Component::ParentDir => true,
+        Component::Normal(name) => name.to_str().is_some_and(is_one_name),
+    })
+}
+
+/// Says whether Windows takes a name for one name, and for this one.
+///
+/// In a path that starts with `\\?\` a name can hold `/`, and `:` names a drive or a hidden part of a
+/// file.
+pub(crate) fn is_one_name(name: &str) -> bool {
+    is_plain(name) && !name.contains(':')
+}
+
 /// Says whether Windows leaves a name as it is.
 fn is_plain(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).trim_end();
@@ -51,8 +80,10 @@ fn is_plain(name: &str) -> bool {
                 || (number.len() == 1 && number.bytes().all(|digit| digit.is_ascii_digit()))
         })
     };
-    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || numbered("COM")
+    let device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || numbered("COM")
         || numbered("LPT");
     !device && !name.ends_with(['.', ' ']) && !name.contains('/')
 }
@@ -69,6 +100,56 @@ mod tests {
             (r"\\?\UNC\server\share\game", r"\\server\share\game"),
         ] {
             assert_eq!(without(path).as_deref(), Some(short));
+        }
+    }
+
+    #[test]
+    fn a_name_that_windows_reads_in_another_way_is_no_name() {
+        for name in [
+            "repo",
+            ".git",
+            "a.b",
+            "GIT~1",
+            " repo",
+            "nullable",
+            "é 日本",
+        ] {
+            assert!(is_one_name(name), "{name}");
+        }
+        for name in [
+            "repo.", "repo ", "...", "a/b", "a:b", "a::$DATA", "nul", "NUL.txt", "com1", "conin$",
+        ] {
+            assert!(!is_one_name(name), "{name}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_path_with_more_than_one_meaning_is_not_clear() {
+        for named in [
+            r"..\a\b",
+            "../a/./b",
+            r"C:\a",
+            "C:/a",
+            r"\\server\share\a",
+            "a~1",
+            "",
+        ] {
+            assert!(is_clear(Path::new(named)), "{named}");
+        }
+        for named in [
+            "C:a",
+            r"\a",
+            "/a",
+            r"\\?\C:\a",
+            r"\\.\C:\a",
+            "a.",
+            "a. /b",
+            "a/b ",
+            "a:b/c",
+            "a/nul",
+        ] {
+            assert!(!is_clear(Path::new(named)), "{named}");
         }
     }
 

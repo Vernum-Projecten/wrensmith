@@ -21,9 +21,10 @@ mod tests;
 mod trust;
 mod word;
 
-pub use folder::Folder;
+pub(crate) use folder::Checked;
+pub use folder::{Folder, NotForGit};
 pub use program::Program;
-pub(crate) use program::Which;
+pub(crate) use program::{Which, is_git};
 pub use start::{DecidedBy, Start};
 pub use trust::{NotTrusted, ProjectCommand, TrustProof};
 pub use word::{RequestError, UserChoice, Word};

@@ -128,7 +128,8 @@ register an MCP server, and how it reports that it is working, waiting or finish
 An adapter is a small text file. The program itself knows no tool by name, so the
 tools we ship and the ones a user adds work the same way. It contains no login code.
 The app never starts a tool from an adapter file inside a project before the user
-trusts that project, because such a file names a program to run.
+trusts that project, because such a file names a program to run. A project keeps its
+adapters in `wrensmith-adapters`, and a change in one asks again.
 
 A model on the user's own computer comes in the same way. Ollama, for example, starts a
 coding tool with a local model through one command.
@@ -220,7 +221,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   terminal, such as `.zshrc`, or not at all, `Programs::environment` says so and the app tells
   the user. Without an answer, programs get the app's own environment with the usual folders
   for tools. That also holds when the shell is on a disk that does not answer: after one second
-  more, programs go on without it, and an answer that comes later still counts. On Windows the app reads the present values from the registry.
+  more, programs go on without it, and an answer that comes later still counts. On Windows the app reads the present values from the registry. A new one that names an unknown variable is left out.
   `Programs::refresh` asks again, and a worse answer never takes the place of a better one.
   The app calls it from a "Look again" button, and when its window comes to the front while a
   program is missing.
@@ -300,6 +301,43 @@ What it does not do:
   stays outside. The terminal gives its program every variable of the app, and
   `ForTerminal::left_out` names the ones that should have gone.
 
+### Opening, making and building a project
+
+The part without a window is built. The screens are not. [ADR 0038](adr/0038-open-trust-and-create.md)
+has the reasons.
+
+- **Looking.** `look_at` in `wrensmith_project` says whether a folder holds a game, which package it
+  is, which Bevy it uses and whether that fits. It runs nothing, and says why something does not
+  fit. A game with only some crates of Bevy, a copy of Bevy from Git and a version that the files
+  do not tell are answers of their own. A look ends after ten seconds, and `look_while` lets the
+  app stop it.
+- **Trust.** `TrustQuestion` gathers what the prompt shows: where the project came from, build
+  scripts and macros, settings that name programs, files for AI tools and adapters. `LocalCode::runs`
+  says yes, no or unknown, so no screen has to guess. `TrustFile`
+  remembers the answer in `trust.toml` and gives a `TrustedProject`, unless a settings file cannot be
+  read. `Folder::project` of `wrensmith_process` takes that and nothing else. Git needs a
+  `TrustedGit`, through `Folder::project_with_git`. That is checked shortly before each command, and Git
+  gets told which repository it was, with `GIT_DIR`. Both
+  proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
+  setting of the project. No screen calls it yet.
+- **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
+  project, so a network drive that does not answer holds nothing up. Each project then says by
+  itself whether it is there, gone, or on a disk that is not connected.
+- **New projects** come from the templates in `crates/wrensmith_project/templates`. Each has a
+  `template.toml` and a folder `files`, and `every` has what all of them get. In the files,
+  `{{name}}`, `{{bevy}}` and `{{rust}}` are filled in. The title and picture of a template are texts
+  and pictures of the app, found by the name of its folder.
+- **The check of the computer** looks for Rust, the linker and libraries of the system, and Git. It
+  runs in a folder of the app, so no project has a say. On macOS it asks `xcode-select` first,
+  because every other tool in `/usr/bin` opens a window when the tools of Apple are missing.
+- **A build** runs in threads of its own. It keeps the newest progress, at most 1,000 messages and the
+  last 64 KiB of Cargo's words, so nobody has to listen for it to go on. It ends as built, stopped,
+  failed or not started. A failure says whether it was the code, the linker, the network, a full disk, a
+  missing toolchain, linker or library, or something else.
+
+What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
+milliseconds to minutes. It does not tell where a project without Git was downloaded from.
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -361,7 +399,8 @@ sequenceDiagram
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md) and window places | No |
+| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, trust, recent projects and templates | No |
+| `wrensmith_build` | The check of the computer, a new Git repository and the build of a game | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
@@ -382,7 +421,8 @@ The crates without Bevy or GPUI compile fast and are tested without a window. Th
 | `assets/*.bsn` | Scenes as text | Yes |
 | `art/*.blend` | Blender sources | Yes, Git LFS advised |
 | `assets/models/*.glb` | Exported models | Yes, Git LFS advised |
-| `wrensmith.toml` | Shared project settings | Yes |
+| `wrensmith.toml` | The id of the project and shared settings | Yes |
+| `wrensmith-adapters/*.toml` | Adapters for AI tools that the project brings | Yes |
 | `.wrensmith/` | Local state and build output | No |
 
 Assets are referred to by path, as Bevy does, without id files beside them
@@ -391,7 +431,7 @@ Assets are referred to by path, as Bevy does, without id files beside them
 ## Versions
 
 One Wrensmith release line supports one Bevy minor version. The first line
-targets Bevy 0.20. A project records its
-version in `wrensmith.toml`, and Wrensmith refuses to open a mismatch without
-explaining it. A check compares our list of parts with each new Bevy, and rules move a project
+targets Bevy 0.20. The version of a project is the one in its `Cargo.lock`, or the
+wish in `Cargo.toml` before the first build. It stands nowhere else, so it cannot be wrong.
+Wrensmith explains a version that does not fit. A check compares our list of parts with each new Bevy, and rules move a project
 along ([ADR 0036](adr/0036-follow-bevy.md)).

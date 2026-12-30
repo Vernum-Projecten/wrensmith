@@ -8,9 +8,13 @@
     reason = "a test uses `?` for its setup and an assertion for its answer"
 )]
 
+mod create;
+mod look;
 mod paths;
+mod recent;
 mod saving;
 mod settings;
+mod trust;
 mod windows;
 
 use std::env;
@@ -36,6 +40,14 @@ fn link(to: &Path, at: &Path) -> std::io::Result<()> {
     } else {
         std::os::windows::fs::symlink_file(to, at)
     }
+}
+
+/// Writes a file with the folders above it.
+fn write(file: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(file, text)
 }
 
 const STEP: &str = "WRENSMITH_TEST_STEP";
@@ -74,10 +86,12 @@ fn other_process(step: &str, folder: &Path) -> std::io::Result<Child> {
 fn holds_the_locks(folder: &Path) -> Outcome {
     let locks = folder.join("data/locks");
     fs::create_dir_all(&locks)?;
-    let settings = File::create(locks.join("settings.lock"))?;
-    let windows = File::create(locks.join("windows.lock"))?;
-    settings.try_lock()?;
-    windows.try_lock()?;
+    let mut held = Vec::new();
+    for name in ["settings", "windows", "trust", "recent"] {
+        let lock = File::create(locks.join(format!("{name}.lock")))?;
+        lock.try_lock()?;
+        held.push(lock);
+    }
     println!("\nheld");
     loop {
         thread::park();
