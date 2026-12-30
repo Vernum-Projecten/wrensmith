@@ -44,7 +44,7 @@ nom = "8"
 notify = "9.0.1"
 objc2 = { version = "0.6.5", default-features = false }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSResponder"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
 percent-encoding = "2.3.2"
 polling = "3.12"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }

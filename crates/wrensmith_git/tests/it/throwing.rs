@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use wrensmith_git::{Choice, ChosenLines, GoingOn, InCheckpoint, LeftBehind, Problem, Repository};
 
 use crate::changes::changes_of;
-use crate::support::{Answer, App, Game, listed, problem, quiet, throw, told, whole};
+use crate::support::{Answer, App, Game, leave, listed, problem, quiet, throw, told, whole};
 
 /// A checkpoint that has all files.
 pub(crate) struct Everything;
@@ -170,16 +170,14 @@ fn leaving_writes_over_no_file() -> Answer {
             game.git(&["checkout", "--quiet", &first])?;
         }
         game.write("notes.log", "mine")?;
-        let Problem::WouldOverwrite(files) = problem(repository.leave(&Everything, &quiet()))?
+        let Problem::WouldOverwrite(files) = problem(leave(&repository, false, &Everything))?
         else {
             return Err(format!("{start:?} has a file in the way").into());
         };
         assert_eq!(files.len(), 1);
         assert_eq!(game.read("notes.log")?, "mine");
         fs::remove_file(game.folder.join("notes.log"))?;
-        repository
-            .leave(&Everything, &quiet())
-            .map_err(|error| told(&error))?;
+        leave(&repository, false, &Everything).map_err(|error| told(&error))?;
         assert_eq!(game.read("notes.log")?, "in a commit");
         assert_eq!(game.git(&["branch", "--show-current"])?, "main");
     }
@@ -197,7 +195,7 @@ fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
     game.write("src/main.rs", "ours\n")?;
     game.save("Ours")?;
     let repository = game.open()?;
-    let left = repository.leave(&Everything, &quiet());
+    let left = leave(&repository, false, &Everything);
     assert!(matches!(problem(left)?, Problem::NothingGoesOn));
     for (what, going_on) in [
         ("merge", GoingOn::Merge),
@@ -206,14 +204,12 @@ fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
         assert!(game.git(&[what, "other"]).is_err());
         assert_eq!(repository.state(&quiet())?.going_on, Some(going_on));
         let checkpoint = AllBut("src/main.rs".into(), RefCell::default());
-        let left = repository.leave(&checkpoint, &quiet());
+        let left = leave(&repository, false, &checkpoint);
         assert!(matches!(problem(left)?, Problem::NotInCheckpoint(_)));
         let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
         let thrown = throw(&repository, &what, false, &Everything);
         assert!(matches!(problem(thrown)?, Problem::Conflicts(_)));
-        repository
-            .leave(&Everything, &quiet())
-            .map_err(|error| told(&error))?;
+        leave(&repository, false, &Everything).map_err(|error| told(&error))?;
         let state = repository.state(&quiet())?;
         assert!(
             state.going_on.is_none() && state.files.is_empty(),
@@ -289,12 +285,10 @@ fn leaving_needs_the_checkpoint_for_an_ignored_file() -> Answer {
         game.write(".env", "KEY=the real one\n")?;
         let repository = game.open()?;
         let checkpoint = AllBut(".env".into(), RefCell::default());
-        let left = repository.leave(&checkpoint, &quiet());
+        let left = leave(&repository, false, &checkpoint);
         assert!(matches!(problem(left)?, Problem::NotInCheckpoint(files) if files.len() == 1));
         assert_eq!(game.read(".env")?, "KEY=the real one\n");
-        repository
-            .leave(&Everything, &quiet())
-            .map_err(|error| told(&error))?;
+        leave(&repository, false, &Everything).map_err(|error| told(&error))?;
         assert_eq!(game.read(".env")?, "KEY=example\n");
     }
     Ok(())
@@ -690,5 +684,47 @@ fn files_come_back_with_the_filter_that_counts_afterwards() -> Answer {
             "{before} {now} {goes}"
         );
     }
+    Ok(())
+}
+
+/// It has every file when it is asked first, and none later, as when somebody writes in between.
+struct OnlyAtFirst;
+
+impl InCheckpoint for OnlyAtFirst {
+    fn holds(&self, file: &Path, now: &Path) -> bool {
+        file == now
+    }
+}
+
+#[test]
+fn a_new_folder_goes_as_a_whole_or_comes_back_as_it_was() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    for file in ["new/a", "new/in/b", "assets/new"] {
+        game.write(file, file)?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(
+            game.folder.join("new"),
+            std::fs::Permissions::from_mode(0o700),
+        )?;
+    }
+    let before = game.folder.join("new").metadata()?.permissions();
+    let repository = game.open()?;
+    let what = whole(
+        &repository.state(&quiet())?,
+        &["new/a", "new/in/b", "assets/new"],
+    )?;
+    let stopped = problem(throw(&repository, &what, false, &OnlyAtFirst))?;
+    assert!(matches!(stopped, Problem::ChangedMeanwhile(files) if files.len() == 3));
+    assert_eq!(game.read("new/in/b")?, "new/in/b");
+    assert_eq!(game.folder.join("new").metadata()?.permissions(), before);
+
+    throw(&repository, &what, false, &Everything).map_err(|error| told(&error))?;
+    assert!(!game.folder.join("new").exists());
+    assert!(game.folder.join("assets/rock.glb").exists());
+    assert_eq!(repository.state(&quiet())?.files, []);
     Ok(())
 }

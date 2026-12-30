@@ -8,17 +8,24 @@
 //! - `note`: remembers our folders in the data of the app, and locks them
 //! - `left`: what is still there after the app was ended in the middle
 //! - `leave`: leaving a merge, a rebase and the like
+//! - `going_on`: going on with one, or passing over a commit
+//! - `picking`: the command that makes a commit again after Git was ended
 
 mod aside;
+mod at_once;
+mod going_on;
 mod leave;
 mod left;
 mod note;
+mod picking;
 mod plan;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use self::aside::Aside;
+pub use self::going_on::{StepIs, WentOn};
+pub use self::leave::{Leaving, LostCommit, ToLeave};
 pub use self::left::{LeftBehind, LeftState};
 use self::plan::Plan;
 pub use self::plan::ToThrowAway;
@@ -113,6 +120,7 @@ impl Repository {
         }
         self.all_kept(&plan.leaving, checkpoint)?;
 
+        let _unfinished = self.runner().begin()?;
         let watch = watch.without_stop();
         // They say which filter the others need, and Git reads them where they are.
         let (attributes, others) = plan.with_attributes_first(self.top());
@@ -191,9 +199,10 @@ impl Repository {
         checkpoint: &impl InCheckpoint,
         watch: &Watch<'_>,
     ) -> Result<(), GitError> {
-        for path in &plan.leaving {
-            aside.take(path)?;
-        }
+        let lines = plan.contents.iter().map(|lines| &lines.path);
+        let coming = plan.back.iter().chain(lines);
+        let coming = coming.map(|path| path.foreign().raw().as_path()).collect();
+        aside.take_all(&plan.leaving, &coming)?;
         let mut changed = aside.not_in(checkpoint);
         for lines in &plan.contents {
             if aside.content_of(&lines.path)? != lines.old {
@@ -206,19 +215,11 @@ impl Repository {
         aside.remove_empty_folders(&plan.back);
         let paths: Vec<RepoPath> = plan.known.iter().chain(&plan.back).cloned().collect();
         self.reset_in_index(&paths, None, watch)?;
-        let mut taken = Vec::new();
         let whole = plan.back.iter().map(|path| (path, false));
         let lines = plan.contents.iter().map(|lines| (&lines.path, true));
-        for (path, old_rights) in whole.chain(lines) {
-            if !aside.put_in_place(path, old_rights)? {
-                taken.push(path.clone());
-            }
-        }
+        let taken = aside.put_all(&whole.chain(lines).collect::<Vec<_>>())?;
         if !plan.back.is_empty() {
-            // Now Git knows the time and size of these files, and reads them only once. It says with a
-            // failure that others have changes.
-            let order = Order::work(&["update-index", "-q", "--refresh"]);
-            drop(self.run(order, watch)?);
+            self.refresh_index(watch)?;
         }
         if taken.is_empty() {
             Ok(())

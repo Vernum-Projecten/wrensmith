@@ -16,9 +16,13 @@ use super::{is_held, with_patience};
 
 /// Puts a file or link in the place of another one, and loses neither. It returns where the old one is.
 ///
-/// macOS and Linux exchange both in one step. Where a disk cannot do that, the old one gets the name
-/// `aside` first, so for a moment nothing stands at `target`. All three have to be on one disk. On
-/// Windows the new file takes over the rights and the other streams of the old one.
+/// macOS and Linux exchange both in one step. Where a disk does not promise that, the old one gets the name
+/// `aside` first. All three have to be on one disk. On Windows the new file takes over the rights and
+/// the other streams of the old one.
+///
+/// A program that ends between those two moves leaves nothing at `target`, the old one at `aside` and the
+/// new one at `new`. So write down all three places before you call this, and look there at the next start.
+/// Whoever saves a file of its own calls [`save`](super::save), which has no such moment.
 ///
 /// Compare the old one afterwards. A program can have written to it until the last moment.
 ///
@@ -49,6 +53,10 @@ pub(super) fn set_aside(new: &Path, target: &Path, aside: &Path) -> io::Result<P
 #[cfg(unix)]
 fn at_once(new: &Path, target: &Path, _aside: &Path) -> io::Result<Option<PathBuf>> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
+    #[cfg(target_os = "macos")]
+    if !target.parent().is_some_and(super::promise::can_exchange) {
+        return Ok(None);
+    }
     match renameat_with(CWD, new, CWD, target, RenameFlags::EXCHANGE) {
         Ok(()) => Ok(Some(new.to_owned())),
         Err(error) if is_unknown_here(error) => Ok(None),

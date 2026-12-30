@@ -322,7 +322,7 @@ fn a_merge_ends_with_a_commit_of_all_of_it() -> Answer {
     let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
     let merge = |what| repository.commit(&new_commit("Both", what), &quiet());
     // The marks of Git are still in the file.
-    assert!(matches!(problem(merge(what.clone()))?, Problem::Conflicts(files) if files.len() == 1));
+    assert!(matches!(problem(merge(what.clone()))?, Problem::HasMarks(files) if files.len() == 1));
     game.write("src/main.rs", "both\n")?;
     assert!(matches!(problem(merge(Vec::new()))?, Problem::Conflicts(_)));
     merge(what).map_err(|error| told(&error))?;
@@ -499,7 +499,7 @@ fn a_commit_is_taken_back_from_its_own_branch() -> Answer {
     let folder = app.game()?.folder;
     let once = app.path("once").display().to_string();
     app.between(&format!(
-        "case \"$*\" in *'commit --quiet --file'*) if mkdir '{once}' 2>/dev/null; then {AGENT}; fi;;\n\
+        "case \"$*\" in *'commit --quiet --file'*) if mkdir '{once}' 2>/dev/null; then {AGENT} 2> '{once}-says'; fi;;\n\
          *update-ref*) (unset GIT_REFLOG_ACTION; \"$git\" switch --quiet --create agents);; esac"
     ))?;
     let game = crate::support::Game { app: &app, folder };
@@ -507,9 +507,11 @@ fn a_commit_is_taken_back_from_its_own_branch() -> Answer {
     let repository = game.open()?;
     let new = new_commit("Mine", whole(&repository.state(&quiet())?, &["mine"])?);
     let committed = repository.commit(&new, &quiet());
+    let agent = std::fs::read_to_string(app.path("once-says")).unwrap_or_default();
     assert_eq!(
         game.git(&["log", "--format=%s", "main"])?,
-        "Agent\nThe start"
+        "Agent\nThe start",
+        "{agent} {committed:?}"
     );
     // The new branch began at our commit, and stays as somebody made it.
     assert_eq!(game.git(&["log", "-1", "--format=%s", "agents"])?, "Mine");

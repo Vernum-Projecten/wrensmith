@@ -34,8 +34,15 @@ impl Repository {
     /// A command that was stopped or that failed can have made it before, for example when a hook runs
     /// after it. The end of the command says nothing about that, and neither does `HEAD`, which others move
     /// too. The entry with our own name in the log of `HEAD` does.
-    pub(super) fn make(&self, order: Order, watch: &Watch<'_>) -> Result<Made, GitError> {
-        let name = own_name();
+    ///
+    /// `step` is the commit that Git copies or undoes with this one.
+    pub(super) fn make(
+        &self,
+        order: Order,
+        step: Option<&CommitId>,
+        watch: &Watch<'_>,
+    ) -> Result<Made, GitError> {
+        let name = own_name(step);
         let done = self.run_on_files(order.named_in_the_log(&name)?, None, watch);
         let done = done.and_then(|done| {
             if done.ended.went_well() {
@@ -108,6 +115,22 @@ impl Repository {
         let mut entries: Vec<Entry> = entries.collect();
         entries.reverse();
         Ok(entries)
+    }
+
+    /// Returns where `HEAD` was since it stood at this commit, also before and after our own last command.
+    pub(crate) fn head_since(
+        &self,
+        commit: &CommitId,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<CommitId>, GitError> {
+        let entries = entries_if_any(self.entries("HEAD", "", watch))?;
+        let start = entries.iter().rposition(|(_, after)| after == commit);
+        // Without a log until now, only our own entry is there.
+        let start = start.map_or(entries.len().saturating_sub(1), |at| at.saturating_add(1));
+        let since = entries.into_iter().skip(start);
+        Ok(since
+            .flat_map(|(before, after)| before.into_iter().chain([after]))
+            .collect())
     }
 
     fn leads_to(&self, commit: &CommitId, watch: &Watch<'_>) -> Result<bool, GitError> {
@@ -193,15 +216,44 @@ fn ends(ours: &[Entry]) -> Option<Entry> {
 }
 
 /// Makes a name that no other entry has. The person sees it in `git reflog`.
-fn own_name() -> String {
+///
+/// One that ends a step of Git has the commit of that step at its start.
+fn own_name(step: Option<&CommitId>) -> String {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let time = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     let time = time.unwrap_or_default().as_nanos();
     let next = NEXT.fetch_add(1, Ordering::Relaxed);
     format!(
-        "commit (Wrensmith {time:x}-{:x}-{next})",
+        "{}{time:x}-{:x}-{next})",
+        start_of_name(step),
         std::process::id()
     )
+}
+
+fn start_of_name(step: Option<&CommitId>) -> String {
+    match step {
+        Some(step) => format!("commit (Wrensmith for {step} "),
+        None => "commit (Wrensmith ".to_owned(),
+    }
+}
+
+/// A repository can be without a log. Then it has no entries.
+fn entries_if_any(entries: Result<Vec<Entry>, GitError>) -> Result<Vec<Entry>, GitError> {
+    match entries {
+        Err(error) if matches!(error.problem(), Problem::Files(_)) => Ok(Vec::new()),
+        entries => entries,
+    }
+}
+
+/// Returns the commits with which the app ended this step of Git. Without a log it finds none.
+pub(crate) fn commits_of_the_app(
+    repository: &Repository,
+    step: &CommitId,
+    watch: &Watch<'_>,
+) -> Result<Vec<CommitId>, GitError> {
+    let entries = repository.entries("HEAD", &start_of_name(Some(step)), watch);
+    let entries = entries_if_any(entries)?;
+    Ok(entries.into_iter().map(|(_, commit)| commit).collect())
 }
 
 #[cfg(test)]
@@ -230,6 +282,6 @@ mod tests {
 
     #[test]
     fn no_two_names_are_the_same() {
-        assert_ne!(own_name(), own_name());
+        assert_ne!(own_name(None), own_name(None));
     }
 }

@@ -7,10 +7,11 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::time::{Duration, Instant};
 
-use wrensmith_git::{ChosenLines, WithoutBranch};
+use wrensmith_git::{Choice, ChosenLines, WithoutBranch};
 
 use crate::changes::changes_of;
 use crate::support::{Answer, App, new_commit, quiet, told, whole};
+use crate::throwing::Everything;
 
 fn measured<T>(report: &mut String, what: &str, act: impl FnOnce() -> T) -> T {
     let start = Instant::now();
@@ -162,6 +163,68 @@ fn a_large_project() -> Answer {
     measured(&mut report, "switch with 5,200 files", || {
         repository.switch(&place, WithoutBranch::Refuse, &quiet())
     })?;
+    show(&report)?;
+    Ok(())
+}
+
+/// Measures throwing away and committing as many files as `WRENSMITH_FILES` says, or 20,000. Run it as the
+/// one above.
+#[test]
+#[ignore = "it writes thousands of files and measures only"]
+fn many_changed_files() -> Answer {
+    let files: usize = match std::env::var("WRENSMITH_FILES") {
+        Ok(files) => files.parse()?,
+        Err(_) => 20_000,
+    };
+    let app = App::new()?;
+    let game = app.game()?;
+    // Git writes all files. A guard against malware can hold up each one that a new program writes.
+    // https://git-scm.com/docs/git-fast-import
+    let mut stream = String::new();
+    for text in ["old", "newer", "newest"] {
+        writeln!(stream, "commit refs/heads/{text}")?;
+        writeln!(stream, "committer Ann <ann@example.org> 1700000000 +0000")?;
+        writeln!(stream, "data 0")?;
+        for number in 0..files {
+            let path = format!("{}/{number}", number % 200);
+            writeln!(
+                stream,
+                "M 100644 inline {path}\ndata <<END\n{text} {number}\nEND"
+            )?;
+        }
+        writeln!(stream)?;
+    }
+    app.write("stream", stream)?;
+    let shell = format!("fast-import --quiet < '{}'", app.path("stream").display());
+    game.git(&["-c", &format!("alias.all=!git {shell}"), "all"])?;
+    game.git(&["switch", "--quiet", "old"])?;
+    let write = |text: &str| -> Answer {
+        game.git(&["checkout", "--quiet", text, "--", "."])?;
+        game.git(&["read-tree", "HEAD"])?;
+        Ok(())
+    };
+    let repository = game.open()?;
+    let mut report = String::new();
+    write("newer")?;
+    let state = measured(&mut report, "state", || repository.state(&quiet()))?;
+    let all: Vec<Choice> = state
+        .files
+        .iter()
+        .map(|file| Choice::Whole(file.path.clone()))
+        .collect();
+    let what = measured(&mut report, "question", || {
+        repository.to_throw_away(all.clone(), false, &quiet())
+    })?;
+    assert_eq!(what.goes().len(), files);
+    measured(&mut report, "throwing away", || {
+        repository.throw_away(&what, &Everything, &quiet())
+    })?;
+    assert_eq!(repository.state(&quiet())?.files, []);
+    write("newest")?;
+    measured(&mut report, "commit", || {
+        repository.commit(&new_commit("All", all), &quiet())
+    })?;
+    assert_eq!(repository.state(&quiet())?.files, []);
     show(&report)?;
     Ok(())
 }

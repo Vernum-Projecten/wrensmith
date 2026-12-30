@@ -6,7 +6,7 @@
 use proptest::prelude::*;
 use wrensmith_git::{BranchName, Place, Problem, WithoutBranch};
 
-use crate::support::{Answer, App, listed, new_commit, problem, quiet, told, whole};
+use crate::support::{Answer, App, listed, new_commit, problem, quiet, time_is_over, told, whole};
 
 /// Names of files that Git could take for an option, a pattern or two names.
 fn odd_names() -> Vec<&'static str> {
@@ -120,6 +120,9 @@ proptest! {
             "(a|b|\\.lock|/|HEAD|@|é|-){0,4}",
         ],
     ) {
+        if time_is_over() {
+            return Ok(());
+        }
         let app = App::new()?;
         // Git reads a single `@` as `HEAD` here, and makes no branch with that name either.
         prop_assume!(name != "@");

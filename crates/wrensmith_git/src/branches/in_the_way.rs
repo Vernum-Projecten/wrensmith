@@ -13,9 +13,6 @@ use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Order, Watch};
 
-/// A folder with more files than this is not looked through. Its first ones stand for all.
-const MOST: usize = 10_000;
-
 impl Repository {
     /// Makes sure that Git writes over no file that it does not know, before it goes from here to another
     /// commit.
@@ -47,8 +44,44 @@ impl Repository {
             let order = order.word(Word::name(&range.into())?);
             coming.extend(as_paths(&self.ask(order, watch)?));
         }
+        self.none_in_the_way(coming, watch)
+    }
+
+    /// Makes sure of the same for commits that Git still has to make again, one after the other.
+    pub(crate) fn nothing_in_the_way_of(
+        &self,
+        commits: &[CommitId],
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        if commits.is_empty() {
+            return Ok(());
+        }
+        let words = [
+            "log",
+            "-z",
+            "--format=",
+            "--name-only",
+            "--no-renames",
+            "-m",
+            "--no-walk",
+        ];
+        let numbers = commits
+            .iter()
+            .flat_map(|commit| format!("{commit}\n").into_bytes());
+        let order = Order::look(&words)
+            .fixed("--stdin")
+            .input(numbers.collect());
+        let coming = as_paths(&self.ask(order, watch)?);
+        self.none_in_the_way(coming, watch)
+    }
+
+    fn none_in_the_way(
+        &self,
+        mut coming: Vec<RepoPath>,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
         // Most files that change are known, so what is left after this is short.
-        coming.retain(|path| OnDisk::at(path, self.top(), MOST) != OnDisk::Nothing);
+        coming.retain(|path| OnDisk::at(path, self.top(), 1) != OnDisk::Nothing);
         if coming.is_empty() {
             return Ok(());
         }
@@ -56,7 +89,7 @@ impl Repository {
         let known: BTreeSet<RepoPath> = known.into_iter().collect();
         let mut found = BTreeSet::new();
         for path in coming.into_iter().filter(|path| !known.contains(path)) {
-            match OnDisk::at(&path, self.top(), MOST) {
+            match OnDisk::at(&path, self.top(), usize::MAX) {
                 OnDisk::Nothing => {}
                 OnDisk::Folder(files) => {
                     found.extend(files.into_iter().filter(|file| !known.contains(file)));

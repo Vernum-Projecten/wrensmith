@@ -1296,6 +1296,19 @@ Git 2.54:
   manual of macOS, and `MoveFileExW` without a flag on Windows
   (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
   library has only `std::fs::rename`, which replaces.
+- Git 2.34.1 and 2.98.0 write the list `sequencer/todo` for the next commit before they write
+  `sequencer/abort-safety`, so after a kill the two can disagree. `cherry-pick --continue` always passes over
+  the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
+  `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
+  2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
+  2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
+  <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
+- Tried on macOS 27.2 on 2026-12-30 with Git 2.54.0: a commit signed with an SSH key, a project from a real
+  OpenSSH 10.5 server on the same computer with a new server and a key with a passphrase, and Git LFS 3.8.1
+  for looking, committing and throwing away. Not tried: a signature
+  with GPG, a hardware key, a real sign-in program such as the key store of a system, a server on the internet,
+  and SSH and Git LFS on Windows and Linux. The test of the signature runs on all three systems.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
@@ -1593,6 +1606,23 @@ in with their own account.
   <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
+
+## Exchanging two files on macOS
+
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
+`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+
+| macOS | FAT | exFAT | HFS+ | APFS |
+|---|---|---|---|---|
+| 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
+| 27.2 | Refused | Refused | Refused | Done |
+
+- `RENAME_EXCL` never replaced a file, on all of them.
+- What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
+  [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
+  We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
+  A list of the kinds that can do it would work too, but it would say nothing about a network disk.
+- The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
 
 ## Pictures and reports with a pull request
 

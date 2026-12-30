@@ -7,10 +7,12 @@
 //! - `reader`: the answer of `git status`
 //! - `moved`: files that got another place, which `git status` shows as gone and new
 //! - `going_on`: a merge, a rebase and the like
+//! - `plan`: the lists of commits that Git goes through
 
 mod file;
 mod going_on;
 mod moved;
+mod plan;
 pub(crate) mod reader;
 
 use std::time::SystemTime;
@@ -19,7 +21,9 @@ use wrensmith_project::Foreign;
 
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
-pub(crate) use going_on::{before as commit_before, look as what_goes_on};
+pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
+pub use plan::OpenStep;
+pub(crate) use plan::{Began, Step, began, rebase_list_with, still_to_come};
 
 use crate::names::{BranchName, CommitId, RepoPath};
 use crate::problem::{GitError, Problem};

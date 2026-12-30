@@ -16,22 +16,32 @@ pub(crate) const TRANSFORM: &str = "bevy_transform::components::transform::Trans
 
 /// A folder that is gone after the test.
 pub(crate) struct Project {
-    folder: TempDir,
+    _around: TempDir,
+    folder: PathBuf,
 }
 
 impl Project {
     pub(crate) fn new() -> io::Result<Self> {
         let folder = tempfile::tempdir()?;
         fs::create_dir_all(folder.path().join("assets/models"))?;
-        Ok(Self { folder })
+        let path = folder.path().to_owned();
+        Ok(Self::at(folder, &path))
+    }
+
+    /// Takes a project that is there already, and the temporary folder around it.
+    pub(crate) fn at(around: TempDir, folder: &Path) -> Self {
+        Self {
+            _around: around,
+            folder: folder.to_owned(),
+        }
     }
 
     pub(crate) fn root(&self) -> Result<ProjectRoot, wrensmith_project::PathError> {
-        ProjectRoot::open(self.folder.path())
+        ProjectRoot::open(&self.folder)
     }
 
     pub(crate) fn path(&self, relative: &str) -> PathBuf {
-        self.folder.path().join(relative)
+        self.folder.join(relative)
     }
 
     pub(crate) fn write(&self, relative: &str, content: impl AsRef<[u8]>) -> io::Result<()> {

@@ -2,15 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::BTreeMap;
-use std::fs::File;
-use std::io::{BufRead as _, BufReader};
-use std::path::Path;
 
 use crate::changes::Choice;
 use crate::index::Entry;
 use crate::names::RepoPath;
 use crate::problem::{GitError, Problem};
-use crate::state::{Change, ChangedFile, FileKind, InIndex, State};
+use crate::state::{Change, ChangedFile, InIndex, State};
 
 /// Checks what a person chose against the state of this moment, and returns each file with its choice.
 ///
@@ -62,61 +59,5 @@ pub(crate) fn whole(file: &ChangedFile) -> Vec<Entry> {
         Change::New | Change::Changed | Change::AnotherKind | Change::Conflict(_) => {
             vec![Entry::LikeTheFile(path())]
         }
-    }
-}
-
-/// Returns the files whose text still has the marks that Git puts around a conflict.
-pub(crate) fn with_marks<'a>(
-    files: impl IntoIterator<Item = &'a ChangedFile>,
-    top: &Path,
-) -> Vec<RepoPath> {
-    let files = files.into_iter().filter(|file| {
-        matches!(file.change, Change::Conflict(_))
-            && matches!(file.kind, FileKind::File | FileKind::Program)
-            && file.path.below(top).is_some_and(|path| has_marks(&path))
-    });
-    files.map(|file| file.path.clone()).collect()
-}
-
-/// <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
-fn has_marks(file: &Path) -> bool {
-    // NOTE: our own design; a file that is gone or cannot be read has no marks to find.
-    let Ok(file) = File::open(file) else {
-        return false;
-    };
-    let mut wanted = [&b"<<<<<<< "[..], b"=======", b">>>>>>> "]
-        .into_iter()
-        .peekable();
-    for line in BufReader::new(file).split(b'\n') {
-        let Ok(line) = line else { return false };
-        wanted.next_if(|mark| line.starts_with(mark));
-        if wanted.peek().is_none() {
-            return true;
-        }
-    }
-    false
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use super::*;
-
-    #[test]
-    fn marks_count_in_their_order_only() -> std::io::Result<()> {
-        let folder = tempfile::tempdir()?;
-        let file = folder.path().join("file");
-        for (text, expected) in [
-            ("a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> other\n", true),
-            ("Title\n=======\n", false),
-            (">>>>>>> x\n=======\n<<<<<<< y\n", false),
-            ("", false),
-        ] {
-            fs::write(&file, text)?;
-            assert_eq!(has_marks(&file), expected, "{text}");
-        }
-        assert!(!has_marks(&folder.path().join("gone")));
-        Ok(())
     }
 }

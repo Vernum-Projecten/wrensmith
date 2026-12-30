@@ -9,7 +9,7 @@ use crate::run::Done;
 ///
 /// None of them is promised, so a new text only leads to [`Problem::Other`]. They come from the source
 /// of Git 2.98, curl 8.17 and OpenSSH 10.2.
-const KNOWN: [(&str, Means); 58] = [
+const KNOWN: [(&str, Means); 59] = [
     ("no space left on device", Means::DiskFull),
     ("not enough space on the disk", Means::DiskFull),
     ("disk quota exceeded", Means::DiskFull),
@@ -72,8 +72,10 @@ const KNOWN: [(&str, Means); 58] = [
     ("unexpected disconnect", Means::ConnectionBroke),
     ("remote end hung up", Means::ConnectionBroke),
     ("connection reset", Means::ConnectionBroke),
-    ("another git process seems to be running", Means::Locked),
-    ("cannot lock ref", Means::Locked),
+    // What comes behind it depends on whether Git knows who holds the lock.
+    (".lock': file exists", Means::Locked),
+    ("config: file exists", Means::Locked),
+    ("todo': file exists", Means::Locked),
 ];
 
 #[derive(Clone, Copy)]
@@ -174,6 +176,19 @@ mod tests {
                 "fatal: Unable to create '/a/.git/index.lock': File exists.\n\nAnother git process \
                  seems to be running in this repository",
                 "Locked",
+            ),
+            (
+                "fatal: Unable to create '/a/.git/index.lock': File exists.\n\nLock was held by process \
+                 7, which is no longer running; the lock file appears to be stale",
+                "Locked",
+            ),
+            (
+                "error: could not lock config file .git/config: File exists",
+                "Locked",
+            ),
+            (
+                "error: could not lock config file .git/config: Permission denied",
+                "Other",
             ),
             (
                 "remote: error: File big.glb is 120.00 MB; this exceeds GitHub's file size limit of \
