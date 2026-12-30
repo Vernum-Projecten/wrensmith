@@ -437,6 +437,20 @@ Closing with changes that are not saved. Requirements: SAV-2.
 
 ![Unsaved work screen: closing with changes that are not saved](unsaved.jpg)
 
+### Update
+
+A new version of the app, and what changed since yours. The green button at the bottom opens it, and is there only when there is a new version. Requirements: Q-7.
+
+![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
+
+The button and the window show the download. You can go on working, and stop it.
+
+![Update screen while it downloads: 31 of 48 MB, with a button to stop](update-loading.jpg)
+
+Before the restart, the window names what is unsaved or still running.
+
+![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+
 ## Go deeper
 
 ### World
