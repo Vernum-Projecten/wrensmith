@@ -51,5 +51,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0038](0038-open-trust-and-create.md) | How a project is looked at, trusted, made and built | Accepted |
 | [0039](0039-scene-files.md) | Scenes are `.bsn` files, read with `jackdaw_bsn` | Accepted |
 | [0040](0040-directx-compiler.md) | The compiler for DirectX 12 lies beside the engine | Proposed, licence |
+| [0041](0041-no-jackdaw.md) | No parts of another editor in our engine | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.
