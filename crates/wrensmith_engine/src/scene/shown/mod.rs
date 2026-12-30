@@ -75,6 +75,11 @@ impl ShownScene {
         self.things.get(&thing).copied()
     }
 
+    /// Returns everything in the world that stands for a thing.
+    pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
+        self.entities.keys().copied()
+    }
+
     /// Whether something in the world stands for a thing itself.
     pub(crate) fn is_thing(&self, entity: Entity) -> bool {
         self.entities.contains_key(&entity)

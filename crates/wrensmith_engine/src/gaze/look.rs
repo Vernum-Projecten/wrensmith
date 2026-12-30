@@ -210,6 +210,15 @@ impl EyeItem<'_, '_> {
         }
     }
 
+    /// Returns the height of the view at a distance from the camera.
+    pub(crate) fn height_at(&self, distance: f32) -> f32 {
+        let height = match &self.gaze.free {
+            Projection::Perspective(lens) => 2.0 * distance * ops::tan(lens.fov / 2.0),
+            _ => distance,
+        };
+        height.clamp(HEIGHTS.0, HEIGHTS.1)
+    }
+
     /// Returns how far away a ball has to be so that all of it is in the view, as the height of
     /// the view there.
     pub(crate) fn height_for(&self, radius: f32) -> f32 {

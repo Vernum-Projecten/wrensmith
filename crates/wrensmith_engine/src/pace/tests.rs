@@ -40,6 +40,7 @@ use super::Redraw;
 use super::redraw::is_worked_out;
 use crate::picture::Outlook;
 use crate::scene::Files;
+use crate::show::GridLook;
 use crate::start::plugins;
 
 pub(super) const READY: Outlook = Outlook {
@@ -82,7 +83,7 @@ pub(crate) fn round(app: &mut App) -> bool {
 }
 
 /// Works until nothing asks for a picture, and says whether that happens.
-fn rests(app: &mut App) -> bool {
+pub(crate) fn rests(app: &mut App) -> bool {
     (0..30).any(|_| !round(app))
 }
 
@@ -267,7 +268,8 @@ fn every_kind_of_asset_has_its_place() {
     draws::<ColorMaterial>(&mut app, left);
     draws::<SpriteMeshMaterial>(&mut app, left);
     draws::<TilemapChunkMaterial>(&mut app, left);
-    assert_eq!(all - kinds.len(), 14, "one of these has another name");
+    draws::<GridLook>(&mut app, left);
+    assert_eq!(all - kinds.len(), 15, "one of these has another name");
     kinds.sort_unstable();
     // Things are made from these, or they move things, and that is seen on the things.
     let not_drawn = [
@@ -282,6 +284,8 @@ fn every_kind_of_asset_has_its_place() {
         "bevy_gltf::assets::GltfPrimitive",
         "bevy_gltf::assets::GltfSkin",
         "bevy_gltf::material::GltfMaterial",
+        // Whoever changes the edges of the triangles asks, see `show/shading.rs`.
+        "bevy_pbr::wireframe::WireframeMaterial",
         "bevy_scene::scene_patch::SceneListPatch",
         "bevy_scene::scene_patch::ScenePatch",
         "bevy_world_serialization::dynamic_world::DynamicWorld",

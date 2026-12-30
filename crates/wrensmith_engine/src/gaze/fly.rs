@@ -8,7 +8,7 @@ use bevy::camera_controller::free_camera::{
     FreeCamera, FreeCameraState, run_freecamera_controller,
 };
 use bevy::ecs::bundle::Bundle;
-use bevy::ecs::change_detection::{Res, ResMut};
+use bevy::ecs::change_detection::{DetectChangesMut as _, Res, ResMut};
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;

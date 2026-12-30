@@ -63,8 +63,8 @@ pub struct ReadSelection {
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct Selection {
-    /// The things, in the order in which they were selected. The last one gives the handles their
-    /// place.
+    /// The things, in the order in which they were selected. The last one gives the handles its
+    /// own axes.
     pub things: Vec<ThingNumber>,
 }
 

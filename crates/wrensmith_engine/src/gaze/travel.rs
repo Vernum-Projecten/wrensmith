@@ -10,7 +10,7 @@ use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
-use bevy::math::curve::{Curve as _, EaseFunction, EasingCurve};
+use bevy::curve::{Curve as _, EaseFunction, EasingCurve};
 use bevy::time::{Real, Time};
 use wrensmith_link::message::ViewSide;
 

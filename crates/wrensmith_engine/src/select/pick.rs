@@ -18,7 +18,7 @@ use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::{Or, With, Without};
 use bevy::ecs::system::{In, Query, SystemParam};
 use bevy::light::{DirectionalLight, PointLight, RectLight, SpotLight};
-use bevy::math::bounding::{Aabb3d, RayCast3d};
+use bevy::shape::{Aabb3d, RayCast3d};
 use bevy::math::{Rect, Vec2, Vec3};
 use bevy::mesh::skinning::SkinnedMesh;
 use bevy::mesh::{Mesh2d, Mesh3d};
@@ -65,6 +65,17 @@ pub(crate) struct Marks<'w, 's> {
 }
 
 impl Marks<'_, '_> {
+    /// Whether something is a light.
+    pub(crate) fn is_light(&self, entity: Entity) -> bool {
+        self.lights.contains(entity)
+    }
+
+    /// Whether something has a mark that shows.
+    pub(crate) fn contains(&self, entity: Entity) -> bool {
+        (self.shown.lights && self.lights.contains(entity))
+            || (self.shown.cameras && self.cameras.contains(entity))
+    }
+
     /// Returns each one that shows, with its place.
     pub(crate) fn iter(&self) -> impl Iterator<Item = (Entity, &GlobalTransform, Mark)> {
         let lights = self.lights.iter().map(|light| (light, Mark::Light));
@@ -162,7 +173,7 @@ fn distance_to(ray: Ray3d, size: &Aabb, place: &GlobalTransform) -> Option<f32> 
         max: size.max(),
     };
     let inside = cast.aabb_intersection_at(&size)?;
-    let hit = place.transform_point(start + direction * inside);
+    let hit = place.transform_point(start + *direction * inside);
     Some(hit.distance(ray.origin))
 }
 

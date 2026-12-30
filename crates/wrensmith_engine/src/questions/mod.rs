@@ -7,6 +7,7 @@ mod reading;
 mod scenes;
 #[cfg(test)]
 mod tests;
+mod viewing;
 mod words;
 
 use std::collections::VecDeque;
@@ -28,6 +29,9 @@ use crate::pace::Redraw;
 use crate::scene::{self, Files, Opened, Scenes, ShownScene};
 use crate::trouble::Trouble;
 use reading::Reading;
+pub(crate) use viewing::tell as tell_view;
+#[cfg(test)]
+pub(crate) use viewing::{change as change_view, move_camera, move_things, select as select_things};
 
 /// The rounds in which Bevy forgets the files of a project that was closed. It drops them in the
 /// round after the last thing that uses them is gone, and a file with the same name in the next
@@ -180,6 +184,20 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         }
         Asked::ListSteps(question, reply) => {
             answer(reply, || scenes::list_steps(world, &question));
+        }
+        Asked::ReadView(_, reply) => answer(reply, || Ok(viewing::state(world))),
+        Asked::ChangeView(question, reply) => {
+            answer(reply, || viewing::change(world, &question.changes));
+        }
+        Asked::MoveCamera(question, reply) => {
+            answer(reply, || viewing::move_camera(world, &question.to));
+        }
+        Asked::Select(question, reply) => answer(reply, || viewing::select(world, question)),
+        Asked::ReadSelection(question, reply) => {
+            answer(reply, || viewing::selection(world, &question));
+        }
+        Asked::MoveThings(question, reply) => {
+            answer(reply, || viewing::move_things(world, &question));
         }
         // The main loop answers `End`. Dropping a newer question says that there is no answer.
         _ => {}

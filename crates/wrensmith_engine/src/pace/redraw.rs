@@ -4,7 +4,7 @@
 use std::any::TypeId;
 
 use bevy::app::{App, First, Last};
-use bevy::asset::{Asset, AssetEvent};
+use bevy::asset::{Asset, AssetEvent, Handle};
 use bevy::camera::ClearColor;
 use bevy::camera::primitives::{Aabb, CascadesFrusta};
 use bevy::camera::visibility::{
@@ -21,7 +21,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{In, IntoSystem as _, Local, SystemChangeTick};
 use bevy::ecs::world::World;
-use bevy::gizmos::GizmoAsset;
+use bevy::gizmos::{GizmoAsset, GizmoHandles};
 use bevy::image::{Image, TextureAtlasLayout};
 use bevy::light::atmosphere::ScatteringMedium;
 use bevy::light::cluster::Clusters;
@@ -39,6 +39,7 @@ use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
 
 use crate::picture::Outlook;
+use crate::show::{GridLook, Helper};
 
 /// How many more pictures follow the last change. Bevy needs up to two to bring in a picture or a
 /// material whose parts came later.
@@ -105,7 +106,7 @@ pub(super) fn add_to(app: &mut App) {
                 notice_asset::<Mesh>,
                 notice_asset::<SkinnedMeshInverseBindposes>,
                 notice_asset::<Font>,
-                notice_asset::<GizmoAsset>,
+                notice_lines,
                 notice_asset::<ScatteringMedium>,
                 notice_asset::<Shader>,
                 notice_asset::<ShaderBuffer>,
@@ -116,6 +117,7 @@ pub(super) fn add_to(app: &mut App) {
                 notice_asset::<ColorMaterial>,
                 notice_asset::<SpriteMeshMaterial>,
                 notice_asset::<TilemapChunkMaterial>,
+                notice_asset::<GridLook>,
             ),
         ),
     );
@@ -148,10 +150,15 @@ fn notice_requests(mut requests: MessageReader<RequestRedraw>, mut redraw: ResMu
 fn notice_things(world: &World, ticks: SystemChangeTick, mut seen: Local<Seen>) -> bool {
     let place = world.component_id::<GlobalTransform>();
     let archetypes = world.archetypes();
+    let helper = world.component_id::<Helper>();
     let mut changed = false;
     seen.0.resize_with(archetypes.len(), Default::default);
     for (archetype, seen) in archetypes.iter().zip(&mut seen.0) {
         if !place.is_some_and(|place| archetype.contains(place)) {
+            continue;
+        }
+        // Whoever changes what they follow asks for a picture.
+        if helper.is_some_and(|helper| archetype.contains(helper)) {
             continue;
         }
         // What loses a component or goes away leaves its archetype. What comes in its place in
@@ -231,6 +238,24 @@ fn notice_surroundings(
 
 fn notice_asset<A: Asset>(mut events: MessageReader<AssetEvent<A>>, mut redraw: ResMut<Redraw>) {
     if events.read().count() > 0 {
+        redraw.ask();
+    }
+}
+
+/// Notices lines that something in the scene keeps. The ones that a system draws anew in each round
+/// are always new for Bevy, and that system asks when they really are.
+fn notice_lines(
+    mut events: MessageReader<AssetEvent<GizmoAsset>>,
+    drawn: Option<Res<GizmoHandles>>,
+    mut redraw: ResMut<Redraw>,
+) {
+    let mut drawn = drawn.iter().flat_map(|drawn| drawn.handles().values());
+    let drawn: Vec<_> = drawn.by_ref().flatten().map(Handle::id).collect();
+    let is_kept = |event: &AssetEvent<GizmoAsset>| match event {
+        AssetEvent::Added { id } | AssetEvent::Modified { id } => !drawn.contains(id),
+        _ => true,
+    };
+    if events.read().filter(|event| is_kept(event)).count() > 0 {
         redraw.ask();
     }
 }

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
-    Button, Event, Input, InputNumber, LoadScene, Loaded, OpenProject, PixelSize, Point, ViewSize,
+    Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point, ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -184,9 +184,12 @@ pub(crate) fn pointer(x: f32, y: f32) -> Input {
     Input::PointerMoved { to }
 }
 
+/// A key that no tool of the view uses, so that a picture comes and nothing else happens. A button
+/// of the pointer would select something.
 pub(crate) const fn press(down: bool) -> Input {
-    let button = Button::Left;
-    Input::Button { button, down }
+    let key = Key::Named(NamedKey::Space);
+    let again = false;
+    Input::Key { key, down, again }
 }
 
 impl Running {
@@ -277,7 +280,7 @@ impl Running {
         self.preparing.get()
     }
 
-    /// Presses or releases the button of the pointer, and counts the pictures around that.
+    /// Presses or releases a key, and counts the pictures around that.
     ///
     /// Pictures come in the order in which they are drawn, and each one says which input it shows.
     /// So nothing here depends on how long a picture takes.

@@ -254,7 +254,7 @@ fn last_picture(running: &Running) -> Instant {
 }
 
 /// Saves the picture when nothing changes any more.
-fn save(running: &Running, file: &Path) -> Outcome {
+pub(crate) fn save(running: &Running, file: &Path) -> Outcome {
     let picture = running.settle()?;
     let size = Extent3d {
         width: picture.size().width(),

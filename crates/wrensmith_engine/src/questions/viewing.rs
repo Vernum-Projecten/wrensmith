@@ -1,0 +1,323 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The view and the selection, for whoever asks: the app, its menus or an agent.
+
+use bevy::ecs::query::With;
+use bevy::ecs::system::RunSystemOnce as _;
+use bevy::ecs::world::World;
+use bevy::math::{Dir3, EulerRot, Quat, Vec2, Vec3};
+use bevy::transform::components::Transform;
+use wrensmith_link::engine::Link;
+use wrensmith_link::message::{
+    Amount, CameraMove, CameraStand, Event, HandleSpace, HandleTool, HelperKind, MoveThings,
+    PathInProject, Point, Position, ReadSelection, Refusal, SceneEdited, Select, SelectWhat,
+    Selection, Shading, ThingMove, ViewChange, ViewSide, ViewState,
+};
+use wrensmith_scene::ThingId;
+
+use super::words;
+use crate::gaze::{Eye, Look, SPEEDS, Speed, go, now, turn_of};
+use crate::pace::Redraw;
+use crate::scene::{Scenes, ShownScene};
+use crate::select::{self, Bodies, Selected};
+use crate::show::Shown;
+use crate::tools::{self, Group, Shift, Tools};
+use crate::view::{self, ViewCamera};
+
+/// Returns how the view stands. Before there is a camera, it is the usual one.
+pub(super) fn state(world: &mut World) -> ViewState {
+    let mut state = ViewState::default();
+    let tools = *world.resource::<Tools>();
+    state.tool = tools.tool;
+    state.space = tools.space;
+    state.snaps = tools.snaps;
+    state.steps = tools.steps;
+    let shown = *world.resource::<Shown>();
+    state.shading = shown.shading;
+    state.has_wireframe = shown.has_wireframe;
+    state.grid = shown.grid;
+    state.lights = shown.lights;
+    state.cameras = shown.cameras;
+    state.speed = Amount::new(world.resource::<Speed>().0).unwrap_or_default();
+    let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
+    if let Ok(camera) = cameras.single_mut(world) {
+        state.is_flat = camera.is_flat;
+        state.side = camera.gaze.side;
+        state.camera = CameraStand {
+            at: position(camera.place.translation),
+            target: position(camera.look().target),
+        };
+    }
+    state
+}
+
+fn position(place: Vec3) -> Position {
+    Position::new(place.x, place.y, place.z).unwrap_or_default()
+}
+
+/// Tells the app how the view stands when that is new. Returns what the app knows now.
+pub(crate) fn tell(world: &mut World, link: &Link, known: Option<ViewState>) -> Option<ViewState> {
+    let state = state(world);
+    if known == Some(state) || link.tell(Event::ViewChanged { state }).is_err() {
+        return known;
+    }
+    Some(state)
+}
+
+pub(crate) fn change(world: &mut World, changes: &[ViewChange]) -> Result<ViewState, Refusal> {
+    let mut tools = *world.resource::<Tools>();
+    let mut shown = *world.resource::<Shown>();
+    let mut speed = *world.resource::<Speed>();
+    let is_step = |step: Amount| (step.get() > 0.0).then_some(());
+    for change in changes {
+        match *change {
+            ViewChange::Tool(tool) if tool != HandleTool::Unknown => tools.tool = tool,
+            ViewChange::Space(space) if space != HandleSpace::Unknown => tools.space = space,
+            ViewChange::Snaps(snaps) => tools.snaps = snaps,
+            ViewChange::Steps(steps) => {
+                let all = [steps.distance, steps.angle, steps.scale];
+                let are_steps: Option<()> = all.into_iter().map(is_step).collect();
+                are_steps.ok_or(Refusal::NotUnderstood)?;
+                tools.steps = steps;
+            }
+            ViewChange::Shading(Shading::Wireframe) if !shown.has_wireframe => {
+                return Err(Refusal::NotOnThisCard);
+            }
+            ViewChange::Shading(shading) if shading != Shading::Unknown => shown.shading = shading,
+            ViewChange::Helper { kind, shown: is } => match kind {
+                HelperKind::Grid => shown.grid = is,
+                HelperKind::Lights => shown.lights = is,
+                HelperKind::Cameras => shown.cameras = is,
+                _ => return Err(Refusal::NotUnderstood),
+            },
+            ViewChange::Speed(wanted) => {
+                is_step(wanted).ok_or(Refusal::NotUnderstood)?;
+                speed = Speed(wanted.get().clamp(SPEEDS.0, SPEEDS.1));
+            }
+            _ => return Err(Refusal::NotUnderstood),
+        }
+    }
+    world.insert_resource(tools);
+    world.insert_resource(shown);
+    world.insert_resource(speed);
+    world.resource_mut::<Redraw>().ask();
+    Ok(state(world))
+}
+
+pub(crate) fn move_camera(world: &mut World, to: &CameraMove) -> Result<ViewState, Refusal> {
+    let Some((look, side)) = now(world) else {
+        return Ok(state(world));
+    };
+    match to {
+        CameraMove::Selection => {
+            let scene = world.resource::<Scenes>().shown().cloned();
+            let selected = world.resource::<Selected>();
+            let things = scene.map_or_else(Vec::new, |scene| selected.of(&scene).to_vec());
+            show_things(world, &things)?;
+        }
+        CameraMove::Things(things) => {
+            if things.is_empty() {
+                return Err(Refusal::NoSuchThing);
+            }
+            show_things(world, &words::things(things))?;
+        }
+        CameraMove::Everything => show_things(world, &[])?,
+        CameraMove::Side(side) => {
+            if *side == ViewSide::Unknown || is_flat(world) {
+                return Err(Refusal::NotUnderstood);
+            }
+            let turn = turn_of(*side).unwrap_or(look.turn);
+            go(world, Look { turn, ..look }, *side);
+        }
+        CameraMove::Stand(stand) => stand_at(world, look, *stand)?,
+        CameraMove::Orbit { right, up } => {
+            if is_flat(world) {
+                return Err(Refusal::NotUnderstood);
+            }
+            let turn = turned(look.turn, right.get(), up.get());
+            go(world, Look { turn, ..look }, ViewSide::Free);
+        }
+        CameraMove::Pan { right, up } => {
+            let unit = look.height / view::height(world);
+            let by = look.turn * (Vec3::new(right.get(), up.get(), 0.0) * unit);
+            let target = look.target + by;
+            go(world, Look { target, ..look }, side);
+        }
+        CameraMove::Zoom { factor } => {
+            if factor.get() <= 0.0 {
+                return Err(Refusal::NotUnderstood);
+            }
+            go(world, look.nearer(look.target, factor.get()), side);
+        }
+        _ => return Err(Refusal::NotUnderstood),
+    }
+    Ok(state(world))
+}
+
+fn is_flat(world: &mut World) -> bool {
+    let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
+    cameras.single_mut(world).is_ok_and(|camera| camera.is_flat)
+}
+
+/// Turns a camera around what it looks at, in degrees.
+fn turned(turn: Quat, right: f32, up: f32) -> Quat {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let (yaw, pitch, _) = turn.to_euler(EulerRot::YXZ);
+    let pitch = (pitch - (up % 360.0).to_radians()).clamp(-FRAC_PI_2, FRAC_PI_2);
+    let yaw = (yaw + (right % 360.0).to_radians()) % TAU;
+    Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.0)
+}
+
+fn stand_at(world: &mut World, look: Look, stand: CameraStand) -> Result<(), Refusal> {
+    let (at, target) = (Vec3::from(stand.at.get()), Vec3::from(stand.target.get()));
+    if is_flat(world) {
+        go(world, Look { target, ..look }, ViewSide::Free);
+        return Ok(());
+    }
+    let direction = Dir3::new(target - at).map_err(|_same| Refusal::NotUnderstood)?;
+    let turn = Transform::default()
+        .looking_to(direction, Vec3::Y)
+        .rotation;
+    let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
+    let height = cameras
+        .single_mut(world)
+        .map_or(look.height, |camera| camera.height_at(at.distance(target)));
+    let look = Look {
+        target,
+        turn,
+        height,
+    };
+    go(world, look, ViewSide::Free);
+    Ok(())
+}
+
+/// Goes to some things, or to the whole scene without one.
+fn show_things(world: &mut World, things: &[ThingId]) -> Result<(), Refusal> {
+    let shown = world.resource::<ShownScene>();
+    let mut entities = Vec::with_capacity(things.len());
+    for thing in things {
+        entities.push(shown.entity_of(*thing).ok_or(Refusal::NoSuchThing)?);
+    }
+    let is_whole = entities.is_empty();
+    if is_whole {
+        entities = shown.entities().collect();
+    }
+    let body = move |bodies: Bodies| {
+        // A sun can stand far away from everything that it shines on.
+        let seen = entities.iter().filter(|entity| bodies.parts(**entity).next().is_some());
+        let seen: Vec<_> = seen.collect();
+        let all: Vec<_> = if seen.is_empty() || !is_whole {
+            entities.iter().collect()
+        } else {
+            seen
+        };
+        let all = all.into_iter().filter_map(|entity| bodies.body(*entity));
+        all.reduce(select::Body::with)
+    };
+    let body = world.run_system_once(body).ok().flatten();
+    let (Some(body), Some((look, side))) = (body, now(world)) else {
+        return Ok(());
+    };
+    let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
+    if let Ok(camera) = cameras.single_mut(world) {
+        // Something without a body is shown with a metre around it.
+        let radius = if body.radius() > 1e-4 {
+            body.radius()
+        } else if camera.is_flat {
+            100.0
+        } else {
+            1.0
+        };
+        let height = camera.height_for(radius);
+        let target = body.middle();
+        go(world, Look { target, height, ..look }, side);
+    }
+    Ok(())
+}
+
+pub(crate) fn select(world: &mut World, question: Select) -> Result<Selection, Refusal> {
+    let scene = &question.scene;
+    let document = world.resource::<Scenes>().get(scene);
+    let document = document.ok_or(Refusal::SceneNotOpen)?.scene.document();
+    match question.what {
+        SelectWhat::Things(things) => {
+            let things = words::things(&things);
+            if things.iter().any(|thing| document.thing(*thing).is_none()) {
+                return Err(Refusal::NoSuchThing);
+            }
+            select::select(world, scene, things, question.how);
+        }
+        SelectWhat::All => {
+            let things = document.all_things();
+            select::select(world, scene, things, question.how);
+        }
+        SelectWhat::At(at) => {
+            let at = in_view(world, scene, at)?;
+            select::select_at(world, at, question.how);
+        }
+        SelectWhat::Between(one, other) => {
+            let corners = (in_view(world, scene, one)?, in_view(world, scene, other)?);
+            select::select_between(world, corners, question.how);
+        }
+        _ => return Err(Refusal::NotUnderstood),
+    }
+    Ok(world.resource::<Selected>().message(scene))
+}
+
+/// Returns a place in the view in units of the interface.
+fn in_view(world: &mut World, scene: &PathInProject, at: Point) -> Result<Vec2, Refusal> {
+    if world.resource::<Scenes>().shown() != Some(scene) {
+        return Err(Refusal::NotInView);
+    }
+    Ok(Vec2::new(at.x(), at.y()) / view::scale(world))
+}
+
+pub(super) fn selection(world: &World, question: &ReadSelection) -> Result<Selection, Refusal> {
+    let scenes = world.resource::<Scenes>();
+    let opened = scenes.get(&question.scene);
+    opened.ok_or(Refusal::SceneNotOpen)?;
+    Ok(world.resource::<Selected>().message(&question.scene))
+}
+
+/// Moves, turns or scales things, as the handles do.
+pub(crate) fn move_things(
+    world: &mut World,
+    question: &MoveThings,
+) -> Result<SceneEdited, Refusal> {
+    let scene = &question.scene;
+    let scenes = world.resource::<Scenes>();
+    let document = scenes.get(scene).ok_or(Refusal::SceneNotOpen)?.scene.document();
+    let things = words::things(&question.things);
+    if things.is_empty() || things.iter().any(|thing| document.thing(*thing).is_none()) {
+        return Err(Refusal::NoSuchThing);
+    }
+    if scenes.shown() != Some(scene) {
+        return Err(Refusal::NotInView);
+    }
+    let author = words::author(&question.author).ok_or(Refusal::NotUnderstood)?;
+    // Something without a place cannot move, such as a thing that only holds settings.
+    let group = Group::of(world, &things).ok_or(Refusal::NoSuchThing)?;
+    let axes = match question.space {
+        HandleSpace::World => Quat::IDENTITY,
+        HandleSpace::Local => group.turn,
+        _ => return Err(Refusal::NotUnderstood),
+    };
+    let by = match question.by {
+        ThingMove::Move(by) => Shift::Move(axes * Vec3::from(by.get())),
+        ThingMove::Turn { axis, degrees } => {
+            let axis = Dir3::new(axes * Vec3::from(axis.get()));
+            let axis = axis.map_err(|_nothing| Refusal::NotUnderstood)?;
+            let angle = (degrees.get() % 360.0).to_radians();
+            Shift::Turn(Quat::from_axis_angle(*axis, angle))
+        }
+        ThingMove::Scale(by) => Shift::Scale(Vec3::from(by.get()), group.turn),
+        _ => return Err(Refusal::NotUnderstood),
+    };
+    let done = tools::shift(world, scene, &group, by, author, None);
+    let done = done.ok_or(Refusal::SceneNotOpen)?;
+    let done = done.map_err(|error| words::refused(&error))?;
+    let opened = world.resource::<Scenes>().get(scene);
+    let opened = opened.ok_or(Refusal::SceneNotOpen)?;
+    Ok(super::scenes::answer(&opened.scene, done).0)
+}

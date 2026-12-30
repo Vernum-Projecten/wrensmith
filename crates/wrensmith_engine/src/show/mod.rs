@@ -15,6 +15,9 @@ use bevy::ecs::component::Component;
 use bevy::ecs::resource::Resource;
 use wrensmith_link::message::Shading;
 
+pub(crate) use grid::GridLook;
+pub(crate) use marks::unit_at;
+
 /// It needs the part of Bevy that draws.
 pub(crate) struct ShowPlugin;
 

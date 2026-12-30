@@ -21,9 +21,7 @@ use bevy::window::{
 use wrensmith_link::message::{InputNumber, ViewSize};
 
 use crate::input;
-#[cfg(test)]
-pub(crate) use camera::ViewCamera;
-pub(crate) use camera::{Stand, first_stand, look};
+pub(crate) use camera::{Stand, ViewCamera, first_stand, look};
 
 pub(crate) struct ViewPlugin;
 
@@ -67,6 +65,18 @@ pub(crate) fn note_input(world: &mut World, number: InputNumber) {
 pub(crate) fn window(world: &mut World) -> Option<Entity> {
     let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
     windows.single(world).ok()
+}
+
+/// Returns how many pixels one unit of the interface is.
+pub(crate) fn scale(world: &World) -> f32 {
+    let target = world.resource::<View>().target.as_ref();
+    target.map_or(1.0, |target| target.scale_factor)
+}
+
+/// Returns how high the view is, in units of the interface.
+pub(crate) fn height(world: &mut World) -> f32 {
+    let window = window(world).and_then(|window| world.get::<Window>(window));
+    window.map_or(1.0, |window| window.resolution.height().max(1.0))
 }
 
 /// Makes the picture before anything is drawn into it.

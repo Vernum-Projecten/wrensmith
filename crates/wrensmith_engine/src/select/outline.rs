@@ -15,7 +15,7 @@ use bevy::asset::embedded_asset;
 use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{
-    Camera, Camera2d, Camera3d, CameraOutputMode, CameraUpdateSystems, ClearColorConfig,
+    Camera, Camera2d, Camera3d, CameraMainTextureUsages, CameraOutputMode, CameraUpdateSystems, ClearColorConfig,
     Projection, RenderTarget,
 };
 use bevy::color::{Alpha as _, Color, ColorToComponents as _};
@@ -32,7 +32,7 @@ use bevy::ecs::system::{BoxedSystem, Commands, EntityCommands, Query};
 use bevy::math::Vec4;
 use bevy::render::RenderApp;
 use bevy::render::extract_component::ExtractComponent;
-use bevy::render::render_resource::{BlendState, ShaderType};
+use bevy::render::render_resource::{BlendState, ShaderType, TextureUsages};
 use bevy::shader::ShaderRef;
 use bevy::transform::components::Transform;
 
@@ -224,9 +224,12 @@ fn see_selection(
                 SelectionCamera,
                 adding_camera(),
                 *view_place,
-                view_lens.clone(),
+                Projection::clone(&view_lens),
                 RenderLayers::layer(LAYER),
                 Tonemapping::None,
+                // Cameras with the same usages and the same target draw into one texture, and only
+                // the first one clears it. This one has to see nothing but the selection.
+                CameraMainTextureUsages::default().with(TextureUsages::COPY_DST),
             ));
             if view_is_flat {
                 follower.insert(Camera2d);
@@ -247,7 +250,7 @@ fn see_selection(
     }
     place.set_if_neq(*view_place);
     if view_lens.is_changed() {
-        *lens = view_lens.clone();
+        *lens = Projection::clone(&view_lens);
     }
     if target.as_ref().is_some_and(|target| target.is_changed()) {
         draw_into(&mut commands.entity(entity), target.as_deref(), is_flat);

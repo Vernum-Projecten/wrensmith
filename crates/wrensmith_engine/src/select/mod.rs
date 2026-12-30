@@ -25,6 +25,7 @@ use wrensmith_scene::ThingId;
 use crate::pace::Redraw;
 use crate::scene::Scenes;
 pub(crate) use body::{Body, Bodies};
+pub(crate) use outline::COLOUR;
 pub(crate) use pick::{Mark, Marks, Picker};
 
 /// A click so near to the last one means the same place, in units of the interface.
@@ -110,8 +111,7 @@ impl Selected {
         Selection::new(things.map(|thing| ThingNumber(thing.number())).collect())
     }
 
-    /// Tells the app what else is selected, as far as it takes news now.
-    pub(crate) fn tell(&mut self, link: &Link) {
+    fn tell_waiting(&mut self, link: &Link) {
         while let Some(scene) = self.waiting.front() {
             let event = Event::SelectionChanged {
                 scene: scene.clone(),
@@ -122,6 +122,14 @@ impl Selected {
             }
             self.waiting.pop_front();
         }
+    }
+}
+
+/// Tells the app what else is selected, as far as it takes news now.
+pub(crate) fn tell(world: &mut World, link: &Link) {
+    // Asking for it to change it is a change for Bevy, and then the view would never rest.
+    if !world.resource::<Selected>().waiting.is_empty() {
+        world.resource_mut::<Selected>().tell_waiting(link);
     }
 }
 

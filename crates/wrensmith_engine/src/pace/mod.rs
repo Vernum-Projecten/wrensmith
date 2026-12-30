@@ -25,7 +25,7 @@ use crate::questions::Questions;
 use crate::scene::{Files, Problems, Scenes};
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
-use crate::{disk, input, picture, questions, view};
+use crate::{disk, input, picture, questions, select, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -65,6 +65,7 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     app.update();
     let mut clock = Clock::new(Instant::now());
     let mut told_late = false;
+    let mut told_view = None;
     loop {
         let heard = match listen(app, link, &clock) {
             Ok(heard) => heard,
@@ -91,6 +92,8 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             return Ended::Broken(why);
         }
         app.world_mut().resource_mut::<Scenes>().tell(link);
+        select::tell(app.world_mut(), link);
+        told_view = questions::tell_view(app.world_mut(), link, told_view);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {

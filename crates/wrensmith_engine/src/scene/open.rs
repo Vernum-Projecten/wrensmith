@@ -204,7 +204,9 @@ pub(crate) fn edit<T, E>(
             shown::follow(world, path, opened.scene.document(), &changes);
             world.resource_mut::<Redraw>().ask();
         }
-        world.resource_mut::<Selected>().forget(path, &changes.removed);
+        if !changes.removed.is_empty() {
+            world.resource_mut::<Selected>().forget(path, &changes.removed);
+        }
         if is_different || !changes.is_empty() {
             scenes.tell_later(path, to_message(changes));
         }
