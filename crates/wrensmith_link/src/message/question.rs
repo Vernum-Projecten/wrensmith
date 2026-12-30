@@ -6,6 +6,11 @@ use std::fmt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::scene::{
+    AnswerFileChange, CopiedThings, CopyThings, EditScene, ForgetWork, GoToStep, KeepWork,
+    ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene, SceneEdited, SceneState, Steps,
+    ThingContent, Things, Undo,
+};
 use super::{PathInProject, ProjectFolder};
 use crate::engine::{Reply, ReplySlip};
 
@@ -78,6 +83,19 @@ questions! {
     LoadScene => Loaded, "load_scene";
     CloseScene => Done, "close_scene";
     End => Done, "end";
+    EditScene => SceneEdited, "edit_scene";
+    Undo => SceneEdited, "undo";
+    Redo => SceneEdited, "redo";
+    GoToStep => SceneEdited, "go_to_step";
+    LookAtScene => SceneState, "look_at_scene";
+    SaveScene => SceneState, "save_scene";
+    AnswerFileChange => SceneEdited, "answer_file_change";
+    ListThings => Things, "list_things";
+    ReadThing => ThingContent, "read_thing";
+    CopyThings => CopiedThings, "copy_things";
+    ListSteps => Steps, "list_steps";
+    KeepWork => Done, "keep_work";
+    ForgetWork => Done, "forget_work";
 }
 
 /// It worked, and there is nothing more to say.
@@ -112,17 +130,33 @@ impl Loaded {
 
 /// Opens a project. The one that is open closes first with its scenes, also when the new one
 /// cannot be opened.
+///
+/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
+/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct OpenProject {
     /// Its folder.
     pub folder: ProjectFolder,
+    /// What happens to unsaved edits.
+    #[serde(default)]
+    pub unsaved: UnsavedEdits,
 }
 
 /// Closes the project and its scenes. It works too when none is open.
+///
+/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
+/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct CloseProject {}
+pub struct CloseProject {
+    /// What happens to unsaved edits.
+    #[serde(default)]
+    pub unsaved: UnsavedEdits,
+}
 
 /// Opens a scene and shows it in the view. A scene that is open already is shown again.
+///
+/// Each file is open once. For another name of an open one, such as a link,
+/// [`Refusal::OpenAs`](super::Refusal::OpenAs) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct LoadScene {
     /// The file of the scene.
@@ -130,10 +164,28 @@ pub struct LoadScene {
 }
 
 /// Closes a scene. When it is the one in the view, the view is empty afterwards.
+///
+/// Saves on their way end first. When a scene has unsaved edits then, nothing closes and
+/// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CloseScene {
     /// The file of the scene.
     pub scene: PathInProject,
+    /// What happens to unsaved edits.
+    #[serde(default)]
+    pub unsaved: UnsavedEdits,
+}
+
+/// What happens to the unsaved edits of a scene that closes.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum UnsavedEdits {
+    /// The scene stays open while it has some, so nothing is lost before a person decides.
+    #[default]
+    Keep,
+    /// They are thrown away, because the person wants that.
+    ThrowAway,
 }
 
 /// Ends the engine in good order. It answers, says goodbye and ends its process.

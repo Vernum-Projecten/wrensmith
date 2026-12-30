@@ -233,12 +233,17 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     running.load("assets/a.bsn")?;
     wait_for_readers(&running)?;
     running.load("assets/small.bsn")?;
+    let about_the_computer = [
+        ReasonCode::DrawnByTheProcessor,
+        ReasonCode::SpritesMisplaced,
+    ]
+    .map(|code| Some(Reason::new(code)));
     let until = Instant::now() + Slow::TIME;
     while Instant::now() < until {
         match running.news() {
             Some(News::Gone { state, .. }) => return Err(format!("it ended: {state:?}").into()),
             Some(News::Event(Event::Problem { text, reason, .. }))
-                if reason != Some(Reason::new(ReasonCode::DrawnByTheProcessor)) =>
+                if !about_the_computer.contains(&reason) =>
             {
                 return Err(text.as_str().into());
             }

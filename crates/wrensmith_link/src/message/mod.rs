@@ -32,6 +32,7 @@ mod place;
 mod question;
 mod reason;
 mod refusal;
+mod scene;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -44,9 +45,17 @@ pub use path::{PathInProject, PathInProjectError};
 pub use place::{NotAbsolute, ProjectFolder};
 pub(crate) use question::{AnyQuestion, reply_to};
 pub use question::{
-    Asked, CloseProject, CloseScene, Done, End, LoadScene, Loaded, OpenProject, QUESTIONS, Question,
+    Asked, CloseProject, CloseScene, Done, End, LoadScene, Loaded, OpenProject, QUESTIONS,
+    Question, UnsavedEdits,
 };
 pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
+pub use scene::{
+    AnswerFileChange, CopiedThings, CopyThings, EditScene, FileAnswer, ForgetWork, GoToStep,
+    KeepWork, ListSteps, ListThings, LookAtScene, PartInfo, ReadThing, Redo, RelatedInfo,
+    SaveScene, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneFile,
+    SceneState, SceneText, StepInfo, StepNumber, Steps, ThingContent, ThingHolder, ThingInfo,
+    ThingNumber, ThingParts, ThingPlace, Things, Undo, WorkFolder,
+};
 pub use text::{Text, TextTooLong};
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};

@@ -10,7 +10,8 @@
 //! - `start` finds the graphics card, builds the Bevy app and says how it all ends.
 //! - `pace` is the main loop. It decides when Bevy works and when it draws.
 //! - `questions` answers what the app asks.
-//! - `scene` reads scene files and holds the open scenes.
+//! - `scene` holds the open scenes, and lets the view follow each edit of them.
+//! - `disk` saves scenes, keeps unsaved edits for a crash, and notices changes from outside.
 //! - `view` is the picture and the camera in it.
 //! - `picture` copies what the graphics card drew and hands it to the app.
 //! - `input` turns the mouse and the keys into the events of Bevy.
@@ -40,6 +41,9 @@
     )
 )]
 
+#[cfg(test)]
+mod desk;
+mod disk;
 mod input;
 mod pace;
 mod picture;

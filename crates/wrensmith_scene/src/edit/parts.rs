@@ -3,6 +3,7 @@
 
 //! Adding, changing and removing the parts of a thing.
 
+use wrensmith_bsn::trivia::ends_in_line_comment;
 use wrensmith_bsn::{Limits, PartKind, read_part};
 
 use super::error::Step;
@@ -70,11 +71,38 @@ impl Work<'_> {
                     indent: &indent,
                     unit: &self.tree.unit,
                 };
-                fields::set(part.core(), steps, value, style)?
+                match fields::set(part.core(), steps, value, style) {
+                    Err(EditError::ValueNotWritten(there)) => {
+                        let (way, whole) = self
+                            .whole_value(thing, &key, steps, there, value)
+                            .ok_or(EditError::ValueNotWritten(there))?;
+                        fields::set(part.core(), way, &whole, style)?
+                    }
+                    done => done?,
+                }
             }
             None => fields::clear(part.core(), steps, self.tree.newline)?,
         };
         self.set_core(thing, at, &core)
+    }
+
+    /// Asks for the whole value around one that the file leaves out, with the way to it.
+    fn whole_value<'s>(
+        &self,
+        thing: ThingId,
+        key: &str,
+        steps: &'s [Step],
+        there: usize,
+        value: &str,
+    ) -> Option<(&'s [Step], String)> {
+        let (way, inside) = steps.split_at_checked(there.saturating_add(1))?;
+        let parts = self.thing(thing).ok()?.parts.iter();
+        let parts: Vec<&str> = parts
+            .filter(|part| part.key() == key)
+            .map(Part::core)
+            .collect();
+        let whole = self.types?.whole_value(&parts, way, inside, value)?;
+        Some((way, whole))
     }
 
     /// Reads a part that someone gives: a component, a template or another scene.
@@ -153,9 +181,8 @@ impl Work<'_> {
             found.list.is_none_or(|list| self.tree.is_in_lines(list))
         };
         let is_behind_comment = at.checked_sub(1).and_then(|at| parts.get(at));
-        let is_behind_comment = is_behind_comment.is_some_and(|part| {
-            wrensmith_bsn::trivia::ends_in_line_comment(part.last_text().as_str())
-        });
+        let is_behind_comment =
+            is_behind_comment.is_some_and(|part| ends_in_line_comment(part.last_text().as_str()));
         let line = format!("{newline}{indent}");
         let between = if in_lines || list.is_some() || is_behind_comment {
             Text::from(line)
@@ -193,14 +220,33 @@ impl Work<'_> {
         self.close_thing(thing)
     }
 
-    /// Removes a part. The comments that belong to nobody stay.
+    /// Removes a part with its comments. Those that belong to nobody stay.
     pub(crate) fn remove_part(&mut self, thing: ThingId, at: usize) -> Result<(), EditError> {
-        let newline = self.tree.newline;
+        let stays = self.part(thing, at)?.gap.as_str().to_owned();
+        self.cut_part(thing, at, &stays)
+    }
+
+    /// Removes a part, and leaves all comments where it stood.
+    pub(super) fn remove_but_comments(
+        &mut self,
+        thing: ThingId,
+        at: usize,
+    ) -> Result<(), EditError> {
         let part = self.part(thing, at)?;
-        let gap = part.gap.clone();
+        let gap = part.gap.as_str();
+        let needs_gap = has_comment(gap) || !part.lead().is_empty();
+        let gap = if needs_gap { gap } else { "" };
+        let stays = format!("{gap}{}{}", part.lead(), part.trail());
+        self.cut_part(thing, at, &stays)
+    }
+
+    /// Removes a part. When there are comments in `stays`, they take its place.
+    fn cut_part(&mut self, thing: ThingId, at: usize, stays: &str) -> Result<(), EditError> {
+        let newline = self.tree.newline;
+        let gap = self.part(thing, at)?.gap.clone();
         let next = self.thing(thing)?.parts.get(at.saturating_add(1)).cloned();
-        let loose = if has_comment(gap.as_str()) {
-            gap.as_str().trim_end_matches(SPACE).to_owned()
+        let loose = if has_comment(stays) {
+            stays.trim_end_matches(SPACE).to_owned()
         } else {
             String::new()
         };
@@ -211,6 +257,13 @@ impl Work<'_> {
             }
             return self.close_thing(thing);
         };
+        if at == 0 && !loose.is_empty() {
+            let mut frame = self.frame(thing)?;
+            let indent = self.tree.indent_of(thing);
+            let (lead, loose) = (frame.lead.as_str(), loose.trim_start_matches(SPACE));
+            frame.lead = Text::from(format!("{lead}{loose}{newline}{indent}"));
+            self.set_frame(thing, frame)?;
+        }
         next.gap = if at == 0 {
             Text::from(next.gap.as_str().trim_start_matches(SPACE))
         } else if !loose.is_empty() || has_comment(next.gap.as_str()) {
@@ -224,6 +277,11 @@ impl Work<'_> {
         } else {
             gap
         };
+        let parts = &self.thing(thing)?.parts;
+        let before = at.checked_sub(1).and_then(|before| parts.get(before));
+        if before.is_some_and(|part| ends_in_line_comment(part.last_text().as_str())) {
+            next.gap = Text::from(behind_line_comment(next.gap.as_str(), newline));
+        }
         self.put_parts(thing, at, 2, vec![next])
     }
 
@@ -261,12 +319,17 @@ impl Work<'_> {
         }
         let ends_open = self.ends_open(thing);
         if ends_open {
-            let rest = glue("//", frame.rest.as_str(), newline);
-            frame.rest = Text::from(rest.strip_prefix("//").unwrap_or(&rest));
+            frame.rest = Text::from(behind_line_comment(frame.rest.as_str(), newline));
         }
         frame.rest = Text::from(glue_separator(frame.rest.as_str(), newline));
         self.set_frame(thing, frame)
     }
+}
+
+/// Makes sure that a line comment does not swallow what comes behind it.
+fn behind_line_comment(text: &str, newline: &str) -> String {
+    let glued = glue("//", text, newline);
+    glued.strip_prefix("//").unwrap_or(&glued).to_owned()
 }
 
 /// Makes sure that a line comment does not swallow the `--` behind it.

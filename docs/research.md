@@ -12,7 +12,7 @@ Checked on 2026-12-29. Recheck a fact before relying on it in code or a release.
 - An official editor is the project's next priority and has no date. It is
   planned as "a normal Bevy app built on top of Bevy UI + BSN".
   <https://bevy.org/news/bevys-sixth-birthday/>
-- Bevy 0.20 has no built-in loader for `.bsn` files. Jackdaw brings its own.
+- Bevy 0.20 has no built-in loader for `.bsn` files.
   <https://bevy.org/news/bevy-0-20/>
 
 ### What Bevy 0.20 already has
@@ -59,6 +59,10 @@ What we met when it ran:
 - The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
   each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
   keeps the messages.
+- Bevy also makes the lists `EntitiesNeedingSpecialization` anew in each round. When a colour changed in a
+  round without drawing, the thing kept the place of its old material, and the next thing that got this
+  place was drawn in the wrong colour. We showed that on a Mac, by holding one round back. The engine keeps
+  these lists too (`redraw::keep_lists`).
 - Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
   option for it does nothing. It draws without the ones that are not ready. So a Mac never shows
   a picture with gaps, and tests on a Mac do not find that. `PipelineCache` tells which ones wait.
@@ -85,11 +89,9 @@ Read on 30 December 2026 on crates.io and in the source.
 | Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
 | --- | --- | --- | --- | --- |
 | [`bevy`](https://docs.rs/bevy/0.20.1/bevy/) | 0.20.1 | MIT or Apache-2.0 | Draws, with 12 of its features. The Bevy project | It is the engine |
-| [`jackdaw_bsn`](https://docs.rs/jackdaw_bsn/0.20.2/jackdaw_bsn/) | 0.20.2 | MIT or Apache-2.0 | Reads `.bsn`. An internal crate of Jackdaw | One folder, when Bevy has its own reader |
 | [`image`](https://docs.rs/image/0.25.10/image/), [`ktx2`](https://docs.rs/ktx2/0.5.0/ktx2/), [`base64`](https://docs.rs/base64/0.23.1/base64/) and [`percent-encoding`](https://docs.rs/percent-encoding/2.3.2/percent_encoding/) | 0.25.10, 0.5.0, 0.23.1, 2.3.2 | MIT or Apache-2.0, and `ktx2` Apache-2.0 only | Measure pictures, also inside a model. Bevy brings all four, so nothing new is compiled | Some lines |
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | Tells how much memory the engine and the computer have. Guillaume Gomez | One file |
 | [`libproc`](https://docs.rs/libproc/0.15.0/libproc/) | 0.15.0 | MIT | The memory of a process on macOS with what is packed. It needs `bindgen` and the tools of Xcode to build, on macOS only. Andrew Mackenzie | One function |
-| [`log`](https://docs.rs/log/0.4.35/log/) | 0.4.35 | MIT or Apache-2.0 | Hears the warnings of `jackdaw_bsn`. The Rust project | Some lines |
 
 - `ImageReader` of the crate `image` has limits (`image::Limits`), and Bevy 0.20.1 turns them off
   with `no_limits()`. `ImageLoaderSettings` has no way to turn them on, and models do not use it.
@@ -104,7 +106,6 @@ Read on 30 December 2026 on crates.io and in the source.
   engine turns `std` on. <https://docs.rs/wgpu/30.0.2/wgpu/struct.Device.html#method.push_error_scope>
 - `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
   `deny.toml` allows it.
-- `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.
 
 ### The engine in numbers
 
@@ -123,6 +124,28 @@ shadows.
 
 - From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
   empty picture, 254 ms until 400 cubes.
+
+**Edits of a scene with 100,000 flat pictures**, 14 MB of text, in a view of 640 by 400. Measured on 30
+December 2026 on the same computer with much other work, by `large::edits_of_a_large_scene`. "Answer" is
+what the app waits for over the link. The next picture has all of the edit.
+
+| What | Answer | Picture |
+| --- | --- | --- |
+| Open. With `jackdaw_bsn` it took 7.0 s | 0.6 s | |
+| One value | 14 ms the first time | 15 ms |
+| A step while dragging, the middle of 120, and the slowest 5% | 0.2 ms, 1.7 ms | |
+| Undo of the drag | 0.2 ms | 24 ms |
+| A value of 10,000 things | 60 ms | 89 ms |
+| Remove 10,000 things, and undo | 30 ms, 33 ms | 78 ms, 68 ms |
+| Move 10,000 things into another, and undo | 41 ms, 15 ms | 60 ms, 35 ms |
+| Copy one thing | 44 ms | 64 ms |
+| Save | 81 ms | |
+| Another program changes one value in the file | | 2.3 s, with 1 s for the file to be still |
+
+**The same pictures as before.** 55 scenes, with the 46 of Bevy's
+[#24233](https://github.com/bevyengine/bevy/pull/24233), were drawn by the engine with `jackdaw_bsn` and by the
+one with our own code, and compared point by point: no point differs. Four scenes that could not be read
+before can be read now: a value twice, `#Door` as a value, a range and a template at the start.
 - The first start of a program that was just built is slower: 0.5 to 0.9 seconds before it does
   anything, because macOS looks at a new file. Once, with many other builds running, it took 13.6
   seconds until the engine was in. That did not come back, and the cause is **not known**.
@@ -1410,6 +1433,29 @@ that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
 The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
+## Sprites with DirectX 12
+
+Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
+Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
+
+With two sprites in a scene, the one that Bevy draws last was missing. With three, the second stood in the
+place of the third, and the third was missing. A small program with only Bevy shows the same, with FXC and
+with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` are right.
+
+- **The cause:** naga, the part of wgpu that writes shaders for DirectX 12, adds the number of the first
+  instance at each use of `instance_index`. `sprite_material.wesl` of Bevy keeps that number in a `let`, so
+  it is added twice, and sprite 1 reads the place of sprite 2. We translated a small shader with both
+  versions: naga 30.0.2 adds it twice, and 31.0.1 once.
+- **Real graphics cards have it too,** because the text of the shader is wrong before a driver gets it. The
+  reports name three, from NVIDIA and Intel. With Vulkan it is right.
+- **Known at Bevy:** reported in <https://github.com/bevyengine/bevy/issues/26509>, and repaired on its main
+  branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
+- **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
+  0.20.1 uses 30.0.2.
+- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+  because the games of the user would have the fault all the same.
 
 ## Checkpoints
 

@@ -109,7 +109,7 @@ pub(crate) fn deep_scene(cubes: u16) -> Result<String, fmt::Error> {
         write!(
             text,
             "--
-            #\"Cube {number}\"
+            #Cube{number}
             bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")
             {place}
             "

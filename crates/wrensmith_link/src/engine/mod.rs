@@ -29,7 +29,7 @@ use crate::queue::{Next, NoPlace, Queue};
 use crate::wire::{
     Kind, LARGEST_GREETING, ReadError, Reader, Rubbish, WriteError, Writer, read_body,
 };
-pub use handle::{Ended, Handle};
+pub use handle::{Ended, Handle, Working};
 pub use reply::Reply;
 pub(crate) use reply::ReplySlip;
 use shared::{Connection, Incoming, Outgoing, Shared};
