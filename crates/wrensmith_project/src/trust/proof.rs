@@ -46,6 +46,7 @@ impl Answers {
     ) -> Result<Vec<String>, TrustEnded> {
         match self {
             Self::In(file) => kept_answers(file, &project.root)
+                .map_err(|_reason| TrustEnded::NoAnswers)?
                 .filter(|entry| entry.folder == project.folder)
                 .map(list)
                 .ok_or(TrustEnded::TakenBack),
@@ -81,7 +82,12 @@ pub enum TrustEnded {
     /// The settings and hooks of Git are not those that the user saw. Ask about Git only.
     #[error("the settings and hooks of Git are not those that the user agreed to")]
     GitChanged,
-    /// The user took the trust back, or the file with the answers cannot be read any more.
+    /// The file with the answers is gone, broken, from a newer version or cannot be read. Asking again
+    /// writes a new one when that is possible, and [`TrustFile::look_up`](super::TrustFile::look_up) says
+    /// what is wrong with it.
+    #[error("the file with the answers about trust cannot be used")]
+    NoAnswers,
+    /// The user took the trust back.
     #[error("the user took the trust back")]
     TakenBack,
     /// Another repository lies between the folder where Git would run and the project. Git would take

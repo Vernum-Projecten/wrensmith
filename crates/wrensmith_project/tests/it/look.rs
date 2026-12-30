@@ -564,3 +564,50 @@ fn a_look_can_be_stopped() -> Outcome {
     assert_eq!(asked.get(), 10);
     Ok(())
 }
+
+/// Windows finds one folder for many names. The code in it runs in a build, whatever the name.
+#[test]
+fn a_package_with_an_unusual_name_for_its_folder_is_never_harmless() -> Outcome {
+    let mut wrong = Vec::new();
+    for named in [
+        "helper",
+        "HELPER",
+        "helper.",
+        "helper ",
+        "helper::$INDEX_ALLOCATION",
+        "C:helper",
+        r"x\..\helper",
+        "ALONGN~1",
+    ] {
+        for used in ["[dependencies.helper]\npath =", "[workspace]\nmembers ="] {
+            let folder = tempfile::tempdir()?;
+            let game = folder.path();
+            let value = if used.contains("members") {
+                format!("['{named}']")
+            } else {
+                format!("'{named}'")
+            };
+            write(
+                &game.join("Cargo.toml"),
+                &format!("[package]\nname = \"game\"\n{used} {value}\n"),
+            )?;
+            for package in ["helper", "a long name"] {
+                write(
+                    &game.join(package).join("Cargo.toml"),
+                    "[package]\nname = \"helper\"\n",
+                )?;
+                write(&game.join(package).join("build.rs"), "")?;
+            }
+            let is_there = game.join(named).join("build.rs").is_file();
+            let runs = look_at(game)?.code.runs();
+            if is_there && runs == RunsCode::No {
+                wrong.push(format!("{used} {value}"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "code runs and we say that none does: {wrong:#?}"
+    );
+    Ok(())
+}

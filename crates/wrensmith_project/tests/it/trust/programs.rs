@@ -319,3 +319,42 @@ fn the_toolchain_is_read_in_both_forms() -> Outcome {
     }
     Ok(())
 }
+
+/// Windows opens one file for many names, and Cargo gets what Windows opens. So we ask the system what
+/// it opens, and hold that we noticed a change in that file. No name may count as a missing file.
+#[test]
+fn a_name_that_leads_to_a_file_in_another_way_is_noticed() -> Outcome {
+    let mut wrong = Vec::new();
+    for named in [
+        "more.toml",
+        "MORE.TOML",
+        "more.toml.",
+        "more.toml ",
+        "more.toml::$DATA",
+        "C:more.toml",
+        r"x\..\more.toml",
+        r"..\.cargo\more.toml",
+        "ALONGN~1.TOM",
+    ] {
+        let place = Place::new()?;
+        let folder = place.game().join(".cargo");
+        place.write(".cargo/more.toml", "")?;
+        place.write(".cargo/a long name.toml", "")?;
+        place.write(".cargo/config.toml", &format!("include = ['{named}']"))?;
+        let trusted = place.file.user_trusts(&place.question()?);
+        let evil = "[build]\nrustc-wrapper = 'evil'";
+        place.write(".cargo/more.toml", evil)?;
+        place.write(".cargo/a long name.toml", evil)?;
+        let is_opened = fs::read_to_string(folder.join(named)).is_ok_and(|text| text == evil);
+        // Either there was no proof, or it ended.
+        let holds = trusted.is_ok_and(|granted| granted.project.still_holds().is_ok());
+        if is_opened && holds {
+            wrong.push(named);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "nobody noticed a change through {wrong:?}"
+    );
+    Ok(())
+}

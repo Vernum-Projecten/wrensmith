@@ -8,11 +8,12 @@ use std::path::{Component, Path, PathBuf};
 use toml_edit::{Item, TableLike};
 
 use super::question::OwnFolders;
+use crate::Foreign;
 use crate::look::budget::Budget;
 use crate::look::read::{self, FileProblem, FileProblemKind, WRITTEN};
 use crate::nearby::leads_to_another_computer;
 use crate::path::ProjectRoot;
-use crate::{Foreign, readable};
+use crate::readable::{is_clear, readable};
 
 /// More files that settings name than this do not belong to one project.
 const MOST: usize = 200;
@@ -330,8 +331,12 @@ fn texts(item: Option<&Item>) -> impl Iterator<Item = String> {
 }
 
 /// Returns the full path of a file that another one names. It is seen from the folder that lies
-/// this many steps above that file, and Cargo takes `..` out before it follows links.
+/// this many steps above that file, and Cargo takes `..` out before it follows links, on every system.
+/// Nothing comes back when the name could mean another file on Windows.
 pub(super) fn beside(file: &Path, steps: usize, named: &str) -> Option<PathBuf> {
+    if !is_clear(Path::new(named)) {
+        return None;
+    }
     let mut path = file.ancestors().nth(steps)?.join(named);
     if !path.is_absolute() {
         return None;

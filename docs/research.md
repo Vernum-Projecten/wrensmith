@@ -924,6 +924,10 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
   further up, also for a bare repository above the project. A broken `.git` file ends the search with an
   error. Everything after `gitdir: ` is the name, also a second space. We held this against Git 2.54 with
   6,000 random layouts.
+- Windows takes `..` out of a path before it follows links, and leaves out a dot or a space at the end of
+  a name. macOS and Linux do neither. <https://doc.rust-lang.org/std/path/fn.absolute.html>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> Git on Windows did the first in our
+  tests, with a link in a `.git` file. Cargo takes `..` out itself, on every system.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes

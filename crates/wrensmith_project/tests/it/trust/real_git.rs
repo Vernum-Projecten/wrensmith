@@ -18,12 +18,13 @@ use crate::{Outcome, link, write};
 use super::place::{GAME, question};
 
 /// Everywhere that a repository can stand, from the folder around the project `game`.
-const PLACES: [&str; 11] = [
+const PLACES: [&str; 12] = [
     "game/.git",
     "game",
     "game/repo",
     "game/ repo",
     "game/deep/repo",
+    "game/a long name",
     "game/.git/worktrees/x",
     ".git",
     ".",
@@ -56,7 +57,7 @@ const STARTS: [&str; 7] = [
     "\u{feff}gitdir: ",
 ];
 
-const TARGETS: [&str; 12] = [
+const TARGETS: [&str; 22] = [
     "repo",
     " repo",
     "./repo",
@@ -69,9 +70,20 @@ const TARGETS: [&str; 12] = [
     "../main/.git/modules/x",
     "{around}/game/repo",
     "",
+    // Windows reads each of these in its own way. For the other systems they are ordinary names.
+    "REPO",
+    r"deep\repo",
+    r"way\..\repo",
+    "repo.",
+    "repo ",
+    "ALONGN~1",
+    "repo::$INDEX_ALLOCATION",
+    "C:repo",
+    "/repo",
+    r"\\?\{around}\game\repo",
 ];
 
-const COMMON: [&str; 10] = [
+const COMMON: [&str; 13] = [
     "../..",
     "../..",
     "..",
@@ -82,11 +94,14 @@ const COMMON: [&str; 10] = [
     "../main/.git",
     "repo",
     "{around}/main/.git",
+    "way/../repo",
+    "../repo.",
+    r"..\repo",
 ];
 
 const ENDS: [&str; 6] = ["\n", "\n", "", "\r\n", " \n", "\nmore\n"];
 
-const CONFIGS: [&str; 10] = [
+const CONFIGS: [&str; 21] = [
     "",
     "",
     "[core]\nbare = true\n",
@@ -97,6 +112,17 @@ const CONFIGS: [&str; 10] = [
     "[extensions]\nworktreeConfig = true\n",
     "[core]\nworktree = {around}/game\n",
     "[core]\nhooksPath = hooks\n",
+    "[include]\npath = MORE\n",
+    "[include]\npath = more.\n",
+    "[include]\npath = \"more \"\n",
+    "[include]\npath = more::$DATA\n",
+    "[include]\npath = far\\\\..\\\\more\n",
+    "[core]\nhooksPath = hooks.\n",
+    "[core]\nbare\n",
+    "[core]\nbare = 0x0\n",
+    "[core]\nbare = 1k\n",
+    "[extensions]\nworktreeConfig\n",
+    "[extensions]\nworktreeConfig = 0x0\n",
 ];
 
 #[derive(Clone, Debug)]
@@ -176,8 +202,21 @@ impl Layout {
         // The way of a link goes up from another folder than its name says.
         fs::create_dir_all(game.join("deep/in"))?;
         link(&game.join("deep/in"), &game.join("way"))?;
-        let full =
-            |text: &str| text.replace("{around}", &around.display().to_string().replace('\\', "/"));
+        // Where `way/../more` leads after the link was followed.
+        write(
+            &game.join("deep/more"),
+            "[alias]\nmoredeep = \"!more game/deep\"\n",
+        )?;
+        let around_as_text = around.display().to_string();
+        let full = |text: &str| {
+            // Only a path in the long form of Windows needs `\\`.
+            let around = if text.starts_with(r"\\?\") {
+                around_as_text.clone()
+            } else {
+                around_as_text.replace('\\', "/")
+            };
+            text.replace("{around}", &around)
+        };
         for one in &self.repositories {
             if self.file.is_some() && one.place.starts_with("game/.git") {
                 continue;
@@ -215,7 +254,8 @@ impl Layout {
         }
         if let Some((start, target, end)) = self.file {
             if start == LINK {
-                link(&game.join(full(target)), &game.join(".git"))?;
+                // Windows refuses a link to some of these names, and then there is no `.git`.
+                drop(link(&game.join(full(target)), &game.join(".git")));
             } else {
                 write(&game.join(".git"), &format!("{start}{}{end}", full(target)))?;
             }
@@ -288,9 +328,12 @@ fn compare(layout: &Layout) -> Result<bool, Box<dyn std::error::Error>> {
             continue;
         }
         if !settings.iter().any(|one| one.value == value) {
-            return Err(
-                format!("Git runs {value:?} in {found:?}, and we show {settings:?}").into(),
-            );
+            // Those are invented names, so the values may be shown here.
+            let shown: Vec<_> = settings
+                .iter()
+                .map(|one| (one.file.raw(), one.key.raw(), one.value.raw()))
+                .collect();
+            return Err(format!("Git runs {value:?} in {found:?}, and we show {shown:?}").into());
         }
     }
     let folders = Folders::inside(&around.join("app"), Build::Release);
@@ -343,28 +386,58 @@ const fn whole(place: &'static str) -> Repository {
     }
 }
 
-/// Each of these was once read in another way than Git does. Add the ones that the next test finds.
-#[test]
-fn we_find_the_repository_that_git_finds_in_known_layouts() -> Outcome {
-    let named = |target, end| Some(("gitdir: ", target, end));
-    let with = |repository: Repository, common| Repository {
+type File = Option<(&'static str, &'static str, &'static str)>;
+
+const fn named(target: &'static str) -> (&'static str, &'static str, &'static str) {
+    ("gitdir: ", target, "\n")
+}
+
+fn with(repository: Repository, common: &'static str) -> Repository {
+    Repository {
         common: Some((common, "\n")),
         ..repository
-    };
-    let config = |repository: Repository, config| Repository {
+    }
+}
+
+fn config(repository: Repository, config: &'static str) -> Repository {
+    Repository {
         config,
         ..repository
-    };
+    }
+}
+
+/// Holds each layout against Git. In at least `known` of them we have to find what Git finds.
+fn all_agree(layouts: impl IntoIterator<Item = (File, Vec<Repository>)>, known: usize) {
+    let (mut wrong, mut unknown, mut same) = (Vec::new(), Vec::new(), 0);
+    for (file, repositories) in layouts {
+        let mut layout = Layout { file, repositories };
+        for one in &mut layout.repositories {
+            // The other half stands where `commondir` leads.
+            if one.common.is_none_or(|(common, _)| common == ".") {
+                one.folders = vec!["objects", "refs"];
+            }
+        }
+        match compare(&layout) {
+            Ok(true) => same += 1,
+            Ok(false) => unknown.push(format!("{layout:?}")),
+            Err(error) => wrong.push(format!("{error}\n  in {layout:?}")),
+        }
+    }
+    // All of them at once, because some systems only run far away.
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+    let unknown = unknown.join("\n\n");
+    assert!(same >= known, "found {same}, and not these:\n{unknown}");
+}
+
+/// Each of these was once read in another way than Git does. Add the ones that the next test finds.
+#[test]
+fn we_find_the_repository_that_git_finds_in_known_layouts() {
     let bare = "[core]\nbare = true\n";
-    for (file, repositories) in [
+    let layouts = [
         // A second space belongs to the name of the folder.
         (
-            named(" repo", "\n"),
+            Some(named(" repo")),
             vec![whole("game/repo"), whole("game/ repo")],
-        ),
-        (
-            named("way/../repo", "\n"),
-            vec![whole("game/repo"), whole("game/deep/repo")],
         ),
         (Some((LINK, "repo", "")), vec![whole("game/repo")]),
         // What looks like the inside of `.git`, with its other half elsewhere.
@@ -397,18 +470,101 @@ fn we_find_the_repository_that_git_finds_in_known_layouts() -> Outcome {
                 ..config(whole("game/.git"), "[include]\npath = more\n")
             }],
         ),
+        (
+            None,
+            vec![config(
+                whole("game/.git"),
+                "[include]\npath = objects/../more\n",
+            )],
+        ),
+    ];
+    let known = layouts.len();
+    all_agree(layouts, known);
+}
+
+/// With the wrong working folder, `git add -A` could note every file as deleted.
+#[test]
+fn a_switch_is_read_as_git_reads_it() {
+    let mut layouts = Vec::new();
+    for text in [
+        "[core]\nbare\n",
+        "[core]\nbare =\n",
+        "[core]\nbare = YES\n",
+        "[core]\nbare = Off\n",
+        "[core]\nbare = 0x0\n",
+        "[core]\nbare = 0x10\n",
+        "[core]\nbare = 00\n",
+        "[core]\nbare = -0\n",
+        "[core]\nbare = 0k\n",
+        "[core]\nbare = 1k\n",
+        "[core]\nbare = -1\n",
+        "[core]\nbare = no\n[core]\nbare\n",
+        "[core]\nbare\nbare = no\n",
     ] {
-        let mut layout = Layout { file, repositories };
-        for one in &mut layout.repositories {
-            // The other half stands where `commondir` leads.
-            if one.common.is_none_or(|(common, _)| common == ".") {
-                one.folders = vec!["objects", "refs"];
-            }
+        layouts.push((None, vec![config(whole(".git"), text)]));
+        // The same switch counts here only when the first one is on.
+        for switch in [
+            "[extensions]\nworktreeConfig\n",
+            "[extensions]\nworktreeConfig = 0x0\n",
+            "[extensions]\nworktreeConfig = 2\n",
+        ] {
+            let repository = Repository {
+                own: text,
+                ..config(whole(".git"), switch)
+            };
+            layouts.push((None, vec![repository]));
         }
-        let is_same = compare(&layout).map_err(|error| format!("{layout:?}: {error}"))?;
-        assert!(is_same, "{layout:?}");
     }
-    Ok(())
+    // The settings of the folder come last, so they count.
+    let on = "[core]\nbare\n[extensions]\nworktreeConfig\n";
+    for own in ["[core]\nbare = no\n", "[core]\nworktree = ../game\n"] {
+        let repository = Repository {
+            own,
+            ..config(whole(".git"), on)
+        };
+        layouts.push((None, vec![repository]));
+    }
+    let known = layouts.len();
+    all_agree(layouts, known);
+}
+
+/// Windows reads each of these names in its own way, and for the other systems they are ordinary ones.
+/// Then we may say that we do not know, and never show something else than Git runs.
+#[test]
+fn a_name_with_more_than_one_meaning_never_leads_elsewhere() {
+    let both = || vec![whole("game/repo"), whole("game/deep/repo")];
+    let more = |text| vec![config(whole("game/.git"), text)];
+    all_agree(
+        [
+            // macOS and Linux follow the link first, and Windows takes `..` out first.
+            (Some(named("way/../repo")), both()),
+            (Some(named(r"way\..\repo")), both()),
+            (Some(named(r"deep\repo")), both()),
+            (Some(named("REPO")), both()),
+            (Some(named("repo.")), both()),
+            (Some(named("repo ")), both()),
+            (Some(named("repo::$INDEX_ALLOCATION")), both()),
+            (Some(named("C:repo")), both()),
+            (Some(named("/repo")), both()),
+            (Some(named(r"\\?\{around}\game\repo")), both()),
+            (Some(named("ALONGN~1")), vec![whole("game/a long name")]),
+            (
+                None,
+                vec![config(whole("game"), "[include]\npath = way/../more\n")],
+            ),
+            (None, more("[include]\npath = MORE\n")),
+            (None, more("[include]\npath = more.\n")),
+            (None, more("[include]\npath = \"more \"\n")),
+            (None, more("[include]\npath = more::$DATA\n")),
+            (None, more("[include]\npath = objects\\\\..\\\\more\n")),
+            (
+                None,
+                [vec![with(whole("game"), "way/../repo")], both()].concat(),
+            ),
+            (None, [vec![with(whole("game"), "repo.")], both()].concat()),
+        ],
+        0,
+    );
 }
 
 /// Threat T-28: Git and we have to mean the same repository, or we say that we do not know.

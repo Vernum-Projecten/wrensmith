@@ -431,6 +431,39 @@ fn an_answer_that_was_taken_back_ends_every_proof() -> Outcome {
     Ok(())
 }
 
+/// Nobody took anything back here, so the reason has to say something else.
+#[test]
+fn a_proof_says_when_the_answers_cannot_be_read() -> Outcome {
+    let place = Place::new()?;
+    let project = place.file.user_trusts(&place.question()?)?.project;
+    let answers = place.around.path().join("app/data/trust.toml");
+    let text = fs::read_to_string(&answers)?;
+    let ended = Err(TrustEnded::NoAnswers);
+    for other in ["broken = ", &text.replace("version = 1", "version = 2")] {
+        fs::write(&answers, other)?;
+        assert_eq!(project.still_holds(), ended, "{other}");
+    }
+    fs::remove_file(&answers)?;
+    assert_eq!(project.still_holds(), ended);
+    fs::create_dir_all(&answers)?;
+    assert_eq!(project.still_holds(), ended);
+    fs::remove_dir(&answers)?;
+    // Another program can hold the file for a moment.
+    std::thread::scope(|scope| {
+        let late = scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            fs::write(&answers, &text)
+        });
+        assert_eq!(project.still_holds(), Ok(()));
+        late.join()
+            .map_err(|_panic| "the thread ended early")?
+            .map_err(Box::<dyn std::error::Error>::from)
+    })?;
+    place.file.forget(project.root())?;
+    assert_eq!(project.still_holds(), Err(TrustEnded::TakenBack));
+    Ok(())
+}
+
 /// The other answers stand in that file too, so nobody may replace it in silence.
 #[test]
 fn giving_an_id_leaves_a_broken_answer_file_alone() -> Outcome {

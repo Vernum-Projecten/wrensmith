@@ -30,6 +30,11 @@ folder. It left open what happens when the files change afterwards.
      The app compares its text and does not show it.
 
    On Windows no link is followed to another computer.
+
+   Windows opens one file for many names: `repo.`, `repo::$DATA` and `C:repo` can all lead to `repo`,
+   and `way/../repo` can be another folder than on macOS and Linux when `way` is a link. A name in a
+   project that can mean two things there counts as one that we cannot read. So the project may
+   ask you to write it in another way, and we never look at another file than Git or Cargo opens.
 3. A folder that belongs to a workspace higher up is opened from there. The app offers it.
 4. One look has one budget: 200,000 files, folders and patterns, and ten seconds. Then it ends, says
    that there was too much, and gives what it has. The app can stop it earlier.
@@ -115,8 +120,9 @@ folder. It left open what happens when the files change afterwards.
     we look for it, or a repository that appears in the last moment, does not lead Git to another
     one. What this costs:
 
-    - Git checks who owns a repository (`safe.directory`) only when it looks for one itself. The
-      question about Git takes the place of that check.
+    - Git checks who owns a repository (`safe.directory`) only when it looks for one itself, so this
+      turns that check off. The app does not check the owner yet, and the question does not say whose
+      folder it is. The app has to do both before it runs its first Git command.
     - When the settings of the repository name a working folder with `core.worktree`, or say
       `core.bare`, Git only gets `GIT_DIR`. Otherwise it would treat another folder as the working one.
     - Only Git gets these variables. An AI tool or `gh` works in several repositories, and would do all

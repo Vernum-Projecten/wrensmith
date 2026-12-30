@@ -12,12 +12,13 @@ use super::super::origin::{Origin, Remote, shown};
 use super::super::programs::{ProgramSetting, SettingKind, beside};
 use super::super::question::OwnFolders;
 use super::kind::kind_for_git;
-use super::place::{GitPlace, GitTree, is_head, is_on, last};
+use super::place::{GitPlace, GitTree, Value, is_head, is_on, last};
+use crate::Foreign;
 use crate::look::budget::Budget;
 use crate::look::read::{self, FileProblemKind, WRITTEN};
 use crate::nearby::leads_to_another_computer;
 use crate::path::ProjectRoot;
-use crate::{Foreign, readable};
+use crate::readable::{is_clear, readable};
 
 /// The parts of a repository that hold thousands of files and no other repository.
 const PARTS: [&str; 7] = [
@@ -157,9 +158,11 @@ impl<'a> Reader<'a> {
     /// Returns the path that a file of Git names, seen from the folder where that file stands. When the
     /// file is a link, that is the folder of the link.
     ///
-    /// The system follows a link before it goes up with `..`, so the text alone does not tell it.
+    /// macOS and Linux follow a link before they go up with `..`, and Windows works out the text first:
+    /// <https://doc.rust-lang.org/std/path/fn.absolute.html>. Git also asks for the real path in some
+    /// places. So on Windows nothing comes back when the two ways lead to different places.
     fn named(&self, file: &Path, named: &Path) -> Option<PathBuf> {
-        if named.as_os_str().is_empty() {
+        if named.as_os_str().is_empty() || !is_clear(named) {
             return None;
         }
         let mut path = self.real(file.parent()?)?;
@@ -173,7 +176,20 @@ impl<'a> Reader<'a> {
                 part => path.push(part),
             }
         }
+        let goes_up = named.components().any(|part| part == Component::ParentDir);
+        if cfg!(windows) && goes_up && self.real(&self.by_text(file, named)?) != self.real(&path) {
+            return None;
+        }
         Some(path)
+    }
+
+    /// Returns the path that Windows makes of a name before it looks at the disk.
+    fn by_text(&self, file: &Path, named: &Path) -> Option<PathBuf> {
+        // In the form with `\\?\` Windows would work out nothing.
+        let path = std::path::absolute(readable(file.parent()?).join(named)).ok()?;
+        let inside = path.strip_prefix(readable(self.folder));
+        let inside = inside.map(|inside| self.folder.join(inside));
+        Some(inside.unwrap_or(path))
     }
 
     /// Reads a file that names a folder, such as `.git` in a worktree.
@@ -181,10 +197,6 @@ impl<'a> Reader<'a> {
         // Every sign counts here, also a space at the start of a name.
         let text = read::exact(self.root, self.folder, file, WRITTEN).ok()??;
         let named = text.trim_end_matches(['\n', '\r']).strip_prefix(start)?;
-        // Windows leaves out such a sign at the end of a name, so it could mean two folders.
-        if cfg!(windows) && named.split(['/', '\\']).any(|name| name.ends_with(' ')) {
-            return None;
-        }
         self.named(file, Path::new(named))
     }
 
@@ -202,12 +214,12 @@ impl<'a> Reader<'a> {
             return true;
         }
         let config = place.join("config");
-        let tree = self.last(&config, "core", "worktree");
+        let tree = self.last(&config, "core", "worktree").flatten();
         tree.is_some_and(|tree| is(self.named(&config, Path::new(&tree)), git.parent()))
     }
 
     /// Returns the last value of a setting in one file, without the files that it includes.
-    fn last(&self, config: &Path, section: &str, key: &str) -> Option<String> {
+    fn last(&self, config: &Path, section: &str, key: &str) -> Option<Value> {
         let text = self.text(config).ok()??;
         last(&parse(&text)?, section, key)
     }
@@ -246,13 +258,14 @@ impl<'a> Reader<'a> {
         if place.join("commondir").symlink_metadata().is_err() {
             files.push(config.clone());
         }
-        if is_on(self.last(&config, "extensions", "worktreeConfig")) {
+        if is_on(self.last(&config, "extensions", "worktreeConfig").as_ref()) {
             files.push(place.join("config.worktree"));
         }
-        let says_it = files.iter().any(|file| {
-            self.last(file, "core", "worktree").is_some() || is_on(self.last(file, "core", "bare"))
-        });
-        if says_it {
+        let last = |key| {
+            let mut files = files.iter().rev();
+            files.find_map(|file| self.last(file, "core", key))
+        };
+        if last("worktree").is_some() || is_on(last("bare").as_ref()) {
             GitTree::InItsSettings
         } else {
             GitTree::At(readable(tree).into_owned())
@@ -368,7 +381,7 @@ impl<'a> Reader<'a> {
                     return self.unknown(&path);
                 }
                 if section == "core" && key.eq_ignore_ascii_case("hookspath") {
-                    self.hooks_elsewhere(tree, &value);
+                    self.hooks_elsewhere(&path, tree, &value);
                 } else if section.starts_with("include") && key.eq_ignore_ascii_case("path") {
                     match self.included(&path, &value) {
                         Some(file) => waiting.push(file),
@@ -381,18 +394,20 @@ impl<'a> Reader<'a> {
 
     /// Lists the hooks in a folder that a setting names, when it lies in the project. Git sees it from
     /// the working folder, and it can come with a pull.
-    fn hooks_elsewhere(&mut self, tree: Option<&Path>, named: &str) {
-        let Some(tree) = tree else {
+    fn hooks_elsewhere(&mut self, setting: &Path, tree: Option<&Path>, named: &str) {
+        // The folder where Git is installed lies in no project.
+        let Some(tree) = tree.filter(|_| !named.is_empty() && !named.starts_with("%(")) else {
             return;
         };
-        let folder = match named.strip_prefix("~/") {
-            Some(rest) => self.own.home.as_ref().map(|home| home.join(rest)),
-            None => self.named(&tree.join(".git"), Path::new(named)),
-        };
-        if let Some(folder) = folder
-            && (self.is_ours(&folder) || self.real(&folder).is_some_and(|real| self.is_ours(&real)))
-        {
-            self.hooks(&folder);
+        match self.included(&tree.join(".git"), named) {
+            Some(folder)
+                if self.is_ours(&folder)
+                    || self.real(&folder).is_some_and(|real| self.is_ours(&real)) =>
+            {
+                self.hooks(&folder);
+            }
+            Some(_elsewhere) => {}
+            None => self.unknown(setting),
         }
     }
 
@@ -468,7 +483,11 @@ impl<'a> Reader<'a> {
                 if !key.eq_ignore_ascii_case("path") {
                     continue;
                 }
-                let git = beside(&list, 1, &path.to_string()).map(|folder| folder.join(".git"));
+                let Some(folder) = beside(&list, 1, &path.to_string()) else {
+                    self.unknown(&list);
+                    continue;
+                };
+                let git = Some(folder.join(".git"));
                 if let Some(git) = git.filter(|git| self.is_ours(git) && *git != tree.join(".git"))
                     && git.symlink_metadata().is_ok()
                     && self.seen.insert((What::Submodule, git.clone()))
@@ -524,7 +543,7 @@ impl<'a> Reader<'a> {
                         }
                     }
                     if setting.is("core", "hookspath") {
-                        self.hooks_elsewhere(tree, &setting.value);
+                        self.hooks_elsewhere(&path, tree, &setting.value);
                     }
                     if may_show {
                         self.take(&path, setting, remotes);
@@ -561,13 +580,14 @@ impl<'a> Reader<'a> {
         });
     }
 
-    /// Finds a file that the settings include.
+    /// Finds a file or folder that a setting names, seen from the folder of `file`.
     ///
     /// <https://git-scm.com/docs/git-config#_includes>
     fn included(&self, file: &Path, named: &str) -> Option<PathBuf> {
         let from_home = named.strip_prefix("~/");
         if let Some(rest) = from_home {
-            return Some(self.own.home.as_ref()?.join(rest));
+            let home = self.own.home.as_ref()?;
+            return self.named(&home.join(".gitconfig"), Path::new(rest));
         }
         // The home folder of another user, or the folder where Git is installed.
         if named.starts_with('~') || named.starts_with("%(") {

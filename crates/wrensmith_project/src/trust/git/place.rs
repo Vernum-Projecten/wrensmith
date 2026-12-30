@@ -63,26 +63,41 @@ pub(super) fn is_head(text: &str) -> bool {
     )
 }
 
+/// The value of a setting. One without `=` has none, and that is another thing than an empty one.
+pub(super) type Value = Option<String>;
+
 /// Returns the last value of a setting that has no name in quotes. That one counts for Git.
-pub(super) fn last(file: &File, section: &str, key: &str) -> Option<String> {
+pub(super) fn last(file: &File, section: &str, key: &str) -> Option<Value> {
     file.sections()
         .filter(|part| {
             let header = part.header();
             header.subsection_name().is_none()
                 && header.name().to_string().eq_ignore_ascii_case(section)
         })
-        .flat_map(|part| part.body())
-        .filter(|(name, _)| name.eq_ignore_ascii_case(key))
+        .filter_map(|part| part.body().value_implicit(key))
         .last()
-        .map(|(_, value)| value.to_string())
+        .map(|value| value.map(|value| value.to_string()))
 }
 
-/// Reads a switch. A value that Git would refuse counts as on.
-pub(super) fn is_on(value: Option<String>) -> bool {
-    value.is_some_and(|value| {
-        !matches!(
-            value.to_ascii_lowercase().as_str(),
-            "" | "false" | "no" | "off" | "0"
-        )
-    })
+/// Reads a switch as Git does. A missing one is off, and one without a value is on.
+///
+/// A number counts too, with 0 for off. A value that Git refuses counts as on.
+/// <https://git-scm.com/docs/git-config#Documentation/git-config.txt-boolean>
+pub(super) fn is_on(value: Option<&Value>) -> bool {
+    match value {
+        None => false,
+        Some(None) => true,
+        Some(Some(text)) => {
+            let text = text.to_ascii_lowercase();
+            !matches!(text.as_str(), "" | "false" | "no" | "off") && !is_zero(&text)
+        }
+    }
+}
+
+/// Says whether a text in small letters is a zero, in any form that Git reads as a number.
+fn is_zero(text: &str) -> bool {
+    let digits = text.trim_start().trim_start_matches(['+', '-']);
+    let digits = digits.trim_end_matches(['k', 'm', 'g']);
+    let digits = digits.strip_prefix("0x").unwrap_or(digits);
+    !digits.is_empty() && digits.bytes().all(|digit| digit == b'0')
 }

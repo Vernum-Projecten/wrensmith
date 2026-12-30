@@ -6,7 +6,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use crate::nearby::leads_to_another_computer;
-use crate::readable::without;
+use crate::readable::{self, without};
 
 /// The folder of a project, with every symbolic link in it resolved.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -156,12 +156,9 @@ fn plain_names(path: &Path) -> Option<PathBuf> {
     Some(plain)
 }
 
-/// Whether the system also sees one name.
-///
-/// On Windows a path that starts with `\\?\` can hold `/` inside a name, and `:` names a
-/// drive or a hidden stream of a file.
+/// Whether the system sees one name, and other programs the same one.
 fn is_one_name(name: &OsStr) -> bool {
-    !cfg!(windows) || !name.to_string_lossy().contains(['/', ':'])
+    !cfg!(windows) || readable::is_one_name(&name.to_string_lossy())
 }
 
 impl ProjectPath {

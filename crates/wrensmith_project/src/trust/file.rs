@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
@@ -494,11 +496,29 @@ impl Entry {
     }
 }
 
-/// Reads the answers about a project again, or nothing when there are none any more.
-pub(super) fn kept_answers(file: &Path, root: &ProjectRoot) -> Option<Entry> {
-    // NOTE: our own design; nobody can say that an answer holds when its file cannot be read.
-    let document = kept::read(file, FIRST).ok().flatten()?;
-    find(&document, &name(root)?)
+/// The file with the answers cannot be used.
+#[derive(Debug)]
+pub(super) struct NoFile;
+
+/// Reads the answers about a project again, or nothing when the user took them back.
+///
+/// A virus scanner can hold the file for a moment, so this tries for a fifth of a second.
+pub(super) fn kept_answers(file: &Path, root: &ProjectRoot) -> Result<Option<Entry>, NoFile> {
+    const TRIES: u32 = 10;
+    const PAUSE: Duration = Duration::from_millis(20);
+    let mut tries = 0;
+    let document = loop {
+        match kept::read(file, FIRST) {
+            Ok(Some(document)) => break document,
+            // Waiting changes nothing about these.
+            Err(ListError::Broken { .. } | ListError::Newer { .. }) => return Err(NoFile),
+            Ok(None) | Err(ListError::Unreadable { .. }) if tries >= TRIES => return Err(NoFile),
+            Ok(None) | Err(ListError::Unreadable { .. }) => {}
+        }
+        tries = tries.saturating_add(1);
+        thread::sleep(PAUSE);
+    };
+    Ok(name(root).and_then(|name| find(&document, &name)))
 }
 
 fn find(document: &DocumentMut, name: &str) -> Option<Entry> {
