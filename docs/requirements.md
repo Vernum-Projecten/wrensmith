@@ -192,6 +192,8 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-57 | Should | Join two bodies, such as a door on a hinge, and show the joint in the 3D view. |
 | SCN-58 | Should | Draw a path in the view, and let things move along it. |
 | SCN-59 | Must | Explain the errors of Bevy in plain words, and lead to the thing or the line that causes them. |
+| SCN-60 | Should | Look through a camera of the scene, and move that camera by moving the view. |
+| SCN-61 | Should | Build rooms and levels from simple blocks: draw them, move their sides, cut one out of another, and give each side a material. |
 
 ### Parts of the game
 
@@ -203,6 +205,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | GAM-4 | Should | Give a game a page where a player sets the volume, the screen and the keys, and keep what they chose. |
 | GAM-5 | Should | Give a game a character that walks and a camera that follows, in 2D and 3D. |
 | GAM-6 | Should | Keep data of the game, such as items and enemies, in files that the inspector edits. |
+| GAM-7 | Should | Load the scenes and the shapes for collisions in a game without a window or a graphics card, such as a server. |
 
 ### Git
 

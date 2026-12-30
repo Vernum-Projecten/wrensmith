@@ -12,6 +12,7 @@
 - [Settings and files](settings.md)
 - [Roadmap](roadmap.md)
 - [Compared with other engines](comparison.md)
+- [Lessons from another Bevy editor](lessons.md)
 - [All the screens](design/README.md)
 - [What the pictures do not show](design/notes.md)
 
