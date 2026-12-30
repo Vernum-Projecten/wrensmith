@@ -6,7 +6,7 @@
 //! Everything that reads or writes a file of the user starts here. A [`ProjectPath`]
 //! cannot point outside its project, [`save`] never leaves half a file, and [`settings`],
 //! [`window_place`] and [`layout`] hold what the app remembers. [`look`] says what is in a folder without
-//! running anything of it, [`trust`] asks for it once, [`recent`] lists what was opened, and
+//! running anything of it, [`scenes`] finds the scenes of a game, [`trust`] asks for it once, [`recent`] lists what was opened, and
 //! [`create`] makes a new project. All of it works with files, so call it
 //! from a background task and not from the interface thread.
 //!
@@ -25,6 +25,7 @@ mod path;
 mod readable;
 pub mod recent;
 mod save;
+pub mod scenes;
 pub mod settings;
 pub mod trust;
 pub mod window_place;

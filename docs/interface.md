@@ -112,9 +112,30 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 ```
 
-**What works today.** The frame has its bars, its panels, layouts and the command palette. The
-app has no panels of its own yet, so the window of a project shows its [build](#from-the-first-start-to-a-built-game).
-A bar shows only what works, so the one at the bottom is not there yet.
+**What works today.** The frame has its bars, its panels, layouts and the command palette. A
+project opens in it with these panels. A bar shows only what works.
+
+- **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
+  tab in the middle. The tabs open again with the project. `Mod+W` closes one while it has the
+  focus, and a middle click does too.
+- **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
+  about the project.
+- **Problems**, at the bottom, has what the compiler says. The numbers in the bar at the bottom go
+  there.
+
+The tab of a scene has its 3D view. It needs no build of the game, and nothing of it runs before the
+person trusts the project. The engine draws one scene at a time, which is the one in use. While
+there is no picture, a card in the tab says why:
+
+| State | What the card offers |
+| --- | --- |
+| The 3D view starts, or opens the scene | Nothing. It goes on by itself |
+| It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
+| It stopped five times in a row, or cannot start | The reason, and "Start it again" |
+| The engine stopped because of this scene | The scene stays closed until "Open it again" |
+| The scene has a mistake or is gone | The reason with the line, and "Open it again" |
+| The project is not trusted | "Look and decide" |
+| Another scene is in the 3D view | "Show this one" |
 
 **Panels**
 
@@ -162,6 +183,7 @@ bottom.
 | What | How |
 | --- | --- |
 | A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu, the layout button and the palette get it by themselves |
+| A tab for one kind of file | `documents::add(kind, build, cx)` at the start of the app. `documents::Open` opens a file. The layout of the project keeps the open ones, and a layout with a name leaves them out |
 | A part of a bar | `bars::add(Spot::Errors, build, cx)`, with the `Spot` that is meant for it. It redraws when its own view changes. Words at the bottom use `StatusWords`, which ends with dots when there is no room, and has all the words in its tooltip and its name |
 | A command | `item` or `item_with_keys` of `Menus`, in `add_items` of the feature. `command` and `command_with_keys` add one that stands only in the palette |
 

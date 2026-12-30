@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What stands in the tab of a scene while there is no picture of it.
+
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{Sizable, StyledExt, h_flex, v_flex};
+use gpui_kit::{
+    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
+    Window, div, rems,
+};
+
+use super::view::SceneView;
+use super::words;
+use crate::engine::Status;
+use crate::language::Text;
+use crate::pieces::{button, card, text};
+use crate::window::reading;
+
+/// What a person can do about it.
+#[derive(Clone, Copy)]
+enum Way {
+    Decide,
+    OpenAgain,
+    StartAgain,
+    ShowThis,
+}
+
+/// What the card says.
+struct Says {
+    title: Text,
+    more: Option<SharedString>,
+    way: Option<Way>,
+    /// It goes on by itself.
+    is_busy: bool,
+}
+
+impl Says {
+    fn busy(title: Text) -> Self {
+        Self {
+            title,
+            more: None,
+            way: None,
+            is_busy: true,
+        }
+    }
+
+    fn stands(title: Text, more: impl Into<SharedString>, way: Way) -> Self {
+        Self {
+            title,
+            more: Some(more.into()),
+            way: Some(way),
+            is_busy: false,
+        }
+    }
+
+    fn of(status: Status<'_>, has_picture: bool) -> Option<Self> {
+        Some(match status {
+            Status::NotTrusted => Self::stands(
+                Text::new("build.title.not_trusted"),
+                Text::new("scene.not_trusted"),
+                Way::Decide,
+            ),
+            Status::LeftClosed => Self::stands(
+                Text::new("scene.left_closed.title"),
+                Text::new("scene.left_closed.text"),
+                Way::OpenAgain,
+            ),
+            Status::Refused(why) => Self::stands(
+                Text::new("scene.refused.title"),
+                words::refusal(why),
+                Way::OpenAgain,
+            ),
+            Status::TookTooLong => Self::stands(
+                Text::new("scene.too_long.title"),
+                Text::new("scene.too_long.text"),
+                Way::OpenAgain,
+            ),
+            Status::GaveUp(why) => Self::stands(
+                Text::new("scene.gave_up.title"),
+                words::gave_up(why),
+                Way::StartAgain,
+            ),
+            Status::NotInFront => Self::stands(
+                Text::new("scene.not_in_front.title"),
+                Text::new("scene.not_in_front.text"),
+                Way::ShowThis,
+            ),
+            Status::Starts { is_again: false } => Self::busy(Text::new("scene.starts")),
+            Status::Starts { is_again: true } => Self {
+                more: Some(Text::new("scene.starts_again.text").into()),
+                ..Self::busy(Text::new("scene.starts_again.title"))
+            },
+            Status::Silent => Self::busy(Text::new("scene.busy")),
+            Status::IsOpen { is_preparing: true } => Self {
+                more: Some(Text::new("scene.preparing.text").into()),
+                ..Self::busy(Text::new("scene.preparing.title"))
+            },
+            Status::IsOpen {
+                is_preparing: false,
+            } if has_picture => return None,
+            Status::IsOpen { .. } | Status::Opens => Self::busy(Text::new("scene.opens")),
+        })
+    }
+}
+
+impl SceneView {
+    /// Says why there is no picture, or only an old one, and what a person can do.
+    pub(super) fn card(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let status = self.engine.read(cx).status(&self.scene);
+        let says = Says::of(status, self.has_picture())?;
+        let spinner = says.is_busy.then(|| Spinner::new().small());
+        let more = says.more.map(|more| text("what", more));
+        let way = says.way.map(|way| Self::button(way, cx));
+        let card = card(cx)
+            .id("scene-card")
+            .test_support()
+            .max_w(rems(32.))
+            .m_auto()
+            .p_4()
+            .gap_3()
+            .items_start()
+            .child(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .w_full()
+                    .gap_3()
+                    .children(spinner)
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            LiveRegion::new("scene-title", says.title)
+                                .w_full()
+                                .font_semibold(),
+                        ),
+                    ),
+            )
+            .children(more)
+            .children(way);
+        let page = v_flex().id("scene-page").p_4().child(card);
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                // Large text can be higher than the panel.
+                .child(reading::page(page, window, cx))
+                .into_any_element(),
+        )
+    }
+
+    fn button(way: Way, cx: &Context<Self>) -> Button {
+        let (id, name) = match way {
+            Way::Decide => ("decide", Text::new("build.ask_about_trust")),
+            Way::OpenAgain => ("open-again", Text::new("scene.open_again")),
+            Way::StartAgain => ("start-again", Text::new("scene.start_again")),
+            Way::ShowThis => ("show-this", Text::new("scene.show_this")),
+        };
+        button(id, name)
+            .primary()
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let scene = &this.scene;
+                match way {
+                    Way::Decide => this.project.update(cx, |project, cx| project.ask_again(cx)),
+                    Way::OpenAgain => this
+                        .engine
+                        .update(cx, |engine, cx| engine.open_again(scene, cx)),
+                    Way::StartAgain => this.engine.update(cx, crate::engine::Engine::start_again),
+                    Way::ShowThis => this.engine.update(cx, |engine, cx| engine.show(scene, cx)),
+                }
+            }))
+    }
+}

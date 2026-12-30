@@ -9,11 +9,11 @@
 use std::collections::BTreeSet;
 
 use gpui_kit::component::dock::{DockAreaState, DockState, PanelInfo, PanelState};
-use gpui_kit::{Axis, Pixels};
+use gpui_kit::{Axis, Pixels, SharedString};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::panels::{PanelKind, Side};
+use crate::panels::{PanelKind, Side, documents};
 
 /// The version of the layouts in the words of GPUI Kit.
 pub(crate) const VERSION: usize = 1;
@@ -76,8 +76,12 @@ pub(crate) fn is_shown(panel: &PanelState) -> bool {
 /// Makes a layout whole: every panel of the app is in it once, and nothing stands in it that
 /// a window cannot show. A panel that this app does not have keeps its place.
 ///
-/// An empty layout becomes the one that comes with the app.
-pub(crate) fn complete(state: DockAreaState, kinds: &[PanelKind]) -> DockAreaState {
+/// The files that are open stay. An empty layout becomes the one that comes with the app.
+pub(crate) fn complete(
+    state: DockAreaState,
+    kinds: &[PanelKind],
+    open: &[SharedString],
+) -> DockAreaState {
     let mut seen = BTreeSet::new();
     let mut center = tidy(&state.center, &mut seen);
     let mut docks = [
@@ -100,6 +104,11 @@ pub(crate) fn complete(state: DockAreaState, kinds: &[PanelKind]) -> DockAreaSta
         let new = panel(kind.name(), kind.is_shown_first());
         let home = docks.iter_mut().find(|(side, ..)| *side == kind.side());
         add(home.map_or(&mut center, |(_, root, ..)| root), new);
+    }
+    for file in open {
+        if seen.insert(file.to_string()) {
+            add(&mut center, panel(file, true));
+        }
     }
     let [left_dock, right_dock, bottom_dock] = docks.map(|(side, root, size, is_open)| {
         Some(DockState::new(root?, side.placement(), size, is_open))
@@ -130,6 +139,42 @@ pub(crate) fn to_keep(mut state: DockAreaState) -> DockAreaState {
         }
     }
     state
+}
+
+/// Returns a layout without the files that are open in it.
+pub(crate) fn without_documents(mut state: DockAreaState) -> DockAreaState {
+    let mut files = BTreeSet::new();
+    let mut find = |part: &PanelState| names(part, &mut files);
+    find(&state.center);
+    for side in [Side::Left, Side::Right, Side::Bottom] {
+        if let Some(dock) = dock(&state, side) {
+            find(dock.panel());
+        }
+    }
+    files.retain(|name| documents::is_one(name));
+    // A name that was seen before is left out.
+    let center = tidy(&state.center, &mut files);
+    state.center = center.unwrap_or_else(|| tabs(Vec::new(), 0));
+    for side in [Side::Left, Side::Right, Side::Bottom] {
+        let left = dock(&state, side).map(|dock| {
+            let panel = tidy(dock.panel(), &mut files)?;
+            Some(DockState::new(
+                panel,
+                dock.placement(),
+                dock.size(),
+                dock.open(),
+            ))
+        });
+        *slot(&mut state, side) = left.flatten();
+    }
+    state
+}
+
+fn names(state: &PanelState, all: &mut BTreeSet<String>) {
+    all.insert(state.panel_name.clone());
+    for child in &state.children {
+        names(child, all);
+    }
 }
 
 fn shares(state: &mut PanelState) {

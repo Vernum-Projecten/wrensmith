@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui_kit::component::dock::{DockAreaState, PanelInfo, PanelState};
-use gpui_kit::{Pixels, Size};
+use gpui_kit::{Pixels, SharedString, Size};
 use proptest::prelude::*;
 use serde_json::json;
 
 use super::fit::{Fitted, Room, Sides, Wanted, fit};
-use super::shape::{complete, pixels, to_keep, usual_size};
+use super::shape::{self, complete, pixels, to_keep, usual_size};
 use crate::panels::tests::kinds;
 use crate::panels::{PanelKind, Side};
 
@@ -37,7 +37,7 @@ fn sides(state: &DockAreaState) -> [Vec<&str>; 4] {
 }
 
 fn read(state: serde_json::Value) -> DockAreaState {
-    complete(serde_json::from_value(state).unwrap(), &kinds())
+    complete(serde_json::from_value(state).unwrap(), &kinds(), &[])
 }
 
 fn tabs(names: &[&str], active: usize) -> serde_json::Value {
@@ -62,7 +62,7 @@ fn split(children: &[serde_json::Value], sizes: &[f32]) -> serde_json::Value {
 
 #[test]
 fn the_layout_of_the_app_has_every_panel_at_its_side() {
-    let state = complete(DockAreaState::default(), &kinds());
+    let state = complete(DockAreaState::default(), &kinds(), &[]);
     assert_eq!(
         sides(&state),
         [
@@ -129,8 +129,8 @@ fn what_makes_no_sense_is_left_out() {
 
 #[test]
 fn a_whole_layout_does_not_change() {
-    let once = complete(DockAreaState::default(), &kinds());
-    assert_eq!(complete(once.clone(), &kinds()), once);
+    let once = complete(DockAreaState::default(), &kinds(), &[]);
+    assert_eq!(complete(once.clone(), &kinds(), &[]), once);
 }
 
 /// Only the shares of a split are kept, so another window size is no change of the layout.
@@ -234,4 +234,14 @@ proptest! {
         let left = room.size.height - fitted.bottom.unwrap_or(Pixels::ZERO);
         prop_assert!(left + pixels(0.1) >= room.middle().height);
     }
+}
+
+/// A layout with a name serves every project, and the files belong to one.
+#[test]
+fn an_open_file_stays_in_the_window_and_not_in_a_layout_with_a_name() {
+    let plain = complete(DockAreaState::default(), &kinds(), &[]);
+    let file = SharedString::from("scene:assets/island.bsn");
+    let with = complete(plain.clone(), &kinds(), &[file]);
+    assert!(serde_json::to_string(&with).unwrap().contains("island.bsn"));
+    assert_eq!(shape::without_documents(with), plain);
 }

@@ -5,8 +5,8 @@ use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::StyledExt;
 use gpui_kit::component::v_flex;
 use gpui_kit::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Render, ScrollHandle, Styled, Subscription, Window, rems,
+    App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement,
+    Render, ScrollHandle, Styled, Subscription, Window, rems,
 };
 
 use super::{
@@ -14,13 +14,12 @@ use super::{
     StopTrusting, close,
 };
 use crate::messages;
-use crate::panels::Content;
 use crate::pieces::{muted, text};
 use crate::projects;
 use crate::window::reading;
 
-/// What the window of a project shows while it has no panels: the build, and what to know.
-pub(crate) struct Page {
+/// The panel about the game: its build, and what to know.
+pub(super) struct Page {
     pub(super) project: Entity<Project>,
     focus: FocusHandle,
     /// The words of Cargo stay at their end while new ones come.
@@ -29,16 +28,12 @@ pub(crate) struct Page {
 }
 
 impl Page {
-    pub(crate) fn build(project: Entity<Project>, cx: &mut App) -> Content {
-        let view = cx.new(|cx| Self {
+    pub(super) fn new(project: Entity<Project>, _: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self {
             _changes: cx.observe(&project, |_, _, cx| cx.notify()),
             project,
             focus: cx.focus_handle(),
             words_of_cargo: ScrollHandle::new(),
-        });
-        Content {
-            focus: view.focus_handle(cx),
-            view: view.into(),
         }
     }
 }

@@ -1,0 +1,268 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The 3D view of one scene.
+
+use std::sync::Arc;
+
+use gpui_kit::base::TestSupportExt;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
+    ScaledPixels, Size, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
+    point,
+};
+use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
+
+use super::name;
+use crate::engine::{Engine, Status};
+use crate::language::Text;
+use crate::panels::documents::Document;
+use crate::project::Project;
+
+/// The tab of one scene.
+pub(super) struct SceneView {
+    pub(super) project: Entity<Project>,
+    pub(super) engine: Entity<Engine>,
+    pub(super) scene: PathInProject,
+    focus: FocusHandle,
+    /// The tab is in front of the others.
+    is_in_front: bool,
+    /// The picture on the screen. It stays while the engine starts again.
+    picture: Option<Arc<RenderImage>>,
+    _changes: Vec<Subscription>,
+}
+
+impl SceneView {
+    pub(super) fn new(
+        project: Entity<Project>,
+        scene: PathInProject,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let engine = project.read(cx).engine().clone();
+        let screen = engine.read(cx).screen().clone();
+        let focus = cx.focus_handle();
+        let closes = (engine.clone(), scene.clone());
+        Self {
+            _changes: vec![
+                cx.observe(&engine, |_, _, cx| cx.notify()),
+                cx.observe_in(&screen, window, |this, _, window, cx| {
+                    this.take_picture(window, cx);
+                }),
+                // The project can be trusted while this tab is open.
+                cx.observe(&project, |_, _, cx| cx.notify()),
+                cx.observe_window_visibility(window, |this, _, window, cx| {
+                    this.tell(window, cx);
+                }),
+                // Two views can stand beside each other, and the engine draws the one in use.
+                cx.on_focus_in(&focus, window, Self::tell),
+                cx.on_release_in(window, move |this, window, cx| {
+                    this.drop_picture(window);
+                    let (engine, scene) = &closes;
+                    engine.update(cx, |engine, cx| engine.close(scene, cx));
+                }),
+            ],
+            project,
+            engine,
+            scene,
+            focus,
+            is_in_front: false,
+            picture: None,
+        }
+    }
+
+    /// Lets the engine draw for this view, or not when nobody sees it.
+    fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_seen = self.is_in_front && window.is_visible();
+        let scene = &self.scene;
+        self.engine.update(cx, |engine, cx| {
+            if is_seen {
+                engine.show(scene, cx);
+            } else {
+                engine.hide(scene);
+            }
+        });
+    }
+
+    fn take_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let scene = &self.scene;
+        let screen = self.engine.read(cx).screen().clone();
+        let new = screen.update(cx, |screen, _| screen.picture_of(scene));
+        if let Some(new) = new {
+            self.drop_picture(window);
+            self.picture = Some(new);
+            cx.notify();
+        }
+    }
+
+    fn drop_picture(&mut self, window: &mut Window) {
+        if let Some(old) = self.picture.take()
+            && let Err(error) = window.drop_image(old)
+        {
+            tracing::warn!(%error, "a picture stays on the graphics card");
+        }
+    }
+
+    /// Whether there is something to look at.
+    pub(super) const fn has_picture(&self) -> bool {
+        self.picture.is_some()
+    }
+}
+
+impl Focusable for SceneView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Document for SceneView {
+    fn set_seen(&mut self, is_seen: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_in_front = is_seen;
+        if !is_seen {
+            // A large picture would stay in the memory for each open tab.
+            self.drop_picture(window);
+        }
+        self.tell(window, cx);
+    }
+}
+
+impl Render for SceneView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let status = self.engine.read(cx).status(&self.scene);
+        let is_live = matches!(status, Status::IsOpen { .. });
+        let label = Text::new("scene.view").with(&[("name", name(&self.scene))]);
+        let picture = self.picture.clone();
+        let engine = self.engine.clone();
+        let measured = canvas(
+            move |bounds, window, cx| {
+                let Some(size) = view_size(bounds, window.scale_factor()) else {
+                    return;
+                };
+                if engine.read(cx).view() != Some(size) {
+                    engine.update(cx, |engine, cx| engine.resize(size, cx));
+                }
+            },
+            move |bounds, (), window, _| {
+                if let Some(picture) = picture {
+                    paint(picture, bounds, window);
+                }
+            },
+        );
+        let card = self.card(window, cx);
+        div()
+            .track_focus(&self.focus)
+            .size_full()
+            .relative()
+            .bg(cx.theme().tab_bar)
+            .child(
+                div()
+                    .id("view")
+                    .test_support()
+                    .role(Role::Canvas)
+                    .aria_label(label)
+                    .absolute()
+                    .inset_0()
+                    .child(measured.size_full())
+                    // An old picture is no scene that a person can work in.
+                    .when(!is_live, |view| view.opacity(0.35)),
+            )
+            .children(card)
+    }
+}
+
+/// Returns the pixels of the screen that the view covers, when it covers any.
+fn view_size(bounds: Bounds<Pixels>, scale: f32) -> Option<ViewSize> {
+    let Size { width, height } = pixels(bounds, scale);
+    ViewSize::new(PixelSize::new(width, height)?, scale)
+}
+
+/// Returns the whole pixel that GPUI puts an edge on.
+///
+/// NOTE: gpui 0.3.0, `util::round_to_device_pixel`: one that lies in the middle goes towards zero.
+fn snapped(edge: Pixels, scale: f32) -> ScaledPixels {
+    let exact = f32::from(edge) * scale;
+    ScaledPixels((exact.abs() - 0.5).ceil().copysign(exact))
+}
+
+/// Counts the pixels between the edges.
+fn pixels(bounds: Bounds<Pixels>, scale: f32) -> Size<u32> {
+    let between = |from: Pixels, to: Pixels| {
+        let whole = |edge: Pixels| i32::from(DevicePixels::from(snapped(edge, scale)));
+        u32::try_from(whole(to).saturating_sub(whole(from))).unwrap_or(0)
+    };
+    Size {
+        width: between(bounds.left(), bounds.right()),
+        height: between(bounds.top(), bounds.bottom()),
+    }
+}
+
+/// Paints the picture over the whole view. One of another size keeps its form, and loses a part
+/// of its edges until the next one comes.
+fn paint(picture: Arc<RenderImage>, bounds: Bounds<Pixels>, window: &mut Window) {
+    let size = picture.size(0);
+    let view = pixels(bounds, window.scale_factor()).map(DevicePixels::from);
+    let whole = if size == view {
+        bounds
+    } else {
+        cover(size, bounds)
+    };
+    let painted = window.paint_image(bounds, whole, Corners::default(), picture, 0, false);
+    if let Err(error) = painted {
+        tracing::error!(%error, "a picture of the scene was not painted");
+    }
+}
+
+/// Returns the smallest place in the form of the picture that leaves no part of the view free.
+fn cover(picture: Size<DevicePixels>, view: Bounds<Pixels>) -> Bounds<Pixels> {
+    let count = |pixels: DevicePixels| f64::from(i32::from(pixels).max(1));
+    let (width, height) = (count(picture.width), count(picture.height));
+    let ratio = |room: Pixels, count: f64| f64::from(f32::from(room)) / count;
+    let larger = ratio(view.size.width, width).max(ratio(view.size.height, height));
+    let size = Size {
+        width: Pixels::from(width * larger),
+        height: Pixels::from(height * larger),
+    };
+    let room = view.size - size;
+    Bounds::new(view.origin + point(room.width / 2., room.height / 2.), size)
+}
+
+#[cfg(test)]
+#[expect(clippy::disallowed_methods, reason = "a view has its size in pixels")]
+mod tests {
+    use gpui_kit::{Bounds, DevicePixels, Size, point, px, size};
+
+    use super::{cover, pixels};
+
+    fn device(width: i32, height: i32) -> Size<DevicePixels> {
+        size(DevicePixels::from(width), DevicePixels::from(height))
+    }
+
+    /// GPUI rounds the edges, so a view of one width can cover a pixel more or less.
+    #[test]
+    fn a_picture_has_the_pixels_between_the_edges_of_the_view() {
+        let at = |x: f32| Bounds::new(point(px(x), px(0.)), size(px(100.4), px(50.)));
+        assert_eq!(pixels(at(0.), 1.).width, 100);
+        assert_eq!(pixels(at(0.2), 1.).width, 101);
+        assert_eq!(pixels(at(0.), 1.5).width, 151);
+        assert_eq!(pixels(at(0.), 2.).height, 100);
+        let nothing = Bounds::new(point(px(9.), px(9.)), size(px(0.), px(-4.)));
+        assert_eq!(pixels(nothing, 2.), size(0, 0));
+    }
+
+    #[test]
+    fn a_picture_of_another_size_leaves_no_stripe_and_keeps_its_form() {
+        let view = Bounds::new(point(px(10.), px(20.)), size(px(300.), px(200.)));
+        for (width, height) in [(300, 200), (200, 200), (400, 100), (1, 9_000)] {
+            let whole = cover(device(width, height), view);
+            assert!(whole.left() <= view.left() + px(0.01), "{whole:?}");
+            assert!(whole.right() >= view.right() - px(0.01), "{whole:?}");
+            assert!(whole.top() <= view.top() + px(0.01), "{whole:?}");
+            assert!(whole.bottom() >= view.bottom() - px(0.01), "{whole:?}");
+            let middle = whole.center() - view.center();
+            assert!(middle.x.abs() < px(0.1) && middle.y.abs() < px(0.1));
+        }
+    }
+}

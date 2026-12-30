@@ -65,10 +65,7 @@ impl Home {
             }
         });
         view.update(cx, |view, cx| view.focus_page(window, cx));
-        Content {
-            focus: view.focus_handle(cx),
-            view: view.into(),
-        }
+        Content::new(view, cx)
     }
 
     pub(super) fn show(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {

@@ -30,10 +30,7 @@ impl Start {
         let view = cx.new(|cx| Self {
             focus: cx.focus_handle(),
         });
-        Content {
-            focus: view.focus_handle(cx),
-            view: view.into(),
-        }
+        Content::new(view, cx)
     }
 }
 

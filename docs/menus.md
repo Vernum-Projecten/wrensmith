@@ -50,7 +50,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | 2 |
 | Build the game… | | SHP-1 | 4 |
-| Close tab, Close window | `Mod+W` | SAV-2 | 1 |
+| Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
 ## Edit

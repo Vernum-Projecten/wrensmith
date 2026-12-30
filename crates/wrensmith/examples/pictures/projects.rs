@@ -19,19 +19,21 @@ use wrensmith_project::{ProjectRoot, System};
 use super::desk::{self, Desk, LONG, wait_until};
 use super::{picture, resize};
 
-type Made = Result<(), Box<dyn Error>>;
+pub(crate) type Made = Result<(), Box<dyn Error>>;
 
 /// Lets a build wait until the picture is made.
 const WAITS: &str = "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    \
                      for _ in 0..600 {\n        std::thread::sleep(std::time::Duration::from_millis(100));\n    }\n}\n";
 
 /// The app on a computer of its own.
-struct Scene {
-    cx: HeadlessAppContext,
+pub(crate) struct Scene {
+    pub(crate) cx: HeadlessAppContext,
     /// Ends the app before its folder goes away.
     desk: Desk,
     /// The window that had what the scene waited for last.
     window: Option<AnyWindowHandle>,
+    /// The 3D view is in the pictures.
+    pub(crate) has_view: bool,
 }
 
 pub(crate) fn draw_all(to: &Path) -> Made {
@@ -45,12 +47,12 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     games(to)
 }
 
-fn new_desk() -> Result<Desk, Box<dyn Error>> {
+pub(crate) fn new_desk() -> Result<Desk, Box<dyn Error>> {
     Ok(Desk::new(std::env::current_exe()?)?)
 }
 
 impl Scene {
-    fn open(desk: Desk) -> Result<Self, Box<dyn Error>> {
+    pub(crate) fn open(desk: Desk) -> Result<Self, Box<dyn Error>> {
         let text = platform::current_platform(true).text_system();
         let mut cx = HeadlessAppContext::with_platform(
             text,
@@ -68,21 +70,22 @@ impl Scene {
             cx,
             desk,
             window: None,
+            has_view: false,
         })
     }
 
-    fn window(&mut self) -> Option<AnyWindowHandle> {
+    pub(crate) fn window(&mut self) -> Option<AnyWindowHandle> {
         let open = self.cx.update(|cx| cx.windows());
         let last = self.window.filter(|window| open.contains(window));
         last.or_else(|| open.last().copied())
     }
 
     /// Goes on until something with this id is in the window.
-    fn wait_for(&mut self, id: &'static str) -> Made {
+    pub(crate) fn wait_for(&mut self, id: &'static str) -> Made {
         self.wait(id, &|window| !window.find_all(id).is_empty())
     }
 
-    fn wait(&mut self, what: &str, is_there: &dyn Fn(&Window) -> bool) -> Made {
+    pub(crate) fn wait(&mut self, what: &str, is_there: &dyn Fn(&Window) -> bool) -> Made {
         let mut seen_in = None;
         let cx = std::cell::RefCell::new(&mut self.cx);
         let found = wait_until(
@@ -114,7 +117,7 @@ impl Scene {
         }
     }
 
-    fn click(&mut self, id: &'static str) -> Made {
+    pub(crate) fn click(&mut self, id: &'static str) -> Made {
         self.wait_for(id)?;
         let window = self.window().ok_or("no window")?;
         // A question takes no click before a person can have read it.
@@ -135,7 +138,7 @@ impl Scene {
         Ok(())
     }
 
-    fn run(&mut self, name: &str, data: Option<serde_json::Value>) -> Made {
+    pub(crate) fn run(&mut self, name: &str, data: Option<serde_json::Value>) -> Made {
         let window = self.window().ok_or("no window")?;
         self.cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
@@ -148,7 +151,7 @@ impl Scene {
     }
 
     /// Opens a folder as the list of projects does.
-    fn open_folder(&mut self, folder: &Path) -> Made {
+    pub(crate) fn open_folder(&mut self, folder: &Path) -> Made {
         self.wait_for("home")?;
         let folder = folder.to_str().ok_or("no text")?;
         self.run(
@@ -157,9 +160,24 @@ impl Scene {
         )
     }
 
+    /// Lets everything find its place. The engine draws the new size in its own process.
+    fn settle(&mut self) -> Made {
+        let window = self.window().ok_or("no window")?;
+        for _ in 0..if self.has_view { 40 } else { 5 } {
+            self.cx.advance_clock(Duration::from_millis(100));
+            self.cx.run_until_parked();
+            self.cx
+                .update_window(window, |_, window, cx| window.render_frame(cx))?;
+            if self.has_view {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        Ok(())
+    }
+
     /// Makes the pictures: light and dark, and large text in the smallest window.
     #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
-    fn draw(&mut self, name: &str, to: &Path) -> Made {
+    pub(crate) fn draw(&mut self, name: &str, to: &Path) -> Made {
         let window = self.window().ok_or("no window")?;
         let (large, small) = (size(px(1440.), px(900.)), size(px(800.), px(500.)));
         for (brightness, percent, of, look) in [
@@ -175,7 +193,7 @@ impl Scene {
             };
             self.cx.update(|cx| set_look(look_of, cx));
             resize(&mut self.cx, window, of)?;
-            self.cx.advance_clock(Duration::from_millis(500));
+            self.settle()?;
             picture(
                 &mut self.cx,
                 window,
@@ -427,7 +445,7 @@ fn builds(to: &Path) -> Made {
     )?;
     scene.click("build-again")?;
     scene.wait("the mistake", &|window| {
-        window.try_find("messages").is_some() && !has_run(window)
+        window.try_find("counts").is_some() && !has_run(window)
     })?;
     scene.draw("project-failed", to)?;
     // The start screen beside it shows that it is open.

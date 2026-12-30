@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The scenes of a project: the list of them, and a tab with the 3D view for each open one.
+//!
+//! - `list`: the panel with every scene of the game
+//! - `view`: the tab of one scene
+//! - `card`: what stands in that tab while there is no picture
+//! - `words`: what the app says about the engine
+
+mod card;
+mod list;
+mod view;
+mod words;
+
+use gpui_kit::{App, AppContext};
+use wrensmith_link::message::PathInProject;
+
+use crate::language::Text;
+use crate::panels::{self, PanelKind, Side, documents};
+use crate::projects;
+
+/// The kind of these tabs. It stands in the layouts of people.
+const SCENE: &str = "scene";
+
+pub(crate) fn add_panels(cx: &mut App) {
+    let title = Text::new("panel.scenes");
+    let build = list::SceneList::new;
+    panels::add(
+        PanelKind::of_project("scenes", title, Side::Left, 20, build),
+        cx,
+    );
+    documents::add(
+        SCENE,
+        |file, window, cx| {
+            let scene = PathInProject::try_from(file.to_owned()).ok()?;
+            let project = projects::of_window(window, cx)?;
+            Some(cx.new(|cx| view::SceneView::new(project, scene, window, cx)))
+        },
+        cx,
+    );
+}
+
+/// Returns the name of a scene for the screen, without its folders.
+fn name(scene: &PathInProject) -> &str {
+    let path = scene.as_str();
+    path.rsplit('/').next().unwrap_or(path)
+}

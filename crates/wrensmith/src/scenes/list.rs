@@ -1,0 +1,314 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::path::PathBuf;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::label::Label;
+use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, h_flex, v_flex};
+use gpui_kit::{
+    App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, div, rems,
+};
+use wrensmith_link::message::PathInProject;
+use wrensmith_project::{ProjectRoot, scenes};
+
+use super::{SCENE, name};
+use crate::language::Text;
+use crate::panels::documents::{self, Open};
+use crate::pieces::{mark, muted, text};
+use crate::project::Project;
+use crate::tasks;
+use crate::theme::TextSizes;
+
+/// The panel with every scene of the game. A click or Enter opens one.
+pub(super) struct SceneList {
+    project: Entity<Project>,
+    /// The folder that the list is about.
+    folder: Option<PathBuf>,
+    found: Option<Found>,
+    list: Entity<ListState<Rows>>,
+    /// Has the focus while there is no list.
+    focus: FocusHandle,
+    looking: Option<Task<()>>,
+    _changes: [Subscription; 2],
+}
+
+/// What one look at the disk found.
+struct Found {
+    scenes: Vec<PathInProject>,
+    /// Something could not be read, so a scene can be missing.
+    is_incomplete: bool,
+}
+
+impl SceneList {
+    pub(super) fn new(
+        project: Entity<Project>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let rows = Rows::default();
+        let mut this = Self {
+            _changes: [
+                cx.observe_in(&project, window, |this, project, window, cx| {
+                    if this.folder != project.read(cx).game_folder() {
+                        this.look(window, cx);
+                    }
+                }),
+                // The person can have made a scene in another program.
+                cx.observe_window_activation(window, |this, window, cx| {
+                    if window.is_window_active() {
+                        this.look(window, cx);
+                    }
+                }),
+            ],
+            project,
+            folder: None,
+            found: None,
+            list: cx.new(|cx| ListState::new(rows, window, cx).searchable(true)),
+            focus: cx.focus_handle(),
+            looking: None,
+        };
+        this.look(window, cx);
+        this
+    }
+
+    /// Looks for the scenes on the disk. The list of the last look stays until then.
+    fn look(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.folder = self.project.read(cx).game_folder();
+        let Some(folder) = self.folder.clone() else {
+            return;
+        };
+        let looks = tasks::on_own_thread("scenes", move || find(folder), cx);
+        self.looking = Some(cx.spawn_in(window, async move |this, cx| {
+            let found = looks.await;
+            // Fails when the window closed in the meantime.
+            drop(this.update_in(cx, |this, window, cx| this.take(found, window, cx)));
+        }));
+    }
+
+    fn take(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
+        let had_focus = self.focus_handle(cx).contains_focused(window, cx);
+        self.list.update(cx, |list, cx| {
+            list.delegate_mut().take(&found.scenes);
+            cx.notify();
+        });
+        self.found = Some(found);
+        if had_focus {
+            self.focus_handle(cx).focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn has_list(&self) -> bool {
+        let found = self.found.as_ref();
+        found.is_some_and(|found| !found.scenes.is_empty())
+    }
+}
+
+fn find(folder: PathBuf) -> Found {
+    let Ok(game) = ProjectRoot::open(folder) else {
+        return Found {
+            scenes: Vec::new(),
+            is_incomplete: true,
+        };
+    };
+    let found = scenes::find(&game);
+    let count = found.scenes.len();
+    let scenes: Vec<_> = found
+        .scenes
+        .into_iter()
+        // The engine cannot be asked for a name that is no text.
+        .filter_map(|scene| PathInProject::new(&game.resolve(scene).ok()?).ok())
+        .collect();
+    Found {
+        is_incomplete: found.incomplete || scenes.len() < count,
+        scenes,
+    }
+}
+
+impl Focusable for SceneList {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if self.has_list() {
+            self.list.focus_handle(cx)
+        } else {
+            self.focus.clone()
+        }
+    }
+}
+
+impl Render for SceneList {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let panel = v_flex().size_full().min_h_0().bg(cx.theme().sidebar);
+        let Some(found) = &self.found else {
+            return panel.track_focus(&self.focus).child(
+                h_flex()
+                    .id("scenes-loading")
+                    .test_support()
+                    .flex_row_dir(cx)
+                    .gap_2()
+                    .p_3()
+                    .child(Spinner::new().small())
+                    .child(muted("what", Text::new("scenes.loading"), cx)),
+            );
+        };
+        let incomplete = found.is_incomplete.then(|| {
+            h_flex()
+                .id("scenes-incomplete")
+                .test_support()
+                .flex_row_dir(cx)
+                .flex_shrink_0()
+                .items_start()
+                .gap_2()
+                .p_3()
+                .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
+                .child(text("what", Text::new("scenes.incomplete")))
+        });
+        if found.scenes.is_empty() {
+            let nothing = v_flex()
+                .id("no-scenes")
+                .test_support()
+                .size_full()
+                .overflow_y_scroll()
+                .gap_1()
+                .p_3()
+                .child(text("title", Text::new("scenes.none.title")))
+                .child(muted("what", Text::new("scenes.none.text"), cx));
+            return panel
+                .track_focus(&self.focus)
+                .children(incomplete)
+                .child(nothing);
+        }
+        panel.children(incomplete).child(
+            div().id("scenes").test_support().flex_1().min_h_0().child(
+                List::new(&self.list)
+                    .search_placeholder(Text::new("scenes.search"))
+                    .size_full(),
+            ),
+        )
+    }
+}
+
+/// The rows that the search leaves.
+#[derive(Default)]
+struct Rows {
+    all: Vec<PathInProject>,
+    shown: Vec<PathInProject>,
+    query: String,
+    selected: Option<IndexPath>,
+}
+
+impl Rows {
+    fn take(&mut self, scenes: &[PathInProject]) {
+        scenes.clone_into(&mut self.all);
+        self.filter();
+    }
+
+    fn filter(&mut self) {
+        let fits = |scene: &&PathInProject| scene.as_str().to_lowercase().contains(&self.query);
+        self.shown = self.all.iter().filter(fits).cloned().collect();
+    }
+
+    /// Returns the folder of a scene inside the assets, when it is in one.
+    fn folder(scene: &PathInProject) -> Option<SharedString> {
+        let inside = scene.as_str().strip_prefix(scenes::ASSETS)?;
+        let (folder, _) = inside.strip_prefix('/')?.rsplit_once('/')?;
+        Some(folder.to_owned().into())
+    }
+}
+
+impl ListDelegate for Rows {
+    type Item = ListItem;
+
+    fn perform_search(
+        &mut self,
+        query: &str,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Task<()> {
+        self.query = query.to_lowercase();
+        self.filter();
+        cx.notify();
+        Task::ready(())
+    }
+
+    fn items_count(&self, _: usize, _: &App) -> usize {
+        self.shown.len()
+    }
+
+    fn variable_item_height(&self, _: &App) -> bool {
+        true
+    }
+
+    fn item_accessibility_label(&self, index: IndexPath, _: &App) -> Option<SharedString> {
+        let scene = self.shown.get(index.row)?;
+        Some(match Self::folder(scene) {
+            Some(folder) => format!("{}, {folder}", name(scene)).into(),
+            None => name(scene).to_owned().into(),
+        })
+    }
+
+    fn render_item(
+        &mut self,
+        index: IndexPath,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> Option<ListItem> {
+        let scene = self.shown.get(index.row)?;
+        let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
+        Some(
+            ListItem::new(index).child(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .w_full()
+                    .items_start()
+                    .gap_2()
+                    .child(
+                        Icon::new(IconName::Clapperboard)
+                            .small()
+                            .mt(rems(0.125))
+                            .flex_shrink_0(),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .text_normal()
+                            .child(text("name", name(scene).to_owned()))
+                            .children(folder),
+                    ),
+            ),
+        )
+    }
+
+    fn render_empty(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<ListState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .p_3()
+            .child(Label::new(Text::new("scenes.no_match")).text_color(cx.theme().muted_foreground))
+    }
+
+    fn set_selected_index(
+        &mut self,
+        index: Option<IndexPath>,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) {
+        self.selected = index;
+    }
+
+    fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
+        let scene = self.selected.and_then(|index| self.shown.get(index.row));
+        if let Some(scene) = scene {
+            let tab = documents::name(SCENE, scene.as_str());
+            window.dispatch_action(Box::new(Open { tab }), cx);
+        }
+    }
+}

@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Stands for the engine in the tests of the app. It draws every scene in one colour, and the
+//! name of a scene can say what goes wrong.
+//!
+//! It writes the number of its process in the file `starts` beside it. With a file `dies` there,
+//! it ends before it joins.
+
+use std::error::Error;
+use std::fs::OpenOptions;
+use std::io::{self, Write as _};
+use std::time::Duration;
+use std::{env, process};
+
+use wrensmith_link::Invitation;
+use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
+use wrensmith_link::message::{Asked, Done, Input, InputNumber, PixelSize, Refusal, Text};
+use wrensmith_project::ProjectRoot;
+
+/// Longer than any test. It ends a process that a test forgot.
+const LONG: Duration = Duration::from_secs(180);
+
+fn main() -> Result<(), Box<dyn Error>> {
+    // Then it stands for the app, which starts other programs through its own file.
+    if wrensmith_process::guard::stand_when_asked(env::args_os()) {
+        return Ok(());
+    }
+    let program = env::current_exe()?;
+    let starts = program.with_file_name("starts");
+    let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
+    writeln!(starts, "{}", process::id())?;
+    if program.with_file_name("dies").exists() {
+        return Err("a test wants this".into());
+    }
+    let introduction = Introduction {
+        engine: env!("CARGO_PKG_VERSION").parse()?,
+        bevy: "0.20.1".parse()?,
+        abilities: Abilities::all(),
+    };
+    let link = Link::join(Invitation::get(io::stdin().lock())?, introduction, LONG)?;
+    let mut project = None;
+    while let Some(message) = link.next_within(LONG) {
+        match message {
+            FromApp::Asked(Asked::OpenProject(question, reply)) => {
+                project = Some(question.folder.open()?);
+                reply.give(Done::new());
+            }
+            FromApp::Asked(Asked::LoadScene(question, reply)) => {
+                if question.scene.as_str().contains("crash") {
+                    crash();
+                }
+                match load(project.as_ref(), question.scene.as_str()) {
+                    Ok(()) => reply.give(Done::new()),
+                    Err(why) => reply.refuse(why),
+                }
+            }
+            FromApp::Asked(Asked::CloseScene(_, reply)) => reply.give(Done::new()),
+            FromApp::Asked(Asked::End(_, reply)) => {
+                reply.give(Done::new());
+                break;
+            }
+            FromApp::Input {
+                number,
+                input: Input::View { size },
+            } => link.show(drawing(size.pixels(), number)?),
+            FromApp::Gone(_) => break,
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Ends as the engine does after a panic: at once, and without an answer or a goodbye.
+#[expect(clippy::exit, reason = "nothing may be cleaned up")]
+fn crash() -> ! {
+    process::exit(101)
+}
+
+fn load(project: Option<&ProjectRoot>, scene: &str) -> Result<(), Refusal> {
+    let project = project.ok_or(Refusal::NoProject)?;
+    let file = project
+        .resolve(scene)
+        .map_err(|_leads_out| Refusal::SceneNotFound)?;
+    if !file.absolute().is_file() {
+        return Err(Refusal::SceneNotFound);
+    }
+    if scene.contains("mistake") {
+        return Err(Refusal::SceneNotReadable {
+            problem: Text::shortened("a bracket is missing"),
+            line: Some(3),
+            reason: None,
+        });
+    }
+    Ok(())
+}
+
+fn drawing(size: PixelSize, input: InputNumber) -> Result<Drawing, Box<dyn Error>> {
+    let step = usize::try_from(size.width())? * 4;
+    let pixels = vec![127; step * usize::try_from(size.height())?];
+    let format = PixelFormat::Bgra8Srgb;
+    Ok(Drawing::new(size, format, step, pixels, input)?)
+}

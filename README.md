@@ -78,18 +78,19 @@ What is in the code today:
 - A check of the computer that says what is missing and how to install it, on each system.
 - The first build of a game, with its progress and a way to stop it, and a button that runs the
   game in a window of its own.
-- The frame of the main window: a place for panels that you can move, resize and hide, layouts
-  that come back after a restart, and a command palette. No panel fills it yet.
-- An engine of its own, on Bevy, that opens a scene and draws it. The window does not show it yet.
+- The main window: panels that you can move, resize and hide, layouts that come back after a
+  restart, and a command palette.
+- The scenes of a game in tabs with a live 3D view. An engine of its own, on Bevy, draws them, and
+  the window stays when that stops. You can look at a scene and not change it yet.
 - Your theme and size are kept, and windows open where they were.
 - After a crash, the next start says so and offers the report. Nothing is sent.
 - One running app at a time: a second start brings the first one to the front.
 - Checks on Windows, macOS and Linux for every change.
 
-There is no 3D view, no Play button and no AI tool in it yet. The
+You cannot move through a scene or edit it yet, and there is no AI tool in it. The
 [issues of version 0.1.0](https://github.com/Vernum-Projecten/wrensmith/milestone/2) show what is
 being worked on. To see the window for yourself, follow
-[CONTRIBUTING.md](CONTRIBUTING.md) and run `cargo run`.
+[CONTRIBUTING.md](CONTRIBUTING.md) and start the app from its code.
 
 ## Read more
 
