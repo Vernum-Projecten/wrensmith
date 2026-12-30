@@ -9,14 +9,15 @@ use serde::{Deserialize, Serialize};
 /// FAT keeps the moment of a change in steps of two seconds.
 const COARSEST: Duration = Duration::from_secs(2);
 
-/// What the system says about a file without reading it.
+/// What the system says about a file without reading it, to notice a change.
 ///
 /// On macOS and Linux each change of the content changes this, and no program can set `changed` back.
 /// On Windows and FAT a program can change a file and give it its old time again. So whoever takes a file away
 /// compares the content.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub(crate) struct Stamp {
-    pub(crate) size: u64,
+pub struct Stamp {
+    /// The size in bytes.
+    pub size: u64,
     /// Nanoseconds since 1970.
     modified: i128,
     /// The same for any change, also of the name or the rights. On Windows this is when the file was
@@ -28,8 +29,10 @@ pub(crate) struct Stamp {
 }
 
 impl Stamp {
+    /// Takes the stamp from what the system said.
     #[cfg(unix)]
-    pub(crate) fn of(found: &Metadata) -> Self {
+    #[must_use]
+    pub fn of(found: &Metadata) -> Self {
         use std::os::unix::fs::MetadataExt as _;
         let nanoseconds = |seconds: i64, rest: i64| {
             i128::from(seconds)
@@ -44,8 +47,10 @@ impl Stamp {
         }
     }
 
+    /// Takes the stamp from what the system said.
     #[cfg(windows)]
-    pub(crate) fn of(found: &Metadata) -> Self {
+    #[must_use]
+    pub fn of(found: &Metadata) -> Self {
         let since = |moment: std::io::Result<SystemTime>| moment.map_or(0, nanoseconds);
         Self {
             size: found.len(),
@@ -59,7 +64,8 @@ impl Stamp {
     ///
     /// A change in the same moment as the last one does not. Git has the same problem:
     /// <https://git-scm.com/docs/racy-git>
-    pub(crate) fn is_settled(&self, now: SystemTime) -> bool {
+    #[must_use]
+    pub fn is_settled(&self, now: SystemTime) -> bool {
         let last = nanoseconds(now.checked_sub(COARSEST).unwrap_or(UNIX_EPOCH));
         self.modified < last && self.changed < last
     }

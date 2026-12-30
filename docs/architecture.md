@@ -332,7 +332,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
   own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as the watch on files. So `posix_spawn` starts the app as a new process, which reads an
+  such as a watch on files. So `posix_spawn` starts the app as a new process, which reads an
   order from a pipe and becomes the program. The order holds the arguments and variables,
   because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
   the same, and the app hears why it failed when it did. When the app is gone by then, nothing

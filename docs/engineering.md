@@ -165,8 +165,10 @@ The project is large, so everyone has to find their way without a search.
 
 - The interface thread never reads files, waits for a process or runs Git. That
   work runs as a background task whose result comes back as a message.
-- Begin and end a watch on files in the background too. macOS asks its own service for it, and
-  waits for the answer (`docs/research.md`).
+- The app looks for changed files itself, with `tasks::Look`: every two seconds while a window is in
+  front, and at once when one comes back. The messages of the system get lost on a busy Mac without a word,
+  and a disk on the network has none (`docs/research.md`). Each look has a thread of its own, so a
+  disk that is away holds up nothing else.
 - A task belongs to the view or service that started it, and stops with its
   owner. Work that must finish, such as a save, belongs to a service.
 - Every queue has a limit. Frames use a single slot where a newer frame replaces

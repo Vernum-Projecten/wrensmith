@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use wrensmith_project::{
-    Links, create_private_folder, flush_folder, move_to_free_place, open_real_file, swap,
+    Links, Stamp, create_private_folder, flush_folder, move_to_free_place, open_real_file, swap,
 };
 
 use super::plan::{Old, Plan, Put, WhyKept};
@@ -17,7 +17,7 @@ use crate::Work;
 use crate::contents::Hash;
 use crate::listing::Entry;
 use crate::rights::Rights;
-use crate::scan::{Stamp, has_real_parents};
+use crate::scan::has_real_parents;
 use crate::work::Step;
 
 /// Where the change of a project stopped.

@@ -4,9 +4,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use wrensmith_project::Stamp;
+
 use crate::listing::Entry;
 use crate::rights::Rights;
-use crate::scan::{Snapshot, Stamp, Why, is_in_another_repository, real_place};
+use crate::scan::{Snapshot, Why, is_in_another_repository, real_place};
 use crate::store::State;
 
 /// Why a restore left something as it is now.
