@@ -5,6 +5,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
+use crate::nearby::leads_to_another_computer;
 use crate::readable::without;
 
 /// The folder of a project, with every symbolic link in it resolved.
@@ -115,7 +116,11 @@ impl ProjectRoot {
             .or_else(|_| asked.strip_prefix(&self.opened))
             .unwrap_or(asked);
         let plain = plain_names(inside).ok_or_else(outside)?;
-        let absolute = resolve_links(&self.folder.join(plain)).map_err(|error| match error {
+        let plain = self.folder.join(plain);
+        if leads_to_another_computer(&self.folder, &plain) {
+            return Err(outside());
+        }
+        let absolute = resolve_links(&plain).map_err(|error| match error {
             Link::Dangling => outside(),
             Link::System(source) => PathError::Lookup {
                 path: asked.to_owned(),

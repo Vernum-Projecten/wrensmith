@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::Foreign;
 use crate::look::Look;
 use crate::path::ProjectRoot;
 
@@ -10,7 +11,7 @@ use crate::path::ProjectRoot;
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct AiFile {
     /// Where it is, from the folder of the project.
-    pub path: PathBuf,
+    pub path: Foreign<PathBuf>,
     /// Whether it can make the tool start a program. Otherwise it only holds texts for the AI,
     /// which can still mislead one.
     pub can_start_programs: bool,
@@ -78,11 +79,12 @@ const TEXTS_IN_FOLDERS: [&str; 7] = [
     ".gitignore",
 ];
 
-/// More entries than this in one folder are not listed.
-const MOST: usize = 1_000;
+/// More files than this are not listed.
+const MOST: usize = 2_000;
 
-/// Lists the files for AI tools in the project and in each of its packages.
-pub(super) fn find(look: &Look, packages: &[PathBuf]) -> Vec<AiFile> {
+/// Lists the files for AI tools in the project and in each of its packages, and says whether these
+/// are all.
+pub(super) fn find(look: &Look, packages: &[PathBuf]) -> (Vec<AiFile>, bool) {
     let root = &look.root;
     let mut found = Vec::new();
     let mut folders = packages.to_vec();
@@ -93,19 +95,23 @@ pub(super) fn find(look: &Look, packages: &[PathBuf]) -> Vec<AiFile> {
                 let path = folder.join(name);
                 if is_there(root, &path) {
                     found.push(AiFile {
-                        path,
+                        path: path.into(),
                         can_start_programs,
                     });
                 }
             }
         }
         for name in FOLDERS {
-            found.extend(in_folder(root, &folder.join(name)));
+            let limit = MOST.saturating_sub(found.len());
+            found.extend(in_folder(root, &folder.join(name), limit));
+        }
+        if found.len() >= MOST {
+            return (found, false);
         }
     }
     found.sort();
     found.dedup();
-    found
+    (found, true)
 }
 
 /// Also finds a link that leads nowhere we follow, because the tool may follow it.
@@ -113,27 +119,27 @@ fn is_there(root: &ProjectRoot, path: &Path) -> bool {
     root.folder().join(path).symlink_metadata().is_ok()
 }
 
-fn in_folder(root: &ProjectRoot, folder: &Path) -> Vec<AiFile> {
+fn in_folder(root: &ProjectRoot, folder: &Path, limit: usize) -> Vec<AiFile> {
     if !is_there(root, folder) {
         return Vec::new();
     }
     let entries = root.resolve(folder).ok();
     let Some(entries) = entries.and_then(|folder| folder.absolute().read_dir().ok()) else {
         return vec![AiFile {
-            path: folder.to_owned(),
+            path: folder.into(),
             can_start_programs: true,
         }];
     };
     entries
         .flatten()
-        .take(MOST)
+        .take(limit)
         .map(|entry| {
             let name = entry.file_name();
             let is_text = TEXTS_IN_FOLDERS.iter().any(|text| name == *text);
             // NOTE: the rules of Codex say which commands it may run without a question.
             let is_text = is_text && !(folder.ends_with(".codex") && name == "rules");
             AiFile {
-                path: folder.join(name),
+                path: folder.join(name).into(),
                 can_start_programs: !is_text,
             }
         })

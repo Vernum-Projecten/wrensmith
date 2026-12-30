@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use wrensmith_build::{Build, BuildEvent, Failure, NotStarted, Outcome, Phase, Place, Weight};
 
+use wrensmith_project::trust::TrustEnded;
+
 use crate::support::{Answer, App, LONG, listen, the_game};
 
 #[test]
@@ -31,14 +33,14 @@ fn a_game_is_built_with_its_progress() -> Answer {
     assert_eq!((last.errors, last.warnings), (0, 1));
     let warning = told.messages.first().ok_or("no warning")?;
     assert_eq!(warning.weight, Weight::Warning);
-    assert_eq!(warning.code.as_deref(), Some("unused_variables"));
+    assert_eq!(warning.code, Some("unused_variables".into()));
     let place = Place {
-        file: Path::new("src").join("main.rs"),
+        file: Path::new("src").join("main.rs").into(),
         line: 1,
         column: 17,
     };
     assert_eq!(warning.place, Some(place));
-    assert!(warning.whole.contains("unused"));
+    assert!(warning.whole.raw().contains("unused"));
     Ok(())
 }
 
@@ -57,7 +59,7 @@ fn mistakes_in_the_code_come_with_their_place() -> Answer {
         .iter()
         .filter(|one| one.weight == Weight::Error);
     let mut places: Vec<_> = errors
-        .filter_map(|one| Some((one.place.as_ref()?.line, one.code.as_deref()?)))
+        .filter_map(|one| Some((one.place.as_ref()?.line, one.code.as_ref()?.raw().as_str())))
         .collect();
     places.sort_unstable();
     assert_eq!(places, [(2, "E0308"), (3, "E0425")]);
@@ -130,9 +132,35 @@ fn a_project_that_names_other_programs_now_is_not_built() -> Answer {
     let told = listen(&build, LONG)?;
     assert!(matches!(
         told.outcome,
-        Outcome::NotStarted(NotStarted::ProgramsChanged(_))
+        Outcome::NotStarted(NotStarted::TrustEnded(TrustEnded::ProgramsChanged))
     ));
     assert!(!folder.join("target").exists());
+    Ok(())
+}
+
+/// The program would have run in the build, so this looks at the whole way.
+#[cfg(unix)]
+#[test]
+fn a_program_that_an_included_file_names_later_does_not_start() -> Answer {
+    let app = App::new()?;
+    let folder = app.game("fn main() {}")?;
+    let include = "[[include]]\npath = \"more.toml\"\n";
+    app.write("game/.cargo/config.toml", include)?;
+    app.write("game/.cargo/more.toml", "")?;
+    let trusted = app.trust(&folder)?;
+    let ran = app.path("ran");
+    let wrapper = format!("touch '{}'\nexec \"$@\"", ran.display());
+    let wrapper = app.script("game/wrapper", &wrapper)?;
+    let names_it = format!("build.rustc-wrapper = \"{}\"\n", wrapper.display());
+    app.write("game/.cargo/more.toml", &names_it)?;
+    let build = Build::start(&app.open()?, &trusted, &the_game(&folder)?)?;
+    let told = listen(&build, LONG)?;
+    assert!(matches!(told.outcome, Outcome::NotStarted(_)), "{told:#?}");
+    assert!(!ran.exists());
+    // It does run after the user agreed, so this test can see it.
+    let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
+    listen(&build, LONG)?;
+    assert!(ran.exists());
     Ok(())
 }
 
@@ -194,7 +222,7 @@ fn what_cargo_says_leads_to_the_right_advice() -> Answer {
             return Err(format!("{told:?}").into());
         };
         assert_eq!(failure, expected);
-        assert_eq!(build.details(), format!("{says}\n"));
+        assert_eq!(build.details().with_its_lines(), format!("{says}\n"));
     }
     Ok(())
 }

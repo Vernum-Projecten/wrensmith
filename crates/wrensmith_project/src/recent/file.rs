@@ -7,6 +7,7 @@ use jiff::{Timestamp, Unit};
 use toml_edit::{ArrayOfTables, Datetime, Item, Table, value};
 
 use super::place::{self, ProjectPlace};
+use crate::Foreign;
 use crate::document::{self, ChangeError, Changed};
 use crate::folders::Folders;
 use crate::kept::{self, FIRST, ListError};
@@ -23,9 +24,9 @@ const MOST: usize = 100;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RecentProject {
     /// Its folder, as a person writes it.
-    pub folder: PathBuf,
+    pub folder: Foreign<PathBuf>,
     /// The name of the game when it was opened last. It comes from the project.
-    pub name: String,
+    pub name: Foreign<String>,
     /// When it was opened last, or nothing when the file does not say it.
     pub opened: Option<Timestamp>,
 }
@@ -37,7 +38,7 @@ impl RecentProject {
     /// first, and then ask for each project in a background task of its own.
     #[must_use]
     pub fn place(&self) -> ProjectPlace {
-        place::look(&self.folder)
+        place::look(self.folder.raw())
     }
 }
 
@@ -192,17 +193,19 @@ fn entry(table: &Table) -> Option<RecentProject> {
     let folder = PathBuf::from(folder_of(table)?);
     let name = table.get("name").and_then(Item::as_str);
     Some(RecentProject {
-        name: name.map_or_else(
-            || {
-                let name = folder.file_name().unwrap_or(folder.as_os_str());
-                name.to_string_lossy().into_owned()
-            },
-            ToOwned::to_owned,
-        ),
+        name: name
+            .map_or_else(
+                || {
+                    let name = folder.file_name().unwrap_or(folder.as_os_str());
+                    name.to_string_lossy().into_owned()
+                },
+                ToOwned::to_owned,
+            )
+            .into(),
         opened: table
             .get("opened")
             .and_then(Item::as_datetime)
             .and_then(|opened| opened.to_string().parse().ok()),
-        folder,
+        folder: folder.into(),
     })
 }

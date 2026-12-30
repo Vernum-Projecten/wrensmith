@@ -43,7 +43,10 @@ impl Place {
 
     fn names(&self) -> Result<Vec<String>, ListError> {
         let list = self.file.read()?;
-        Ok(list.into_iter().map(|project| project.name).collect())
+        Ok(list
+            .into_iter()
+            .map(|project| project.name.into_raw())
+            .collect())
     }
 
     fn stored(&self) -> PathBuf {
@@ -62,7 +65,7 @@ fn the_project_that_was_opened_last_stands_first() -> Outcome {
     assert_eq!(place.names()?, ["one", "three", "two"]);
     let first = place.file.read()?.into_iter().next().ok_or("no project")?;
     assert_eq!(first.opened, Some(Timestamp::from_second(50)?));
-    place.file.remove(&first.folder)?;
+    place.file.remove(first.folder.raw())?;
     assert_eq!(place.names()?, ["three", "two"]);
     assert!(place.around.path().join("one/Cargo.toml").exists());
     Ok(())
@@ -132,7 +135,7 @@ fn an_entry_that_makes_no_sense_is_left_out() -> Outcome {
         "[[project]]\nname = \"no folder\"\n[[project]]\nfolder = \"/games/dunes\"\nopened = 3\n";
     write(&place.stored(), text)?;
     let expected = RecentProject {
-        folder: "/games/dunes".into(),
+        folder: Path::new("/games/dunes").into(),
         name: "dunes".into(),
         opened: None,
     };
@@ -177,8 +180,8 @@ fn a_project_says_whether_it_is_there() -> Outcome {
     let place = Place::new()?;
     let look = |folder: &Path| {
         let project = RecentProject {
-            folder: folder.to_owned(),
-            name: String::new(),
+            folder: folder.into(),
+            name: "".into(),
             opened: None,
         };
         project.place()

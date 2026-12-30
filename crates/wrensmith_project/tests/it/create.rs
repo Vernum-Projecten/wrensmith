@@ -195,13 +195,28 @@ fn a_project_has_ordinary_permissions() -> Outcome {
     Ok(())
 }
 
+/// What a version of the app writes, so that a later one still knows it. Never change this text.
+const MARK: &str =
+    "Wrensmith makes a new project in this folder. When it is still here after an hour, making it
+failed, and Wrensmith removes this folder.
+";
+
 #[test]
 fn what_a_crash_left_is_removed_and_nothing_else() -> Outcome {
     let around = tempfile::tempdir()?;
     let old = SystemTime::now() - Duration::from_hours(3);
-    for name in [".wrensmith-new-old", ".wrensmith-new-fresh", "old"] {
+    for name in [
+        ".wrensmith-new-old",
+        ".wrensmith-new-notes-old",
+        ".wrensmith-new-fresh",
+        "old",
+    ] {
         let folder = around.path().join(name);
         write(&folder.join("src/main.rs"), "")?;
+        // The same name without the mark is a folder of somebody else.
+        if !name.ends_with("notes-old") {
+            write(&folder.join(".wrensmith-unfinished"), MARK)?;
+        }
         #[cfg(unix)]
         if name.ends_with("old") {
             fs::File::open(&folder)?.set_modified(old)?;
@@ -222,7 +237,12 @@ fn what_a_crash_left_is_removed_and_nothing_else() -> Outcome {
     new("game", around.path(), templates.first().ok_or("none")?)?.create()?;
     assert_eq!(
         names(around.path())?,
-        [".wrensmith-new-fresh", "game", "old"]
+        [
+            ".wrensmith-new-fresh",
+            ".wrensmith-new-notes-old",
+            "game",
+            "old"
+        ]
     );
     Ok(())
 }

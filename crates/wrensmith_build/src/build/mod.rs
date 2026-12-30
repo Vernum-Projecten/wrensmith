@@ -28,8 +28,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use wrensmith_process::{Programs, StartError};
+use wrensmith_project::Foreign;
 use wrensmith_project::look::Game;
-use wrensmith_project::trust::{ProgramsChanged, TrustedProject};
+use wrensmith_project::trust::{TrustEnded, TrustedProject};
 
 pub use failure::Failure;
 pub use messages::{BuildMessage, Place, Weight};
@@ -98,9 +99,9 @@ pub enum Outcome {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum NotStarted {
-    /// The project names other programs now, so the user has to be asked again.
+    /// The answer of the user does not hold any more, so ask again.
     #[error(transparent)]
-    ProgramsChanged(#[from] ProgramsChanged),
+    TrustEnded(#[from] TrustEnded),
     /// The game lies in another project than the trusted one.
     #[error("the game does not belong to the trusted project")]
     OtherProject,
@@ -146,10 +147,10 @@ impl Build {
 
     /// Returns the last part of what Cargo said in words, for the details. It never waits.
     ///
-    /// It is untrusted text, and can hold paths of the user. Never log it.
+    /// It can hold paths of the user, so never log it. Show it with [`Foreign::with_its_lines`].
     #[must_use]
-    pub fn details(&self) -> String {
-        self.shared.details()
+    pub fn details(&self) -> Foreign<String> {
+        self.shared.details().into()
     }
 
     /// Returns how many messages were thrown away because nobody took them in time.

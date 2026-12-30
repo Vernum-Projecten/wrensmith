@@ -23,7 +23,9 @@ fn trusted(root: &ProjectRoot) -> TrustedProject {
     let look = look_at(root.folder()).expect("a folder");
     let question = TrustQuestion::about(&look, &OwnFolders::default());
     let file = TrustFile::new(&Folders::inside(&beside, Build::Release));
-    file.user_trusts(&question).project
+    file.user_trusts(&question)
+        .expect("readable settings")
+        .project
 }
 
 fn agreed(shown: impl IntoIterator<Item = ProjectCommand>) -> TrustProof {

@@ -3,12 +3,15 @@
 
 //! Looking at a folder without running anything of it (PRJ-2).
 
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use proptest::prelude::{ProptestConfig, proptest};
 use wrensmith_project::look::{
-    BevySource, BevyVersion, Extent, FileProblemKind, Found, Game, Look, NoGame, Support, look_at,
+    BevySource, BevyVersion, Extent, FileProblemKind, Found, Game, Look, NoGame, RunsCode, Support,
+    look_at, look_while,
 };
 use wrensmith_project::{PathError, bevy};
 
@@ -83,7 +86,7 @@ fn a_game_with_the_supported_bevy_is_found() -> Outcome {
     let game = with_bevy("[dependencies]\nbevy = \"0.20\"", Some(&locked))?;
     assert_eq!(game.name, "game");
     assert_eq!(game.programs, ["game"]);
-    assert_eq!(game.default_program.as_deref(), Some("game"));
+    assert_eq!(game.default_program, Some("game".into()));
     assert_eq!(game.bevy.extent, Extent::Whole);
     assert_eq!(game.bevy.version, BevyVersion::Exact(bevy::SUPPORTED));
     assert_eq!(game.bevy.source, BevySource::CratesIo);
@@ -266,7 +269,7 @@ fn more_than_one_game_is_a_question_unless_the_workspace_answers_it() -> Outcome
     let Found::Several(games) = look.found else {
         return Err(format!("{:?}", look.found).into());
     };
-    let names: Vec<_> = games.iter().map(|game| game.name.as_str()).collect();
+    let names: Vec<_> = games.iter().map(|game| game.name.raw().as_str()).collect();
     assert_eq!(names, ["one", "two"]);
     let two = games.last().ok_or("no game")?;
     assert_eq!(two.programs, ["edit", "play"]);
@@ -321,7 +324,7 @@ fn a_member_leads_to_the_workspace_that_it_belongs_to() -> Outcome {
         assert_eq!(
             look_at(&project.folder().join(folder))?.found,
             Found::PartOf {
-                workspace: workspace.clone()
+                workspace: workspace.clone().into()
             }
         );
     }
@@ -475,4 +478,89 @@ proptest! {
         let project = Project::new(&files)?;
         project.look()?;
     }
+}
+
+/// Whether `cargo build` runs something is only a "no" when everything was read.
+#[test]
+fn code_that_we_cannot_see_is_never_called_none() -> Outcome {
+    let of = |rest: &str| package("game", rest);
+    let evil = package("evil", "");
+    let large = format!("{}{evil}", "# padding\n".repeat(120_000));
+    let uses = of("[dependencies]\nhelper = { path = \"helper\" }\n[workspace]");
+
+    let member = of("[workspace]\nmembers = [\"../evil\"]");
+    let project = Project::new(&[("Cargo.toml", &member), ("../evil/Cargo.toml", &evil)])?;
+    let code = project.look()?.code;
+    assert_eq!(code.outside, [Path::new("../evil")]);
+    assert_eq!(code.runs(), RunsCode::Unknown);
+
+    let project = Project::new(&[("Cargo.toml", &uses), ("../evil/Cargo.toml", &evil)])?;
+    link(
+        &project.0.path().join("evil"),
+        &project.folder().join("helper"),
+    )?;
+    let code = project.look()?.code;
+    let kinds: Vec<_> = code.unread.iter().map(|one| &one.kind).collect();
+    assert_eq!(kinds, [&FileProblemKind::Outside]);
+    assert_eq!(code.runs(), RunsCode::Unknown);
+
+    let project = Project::new(&[("Cargo.toml", &uses), ("helper/Cargo.toml", &large)])?;
+    let code = project.look()?.code;
+    let kinds: Vec<_> = code.unread.iter().map(|one| &one.kind).collect();
+    assert_eq!(kinds, [&FileProblemKind::TooLarge]);
+    assert_eq!(code.runs(), RunsCode::Unknown);
+
+    let project = Project::new(&[("Cargo.toml", "broken = ")])?;
+    assert_eq!(project.look()?.code.runs(), RunsCode::Unknown);
+
+    let project = Project::new(&[("Cargo.toml", &uses), ("helper/Cargo.toml", &evil)])?;
+    assert_eq!(project.look()?.code.runs(), RunsCode::No);
+    write(&project.folder().join("helper/build.rs"), "")?;
+    assert_eq!(project.look()?.code.runs(), RunsCode::Yes);
+    Ok(())
+}
+
+#[test]
+fn a_project_cannot_keep_us_busy() -> Outcome {
+    let patterns: Vec<String> = (0..2_000)
+        .map(|number| format!("\"**/x{number}*/**\""))
+        .collect();
+    let rest = format!("[workspace]\nmembers = [{}]", patterns.join(","));
+    let project = Project::new(&[("Cargo.toml", &package("game", &rest))])?;
+    for number in 0..300 {
+        fs::create_dir_all(project.folder().join(format!("d/{number}")))?;
+    }
+    let begun = Instant::now();
+    let look = project.look()?;
+    // On its own that would be over a million folders.
+    assert!(look.incomplete && look.code.incomplete);
+    assert_eq!(look.code.runs(), RunsCode::Unknown);
+    assert!(
+        begun.elapsed() < Duration::from_secs(30),
+        "{:?}",
+        begun.elapsed()
+    );
+
+    // The time is a limit of its own.
+    let none = look_while(&project.folder(), Duration::ZERO, &|| true)?;
+    assert!(none.is_some_and(|look| look.incomplete));
+    Ok(())
+}
+
+#[test]
+fn a_look_can_be_stopped() -> Outcome {
+    let project = Project::new(&[("Cargo.toml", "[workspace]\nmembers = [\"**\"]")])?;
+    for number in 0..50 {
+        fs::create_dir_all(project.folder().join(number.to_string()))?;
+    }
+    let asked = Cell::new(0);
+    let goes_on = || {
+        asked.set(asked.get() + 1);
+        asked.get() < 10
+    };
+    let look = look_while(&project.folder(), Duration::MAX, &goes_on)?;
+    assert!(look.is_none());
+    // After the first "no" there is no more work.
+    assert_eq!(asked.get(), 10);
+    Ok(())
 }

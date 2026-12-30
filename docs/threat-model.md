@@ -37,9 +37,12 @@ cannot make untrusted code safe.
 | T-17 | A text from an agent, an add-on or a project shows a picture from the internet, and so tells a server who reads it. | `TextView` fetches such pictures by itself, so the app gives it a loader that only opens files of the project. |
 | T-18 | A project holds a program with the name of a tool, such as `git.exe`, and the app starts that one. | Programs are looked for in the user's `PATH` only, and never in the project or the current folder. On Windows a batch file does not look there either. |
 | T-19 | A file name or a text with a sign such as `&` runs a command in a batch file on Windows (CVE-2024-24576). | Arguments are a list. The standard library quotes them for a batch file, and what cannot be quoted is refused. |
-| T-20 | A trusted project names another program later, in `.cargo/config.toml`, `rust-toolchain.toml` or `rust-analyzer.toml`, for example after a pull. | The app compares these settings with what the user saw, when a project opens and before each build, and asks again. |
-| T-21 | A folder above the project holds a `.cargo/config.toml` of someone else, as in `C:\` where every user can write. | The trust prompt shows it with its full path. The user's own Cargo folder is left out. |
-| T-22 | The address of a Git server holds a password or a key, and the prompt or a log shows it. | The app shows the server and the path only. Values of settings never reach a log. |
+| T-22 | A trusted project names another program later, in `.cargo/config.toml`, `rust-toolchain.toml` or `rust-analyzer.toml`, for example after a pull. | The app compares every file that these tools read, with the files that they include, when a project opens and before each build. A change asks again, and a file that cannot be read stops the build. |
+| T-23 | A folder above the project holds a `.cargo/config.toml` of someone else, as in `C:\` where every user can write. | The trust prompt shows it with its full path. The user's own Cargo folder is left out. |
+| T-24 | The address of a Git server holds a password or a key, and the prompt or a log shows it. | The app shows the server and the path only. Values of settings never reach a log. |
+| T-25 | A name in a project turns the direction of the text or holds signs that nobody sees, so that the prompt shows something else. | Names and values of a project are a type of their own, whose text for the screen writes such signs out. |
+| T-26 | A folder with the public id of a trusted project takes its place. | The app keeps the number of the folder on its disk, and asks again. |
+| T-27 | A link in a downloaded project leads to a server, and Windows signs the user in there. | On Windows the app reads a link before it follows it, and never follows one to another computer. |
 
 ## Accepted risk
 

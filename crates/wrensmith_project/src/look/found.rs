@@ -5,10 +5,12 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
 
+use super::budget::Budget;
 use super::manifest::{BuildScript, Dependency, Manifest, Source};
 use super::members::{self, MANIFEST, Member, Members};
 use super::read::{self, FileProblem, FileProblemKind, LOCK, WRITTEN};
 use super::version::{self, BevyInUse, Locked};
+use crate::Foreign;
 use crate::path::{ProjectPath, ProjectRoot};
 
 /// What stands in a folder.
@@ -22,7 +24,7 @@ pub struct Look {
     pub code: LocalCode,
     /// The files that could not be read. What they say is missing from the rest.
     pub problems: Vec<FileProblem>,
-    /// Whether the project has more packages than were looked at.
+    /// Whether there was too much to look at, so that something is missing from the rest.
     pub incomplete: bool,
     /// The folders of its packages, from the folder of the project.
     pub(crate) packages: Vec<PathBuf>,
@@ -38,7 +40,7 @@ pub enum Found {
     /// The folder belongs to a workspace that starts higher up. Offer to open that one.
     PartOf {
         /// The folder of the workspace.
-        workspace: PathBuf,
+        workspace: Foreign<PathBuf>,
     },
     /// It is a Cargo project without a game.
     NoGame(NoGame),
@@ -60,14 +62,14 @@ pub enum NoGame {
 /// A package that uses Bevy and makes a program.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Game {
-    /// The name of the package. It comes from the project, so only show it.
-    pub name: String,
+    /// The name of the package.
+    pub name: Foreign<String>,
     /// Its `Cargo.toml`.
     pub manifest: ProjectPath,
     /// The names of its programs.
-    pub programs: Vec<String>,
+    pub programs: Vec<Foreign<String>>,
     /// The program that `cargo run` starts, when that is clear.
-    pub default_program: Option<String>,
+    pub default_program: Option<Foreign<String>>,
     /// The Bevy that it uses.
     pub bevy: BevyInUse,
 }
@@ -78,14 +80,49 @@ pub struct Game {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct LocalCode {
     /// The build scripts, from the folder of the project.
-    pub build_scripts: Vec<PathBuf>,
+    pub build_scripts: Vec<Foreign<PathBuf>>,
     /// The folders of packages that make macros.
-    pub macros: Vec<PathBuf>,
+    pub macros: Vec<Foreign<PathBuf>>,
     /// Folders outside the project whose packages it uses. They were not looked at.
-    pub outside: Vec<PathBuf>,
+    pub outside: Vec<Foreign<PathBuf>>,
+    /// Packages that could not be read, so what they run is not known.
+    pub unread: Vec<FileProblem>,
+    /// Whether there was too much to look at.
+    pub incomplete: bool,
 }
 
-pub(super) fn look(root: ProjectRoot) -> Look {
+/// Whether code of a project runs while Cargo builds it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RunsCode {
+    /// It does, and more can run than is in the list.
+    Yes,
+    /// Everything was read, and nothing runs.
+    No,
+    /// Nothing was found, and a part could not be read or lies outside. Say so to the user.
+    Unknown,
+}
+
+impl LocalCode {
+    /// Says whether code runs. Only [`RunsCode::No`] may become "no build scripts" on a screen.
+    #[must_use]
+    pub const fn runs(&self) -> RunsCode {
+        if !self.build_scripts.is_empty() || !self.macros.is_empty() {
+            RunsCode::Yes
+        } else if self.is_known() {
+            RunsCode::No
+        } else {
+            RunsCode::Unknown
+        }
+    }
+
+    /// Says whether every package was read, so that the lists have everything.
+    #[must_use]
+    pub const fn is_known(&self) -> bool {
+        self.outside.is_empty() && self.unread.is_empty() && !self.incomplete
+    }
+}
+
+pub(super) fn look(root: ProjectRoot, budget: &Budget<'_>) -> Look {
     let mut look = Look {
         found: Found::NoCargoProject,
         root,
@@ -98,19 +135,26 @@ pub(super) fn look(root: ProjectRoot) -> Look {
         Ok(Some(document)) => Manifest::new(document),
         Ok(None) => return look,
         Err(kind) => {
+            look.code.unread.push(FileProblem {
+                file: Path::new(MANIFEST).into(),
+                kind: kind.clone(),
+            });
             look.found = Found::Broken(kind);
             return look;
         }
     };
-    let members = members::find(&look.root, &workspace);
+    let members = members::find(&look.root, &workspace, budget);
     look.code = local_code(&look.root, &members);
-    look.incomplete = members.incomplete;
     look.packages = members.packages.keys().cloned().collect();
     look.found = match workspace_above(&look.root, &workspace) {
-        Some(workspace) => Found::PartOf { workspace },
-        None => choose(&look.root, &workspace, &members, &mut look.problems),
+        Some(workspace) => Found::PartOf {
+            workspace: workspace.into(),
+        },
+        None => choose(&look.root, &workspace, &members, &mut look.problems, budget),
     };
     look.problems.extend(members.problems);
+    look.incomplete = budget.is_spent();
+    look.code.incomplete = look.incomplete;
     look
 }
 
@@ -119,11 +163,12 @@ fn choose(
     workspace: &Manifest,
     members: &Members,
     problems: &mut Vec<FileProblem>,
+    budget: &Budget<'_>,
 ) -> Found {
     let locked = match read::toml(root, Path::new("Cargo.lock"), LOCK) {
         Ok(lock) => lock.map_or_default(|lock| version::locked(&lock)),
         Err(kind) => {
-            let file = "Cargo.lock".into();
+            let file = Path::new("Cargo.lock").into();
             problems.push(FileProblem { file, kind });
             Vec::new()
         }
@@ -131,7 +176,7 @@ fn choose(
     let mut without_program = false;
     let mut games = Vec::new();
     for (folder, member) in &members.packages {
-        let Some(bevy) = bevy_of(folder, workspace, members, &locked) else {
+        let Some(bevy) = bevy_of(folder, workspace, members, &locked, budget) else {
             continue;
         };
         if !member.belongs {
@@ -173,6 +218,7 @@ fn bevy_of(
     workspace: &Manifest,
     members: &Members,
     locked: &[Locked],
+    budget: &Budget<'_>,
 ) -> Option<BevyInUse> {
     let mut seen = BTreeSet::new();
     let mut waiting = vec![folder.to_owned()];
@@ -183,6 +229,9 @@ fn bevy_of(
         };
         if !seen.insert(folder.clone()) {
             continue;
+        }
+        if !budget.step() {
+            break;
         }
         for dependency in member.manifest.dependencies(workspace) {
             if let Source::Folder(named) = &dependency.source {
@@ -211,10 +260,10 @@ fn game(root: &ProjectRoot, folder: &Path, member: &Member, bevy: BevyInUse) -> 
             _ => None,
         });
     (!programs.is_empty()).then_some(Game {
-        name: name.to_owned(),
+        name: name.into(),
         manifest: root.resolve(folder.join(MANIFEST)).ok()?,
-        programs,
-        default_program,
+        programs: programs.into_iter().map(Foreign::from).collect(),
+        default_program: default_program.map(Foreign::from),
         bevy,
     })
 }
@@ -231,8 +280,8 @@ fn programs(root: &ProjectRoot, folder: &Path, manifest: &Manifest, name: &str) 
         let entries = entries.and_then(|more| more.absolute().read_dir().ok());
         for entry in entries.into_iter().flatten().flatten() {
             let file = entry.path();
-            let is_program = if file.is_dir() {
-                file.join("main.rs").is_file()
+            let is_program = if read::is_folder(root, &entry) {
+                is_file(root, &file.join("main.rs"))
             } else {
                 file.extension() == Some(OsStr::new("rs"))
             };
@@ -253,7 +302,8 @@ fn is_file(root: &ProjectRoot, file: &Path) -> bool {
 
 fn local_code(root: &ProjectRoot, members: &Members) -> LocalCode {
     let mut code = LocalCode {
-        outside: members.outside.clone(),
+        outside: members.outside.iter().cloned().map(Foreign::from).collect(),
+        unread: members.problems.clone(),
         ..LocalCode::default()
     };
     for (folder, member) in &members.packages {
@@ -263,16 +313,16 @@ fn local_code(root: &ProjectRoot, members: &Members) -> LocalCode {
                 let file = folder.join("build.rs");
                 // A link that leads out of the project is followed by Cargo, so it counts.
                 if root.folder().join(&file).symlink_metadata().is_ok() {
-                    code.build_scripts.push(file);
+                    code.build_scripts.push(file.into());
                 }
             }
             BuildScript::Named(files) => {
                 code.build_scripts
-                    .extend(files.iter().map(|file| folder.join(file)));
+                    .extend(files.iter().map(|file| folder.join(file).into()));
             }
         }
         if member.manifest.is_macro() {
-            code.macros.push(folder.clone());
+            code.macros.push(folder.clone().into());
         }
     }
     code
@@ -296,7 +346,7 @@ fn workspace_above(root: &ProjectRoot, manifest: &Manifest) -> Option<PathBuf> {
         return Some(crate::readable(&folder).into_owned());
     }
     root.folder().ancestors().skip(1).find_map(|above| {
-        let text = read::text_at(&above.join(MANIFEST), WRITTEN).ok()??;
+        let text = read::text_above(above, &above.join(MANIFEST), WRITTEN).ok()??;
         let manifest = Manifest::new(read::parse(&text).ok()?);
         let folder = root.folder().strip_prefix(above).ok()?;
         let listed = |name| {

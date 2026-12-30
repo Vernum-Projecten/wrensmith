@@ -124,7 +124,12 @@ fn wait(running: &mut Running, manifest: &Path, game: &Game, shared: &Shared) ->
     };
     shared.wait_for_the_outputs(REST);
     if ended.is_some_and(wrensmith_process::Ended::went_well) {
-        let program = shared.program(manifest, game.default_program.as_deref());
+        let program = shared.program(
+            manifest,
+            game.default_program
+                .as_ref()
+                .map(|name| name.raw().as_str()),
+        );
         Outcome::Succeeded { program }
     } else if shared.must_stop() {
         Outcome::Stopped

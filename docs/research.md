@@ -829,11 +829,31 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`semver`](https://docs.rs/semver/1.0.28/semver/) | 1.0.28 | MIT or Apache-2.0 | Versions as Cargo reads them. David Tolnay | High, and Cargo uses it too |
 | [`glob`](https://docs.rs/glob/0.3.4/glob/) | 0.3.4 | MIT or Apache-2.0 | The patterns of a workspace. The Rust project | One function |
 | [`gix-config`](https://docs.rs/gix-config/0.63.0/gix_config/) | 0.63.0 | MIT or Apache-2.0 | Reads the settings of Git without Git. The `gitoxide` project | One file |
+| [`icu_properties`](https://docs.rs/icu_properties/2.4.0/icu_properties/) | 2.4.0 | Unicode-3.0 | Tells an accent from a sign that nobody sees. The Unicode project, and other crates of ours use it already | One function |
+| [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
 
 - Cargo reads settings in the folder where it runs and in every folder above. An `include` key brings
   in more files. Variables count more than files.
   <https://doc.rust-lang.org/cargo/reference/config.html>
+- `include` is a list of texts or tables, also as `[[include]]`, and an included file can include
+  others. A path is seen from the file that names it. Cargo takes the first of `config` and
+  `config.toml` in each folder. We read `src/context/mod.rs` of
+  [Cargo 1.101](https://github.com/rust-lang/cargo/tree/6b5fa4792). It reads no other file of a
+  project for its configuration. The `credentials.toml` that it reads lies in the user's folder.
+- `build.target` can name a `.json` file, and such a description of a target names the linker. Cargo
+  takes it only with an unstable option.
+- `rust-analyzer` takes `rust-project.json` or `.rust-project.json` from a folder above in place of
+  `Cargo.toml`, and the settings that start programs only from the `rust-analyzer.toml` of the
+  workspace. Read in its source of 2026-12-28.
+  <https://rust-analyzer.github.io/book/non_cargo_based_projects.html>
+- Git reads `.git/config.worktree` with `extensions.worktreeConfig`, and `.git` can be a file that
+  names a folder. An address such as `ext::sh -c ..` runs a command, and `url.<address>.insteadOf` has
+  it in the name of a setting. <https://git-scm.com/docs/gitremote-helpers> We went through the 527
+  settings in the documentation of Git 2.55.
+- The number of a folder on Windows is only certain together with its disk, and a disk can give it
+  to another folder later.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
 - `--message-format=json` has compiler messages, finished parts, build scripts and the end. It has no
   number of all parts. <https://doc.rust-lang.org/cargo/reference/external-tools.html> With
   `CARGO_TERM_PROGRESS_WHEN=always` and a width, Cargo draws `Building [==> ] 5/16: name` also when

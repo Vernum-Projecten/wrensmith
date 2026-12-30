@@ -115,9 +115,11 @@ These files stand in the folder for window places and other things. You can dele
 | `recent.toml` | The last 100 projects that you opened | The list starts empty |
 | `trust.toml` | The projects that you trust | The app asks again for each one |
 
-`trust.toml` has the folder and the id of each project, a code that follows from the programs that
-its settings name, and the names of its files for AI tools. When such a program changes, the app
-asks again.
+`trust.toml` has the folder and the id of each project, the number that the disk gave to the folder,
+a code that follows from the settings files of Cargo, `rustup` and `rust-analyzer`, one for the
+settings of Git, and the names of its files for AI tools. When such a settings file changes, or
+another folder stands in the place, the app asks again. That also happens after a restore from a
+backup.
 
 ## What the app does with your files
 

@@ -8,11 +8,12 @@ use sha2::{Digest as _, Sha256};
 use super::ai_files::{self, AiFile};
 use super::id::{self, FoundId, hex};
 use super::origin::Origin;
-use super::programs::{self, ProgramSetting, Programs};
-use super::{ADAPTERS, git};
+use super::programs::{self, ProgramSetting};
+use super::{ADAPTERS, git, identity};
+use crate::Foreign;
 use crate::folders::Folders;
 use crate::look::read::{self, WRITTEN};
-use crate::look::{LocalCode, Look};
+use crate::look::{FileProblem, LocalCode, Look};
 use crate::path::ProjectRoot;
 
 /// The folders of the user whose settings do not belong to a project.
@@ -45,15 +46,24 @@ impl OwnFolders {
 
 /// What the user sees before the answer.
 ///
-/// All texts in it come from the project. Show them as they are and never as a link or a format.
+/// All texts in it come from the project. Show their [`Display`](std::fmt::Display) form, and never
+/// as a link or a format.
 #[derive(Clone, Debug)]
 pub struct TrustQuestion {
     /// The folder.
     pub root: ProjectRoot,
     /// Where it came from, as far as it says.
     pub origin: Origin,
-    /// The code of the project that runs while Cargo builds it.
+    /// The code of the project that runs while Cargo builds it. Ask [`LocalCode::runs`] before you say
+    /// that there is none.
     pub code: LocalCode,
+    /// Settings that Cargo, `rustup` or `rust-analyzer` would read and we cannot. As long as there is
+    /// one, the project cannot be trusted, so say which and why.
+    pub unreadable: Vec<FileProblem>,
+    /// Every other file that could not be read.
+    pub problems: Vec<FileProblem>,
+    /// Whether there was too much to look at, so that something is missing from the lists.
+    pub incomplete: bool,
     /// Settings of Cargo, `rustup` and `rust-analyzer` that decide which programs start.
     pub program_settings: Vec<ProgramSetting>,
     /// Settings and hooks of Git that start programs.
@@ -61,12 +71,15 @@ pub struct TrustQuestion {
     /// Files that AI tools read by themselves.
     pub ai_files: Vec<AiFile>,
     /// Adapters for AI tools, from [`ADAPTERS`]. Show the command of each.
-    pub adapters: Vec<PathBuf>,
+    pub adapters: Vec<Foreign<PathBuf>>,
     /// The toolchain that the project asks `rustup` for, such as `1.97` or `nightly`.
-    pub toolchain: Option<String>,
+    pub toolchain: Option<Foreign<String>>,
     pub(super) own: OwnFolders,
     pub(super) id: FoundId,
     pub(super) fingerprint: String,
+    /// The same for the settings of Git.
+    pub(super) git: String,
+    pub(super) folder: Option<String>,
 }
 
 impl TrustQuestion {
@@ -77,21 +90,33 @@ impl TrustQuestion {
         let programs = programs::read(&root, own);
         let adapters = adapters(&root);
         let repository = git::look(&root, own);
+        let (ai_files, all_of_them) = ai_files::find(look, &look.packages);
         Self {
+            folder: identity::of(root.folder()),
+            git: fingerprint_of_git(&repository.programs),
+            problems: look.problems.clone(),
+            incomplete: look.incomplete || !all_of_them,
+            unreadable: programs.unreadable,
             origin: repository.origin,
             git_settings: repository.programs,
             code: look.code.clone(),
-            ai_files: ai_files::find(look, &look.packages),
-            fingerprint: fingerprint(&programs, &adapters),
+            ai_files,
+            fingerprint: fingerprint(&programs.files, &adapters),
             program_settings: programs.settings,
-            adapters: adapters.into_iter().map(|adapter| adapter.path).collect(),
-            toolchain: programs.toolchain,
+            adapters: adapters
+                .into_iter()
+                .map(|adapter| adapter.path.into())
+                .collect(),
+            toolchain: programs.toolchain.map(Foreign::from),
             id: id::read(&root),
             own: own.clone(),
             root,
         }
     }
 }
+
+/// More adapters than this are not read, so the folder counts as one that cannot be read.
+const MOST_ADAPTERS: usize = 100;
 
 struct Adapter {
     path: PathBuf,
@@ -105,16 +130,23 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
         return Vec::new();
     }
     let entries = root.resolve(ADAPTERS).ok();
-    let Some(entries) = entries.and_then(|folder| folder.absolute().read_dir().ok()) else {
+    let entries = entries.and_then(|folder| folder.absolute().read_dir().ok());
+    let files: Option<Vec<PathBuf>> = entries.map(|entries| {
+        entries
+            .flatten()
+            .map(|entry| Path::new(ADAPTERS).join(entry.file_name()))
+            .filter(|path| path.extension().is_some_and(|end| end == "toml"))
+            .take(MOST_ADAPTERS)
+            .collect()
+    });
+    let Some(files) = files.filter(|files| files.len() < MOST_ADAPTERS) else {
         return vec![Adapter {
             path: ADAPTERS.into(),
             text: None,
         }];
     };
-    let mut adapters: Vec<Adapter> = entries
-        .flatten()
-        .map(|entry| Path::new(ADAPTERS).join(entry.file_name()))
-        .filter(|path| path.extension().is_some_and(|end| end == "toml"))
+    let mut adapters: Vec<Adapter> = files
+        .into_iter()
         .map(|path| Adapter {
             text: read::text(root, &path, WRITTEN).ok().flatten(),
             path,
@@ -124,32 +156,51 @@ fn adapters(root: &ProjectRoot) -> Vec<Adapter> {
     adapters
 }
 
-/// Calculates one value for everything that asks again when it changes.
-pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> String {
-    fingerprint(&programs::read(root, own), &adapters(root))
+/// Calculates one value for everything that asks again when it changes, or says that a part of it
+/// cannot be read.
+pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Option<String> {
+    let programs = programs::read(root, own);
+    programs
+        .unreadable
+        .is_empty()
+        .then(|| fingerprint(&programs.files, &adapters(root)))
 }
 
-fn fingerprint(programs: &Programs, adapters: &[Adapter]) -> String {
-    let mut hash = Sha256::new();
-    // The length keeps two texts apart from one that has both.
-    let mut add = |bytes: &[u8]| {
-        hash.update(bytes.len().to_string());
-        hash.update(b":");
-        hash.update(bytes);
-    };
-    for setting in &programs.settings {
-        add(b"setting");
-        add(setting.file.as_os_str().as_encoded_bytes());
-        add(setting.key.as_bytes());
-        add(setting.value.as_bytes());
+/// Joins texts to one value. The length keeps two texts apart from one that has both.
+struct Joined(Sha256);
+
+impl Joined {
+    fn add(&mut self, bytes: &[u8]) {
+        self.0.update(bytes.len().to_string());
+        self.0.update(b":");
+        self.0.update(bytes);
+    }
+}
+
+fn fingerprint(files: &[(PathBuf, String)], adapters: &[Adapter]) -> String {
+    let mut all = Joined(Sha256::new());
+    for (path, text) in files {
+        all.add(b"file");
+        all.add(path.as_os_str().as_encoded_bytes());
+        all.add(text.as_bytes());
     }
     for adapter in adapters {
-        add(b"adapter");
-        add(adapter.path.as_os_str().as_encoded_bytes());
+        all.add(b"adapter");
+        all.add(adapter.path.as_os_str().as_encoded_bytes());
         match &adapter.text {
-            Some(text) => add(text.as_bytes()),
-            None => add(b"unreadable"),
+            Some(text) => all.add(text.as_bytes()),
+            None => all.add(b"unreadable"),
         }
     }
-    hex(&hash.finalize())
+    hex(&all.0.finalize())
+}
+
+fn fingerprint_of_git(settings: &[ProgramSetting]) -> String {
+    let mut all = Joined(Sha256::new());
+    for setting in settings {
+        all.add(setting.file.raw().as_os_str().as_encoded_bytes());
+        all.add(setting.key.raw().as_bytes());
+        all.add(setting.value.raw().as_bytes());
+    }
+    hex(&all.0.finalize())
 }

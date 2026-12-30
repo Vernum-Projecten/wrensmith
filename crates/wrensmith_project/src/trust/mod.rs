@@ -23,7 +23,7 @@
 //! let project = match file.look_up(&question)? {
 //!     Trust::Trusted(trusted) => trusted.project,
 //!     // Show the question. This line stands for the button "Trust and open".
-//!     Trust::Ask(_reason) => file.user_trusts(&question).project,
+//!     Trust::Ask(_reason) => file.user_trusts(&question)?.project,
 //! };
 //! # drop(project);
 //! # Ok(())
@@ -32,14 +32,16 @@
 //!
 //! What changes after the answer:
 //!
-//! - **Which programs start** without being code of the game: settings of Cargo, `rustup` and
-//!   `rust-analyzer`, and adapters for AI tools. A change there asks again.
+//! - **Which programs start** without being code of the game: every settings file that Cargo,
+//!   `rustup` or `rust-analyzer` reads, and adapters for AI tools. A change in one asks again. When
+//!   we cannot read one of them, there is no proof and nothing starts.
+//! - **The folder itself.** Another folder in the same place asks again, also with the same id.
 //! - **The code** of the project, with its build scripts and macros. It changes all the time, and
 //!   a build script can do nothing that the game itself cannot do. A change asks nothing.
 //! - **Files for AI tools.** Those tools write them while they work and ask themselves. A new
 //!   file that can start programs is reported in [`Trusted::new_ai_files`], without a question.
-//! - **Settings and hooks of Git.** They never come with a pull, only with a copied folder, and
-//!   a copy is asked about because it is another folder. A change asks nothing.
+//! - **Settings and hooks of Git.** They never come with a pull. [`Trusted::git_changed`] says that
+//!   they are others now, and that question belongs before the first command of Git.
 //!
 //! The parts:
 //!
@@ -48,6 +50,7 @@
 //! - `git`: finds the Git folder and reads its settings, without Git
 //! - `programs`: settings that name programs
 //! - `ai_files`: files for AI tools
+//! - `identity`: tells the folder apart from another one in its place
 //! - `id`: the id of a project in `wrensmith.toml`
 //! - `file`: the remembered answers
 //! - `proof`: the proof of an answer
@@ -56,16 +59,19 @@ mod ai_files;
 mod file;
 mod git;
 pub(crate) mod id;
+mod identity;
 mod origin;
 mod programs;
 mod proof;
 mod question;
 
 pub use ai_files::AiFile;
-pub use file::{AskBecause, Granted, NewTrust, NotRemembered, Trust, TrustFile, Trusted};
+pub use file::{
+    AskBecause, CannotTrust, Granted, NewTrust, NotRemembered, Trust, TrustFile, Trusted,
+};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
-pub use proof::{ProgramsChanged, TrustedProject};
+pub use proof::{TrustEnded, TrustedProject};
 pub use question::{OwnFolders, TrustQuestion};
 
 /// The folder of a project with adapters for AI tools, one `.toml` file for each.

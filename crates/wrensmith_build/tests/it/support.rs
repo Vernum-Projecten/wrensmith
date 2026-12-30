@@ -134,7 +134,7 @@ impl App {
     pub(crate) fn trust(&self, folder: &Path) -> Result<TrustedProject, Box<dyn Error>> {
         let folders = Folders::inside(&self.path("app"), AppBuild::Release);
         let question = TrustQuestion::about(&look_at(folder)?, &OwnFolders::default());
-        Ok(TrustFile::new(&folders).user_trusts(&question).project)
+        Ok(TrustFile::new(&folders).user_trusts(&question)?.project)
     }
 }
 

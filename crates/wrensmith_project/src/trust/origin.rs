@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use crate::Foreign;
+
 /// Where a project came from, as far as its files say. A project can lie about it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Origin {
@@ -16,9 +18,9 @@ pub enum Origin {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Remote {
     /// Its name in Git.
-    pub name: String,
+    pub name: Foreign<String>,
     /// Its address without a user name, a password or a key, such as `github.com/ann/game`.
-    pub address: String,
+    pub address: Foreign<String>,
 }
 
 /// Takes everything out of an address that can be secret, and what only a program needs.

@@ -254,10 +254,10 @@ mod tests {
     fn message(weight: Weight, number: u64) -> Said {
         Said::Message(BuildMessage {
             weight,
-            message: number.to_string(),
+            message: number.to_string().into(),
             code: None,
             place: None,
-            whole: String::new(),
+            whole: String::new().into(),
         })
     }
 

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use wrensmith_project::Foreign;
+
 /// How far a build is.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Progress {
@@ -11,7 +13,7 @@ pub struct Progress {
     /// All parts, or nothing while Cargo has not said it.
     pub total: Option<u64>,
     /// The parts that are being built now. It does not have to be all of them.
-    pub now: Vec<String>,
+    pub now: Vec<Foreign<String>>,
     /// The mistakes in the code so far.
     pub errors: u64,
     /// The warnings so far.
@@ -40,7 +42,7 @@ pub(super) enum Line {
     Bar {
         done: u64,
         total: u64,
-        now: Vec<String>,
+        now: Vec<Foreign<String>>,
     },
     /// Something that Cargo starts to do.
     Phase(Phase),
@@ -86,7 +88,7 @@ fn bar(line: &str) -> Option<Line> {
             .filter(|name| !name.ends_with("...") && !name.ends_with('…'))
             .map(|name| name.split_once('(').map_or(name, |(name, _)| name).trim())
             .filter(|name| !name.is_empty())
-            .map(ToOwned::to_owned)
+            .map(Foreign::from)
             .collect(),
     })
 }

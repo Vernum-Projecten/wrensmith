@@ -1,22 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use glob::{MatchOptions, Pattern};
 
+use super::budget::Budget;
 use super::manifest::{Manifest, Source};
 use super::read::{self, FileProblem, FileProblemKind, WRITTEN};
 use crate::path::ProjectRoot;
 
 pub(super) const MANIFEST: &str = "Cargo.toml";
 
-/// More packages than this are not looked at, so a strange project cannot keep us busy.
+/// More packages than this are not looked at, so a strange project does not fill the memory.
 const MOST: usize = 2_000;
-
-/// More folders than this are not compared with the patterns of a workspace.
-const MOST_FOLDERS: usize = 20_000;
 
 /// A package in the folder of the project.
 #[derive(Debug)]
@@ -30,25 +28,32 @@ pub(super) struct Member {
 #[derive(Debug, Default)]
 pub(super) struct Members {
     pub(super) packages: BTreeMap<PathBuf, Member>,
-    /// Folders outside the project that its packages use, as they name them.
+    /// Folders outside the project that it uses, as it names them.
     pub(super) outside: Vec<PathBuf>,
     pub(super) problems: Vec<FileProblem>,
-    /// Whether there was more than we look at.
-    pub(super) incomplete: bool,
 }
 
 /// Finds the packages of a workspace and every local package that they use.
-pub(super) fn find(root: &ProjectRoot, workspace: &Manifest) -> Members {
+pub(super) fn find(root: &ProjectRoot, workspace: &Manifest, budget: &Budget<'_>) -> Members {
     let mut found = Members::default();
     let listed = workspace.workspace_list("members");
-    let excluded = workspace.workspace_list("exclude");
+    let named = folders_of(&listed);
+    let excluded = folders_of(&workspace.workspace_list("exclude"));
     let mut waiting: VecDeque<(PathBuf, Reason)> = VecDeque::new();
     if workspace.name().is_some() {
         waiting.push_back((PathBuf::new(), Reason::Opened));
     }
-    for pattern in &listed {
-        for folder in expand(root, pattern, &mut found.incomplete) {
-            waiting.push_back((folder, Reason::Listed));
+    for pattern in listed.iter().collect::<BTreeSet<_>>() {
+        if !budget.step() {
+            break;
+        }
+        match read::inside(Path::new(""), Path::new(pattern)) {
+            Some(path) => {
+                let folders = expand(root, &path, budget);
+                waiting.extend(folders.into_iter().map(|folder| (folder, Reason::Listed)));
+            }
+            // Cargo builds it all the same, and nothing out there was looked at.
+            None => found.outside.push(pattern.into()),
         }
     }
     // What stands in for another crate is seen from the workspace.
@@ -60,25 +65,28 @@ pub(super) fn find(root: &ProjectRoot, workspace: &Manifest) -> Members {
             continue;
         }
         if found.packages.len() >= MOST {
-            found.incomplete = true;
+            budget.leave_out();
+        }
+        if !budget.step() {
             break;
         }
         let file = folder.join(MANIFEST);
         let manifest = match read::toml(root, &file, WRITTEN) {
             Ok(Some(document)) => Manifest::new(document),
             // A pattern also finds folders that hold no package, and Cargo passes over those.
-            Ok(None)
-                if reason == Reason::Listed && !listed.iter().any(|one| same(one, &folder)) =>
-            {
-                continue;
-            }
+            Ok(None) if reason == Reason::Listed && !named.contains(&folder) => continue,
             Ok(None) => {
-                let kind = FileProblemKind::Missing;
-                found.problems.push(FileProblem { file, kind });
+                found.problems.push(FileProblem {
+                    file: file.into(),
+                    kind: FileProblemKind::Missing,
+                });
                 continue;
             }
             Err(kind) => {
-                found.problems.push(FileProblem { file, kind });
+                found.problems.push(FileProblem {
+                    file: file.into(),
+                    kind,
+                });
                 continue;
             }
         };
@@ -90,7 +98,7 @@ pub(super) fn find(root: &ProjectRoot, workspace: &Manifest) -> Members {
             };
             follow(from, &dependency.source, &mut waiting, &mut found);
         }
-        let is_excluded = starts_with_one(&folder, &excluded) && !starts_with_one(&folder, &listed);
+        let is_excluded = starts_with_one(&folder, &excluded) && !starts_with_one(&folder, &named);
         let belongs = reason == Reason::Opened || (workspace.is_workspace() && !is_excluded);
         found.packages.insert(folder, Member { manifest, belongs });
     }
@@ -120,25 +128,22 @@ fn follow(
     }
 }
 
-fn same(listed: &str, folder: &Path) -> bool {
-    read::inside(Path::new(""), Path::new(listed)).is_some_and(|listed| listed == folder)
+fn folders_of(list: &[String]) -> BTreeSet<PathBuf> {
+    let folders = list.iter();
+    folders
+        .filter_map(|one| read::inside(Path::new(""), Path::new(one)))
+        .collect()
 }
 
-fn starts_with_one(folder: &Path, list: &[String]) -> bool {
-    list.iter()
-        .filter_map(|one| read::inside(Path::new(""), Path::new(one)))
-        .any(|one| folder.starts_with(one))
+fn starts_with_one(folder: &Path, list: &BTreeSet<PathBuf>) -> bool {
+    folder.ancestors().any(|above| list.contains(above))
 }
 
 /// Returns the folders that a pattern such as `crates/*` stands for.
 ///
 /// Links are followed by [`ProjectRoot::resolve`] later, which refuses those that lead out.
-fn expand(root: &ProjectRoot, pattern: &str, incomplete: &mut bool) -> Vec<PathBuf> {
-    let Some(path) = read::inside(Path::new(""), Path::new(pattern)) else {
-        return Vec::new();
-    };
+fn expand(root: &ProjectRoot, path: &Path, budget: &Budget<'_>) -> Vec<PathBuf> {
     let mut folders = vec![PathBuf::new()];
-    let mut seen = 0_usize;
     for part in path.components() {
         let part = part.as_os_str().to_string_lossy();
         if !part.contains(['*', '?', '[']) {
@@ -157,12 +162,10 @@ fn expand(root: &ProjectRoot, pattern: &str, incomplete: &mut bool) -> Vec<PathB
             if everything_below {
                 next.push(folder.clone());
             }
-            for name in folders_in(root, &folder) {
-                seen = seen.saturating_add(1);
-                if seen > MOST_FOLDERS {
-                    *incomplete = true;
-                    return next;
-                }
+            if !budget.step() {
+                return next;
+            }
+            for name in folders_in(root, &folder, budget) {
                 let inside = folder.join(&name);
                 if everything_below {
                     waiting.push_back(inside);
@@ -177,7 +180,7 @@ fn expand(root: &ProjectRoot, pattern: &str, incomplete: &mut bool) -> Vec<PathB
 }
 
 /// Lists the folders in a folder. What cannot be read has none.
-fn folders_in(root: &ProjectRoot, folder: &Path) -> Vec<String> {
+fn folders_in(root: &ProjectRoot, folder: &Path, budget: &Budget<'_>) -> Vec<String> {
     let Ok(path) = root.resolve(folder) else {
         return Vec::new();
     };
@@ -187,9 +190,10 @@ fn folders_in(root: &ProjectRoot, folder: &Path) -> Vec<String> {
         return Vec::new();
     };
     let mut names: Vec<String> = entries
+        .take_while(|_| budget.step())
         .flatten()
         .filter(|entry| {
-            entry.path().is_dir() && !is_link_in_a_circle(&entry.path(), path.absolute())
+            read::is_folder(root, entry) && !is_link_in_a_circle(&entry.path(), path.absolute())
         })
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();

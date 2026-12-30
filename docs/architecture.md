@@ -267,10 +267,13 @@ has the reasons.
 - **Looking.** `look_at` in `wrensmith_project` says whether a folder holds a game, which package it
   is, which Bevy it uses and whether that fits. It runs nothing, and says why something does not
   fit. A game with only some crates of Bevy, a copy of Bevy from Git and a version that the files
-  do not tell are answers of their own.
+  do not tell are answers of their own. A look ends after ten seconds, and `look_while` lets the
+  app stop it.
 - **Trust.** `TrustQuestion` gathers what the prompt shows: where the project came from, build
-  scripts and macros, settings that name programs, files for AI tools and adapters. `TrustFile`
-  remembers the answer in `trust.toml` and gives a `TrustedProject`. `Folder::project` of
+  scripts and macros, settings that name programs, files for AI tools and adapters. `LocalCode::runs`
+  says yes, no or unknown, so no screen has to guess. `TrustFile`
+  remembers the answer in `trust.toml` and gives a `TrustedProject`, unless a settings file cannot be
+  read. `Folder::project` of
   `wrensmith_process` takes that and nothing else.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by

@@ -1,18 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item};
+use toml_edit::{Item, TableLike};
 
 use super::question::OwnFolders;
-use crate::look::read::{self, FileProblemKind, WRITTEN};
+use crate::look::read::{self, FileProblem, FileProblemKind, WRITTEN};
+use crate::nearby::leads_to_another_computer;
 use crate::path::ProjectRoot;
-use crate::readable;
+use crate::{Foreign, readable};
 
-/// Settings files that lead to each other are followed this deep.
-const DEEPEST: usize = 8;
+/// More settings files than this do not belong to one project.
+const MOST: usize = 200;
 
 /// A setting that decides which program starts, or what one gets.
 ///
@@ -20,11 +22,11 @@ const DEEPEST: usize = 8;
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ProgramSetting {
     /// The file, from the folder of the project, or the full path when it lies higher up.
-    pub file: PathBuf,
+    pub file: Foreign<PathBuf>,
     /// The name of the setting, such as `build.rustc-wrapper`. It is empty for a hook.
-    pub key: String,
+    pub key: Foreign<String>,
     /// Its value as the file has it.
-    pub value: String,
+    pub value: Foreign<String>,
     /// What it does.
     pub kind: SettingKind,
 }
@@ -56,12 +58,16 @@ pub enum SettingKind {
     Unreadable,
 }
 
-/// The settings of a project that decide which programs start.
+/// Everything that Cargo, `rustup` and `rust-analyzer` read before they start something.
 #[derive(Debug, Default)]
 pub(super) struct Programs {
     pub(super) settings: Vec<ProgramSetting>,
     /// The toolchain that the project asks `rustup` for.
     pub(super) toolchain: Option<String>,
+    /// Every file that they read, with its whole text. A change in one asks again.
+    pub(super) files: Vec<(PathBuf, String)>,
+    /// Files that they would read and we cannot, so nobody knows what they start.
+    pub(super) unreadable: Vec<FileProblem>,
 }
 
 /// Reads the settings that Cargo, `rustup` and `rust-analyzer` find from this folder.
@@ -70,105 +76,256 @@ pub(super) struct Programs {
 /// <https://doc.rust-lang.org/cargo/reference/config.html#hierarchical-structure>
 /// <https://rust-lang.github.io/rustup/overrides.html>
 pub(super) fn read(root: &ProjectRoot, own: &OwnFolders) -> Programs {
-    let mut found = Programs::default();
+    let mut reader = Reader {
+        root,
+        seen: BTreeSet::new(),
+        found: Programs::default(),
+    };
     for folder in root.folder().ancestors() {
         let cargo = folder.join(".cargo");
-        if !own.is_the_users_cargo(&cargo) {
-            for name in ["config", "config.toml"] {
-                cargo_file(root, &cargo.join(name), 0, &mut found.settings);
-            }
+        if !leads_to_another_computer(folder, &cargo) && own.is_the_users_cargo(&cargo) {
+            continue;
+        }
+        for name in ["config", "config.toml"] {
+            reader.cargo_file(folder, &cargo.join(name));
         }
     }
-    toolchain(root, &mut found);
-    rust_analyzer(root, &mut found.settings);
+    reader.toolchain();
+    reader.rust_analyzer();
+    let mut found = reader.found;
     found.settings.sort();
     found.settings.dedup();
     found
 }
 
-/// Reads a file in the project without leaving it, and one above the project as it is.
-fn text(root: &ProjectRoot, path: &Path) -> Result<Option<String>, FileProblemKind> {
-    if path.starts_with(root.folder()) {
-        read::text(root, path, WRITTEN)
-    } else {
-        read::text_at(path, WRITTEN)
+struct Reader<'a> {
+    root: &'a ProjectRoot,
+    seen: BTreeSet<PathBuf>,
+    found: Programs,
+}
+
+impl Reader<'_> {
+    /// Returns the path from the folder of the project, or the full one when it lies higher up.
+    fn label(&self, path: &Path) -> PathBuf {
+        path.strip_prefix(self.root.folder())
+            .map_or_else(|_above| readable(path).into_owned(), Path::to_owned)
     }
-}
 
-fn label(root: &ProjectRoot, path: &Path) -> PathBuf {
-    path.strip_prefix(root.folder())
-        .map_or_else(|_above| readable(path).into_owned(), Path::to_owned)
-}
-
-fn document(root: &ProjectRoot, path: &Path) -> Result<Option<DocumentMut>, FileProblemKind> {
-    text(root, path)?.map(|text| read::parse(&text)).transpose()
-}
-
-fn unreadable(root: &ProjectRoot, path: &Path) -> ProgramSetting {
-    ProgramSetting {
-        file: label(root, path),
-        key: String::new(),
-        value: String::new(),
-        kind: SettingKind::Unreadable,
+    fn cannot_read(&mut self, path: &Path, kind: FileProblemKind) {
+        let file = self.label(path);
+        self.found.settings.push(ProgramSetting {
+            file: file.clone().into(),
+            key: Foreign::default(),
+            value: Foreign::default(),
+            kind: SettingKind::Unreadable,
+        });
+        self.found.unreadable.push(FileProblem {
+            file: file.into(),
+            kind,
+        });
     }
-}
 
-fn cargo_file(root: &ProjectRoot, path: &Path, depth: usize, found: &mut Vec<ProgramSetting>) {
-    let document = match document(root, path) {
-        Ok(Some(document)) => document,
-        Ok(None) => return,
-        Err(_problem) => {
-            found.push(unreadable(root, path));
+    /// Reads a file and keeps its text. `above` is a folder that holds it and that we may read.
+    ///
+    /// Nothing that a file in the project names is followed out of the project.
+    fn text(&mut self, above: &Path, path: &Path) -> Option<String> {
+        if !self.seen.insert(path.to_owned()) {
+            return None;
+        }
+        let text = if path.starts_with(self.root.folder()) {
+            read::text(self.root, path, WRITTEN)
+        } else {
+            read::text_above(above, path, WRITTEN)
+        };
+        match text {
+            Ok(text) => {
+                let text = text?;
+                let label = self.label(path);
+                self.found.files.push((label, text.clone()));
+                Some(text)
+            }
+            Err(kind) => {
+                self.cannot_read(path, kind);
+                None
+            }
+        }
+    }
+
+    fn add(&mut self, path: &Path, key: String, value: String, kind: SettingKind) {
+        let file = self.label(path).into();
+        self.found.settings.push(ProgramSetting {
+            file,
+            key: key.into(),
+            value: value.into(),
+            kind,
+        });
+    }
+
+    /// Reads a settings file of Cargo with all files that it includes.
+    fn cargo_file(&mut self, above: &Path, path: &Path) {
+        let mut waiting = vec![path.to_owned()];
+        while let Some(path) = waiting.pop() {
+            if self.seen.len() >= MOST {
+                return self.cannot_read(&path, FileProblemKind::TooLarge);
+            }
+            let Some(text) = self.text(above, &path) else {
+                continue;
+            };
+            let document = match read::parse(&text) {
+                Ok(document) => document,
+                // It can include another file, and we would not know.
+                Err(kind) => {
+                    self.cannot_read(&path, kind);
+                    continue;
+                }
+            };
+            for (key, value) in flat(document.as_item()) {
+                let parts: Vec<&str> = key.iter().map(String::as_str).collect();
+                let mut kind = kind_for_cargo(&parts);
+                if parts == ["build", "target"] && value.contains(".json") {
+                    kind = Some(SettingKind::Program);
+                }
+                if let Some(kind) = kind {
+                    self.add(&path, key.join("."), value, kind);
+                }
+            }
+            for named in included(document.get("include")) {
+                match beside(&path, 1, &named) {
+                    Some(named) if self.may_read(&path, &named) => waiting.push(named),
+                    _ => self.cannot_read(&path, FileProblemKind::Outside),
+                }
+            }
+            // A description of a target names the linker. It is seen from the folder of `.cargo`.
+            let target = document
+                .get("build")
+                .and_then(|build| build.as_table_like()?.get("target"));
+            for named in texts(target).filter(|named| named.contains(".json")) {
+                match beside(&path, 2, &named) {
+                    Some(named) if self.may_read(&path, &named) => {
+                        drop(self.text(above, &named));
+                    }
+                    _ => self.cannot_read(&path, FileProblemKind::Outside),
+                }
+            }
+        }
+    }
+
+    /// Says whether a file may lead us to another one. One in the project may not lead out of it.
+    fn may_read(&self, from: &Path, named: &Path) -> bool {
+        let root = self.root.folder();
+        named.starts_with(root) || !from.starts_with(root)
+    }
+
+    /// Reads the nearest toolchain file, as `rustup` does.
+    fn toolchain(&mut self) {
+        let root = self.root.folder().to_owned();
+        for folder in root.ancestors() {
+            // When both are there, `rustup` takes the one without an ending.
+            for name in ["rust-toolchain", "rust-toolchain.toml"] {
+                let path = folder.join(name);
+                let problems = self.found.unreadable.len();
+                let Some(text) = self.text(folder, &path) else {
+                    if self.found.unreadable.len() > problems {
+                        return;
+                    }
+                    continue;
+                };
+                let document = read::parse(&text).ok();
+                let named = |key: &str| {
+                    let toolchain = document.as_ref()?.get("toolchain")?.as_table_like()?;
+                    toolchain.get(key)?.as_str().map(ToOwned::to_owned)
+                };
+                let channel = named("channel").or_else(|| {
+                    // The old form is one line with the name.
+                    let line = text.trim();
+                    (document.is_none() && !line.is_empty() && !line.contains('\n'))
+                        .then(|| line.to_owned())
+                });
+                let path_in_channel = channel.clone().filter(|name| name.contains(['/', '\\']));
+                if let Some(value) = named("path").or(path_in_channel) {
+                    self.add(&path, "toolchain.path".into(), value, SettingKind::Program);
+                }
+                self.found.toolchain = channel;
+                return;
+            }
+        }
+    }
+
+    /// Reads the files of `rust-analyzer`, which starts Cargo and other programs by itself.
+    ///
+    /// <https://rust-analyzer.github.io/book/configuration.html>
+    /// <https://rust-analyzer.github.io/book/non_cargo_based_projects.html>
+    fn rust_analyzer(&mut self) {
+        let root = self.root.folder().to_owned();
+        // It takes the first of these from the folders above in place of `Cargo.toml`.
+        for folder in root.ancestors() {
+            for name in ["rust-project.json", ".rust-project.json"] {
+                let path = folder.join(name);
+                if self.text(folder, &path).is_some() {
+                    self.add(&path, String::new(), String::new(), SettingKind::Program);
+                }
+            }
+        }
+        let path = root.join("rust-analyzer.toml");
+        let Some(text) = self.text(&root, &path) else {
             return;
-        }
-    };
-    for (key, value) in flat(document.as_item()) {
-        let parts: Vec<&str> = key.iter().map(String::as_str).collect();
-        if parts == ["include"] {
-            include(root, path, document.get("include"), depth, found);
-        }
-        if let Some(kind) = kind_for_cargo(&parts) {
-            found.push(ProgramSetting {
-                file: label(root, path),
-                key: key.join("."),
-                value,
-                kind,
-            });
+        };
+        let document = match read::parse(&text) {
+            Ok(document) => document,
+            Err(kind) => return self.cannot_read(&path, kind),
+        };
+        for (key, value) in flat(document.as_item()) {
+            let name = key.last().map_or("", String::as_str);
+            let kind = match name {
+                "overrideCommand" | "command" | "server" | "sysroot" | "configPath" => {
+                    SettingKind::Program
+                }
+                "extraArgs" | "metadataExtraArgs" | "extraTestBinaryArgs" => SettingKind::Arguments,
+                _ if key.iter().any(|part| part == "extraEnv") => SettingKind::Environment,
+                _ => continue,
+            };
+            self.add(&path, key.join("."), value, kind);
         }
     }
 }
 
-/// Reads the files that a settings file of Cargo includes, as far as they lie in the project.
-fn include(
-    root: &ProjectRoot,
-    from: &Path,
-    item: Option<&Item>,
-    depth: usize,
-    found: &mut Vec<ProgramSetting>,
-) {
-    let Some(folder) = from
-        .parent()
-        .and_then(|folder| folder.strip_prefix(root.folder()).ok())
-    else {
-        return;
-    };
-    if depth >= DEEPEST {
-        return;
+/// Lists the files that `include` names, in each form that Cargo knows: a list of texts, a list of
+/// tables, and `[[include]]`. A missing optional one is passed over, as any missing file.
+fn included(item: Option<&Item>) -> Vec<String> {
+    let path = |table: &dyn TableLike| Some(table.get("path")?.as_str()?.to_owned());
+    let mut files: Vec<String> = texts(item).collect();
+    if let Some(tables) = item.and_then(Item::as_array_of_tables) {
+        files.extend(tables.iter().filter_map(|table| path(table)));
     }
-    for value in item.and_then(Item::as_array).into_iter().flatten() {
-        let named = value
-            .as_str()
-            .or_else(|| value.as_inline_table()?.get("path")?.as_str());
-        let named = named.and_then(|named| read::inside(folder, Path::new(named)));
-        if let Some(named) = named {
-            cargo_file(
-                root,
-                &root.folder().join(named),
-                depth.saturating_add(1),
-                found,
-            );
+    let list = item.and_then(Item::as_array).into_iter().flatten();
+    files.extend(list.filter_map(|value| path(value.as_inline_table()?)));
+    files
+}
+
+/// Returns one text, or those in a list.
+fn texts(item: Option<&Item>) -> impl Iterator<Item = String> {
+    let one = item.and_then(Item::as_str).map(ToOwned::to_owned);
+    let list = item.and_then(Item::as_array).into_iter().flatten();
+    one.into_iter()
+        .chain(list.filter_map(|value| value.as_str().map(ToOwned::to_owned)))
+}
+
+/// Returns the full path of a file that another one names. It is seen from the folder that lies
+/// this many steps above that file, and Cargo takes `..` out before it follows links.
+pub(super) fn beside(file: &Path, steps: usize, named: &str) -> Option<PathBuf> {
+    let mut path = file.ancestors().nth(steps)?.join(named);
+    if !path.is_absolute() {
+        return None;
+    }
+    let parts = std::mem::take(&mut path);
+    for part in parts.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => drop(path.pop()),
+            part => path.push(part),
         }
     }
+    Some(path)
 }
 
 /// Says what a setting of Cargo does, or nothing when it is known to be harmless.
@@ -216,78 +373,6 @@ fn kind_for_cargo(key: &[&str]) -> Option<SettingKind> {
             ..,
         ] => Some(SettingKind::Downloads),
         _ => Some(SettingKind::Other),
-    }
-}
-
-/// Reads the nearest toolchain file, as `rustup` does.
-fn toolchain(root: &ProjectRoot, found: &mut Programs) {
-    for folder in root.folder().ancestors() {
-        // When both are there, `rustup` takes the one without an ending.
-        for name in ["rust-toolchain", "rust-toolchain.toml"] {
-            let path = folder.join(name);
-            let text = match text(root, &path) {
-                Ok(Some(text)) => text,
-                Ok(None) => continue,
-                Err(_problem) => {
-                    found.settings.push(unreadable(root, &path));
-                    return;
-                }
-            };
-            let document = read::parse(&text).ok();
-            let named = |key: &str| {
-                let toolchain = document.as_ref()?.get("toolchain")?.as_table_like()?;
-                toolchain.get(key)?.as_str().map(ToOwned::to_owned)
-            };
-            let channel = named("channel").or_else(|| {
-                // The old form is one line with the name.
-                let line = text.trim();
-                (document.is_none() && !line.is_empty() && !line.contains('\n'))
-                    .then(|| line.to_owned())
-            });
-            let path_in_channel = channel.clone().filter(|name| name.contains(['/', '\\']));
-            if let Some(value) = named("path").or(path_in_channel) {
-                found.settings.push(ProgramSetting {
-                    file: label(root, &path),
-                    key: "toolchain.path".into(),
-                    value,
-                    kind: SettingKind::Program,
-                });
-            }
-            found.toolchain = channel;
-            return;
-        }
-    }
-}
-
-/// Reads the settings file of `rust-analyzer`, which starts Cargo and other programs by itself.
-///
-/// <https://rust-analyzer.github.io/book/configuration.html>
-fn rust_analyzer(root: &ProjectRoot, found: &mut Vec<ProgramSetting>) {
-    let path = root.folder().join("rust-analyzer.toml");
-    let document = match document(root, &path) {
-        Ok(Some(document)) => document,
-        Ok(None) => return,
-        Err(_problem) => {
-            found.push(unreadable(root, &path));
-            return;
-        }
-    };
-    for (key, value) in flat(document.as_item()) {
-        let name = key.last().map_or("", String::as_str);
-        let kind = match name {
-            "overrideCommand" | "command" | "server" | "sysroot" | "configPath" => {
-                SettingKind::Program
-            }
-            "extraArgs" | "metadataExtraArgs" | "extraTestBinaryArgs" => SettingKind::Arguments,
-            _ if key.iter().any(|part| part == "extraEnv") => SettingKind::Environment,
-            _ => continue,
-        };
-        found.push(ProgramSetting {
-            file: label(root, &path),
-            key: key.join("."),
-            value,
-            kind,
-        });
     }
 }
 

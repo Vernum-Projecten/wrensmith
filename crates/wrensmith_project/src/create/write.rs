@@ -16,6 +16,15 @@ use crate::trust::id::{self, ProjectId};
 /// The start of the name of a folder in which a project is being made.
 const UNFINISHED: &str = ".wrensmith-new-";
 
+/// A file in such a folder that says that it is ours. Only a folder with it is ever removed.
+const MARK: &str = ".wrensmith-unfinished";
+
+/// What stands in that file.
+const MARK_TEXT: &str =
+    "Wrensmith makes a new project in this folder. When it is still here after an hour, making it
+failed, and Wrensmith removes this folder.
+";
+
 /// How old such a folder is when it can only come from a crash. Making one takes a moment.
 const LEFT_BEHIND: Duration = Duration::from_hours(1);
 
@@ -100,7 +109,11 @@ impl NewProject<'_> {
         let unfinished = unfinished
             .tempdir_in(self.parent)
             .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
-        self.write(unfinished.path(), &id)
+        let mark = unfinished.path().join(MARK);
+        fs::write(&mark, MARK_TEXT)
+            .and_then(|()| self.write(unfinished.path(), &id))
+            // Without the mark nobody removes the folder any more, so that comes last.
+            .and_then(|()| fs::remove_file(&mark))
             .map_err(|error| PlaceProblem::from_system(self.parent, error))?;
         move_folder(unfinished.path(), &folder).map_err(|error| {
             // Someone else can have made the folder in the meantime.
@@ -168,6 +181,12 @@ impl Drop for Above {
     }
 }
 
+fn has_the_mark(folder: &Path) -> bool {
+    let mark = folder.join(MARK);
+    mark.symlink_metadata().is_ok_and(|found| found.is_file())
+        && fs::read(mark).is_ok_and(|text| text == MARK_TEXT.as_bytes())
+}
+
 /// Removes what a crash left while an earlier project was made.
 fn remove_left_behind(parent: &Path) {
     // NOTE: our own design; a folder that stays takes little space and does no harm.
@@ -186,7 +205,7 @@ fn remove_left_behind(parent: &Path) {
                     .modified()
                     .is_ok_and(|then| then.elapsed().is_ok_and(|age| age > LEFT_BEHIND))
         });
-        if is_ours && is_old {
+        if is_ours && is_old && has_the_mark(&entry.path()) {
             drop(fs::remove_dir_all(entry.path()));
         }
     }

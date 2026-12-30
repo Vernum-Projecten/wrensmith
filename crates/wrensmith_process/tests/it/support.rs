@@ -141,7 +141,7 @@ impl App {
 pub(crate) fn trusted(app: &App, folder: &Path) -> Result<TrustedProject, Box<dyn Error>> {
     let folders = Folders::inside(&app.path("app data"), Build::Release);
     let question = TrustQuestion::about(&look_at(folder)?, &OwnFolders::default());
-    Ok(TrustFile::new(&folders).user_trusts(&question).project)
+    Ok(TrustFile::new(&folders).user_trusts(&question)?.project)
 }
 
 /// A shell that sets a `PATH` of its own and then does what it is told.

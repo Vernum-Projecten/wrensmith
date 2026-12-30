@@ -1,0 +1,14 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Asking for trust once, and again when it matters (PRJ-4, GIT-6, threats T-1, T-2 and T-16).
+//!
+//! - `place`: a project and the answers about it, in a folder of its own
+//! - `answers`: what is remembered, and what asks again
+//! - `programs`: the settings of Cargo, `rustup` and `rust-analyzer`
+//! - `git`: the settings and hooks of Git
+
+mod answers;
+mod git;
+mod place;
+mod programs;

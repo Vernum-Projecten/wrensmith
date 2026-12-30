@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use super::identity;
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint};
 use crate::path::ProjectRoot;
 
@@ -20,20 +21,33 @@ pub struct TrustedProject {
     root: ProjectRoot,
     own: OwnFolders,
     fingerprint: String,
+    folder: Option<String>,
 }
 
-/// The settings that decide which programs start are not those that the user saw.
+/// Why the answer of the user does not hold any more, so that nothing may start.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("the project names other programs than the ones that the user agreed to")]
-pub struct ProgramsChanged;
+#[non_exhaustive]
+pub enum TrustEnded {
+    /// The settings that decide which programs start are not those that the user saw.
+    #[error("the settings that name programs are not those that the user agreed to")]
+    ProgramsChanged,
+    /// One of these settings cannot be read, so nobody knows what it starts.
+    #[error("a file that names programs cannot be read")]
+    Unreadable,
+    /// Another folder stands in the place of the one that the user trusted.
+    #[error("another folder stands in this place now")]
+    AnotherFolder,
+}
 
 impl TrustedProject {
-    pub(super) fn after(question: &TrustQuestion) -> Self {
-        Self {
+    /// Makes the proof, unless a file that names programs cannot be read.
+    pub(super) fn after(question: &TrustQuestion) -> Option<Self> {
+        question.unreadable.is_empty().then(|| Self {
             root: question.root.clone(),
             own: question.own.clone(),
             fingerprint: question.fingerprint.clone(),
-        }
+            folder: question.folder.clone(),
+        })
     }
 
     /// Returns the folder of the project.
@@ -49,12 +63,15 @@ impl TrustedProject {
     ///
     /// # Errors
     ///
-    /// Returns [`ProgramsChanged`] when the user has to be asked again.
-    pub fn still_holds(&self) -> Result<(), ProgramsChanged> {
-        if current_fingerprint(&self.root, &self.own) == self.fingerprint {
-            Ok(())
-        } else {
-            Err(ProgramsChanged)
+    /// Returns a [`TrustEnded`] when the user has to be asked again.
+    pub fn still_holds(&self) -> Result<(), TrustEnded> {
+        if identity::of(self.root.folder()) != self.folder {
+            return Err(TrustEnded::AnotherFolder);
+        }
+        match current_fingerprint(&self.root, &self.own) {
+            Some(now) if now == self.fingerprint => Ok(()),
+            Some(_) => Err(TrustEnded::ProgramsChanged),
+            None => Err(TrustEnded::Unreadable),
         }
     }
 }

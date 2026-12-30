@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use wrensmith_project::Foreign;
+
 use super::messages::{BuildMessage, Weight};
 
 /// Why Cargo could not build a game.
@@ -16,13 +18,13 @@ pub enum Failure {
     /// The project asks for a toolchain that is not installed, such as `1.95.0`.
     ///
     /// The app installs nothing. `rustup toolchain install` in the folder of the project does.
-    ToolchainMissing(String),
+    ToolchainMissing(Foreign<String>),
     /// The linker is missing. Show the check of the computer.
     LinkerMissing,
     /// The linker could not put the program together. The message has its words.
     Linking,
     /// A library of the system is missing, by the name that `pkg-config` has for it.
-    LibraryMissing(String),
+    LibraryMissing(Foreign<String>),
     /// Something else. The details of the build have the words of Cargo.
     Other,
 }
@@ -40,7 +42,7 @@ pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure
         return Failure::DiskFull;
     }
     if let Some(name) = lines.clone().find_map(missing_toolchain) {
-        return Failure::ToolchainMissing(name);
+        return Failure::ToolchainMissing(name.into());
     }
     if has(&is_no_network) {
         return Failure::NoNetwork;
@@ -49,7 +51,7 @@ pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure
         return Failure::LinkerMissing;
     }
     if let Some(name) = lines.clone().find_map(missing_library) {
-        return Failure::LibraryMissing(name);
+        return Failure::LibraryMissing(name.into());
     }
     if lines.clone().any(|line| linker_ended(line).is_some()) {
         return Failure::Linking;
@@ -64,12 +66,12 @@ pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure
 /// Keeps the text of an error that belongs to no place in the code, such as a full disk.
 pub(super) fn general(message: &BuildMessage) -> Option<String> {
     (message.weight == Weight::Error && message.place.is_none()).then(|| {
-        let whole = if message.whole.is_empty() {
+        let whole = if message.whole.raw().is_empty() {
             &message.message
         } else {
             &message.whole
         };
-        whole.chars().take(4_000).collect()
+        whole.raw().chars().take(4_000).collect()
     })
 }
 

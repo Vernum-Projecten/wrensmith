@@ -5,20 +5,22 @@ use std::path::PathBuf;
 
 use cargo_metadata::diagnostic::{Diagnostic, DiagnosticLevel};
 use cargo_metadata::{Message, TargetKind};
+use wrensmith_project::Foreign;
 
-/// A mistake or a warning of the compiler. All texts come from the project, so only show them.
+/// A mistake or a warning of the compiler. All texts come from the project.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BuildMessage {
     /// How bad it is.
     pub weight: Weight,
     /// What is wrong, in one line and in English.
-    pub message: String,
+    pub message: Foreign<String>,
     /// The code of the message, such as `E0308` or `unused_variables`.
-    pub code: Option<String>,
+    pub code: Option<Foreign<String>>,
     /// Where it is.
     pub place: Option<Place>,
-    /// Everything that the compiler has to say about it, as in a terminal and without colours.
-    pub whole: String,
+    /// Everything that the compiler has to say about it, as in a terminal and without colors. Show
+    /// it with [`Foreign::with_its_lines`].
+    pub whole: Foreign<String>,
 }
 
 /// How bad a message is.
@@ -35,7 +37,7 @@ pub enum Weight {
 pub struct Place {
     /// The file as the compiler names it. A relative one is seen from the folder of the project.
     /// Go through `ProjectRoot::resolve` to open it.
-    pub file: PathBuf,
+    pub file: Foreign<PathBuf>,
     /// The line, counted from 1.
     pub line: usize,
     /// The column in characters, counted from 1.
@@ -101,12 +103,12 @@ fn read_diagnostic(diagnostic: Diagnostic) -> Option<BuildMessage> {
     Some(BuildMessage {
         weight,
         place: place.map(|span| Place {
-            file: PathBuf::from(&span.file_name),
+            file: PathBuf::from(&span.file_name).into(),
             line: span.line_start,
             column: span.column_start,
         }),
-        code: diagnostic.code.map(|code| code.code),
-        whole: diagnostic.rendered.unwrap_or_default(),
-        message: diagnostic.message,
+        code: diagnostic.code.map(|code| code.code.into()),
+        whole: diagnostic.rendered.unwrap_or_default().into(),
+        message: diagnostic.message.into(),
     })
 }

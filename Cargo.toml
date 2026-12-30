@@ -25,6 +25,7 @@ glob = "0.3.4"
 gpui-kit = "=1.2.0"
 icu_locale_core = "2.4"
 icu_plurals = "2.4"
+icu_properties = "2.4"
 image = { version = "0.25.10", default-features = false }
 interprocess = "2.4.11"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -52,6 +53,7 @@ tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std"] }
 widestring = "1.2"
 win32job = "2.1"
+winapi-util = "0.1.11"
 windows-registry = "0.101"
 winsafe = { version = "0.0.29", features = ["user"] }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }

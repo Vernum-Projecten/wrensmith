@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::fs::File;
+use std::fs::{DirEntry, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use toml_edit::DocumentMut;
 
+use crate::Foreign;
+use crate::nearby::leads_to_another_computer;
 use crate::path::{PathError, ProjectRoot};
 
 /// No file that a person writes comes near this.
@@ -19,7 +21,7 @@ pub(super) const LOCK: u64 = 16 * 1024 * 1024;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FileProblem {
     /// The file, from the folder of the project, or the full path when it lies outside.
-    pub file: PathBuf,
+    pub file: Foreign<PathBuf>,
     /// What is wrong with it.
     pub kind: FileProblemKind,
 }
@@ -49,7 +51,7 @@ pub enum FileProblemKind {
         /// The line of the mistake, counted from 1.
         line: usize,
         /// What the library for the format says, in English.
-        message: String,
+        message: Foreign<String>,
     },
     /// The system does not let us read it.
     #[error("the system says: {0}")]
@@ -79,8 +81,35 @@ pub(crate) fn text(
     }
 }
 
-/// Reads a text file at a full path, or finds none.
-pub(crate) fn text_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
+/// Reads a text file that lies in a folder above the project, or finds none.
+///
+/// `above` is that folder. Links are followed, but not to another computer.
+pub(crate) fn text_above(
+    above: &Path,
+    file: &Path,
+    limit: u64,
+) -> Result<Option<String>, FileProblemKind> {
+    if leads_to_another_computer(above, file) {
+        return Err(FileProblemKind::Outside);
+    }
+    text_at(file, limit)
+}
+
+/// Says whether an entry of a folder in the project is a folder, also through a link.
+///
+/// A link that leaves the project counts as one, so whoever reads in it notices that.
+pub(crate) fn is_folder(root: &ProjectRoot, entry: &DirEntry) -> bool {
+    match entry.file_type() {
+        Ok(kind) if kind.is_symlink() => root
+            .resolve(entry.path())
+            .map_or(true, |path| path.absolute().is_dir()),
+        Ok(kind) => kind.is_dir(),
+        Err(_gone) => false,
+    }
+}
+
+/// Reads a text file at a path that has been checked, or finds none.
+fn text_at(path: &Path, limit: u64) -> Result<Option<String>, FileProblemKind> {
     let unreadable = |error: io::Error| FileProblemKind::Unreadable(error.kind());
     match path.metadata() {
         Err(error)
@@ -132,7 +161,7 @@ pub(crate) fn parse(text: &str) -> Result<DocumentMut, FileProblemKind> {
                 .filter(|byte| *byte == b'\n')
                 .count()
                 .saturating_add(1),
-            message: error.message().to_owned(),
+            message: error.message().into(),
         }
     })
 }
