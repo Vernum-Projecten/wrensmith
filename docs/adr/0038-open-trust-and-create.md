@@ -53,8 +53,11 @@ folder. It left open what happens when the files change afterwards.
    `wrensmith.toml` is public, so a copy can have the same one. The app also keeps the number that
    the disk gave to the folder, and the moment when the folder was made.
 
+   The first folder of a disk has the same number on all of its kind, and its moment is often a whole second.
+   Then the mark also has the UUID of the disk: from macOS, and on Linux for ext4 and Btrfs.
+
    **Some disks say too little.** FAT and exFAT number their folders alike, Linux makes the numbers up
-   each time, and some disks do not know when a folder was made. On macOS and Linux an answer about such
+   each time, some disks do not know when a folder was made, and others have no UUID that we can read. On macOS and Linux an answer about such
    a disk stays in the memory of the app. It ends with the app, or when the app sees that the disk was
    away, and the question says so. On Windows the number of the disk is part of the mark, so it lasts.
 

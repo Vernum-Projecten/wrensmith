@@ -10,6 +10,7 @@
 #     two, wrensmith_link only wrensmith_project, and wrensmith_scene only wrensmith_project and wrensmith_bsn
 #   - only wrensmith_console calls Windows itself and may have unsafe code. It uses none of our
 #     crates, and only wrensmith_process uses it
+#   - only tests use wrensmith_test_disks, and it uses none of our crates
 #   crate-borders.sh              check the workspace
 #   crate-borders.sh --self-test  prove that each broken border is found
 # Needs cargo and jq.
@@ -18,7 +19,7 @@ set -euo pipefail
 # Reads `cargo metadata --no-deps` and prints one line per broken border.
 broken() {
   jq -r '
-    .packages[] | .name as $crate | .dependencies[].name as $uses
+    .packages[] | .name as $crate | .dependencies[] | .name as $uses | .kind as $kind
     | if ($uses | test("^gpui")) and ($uses != "gpui-kit") then
         "\($crate) uses \($uses). Use gpui-kit, which brings the GPUI that belongs to it"
       elif ($uses == "gpui-kit") and ($crate | test("^wrensmith(_terminal|_ui_.+)?$") | not) then
@@ -30,6 +31,11 @@ broken() {
         "\($crate) uses \($uses). Start programs with wrensmith_process"
       elif $uses | IN("wrensmith", "wrensmith_engine") then
         "\($crate) uses \($uses). Nothing may depend on it"
+      elif ($uses == "wrensmith_test_disks") and ($kind != "dev") then
+        "\($crate) uses \($uses) in the app. Only tests may"
+      elif ($crate == "wrensmith_test_disks") and ($uses | test("^wrensmith_")) then
+        "\($crate) uses \($uses). The tests of every crate can need it, so it uses none of our crates"
+      elif $uses == "wrensmith_test_disks" then empty
       elif ($crate == "wrensmith_place") and ($uses | test("^wrensmith_")) then
         "\($crate) uses \($uses). It stands below all our crates"
       elif ($crate == "wrensmith_project") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_place") then
@@ -56,14 +62,15 @@ unsafe_places() {
 }
 
 if [[ "${1:-}" = "--self-test" ]]; then
-  try() { printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s"}]}]}' "$1" "$2" | broken; }
+  try() { printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s","kind":"%s"}]}]}' "$1" "$2" "${3:-}" | broken; }
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
     "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
     "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
     "wrensmith_project wrensmith_link" "wrensmith_place wrensmith_project" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit" \
     "wrensmith_bsn wrensmith_project" "wrensmith_scene wrensmith_link" "wrensmith_scene bevy_scene" \
     "wrensmith_process windows-sys" "wrensmith_terminal wrensmith_console" "wrensmith_console wrensmith_project" \
-    "wrensmith_console winsafe"; do
+    "wrensmith_console winsafe" "wrensmith_project wrensmith_test_disks" \
+    "wrensmith_test_disks wrensmith_project"; do
     read -r crate uses <<< "$pair"
     [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
@@ -71,9 +78,10 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
     "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_project wrensmith_place" "wrensmith_engine wrensmith_link" \
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
-    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys"; do
-    read -r crate uses <<< "$pair"
-    [[ -z "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
+    "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_console" "wrensmith_console windows-sys" \
+    "wrensmith_project wrensmith_test_disks dev"; do
+    read -r crate uses kind <<< "$pair"
+    [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done
   folder="$(mktemp -d)"
   mkdir -p "$folder/wrensmith_console/src" "$folder/wrensmith/src"

@@ -106,7 +106,9 @@ impl FolderMark {
     #[must_use]
     pub fn now(&self, folder: &Path) -> FolderNow {
         // A link is new, because the path had none, and it can lead to another computer.
-        let is_folder = folder.symlink_metadata().map(|found| found.is_dir());
+        let is_folder = folder
+            .symlink_metadata()
+            .map(|found| found.is_dir() || identity::is_a_disk(folder));
         match is_folder {
             Err(_) => return FolderNow::Away,
             Ok(false) => return FolderNow::Another,

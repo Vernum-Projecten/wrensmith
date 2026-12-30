@@ -1642,6 +1642,14 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   The next folder had the number 2 on both disks with FAT and 6 on both with exFAT, and only the moment
   differed. On HFS+ and APFS the same project on another disk had another mark, and the same disk had the
   same mark when it came back.
+- Two disks with ext4 that `mkfs.ext4` made in the same second had the same number and the same moment for
+  their first folder, with Ubuntu 26.04 on a computer of GitHub. The moment there is a whole second.
+- `f_fsid` of `statfs(2)` holds the folded UUID on
+  [ext4](https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c) and
+  [Btrfs](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c). On FAT, f2fs and others it is the
+  number of the device, which another disk can get. Nobody needs rights for it. `FS_IOC_GETFSUUID` tells the
+  UUID too, from Linux 6.9, and needs unsafe code. `/dev/disk/by-uuid` needs `udev`, and lists the names of
+  FAT as well.
 - macOS gives such a disk a UUID, and two disks had two:
   [`NSURLVolumeUUIDStringKey`](https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey).
   `objc2-foundation` has a safe call for it.
@@ -1650,6 +1658,7 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) each time that it connects the disk.
 - Linux 6.8 has `STATX_MNT_ID_UNIQUE`, a number for each time that a disk is connected, which it never uses
   twice while the computer runs. An older one can give the number of `STATX_MNT_ID` to another disk later.
+  There the name in `/dev/disk/by-uuid` has to come with it.
   <https://man7.org/linux/man-pages/man2/statx.2.html>
 
 ## Pictures and reports with a pull request

@@ -12262,6 +12262,7 @@ dependencies = [
  "winapi-util",
  "winsafe",
  "wrensmith_place",
+ "wrensmith_test_disks",
 ]
 
 [[package]]
@@ -12296,6 +12297,13 @@ dependencies = [
  "unicode-width",
  "url",
  "wrensmith_process",
+]
+
+[[package]]
+name = "wrensmith_test_disks"
+version = "0.0.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]
