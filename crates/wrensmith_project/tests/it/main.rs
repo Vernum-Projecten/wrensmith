@@ -23,11 +23,24 @@ use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
 use std::process::{Child, Stdio};
+use std::sync::OnceLock;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+/// So long a test with files or programs tries random input, whatever number of cases is asked for.
+///
+/// At night that is 10,240 cases, and a slow computer needs ten times as long as a fast one. A test may
+/// take five minutes, so this leaves room for the last case and for making a finding smaller.
+const LOOKS_FOR: Duration = Duration::from_mins(2);
+
+/// Whether a random test tried for long enough. `cargo nextest` gives each test its own process.
+fn time_is_over() -> bool {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed() > LOOKS_FOR
+}
 
 #[cfg(unix)]
 fn link(to: &Path, at: &Path) -> std::io::Result<()> {
