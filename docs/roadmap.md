@@ -38,7 +38,8 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 2. The view with its camera and handles, for 3D scenes and for 2D scenes with pictures, scene tree, inspector, asset browser and
    console. Commands with undo, saving and recovery come with the first edit.
 3. Play, and changed values and assets going into the running game.
-4. The add menu, right-click menus, working on several things at once, and the small code
+4. Add-ons from the community of Bevy, with their parts in the editor. A spike decides first how
+   the code of a game reaches the editor. The add menu, right-click menus, working on several things at once, and the small code
    editor.
 5. The agent terminal with adapters that a user can add, the MCP server with its button,
    checkpoints, the message box on a selection, and tasks with proof.
@@ -79,7 +80,7 @@ that was made with Wrensmith.
 AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
 worktrees, the tools for terrain, animation, effects, sound
 and game menus. Then path finding, behaviour, cutscenes,
-languages, saved games and add-ons. The people who use Wrensmith decide
+languages and saved games. The people who use Wrensmith decide
 the order.
 
 ## Largest risks

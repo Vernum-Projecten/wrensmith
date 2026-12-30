@@ -42,7 +42,7 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Profiler | All three | After it |
 | Git or other version control | All three | Getting a project, commits, branches and merging of scenes in the first release, with the history and pull requests. See [ADR 0035](adr/0035-git-in-the-app.md) |
 | Editing together live | Unreal has it built in for a local network, the others through add-ons | Not before the public release, see [ADR 0026](adr/0026-working-together.md) |
-| Add-ons | A shop in each | Crates from crates.io, no shop |
+| Add-ons | A shop in each | First release. All Bevy crates of crates.io can be found, added and used in scenes, and there is no shop |
 | Multiplayer | All three | No tools planned. Bevy libraries can be used in code |
 | Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
 | Phones, web and consoles | All three to some degree | Windows, macOS and Linux only. The game is a Bevy project, so other targets can be built outside Wrensmith |

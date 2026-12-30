@@ -147,6 +147,13 @@ with systems of a test, without a real game.
   nothing.
 - The second and third way run code of the project in the engine, so they need a trusted project.
 
+### Add-ons for Bevy
+
+Counted on 30 December 2026 on crates.io (<https://crates.io/api/v1/crates/bevy/reverse_dependencies>):
+1,961 crates depend on `bevy`, and 546 of them ask for 0.20. Crates that depend only on its parts,
+such as `bevy_ecs`, are not in this number. Bevy's own list with groups had 386 entries
+(<https://github.com/bevyengine/bevy-assets>), and an entry can name its crate.
+
 ## Jackdaw
 
 Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.

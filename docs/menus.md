@@ -195,7 +195,7 @@ has "Start using Git…".
 | Open in Blender | BLN-1 | 2 |
 | Profiler | SCN-16 | 2 |
 | Measure | SCN-35 | Later |
-| Add-ons… | PRJ-7 | Later |
+| Add-ons… | PRJ-7 | 1 |
 | Clean the build files… | PRJ-9 | Later |
 | Open in another code editor | PRJ-5 | Later |
 

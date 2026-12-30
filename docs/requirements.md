@@ -51,7 +51,7 @@ far, and will sometimes need help.
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
 | PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
 | PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
-| PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
+| PRJ-7 | Must | Find, add, update and remove add-ons, with their maker, licence and Bevy support shown first, and use their parts in scenes. |
 | PRJ-8 | Must | Move a project to a new Bevy version in a copy: change known names in scenes and code, ask where a choice is needed, show add-ons that do not fit yet, and compare before and after. |
 | PRJ-9 | Should | Show how much space the build files of a project take, and clean them. |
 
