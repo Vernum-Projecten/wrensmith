@@ -509,7 +509,8 @@ fn the_focus_stays_in_the_window_when_the_layout_button_hides_a_panel(cx: &mut T
         let at = cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             let items = window.find_all_by_role(Role::MenuItem);
-            let item = items.iter().find(|item| item.label() == Some(name));
+            // Windows and Linux also have the menu "Edit", in the row above.
+            let item = items.iter().rfind(|item| item.label() == Some(name));
             item.unwrap().bounds().center()
         });
         let at = at.unwrap();
@@ -595,8 +596,6 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
     go_to("scene", window, cx);
     act(window, panels::MoveRight, cx);
     resize_window(window, 800., 500., cx);
-    let arrow = point(px(559.), px(61.));
-    drag(window, arrow, arrow, cx);
     let items = |cx: &mut TestAppContext| {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
@@ -604,13 +603,21 @@ fn a_menu_of_hidden_tabs_in_a_narrow_part_comes_to_rest(cx: &mut TestAppContext)
         })
         .unwrap()
     };
-    assert_eq!(items(cx), 3, "the menu is open");
+    // Windows and Linux have a row with menus, which are such items too.
+    let menus = items(cx);
+    let row = cx.update_window(window, |_, window, _| {
+        let tabs = window.find_all_by_role(Role::Tab);
+        tabs.iter().map(|tab| tab.bounds().center().y).min()
+    });
+    let arrow = point(px(559.), row.unwrap().unwrap());
+    drag(window, arrow, arrow, cx);
+    assert_eq!(items(cx), menus + 3, "the menu is open");
     cx.update_window(window, |_, window, cx| {
-        window.pointer_move(point(px(500.), px(118.)), None, cx);
+        window.pointer_move(point(px(500.), arrow.y + px(57.)), None, cx);
     })
     .unwrap();
     cx.run_until_parked();
-    assert_eq!(items(cx), 3);
+    assert_eq!(items(cx), menus + 3);
 }
 
 /// The part with the focus has no room when the window gets smaller.

@@ -54,7 +54,7 @@ const ROW_ABOVE: f32 = 0.375;
 /// The same at its sides.
 const ROW_BESIDE: f32 = 0.5;
 /// The mark behind a command that is on, with the space before it.
-const CHECK: f32 = 1.375;
+const CHECK: f32 = 1.25;
 
 /// One command, as it was when the palette opened.
 struct Entry {

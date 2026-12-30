@@ -5,6 +5,7 @@
 
 #![expect(clippy::disallowed_methods, reason = "a click has its place in pixels")]
 
+use std::iter;
 use std::path::Path;
 
 use gpui_kit::component::{ActiveTheme, WindowExt};
@@ -155,28 +156,47 @@ fn the_blue_follows_the_arrow_keys(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let window = start(around.path(), cx);
     open(window, cx);
-    for (key, chosen) in [("down", 1), ("down", 2), ("up", 1), ("a", 0)] {
+    let (mut has_mark, mut last) = (false, None);
+    // Far enough down for a command that is on, which has a mark at its end.
+    let keys = iter::repeat_n("down", 30).chain(["up", "a"]);
+    for key in keys {
         press(window, key, cx);
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let row = window.find_all_by_role(Role::ListBoxOption)[chosen].clone();
-            assert_eq!(row.selected(), Some(true), "{key}");
-            let quads = window.painted_quads().into_iter();
-            let blue = quads.filter(|quad| quad.background == cx.theme().list_active.into());
-            // GPUI can draw one of them in several pieces.
-            let mut blue: Vec<_> = blue.map(|quad| quad.bounds).collect();
-            blue.dedup();
-            let [quad] = blue[..] else {
-                panic!("{key}: {blue:?}");
-            };
-            let scale = window.scale_factor();
-            let wrong = |one: Pixels, other: Pixels| (one - other).abs() > px(1.);
-            let (seen, row) = (quad.map(|it| px(it.as_f32() / scale)), row.bounds());
-            assert!(!wrong(seen.left(), row.left()) && !wrong(seen.right(), row.right()));
-            assert!(!wrong(seen.top(), row.top()) && !wrong(seen.bottom(), row.bottom()));
-        })
-        .unwrap();
+        has_mark |= cx
+            .update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                // The list only has the rows that are in view.
+                let rows = window.find_all_by_role(Role::ListBoxOption);
+                let row = rows
+                    .iter()
+                    .find(|row| row.selected() == Some(true))
+                    .unwrap();
+                let name = row.label().map(ToOwned::to_owned);
+                assert_ne!(name, last, "{key}");
+                last.clone_from(&name);
+                let quads = window.painted_quads().into_iter();
+                let blue = quads.filter(|quad| quad.background == cx.theme().list_active.into());
+                // GPUI can draw one of them in several pieces.
+                let mut blue: Vec<_> = blue.map(|quad| quad.bounds).collect();
+                blue.dedup();
+                let [quad] = blue[..] else {
+                    panic!("{key}: {blue:?}");
+                };
+                let scale = window.scale_factor();
+                let wrong = |one: Pixels, other: Pixels| (one - other).abs() > px(1.);
+                let (seen, row) = (quad.map(|it| px(it.as_f32() / scale)), row.bounds());
+                let is_right = [
+                    (seen.left(), row.left()),
+                    (seen.right(), row.right()),
+                    (seen.top(), row.top()),
+                    (seen.bottom(), row.bottom()),
+                ];
+                let is_right = is_right.into_iter().all(|(one, other)| !wrong(one, other));
+                assert!(is_right, "{key}: {seen:?} over {row:?} of {name:?}");
+                name.is_some_and(|name| name.ends_with(", on"))
+            })
+            .unwrap();
     }
+    assert!(has_mark, "one of the rows is on");
 }
 
 /// Returns the names in the list, as a screen reader hears them.
