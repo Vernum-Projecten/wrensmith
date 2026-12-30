@@ -156,7 +156,7 @@ fn work(
     // A panic ends the process here, on both threads. The scope would wait for the other one,
     // which can wait for the graphics card, and an engine without pictures is of no use.
     let shown = || files.loading().shown();
-    let stop = || -> ! { crash(link, card.find_loss().unwrap_or_else(mistake), shown()) };
+    let stop = || -> ! { crash(link, card.find_trouble().unwrap_or_else(mistake), shown()) };
     let (copied, pictures) = channel();
     let (signals, watched) = channel();
     files.loading().tell_watch(signals.clone());
@@ -181,7 +181,7 @@ fn work(
         let listen = move || {
             while let Some(panic) = panics.next() {
                 // Any other one may be caught, such as one in the reader of a file.
-                if let Some(why) = card.find_loss() {
+                if let Some(why) = card.find_trouble() {
                     crash(link, why, shown());
                 }
                 panic.go_on();

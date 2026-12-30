@@ -20,6 +20,7 @@ use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
 use bevy::ecs::message::MessageReader;
+use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::world::World;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
@@ -58,6 +59,9 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
             "is hungry" => app.register_asset_loader(net::Hungry),
             "hangs" => app.add_systems(Update, hang_on_a_key),
             "asks too much of the card" => app.add_systems(Update, ask_too_much),
+            "asks too much of the card and panics" => {
+                app.add_systems(Update, (ask_too_much, panic_after_asking).chain())
+            }
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
             "loses the card and aborts" => app.add_systems(Update, lose_the_card_and_abort),
             _ => app.add_systems(Update, fail_on_a_key),
@@ -141,6 +145,11 @@ fn ask_too_much(mut moves: MessageReader<CursorMoved>, device: Res<RenderDevice>
     std::thread::scope(|scope| {
         scope.spawn(|| device.create_texture(&too_much));
     });
+}
+
+/// Something can break because of what the card refused, before the main loop hears of that.
+fn panic_after_asking(mut moves: MessageReader<CursorMoved>) {
+    assert!(moves.read().next().is_none(), "there is no texture");
 }
 
 fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {

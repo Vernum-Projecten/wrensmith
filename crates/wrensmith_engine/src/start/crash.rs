@@ -81,8 +81,11 @@ pub(super) fn describe_panics() {
 }
 
 fn wait_for_listener() {
-    let listener = LISTENER.lock().unwrap_or_else(PoisonError::into_inner);
-    let listener = listener.clone();
+    // In one statement, so the lock is free again and other threads that panic wait beside this one.
+    let listener = LISTENER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     let (go_on, answer) = channel();
     if listener.is_some_and(|tell| tell.send(Panic(go_on)).is_ok())
         && answer.recv_timeout(LONGEST).is_err()

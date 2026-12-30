@@ -12,6 +12,7 @@ use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
 use tracing::{error, info};
+use wgpu::ErrorFilter;
 use wrensmith_link::engine::Handle;
 use wrensmith_link::message::ReasonCode;
 
@@ -159,24 +160,39 @@ impl CardWatch {
         self.lost.load(Ordering::Acquire).then(explain_loss)
     }
 
-    /// Finds out whether the card is gone, also before the news about it arrives.
+    /// Finds out what is wrong with the card, also before the news about it arrives.
     ///
-    /// That news comes when somebody asks the device, together with other news. Bevy works on those
-    /// with locks that a thread that just panicked can hold. A small buffer needs none of that: on a
-    /// card that is gone it has no memory.
-    pub(super) fn find_loss(&self) -> Option<Trouble> {
-        let asks = AssertUnwindSafe(|| {
-            let buffer = self.device.create_buffer(&BufferDescriptor {
-                label: Some("is the card there"),
-                size: COPY_BUFFER_ALIGNMENT,
-                usage: BufferUsages::MAP_WRITE,
-                mapped_at_creation: true,
-            });
-            buffer.slice(..).get_mapped_range().is_ok()
+    /// The news that it is gone comes when somebody asks the device, together with other news. Bevy
+    /// works on those with locks that a thread that just panicked can hold. A small buffer needs
+    /// none of that.
+    pub(super) fn find_trouble(&self) -> Option<Trouble> {
+        self.trouble().or_else(|| {
+            // What broke can break this question too.
+            let answer = panic::catch_unwind(AssertUnwindSafe(|| self.ask_for_buffer()));
+            // The question itself can bring the news.
+            self.trouble().or_else(|| answer.unwrap_or_default())
+        })
+    }
+
+    /// A card that is full says so. One that is gone gives nothing and says nothing.
+    fn ask_for_buffer(&self) -> Option<Trouble> {
+        let device = self.device.wgpu_device();
+        // The scopes keep an answer to this question away from the news about the scene.
+        let full = device.push_error_scope(ErrorFilter::OutOfMemory);
+        let wrong = device.push_error_scope(ErrorFilter::Validation);
+        let broken = device.push_error_scope(ErrorFilter::Internal);
+        let buffer = self.device.create_buffer(&BufferDescriptor {
+            label: Some("is the card there"),
+            size: COPY_BUFFER_ALIGNMENT,
+            usage: BufferUsages::MAP_WRITE,
+            mapped_at_creation: true,
         });
-        // What broke can break this question too.
-        let is_there = panic::catch_unwind(asks).unwrap_or(true);
-        self.lost().or_else(|| (!is_there).then(explain_loss))
+        let has_memory = buffer.slice(..).get_mapped_range().is_ok();
+        let other = block_on(broken.pop()).or(block_on(wrong.pop()));
+        if block_on(full.pop()).is_some() {
+            return Some(explain_refusal(ReasonCode::GraphicsMemoryFull));
+        }
+        (!has_memory && other.is_none()).then(explain_loss)
     }
 }
 
