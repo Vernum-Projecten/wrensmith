@@ -110,6 +110,20 @@ fn a_bell_calls_somebody_who_is_not_there(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_bell_calls_somebody_who_is_in_another_app(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, |folder| show(folder, "\x07ready"));
+    cx.deactivate_window();
+    terminal.has(cx, "ready");
+    terminal.until(cx, "the bell", |_| terminal.has_event(TerminalEvent::Bell));
+    draw(cx);
+    assert!(is_called(&terminal, cx));
+
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    assert!(!is_called(&terminal, cx));
+}
+
+#[gpui_kit::test]
 fn a_bell_does_not_call_somebody_who_is_there(cx: &mut TestAppContext) {
     let (terminal, cx) = open(cx, |folder| show(folder, "\x07ready"));
     draw(cx);
