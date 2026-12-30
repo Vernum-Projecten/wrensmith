@@ -17,7 +17,7 @@ use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
 use wrensmith_project::{PathError, ProjectRoot};
 
-use super::limits::{LARGEST_FILE, read_at_most};
+use super::limits::{Beyond, LARGEST_FILE, read_at_most};
 use super::loading::{Content, Loading, Underway};
 use super::model::{Beside, check_model};
 use super::picture::check_picture;
@@ -175,6 +175,11 @@ impl Files {
         underway: &Underway,
     ) -> Result<VecReader, AssetReaderError> {
         let (_, mut size) = self.measure(path)?;
+        if size > LARGEST_FILE {
+            // No computer reads this one, so it does not count as too little memory.
+            let most = LARGEST_FILE;
+            return Err(io::Error::from(Beyond::Size { most }).into());
+        }
         loop {
             let has_room = underway.wait_for_room(size).await;
             has_room.map_err(io::Error::from)?;
