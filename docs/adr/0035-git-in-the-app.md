@@ -73,9 +73,12 @@ to sign in to GitHub and GitLab.
       before a file moves. Files with the name `.gitattributes` are done before the others, because Git reads
       there which filter a file needs.
     - The folder has a `.gitignore` of its own that covers all of it. The app keeps a note with the name of
-      the folder in its own data, and locks that note while it works. A folder without a note, one that Git
-      has files of, or a link is not ours. So nobody can send one with a pull, and the disk of the project
+      the folder in its own data, and locks that note while it works. Looks share the lock. A folder that Git
+      has files of, or a link, is not ours, so nobody can send one with a pull. One without a note is shown,
+      because its `.gitignore` hides it from Git, and the app touches nothing in it. The disk of the project
       needs no locks.
+    - A project can be copied, get another name or lie on a disk that is away. So a note goes only with its
+      folder, in the project that it was made for. Some notes stay for good. Each is one short file.
     - After a crash the app names the folder and offers to put the files back. Each one moves in one step
       that fails when something is in its place (`renameat2`, `renamex_np`, `MoveFileExW`), and never
       through a link. The app deletes nothing there, so a second crash loses nothing either.

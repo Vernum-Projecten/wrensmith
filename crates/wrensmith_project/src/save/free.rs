@@ -22,7 +22,10 @@ pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(unix)]
 pub(super) fn without_the_flag(from: &Path, to: &Path) -> io::Result<()> {
     if !from.symlink_metadata()?.is_symlink() && std::fs::hard_link(from, to).is_ok() {
-        return std::fs::remove_file(from);
+        // The file is in its place now. An old name that stays does no harm, and taking the new one away
+        // could hit what another program put there meanwhile.
+        drop(std::fs::remove_file(from));
+        return Ok(());
     }
     if to.symlink_metadata().is_ok() {
         return Err(io::ErrorKind::AlreadyExists.into());

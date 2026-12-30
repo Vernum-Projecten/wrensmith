@@ -18,12 +18,12 @@ use crate::throwing::Everything;
 struct Disk(PathBuf);
 
 impl Disk {
-    fn at(app: &App, place: &Path) -> Result<Self, Box<dyn Error>> {
+    fn at(app: &App, place: &Path, kind: &str) -> Result<Self, Box<dyn Error>> {
         let image = app.path("disk.dmg");
         fs::create_dir_all(place)?;
         let image = image.display().to_string();
         let words = [
-            "create", "-quiet", "-size", "8m", "-fs", "HFS+", "-volname", "small",
+            "create", "-quiet", "-size", "8m", "-fs", kind, "-volname", "small",
         ];
         hdiutil(&[&words[..], &[&image]].concat())?;
         let place = place.canonicalize()?;
@@ -60,7 +60,7 @@ fn hdiutil(words: &[&str]) -> Answer {
 fn a_folder_on_another_disk_says_so() -> Answer {
     let app = App::new()?;
     let game = app.game()?;
-    let _disk = Disk::at(&app, &game.folder.join("levels"))?;
+    let _disk = Disk::at(&app, &game.folder.join("levels"), "HFS+")?;
     game.write(".gitignore", ".*\n")?;
     game.write("levels/one", "one\n")?;
     game.save("A level")?;
@@ -87,7 +87,7 @@ fn a_folder_on_another_disk_says_so() -> Answer {
 fn a_full_disk_says_so_and_changes_nothing() -> Answer {
     let app = App::new()?;
     let place = app.path("game");
-    let _disk = Disk::at(&app, &place)?;
+    let _disk = Disk::at(&app, &place, "HFS+")?;
     app.git(&place, &["init", "--quiet"])?;
     let game = Game {
         app: &app,
@@ -135,4 +135,32 @@ fn fill(filler: &Path, room: u64) -> std::io::Result<()> {
     let length = file.metadata()?.len();
     file.set_len(length.saturating_sub(room))?;
     file.sync_all()
+}
+
+/// Such a disk has no attributes, no second names and no move that spares another file.
+#[test]
+fn files_come_back_on_a_disk_with_few_abilities() -> Answer {
+    let app = App::new()?;
+    let place = app.path("game");
+    let _disk = Disk::at(&app, &place, "ExFAT")?;
+    app.git(&place, &["init", "--quiet"])?;
+    let game = Game {
+        app: &app,
+        folder: place,
+    };
+    game.write("known", "old\n")?;
+    game.save("Before")?;
+    game.write("level/new", "mine\n")?;
+    let (repository, left) = crate::throwing::left_with(&game, "level/new")?;
+    let names: Vec<String> = left.files.iter().map(ToString::to_string).collect();
+    assert_eq!(names, ["level/new"]);
+    game.write("level/new", "newer\n")?;
+    assert_eq!(repository.put_back(&left, &quiet())?.len(), 1);
+    assert_eq!(game.read("level/new")?, "newer\n");
+    fs::remove_file(game.folder.join("level/new"))?;
+    assert_eq!(repository.put_back(&left, &quiet())?, []);
+    assert_eq!(game.read("level/new")?, "mine\n");
+    assert!(!left.folder.exists());
+    assert_eq!(app.notes()?, 0);
+    Ok(())
 }

@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use wrensmith_project::create_private_folder;
 
+use super::LeftState;
 use super::aside::{COMING, FILES, IGNORE, PREFIX, ROOM, THROWN};
 use crate::names::RepoPath;
 use crate::on_disk::OnDisk;
@@ -15,15 +18,26 @@ use crate::problem::{GitError, Problem};
 
 /// A file in the data of the app that has the name of one of our folders in a project.
 ///
-/// A folder without one is not ours, whatever its name is. The note is locked as long as somebody works
-/// with the folder, and the lock goes away with the program that has it, however it ended.
+/// Without one nobody knows whose folder it is, whatever its name is. The note is locked as long as somebody
+/// works with the folder, and the lock goes away with the program that has it, however it ended. A look
+/// shares the lock with others.
+///
+/// The folder can be somewhere else for a while, as in a project that got another name or on a disk that is
+/// not there. So a note goes only together with its folder, in the project that it was made for.
 #[derive(Debug)]
 pub(super) struct Note {
     /// Keeps the lock.
     _file: File,
-    is_held: bool,
+    is_of_this_project: bool,
     place: PathBuf,
     folder: PathBuf,
+}
+
+/// What the note of a folder says. It keeps others from working there until it is dropped.
+#[derive(Debug)]
+pub(super) struct Look {
+    pub(super) state: LeftState,
+    _file: Option<File>,
 }
 
 impl Note {
@@ -51,7 +65,7 @@ impl Note {
         }
         let note = Self {
             _file: file,
-            is_held: true,
+            is_of_this_project: true,
             place,
             folder,
         };
@@ -63,51 +77,60 @@ impl Note {
         Ok(note)
     }
 
-    /// Finds the notes for folders in this project that nobody works with.
-    pub(super) fn all(notes: &Path, top: &Path) -> Vec<Self> {
-        let entries = notes.read_dir().into_iter().flatten().flatten();
-        let notes = entries.filter_map(|entry| Self::open(notes, top, &entry.file_name()));
-        notes.filter_map(Result::ok).collect()
-    }
-
-    /// Takes the note of one folder, or nothing when it has none.
-    pub(super) fn of(notes: &Path, top: &Path, name: &OsStr) -> Result<Option<Self>, GitError> {
-        let note = Self::open(notes, top, name).transpose();
-        let note = note.map_err(|_in_use| Problem::Locked)?;
-        if note.as_ref().is_some_and(|note| !note.is_held) {
-            return Err(Problem::NoLock(notes.to_owned()).into());
-        }
-        Ok(note)
-    }
-
-    /// Opens a note. An error says that somebody works with its folder.
-    fn open(notes: &Path, top: &Path, name: &OsStr) -> Option<Result<Self, InUse>> {
-        let place = notes.join(name);
-        let file = File::open(&place).ok()?;
-        let is_held = match file.try_lock() {
-            Ok(()) => true,
-            Err(TryLockError::WouldBlock) => return Some(Err(InUse)),
-            // The folder is still shown then, and nothing is done with it.
-            Err(TryLockError::Error(_)) => false,
+    /// Reads the note of a folder.
+    pub(super) fn look(notes: &Path, name: &OsStr) -> Look {
+        let Some(file) = open(&notes.join(name)) else {
+            return Look {
+                state: LeftState::NotKnown,
+                _file: None,
+            };
         };
+        let state = match file.try_lock_shared() {
+            Ok(()) => LeftState::CanComeBack,
+            Err(TryLockError::WouldBlock) => LeftState::InUse,
+            Err(TryLockError::Error(_)) => LeftState::NotKnown,
+        };
+        Look {
+            state,
+            _file: Some(file),
+        }
+    }
+
+    /// Takes the note of a folder to work there, and waits so long for others.
+    pub(super) fn take(
+        notes: &Path,
+        top: &Path,
+        name: &OsStr,
+        patience: Duration,
+    ) -> Result<Self, GitError> {
         let folder = top.join(name);
+        let place = notes.join(name);
         // A link would lead to a folder of somebody else.
-        if folder.symlink_metadata().is_ok_and(|file| file.is_dir()) {
-            return Some(Ok(Self {
-                _file: file,
-                is_held,
-                place,
-                folder,
-            }));
+        let is_there = folder.symlink_metadata().is_ok_and(|file| file.is_dir());
+        let file = open(&place).filter(|_| is_there);
+        let Some(file) = file else {
+            return Err(Problem::NotOurFolder(folder).into());
+        };
+        let start = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) if start.elapsed() < patience => thread::sleep(PAUSE),
+                Err(TryLockError::WouldBlock) => return Err(Problem::Locked.into()),
+                Err(TryLockError::Error(_)) => {
+                    return Err(Problem::NoLock(notes.to_owned()).into());
+                }
+            }
         }
         let mut of = Vec::new();
         // Windows lets only the holder of the lock read, so this reads the open file.
-        let is_read = file.take(LONGEST).read_to_end(&mut of).is_ok();
-        if is_read && is_held && of == top.as_os_str().as_encoded_bytes() {
-            // The person deleted the folder, or the app ended before it was made.
-            drop(fs::remove_file(place));
-        }
-        None
+        let is_read = (&file).take(LONGEST).read_to_end(&mut of).is_ok();
+        Ok(Self {
+            is_of_this_project: is_read && of == top.as_os_str().as_encoded_bytes(),
+            _file: file,
+            place,
+            folder,
+        })
     }
 
     pub(super) fn folder(&self) -> &Path {
@@ -116,10 +139,14 @@ impl Note {
 
     /// Removes the folder with its note when no file is left in it, and says whether that is so.
     pub(super) fn end(self) -> bool {
-        if !self.is_held || !files_in(&self.folder).is_empty() {
+        let files = self.folder.join(FILES);
+        if !files_in(&self.folder).is_empty() {
             return false;
         }
-        remove_empty(&self.folder.join(FILES));
+        remove_empty(&files);
+        if files.symlink_metadata().is_ok() {
+            return false;
+        }
         // The app made these itself, or they were thrown away for good.
         let parts = [COMING, THROWN].map(|part| fs::remove_dir_all(self.folder.join(part)));
         let files = [ROOM, IGNORE].map(|file| fs::remove_file(self.folder.join(file)));
@@ -134,7 +161,9 @@ impl Note {
         }
         // It stays when somebody put another file there. Git shows that one now.
         drop(fs::remove_dir(&self.folder));
-        drop(fs::remove_file(&self.place));
+        if self.is_of_this_project {
+            drop(fs::remove_file(&self.place));
+        }
         true
     }
 }
@@ -142,21 +171,58 @@ impl Note {
 /// No path is longer.
 const LONGEST: u64 = 128 * 1024;
 
-/// Somebody works with the folder.
-#[derive(Debug)]
-struct InUse;
+/// How long to wait before the next try to get the lock.
+const PAUSE: Duration = Duration::from_millis(5);
+
+/// Opens a note. A folder or a pipe with its name is none.
+fn open(place: &Path) -> Option<File> {
+    let is_file = place.symlink_metadata().is_ok_and(|note| note.is_file());
+    is_file.then(|| File::open(place).ok()).flatten()
+}
+
+/// Returns the names of the folders in a project that look like ours. A link is none.
+pub(super) fn folders_in(top: &Path) -> Vec<OsString> {
+    let entries = top.read_dir().into_iter().flatten().flatten();
+    let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
+    let names = folders.map(|folder| folder.file_name());
+    let mut names: Vec<_> = names
+        .filter(|name| name.to_string_lossy().starts_with(PREFIX))
+        .collect();
+    names.sort();
+    names
+}
 
 /// Returns the files that were thrown away into this folder, by the names that they had.
+///
+/// The second file that macOS makes on a disk without attributes is left out. It moves and goes with the
+/// first one.
 pub(super) fn files_in(folder: &Path) -> Vec<RepoPath> {
     let files = OnDisk::at(&RepoPath::from_git(FILES.as_bytes()), folder, usize::MAX).files();
     let names = files
         .iter()
+        .filter(|file| !is_second_file(&folder.join(file.foreign().raw())))
         .filter_map(|file| file.foreign().raw().strip_prefix(FILES).ok());
     let mut names: Vec<RepoPath> = names
         .map(|name| RepoPath::from_git(name.as_os_str().as_encoded_bytes()))
         .collect();
     names.sort();
     names
+}
+
+/// Says whether macOS made this file for the attributes of the one beside it.
+///
+/// NOTE: RFC 1740, appendix B; an `AppleDouble` file begins with this number.
+fn is_second_file(file: &Path) -> bool {
+    let name = file.file_name().unwrap_or_default().as_encoded_bytes();
+    let Some(first) = name.strip_prefix(b"._") else {
+        return false;
+    };
+    let first = String::from_utf8_lossy(first);
+    let has_first = file.with_file_name(&*first).symlink_metadata().is_ok();
+    let mut number = [0; 4];
+    let is_read =
+        has_first && File::open(file).is_ok_and(|mut file| file.read_exact(&mut number).is_ok());
+    is_read && number == [0, 5, 0x16, 7]
 }
 
 /// Removes a folder with all empty ones in it. A file in it keeps it.

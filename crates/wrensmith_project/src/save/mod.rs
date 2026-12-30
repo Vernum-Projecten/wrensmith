@@ -325,7 +325,8 @@ pub fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
 
 /// Moves a file or a link in one step to a place where nothing is, and says `false` when something is there.
 ///
-/// The folder has to exist, on the same disk. [`std::fs::rename`] would write over a file.
+/// The folder has to exist, on the same disk. [`std::fs::rename`] would write over a file. Some disks know
+/// no such move. There the old name can stay beside the new one, when the system does not let it go.
 ///
 /// # Errors
 ///

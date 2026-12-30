@@ -46,7 +46,8 @@ pub struct State {
     /// asked for them.
     pub ignored: Vec<RepoPath>,
     /// Files that the app was throwing away when it was ended. Tell the person with the name of the folder,
-    /// and offer [`Repository::put_back`].
+    /// and offer [`Repository::put_back`] with
+    /// [`LeftState::CanComeBack`](crate::LeftState::CanComeBack).
     pub left_behind: Vec<LeftBehind>,
     /// When this computer last got something from a server. The counts in
     /// [`State::upstream`] are from then.

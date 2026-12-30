@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use wrensmith_project::move_to_free_place;
 
 use super::aside::FILES;
-use super::note::{Note, files_in};
+use super::note::{Note, files_in, folders_in};
 use crate::commit::as_paths;
 use crate::names::RepoPath;
 use crate::on_disk::OnDisk;
@@ -25,7 +27,24 @@ pub struct LeftBehind {
     pub folder: PathBuf,
     /// The files, by the names that they had.
     pub files: Vec<RepoPath>,
+    /// What the app can do with them.
+    pub state: LeftState,
 }
+
+/// What the app knows about files that are left behind.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LeftState {
+    /// [`Repository::put_back`] can bring them back.
+    CanComeBack,
+    /// A window works with the folder in this moment. Look again after it.
+    InUse,
+    /// The app does not know whether it made the folder, because its own data has nothing about it. Show the
+    /// folder and let the person look. Nothing can be put back from here.
+    NotKnown,
+}
+
+/// A look by another window is over long before this.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 impl Repository {
     /// Puts files back that the app was throwing away when it was ended.
@@ -35,25 +54,33 @@ impl Repository {
     ///
     /// # Errors
     ///
-    /// Returns [`Problem::Locked`] when another window does it already, and another problem when a file
-    /// cannot be moved. It is still in the folder then, and the others can be back.
+    /// Returns [`Problem::Locked`] when another window does it already, [`Problem::NotOurFolder`] when the
+    /// folder is gone or [`LeftState::NotKnown`], and another problem when a file cannot be moved. It is still in the folder then, and the others can be back.
     pub fn put_back(
         &self,
         left: &LeftBehind,
         watch: &Watch<'_>,
     ) -> Result<Vec<RepoPath>, GitError> {
-        let gone = || Problem::ChangedMeanwhile(left.files.clone());
-        let name = left.folder.file_name().ok_or_else(gone)?;
-        let note = Note::of(self.runner().notes(), self.top(), name)?.ok_or_else(gone)?;
-        if note.folder() != left.folder || self.knows_a_file_in(&note, watch)? {
-            return Err(gone().into());
+        let other = || Problem::NotOurFolder(left.folder.clone());
+        let name = left.folder.file_name().ok_or_else(other)?;
+        if self.top().join(name) != left.folder || has_file_in(&self.known(watch)?, name) {
+            return Err(other().into());
         }
+        let note = Note::take(self.runner().notes(), self.top(), name, PATIENCE)?;
         let (mut taken, mut problem) = (Vec::new(), None);
-        for path in files_in(note.folder()) {
-            match self.put_one_back(&path, &note) {
-                Ok(true) => {}
-                Ok(false) => taken.push(path),
-                Err(error) => problem = problem.or(Some(error)),
+        loop {
+            let mut has_moved = false;
+            taken.clear();
+            for path in files_in(note.folder()) {
+                match self.put_one_back(&path, &note) {
+                    Ok(true) => has_moved = true,
+                    Ok(false) => taken.push(path),
+                    Err(error) => problem = problem.or(Some(error)),
+                }
+            }
+            // A second file of macOS shows only when the first one is gone.
+            if !has_moved {
+                break;
             }
         }
         note.end();
@@ -75,29 +102,51 @@ impl Repository {
         Ok(move_to_free_place(&now, &place)?)
     }
 
-    /// Finds the files in our folders that nobody works with any more. A folder without files goes.
+    /// Finds the files in our folders. A folder of ours without files goes.
     pub(crate) fn left_behind(&self, watch: &Watch<'_>) -> Result<Vec<LeftBehind>, GitError> {
+        let names = folders_in(self.top());
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Git takes its time, so it is asked before any lock.
+        let known = self.known(watch)?;
         let mut found = Vec::new();
-        for note in Note::all(self.runner().notes(), self.top()) {
-            if self.knows_a_file_in(&note, watch)? {
+        for name in names {
+            // It came with a commit, and is an ordinary folder.
+            if has_file_in(&known, &name) {
                 continue;
             }
-            let files = files_in(note.folder());
-            if files.is_empty() {
+            let folder = self.top().join(&name);
+            let look = Note::look(self.runner().notes(), &name);
+            let files = files_in(&folder);
+            let state = look.state;
+            drop(look);
+            if !files.is_empty() {
+                found.push(LeftBehind {
+                    folder,
+                    files,
+                    state,
+                });
+            } else if state == LeftState::CanComeBack
+                && let Ok(note) =
+                    Note::take(self.runner().notes(), self.top(), &name, Duration::ZERO)
+            {
                 note.end();
-            } else {
-                let folder = note.folder().to_owned();
-                found.push(LeftBehind { folder, files });
             }
         }
-        found.sort_by(|one, other| one.folder.cmp(&other.folder));
         Ok(found)
     }
 
-    /// Says whether Git has a file of this folder. Then it came with a commit and is an ordinary one.
-    fn knows_a_file_in(&self, note: &Note, watch: &Watch<'_>) -> Result<bool, GitError> {
-        let known = as_paths(&self.ask(Order::look(&["ls-files", "-z"]), watch)?);
-        let mut known = known.iter().filter_map(|path| path.below(self.top()));
-        Ok(known.any(|file| file.starts_with(note.folder())))
+    fn known(&self, watch: &Watch<'_>) -> Result<Vec<RepoPath>, GitError> {
+        Ok(as_paths(
+            &self.ask(Order::look(&["ls-files", "-z"]), watch)?,
+        ))
     }
+}
+
+/// Says whether Git has a file of a folder in the first one.
+fn has_file_in(known: &[RepoPath], name: &OsStr) -> bool {
+    known
+        .iter()
+        .any(|path| path.foreign().raw().starts_with(name))
 }

@@ -263,6 +263,24 @@ fn a_link_moves_itself_and_counts_as_something() -> io::Result<()> {
     Ok(())
 }
 
+/// The file is in its new place then, and its old name stays too.
+#[cfg(unix)]
+#[test]
+fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = tempfile::tempdir()?;
+    let closed = folder.path().join("closed");
+    fs::create_dir_all(&closed)?;
+    let (from, to) = (closed.join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o500))?;
+    let moved = super::free::without_the_flag(&from, &to);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700))?;
+    moved?;
+    assert_eq!(fs::read(&to)?, b"one");
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn a_disk_without_that_move_loses_nothing_either() -> io::Result<()> {

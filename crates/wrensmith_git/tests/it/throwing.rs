@@ -548,7 +548,10 @@ fn a_file_that_was_written_again_stays_beside_the_older_one() -> Answer {
 }
 
 /// Ends the app after the only file moved into our folder, and returns what is left.
-fn left_with(game: &Game<'_>, name: &str) -> Result<(Repository, LeftBehind), Box<dyn Error>> {
+pub(crate) fn left_with(
+    game: &Game<'_>,
+    name: &str,
+) -> Result<(Repository, LeftBehind), Box<dyn Error>> {
     let repository = game.open()?;
     let what = whole(&repository.state(&quiet())?, &[name])?;
     let what = repository.to_throw_away(what, false, &quiet())?;
@@ -687,20 +690,5 @@ fn files_come_back_with_the_filter_that_counts_afterwards() -> Answer {
             "{before} {now} {goes}"
         );
     }
-    Ok(())
-}
-
-/// Somebody can put such a folder into a project that others pull.
-#[cfg(unix)]
-#[test]
-fn a_folder_of_a_stranger_is_an_ordinary_one() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    let planted = ".wrensmith-thrown-away-abc/files/link/planted";
-    game.write(planted, "from a stranger\n")?;
-    let repository = game.open()?;
-    let state = repository.state(&quiet())?;
-    assert_eq!(state.left_behind, []);
-    assert_eq!(listed(&state), [format!("{planted} New")]);
     Ok(())
 }

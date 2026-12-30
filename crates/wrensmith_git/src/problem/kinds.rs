@@ -98,6 +98,9 @@ pub enum Problem {
     /// project now, and in no other place.
     #[error("files changed while they were thrown away, and lie in {} now", .0.display())]
     KeptElsewhere(PathBuf),
+    /// The app does not know whether it made this folder, or it is gone. Nothing changed.
+    #[error("the app does not know the folder {}", .0.display())]
+    NotOurFolder(PathBuf),
     /// The disk with this folder of the app cannot lock a file, so another window could disturb it. Nothing
     /// changed.
     #[error("the disk with {} cannot lock files", .0.display())]
@@ -341,6 +344,7 @@ impl Problem {
             | Self::OnlyWhole(_)
             | Self::NotInCheckpoint(_)
             | Self::KeptElsewhere(_)
+            | Self::NotOurFolder(_)
             | Self::NoLock(_)
             | Self::OnAnotherDisk(_)
             | Self::NotMerged { .. }
