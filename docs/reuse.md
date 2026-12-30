@@ -67,6 +67,7 @@ Read on 2026-12-30. No code was copied.
 | Part | Used | Not used, and why |
 | --- | --- | --- |
 | The store | Plain files and the standard library, which shares the room of a copy on APFS, Btrfs and XFS | A Git store, as [bunshn](https://github.com/Bunshn/bunshn) and Cline have it. ADR 0007 has the reasons and the times |
+| | | `gix` 0.91 and `rustic_core` 0.15. ADR 0007 says what each would save. `rustic_core` keeps a changed model in far less room |
 | | | `redb` 5.0.1 and SQLite: one file for everything, which nobody can read without them, and large models do not belong in them |
 | Rules of `.gitignore` | `ignore`, from ripgrep | `git check-ignore` is Git. A test compares both |
 | Finding the files | Our own walk | The one of `ignore` does not say what it leaves out, and we need that with the reason |

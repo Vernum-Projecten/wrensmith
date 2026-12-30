@@ -1071,7 +1071,22 @@ the same form, with 2.9 GB:
 | Ours, bringing those 11 back | 0.5 to 0.7 s | 3,273 MB |
 | Ours, bringing all 20,013 back | 50 s | 3,271 MB |
 
-The size of the store is that of its files. On APFS the models share their room with the project until one
+`rustic_core` 0.15.0, in a release build with the second project and its usual settings:
+
+| Work | Time | The store after it |
+| --- | --- | --- |
+| The first snapshot | 50 s | 2.8 GB |
+| Nothing changed | 9 s | the same |
+| After ten small files and one model changed | 1.7 s | 0.34 MB more |
+
+Its [README](https://github.com/rustic-rs/rustic_core) calls it early, and
+`commands/restore.rs` writes into the files that are there. The
+[format of restic](https://github.com/restic/restic/blob/master/doc/design.rst) is always encrypted and cuts
+a file into pieces of about 1 MiB. [`rustic_cdc`](https://crates.io/crates/rustic_cdc) 0.3.1 (MIT) does the
+cutting alone, and had its last release in November 2024. For `gix` we read its
+[list of what is done](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md).
+
+The size of our store is that of its files. On APFS the models share their room with the project until one
 of them changes. We did not measure how much that saves.
 `cargo nextest run --release -p wrensmith_checkpoint --run-ignored only --no-capture size` measures again.
 

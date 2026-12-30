@@ -66,6 +66,29 @@ starts no program.
     id in `wrensmith.toml` when the old place is empty. A copy beside the first project gets a store of
     its own.
 
+## Libraries that exist
+
+We read both on 2026-12-30, and tried `rustic_core` with the same project of 3 GB. The numbers are in
+[research](../research.md#checkpoints).
+
+- **`gix` 0.91, the `gitoxide` project,** writes Git objects without Git, so no program would start. It
+  would keep the promise that Git can read the store. We would still write our own walk, the reasons for
+  what is left out, the whole restore, the lock and the cleaning up. Its own list names `restore` and
+  differences between contents in a pack as open, and has nothing for removing old objects. So it saves us only the files
+  of the store, and costs the shared room on APFS.
+- **`rustic_core` 0.15,** which makes backups in the format of restic, comes closest. In one thing it is
+  better than ours: it cuts files into pieces, so a model of 210 MB with a small change took 0.3 MB, and
+  ours takes 210 MB. We do not use it for these reasons:
+  - It restores by writing into the files of the project. A crash leaves half a file, so point 6 would be
+    our own all the same.
+  - Its store is always encrypted. We would have to keep a password beside it, and nobody could read the
+    store without a tool for restic.
+  - It calls itself an early version whose interface changes, and brings 56 packages that we do not have.
+
+When the store grows too much for people with large models, cutting them into pieces is the first thing to
+look at. `rustic_cdc` does only that. The lists have a version, so such a content can come beside the
+others.
+
 ## Consequences
 
 - Checkpoints work without Git, in a repository that Git refuses, and in a project that you do not trust.

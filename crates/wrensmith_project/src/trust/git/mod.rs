@@ -38,6 +38,8 @@ pub(super) struct Repository {
     pub(super) origin: Origin,
     /// Where Git finds it, or nothing when there is none.
     pub(super) place: Option<GitPlace>,
+    /// The folder with its `.git`, or nothing for one that looks like the inside of `.git`.
+    top: Option<PathBuf>,
     /// Why Git finds it and does not work in it.
     pub(super) refuses: Option<GitRefuses>,
     /// Settings and hooks that start a program when a Git command runs, and what we cannot read.
@@ -69,6 +71,7 @@ pub(super) fn look(
     let mut found = Repository {
         origin: Origin::NoRepository,
         place: None,
+        top: None,
         refuses: None,
         programs: Vec::new(),
         outside: Vec::new(),
@@ -109,6 +112,7 @@ pub(super) fn look(
                 };
                 refuses(&parts, asked, own)
             });
+            found.top = (read.place.is_some() && !is_bare).then(|| folder.to_owned());
             found.place = read.place;
             let (programs, outside) = reader.finish();
             found.programs.extend(programs);

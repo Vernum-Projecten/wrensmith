@@ -8,6 +8,9 @@ use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
 use proptest::test_runner::{TestCaseError, TestRunner};
 
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::OwnFolders;
+
 use crate::git::git;
 use crate::support::{Answer, World, asked, quiet};
 
@@ -162,8 +165,10 @@ fn compare(rules: [&[&str]; 5], files: &[&str], is_below: bool) -> Answer {
     let only = |one: &BTreeSet<String>, other: &BTreeSet<String>| {
         one.difference(other).cloned().collect::<Vec<_>>()
     };
+    let root = ProjectRoot::open(&game)?;
+    let rules = OwnFolders::default().ignore_rules(&root);
     let error = format!(
-        "only we: {:?}, only Git: {:?}",
+        "only we: {:?}, only Git: {:?}, with {rules:?} for {root:?}",
         only(&ours, &theirs),
         only(&theirs, &ours)
     );
@@ -178,6 +183,11 @@ fn a_project_in_an_ignored_folder_is_recorded() -> Answer {
     fs::write(world.around().join(".gitignore"), "/game/\n*.log\n")?;
     world.write("a.txt", "a")?;
     world.write("a.log", "a")?;
+    let left_out = world.open()?.would_leave_out(&quiet())?;
+    let left_out: Vec<String> = left_out.iter().map(|one| one.path.to_string()).collect();
+    let root = ProjectRoot::open(world.game())?;
+    let rules = OwnFolders::default().ignore_rules(&root);
+    assert_eq!(left_out, ["a.log"], "{rules:?} for {root:?}");
     assert_eq!(world.record()?.files, 1);
     Ok(())
 }
