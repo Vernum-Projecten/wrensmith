@@ -55,6 +55,16 @@ Relationships between issues live in `issue-relationships.md`; the board is
    a false alarm and tell the owner, who closes it
    or says yes to that one. After a yes, `change_sonar_issue_status` of Sonar's server (`.mcp.json`) closes it. Then arm auto-merge as its own command
    (`gh pr merge <n> --auto`). A new commit needs a new look.
+   **A change that a person can see or measure shows it.** Put the pictures or the numbers in the
+   Artifacts tab of the pull request with GitHub's own extension
+   (`gh extension install github/gh-pr-artifact`), and look at each picture first. The report names the
+   commit, the system and what was not checked, and holds nothing private, because everybody can read it:
+
+   ```sh
+   gh pr-artifact publish <url> --name "Pictures of ..." --body-file report.md --attach ./one.png
+   ```
+
+   The same name again replaces the report. A small repair needs none.
 6. **Close out** with `/phase-done`: verify the acceptance criteria are met,
    write the close narrative into the PR description, and post the handoff
    comment on the issue.
@@ -107,7 +117,8 @@ Labels carry what the platform has no field for. Bootstrap them once with
   `checkpoints` and `packaging` (signing, installers and updates). Keep the set
   small and meaningful.
 - **Workflow:** `on-hold` (the owner decided to wait, so nobody starts on it until the
-  owner removes the label), `security`, `dependencies` (Dependabot), `blocked-upstream`
+  owner removes the label), `help wanted` (needs somebody outside, such as a real Windows or Linux
+  computer. The issue says in plain words how to help), `security`, `dependencies` (Dependabot), `blocked-upstream`
   (waits on a Bevy, GPUI or vendor CLI change), `research`
   (an investigation whose deliverable is cited evidence and a
   recommendation), `accessibility` (something that is hard or impossible to use
