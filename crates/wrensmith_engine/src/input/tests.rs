@@ -339,6 +339,28 @@ fn everything_is_released_at_once_without_a_click() {
 }
 
 #[test]
+fn a_modifier_stays_down_when_the_rest_is_released() {
+    let mut app = app();
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    hear(
+        &mut app,
+        &[
+            Input::Modifiers { down: shift },
+            key(Key::Sign('a'), true),
+            Input::AllReleased {},
+        ],
+    );
+    assert!(keys(&app).pressed(KeyCode::ShiftLeft));
+    assert_eq!(keys(&app).get_pressed().count(), 1);
+    let down = Modifiers::default();
+    hear(&mut app, &[Input::Modifiers { down }]);
+    assert_eq!(keys(&app).get_pressed().count(), 0);
+}
+
+#[test]
 fn a_pointer_that_only_moves_asks_for_no_picture() {
     let mut app = app();
     app.insert_resource(Redraw::default());

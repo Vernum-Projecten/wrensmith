@@ -11,7 +11,8 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
-use wrensmith_link::message::{Asked, Done, Refusal};
+use wrensmith_link::engine::Reply;
+use wrensmith_link::message::{Asked, Done, Question, Refusal};
 use wrensmith_project::ProjectRoot;
 
 use crate::pace::Redraw;
@@ -83,6 +84,9 @@ pub(crate) fn work(world: &mut World) {
 }
 
 fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
+    let Some(asked) = still_wanted(asked) else {
+        return;
+    };
     match asked {
         Asked::OpenProject(question, reply) => {
             // The old one closes also when the new one cannot be opened.
@@ -121,6 +125,29 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
         }
         // The main loop answers `End`. Dropping a newer question says that there is no answer.
         _ => {}
+    }
+}
+
+/// Refuses a question that was taken back while it waited behind another one. The app then knows
+/// that nothing changed.
+fn still_wanted(asked: Asked) -> Option<Asked> {
+    fn wanted<Q: Question>(
+        question: Q,
+        reply: Reply<Q>,
+        asked: fn(Q, Reply<Q>) -> Asked,
+    ) -> Option<Asked> {
+        if reply.is_cancelled() {
+            reply.refuse(Refusal::NotBegun);
+            return None;
+        }
+        Some(asked(question, reply))
+    }
+    match asked {
+        Asked::OpenProject(question, reply) => wanted(question, reply, Asked::OpenProject),
+        Asked::CloseProject(question, reply) => wanted(question, reply, Asked::CloseProject),
+        Asked::LoadScene(question, reply) => wanted(question, reply, Asked::LoadScene),
+        Asked::CloseScene(question, reply) => wanted(question, reply, Asked::CloseScene),
+        other => Some(other),
     }
 }
 

@@ -66,7 +66,9 @@ pub(crate) fn give(world: &mut World, input: &Input) {
         Input::Text { text } => typed(world, text.as_str()),
         Input::Focus { has } => focus(world, *has),
         Input::AllReleased {} => {
-            release_keys(world);
+            // The app sends the modifiers itself when they changed. Without that they are as they
+            // were, and `KeyboardFocusLost` would release them in Bevy too.
+            keys::release_typed(world);
             pointer::release_buttons(world);
         }
         // NOTE: our own design; a newer link has an input that this engine cannot know.

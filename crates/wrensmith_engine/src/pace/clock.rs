@@ -9,19 +9,17 @@ const FASTEST: Duration = Duration::from_nanos(8_333_333);
 /// The time between two rounds while something moves.
 const MOVING: Duration = Duration::from_nanos(16_666_667);
 
-/// The time between two rounds while nothing happens. It finds what came without a message, such
-/// as a model from a slow disk.
-const RESTING: Duration = Duration::from_millis(250);
-
-/// How long the engine stays quick after something happened. Models of a new scene come in then.
-const ALERT: Duration = Duration::from_secs(2);
+/// The longest time between two rounds. A round finds what came without a message, such as a
+/// model from the disk. After something happened the time doubles from round to round up to this,
+/// so a model waits about as long as it took to read, and a still view costs next to nothing.
+const RESTING: Duration = Duration::from_secs(1);
 
 /// Knows when the next round is due.
 #[derive(Debug)]
 pub(super) struct Clock {
     began: Instant,
-    /// When something last happened.
-    busy: Instant,
+    /// The time from the last round to the next.
+    step: Duration,
     /// When the next round is due if no message comes.
     due: Instant,
 }
@@ -30,7 +28,7 @@ impl Clock {
     pub(super) const fn new(now: Instant) -> Self {
         Self {
             began: now,
-            busy: now,
+            step: MOVING,
             due: now,
         }
     }
@@ -44,22 +42,20 @@ impl Clock {
     ///
     /// A round that came from a message leaves room for the next message. Without that, a pointer
     /// that moves sixty times a second would ask for two pictures each time.
-    pub(super) fn ends(&mut self, now: Instant, busy: bool, heard: bool) {
-        if busy {
-            self.busy = now;
-        }
+    pub(super) fn ends(&mut self, busy: bool, heard: bool) {
         if heard {
+            self.step = MOVING;
             self.due = self.began + MOVING * 2;
             return;
         }
-        let step = if now.duration_since(self.busy) < ALERT {
+        self.step = if busy {
             MOVING
         } else {
-            RESTING
+            (self.step * 2).min(RESTING)
         };
         let earliest = self.began.checked_sub(MOVING / 2).unwrap_or(self.began);
         let planned = self.due.max(earliest);
-        self.due = planned.min(self.began) + step;
+        self.due = planned.min(self.began) + self.step;
     }
 
     /// Returns how long to wait for a message. After one came, only what is left of the
@@ -78,7 +74,7 @@ impl Clock {
 mod tests {
     use std::time::Instant;
 
-    use super::{ALERT, Clock, FASTEST, MOVING, RESTING};
+    use super::{Clock, FASTEST, MOVING, RESTING};
 
     #[test]
     fn late_rounds_do_not_make_the_movement_slower() {
@@ -88,7 +84,7 @@ mod tests {
         for round in 0..60 {
             let now = start + MOVING * round + late;
             clock.begins(now);
-            clock.ends(now + late, true, false);
+            clock.ends(true, false);
             let next = start + MOVING * (round + 1);
             let rest = clock.rest(now + late, false);
             assert_eq!(now + late + rest, next, "round {round}");
@@ -101,9 +97,9 @@ mod tests {
         let mut clock = Clock::new(start);
         clock.begins(start);
         let late = start + MOVING * 10;
-        clock.ends(late, true, false);
+        clock.ends(true, false);
         clock.begins(late);
-        clock.ends(late, true, false);
+        clock.ends(true, false);
         let rest = clock.rest(late, false);
         assert!(rest >= MOVING / 2, "a new round comes after {rest:?}");
     }
@@ -113,12 +109,21 @@ mod tests {
         let start = Instant::now();
         let mut clock = Clock::new(start);
         clock.begins(start);
-        clock.ends(start, true, false);
+        clock.ends(true, false);
         assert_eq!(clock.rest(start, false), MOVING);
-        let later = start + ALERT;
-        clock.begins(later);
-        clock.ends(later, false, false);
-        assert!(clock.rest(later, false) + MOVING > RESTING);
+        let mut now = start;
+        let mut rounds = 0;
+        while clock.rest(now, false) < RESTING {
+            now += clock.rest(now, false);
+            clock.begins(now);
+            clock.ends(false, false);
+            rounds += 1;
+        }
+        assert!(rounds < 8, "{rounds} rounds until it rests");
+        assert_eq!(clock.rest(now, false), RESTING);
+        clock.begins(now);
+        clock.ends(true, false);
+        assert!(clock.rest(now, false) <= MOVING, "something moves again");
     }
 
     #[test]
@@ -126,7 +131,7 @@ mod tests {
         let start = Instant::now();
         let mut clock = Clock::new(start);
         clock.begins(start);
-        clock.ends(start, false, false);
+        clock.ends(false, false);
         assert_eq!(clock.rest(start + RESTING, true), std::time::Duration::ZERO);
         assert_eq!(clock.rest(start, true), FASTEST);
     }
@@ -138,7 +143,7 @@ mod tests {
         for round in 0..10 {
             let now = start + MOVING * round;
             clock.begins(now);
-            clock.ends(now, true, true);
+            clock.ends(true, true);
             assert!(
                 clock.rest(now, false) > MOVING,
                 "the next input comes first"

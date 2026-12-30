@@ -18,6 +18,13 @@ pub(super) struct Pressed {
 }
 
 impl Pressed {
+    const fn is_modifier(&self) -> bool {
+        matches!(
+            self.meaning,
+            Meaning::Control | Meaning::Alt | Meaning::Shift | Meaning::Super
+        )
+    }
+
     /// Whether both are the same key. A key can mean something else when Shift came or went.
     fn is_same_key(&self, other: &Self) -> bool {
         match self.place {
@@ -83,6 +90,17 @@ pub(super) fn modifiers(world: &mut World, down: Modifiers) {
             keys.retain(|other| *other != key);
         }
         send(world, key, down, false);
+    }
+}
+
+/// Releases every key that is down, except the modifiers.
+pub(super) fn release_typed(world: &mut World) {
+    let keys = std::mem::take(&mut world.resource_mut::<Held>().keys);
+    let (modifiers, typed) = keys.into_iter().partition(Pressed::is_modifier);
+    world.resource_mut::<Held>().keys = modifiers;
+    let typed: Vec<Pressed> = typed;
+    for key in typed {
+        send(world, key, false, false);
     }
 }
 

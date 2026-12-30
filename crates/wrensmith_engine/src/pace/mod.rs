@@ -70,7 +70,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         }
         app.world_mut().resource_mut::<Problems>().tell(link);
         let busy = drew || app.world().resource::<Questions>().is_busy();
-        clock.ends(Instant::now(), busy, heard);
+        clock.ends(busy, heard);
     }
 }
 

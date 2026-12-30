@@ -164,6 +164,7 @@ jobs:
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
       bevy: ${{ steps.decide.outputs.bevy }}
+      engine: ${{ steps.decide.outputs.engine }}
     steps:
       # The commit of a pull request joins it with its base, so two commits are enough.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -176,14 +177,14 @@ jobs:
         run: |
           set -euo pipefail
           scripts/checks/changed.sh --self-test
-          answer="$(printf 'rust=true\nbevy=true')"
+          answer="$(printf 'rust=true\nbevy=true\nengine=true')"
           if [ "$EVENT" = pull_request ]; then
             answer="$(scripts/checks/changed.sh HEAD^1 HEAD)"
           fi
           echo "$answer" | tee -a "$GITHUB_OUTPUT"
 
   # The app on the three systems, which count the same (ADR 0027). Lints and tests run
-  # side by side. The toolchain comes from rust-toolchain.toml.
+  # side by side, and the engine has a job of its own. The toolchain comes from rust-toolchain.toml.
   lint:
     name: lint (${{ matrix.os }})
     needs: changes
@@ -222,11 +223,11 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --exclude wrensmith_engine --all-targets -- -D warnings
       - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --workspace --no-deps
+        run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
 
   test:
     name: test (${{ matrix.os }})
@@ -269,9 +270,9 @@ jobs:
         with:
           tool: cargo-nextest@0.9.154
       - name: Tests
-        run: cargo nextest run --locked --workspace --no-fail-fast
+        run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
       - name: Examples in the documentation
-        run: cargo test --doc --locked --workspace
+        run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
       # for 30 seconds.
       - name: Pictures between two processes
@@ -292,6 +293,59 @@ jobs:
           else
             cargo run --locked -p wrensmith --example whole_app
           fi
+
+  # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
+  # and Windows with the processor.
+  engine:
+    name: engine (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.engine == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: A driver that draws without a graphics card on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
+      # The job of the app formats every crate, and does not run for a change of the engine alone.
+      - name: Format
+        run: cargo fmt -p wrensmith_engine --check
+      - name: Clippy
+        run: cargo clippy --locked -p wrensmith_engine --all-targets -- -D warnings
+      - name: Tests
+        run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      - name: Documentation and its examples
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          set -euo pipefail
+          cargo doc --locked -p wrensmith_engine --no-deps
+          cargo test --doc --locked -p wrensmith_engine
 
   # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
   # until every part has its place and every change that can break a project has a rule.
@@ -388,6 +442,7 @@ jobs:
       - lint
       - test
       - bevy
+      - engine
       - dependencies
     if: always()
     runs-on: ubuntu-latest

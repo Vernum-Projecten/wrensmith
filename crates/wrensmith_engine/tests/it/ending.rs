@@ -11,6 +11,7 @@
 use std::env;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Instant;
 
 use bevy::app::{App, Update};
 use bevy::ecs::change_detection::Res;
@@ -18,6 +19,7 @@ use bevy::ecs::error::BevyError;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::render::renderer::RenderDevice;
+use bevy::tasks::block_on;
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{End, Event, Input, Key, Leaving};
 
@@ -123,11 +125,19 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
     assert!(!log.iter().any(|line| line.contains("secret")), "{log:?}");
     let next = start(ENGINE)?;
     let size = next.engine.input(view(64, 64, 1.0));
-    let opened = next.engine.open_again(&state, &[], LONG);
-    opened.project.ok_or("no project")?.wait()?;
-    for (_, scene) in opened.scenes {
-        scene.wait()?;
-    }
+    let began = Instant::now();
+    let opened = block_on(next.engine.open_again(&state, &[], LONG));
+    opened.project.ok_or("no project")??;
+    let [(_, scene)] = opened.scenes.as_slice() else {
+        return Err("not the scene that was open".into());
+    };
+    scene.clone()?;
+    assert_eq!(
+        next.engine.state().suspects().count(),
+        0,
+        "a picture proved it"
+    );
+    println!("opened again in {:?}", began.elapsed());
     next.wait_for_picture(size, |picture| {
         crate::app_side::is_red(crate::app_side::middle(picture))
     })?;
@@ -208,7 +218,7 @@ fn it_ends_when_the_app_is_killed() -> Outcome {
         app.args(["ending::plays_an_app", "--exact", "--ignored"])
             .env(PART, &file);
     })?;
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     let log = loop {
         if let Ok(log) = std::fs::read_to_string(&file)
             && log.contains("joined Wrensmith")

@@ -206,3 +206,22 @@ fn a_question_that_is_taken_back_does_not_hold_up_the_next() -> Outcome {
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
     Ok(())
 }
+
+/// The app takes back `CloseProject` while the engine still reads a scene for another question.
+#[test]
+fn a_question_that_is_taken_back_while_it_waits_changes_nothing() -> Outcome {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    project.write("assets/large.bsn", deep_scene(5000)?)?;
+    project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    let question = LoadScene {
+        scene: scene("assets/large.bsn"),
+    };
+    let large = running.engine.ask(question, LONG);
+    drop(running.engine.ask(CloseProject {}, LONG));
+    large.wait()?;
+    running.load("assets/green.bsn")?;
+    Ok(())
+}
