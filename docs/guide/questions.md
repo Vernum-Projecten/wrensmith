@@ -27,10 +27,9 @@ No. The editor is complete without it.
 Windows, macOS and Linux, all three from the first release. Each change is
 checked on all three. The 3D view and the terminal were tried on macOS only so far.
 
-On Linux you need Ubuntu 22.04 or newer, or another Linux of that age. We build the packages on 22.04,
-because a program that was built on an older Linux also runs on newer ones. Each package is tried on
-Ubuntu 22.04, 24.04 and 26.04. On 22.04 without a graphics card the window can stay black, and we
-[work on that](https://github.com/Vernum-Projecten/wrensmith/issues/260).
+On Linux you need Ubuntu 24.04 or newer, or another Linux with glibc 2.39 or newer, such as Debian 13,
+Linux Mint 22, Fedora or openSUSE Leap 16. Ubuntu 22.04, Linux Mint 21, Debian 12 and openSUSE Leap 15.6
+are too old, and the download says so there. Each package is tried on Ubuntu 24.04 and 26.04.
 
 ## Can I make games for phones or consoles?
 

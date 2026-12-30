@@ -12,7 +12,8 @@ The first version that people download has to update itself (issues 223 and 50).
 engine are two programs of the same version, so an update replaces all files or none.
 
 We tried a small app with an engine beside it on the branch `spike/downloads`: on macOS 27.2 and 26,
-Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator.
+Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator. The packages of the
+real app were tried on Ubuntu 24.04 and 26.04.
 
 ## Decision
 
@@ -40,8 +41,12 @@ Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrato
    that needs a DLL of anybody else, and the compiler for DirectX 12 comes along once its terms are
    accepted (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
    has, and the `.deb` names what it needs.
-4. **Linux programs are built on the oldest Ubuntu that we support**, because a program asks for the C
-   library of the computer that built it.
+4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
+   30 December 2026. We build there, because a program asks for the C library of the computer that built
+   it, and then it also runs on newer ones. It lets in Debian 13, Linux Mint 22, Fedora 43 and 44, and
+   openSUSE Leap 16. It keeps out Ubuntu 22.04, Linux Mint 21, Debian 12 and openSUSE Leap 15.6. On these,
+   `apt` names the version that the `.deb` misses, and the AppImage says it in words. Every run tries both
+   packages on Ubuntu 24.04 and 26.04, and that both refuse Debian 12.
 5. **The windows follow the design** in `docs/design`. The one of macOS is written without Finder, so
    it works in CI. Its names are readable in light and in dark. Windows shows one page and asks for no
    administrator. The `.deb` has AppStream data that `appstreamcli validate` accepts.
@@ -237,6 +242,11 @@ The table of tests at the end of that page:
   with it ourselves.
 - The library also refuses an app of another team at Apple. A move from the owner's account to one of
   the company (ADR 0008) needs a version in between that accepts both.
+- **In a virtual machine with an old Linux the window can stay black.** The software driver of Mesa before
+  24.0 draws nothing in a window that can be transparent, and GPUI asks for one on X11.
+  [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848). Ubuntu 24.04 has Mesa
+  25.2 and draws. [Issue 260](https://github.com/Vernum-Projecten/wrensmith/issues/260) makes the app say
+  it in words.
 - macOS 15 is the oldest one, because
   [GPUI Kit](https://gpui-kit.com/docs/installation/) needs it. `Info.plist` says so.
 - `deny.toml` gets the licence `CDLA-Permissive-2.0`, for the list of root certificates.
@@ -252,8 +262,3 @@ The table of tests at the end of that page:
    sign harmful programs in the owner's name. Withdrawing it then stops every installed copy of Wrensmith,
    and of each other app that it signed.
 5. What the app does when a new version does not start.
-6. What people see on Ubuntu 22.04 without a graphics card and with X11. The window of the real app stays
-   black there, and the spike used a small app that did not show it. Mesa before 24.0 draws nothing in a
-   window that can be transparent, and GPUI always asks for one.
-   [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848). On Wayland the app
-   draws.

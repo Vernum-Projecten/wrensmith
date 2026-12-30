@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Asks the official tools whether the files for the desktop are right. The tool of Ubuntu 22.04, where the
+# Asks the official tools whether the files for the desktop are right. The tool of Ubuntu 24.04, where the
 # packages are made, does not know every line yet, so this runs on the newest one.
 # https://www.freedesktop.org/software/appstream/docs/
 # https://specifications.freedesktop.org/desktop-entry-spec/latest/

@@ -1081,7 +1081,7 @@ Read on 30 December 2026.
   it as it is.
 - It misses the library of Rust, which is in every program. Rust writes a page for it,
   `share/doc/rust/COPYRIGHT-library.html` in the toolchain.
-- The AppImage holds `libxkbcommon` 1.4.0, `libxkbcommon-x11` and `libxcb-xkb` 1.14 of Ubuntu 22.04.
+- The AppImage holds `libxkbcommon` 1.6.0, `libxkbcommon-x11` and `libxcb-xkb` 1.15 of Ubuntu 24.04.
   The texts are the `copyright` files of those packages, and `packaging/linux/package.sh` compares them.
 - The [runtime of AppImage](https://github.com/AppImage/type2-runtime/blob/20251108/LICENSE) 20251108
   holds libfuse 3.15.0 (LGPL 2.1), squashfuse 0.5.2, musl, Zstandard, zlib and mimalloc. Its own list
@@ -1143,8 +1143,27 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
   and the engine 81 MB, 91 MB and 99 MB on macOS, Windows and Linux. Packed they are 41 to 61 MB.
   - macOS: they use only libraries of the system.
   - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
-  - Linux, built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
+  - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+
+  | System | glibc | Mesa | |
+  | --- | --- | --- | --- |
+  | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Debian 13 | 2.41 | 25.0.7 | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
+  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
+  | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
+  | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
+
+  Ubuntu 22.04 gets its normal support until May 2027 on one page of its makers and until June 2027 on another.
+  <https://ubuntu.com/about/release-cycle>
+  <https://documentation.ubuntu.com/project/release-team/list-of-releases/>
+  <https://www.linuxmint.com/download_all.php> <https://deb.debian.org/debian/dists/>
+  <https://dl.fedoraproject.org/pub/fedora/linux/releases/>
+  <https://download.opensuse.org/distribution/leap/>
 - On Ubuntu 22.04 with the software driver of Mesa 23.2.1 the window of the real app opens and stays black,
   from the AppImage and from the `.deb`. `vkcube` draws there, and the app draws on the newest Ubuntu of
   GitHub. The log of the app names no error. An empty window of GPUI 0.3.0 is black too. The same app on the

@@ -19,9 +19,14 @@ here="$(cd "$(dirname "$0")" && pwd)"
 programs="$(cd "$1" && pwd)"
 version="$("$here/../version.sh")"
 id=eu.wrensmith.Wrensmith
+# The C library of Ubuntu 24.04, the oldest system that we support.
+glibc=2.39
 for name in wrensmith wrensmith_engine; do
   [[ "$(objdump -f "$programs/$name" 2> /dev/null)" = *elf64-x86-64* ]] || fail "$name is no program for x86-64"
 done
+asks="$(objdump -T "$programs/wrensmith" "$programs/wrensmith_engine" | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)"
+[[ "$(printf '%s\n' "GLIBC_$glibc" "$asks" | sort -V | tail -1)" = "GLIBC_$glibc" ]] \
+  || fail "the programs ask for $asks. Build them on Ubuntu 24.04"
 [[ -f "$programs/licences/index.html" ]] || fail "scripts/licences.sh has not made $programs/licences"
 mkdir "$2"
 out="$(cd "$2" && pwd)"
@@ -59,7 +64,8 @@ for one in "libxkbcommon.so.0 libxkbcommon0 libxkbcommon" \
 done
 # In the program itself, so that no variable changes where other programs look for their libraries.
 patchelf --set-rpath "\$ORIGIN/../lib" "$dir/usr/bin/wrensmith" "$dir/usr/bin/wrensmith_engine"
-ln -s usr/bin/wrensmith "$dir/AppRun"
+sed "s/@GLIBC@/$glibc/" "$here/AppRun" > "$dir/AppRun"
+chmod 755 "$dir/AppRun"
 ln -s "usr/share/applications/$id.desktop" "$dir/$id.desktop"
 ln -s "usr/share/icons/hicolor/scalable/apps/$id.svg" "$dir/$id.svg"
 ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run --no-appstream \
@@ -73,6 +79,10 @@ ln -s ../lib/wrensmith/wrensmith "$deb/usr/bin/wrensmith"
 # The tool of Debian finds the libraries that the programs name. They load Vulkan while they run.
 touch "$work/debian/control"
 needs="$(cd "$work" && dpkg-shlibdeps -O "$deb/usr/lib/wrensmith/wrensmith" "$deb/usr/lib/wrensmith/wrensmith_engine")"
+needs="${needs#shlibs:Depends=}"
+[[ "$needs" = *"libc6 (>= "* ]] || fail "dpkg-shlibdeps names no libc6: $needs"
+# The tool takes the oldest one that would do. An older system than ours has to say no before it installs.
+needs="$(sed -E "s/libc6 \(>= [^)]*\)/libc6 (>= $glibc)/" <<< "$needs")"
 cat > "$deb/DEBIAN/control" <<CONTROL
 Package: wrensmith
 Version: $version
@@ -82,7 +92,7 @@ Architecture: amd64
 Maintainer: Wrensmith contributors <info@vernumprojecten.nl>
 Homepage: https://wrensmith.eu
 Installed-Size: $(du -k -s --apparent-size "$deb/usr" | cut -f1)
-Depends: ${needs#shlibs:Depends=}, libvulkan1
+Depends: $needs, libvulkan1
 Recommends: mesa-vulkan-drivers | vulkan-icd
 Description: game editor for Rust and Bevy
  You build scenes by hand, or let the AI tool that you already use work inside

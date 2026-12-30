@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Starts the app inside an AppImage, and says it in words when this Linux is too old for it. Without this the
+# person sees nothing, because the program ends before its first line.
+# https://docs.appimage.org/reference/appdir.html
+
+need=@GLIBC@
+have="$(getconf GNU_LIBC_VERSION 2> /dev/null)"
+have="${have#glibc }"
+if [ "$(printf '%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
+  text="Wrensmith needs Ubuntu 24.04 or newer, or another Linux with glibc $need or newer. This computer has ${have:+glibc }${have:-no glibc}."
+  echo "$text" >&2
+  # Who clicked on the file has no terminal. Not every desktop has the same one of these.
+  if [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
+    zenity --error --title=Wrensmith --text="$text" 2> /dev/null ||
+      kdialog --title Wrensmith --error "$text" 2> /dev/null ||
+      xmessage "$text" 2> /dev/null ||
+      notify-send Wrensmith "$text" 2> /dev/null
+  fi
+  exit 1
+fi
+exec "$(dirname "$(readlink -f "$0")")/usr/bin/wrensmith" "$@"
