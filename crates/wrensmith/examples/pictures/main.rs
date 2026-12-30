@@ -35,6 +35,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::component::WindowExt;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, AppContext, Entity, HeadlessAppContext, Pixels, Size, WindowOptions, platform,
     px, size,
@@ -89,6 +90,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let main = newest(&mut cx, 1)?;
     cx.update(|cx| cx.dispatch_action(&About));
     let about = newest(&mut cx, 2)?;
+    let about = open_large_about(&mut cx, about, &folder)?;
     let (page, gallery) = open_gallery(&mut cx)?;
 
     let windows = [
@@ -142,6 +144,38 @@ fn main() -> Result<(), Box<dyn Error>> {
     frame::draw_all(&folder)?;
     messages::draw_all(&folder)?;
     projects::draw_all(&folder)
+}
+
+/// Draws About at the size with which it opens for a person with the largest text, and returns a
+/// new one of the normal size.
+fn open_large_about(
+    cx: &mut HeadlessAppContext,
+    mut about: AnyWindowHandle,
+    folder: &Path,
+) -> Result<AnyWindowHandle, Box<dyn Error>> {
+    for (brightness, percent, name) in [
+        (Brightness::Light, 200, Some("about-opens-light-200.png")),
+        (Brightness::Dark, 200, Some("about-opens-dark-200.png")),
+        (Brightness::Dark, 100, None),
+    ] {
+        cx.update_window(about, |_, window, _| window.remove_window())?;
+        let look = Look {
+            brightness,
+            size: InterfaceSize::new(percent),
+            ..Look::default()
+        };
+        cx.update(|cx| {
+            set_look(look, cx);
+            cx.dispatch_action(&About);
+        });
+        about = newest(cx, 2)?;
+        if let Some(name) = name {
+            picture(cx, about, &folder.join(name))?;
+            cx.update_window(about, |_, window, cx| window.click("copy", cx))?;
+            picture(cx, about, &folder.join(format!("copied-{name}")))?;
+        }
+    }
+    Ok(about)
 }
 
 #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]

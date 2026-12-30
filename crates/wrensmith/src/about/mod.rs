@@ -7,21 +7,21 @@ mod computer;
 mod facts;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::description_list::DescriptionList;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme, Sizable, Size, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, ClickEvent, Context, Div, Entity,
-    FocusHandle, Global, Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement,
-    Rems, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
-    Window, WindowBounds, WindowId, WindowOptions, actions, div, img, prelude::FluentBuilder, px,
-    rems, size,
+    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, ClickEvent, ClipboardItem, Context,
+    Div, Entity, FocusHandle, Global, Image, InteractiveElement, IntoElement, OperatingSystem,
+    ParentElement, Rems, Render, Role, SharedString, StatefulInteractiveElement, Styled,
+    Subscription, Task, Window, WindowBounds, WindowId, WindowOptions, actions, div, img,
+    prelude::FluentBuilder, px, rems, size,
 };
 
 use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite, logo};
@@ -63,6 +63,9 @@ pub(crate) fn add_items(menus: &mut Menus) {
     menus.item(place, Text::new("menu.app.about"), About);
     menus.shortcut("escape", Box::new(CloseWindow), CONTEXT);
 }
+
+/// As long as `Clipboard` of GPUI Kit shows it.
+const SHOWS_COPIED: Duration = Duration::from_secs(2);
 
 /// A window narrower than this puts each fact below its name.
 const NARROW: Rems = Rems(26.);
@@ -159,6 +162,8 @@ struct AboutWindow {
     facts: Facts,
     /// Reads what only the system knows. It is gone when that is there.
     reading: Option<Task<()>>,
+    /// Runs while the button says that the facts were copied.
+    copied: Option<Task<()>>,
     logo: Arc<Image>,
     focus: FocusHandle,
     /// The main button, which has the focus first.
@@ -182,6 +187,7 @@ impl AboutWindow {
         });
         Self {
             facts: Facts::of_the_app(),
+            copied: None,
             reading: Some(cx.spawn(async move |this, cx| {
                 let read = read.await;
                 // Fails when the window closed in the meantime.
@@ -217,6 +223,8 @@ impl AboutWindow {
                 Button::new("close-window")
                     .ghost()
                     .icon(IconName::WindowClose)
+                    // As the button of Windows itself. Escape and the other button close too.
+                    .tab_stop(false)
                     .accessibility_label(Text::new("about.close"))
                     .on_click(close),
             )
@@ -233,6 +241,7 @@ impl AboutWindow {
             .child(
                 v_flex()
                     .min_w_0()
+                    .gap_1p5()
                     .child(Label::new(APP_NAME).text_2xl().font_semibold())
                     .child(
                         Label::new(Text::new("about.tagline"))
@@ -263,20 +272,37 @@ impl AboutWindow {
         })
     }
 
-    fn footer(&self, cx: &App) -> Div {
+    /// Puts the facts on the clipboard, and shows that for a moment.
+    fn copy(&mut self, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(self.facts.text()));
+        self.copied = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SHOWS_COPIED).await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.copied = None;
+                cx.notify();
+            }));
+        }));
+        cx.notify();
+    }
+
+    fn footer(&self, cx: &Context<Self>) -> Div {
+        // NOTE: gpui-component 1.2.0, `clipboard.rs`: `Clipboard` always looks like plain text.
+        let copy = Button::new("copy")
+            .tooltip(Text::new("about.copy_tip"))
+            .on_click(cx.listener(|this, _, _, cx| this.copy(cx)));
+        let copy = if self.copied.is_some() {
+            copy.icon(IconName::Check).label(Text::new("about.copied"))
+        } else {
+            copy.label(Text::new("about.copy"))
+        };
         h_flex()
             .flex_row_dir(cx)
             .flex_shrink_0()
             .flex_wrap()
             .justify_end()
             .gap_2()
-            .child(
-                Clipboard::new("copy")
-                    .with_size(Size::Medium)
-                    .label(Text::new("about.copy"))
-                    .tooltip(Text::new("about.copy_tip"))
-                    .value(self.facts.text()),
-            )
+            .child(copy)
             .child(
                 Button::new("close")
                     .primary()

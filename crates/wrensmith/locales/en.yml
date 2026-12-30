@@ -164,6 +164,8 @@ about:
   licence: "Licence"
   licences: "Licences of what we use"
   copy: "Copy"
+  # The same button for two seconds after the click.
+  copied: "Copied"
   copy_tip: "Copy these facts, for a report of a problem"
   close: "Close"
   # One line of the copied information, such as "Version: 1.2.0".
