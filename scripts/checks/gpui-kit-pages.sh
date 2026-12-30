@@ -22,22 +22,22 @@ pages() {
 form() {
   local wrong twice
   wrong="$(awk '!/^#/ && NF && !(/^\// && $2 ~ /^(use|look|no)$/ && NF > 2)' "$1")"
-  [ -z "$wrong" ] || die "lines without a page, one of use, look or no, and a note:"$'\n'"$wrong"
+  [[ -z "$wrong" ]] || die "lines without a page, one of use, look or no, and a note:"$'\n'"$wrong"
   twice="$(grep '^/' "$1" | awk '{print $1}' | sort | uniq -d)"
-  [ -z "$twice" ] || die "pages that stand there twice:"$'\n'"$twice"
+  [[ -z "$twice" ]] || die "pages that stand there twice:"$'\n'"$twice"
 }
 
 compare() {
   local list="$1" theirs ours new gone
   form "$list"
   theirs="$(pages "$2")"
-  [ "$(grep -c . <<< "$theirs")" -ge "$least" ] || die "the list of GPUI Kit is not what we expect"
+  [[ "$(grep -c . <<< "$theirs")" -ge "$least" ]] || die "the list of GPUI Kit is not what we expect"
   ours="$(grep '^/' "$list" | awk '{print $1}' | sort -u)"
   new="$(comm -13 <(printf '%s\n' "$ours") <(printf '%s\n' "$theirs"))"
   gone="$(comm -23 <(printf '%s\n' "$ours") <(printf '%s\n' "$theirs"))"
-  [ -z "$new" ] || printf 'Read these pages and decide:\n%s\n' "$new"
-  [ -z "$gone" ] || printf 'These pages are gone:\n%s\n' "$gone"
-  [ -z "$new$gone" ]
+  [[ -z "$new" ]] || printf 'Read these pages and decide:\n%s\n' "$new"
+  [[ -z "$gone" ]] || printf 'These pages are gone:\n%s\n' "$gone"
+  [[ -z "$new$gone" ]]
 }
 
 self_test() {
@@ -69,7 +69,7 @@ case "${1:-}" in
   --form) form "$list" ;;
   '')
     answer="$(mktemp)"
-    curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+    curl --proto '=https' --fail --silent --show-error --location --retry 3 --max-time 60 \
       https://gpui-kit.com/llms.txt > "$answer" || die "could not read the list of GPUI Kit"
     compare "$list" "$answer"
     echo "gpui-kit-pages: every page has a decision"

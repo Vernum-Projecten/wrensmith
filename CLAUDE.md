@@ -60,5 +60,8 @@ The repository holds the design and the first code in `crates/`.
 - The main session works in the project folder itself, also for a spike, so the owner can
   see it.
 - Prose follows `.claude/rules/writing-style.md`.
+- After a merge the main session removes the branch, and the worktree when no agent needs it any
+  more. First it checks that every commit is on `main`. The branches `test/spike-*` and
+  `test/bevy-values` stay, because they hold the code of the spikes.
 - Changes reach `main` through a pull request. Only the owner merges past a
   failing check.
