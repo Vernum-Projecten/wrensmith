@@ -7,11 +7,13 @@
 //! project. When it crashes, it starts again with the same scene, unless that scene was the
 //! reason (Q-12, Q-19). Nothing here waits for it on the interface thread.
 //!
+//! - `blame`: which scene ends it
 //! - `problems`: what it says about the scenes
 //! - `process`: the program, from its start to its end
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
 
+mod blame;
 mod problems;
 mod process;
 mod screen;
@@ -33,6 +35,7 @@ use wrensmith_project::look::{BevyVersion, Game};
 use wrensmith_project::trust::TrustedProject;
 
 use crate::tools;
+use blame::{Ends, With};
 use problems::Problems;
 use process::Process;
 use tries::Tries;
@@ -55,8 +58,7 @@ pub(crate) struct Engine {
     is_seen: bool,
     view: Option<ViewSize>,
     scenes: BTreeMap<PathInProject, Scene>,
-    /// The scene that the last engine was opening when it ended. No picture has shown it since.
-    suspect: Option<PathInProject>,
+    ends: Ends,
     problems: Problems,
     tries: Tries,
     screen: Entity<Screen>,
@@ -116,7 +118,7 @@ enum Scene {
     },
     Refused(Refusal),
     TookTooLong,
-    /// The engine ended because of it, or twice in a row while it opened it.
+    /// The engine ends because of it, see [`blame`].
     LeftClosed,
 }
 
@@ -156,7 +158,7 @@ impl Engine {
             is_seen: false,
             view: None,
             scenes: BTreeMap::new(),
-            suspect: None,
+            ends: Ends::default(),
             problems: Problems::default(),
             tries: Tries::default(),
             screen: cx.new(|_| Screen::default()),
@@ -197,7 +199,7 @@ impl Engine {
         self.game = None;
         self.stop(cx);
         self.scenes.clear();
-        self.suspect = None;
+        self.ends = Ends::default();
         self.problems = Problems::default();
         cx.notify();
     }
@@ -232,8 +234,13 @@ impl Engine {
         }
     }
 
-    /// Lets go of a scene whose tab closed.
+    /// Forgets a scene whose tab closed.
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        self.ends.forget(scene);
+        self.let_go(scene, cx);
+    }
+
+    fn let_go(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.hide(scene, cx);
         self.scenes.remove(scene);
         self.problems.forget(scene);
@@ -267,7 +274,7 @@ impl Engine {
     /// Opens the file of a scene once more. The person can have changed it, or wants another try.
     pub(crate) fn open_again(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         // The engine shows a scene that is open as it was.
-        self.close(scene, cx);
+        self.let_go(scene, cx);
         self.show(scene, cx);
     }
 
@@ -275,6 +282,7 @@ impl Engine {
     pub(crate) fn start_again(&mut self, cx: &mut Context<Self>) {
         self.stop(cx);
         self.tries = Tries::default();
+        self.ends = Ends::default();
         self.go_on(cx);
         cx.notify();
     }
@@ -505,9 +513,7 @@ impl Engine {
                     continue;
                 }
                 let told = this.update(cx, |this, cx| {
-                    if this.suspect == this.front {
-                        this.suspect = None;
-                    }
+                    this.ends.works();
                     this.screen.update(cx, |_, cx| cx.notify());
                 });
                 if told.is_err() {
@@ -542,20 +548,25 @@ impl Engine {
         cx.notify();
     }
 
-    /// Leaves a scene closed when the engine ended because of it.
-    ///
-    /// The system or a person can end the engine at any moment, also while it opens a good scene.
-    /// So without a word from the engine, one end is chance and the same one again is not.
+    /// Leaves a scene closed when the engine ends because of it.
     fn find_the_guilty(&mut self, state: &LastState) {
         let mut suspects = state.suspects();
-        // With several of them some are innocent. The next start opens only one.
-        let only = suspects.next().filter(|_| suspects.next().is_none());
-        if let Some(scene) = only
-            && (state.blamed().is_some() || self.suspect.as_ref() == Some(scene))
-        {
+        let with = match (state.blamed(), suspects.next(), suspects.next()) {
+            (Some(scene), ..) => With::Named(scene),
+            (None, Some(scene), None) => With::Opening(scene),
+            // The next start opens only one of them, and then it is clear.
+            (None, Some(_), Some(_)) => return,
+            (None, None, _) => match &self.front {
+                Some(scene) => With::Drawing(scene),
+                None => return,
+            },
+        };
+        if self.ends.add(with) {
+            let (With::Named(scene) | With::Opening(scene) | With::Drawing(scene)) = with;
             self.scenes.insert(scene.clone(), Scene::LeftClosed);
+            // The others get all their tries.
+            self.tries = Tries::default();
         }
-        self.suspect = only.cloned();
     }
 
     /// Goes on after the engine ended without being asked.

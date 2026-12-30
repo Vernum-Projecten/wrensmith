@@ -47,7 +47,15 @@ fn is_running(number: u32) -> bool {
         .is_some_and(|it| it.status() != sysinfo::ProcessStatus::Zombie)
 }
 
-/// Opens a scene of the list with the keyboard.
+/// Ends an engine that this test started, as the system does it.
+fn end(number: u32) {
+    let pid = Pid::from_u32(number);
+    let mut system = System::new().unwrap();
+    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+    assert!(system.process(pid).unwrap().kill());
+}
+
+/// Opens a scene of the list with the mouse.
 fn choose(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     wait_words(name, cx);
     let row = look(window, cx, |window| {
@@ -107,10 +115,7 @@ fn an_engine_that_is_gone_comes_back_with_the_scene(cx: &mut TestAppContext) {
     wait_for("the picture", cx, draws("island.bsn"));
     for times in 1..=2 {
         let last = starts(&desk).pop().unwrap();
-        let mut system = System::new().unwrap();
-        let pid = Pid::from_u32(last);
-        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
-        assert!(system.process(pid).unwrap().kill());
+        end(last);
         wait_so("the next engine", cx, |_| starts(&desk).len() == times + 1);
         wait_for("the picture", cx, draws("island.bsn"));
     }
@@ -404,4 +409,21 @@ fn what_the_engine_says_stands_in_the_problems_until_the_scene_closes(cx: &mut T
     act(window, "panel::CloseTab", cx);
     wait_words("There are no problems.", cx);
     wait_words("0 errors", cx);
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ends_the_engine_later_is_named_and_the_others_open(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["late.bsn", "island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("late.bsn", window, cx);
+    for times in 1..=3 {
+        wait_so("the engine", cx, |_| starts(&desk).len() == times);
+        wait_for("the picture", cx, draws("late.bsn"));
+        end(starts(&desk)[times - 1]);
+    }
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
 }

@@ -765,7 +765,7 @@ scene:
     text: "Nothing stands in it yet. Add something to its file in your own editor, and open it again to see it."
   left_closed:
     title: "This scene stays closed"
-    text: "The 3D view stopped each time while it opened this scene. Your files did not change."
+    text: "The 3D view stopped several times while this scene was open. You can open the others. Your files did not change."
   not_in_front:
     title: "Another scene is in the 3D view"
     text: "Wrensmith draws one scene at a time."

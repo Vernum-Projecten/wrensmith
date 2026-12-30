@@ -149,9 +149,11 @@ sequenceDiagram
   closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
   refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
   the engine, one end can be chance: the system or a person can end a program at any moment. So the
-  app opens the scene once more, and leaves it closed when the engine ends a second time before a
-  picture shows the scene. A scene that makes the engine
-  panic after its first picture is not found.
+  app opens the scene once more, and leaves it closed when the engine ends a second time in a row
+  while it opens. Any picture shows that the engine works, and then the counting begins anew, also
+  after the tab closed or the person started the 3D view again. A scene that ends the engine after
+  its first picture stays closed after the third time, however much time is between them. Then the
+  pauses begin anew for the other scenes.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
