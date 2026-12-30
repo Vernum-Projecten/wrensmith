@@ -6,8 +6,9 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
+use minisign::PublicKey;
 use serde_json::json;
-use wrensmith_update::{Asked, Keeper, Next, State};
+use wrensmith_update::{Asked, Keeper, Keys, Next, State};
 
 use crate::support::{Answer, App, NEW, OLD, PACKAGE, World, setup};
 
@@ -88,5 +89,19 @@ fn an_end_without_a_new_version_does_nothing() -> Answer {
     app.check(Asked::ByPerson)?;
     assert_eq!(app.updates.put_in_place(Next::End)?, None);
     assert_eq!(world.installed()?, "0.1.0");
+    Ok(())
+}
+
+/// minisign 2 makes keys of another kind without a word, and no app could read those.
+#[test]
+fn our_two_keys_are_ed25519_and_differ() -> Answer {
+    let (packages, versions) = (Keys::of_packages(), Keys::of_versions());
+    assert_ne!(packages.key, versions.key);
+    for keys in [packages, versions] {
+        PublicKey::from_base64(&keys.key)?;
+        // The two letters stand for "Ed", the first bytes of a key of this kind.
+        assert!(keys.key.starts_with("RW"), "{}", keys.key);
+        assert_eq!(keys.other, None);
+    }
     Ok(())
 }

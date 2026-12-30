@@ -247,7 +247,10 @@ jobs:
         run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
       - name: The answers of the script for the download
         if: runner.os == 'macOS'
-        run: packaging/macos/package.sh --self-test
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh --self-test
+          packaging/owner-keys-test.sh
 
   test:
     name: test (${{ matrix.os }})

@@ -33,6 +33,25 @@ pub struct Keys {
 }
 
 impl Keys {
+    /// Returns the key that signs the packages of Wrensmith. Each use waits for the owner (ADR 0047).
+    #[must_use]
+    pub fn of_packages() -> Self {
+        Self::only("RWTyEvVt6Jahkm7M9BCzX1Eskfez7+SqJYYR/R8INElaTiX9Ix2KMqg4")
+    }
+
+    /// Returns the key that signs the file about the versions of Wrensmith.
+    #[must_use]
+    pub fn of_versions() -> Self {
+        Self::only("RWRygIbp8qCIJp6QCuG/XeL7tluHbXn5w2XxeYJCC24+qSmoyrzc5uxF")
+    }
+
+    fn only(key: &str) -> Self {
+        Self {
+            key: key.to_owned(),
+            other: None,
+        }
+    }
+
     pub(crate) fn all(&self) -> impl Iterator<Item = &String> {
         std::iter::once(&self.key).chain(&self.other)
     }

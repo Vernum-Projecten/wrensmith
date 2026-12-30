@@ -25,6 +25,7 @@
 - [Components](components.md)
 - [Engineering guide](engineering.md)
 - [Threat model](threat-model.md)
+- [Releasing](releasing.md)
 - [What we reuse](reuse.md)
 - [Research and sources](research.md)
 - [Decisions](adr/README.md)
