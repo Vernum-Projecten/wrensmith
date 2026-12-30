@@ -164,7 +164,8 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
 
 #[test]
 fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
-    const LIMIT: &str = "1000";
+    // Drawing without a graphics card takes more than 1000 on Windows.
+    const LIMIT: &str = "3000";
     let project = project("hungry", 1)?;
     let running = let_in(start_part("is hungry", |engine| {
         engine.env("WRENSMITH_ENGINE_MEMORY", LIMIT);

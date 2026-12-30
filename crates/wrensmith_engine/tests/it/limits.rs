@@ -126,9 +126,18 @@ fn a_large_picture_still_loads() -> Outcome {
     running.load("assets/a.bsn")?;
     running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
     while let Some(news) = running.news() {
-        // Without a graphics card the engine tells that, and names no file.
-        let about_file = matches!(news, News::Event(Event::Problem { file: Some(_), .. }));
-        assert!(!about_file, "{news:?}");
+        // Without a graphics card the engine tells that, and names no file. On a slow computer it
+        // also tells that this one takes long.
+        let News::Event(Event::Problem {
+            file: Some(_),
+            reason,
+            ..
+        }) = &news
+        else {
+            continue;
+        };
+        let code = reason.as_ref().map(|reason| reason.code);
+        assert_eq!(code, Some(ReasonCode::FileTakesLong), "{news:?}");
     }
     Ok(())
 }
