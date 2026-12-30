@@ -17,6 +17,7 @@ publish = false
 [workspace.dependencies]
 alacritty_terminal = "0.26"
 async-channel = "2.5"
+cargo_metadata = "0.23.1"
 embed-resource = "3.0.12"
 getrandom = { version = "0.4.4", features = ["std"] }
 gix-config = "0.63"
@@ -54,6 +55,7 @@ win32job = "2.1"
 windows-registry = "0.101"
 winsafe = { version = "0.0.29", features = ["user"] }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
+wrensmith_process = { path = "crates/wrensmith_process" }
 wrensmith_project = { path = "crates/wrensmith_project" }
 
 # ADR 0011 has the reasons. `all` and `pedantic` warn here, and CI turns every

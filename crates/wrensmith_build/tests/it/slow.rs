@@ -1,0 +1,146 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Builds every template with the real Bevy. This takes minutes and needs a network.
+//!
+//! Run them with `cargo nextest run -p wrensmith_build --run-ignored only`. They are for the
+//! run at night. They share one folder for what Cargo builds, in `target/tmp/templates`.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use wrensmith_build::{Build, Outcome};
+use wrensmith_process::{Folder, Output, Program, Programs, Start, UserChoice, Word};
+use wrensmith_project::create::{NewProject, ProjectName, Template, templates};
+use wrensmith_project::trust::{NewTrust, OwnFolders, TrustFile, TrustedProject};
+use wrensmith_project::{Build as AppBuild, Folders};
+
+use crate::support::{Answer, App, listen, the_game};
+
+/// The first build of Bevy, on a slow computer.
+const HOUR: Duration = Duration::from_hours(1);
+
+/// A game that does not work ends sooner than this.
+const PLAYED: Duration = Duration::from_secs(15);
+
+fn app() -> Result<App, Box<dyn std::error::Error>> {
+    let mut app = App::new()?;
+    let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("templates");
+    app.set("CARGO_TARGET_DIR", target);
+    // The crates that this computer has already do not have to be downloaded again.
+    let home = std::env::var_os("CARGO_HOME").map(PathBuf::from);
+    let home = home.or_else(|| Some(std::env::home_dir()?.join(".cargo")));
+    app.set("CARGO_HOME", home.ok_or("no home folder")?);
+    for name in [
+        "DISPLAY",
+        "WAYLAND_DISPLAY",
+        "XDG_RUNTIME_DIR",
+        "XAUTHORITY",
+    ] {
+        if let Some(value) = std::env::var_os(name) {
+            app.set(name, value);
+        }
+    }
+    Ok(app)
+}
+
+fn create(app: &App, template: &Template) -> Result<TrustedProject, Box<dyn std::error::Error>> {
+    let created = NewProject {
+        name: ProjectName::new(template.id())?,
+        parent: &app.path("games"),
+        template,
+        instructions_for_ai: true,
+    }
+    .create()?;
+    let file = TrustFile::new(&Folders::inside(&app.path("app"), AppBuild::Release));
+    match file.trust_new(&created, &OwnFolders::default())? {
+        NewTrust::Trusted(granted) => Ok(granted.project),
+        NewTrust::Ask(question) => Err(format!("{question:?}").into()),
+    }
+}
+
+fn runs(programs: &Programs, start: Start) -> Result<(), String> {
+    let start = start
+        .output(Output::Keep { bytes: 100_000 })
+        .errors(Output::Keep { bytes: 100_000 });
+    let running = programs.start(start).map_err(|error| error.to_string())?;
+    let ended = running.wait(HOUR);
+    let words = running.errors().map(|kept| kept.take().text);
+    match ended {
+        Some(ended) if ended.went_well() => Ok(()),
+        other => Err(format!("{other:?}: {}", words.unwrap_or_default())),
+    }
+}
+
+#[test]
+#[ignore = "slow, and it needs a network"]
+fn every_template_passes_cargo_check_with_and_without_dev() -> Answer {
+    let app = app()?;
+    let programs = app.open()?;
+    for template in templates()? {
+        let project = create(&app, &template)?;
+        for more in [&[][..], &["--features", "dev"][..]] {
+            let start = Start::new(Program::named("cargo"), Folder::project(&project))
+                .argument(Word::fixed("check"))
+                .arguments(more.iter().copied().map(Word::fixed))
+                // A warning in a new project would be ours.
+                .set("CARGO_BUILD_WARNINGS", Word::fixed("deny"));
+            runs(&programs, start).map_err(|error| format!("{}: {error}", template.id()))?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "slow, needs a network and a screen, and shows two windows for some seconds"]
+fn every_template_builds_and_runs() -> Answer {
+    let app = app()?;
+    let programs = app.open()?;
+    for template in templates()? {
+        let project = create(&app, &template)?;
+        let folder = project.root().folder();
+        let begun = Instant::now();
+        let build = Build::start(&programs, &project, &the_game(folder)?)?;
+        let told = listen(&build, HOUR)?;
+        let Outcome::Succeeded {
+            program: Some(program),
+        } = &told.outcome
+        else {
+            return Err(format!("{:?}: {}", told.outcome, build.details()).into());
+        };
+        assert_eq!(told.messages, [], "a new project has no warnings");
+        report(&template, begun, told.progress.len());
+        plays(&app, &programs, folder, program)?;
+    }
+    Ok(())
+}
+
+#[expect(clippy::print_stderr, reason = "the run at night keeps the times")]
+fn report(template: &Template, begun: Instant, steps: usize) {
+    let seconds = begun.elapsed().as_secs();
+    eprintln!("{}: {seconds} seconds, {steps} steps", template.id());
+}
+
+/// Starts the game and sees that it goes on without a mistake.
+fn plays(app: &App, programs: &Programs, folder: &Path, program: &Path) -> Answer {
+    let program = program.to_string_lossy().into_owned();
+    let start = Start::new(
+        Program::chosen(UserChoice::made_by_the_user(program)),
+        Folder::elsewhere(folder)?,
+    )
+    .output(Output::Keep { bytes: 100_000 })
+    .errors(Output::Keep { bytes: 100_000 });
+    let mut running = programs.start(start)?;
+    let ended = running.wait(PLAYED);
+    let said = |kept: Option<&wrensmith_process::Kept>| kept.map(|kept| kept.take().text);
+    let words = (said(running.output()), said(running.errors()));
+    assert_eq!(ended, None, "{words:?} in {}", app.path("").display());
+    let bad = |words: &Option<String>| {
+        words
+            .as_ref()
+            .is_some_and(|words| words.contains("ERROR") || words.contains("panicked"))
+    };
+    assert!(!bad(&words.0) && !bad(&words.1), "{words:?}");
+    running.end(Duration::from_secs(5))?;
+    Ok(())
+}

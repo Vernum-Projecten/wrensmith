@@ -1,0 +1,312 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Which tools and libraries a game needs, whether they are there, and how to get them (PRJ-3).
+//!
+//! It installs nothing and needs no network. [`parts`] says what counts on this system, and
+//! [`check`] looks at one part, so the app can show each answer as it comes.
+//!
+//! - `help`: the official page or command for each part
+//! - `linux`: the C compiler and the libraries on Linux
+//! - `macos`: the command line tools of Apple
+//! - `windows`: the build tools of Visual Studio
+
+mod help;
+mod linux;
+mod macos;
+mod windows;
+
+use std::path::{Path, PathBuf};
+
+use semver::Version;
+use wrensmith_process::{Folder, Program, Programs};
+use wrensmith_project::{System, bevy};
+
+use crate::ask::{Answer, ask};
+pub use help::Help;
+
+/// Something that building a game needs, or that the app works with.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Part {
+    /// `rustc` and `cargo`.
+    Rust,
+    /// The command line tools of Apple, on macOS.
+    AppleTools,
+    /// The C++ build tools of Visual Studio and the SDK of Windows.
+    VisualStudio,
+    /// A C compiler, which also puts a program together, on Linux.
+    CCompiler,
+    /// The libraries that Bevy names for Linux.
+    LinuxLibraries,
+    /// Git. A game builds without it.
+    Git,
+}
+
+impl Part {
+    /// Says whether no game builds without this part.
+    #[must_use]
+    pub const fn is_needed(self) -> bool {
+        !matches!(self, Self::Git)
+    }
+}
+
+/// What the check found.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum State {
+    /// It is there, with its version when it has one.
+    Found(Option<String>),
+    /// It is there and too old for the supported Bevy.
+    TooOld {
+        /// The version that is there.
+        found: Version,
+        /// The oldest version that works.
+        needed: Version,
+    },
+    /// These are missing, by the name that a tool or a library has.
+    Missing(Vec<String>),
+    /// The toolchain for Rust is one that does not use this part.
+    NotUsed,
+    /// The check gave no answer. It can be there or not.
+    Unknown(WhyUnknown),
+}
+
+/// Why the check gave no answer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum WhyUnknown {
+    /// The tool did not start.
+    DidNotStart,
+    /// The tool did not end in time.
+    TookTooLong,
+    /// The tool said something that this Wrensmith does not understand.
+    StrangeAnswer,
+    /// The user has not agreed to the licence of Xcode yet, so it does not work.
+    LicenceOfXcode,
+    /// `rustup` is there, and no toolchain is chosen.
+    NoToolchain,
+    /// Nothing could tell whether these libraries are there.
+    Libraries(Vec<String>),
+}
+
+/// One part with what the check found, and how to get it when it is not right.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Checked {
+    /// The part.
+    pub part: Part,
+    /// What the check found.
+    pub state: State,
+    /// How to get it. This is empty when all is well.
+    pub help: Vec<Help>,
+}
+
+/// Where the check looks. Tests give it other places.
+#[derive(Clone, Debug)]
+pub struct Places {
+    /// The system.
+    pub system: System,
+    /// A folder of the app, in which the tools run. No settings of a project may lie above it.
+    pub neutral: PathBuf,
+    /// The value of the variable `ProgramFiles(x86)` on Windows.
+    pub program_files: Option<PathBuf>,
+    /// The files that say which Linux this is. The first one that is there counts.
+    pub os_release: Vec<PathBuf>,
+    /// The folder with the tools that macOS brings along.
+    pub apple: PathBuf,
+}
+
+impl Places {
+    /// Returns the places of this computer. `neutral` is a folder that the app has made for itself.
+    #[must_use]
+    pub fn usual(neutral: PathBuf) -> Self {
+        Self {
+            system: System::current(),
+            neutral,
+            program_files: std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
+            // https://www.freedesktop.org/software/systemd/man/latest/os-release.html
+            os_release: vec!["/etc/os-release".into(), "/usr/lib/os-release".into()],
+            apple: "/usr/bin".into(),
+        }
+    }
+}
+
+/// Returns the parts that count on a system, in the order to show them.
+#[must_use]
+pub const fn parts(system: System) -> &'static [Part] {
+    match system {
+        System::Windows => &[Part::Rust, Part::VisualStudio, Part::Git],
+        System::MacOs => &[Part::Rust, Part::AppleTools, Part::Git],
+        System::Linux => &[Part::Rust, Part::CCompiler, Part::LinuxLibraries, Part::Git],
+    }
+}
+
+/// Looks at one part. It starts small programs, so call it in a background task.
+///
+/// Before a new check after the user installed something, call [`Programs::refresh`].
+#[must_use]
+pub fn check(programs: &Programs, places: &Places, part: Part) -> Checked {
+    let state = match part {
+        Part::Rust => rust(programs, places),
+        Part::AppleTools => macos::tools(programs, places),
+        Part::VisualStudio => windows::tools(programs, places),
+        Part::CCompiler => linux::compiler(programs, places),
+        Part::LinuxLibraries => linux::libraries(programs, places),
+        Part::Git => git(programs, places),
+    };
+    let help = match state {
+        State::Found(_) | State::NotUsed => Vec::new(),
+        State::TooOld { .. } | State::Missing(_) | State::Unknown(_) => {
+            help::for_part(part, &state, places)
+        }
+    };
+    Checked { part, state, help }
+}
+
+/// Asks a tool in the folder of the app, where no project has a say.
+fn ask_there(
+    programs: &Programs,
+    places: &Places,
+    program: Program,
+    arguments: &[&'static str],
+) -> Answer {
+    match Folder::elsewhere(&places.neutral) {
+        Ok(folder) => ask(programs, program, folder, arguments),
+        Err(_) => Answer::NotStarted,
+    }
+}
+
+/// Turns an answer without a text to read into a state.
+fn without_text(answer: &Answer, name: &str) -> State {
+    match answer {
+        Answer::NotFound => State::Missing(vec![name.to_owned()]),
+        Answer::NotStarted => State::Unknown(WhyUnknown::DidNotStart),
+        Answer::TookTooLong => State::Unknown(WhyUnknown::TookTooLong),
+        Answer::Said { .. } => State::Unknown(WhyUnknown::StrangeAnswer),
+    }
+}
+
+/// What `rustc` says about itself.
+struct Compiler {
+    version: Version,
+    host: String,
+}
+
+fn compiler(programs: &Programs, places: &Places) -> Result<Compiler, State> {
+    let answer = ask_there(programs, places, Program::named("rustc"), &["-vV"]);
+    let Answer::Said {
+        ended,
+        text,
+        errors,
+    } = &answer
+    else {
+        return Err(without_text(&answer, "rustc"));
+    };
+    let field = |name: &str| {
+        let mut lines = text.lines();
+        lines.find_map(|line| line.strip_prefix(name)?.strip_prefix(": "))
+    };
+    let version = field("release").and_then(|version| Version::parse(version.trim()).ok());
+    match (version, field("host")) {
+        (Some(version), Some(host)) if ended.went_well() => Ok(Compiler {
+            version,
+            host: host.trim().to_owned(),
+        }),
+        // NOTE: rustup 1.29 `src/errors.rs`; both mean that no toolchain can be used.
+        _ if errors.contains("rustup could not choose a version")
+            || errors.contains("is not installed") =>
+        {
+            Err(State::Unknown(WhyUnknown::NoToolchain))
+        }
+        _ => Err(State::Unknown(WhyUnknown::StrangeAnswer)),
+    }
+}
+
+fn rust(programs: &Programs, places: &Places) -> State {
+    let found = match compiler(programs, places) {
+        Ok(compiler) => compiler.version,
+        Err(state) => return state,
+    };
+    // A Linux can have them in two packages.
+    let cargo = ask_there(programs, places, Program::named("cargo"), &["--version"]);
+    if !matches!(&cargo, Answer::Said { ended, .. } if ended.went_well()) {
+        return without_text(&cargo, "cargo");
+    }
+    // A test version comes before the finished one, and has all that Bevy needs.
+    let finished = Version::new(found.major, found.minor, found.patch);
+    if finished < bevy::RUST {
+        State::TooOld {
+            found,
+            needed: bevy::RUST,
+        }
+    } else {
+        State::Found(Some(found.to_string()))
+    }
+}
+
+/// Says whether Git can be started without a question of the system.
+///
+/// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
+pub(crate) fn may_start_git(programs: &Programs, places: &Places) -> bool {
+    let Ok(git) = programs.find(&Program::named("git"), None) else {
+        return false;
+    };
+    places.system != System::MacOs
+        || git.path().parent() != Some(&places.apple)
+        || matches!(macos::tools(programs, places), State::Found(_))
+}
+
+fn git(programs: &Programs, places: &Places) -> State {
+    if !may_start_git(programs, places) {
+        return State::Missing(vec!["git".to_owned()]);
+    }
+    let answer = ask_there(programs, places, Program::named("git"), &["--version"]);
+    version_of(&answer, "git")
+}
+
+/// Reads the version from the first line of an answer.
+fn version_of(answer: &Answer, name: &str) -> State {
+    match answer {
+        Answer::Said { ended, text, .. } if ended.went_well() => {
+            match text.lines().next().and_then(first_version) {
+                Some(version) => State::Found(Some(version)),
+                None => State::Unknown(WhyUnknown::StrangeAnswer),
+            }
+        }
+        other => without_text(other, name),
+    }
+}
+
+/// Finds the first number with a point in it, such as `17.0.0` in `Apple clang version 17.0.0`.
+fn first_version(line: &str) -> Option<String> {
+    line.split(|sign: char| !sign.is_ascii_digit() && sign != '.')
+        .map(|part| part.trim_matches('.'))
+        .find(|part| part.contains('.'))
+        .map(ToOwned::to_owned)
+}
+
+/// Names a program that the system keeps at a fixed place.
+fn of_the_system(path: &Path) -> Option<Program> {
+    Program::of_the_system(path).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_version;
+
+    #[test]
+    fn a_version_is_found_in_what_each_tool_says() {
+        for (line, version) in [
+            ("git version 2.54.0 (Apple Git-157)", Some("2.54.0")),
+            ("git version 2.52.0.windows.1", Some("2.52.0")),
+            (
+                "Apple clang version 21.0.0 (clang-2100.1.1)",
+                Some("21.0.0"),
+            ),
+            ("cc (Ubuntu 13.2.0-4ubuntu3) 13.2.0", Some("13.2.0")),
+            ("Ubuntu clang version 18.1.3 (1ubuntu1)", Some("18.1.3")),
+            ("nothing here.", None),
+        ] {
+            assert_eq!(first_version(line).as_deref(), version, "{line}");
+        }
+    }
+}
