@@ -189,7 +189,9 @@ fn an_engine_is_not_asked_what_it_cannot_do() -> Outcome {
     let app = door.wait(&expected(NO_PULSE), LONG)?;
     let link = finish("the engine joins", engine)?;
     assert!(!app.can::<CloseProject>() && app.can::<End>());
-    let answer = app.ask(CloseProject {}, Duration::from_millis(50)).wait();
+    let answer = app
+        .ask(CloseProject::default(), Duration::from_millis(50))
+        .wait();
     assert_eq!(answer, Err(AskError::EngineCannot));
     let end = app.ask(End {}, LONG);
     // The first question that comes is the second one.

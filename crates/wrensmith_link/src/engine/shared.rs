@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use semver::Version;
 use serde::Serialize;
@@ -97,6 +97,8 @@ pub(crate) struct Shared {
     /// Whether [`Incoming::Woken`] is in the inbox.
     woken: AtomicBool,
     pub(super) over: Over,
+    /// Until when the main loop said that it works, and hears nothing meanwhile.
+    works_until: Mutex<Option<Instant>>,
     open: Mutex<BTreeMap<u64, Arc<AtomicBool>>>,
 }
 
@@ -129,6 +131,7 @@ impl Shared {
             written: Queue::new(1),
             woken: AtomicBool::new(false),
             over: Over::default(),
+            works_until: Mutex::new(None),
             open: Mutex::new(BTreeMap::new()),
         }
     }
@@ -147,6 +150,37 @@ impl Shared {
     /// Notes that the main loop came round. From here on it can be woken again.
     pub(super) fn is_awake(&self) {
         self.woken.store(false, Ordering::Release);
+    }
+
+    /// Answers a ping for a main loop that said that it works, or hands it on.
+    pub(super) fn ping(&self, number: u64) {
+        let works = self.works();
+        if works.is_some_and(|until| Instant::now() < until) {
+            self.outbox.put_always(Outgoing::Pong(number));
+        } else {
+            self.inbox.put_always(Incoming::Ping(number));
+        }
+        drop(works);
+    }
+
+    /// Notes until when the main loop works, or that it is done.
+    pub(super) fn works(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.works_until
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Answers the pings that came before the main loop began to work.
+    pub(super) fn answer_pings(&self) {
+        self.inbox.change(|waiting| {
+            waiting.retain(|incoming| {
+                if let Incoming::Ping(number) = incoming {
+                    self.outbox.put_always(Outgoing::Pong(*number));
+                    return false;
+                }
+                true
+            });
+        });
     }
 
     /// Notes a question, and returns what says whether it was taken back.

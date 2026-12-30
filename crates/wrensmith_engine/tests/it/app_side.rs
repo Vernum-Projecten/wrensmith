@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
-    Button, Event, Input, InputNumber, LoadScene, Loaded, OpenProject, PixelSize, Point, ViewSize,
+    Button, Event, Input, InputNumber, LoadScene, Loaded, OpenProject, PixelSize, Point,
+    UnsavedEdits, ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -219,7 +220,16 @@ pub(crate) const fn press(down: bool) -> Input {
 impl Running {
     pub(crate) fn open(&self, project: &Project) -> Outcome {
         let folder = (&project.root()?).into();
-        let answer = self.engine.ask(OpenProject { folder }, LONG).wait();
+        let answer = self
+            .engine
+            .ask(
+                OpenProject {
+                    folder,
+                    unsaved: UnsavedEdits::Keep,
+                },
+                LONG,
+            )
+            .wait();
         self.explain("open the project", answer).map(|_| ())
     }
 

@@ -421,50 +421,53 @@ fn meanings(tree: &Tree) -> Vec<(ThingId, Option<ThingId>)> {
 }
 
 proptest! {
-    /// A name that comes or changes makes no value point to another thing.
+    /// A name that comes, changes or goes makes no value point to another thing.
     #[test]
     fn values_keep_pointing_to_the_same_things(
         text in soup::scene(),
-        pasted in soup::scene(),
-        pick: Index,
-        name in "Door[2-3]?",
-        kind in 0_u8..3,
+        edits in prop::collection::vec(
+            (0_u8..4, any::<Index>(), any::<Index>(), "Door[2-4]?|Gate", soup::scene()),
+            1..5,
+        ),
     ) {
         let mut scene = OpenScene::from_file(&text).unwrap();
-        let all = scene.document.all_things();
-        if all.is_empty() {
-            return Ok(());
-        }
-        let thing = all[pick.index(all.len())];
-        let before = meanings(&scene.document.tree);
-        let edit = match kind {
-            0 => Edit::Rename { thing, name: Some(name).filter(|name| name != "Door3") },
-            1 => Edit::Duplicate { things: vec![thing] },
-            _ => Edit::Paste { place: Place::LastIn(Holder::Top), things: pasted.clone() },
-        };
-        let Ok(done) = scene.run(&Command::new(Author::Person, vec![edit])) else {
-            return Ok(());
-        };
-        let tree = &scene.document.tree;
-        let after = meanings(tree);
-        let new: BTreeSet<ThingId> = done.changes.added.iter().copied().collect();
-        let old = after.iter().filter(|(thing, _)| !new.contains(thing));
-        for (before, after) in before.iter().zip(old.clone()) {
-            prop_assert!(before.1.is_none() || before == after, "{}", scene.document.write());
-        }
-        prop_assert_eq!(before.len(), old.count());
-        if kind == 2 {
-            // What came in still means what came in.
-            let other = Document::read(&pasted).unwrap().tree;
-            let others: Vec<ThingId> = other.all_of(other.top);
-            let twin = |thing: ThingId| {
-                let place = others.iter().position(|other| *other == thing).unwrap();
-                *new.iter().nth(place).unwrap()
+        for (kind, first, second, name, pasted) in edits {
+            let all = scene.document.all_things();
+            if all.is_empty() {
+                return Ok(());
+            }
+            let [thing, other] = [first, second].map(|pick| all[pick.index(all.len())]);
+            let edit = match kind {
+                0 => Edit::Rename { thing, name: Some(name).filter(|name| name != "Door4") },
+                1 => Edit::Duplicate { things: vec![thing, other] },
+                2 => Edit::RemovePart { things: vec![thing], part: "#".to_owned() },
+                _ => Edit::Paste { place: Place::LastIn(Holder::Top), things: pasted.clone() },
             };
-            let came = after.iter().filter(|(thing, _)| new.contains(thing));
-            for ((_, inside), (_, after)) in meanings(&other).iter().zip(came) {
-                let inside = inside.map(twin);
-                prop_assert!(inside.is_none() || inside == *after, "{}", scene.document.write());
+            let said = format!("{edit:?} on {:?}", scene.document.write());
+            let before = meanings(&scene.document.tree);
+            let Ok(done) = scene.run(&Command::new(Author::Person, vec![edit])) else {
+                continue;
+            };
+            let after = meanings(&scene.document.tree);
+            let new: BTreeSet<ThingId> = done.changes.added.iter().copied().collect();
+            let old = after.iter().filter(|(thing, _)| !new.contains(thing));
+            for (before, after) in before.iter().zip(old.clone()) {
+                prop_assert!(before.1.is_none() || before == after, "{said}");
+            }
+            prop_assert_eq!(before.len(), old.count());
+            if kind == 3 {
+                // What came in still means what came in.
+                let other = Document::read(&pasted).unwrap().tree;
+                let others: Vec<ThingId> = other.all_of(other.top);
+                let twin = |thing: ThingId| {
+                    let place = others.iter().position(|other| *other == thing).unwrap();
+                    *new.iter().nth(place).unwrap()
+                };
+                let came = after.iter().filter(|(thing, _)| new.contains(thing));
+                for ((_, inside), (_, after)) in meanings(&other).iter().zip(came) {
+                    let inside = inside.map(twin);
+                    prop_assert!(inside.is_none() || inside == *after, "{said}");
+                }
             }
         }
     }

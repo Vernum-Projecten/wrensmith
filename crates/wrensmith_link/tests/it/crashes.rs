@@ -9,7 +9,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
-use wrensmith_link::message::{CloseScene, Done, Input, Loaded, PixelSize, Refusal, ViewSize};
+use wrensmith_link::message::{
+    CloseScene, Done, Input, KeepWork, Loaded, PixelSize, Refusal, UnsavedEdits, ViewSize,
+    WorkFolder,
+};
 use wrensmith_project::{Build, Folders};
 
 use crate::questions::Game;
@@ -23,6 +26,9 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     let size = ViewSize::new(pixels, 2.0).ok_or("a scale")?;
     let (engine, process) = meet(Pulse::default())?;
     engine.input(Input::View { size });
+    let folder = WorkFolder::new(std::env::temp_dir().canonicalize()?.join("recovery"))?;
+    engine.ask(KeepWork { folder }, LONG).wait()?;
+    assert_eq!(process.hear()?, "keeps work");
     game.open(&engine).wait()?;
     game.load(&engine, "one.bsn", LONG).wait()?;
     game.load(&engine, "two.bsn", LONG).wait()?;
@@ -52,6 +58,7 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     assert_eq!(state.blamed(), None, "the engine had no time to say it");
     let (again, process) = meet(Pulse::default())?;
     let opened = within(LONG, again.open_again(&state, &suspects, LONG)).ok_or("in time")?;
+    assert_eq!(process.hear()?, "keeps work");
     assert_eq!(opened.project, Some(Ok(Done::new())));
     let worked = Ok(Loaded::new(false));
     assert_eq!(opened.not_tried, []);
@@ -129,7 +136,15 @@ fn opening_again_forgets_nothing_when_nobody_waits_for_it() -> Outcome {
     drop(busy);
     // An answer to something later, so the engine has said all about it.
     let scene = other.path("three.bsn");
-    let later = engine.ask(CloseScene { scene }, LONG).wait();
+    let later = engine
+        .ask(
+            CloseScene {
+                scene,
+                unsaved: UnsavedEdits::Keep,
+            },
+            LONG,
+        )
+        .wait();
     assert_eq!(later, Err(Refusal::SceneNotOpen.into()));
     let state = engine.state();
     assert_eq!(state.project(), last.project());
@@ -145,7 +160,17 @@ fn opening_again_leaves_out_what_the_user_closed_meanwhile() -> Outcome {
     let again = engine.open_again(&last, &[], LONG);
     // Nobody waits for it yet, so it has only asked for the project.
     let scene = game.path("one.bsn");
-    drop(engine.ask(CloseScene { scene }, LONG).wait());
+    drop(
+        engine
+            .ask(
+                CloseScene {
+                    scene,
+                    unsaved: UnsavedEdits::Keep,
+                },
+                LONG,
+            )
+            .wait(),
+    );
     let opened = within(LONG, again).ok_or("in time")?;
     let two = game.path("two.bsn");
     assert_eq!(opened.scenes, [(two.clone(), Ok(Loaded::new(false)))]);

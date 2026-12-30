@@ -11,6 +11,7 @@
 //! The numbers belong to the computer, so it does not judge them.
 
 use std::env;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 use std::thread;
@@ -19,8 +20,11 @@ use std::time::{Duration, Instant};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::Image;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use wrensmith_link::app::Picture;
-use wrensmith_link::message::{End, Input, Key, NamedKey};
+use wrensmith_link::app::{News, Picture};
+use wrensmith_link::message::{
+    End, Event, Input, Key, NamedKey, OpenProject, PathInProject, ProjectFolder, UnsavedEdits,
+};
+use wrensmith_project::ProjectRoot;
 
 use crate::ENGINE;
 use crate::app_side::{LONG, Outcome, Running, is_red, middle, press, start, view};
@@ -58,6 +62,57 @@ fn the_engine_on_this_computer() -> Outcome {
     running.load("assets/flat.bsn")?;
     save(&running, &folder.join("flat-640x400.png"))?;
     running.engine.ask(End {}, LONG).wait()?;
+    Ok(())
+}
+
+/// Saves a picture of each scene in the `assets` of a project, to compare two engines.
+///
+/// `WRENSMITH_SCENES` is the project, and `WRENSMITH_PICTURES` the folder for the pictures. What
+/// the engine says about a scene comes beside its picture.
+#[test]
+#[ignore = "it needs a project and has nothing to fail for"]
+fn a_picture_of_each_scene() -> Outcome {
+    let project = env::var_os("WRENSMITH_SCENES").ok_or("which project?")?;
+    let project = ProjectRoot::open(Path::new(&project))?;
+    let folder = env::var_os("WRENSMITH_PICTURES").ok_or("where do the pictures go?")?;
+    let folder = Path::new(&folder);
+    fs::create_dir_all(folder)?;
+    let mut scenes = Vec::new();
+    for file in fs::read_dir(project.folder().join("assets"))? {
+        let file = file?.path();
+        if file.extension().is_some_and(|ending| ending == "bsn") {
+            scenes.extend(file.file_stem().map(|name| name.display().to_string()));
+        }
+    }
+    scenes.sort();
+    let running = start(ENGINE)?;
+    let project_folder = ProjectFolder::from(&project);
+    let question = OpenProject {
+        unsaved: UnsavedEdits::Keep,
+        folder: project_folder,
+    };
+    running.engine.ask(question, LONG).wait()?;
+    running.engine.input(view(640, 400, 1.0));
+    for scene in scenes {
+        let began = Instant::now();
+        let mut words = String::new();
+        if let Err(error) = running.load(&format!("assets/{scene}.bsn")) {
+            writeln!(words, "{error}")?;
+        }
+        let opened = began.elapsed();
+        save(&running, &folder.join(format!("{scene}.png")))?;
+        println!(
+            "{scene}: open after {opened:.1?}, at rest after {:.1?}",
+            began.elapsed()
+        );
+        while let Some(news) = running.news() {
+            if let News::Event(Event::Problem { file, text, .. }) = news {
+                let file = file.as_ref().map_or("", PathInProject::as_str);
+                writeln!(words, "{file}: {}", text.as_str())?;
+            }
+        }
+        fs::write(folder.join(format!("{scene}.txt")), words)?;
+    }
     Ok(())
 }
 
@@ -160,7 +215,7 @@ fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)
 
 /// Asks the system about the process of the engine. Windows has no `ps`.
 #[expect(clippy::disallowed_types, reason = "a measurement asks the system")]
-fn ps(running: &Running, what: &str) -> Outcome<String> {
+pub(crate) fn ps(running: &Running, what: &str) -> Outcome<String> {
     let id = running.process.child.borrow().id().to_string();
     let answer = std::process::Command::new("ps")
         .args(["-o", what, "-p", &id])
@@ -175,7 +230,7 @@ fn seconds(time: &str) -> f64 {
         .fold(0.0, |all, part| all * 60.0 + part)
 }
 
-fn spread(times: &mut [Duration]) -> String {
+pub(crate) fn spread(times: &mut [Duration]) -> String {
     times.sort_unstable();
     let at = |share: usize| times.get((times.len() * share).div_ceil(100).max(1) - 1);
     format!(

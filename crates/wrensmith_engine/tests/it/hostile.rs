@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::time::{Duration, Instant};
 
-use wrensmith_link::app::AskError;
+use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{Event, Reason, ReasonCode, Refusal};
 
 use crate::ENGINE;
@@ -157,7 +157,9 @@ fn a_model_that_goes_too_deep_is_refused() -> Outcome {
     running.hear_problem("inside each other")?;
     running.load("assets/b.bsn")?;
     running.settle()?;
-    assert!(running.news().is_none(), "it is no problem");
+    let is_problem = |news: &News| matches!(news, News::Event(Event::Problem { .. }));
+    let mut news = std::iter::from_fn(|| running.news());
+    assert_eq!(news.find(is_problem), None);
     still_works(&running)
 }
 

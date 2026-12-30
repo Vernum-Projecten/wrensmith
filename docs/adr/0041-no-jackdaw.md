@@ -24,16 +24,16 @@ terrain. Jackdaw is an editor for Bevy games too. Three things came out while th
 2. **Undo is our own,** as [ADR 0020](0020-commands-and-undo.md) describes it. Every edit has a name, an
    author and a way back, for a person and for an AI, and a crash does not lose the list. The rest of the
    app depends on how this works.
-3. **Scene files use Bevy's own reader.** It is in Bevy since October 2026
-   ([#26043](https://github.com/bevyengine/bevy/pull/26043)), for version 0.21. Until we move to that
-   version, its code can be brought along under [ADR 0014](0014-reuse.md).
+3. **Scene files follow Bevy's own reader.** It is in Bevy since October 2026
+   ([#26043](https://github.com/bevyengine/bevy/pull/26043)), for version 0.21. Ours keeps every byte of a file,
+   which that one does not, and is held against it in the tests ([ADR 0042](0042-scene-document.md)).
 4. **Selection, handles and snapping** use what Bevy has ([ADR 0024](0024-bevy-first.md)). What is missing
    there is ours.
 5. **We may still learn from Jackdaw,** as from every editor, and say so.
 
-`jackdaw_bsn` is the one exception, and it ends. It only reads, behind one type of ours, so the work on
-the 3D view can go on. It goes before Wrensmith saves its first scene
-([#148](https://github.com/Vernum-Projecten/wrensmith/issues/148)).
+`jackdaw_bsn` was the one exception, for reading. It left on 2026-12-30, before Wrensmith saved its first
+scene ([#148](https://github.com/Vernum-Projecten/wrensmith/issues/148)). Nothing of Jackdaw is in our
+code or its dependencies.
 
 ## Consequences
 

@@ -31,8 +31,9 @@ pub enum EditError {
     /// The type of a relationship is not written as one.
     #[error("this is no type for a list of things")]
     NotARelationship,
-    /// Another thing has the name that this one would get, and something points to one of the two.
-    #[error("another thing has this name, and something points to one of them")]
+    /// This other thing has the same name, and something points to it. So nobody can say which of
+    /// the two is meant, and the name cannot change or go.
+    #[error("the thing {0} has this name too, and something points to one of them")]
     NameIsTaken(ThingId),
     /// Something points to the thing by its name, so it cannot go without one.
     #[error("something points to this thing by its name")]
@@ -43,7 +44,7 @@ pub enum EditError {
     /// A step of the way leads to nothing. The number counts the steps that are there.
     ///
     /// The file only has the values that differ. So give the whole value of the first step that
-    /// is missing, with its type.
+    /// is missing, with its type, or run the command with [`Types`](crate::Types).
     #[error("the value on this way is not written in the file, after {0} steps")]
     ValueNotWritten(usize),
     /// A step names a field where values have no names, or a number where they have some. The

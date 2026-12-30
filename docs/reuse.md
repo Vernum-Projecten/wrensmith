@@ -22,7 +22,7 @@ holds what Bevy does not have.
 | Installers, signing, notarization | [herdr-app](https://github.com/herdrdev/herdr-app) `51704c8`: `scripts/mac-sign`, `scripts/mac-dmg`, `scripts/install-linux` | Apache-2.0 | A working release route for macOS and Linux |
 | Code editor | [GPUI Kit](https://github.com/longbridge/gpui-kit) `22f7e12`: `examples/editor` | Apache-2.0 | Shows how to connect completion, errors and hover help. `rust-analyzer` runs as its own process |
 | Components, docking, diffs, themes | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Apache-2.0 | The base of the shell |
-| Scene files | Bevy's own reader for `.bsn` ([#26043](https://github.com/bevyengine/bevy/pull/26043)), see [ADR 0041](adr/0041-no-jackdaw.md) | MIT or Apache-2.0 | Our `wrensmith_bsn` is held against it ([ADR 0042](adr/0042-scene-document.md)). `jackdaw_bsn` still reads scenes in the engine, until that moves to `wrensmith_scene` |
+| Scene files | Bevy's own reader for `.bsn` ([#26043](https://github.com/bevyengine/bevy/pull/26043)), see [ADR 0041](adr/0041-no-jackdaw.md) | MIT or Apache-2.0 | Our `wrensmith_bsn` is held against it ([ADR 0042](adr/0042-scene-document.md)). The engine uses it through `wrensmith_scene` |
 
 ## Worth reading for ideas
 
