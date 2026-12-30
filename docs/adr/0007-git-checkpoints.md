@@ -103,13 +103,25 @@ starts no program.
     waiting. The system ends the lock with the program.
 11. **Cleaning up:** a checkpoint goes after 30 days. The newest ten stay, however old they are. So does
     one that you keep, one that an unfinished task needs, and both of an unfinished restore.
-12. **Finding the store again:** by the number of the folder on its disk with the moment when it was made,
-    also when it moved there. The first folder of a disk with FAT or exFAT has the same number on each of
-    them and no such moment, so for a project there the app asks each time. It also reads every file on such
-    a disk again for each checkpoint, because another disk can stand there. Another id in `wrensmith.toml`
-    is another project. The same place or the same id in `wrensmith.toml` is only a hint. A new clone has them too, and a disk that is not
-    connected looks like a folder that is gone. The app asks you then, and shows what stands in the old
-    place. Until you answer, no store changes hands. A copy beside the first project gets a store of its own.
+12. **Finding the store again:** by the number of the folder on its disk with the moment when it was made.
+    That is enough without a question for the same place, and for a folder that moved on the same disk.
+    - The app asks you when it cannot be sure. Then it shows what stands in the old place, and says why it
+      asks and that no answer loses anything. Until you answer, no store changes hands.
+    - The first folder of a disk with FAT or exFAT has the same number on each of them. Linux makes up all
+      numbers there anew each time that it connects the disk. So for a project there the app asks each time.
+      It also reads every file on such a disk again for each checkpoint, because another disk can stand
+      there.
+    - A copy of a whole disk has the same numbers as the first one. When both are connected, each project
+      has a store of its own. When the disk of a store is away and its numbers appear at another place, the
+      app asks.
+    - Another id in `wrensmith.toml` is another project. The same place or the same id is only a hint, and
+      a new clone has them too. A copy beside the first project gets a store of its own.
+    - A store without a checkpoint serves its own place only. Two open projects would otherwise share it.
+    - **Nobody can tell this:** two copies of one disk, connected one after the other in the same place.
+      Everything that the system says about them is the same, so both use one store. A project on the
+      second one can then get back what was on the first one. The state before each restore is recorded, so
+      that can be undone.
+
     A store that cannot be read is named, because it can be the one of this project. After its repair two
     stores can fit. An empty one steps back, and between two others you choose. Such a store can also have a
     restore that stopped, which the new one knows nothing of. The answer says so, or that nobody can know.
@@ -155,6 +167,8 @@ others.
   earlier content. A restore compares contents, so it notices this and records the file again.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
 - A program that pauses in the middle of a file leaves half of it there, and the checkpoint has that half.
+  Many programs empty a small file before they save it. So a file that changed in the last 20 milliseconds
+  is read again a little later. A disk with FAT keeps the time too roughly for this.
 - Reading the whole store takes about as long as reading the project. It lets a new checkpoint go first after
   64 MB at most, or after one file that is larger.
 - A program with your rights can change the store. The checkpoint protects against mistakes and not

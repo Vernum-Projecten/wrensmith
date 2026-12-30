@@ -30,6 +30,10 @@ pub enum Found {
     Ready(Box<Checkpoints>),
     /// Earlier checkpoints that possibly belong to this project, the newest one first. Ask the user, and
     /// then [`Stores::choose`](super::Stores::choose).
+    ///
+    /// The question says why the app cannot know it: a copy of a folder, a new clone or a copy of a whole
+    /// disk can look the same as the first project. It also says that no answer loses anything, because the
+    /// checkpoints stay either way.
     Choose(Vec<Candidate>),
 }
 

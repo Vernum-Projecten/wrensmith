@@ -1578,6 +1578,33 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Numbers of folders on FAT and exFAT
+
+Read on 2026-12-30.
+
+- The source of Linux 6.12 for [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) and
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c): the first folder always has the
+  number 1, and the others get one with `iunique` when they are read. On exFAT the first folder is born
+  when the disk is connected. FAT gives it no moment.
+- On macOS the first folder of each such disk has the same number, and no moment that means anything.
+  Seen on real disks.
+
+## Disks for the tests
+
+Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
+
+- macOS: `hdiutil`. macOS 27 says that `diskutil image` takes its place. The computers of GitHub have
+  [macOS 26](https://github.com/actions/runner-images/blob/main/README.md), so the tests stay with it.
+- Linux: [`mount`](https://man7.org/linux/man-pages/man8/mount.8.html) with a file, which needs the
+  administrator.
+- Windows: [`diskpart`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/diskpart)
+  with `create vdisk` and
+  [`assign mount`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
+- GitHub gives `sudo` without a password on Linux and macOS, and the rights of an administrator on
+  [Windows](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- [nextest](https://nexte.st/docs/configuration/test-groups/) has test groups, and one of them lets one
+  disk test run at a time.
+
 ## Pictures and reports with a pull request
 
 Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
