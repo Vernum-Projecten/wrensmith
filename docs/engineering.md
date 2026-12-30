@@ -22,6 +22,11 @@ that people and AI follow while coding.
 7. **A rule has a check.** A lint, test or script enforces it wherever a tool can.
 8. **Small and finished beats large and started.** Each change compiles, is
    tested and is usable.
+9. **Lean and clean, without workarounds.** Solve a problem where it belongs. When Bevy, GPUI or
+   Rust misses something, build it properly in a crate of ours or wait for it. Take out what nothing
+   uses.
+10. **A game holds only its own code.** We copy no helper code into the project of a person. What a
+   game needs from us is a library of Wrensmith.
 
 ## Structure
 
