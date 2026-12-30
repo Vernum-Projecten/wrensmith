@@ -63,6 +63,10 @@ pub(super) fn listen(run: Option<Arc<Run>>, cx: &mut App) {
 /// Rust can only ask the system with unsafe code. A process passes this on to those it
 /// starts, so a shell that sends itself the signal shows it by staying alive.
 /// NOTE: POSIX.1-2024, exec and kill; an ignored signal stays ignored in the new program.
+#[expect(
+    clippy::disallowed_types,
+    reason = "this shell of the system has to inherit what our own start was told to ignore"
+)]
 fn is_ignored(name: &str) -> bool {
     let shell = Command::new("/bin/sh")
         .args(["-c", &format!("kill -{name} $$")])

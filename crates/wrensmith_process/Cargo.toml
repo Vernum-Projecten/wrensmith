@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_process"
+description = "The one way to start, watch and end other programs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+autobins = false
+
+# The small programs that the tests start. It is not part of the app.
+[[bin]]
+name = "wrensmith_process_helper"
+path = "helper/main.rs"
+test = false
+doc = false
+
+[dependencies]
+thiserror.workspace = true
+tracing.workspace = true
+wrensmith_project.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+signal-hook.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+process-wrap = { workspace = true, features = ["process-session"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { workspace = true, features = ["event", "process", "signal"] }
+sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+process-wrap = { workspace = true, features = ["creation-flags", "job-object", "kill-on-drop"] }
+win32job.workspace = true
+windows-registry.workspace = true
+
+[dev-dependencies]
+alacritty_terminal.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+notify.workspace = true
+
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { workspace = true, features = ["time"] }
+
+[lints]
+workspace = true

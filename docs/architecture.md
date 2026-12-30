@@ -3,7 +3,7 @@
 
 # Architecture
 
-This describes the planned design. Nothing here is built. The
+This describes the planned design. A part that is built says so. The
 [decisions](adr/README.md) hold the reasons.
 
 ## Overview
@@ -160,6 +160,104 @@ library behind one boundary ([ADR 0022](adr/0022-game-libraries.md)). Components
 the game's own code show in the inspector through Bevy's type information
 ([ADR 0023](adr/0023-extending.md)).
 
+### Starting other programs
+
+The crate `wrensmith_process` starts every other program: the AI tools, Cargo,
+`rust-analyzer`, Blender, Git, the engine and what runs in the terminal
+([ADR 0032](adr/0032-fixed-from-the-first-release.md)). It is built. The parts that use it
+are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else.
+
+- **Who decides.** An argument comes from our own source code, from the user, or it is the
+  full path of a file. A file of a project has its own way in, which follows links and
+  refuses what leads out of the project. A command of a project has its own type and starts
+  only with a proof that holds the exact command the user saw. The compiler cannot check
+  everything: it believes `UserChoice::made_by_the_user` and `Word::path`, and a text that is
+  stored for as long as the app runs passes as our own. Reviewers look at those calls.
+- **Environment.** At the start the app asks the login shell once, in the background and with
+  a time limit of 15 seconds. When the shell only answers without the start files for a
+  terminal, such as `.zshrc`, or not at all, `Programs::environment` says so and the app tells
+  the user. Without an answer, programs get the app's own environment with the usual folders
+  for tools. That also holds when the shell is on a disk that does not answer: after one second
+  more, programs go on without it, and an answer that comes later still counts. On Windows the app reads the present values from the registry.
+  `Programs::refresh` asks again, and a worse answer never takes the place of a better one.
+  The app calls it from a "Look again" button, and when its window comes to the front while a
+  program is missing.
+- **Finding.** A program is never taken from the project or the current folder, also not
+  through a link. A batch file on Windows runs with `NoDefaultCurrentDirectoryInExePath`, so
+  that `cmd.exe` does not look there either.
+- **AppImage.** Every entry inside the image leaves the environment, in whichever variable it
+  stands.
+- **Ending.** On Windows a job object holds each program, and the system ends the job with
+  the app. On macOS and Linux each program leads its own session. The app collects a program
+  only after everything in its session is gone, so the number of the session cannot go to
+  another program. `ps` shows such a program as ended until then.
+- **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
+  own in such a copy, and ends it when another thread was just setting up a part of the system,
+  such as the watch on files. So `posix_spawn` starts the app as a new process, which reads an
+  order from a pipe and becomes the program. The order holds the arguments and variables,
+  because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
+  the same, and the app hears why it failed when it did. When the app is gone by then, nothing
+  starts. This costs the time that the app needs to load, about 10 ms. `main` has to begin with
+  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it.
+- **A moved app on macOS.** The app keeps its own file open, so it finds itself after a move.
+  When its file was deleted, or a version stands there that does not know the form of the order,
+  `StartError::AppMoved` says that the app has to be started again.
+- **When the app is killed.** On macOS and Linux the app starts itself a second time as a
+  guard, which ends the programs when the app is gone. A list on disk lets the next start find
+  what was left when the guard was gone too. It shows them and ends nothing by itself. A
+  process counts as ours only when its number and its start time match. When the guard is
+  asked to end, as at a log out, it waits up to 5 seconds for the app to end too, and then
+  gives the programs one second.
+- **No waiting for each other.** A start, the guard and the disk each work without holding up
+  other programs. A start waits at most one second for the guard and one for the disk. The
+  guard answers each list, and it is asked again every 5 seconds while programs run. Without an
+  answer within a second, `Programs::protection` says that only the next start will find the
+  programs. The interface can ask that while it draws. The documentation of `Programs` names
+  every call that never waits.
+- **Cost.** While programs run, one list of all processes is read every 5 seconds, and it
+  serves them all. A program that ended and left a child behind needs a look every 2 seconds.
+  Such programs share a list of at most one second old, so together they read at most one each
+  second. A list takes about 7 ms on a Mac with 490 processes. While someone waits for programs
+  to end, lists are read more often. Nothing is read while nothing runs.
+- **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
+  it the same program, arguments and environment, and `Programs::adopt` ends that program
+  with the app. It uses `fork` on macOS too, and we cannot change that without a copy of our
+  own. The danger is over when the first watch on files has begun, so the app begins that watch
+  and waits for it before it opens a terminal.
+
+What it does not do:
+
+- On macOS and Linux, a process that makes its own session is only known when it is seen
+  while its parent lives. A server that puts itself in the background is not found. We know of
+  nothing for this on macOS. Linux has two ways, and we chose to use neither:
+  - A subreaper (`PR_SET_CHILD_SUBREAPER`) becomes the parent of what its descendants leave
+    behind. The guard cannot do it for our programs, because they are children of the app. The
+    app itself would then get every such process, also the browser that a tool opened, and could
+    not tell which program it came from. It would have to collect them all, beside GPUI Kit and
+    the terminal, which collect their own. And when the app is killed they go to the next
+    parent, so the guard still does not know them.
+  - A control group holds everything that a program starts. An app of a user may only make one
+    through `systemd`, which not every Linux has. It would also end what a tool leaves running
+    on purpose for other programs, such as a browser or a build server.
+
+  - A small subreaper of our own above each program would find them, also when the app is killed.
+    It would cost one process more for each program, stand between a terminal and its program,
+    and have to pass on every signal and the way the program ended. macOS would still have none.
+
+  So all systems with a guard keep the same promise. A program that needs more gets its own
+  decision.
+- The terminal collects its own program. After that program ended, its session is lost when
+  all processes in it were replaced by new ones within 3 seconds, because a look comes every 2
+  seconds and may use a list that is 1 second old.
+- The list on disk can be 5 seconds old, so a process that came after it is not found when
+  the app and its guard are both killed.
+- An app that is killed in the moment between a start and writing it down leaves that program
+  running.
+- On Windows, a program without a window does not hear that it is asked to end. A program in
+  the terminal joins its job just after its start there, so a child from before that moment
+  stays outside. The terminal gives its program every variable of the app, and
+  `ForTerminal::left_out` names the ones that should have gone.
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -219,6 +317,7 @@ sequenceDiagram
 | --- | --- | --- |
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
+| `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and frames between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md) and window places | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |

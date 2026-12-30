@@ -6,7 +6,7 @@
 use std::env;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, ExitStatus, Stdio};
 
 use wrensmith_project::{Build, Folders};
 
@@ -52,8 +52,12 @@ pub(crate) struct Other {
 }
 
 impl Other {
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a test starts itself a second time"
+    )]
     pub(crate) fn start(step: &str, folder: &Path) -> io::Result<Self> {
-        let mut process = Command::new(env::current_exe()?)
+        let mut process = std::process::Command::new(env::current_exe()?)
             .args(["other_process::runs_one_step", "--exact", "--ignored"])
             .arg("--nocapture")
             .env(STEP, step)
@@ -101,9 +105,12 @@ impl Other {
     }
 
     #[cfg(unix)]
+    #[expect(clippy::disallowed_types, reason = "a test stops its own process")]
     pub(crate) fn freeze(&self) -> io::Result<()> {
         let process = self.process.id().to_string();
-        let status = Command::new("kill").args(["-STOP", &process]).status()?;
+        let status = std::process::Command::new("kill")
+            .args(["-STOP", &process])
+            .status()?;
         if status.success() {
             Ok(())
         } else {

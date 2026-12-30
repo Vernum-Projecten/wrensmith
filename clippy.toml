@@ -29,4 +29,26 @@ disallowed-methods = [
   { path = "gpui_component::theme::Colorize::parse_hex", reason = "use a colour of `cx.theme()`", allow-invalid = true },
   { path = "gpui::Styled::text_xs", reason = "it is 11 pixels, so use `text_small` of `theme::TextSizes`", allow-invalid = true },
   { path = "gpui::KeyBinding::new", reason = "it panics on a typing mistake, so use `KeyBinding::load`", allow-invalid = true },
+  # Text that lives as long as the app counts as our own when a program is started.
+  { path = "alloc::string::String::leak", reason = "a text of a project could become an argument of a program" },
+  { path = "alloc::boxed::Box::leak", reason = "a text of a project could become an argument of a program" },
+  { path = "alloc::vec::Vec::leak", reason = "a text of a project could become an argument of a program" },
+  { path = "nix::spawn::posix_spawn", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "nix::spawn::posix_spawnp", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  # The terminal is the one place that needs these, with what `Programs::for_terminal` returns.
+  { path = "alacritty_terminal::tty::new", reason = "use what `Programs::for_terminal` returns, and `adopt` it", allow-invalid = true },
+  { path = "alacritty_terminal::tty::from_fd", reason = "use what `Programs::for_terminal` returns, and `adopt` it", allow-invalid = true },
+]
+
+# Programs are only started by `wrensmith_process`, which finds them without the project folder
+# and ends them with the app. A test, an example or a build script may have an exception.
+# So has `process/signals.rs`, which asks a shell of the system a question about the app itself.
+disallowed-types = [
+  { path = "std::process::Command", reason = "start programs with `wrensmith_process::Programs`" },
+  { path = "std::os::unix::process::CommandExt", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "std::os::windows::process::CommandExt", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "process_wrap::std::CommandWrap", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "async_process::Command", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "smol::process::Command", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
+  { path = "tokio::process::Command", reason = "start programs with `wrensmith_process::Programs`", allow-invalid = true },
 ]

@@ -15,6 +15,7 @@ homepage = "https://wrensmith.eu"
 publish = false
 
 [workspace.dependencies]
+alacritty_terminal = "0.26"
 async-channel = "2.5"
 embed-resource = "3.0.12"
 getrandom = { version = "0.4.4", features = ["std"] }
@@ -24,15 +25,20 @@ icu_plurals = "2.4"
 image = { version = "0.25.10", default-features = false }
 interprocess = "2.4.11"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+nix = { version = "0.32", default-features = false, features = ["user"] }
 notify = "9.0.1"
+objc2 = { version = "0.6.5", default-features = false }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSResponder"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+process-wrap = { version = "11.1", default-features = false, features = ["std"] }
 proptest = "1.12"
 # language.rs and the tests use parts that its macro makes and does not promise to keep.
 rust-i18n = "=4.2.4"
-rustix = { version = "1.1.7", features = ["fs"] }
+rustix = { version = "1.1.7", features = ["fs", "process"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
-signal-hook = "0.4.7"
+signal-hook = { version = "0.4.7", default-features = false, features = ["iterator"] }
 sys-locale = "0.3.2"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tempfile = "3.27"
@@ -41,9 +47,8 @@ toml_edit = "0.25.22"
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std"] }
 widestring = "1.2"
-objc2 = { version = "0.6.5", default-features = false }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSResponder"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+win32job = "2.1"
+windows-registry = "0.101"
 winsafe = { version = "0.0.29", features = ["user"] }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_project = { path = "crates/wrensmith_project" }

@@ -17,7 +17,7 @@ use std::env;
 use std::fs::{self, File};
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread;
 use std::time::Duration;
@@ -56,8 +56,12 @@ fn runs_one_step() -> Outcome {
 }
 
 /// Starts one step in another process.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test starts itself a second time"
+)]
 fn other_process(step: &str, folder: &Path) -> std::io::Result<Child> {
-    Command::new(env::current_exe()?)
+    std::process::Command::new(env::current_exe()?)
         .args(["runs_one_step", "--exact", "--ignored", "--nocapture"])
         .env(STEP, step)
         .env(FOLDER, folder)

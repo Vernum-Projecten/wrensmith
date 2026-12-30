@@ -6,7 +6,10 @@
 //!
 //! CI runs this on Windows, macOS and Linux, because only a real process shows how each
 //! system ends an app and where it puts a window.
-
+#![expect(
+    clippy::disallowed_types,
+    reason = "this check starts the app as the system does"
+)]
 #![expect(clippy::print_stderr, reason = "a failed check says what went wrong")]
 
 mod home;

@@ -507,6 +507,117 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 - `gpui_interop` shares frames on Windows through Direct3D.
   <https://github.com/bite-gpui/gpui_interop>
 
+## Starting other programs
+
+Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
+
+- `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
+  program in its own session on Linux and in a job object on Windows. Without it we
+  would need `unsafe` code for both. Its source shows that the job gets
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
+  added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
+- `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
+  Bytecode Alliance) sends signals and waits for a program without collecting it. `nix` has
+  no `waitid` on macOS. <https://docs.rs/rustix/1.1.7/rustix/process/>
+- `sysinfo` 0.40.5 (2026-11-30, MIT, by Guillaume Gomez) lists the processes on macOS. We
+  use it there only. Its start time is in whole seconds, and it is zero for a process of
+  another user. `libproc` 0.15.0 is exact, and needs `bindgen` and a C compiler to build. On
+  Linux we read `/proc` ourselves, because `sysinfo` calculates the start time from the
+  clock. <https://docs.rs/sysinfo/0.40.5/sysinfo/>,
+  <https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html>
+- `signal-hook` 0.4.7 (2026-12-27, MIT or Apache-2.0, by Michal Vaner) lets the guard hear
+  that it is asked to end. A handler for a signal needs `unsafe` code of our own without it.
+  `alacritty_terminal` uses it too. <https://docs.rs/signal-hook/0.4.7/signal_hook/>
+- `serde` 1.0.230 and `serde_json` 1.0.157 (2026-12, MIT or Apache-2.0, by the `serde-rs`
+  project) write the list for the guard and the disk. Names of programs can hold any sign, so
+  a form of our own would need its own rules for quoting. Replacing them is one file.
+- `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
+  the other crates. No event holds an argument, a variable or output of a program.
+- `nix` 0.32.0 (MIT, by the `nix` project) is already part of `process-wrap`. Its
+  `User::from_uid` calls `getpwuid_r`, which also knows users that are not in `/etc/passwd`,
+  such as those of a company network. It can wait for a server there, so our time limit covers
+  it. `HOME` and `SHELL` still come first, as the manual advises for `HOME`.
+  <https://docs.rs/nix/0.31.3/nix/unistd/struct.User.html> (docs.rs could not build 0.32.0, so
+  we read that version in its source), <https://man7.org/linux/man-pages/man3/getpwnam.3.html>
+- `dunce` 1.0.5 takes `\\?\` off a path on a drive. Its source leaves `\\?\UNC\server\share` as
+  it is, and a project on a network share or in WSL has such a path. So `wrensmith_project` has
+  one function of its own for both. <https://docs.rs/dunce/1.0.5/dunce/>
+- A child subreaper gets the orphans of its descendants, and only of those. Children do not
+  inherit the setting. macOS has no such setting.
+  <https://man7.org/linux/man-pages/man2/PR_SET_CHILD_SUBREAPER.2const.html>
+- A process starts in the control group of its parent. `cgroup.kill` ends a group with
+  everything in it. A user who is not root needs a group that was handed over, and may only
+  move processes inside it. <https://docs.kernel.org/admin-guide/cgroup-v2.html> Each group has
+  one writer. Where `systemd` runs, others ask it for a group, which it calls a scope.
+  <https://systemd.io/CGROUP_DELEGATION/>
+- On macOS a program can die between `fork` and `exec`. The crash report says "crashed on child
+  side of fork pre-exec", in `_notify_fork_child` of Apple's `libsystem_notify`, because another
+  thread was setting that library up for `FSEvents`. We measured it on macOS 27.2, with 8 starts
+  in each new process while `notify` 9.0.1 began to watch a folder: in 18 of 40 processes one
+  start died. After the call that begins the watch had returned, 0 of 100 processes lost one.
+  With `posix_spawn` none did.
+- The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
+  `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
+  session, and on macOS for its own `setsid`, which is not stable either.
+  <https://github.com/rust-lang/rust/blob/1.101.0/library/std/src/sys/process/unix/unix.rs>,
+  <https://doc.rust-lang.org/stable/std/os/unix/process/trait.CommandExt.html>
+- `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
+  has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
+  as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- macOS takes `DYLD_` variables away from a program that is signed with the hardened runtime.
+  We measured it on macOS 27.2 with `codesign --options runtime`. Apple's page about it could
+  not be read without a browser, so its text is not checked here.
+  <https://developer.apple.com/documentation/security/hardened-runtime>
+- `fcntl` with `F_GETPATH` tells where an open file is now, also after a move. `rustix` offers it
+  as `fs::getpath`. A deleted file can still have its old path, so we compare the file itself.
+  <https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fcntl.2.html>
+- `/usr/bin/env -C` could go to the folder, but it came with FreeBSD 14.2, so an older macOS
+  does not have it. It would also hide why a program did not start.
+  <https://github.com/apple-oss-distributions/shell_cmds/blob/main/env/env.1>
+- `waitid` with `WEXITED` only selects children that ended. Linux needs `WSTOPPED` for a stopped
+  one. On macOS 27.2 it also returns for a stopped child, which we measured. `kqueue` with
+  `EVFILT_PROC` and `NOTE_EXIT` tells of the end there, and says `ESRCH` for a process that is
+  gone. `nix` offers it without `unsafe`.
+  <https://man7.org/linux/man-pages/man2/waitid.2.html>,
+  <https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/kqueue.2.html>
+- `win32job` 2.1.0 (2026-11-10, MIT or Apache-2.0, by Ohad Ravid) puts a program that the
+  terminal started into a job. It is small, and we could replace it with one call of
+  `unsafe` code. <https://docs.rs/win32job/2.1.0/win32job/>
+- `windows-registry` 0.101.0 (2026-11-30, MIT or Apache-2.0, by Microsoft) reads the present
+  environment. GPUI Kit already brings it.
+  <https://docs.rs/windows-registry/0.101.0/windows_registry/>
+- `alacritty_terminal` 0.26.0 (Apache-2.0) is only used by the tests here. It adds variables
+  to the environment of the app and cannot remove one, and on Windows it starts one line of
+  text without quoting the program.
+- Nushell runs `a; b` and shows only the result of the last one, unless `print` writes it.
+  <https://www.nushell.sh/book/thinking_in_nu.html> We ran Nushell 0.118.0 and fish 4.10.0
+  on macOS: with `echo` the first mark was missing in Nushell, and with `print` its answer was
+  complete. In fish `echo` works.
+- A process that ended keeps its number until its parent collects it. A new session gets the
+  number of the process that makes it, so a session keeps its number at least that long.
+  `waitid` with `WNOWAIT` tells how the process ended and leaves it there.
+  <https://pubs.opengroup.org/onlinepubs/9799919799/functions/waitid.html>,
+  <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap04.html>
+- The runtime of an AppImage sets `APPIMAGE`, `APPDIR`, `OWD` and `ARGV0`.
+  <https://docs.appimage.org/packaging-guide/environment-variables.html> Its source shows
+  that it changes `HOME` and `XDG_CONFIG_HOME` when a folder for them lies beside the image.
+  <https://github.com/AppImage/type2-runtime/blob/main/src/runtime/runtime.c> `AppRun` puts
+  folders of the image in `PATH`, `LD_LIBRARY_PATH`, `PYTHONHOME`, `PYTHONPATH`,
+  `XDG_DATA_DIRS`, `PERLLIB`, `GSETTINGS_SCHEMA_DIR`, `QT_PLUGIN_PATH` and the ones of
+  GStreamer. <https://github.com/AppImage/AppImageKit/blob/master/src/AppRun.c>
+- `cmd.exe` looks in the current folder first, unless `NoDefaultCurrentDirectoryInExePath`
+  is set. <https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw>
+- The variables of the computer are in the registry under `Session Manager\Environment`.
+  <https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables> Those of
+  the user are in `HKEY_CURRENT_USER\Environment`.
+  <https://learn.microsoft.com/en-us/dotnet/api/system.environment.setenvironmentvariable>
+- Rust's standard library quotes the arguments of a `.bat` or `.cmd` file, and refuses a new
+  line in them. Read in its source at 1.100.1.
+  <https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/sys/args/windows.rs>
+- A process in a job starts its children in the same job, unless it uses WMI. When the last
+  handle to the job closes, the system ends them all.
+  <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>
+
 ## AI models on the user's own computer
 
 Read on 29 December 2026 in Ollama's documentation. Nothing was run.
