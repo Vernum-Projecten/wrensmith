@@ -9,11 +9,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
-use wrensmith_link::message::{CloseScene, Done, Input, PixelSize, Refusal, ViewSize};
+use wrensmith_link::message::{CloseScene, Done, Input, Loaded, PixelSize, Refusal, ViewSize};
 use wrensmith_project::{Build, Folders};
 
 use crate::questions::Game;
-use crate::stand_in::{Process, expected, hear, meet, within};
+use crate::stand_in::{Process, all_at_once, expected, hear, meet, within};
 use crate::{LONG, Outcome};
 
 #[test]
@@ -43,13 +43,17 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     // The interface can still use the old engine without harm.
     engine.input(Input::Focus { has: true });
     assert_eq!(game.open(&engine).wait(), Err(AskError::Gone));
+    let late = game.load(&engine, "three.bsn", LONG);
+    assert_eq!(late.wait(), Err(AskError::Gone));
+    assert_eq!(engine.state(), state, "what came too late is no suspect");
 
     let suspects: Vec<_> = state.suspects().cloned().collect();
     assert_eq!(suspects, [game.path("crash.bsn")]);
+    assert_eq!(state.blamed(), None, "the engine had no time to say it");
     let (again, process) = meet(Pulse::default())?;
     let opened = within(LONG, again.open_again(&state, &suspects, LONG)).ok_or("in time")?;
-    let worked = Ok(Done::new());
-    assert_eq!(opened.project.as_ref(), Some(&worked));
+    assert_eq!(opened.project, Some(Ok(Done::new())));
+    let worked = Ok(Loaded::new(false));
     assert_eq!(opened.not_tried, []);
     let expected = [
         (game.path("one.bsn"), worked.clone()),
@@ -83,10 +87,11 @@ fn opening_again_finds_the_one_scene_that_crashes_the_engine() -> Outcome {
         }
         let all = ["one.bsn", "two.bsn", bad, "three.bsn"].map(|name| game.path(name));
         let _opening = game.open(&engine);
-        let _loading: Vec<_> = all
-            .iter()
-            .map(|scene| game.load(&engine, scene.as_str(), LONG))
-            .collect();
+        let _loading: Vec<_> = all_at_once(&engine, || {
+            all.iter()
+                .map(|scene| game.load(&engine, scene.as_str(), LONG))
+                .collect()
+        });
         let first = state_at_the_end(&engine)?;
         assert!(first.suspects().any(|scene| *scene == all[2]));
         assert!(first.scenes().eq(&all));
@@ -143,7 +148,7 @@ fn opening_again_leaves_out_what_the_user_closed_meanwhile() -> Outcome {
     drop(engine.ask(CloseScene { scene }, LONG).wait());
     let opened = within(LONG, again).ok_or("in time")?;
     let two = game.path("two.bsn");
-    assert_eq!(opened.scenes, [(two.clone(), Ok(Done::new()))]);
+    assert_eq!(opened.scenes, [(two.clone(), Ok(Loaded::new(false)))]);
     assert!(engine.state().scenes().eq([&two]));
     Ok(())
 }
@@ -242,7 +247,7 @@ fn an_engine_that_the_system_stopped_is_silent_and_goes_on_later() -> Outcome {
     while hear(&engine)? != News::Silent {}
     process.signal(rustix::process::Signal::CONT)?;
     while hear(&engine)? != News::Answering {}
-    assert_eq!(waiting.wait(), Ok(Done::new()));
+    assert_eq!(waiting.wait(), Ok(Loaded::new(false)));
     Ok(())
 }
 

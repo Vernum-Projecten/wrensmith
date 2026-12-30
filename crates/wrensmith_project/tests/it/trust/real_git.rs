@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -15,7 +15,7 @@ use proptest::test_runner::{TestCaseError, TestRunner};
 use wrensmith_project::trust::{GitPlace, GitTree, GitTrust, SettingKind, TrustFile};
 use wrensmith_project::{Build, Folders};
 
-use crate::{Outcome, link, write};
+use crate::{Outcome, link, time_is_over, write};
 
 use super::place::{GAME, question};
 
@@ -580,15 +580,9 @@ fn a_name_with_more_than_one_meaning_never_leads_elsewhere() {
     );
 }
 
-/// So long the test looks for new layouts, whatever number of cases is asked for.
-///
-/// Each case starts the real Git several times, and a slow computer needs ten times as long for that as a
-/// fast one. A test may take five minutes, so this leaves room for the last case and for making a layout
-/// that found something smaller. A layout that found something once stands in the test with the known
-/// ones, which always runs whole.
-const LONGEST: Duration = Duration::from_mins(2);
-
 /// Threat T-28: Git and we have to mean the same repository, or we say that we do not know.
+///
+/// A layout that found something once stands in the test with the known ones, which always runs whole.
 #[test]
 fn we_find_the_repository_that_git_finds() -> Outcome {
     let (same, tried) = (Cell::new(0_u32), Cell::new(0_u32));
@@ -603,7 +597,7 @@ fn we_find_the_repository_that_git_finds() -> Outcome {
         ..ProptestConfig::default()
     });
     runner.run(&layout(), |layout| {
-        if start.elapsed() > LONGEST {
+        if time_is_over() {
             return Ok(());
         }
         tried.set(tried.get() + 1);

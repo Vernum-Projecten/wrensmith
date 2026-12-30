@@ -10,7 +10,7 @@
 mod tests;
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -26,6 +26,10 @@ use super::picture::check_picture;
 
 /// The deepest that the parts of a model stand inside each other. Bevy calls itself for each one.
 const DEEPEST: usize = 256;
+
+/// The most parts that all scenes of a model make, as many as a scene may have. A part with two
+/// places doubles what is in it, so 34 parts could make thousands of millions.
+const MOST_PARTS: u64 = 1_000_000;
 
 /// The most that a whole model unpacks to, 8 GiB. That is a hundred textures of 4096 by 4096 with
 /// room for shapes, and more than most graphics cards hold.
@@ -110,8 +114,11 @@ struct Model<'a, B> {
 }
 
 impl<B: Beside> Model<'_, B> {
-    /// Checks that each part stands in one place, as glTF asks for, and not too deep. Returns how
-    /// many parts all scenes of the model make.
+    /// Checks that no part stands inside itself, and not too deep. Returns how many parts all
+    /// scenes of the model make.
+    ///
+    /// In glTF each part has one place. Bevy also draws a part that has more of them, once for
+    /// each, and models that many people use have such parts. So all places count.
     fn check_tree(&self) -> Result<u64, Beyond> {
         let nodes = &self.root.nodes;
         let children = |node: usize| {
@@ -119,31 +126,36 @@ impl<B: Beside> Model<'_, B> {
             let children = children.into_iter().flatten().map(Index::value);
             children.filter(|child| *child < nodes.len())
         };
-        let mut is_inside = vec![false; nodes.len()];
+        // For each part, the places that are not looked at yet and how deep the deepest one is.
+        let mut places = vec![(0_usize, 1_usize); nodes.len()];
         for child in (0..nodes.len()).flat_map(children) {
-            if let Some(is_inside) = is_inside.get_mut(child)
-                && std::mem::replace(is_inside, true)
-            {
-                return Err(Beyond::NoTree);
+            if let Some((left, _)) = places.get_mut(child) {
+                *left = left.saturating_add(1);
             }
         }
-        // With one place for each, every part comes once. A circle has no part outside.
-        let outside = is_inside.iter().enumerate();
-        let outside = outside.filter_map(|(node, inside)| (!inside).then_some(node));
+        let outside = places.iter().enumerate();
+        let outside = outside.filter_map(|(node, (left, _))| (*left == 0).then_some(node));
+        // Each part comes after all that hold it. One in a circle never comes.
         let mut order: Vec<usize> = outside.collect();
-        let (mut start, mut depth) = (0, 0_usize);
-        while start < order.len() {
-            depth = depth.saturating_add(1);
+        let mut next = 0;
+        while let Some(node) = order.get(next).copied() {
+            next = next.saturating_add(1);
+            let depth = places.get(node).map_or(1, |(_, depth)| *depth);
             if depth > DEEPEST {
                 return Err(Beyond::Depth { most: DEEPEST });
             }
-            let level = order.get(start..).unwrap_or_default();
-            let below: Vec<usize> = level.iter().copied().flat_map(children).collect();
-            start = order.len();
-            order.extend(below);
+            for child in children(node) {
+                if let Some((left, deepest)) = places.get_mut(child) {
+                    *deepest = depth.saturating_add(1).max(*deepest);
+                    *left = left.saturating_sub(1);
+                    if *left == 0 {
+                        order.push(child);
+                    }
+                }
+            }
         }
         if order.len() < nodes.len() {
-            return Err(Beyond::NoTree);
+            return Err(Beyond::Circle);
         }
         let mut parts = vec![0_u64; nodes.len()];
         for node in order.into_iter().rev() {
@@ -153,17 +165,16 @@ impl<B: Beside> Model<'_, B> {
                 *parts = below.saturating_add(self.parts_of(node));
             }
         }
-        let mut all = 0_u64;
-        for scene in &self.root.scenes {
-            let mut seen = BTreeSet::new();
-            for root in scene.nodes.iter().map(Index::value) {
-                if is_inside.get(root) == Some(&true) || !seen.insert(root) {
-                    return Err(Beyond::NoTree);
-                }
-                all = all.saturating_add(parts.get(root).copied().unwrap_or(0));
-            }
+        let outside = self.root.scenes.iter().flat_map(|scene| &scene.nodes);
+        let all = outside.filter_map(|node| parts.get(node.value()));
+        let parts = all.copied().fold(0, u64::saturating_add);
+        if parts > MOST_PARTS {
+            return Err(Beyond::Parts {
+                parts,
+                most: MOST_PARTS,
+            });
         }
-        Ok(all)
+        Ok(parts)
     }
 
     /// Returns how many things Bevy makes for a node: one for itself and one for each piece of its

@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::{copy_to_new_file, create_private_folder, flush_file, move_to_free_name};
+use wrensmith_project::{copy_to_new_file, create_private_folder, flush_file, move_to_free_place};
 
 use super::change::is_nothing;
 use super::journal::Found;
@@ -65,7 +65,7 @@ pub(super) fn give_back(root: &Path, found: &Found) -> io::Result<Given> {
 
 /// Moves something to a free name, or copies it when that is on another disk. Then it says what.
 fn bring(at: &Path, to: &Path) -> io::Result<Option<Entry>> {
-    match move_to_free_name(at, to) {
+    match move_to_free_place(at, to) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => copy(at, to).map(Some),
         moved => moved.map(|()| None),
     }
@@ -97,7 +97,7 @@ fn copy(at: &Path, to: &Path) -> io::Result<Entry> {
     let read = Hash::reading(file, || true)?;
     let (hash, size) = read.ok_or(io::ErrorKind::Interrupted)?;
     fs::set_permissions(&copy, found.permissions())?;
-    move_to_free_name(&copy, to)?;
+    move_to_free_place(&copy, to)?;
     Ok(Entry::File {
         hash,
         size,

@@ -112,9 +112,32 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 ```
 
-**What works today.** The frame has its bars, its panels, layouts and the command palette. The
-app has no panels of its own yet, so the window of a project shows its [build](#from-the-first-start-to-a-built-game).
-A bar shows only what works, so the one at the bottom is not there yet.
+**What works today.** The frame has its bars, its panels, layouts and the command palette. A
+project opens in it with these panels. A bar shows only what works.
+
+- **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
+  tab in the middle. The tabs open again with the project. `Mod+W` closes one while it has the
+  focus, and a middle click does too.
+- **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
+  about the project.
+- **Problems**, at the bottom, has what the compiler says. The numbers in the bar at the bottom go
+  there.
+
+The tab of a scene has its 3D view. It needs no build of the game, and nothing of it runs before the
+person trusts the project. The engine draws one scene at a time, which is the one in use. While
+there is no picture, a card in the tab says why:
+
+| State | What the card offers |
+| --- | --- |
+| The 3D view starts, or opens the scene | Nothing. It goes on by itself |
+| It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
+| It stopped five times in a row, or cannot start | The reason, and "Start it again" |
+| The engine says that it stopped because of this scene, or it stopped twice in a row while it opened it | The scene stays closed until "Open it again" |
+| Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
+| The scene has a mistake or is gone | The reason with the line, and "Open it again" |
+| It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
+| The project is not trusted | "Look and decide" |
+| Another scene is in the 3D view | "Show this one" |
 
 **Panels**
 
@@ -162,6 +185,7 @@ bottom.
 | What | How |
 | --- | --- |
 | A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu, the layout button and the palette get it by themselves |
+| A tab for one kind of file | `documents::add(kind, build, cx)` at the start of the app. `documents::Open` opens a file. The layout of the project keeps the open ones, and a layout with a name leaves them out |
 | A part of a bar | `bars::add(Spot::Errors, build, cx)`, with the `Spot` that is meant for it. It redraws when its own view changes. Words at the bottom use `StatusWords`, which ends with dots when there is no room, and has all the words in its tooltip and its name |
 | A command | `item` or `item_with_keys` of `Menus`, in `add_items` of the feature. `command` and `command_with_keys` add one that stands only in the palette |
 
@@ -290,8 +314,9 @@ longer than 3 seconds is named in a message.
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
 found 271 components and 45 resources, with these kinds of values in them. The field follows
 from the type, so the components of a game work the same way. The design has
-[every kind of value](design/README.md#every-kind-of-value) on one screen, and the
-[rare kinds](design/README.md#rare-kinds-of-value) on another. Our names and groups are in
+[every kind of value](design/README.md#every-kind-of-value) on one screen, the
+[rare kinds](design/README.md#rare-kinds-of-value) on another, and
+[what opens](design/README.md#fields-that-open) when you click a field on a third. Our names and groups are in
 [`data/bevy/parts.toml`](https://github.com/Vernum-Projecten/wrensmith/blob/main/data/bevy/parts.toml).
 
 | Kind of value | How the inspector shows it |
@@ -302,8 +327,8 @@ from the type, so the components of a game work the same way. The design has
 | Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
 | Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
 | Loudness | Decibels, or 0 to 1 after a click on the unit |
-| Colour | A picker with transparency. Values above 1 are allowed, because glow uses them |
-| Curve | A line with points that you drag, and the numbers of the chosen point |
+| Colour | A picker with a colour field, sliders and ready colours. It has opacity, the code of the colour, a pipette for the 3D view, the colours of the project and those used last. For glow, a switch allows values brighter than white |
+| Curve | A line with points that you drag, the numbers of the chosen point, and ready curves to begin with |
 | Columns and rows of a grid | Rows you can add and move, each with a size: fixed, a share, or as needed |
 | Yes or no per direction | A check box for each direction |
 | Table of numbers that moves a picture | Moved, repeat and turned |
@@ -321,8 +346,8 @@ from the type, so the components of a game work the same way. The design has
 | Link to a file that is gone | The old name in red, to choose another |
 | Time | Seconds |
 | Sizes of game menus | A number with its unit, such as pixels or percent |
-| Layers | A list of names with check marks |
-| File | A field that takes only the right kind, with a preview |
+| Layers | A list of names with check marks, and a way to name them |
+| File | A field that takes only the right kind, with a preview. It opens a list with a search, and can make a new one |
 | Link to another thing | Its name. Click to go there, or pick one in the 3D view |
 | Component without values | Only its name. Being there is what it does |
 | Worked out by Bevy | Shown, and locked |

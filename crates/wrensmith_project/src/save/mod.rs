@@ -5,6 +5,7 @@
 
 mod aside;
 mod flush;
+mod free;
 mod lock;
 mod real;
 mod swap;
@@ -21,9 +22,10 @@ use std::time::Duration;
 use tempfile::{Builder, NamedTempFile};
 
 pub(crate) use aside::{Copied, copy_aside};
+pub use free::move_to_free_place;
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
 pub use real::{Links, copy_to_new_file, open_real_file};
-pub use swap::{move_to_free_name, swap};
+pub use swap::swap;
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";
@@ -90,7 +92,8 @@ pub enum SaveError {
 
 /// What [`save_if`] did.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Saving {
+pub enum Saving {
+    /// The new file is there.
     Saved,
     /// The check just before the replacement said no, and the old file stayed.
     Stopped,
@@ -125,13 +128,20 @@ pub fn create_private_folder(folder: &Path) -> io::Result<()> {
     builder.create(folder)
 }
 
-/// Like [`save`], and asks `last_look` just before the old file goes. An error or `false`
-/// leaves the old file.
-pub(crate) fn save_if<E: From<SaveError>>(
+/// Like [`save`], and asks `last_look` just before the old file goes.
+///
+/// So a caller can notice that another program changed the file in the meantime. While a program
+/// holds the file on Windows, it asks again before each new try.
+///
+/// # Errors
+///
+/// Returns an error like [`save`], or the one of `last_look`. An error or `false` leaves the old
+/// file.
+pub fn save_if<E: From<SaveError>>(
     path: &Path,
     contents: &[u8],
     access: Access,
-    last_look: impl FnOnce() -> Result<bool, E>,
+    mut last_look: impl FnMut() -> Result<bool, E>,
 ) -> Result<Saving, E> {
     let target = target::follow(path).map_err(|source| SaveError::Lookup {
         path: path.to_owned(),
@@ -152,15 +162,14 @@ pub(crate) fn save_if<E: From<SaveError>>(
     };
     let temporary = temporary_file(&target, folder, access).map_err(write_error)?;
     fill(&temporary, contents, existing).map_err(write_error)?;
-    if !last_look()? {
-        return Ok(Saving::Stopped);
-    }
-    replace(temporary, &target).map_err(|source| SaveError::Replace {
-        path: target.clone(),
-        source,
+    let saving = replace(temporary, &target, &mut last_look)?.map_err(|source| {
+        let path = target.clone();
+        SaveError::Replace { path, source }
     })?;
-    flush_folder(folder);
-    Ok(Saving::Saved)
+    if saving == Saving::Saved {
+        flush_folder(folder);
+    }
+    Ok(saving)
 }
 
 fn create_folder(folder: &Path, access: Access) -> io::Result<()> {
@@ -244,22 +253,67 @@ fn fill(
     flush::flush(file)
 }
 
-fn replace(temporary: NamedTempFile, target: &Path) -> io::Result<()> {
+/// Puts the finished file in the place of the old one, when the caller still wants it.
+fn replace<E>(
+    temporary: NamedTempFile,
+    target: &Path,
+    last_look: &mut impl FnMut() -> Result<bool, E>,
+) -> Result<io::Result<Saving>, E> {
     // `keep` also clears the mark for temporary files on Windows. The file is closed first,
     // because Windows may refuse to rename an open one.
-    let (file, path) = temporary.keep().map_err(|error| error.error)?;
+    let (file, path) = match temporary.keep() {
+        Ok(kept) => kept,
+        Err(error) => return Ok(Err(error.error)),
+    };
     drop(file);
-    let renamed = with_patience(is_held, thread::sleep, || fs::rename(&path, target));
-    if renamed.is_err() {
+    let rename = || fs::rename(&path, target);
+    let saving = look_and_try(is_held, thread::sleep, last_look, rename);
+    if !matches!(saving, Ok(Ok(Saving::Saved))) {
         drop(fs::remove_file(&path));
     }
-    renamed
+    saving
+}
+
+/// Looks before every try, because a file that is held can also change while we wait.
+///
+/// The program that holds the file can keep us from looking at it too. So after a try that was
+/// refused, a look that fails waits as well.
+fn look_and_try<E>(
+    is_temporary: impl Fn(&io::Error) -> bool,
+    mut pause: impl FnMut(Duration),
+    last_look: &mut impl FnMut() -> Result<bool, E>,
+    mut attempt: impl FnMut() -> io::Result<()>,
+) -> Result<io::Result<Saving>, E> {
+    let mut pauses = PAUSES.into_iter();
+    let mut was_held = false;
+    loop {
+        let refused = match last_look() {
+            Ok(false) => return Ok(Ok(Saving::Stopped)),
+            Ok(true) => match attempt() {
+                Ok(()) => return Ok(Ok(Saving::Saved)),
+                Err(error) => {
+                    was_held = is_temporary(&error);
+                    Ok(Err(error))
+                }
+            },
+            Err(error) => Err(error),
+        };
+        match pauses.next() {
+            Some(milliseconds) if was_held => pause(Duration::from_millis(milliseconds)),
+            _ => return refused,
+        }
+    }
 }
 
 /// Gives a finished folder its name. An empty folder of that name makes room for it.
 ///
-/// A folder with something in it stays, also when it got that in the last moment.
-pub(crate) fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
+/// A folder with something in it stays, also when it got that in the last moment. Both have to lie on the
+/// same disk.
+///
+/// # Errors
+///
+/// Returns what the system answered. The finished folder is still where it was.
+pub fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
     with_patience(is_held, thread::sleep, || {
         if cfg!(windows) && target.is_dir() {
             // Windows moves no folder to a name that is taken. This fails when it is not empty.

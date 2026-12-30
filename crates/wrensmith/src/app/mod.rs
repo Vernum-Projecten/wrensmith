@@ -23,7 +23,7 @@ use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::{
     APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, home, language, messages,
-    opening, palette, preferences, project, projects, tasks, theme, tools, window,
+    opening, palette, preferences, project, projects, scenes, tasks, theme, tools, window,
 };
 
 pub use icons::Icons;
@@ -53,6 +53,7 @@ pub fn run() {
             tracing::debug!(milliseconds = milliseconds(started), "the files are read");
             application().with_assets(Icons).run(move |cx| {
                 start(cx);
+                add_panels(cx);
                 if let Some(folders) = &folders {
                     connect_tools(folders, Outside::usual(folders), cx);
                 }
@@ -89,6 +90,7 @@ fn begin_in(folders: &Folders, outside: Option<io::Result<Outside>>, cx: &mut Ap
         Beginning::HandedOver => {}
         Beginning::AlreadyOpen(why) => already_open::open(why, cx).detach(),
         Beginning::First(begun) => {
+            add_panels(cx);
             if let Some(outside) = outside {
                 connect_tools(folders, outside, cx);
             }
@@ -197,6 +199,12 @@ pub fn start(cx: &mut App) {
         }
     })
     .detach();
+}
+
+/// Adds the panels that the app has from the start. The window of each project shows them.
+fn add_panels(cx: &mut App) {
+    project::add_panels(cx);
+    scenes::add_panels(cx);
 }
 
 /// Adds the items of every feature that the app has from the start.

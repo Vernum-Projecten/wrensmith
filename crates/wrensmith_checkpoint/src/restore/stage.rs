@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use wrensmith_project::{copy_to_new_file, flush_file, flush_folder, move_to_free_name};
+use wrensmith_project::{copy_to_new_file, flush_file, flush_folder, move_to_free_place};
 
 use super::plan::{Plan, Put, WhyKept};
 use crate::contents::{Contents, Hash};
@@ -186,8 +186,8 @@ impl Stage {
         let mut name = folder.path.file_name().unwrap_or_default().to_owned();
         name.push("-probe");
         let there = root.join(above).join(name);
-        move_to_free_name(&probe, &there)?;
-        let back = move_to_free_name(&there, &probe);
+        move_to_free_place(&probe, &there)?;
+        let back = move_to_free_place(&there, &probe);
         if back.is_err() {
             drop(fs::remove_file(&there));
         }

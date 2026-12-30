@@ -46,6 +46,9 @@ flowchart TB
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
   BUILD["wrensmith_build"]
+  GIT["wrensmith_git"]
+  SCENE["wrensmith_scene"]
+  BSN["wrensmith_bsn"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -60,6 +63,9 @@ flowchart TB
   LINK --> PRJ
   LSP --> PRJ
   ENG --> LINK
+  ENG --> SCENE
+  SCENE --> BSN
+  SCENE --> PRJ
   MCP --> LINK
   AG --> PRJ
   CHK --> PRJ
@@ -70,6 +76,11 @@ flowchart TB
   APP --> BUILD
   BUILD --> PROC
   BUILD --> PRJ
+  APP --> GIT
+  GIT --> BUILD
+  GIT --> LINK
+  GIT --> PROC
+  GIT --> PRJ
   TERM --> PROC
   AG --> PROC
   LSP --> PROC
@@ -88,6 +99,12 @@ flowchart TB
   `TrustedProject`, which only an answer of the user gives.
 - `wrensmith_checkpoint` reads and writes the files of a project by itself and starts no program, so it
   does not use `wrensmith_process`.
+- `wrensmith_git` works with the repository of a project, through the Git of the computer. Nothing else
+  runs Git over the files of a project, because each command needs the care of
+  [ADR 0035](adr/0035-git-in-the-app.md).
+- `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
+  scene. A game uses that one too, so it stays small and uses none of our crates
+  ([ADR 0042](adr/0042-scene-document.md)).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in

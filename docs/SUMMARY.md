@@ -68,3 +68,4 @@
   - [0039: Scenes are `.bsn` files](adr/0039-scene-files.md)
   - [0040: The compiler for DirectX 12](adr/0040-directx-compiler.md)
   - [0041: No parts of another editor in our engine](adr/0041-no-jackdaw.md)
+  - [0042: A scene is a document that keeps every byte](adr/0042-scene-document.md)

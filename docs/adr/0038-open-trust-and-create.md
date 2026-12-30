@@ -168,9 +168,9 @@ folder. It left open what happens when the files change afterwards.
 13. **A repository inside the project that no file names cannot be found without Git.** Git can run its
     `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as
     [ADR 0007](0007-git-checkpoints.md) first proposed it, it does so from the second time on. Leaving submodules out
-    of the settings is therefore no protection. The command itself has to leave such a folder out, as
-    in `git add -A -- . ':(exclude)folder'`. Every part of the app that runs Git over the files of a
-    project has to do that, and to prove it with a test.
+    of the settings is therefore no protection for that command. Only `wrensmith_git` runs Git over the
+    files of a project. It never uses `git add -A`, and proves with a test that no command enters such a
+    folder ([ADR 0035](0035-git-in-the-app.md)).
 14. Adapters of a project lie in the folder `wrensmith-adapters`, one TOML file each. They do not lie
     in `.wrensmith`, which Git ignores and which you can delete.
 

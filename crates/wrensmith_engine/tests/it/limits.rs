@@ -64,7 +64,7 @@ const MODEL: &str = "bevy_world_serialization::components::WorldAssetRoot(\"a.gl
 
 /// Each of these parts holds the next one twice, so Bevy would make billions.
 #[test]
-fn a_model_that_is_no_tree_is_refused() -> Outcome {
+fn a_model_whose_parts_double_is_refused() -> Outcome {
     let nodes: Vec<_> = (1..34)
         .map(|next| format!("{{\"children\":[{next},{next}]}}"))
         .collect();
@@ -72,7 +72,12 @@ fn a_model_that_is_no_tree_is_refused() -> Outcome {
         "{{\"asset\":{{\"version\":\"2.0\"}},\"scenes\":[{{\"nodes\":[0]}}],\"nodes\":[{},{{}}]}}",
         nodes.join(",")
     );
-    refuses("a.gltf", model.as_bytes(), MODEL, ReasonCode::ModelNotATree)
+    refuses(
+        "a.gltf",
+        model.as_bytes(),
+        MODEL,
+        ReasonCode::ModelTooManyParts,
+    )
 }
 
 /// It would take 10 GB, from 600 bytes.

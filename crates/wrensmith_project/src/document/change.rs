@@ -149,7 +149,7 @@ fn change_with(
         }
         let mut copy = None;
         let saving = save_if(path, &new, access, || {
-            let is_the_same = || read_bytes(path).is_ok_and(|now| now == before.bytes);
+            let is_the_same = || Ok(read_bytes(path)? == before.bytes);
             before.last_look(path, &mut copy, is_the_same)
         });
         match saving {
@@ -207,34 +207,42 @@ impl Before {
 
     /// Checks that nobody saved the file since it was read, and keeps the old bytes.
     ///
-    /// The copy is made this late so that a new try does not leave one more behind.
+    /// The copy is made this late so that a new try does not leave one more behind. While another
+    /// program holds the file, this is asked several times, and one copy is enough.
     pub(super) fn last_look(
         &self,
         path: &Path,
         copy: &mut Option<Copied>,
-        mut is_the_same: impl FnMut() -> bool,
+        mut is_the_same: impl FnMut() -> io::Result<bool>,
     ) -> Result<bool, ChangeError> {
-        if !is_the_same() {
-            return Ok(false);
-        }
-        let label = match &self.keep {
-            None => return Ok(true),
-            Some(Keep::Broken) => "broken".to_owned(),
-            Some(Keep::OldVersion(version)) => format!("version-{version}"),
+        let mut look = || {
+            is_the_same().map_err(|source| ChangeError::Unreadable {
+                path: path.to_owned(),
+                source,
+            })
         };
-        let bytes = self.bytes.as_deref().unwrap_or_default();
-        let made = copy_aside(path, &label, bytes).map_err(|source| ChangeError::Keep {
-            path: path.to_owned(),
-            source,
-        })?;
-        // Making the copy took time.
-        if is_the_same() {
+        let mut goes_on = look()?;
+        if goes_on
+            && copy.is_none()
+            && let Some(keep) = &self.keep
+        {
+            let label = match keep {
+                Keep::Broken => "broken".to_owned(),
+                Keep::OldVersion(version) => format!("version-{version}"),
+            };
+            let bytes = self.bytes.as_deref().unwrap_or_default();
+            let made = copy_aside(path, &label, bytes).map_err(|source| ChangeError::Keep {
+                path: path.to_owned(),
+                source,
+            })?;
             *copy = Some(made);
-            Ok(true)
-        } else {
-            made.undo();
-            Ok(false)
+            // Making the copy took time.
+            goes_on = look()?;
         }
+        if !goes_on && let Some(copy) = copy.take() {
+            copy.undo();
+        }
+        Ok(goes_on)
     }
 
     fn changed(self, copy: Option<Copied>) -> Changed {

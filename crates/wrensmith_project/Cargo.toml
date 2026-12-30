@@ -28,7 +28,8 @@ thiserror.workspace = true
 toml_edit.workspace = true
 
 # `nix` says who the user is, and gives the name of another one. `rustix` has the second way of macOS
-# to flush a file, exchanges two files in one step and copies one without taking room.
+# to flush a file, a move that writes over nothing, an exchange of two files in one step and a copy
+# without taking room.
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 rustix.workspace = true

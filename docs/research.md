@@ -593,6 +593,41 @@ Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing wa
   change of colour. <https://brand.github.com/foundations/logo> The rules of GitLab could not be
   read.
 
+### What Git does, tried out
+
+Read in the documentation of [Git 2.98.0](https://github.com/git/git/tree/v2.98.0/Documentation) and tried
+on 30 December 2026 on macOS, with Git 2.54.0 of Apple and with 2.34.1 that we built.
+
+- `status --porcelain=v2 -z` keeps its form for programs, and `GIT_OPTIONAL_LOCKS=0` keeps it from writing the
+  index. <https://git-scm.com/docs/git-status> and <https://git-scm.com/docs/git>
+- A repository inside the project with `core.fsmonitor` had its program started by `status`, `diff-index -p`,
+  `switch` without `--quiet`, `add -A`, a `commit` with nothing in it, and `rebase` of 2.34.1. It was not
+  started by `update-index --stdin`, `reset -- path` and `restore`.
+- `diff.ignoreSubmodules=dirty` stops all of these but `add -A`. `ignore = none` in `.gitmodules` is stronger than
+  that setting: `git merge` runs `git stash create`, which then enters the submodule. Only
+  `submodule.<name>.ignore` on the command line is stronger again.
+  <https://git-scm.com/docs/gitmodules>
+- `--config-env` takes a setting whose name has a `=`. Git 2.34.1 has it too.
+- `switch --no-overwrite-ignore` and a merge that only goes forward refuse to write over an ignored file. A
+  real merge and a rebase write over it all the same. <https://git-scm.com/docs/git-merge>
+- `user.useConfigOnly=true` ends a commit without a name with code 128. Without it Git takes the name of the
+  computer. <https://git-scm.com/docs/git-config#Documentation/git-config.txt-useruseConfigOnly>
+- `GIT_TRACE2_EVENT` names each hook with its code. <https://git-scm.com/docs/api-trace2>
+- `push --porcelain` has one line for each branch, with a sign for refused. A hook here that says no gives no
+  line. <https://git-scm.com/docs/git-push#_output>
+- `GIT_REFLOG_ACTION` names the entry of a commit in the log of `HEAD`. The entry has the commit before, which
+  Git compares under its lock. <https://git-scm.com/docs/git-update-ref#_logging_updates>
+- `checkout-index` without `--force` writes over nothing, and `--prefix` writes into another folder.
+  <https://git-scm.com/docs/git-checkout-index>
+- Git compares a file again when it is not older than the index, so a copy of an index needs the time of the
+  original. <https://git-scm.com/docs/racy-git>
+- `SSH_ASKPASS_REQUIRE=force` makes SSH ask through a program also when there is a terminal. OpenSSH has it
+  since 8.4. <https://man.openbsd.org/ssh.1#SSH_ASKPASS_REQUIRE> An older one asks that way when it has no
+  terminal, which is so in the app.
+- A repository with 20,000 files, on a Mac under heavy load, with a release build: 60 ms for the state without a
+  change, 195 ms with 200 changed and 5,000 new files, 1.1 s to commit one part of a file, 2.6 s to commit 5,199
+  files. 501 branches here and 501 on a server were listed in 0.3 s.
+
 ## Libraries for games
 
 Read on crates.io on 29 December 2026. None has been run.
@@ -1111,6 +1146,11 @@ Git 2.54:
   a name. macOS and Linux do neither. <https://doc.rust-lang.org/std/path/fn.absolute.html>
   <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> Git on Windows did the first in our
   tests, with a link in a `.git` file. Cargo takes `..` out itself, on every system.
+- Moving a file without writing over another one, read on 2026-12-30: `renameat2` with `RENAME_NOREPLACE`
+  on Linux (<https://man7.org/linux/man-pages/man2/rename.2.html>), `renamex_np` with `RENAME_EXCL` in the
+  manual of macOS, and `MoveFileExW` without a flag on Windows
+  (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
+  library has only `std::fs::rename`, which replaces.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
@@ -1323,6 +1363,57 @@ of them changes. We did not measure how much that saves.
   <https://github.com/rust-lang/rust/issues/121478>
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
+
+## The text of scenes
+
+Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b04567c04` and in version
+0.20.1. We also ran the reader. [ADR 0042](adr/0042-scene-document.md) has the state of each change.
+
+- The reader for files is the crate `bevy_bsn`, merged as `81f440285` on 15 October 2026. Nothing in
+  its folder changed since. There is no loader and no writer for it.
+  <https://github.com/bevyengine/bevy/pull/26043>
+- It has no comments, no `@` and `~`, no types in `<...>`, no `#Name` as a value, no values in round
+  brackets without a type, and no ranges. The macro has them all.
+  <https://docs.rs/bevy/0.20.1/bevy/scene/macro.bsn.html>
+- `-5` and `1e5` are refused, `1.0e999` becomes endless, and `trueish` becomes two signs. `\x` before
+  a letter of more than one byte can end the program. What is left over at the end is passed over
+  without a word. The open repairs are #27278, #27279 and #27280.
+- Neither the reader nor the macro has a form for a list of values, such as the points of a path.
+- The documentation says that files will not hold expressions of Rust, and that a name with a space
+  goes into the component `Name`. All names in one file belong together.
+- A thing in a scene has no lasting id. `#Name` counts only while a scene is made.
+- The macro takes commas and round brackets around things, and warns that they go. We refuse both and
+  say so.
+
+How long a scene takes, with 100,000 things in 15 MB, on a MacBook with an M5 Pro that was busy with other
+builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
+
+| What | Time |
+| --- | --- |
+| Open, or read by `wrensmith_bsn` alone | 0.13 s |
+| Write as text | 9 ms |
+| Set one value, the first time | 0.1 ms |
+| A step of a drag, of 1,000 | 5 microseconds, 73 at most |
+| Set a value of all things, and undo | 0.43 s, 0.06 s |
+| Rename or duplicate one thing | 68 ms, 49 ms |
+| Move half of the things | 0.24 s |
+| Remove all things, and undo | 0.11 s, 0.05 s |
+| Read the file again with one new thing | 0.43 s |
+| Make recovery data after the last removal, and open it | 0.03 s, 0.25 s |
+
+An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
+
+## The Figma server for AI tools
+
+Checked on 30 December 2026. `.mcp.json` holds the address of Figma's own server and no key. Each person signs
+in with their own account.
+
+- The server can read a file, and it can write layers into one.
+  <https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/>
+- A Starter plan, and a View or Collab seat, may read 20 times a month. Some tools that write do not count.
+  <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
+- A file can be opened to anyone, to view or to edit.
+  <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
 ## Still to verify
 

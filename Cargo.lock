@@ -11985,6 +11985,7 @@ dependencies = [
  "proptest",
  "rust-i18n",
  "schemars",
+ "semver",
  "serde",
  "serde_json",
  "signal-hook",
@@ -11996,8 +11997,20 @@ dependencies = [
  "winsafe",
  "wrensmith_build",
  "wrensmith_desktop",
+ "wrensmith_link",
  "wrensmith_process",
  "wrensmith_project",
+]
+
+[[package]]
+name = "wrensmith_bsn"
+version = "0.0.0"
+dependencies = [
+ "memchr",
+ "nom 8.0.0",
+ "proptest",
+ "thiserror 2.0.27",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -12074,6 +12087,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_git"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tracing",
+ "wrensmith_build",
+ "wrensmith_link",
+ "wrensmith_process",
+ "wrensmith_project",
+]
+
+[[package]]
 name = "wrensmith_link"
 version = "0.0.0"
 dependencies = [
@@ -12135,6 +12164,20 @@ dependencies = [
  "toml_edit 0.25.22+spec-1.1.0",
  "winapi-util",
  "winsafe",
+]
+
+[[package]]
+name = "wrensmith_scene"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "rmp-serde",
+ "serde",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.27",
+ "wrensmith_bsn",
+ "wrensmith_project",
 ]
 
 [[package]]

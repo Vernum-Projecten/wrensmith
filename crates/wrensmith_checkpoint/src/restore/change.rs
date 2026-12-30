@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use wrensmith_project::{
-    Links, create_private_folder, flush_folder, move_to_free_name, open_real_file, swap,
+    Links, create_private_folder, flush_folder, move_to_free_place, open_real_file, swap,
 };
 
 use super::plan::{Old, Plan, Put, WhyKept};
@@ -153,7 +153,7 @@ impl<'a> Change<'a> {
             Present::Something(_) => {}
         }
         let aside = self.stage.at(path, "-old")?;
-        match move_to_free_name(&full, &aside) {
+        match move_to_free_place(&full, &aside) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Taken::Gone),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
                 return Ok(Taken::Kept(WhyKept::Locked));
@@ -164,7 +164,7 @@ impl<'a> Change<'a> {
             return Ok(Taken::Gone);
         }
         // Somebody wrote to it in the last moment.
-        move_to_free_name(&aside, &full)?;
+        move_to_free_place(&aside, &full)?;
         Ok(Taken::Kept(WhyKept::ChangedMeanwhile))
     }
 
@@ -205,7 +205,7 @@ impl<'a> Change<'a> {
                 Err(error) => return Err(error),
             }
         }
-        match move_to_free_name(&ready, &full) {
+        match move_to_free_place(&ready, &full) {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 return Ok(Taken::Kept(WhyKept::InTheWay));
             }
@@ -229,7 +229,7 @@ impl<'a> Change<'a> {
         let full = self.root.join(path);
         let ours = match swap(at, &full, &self.stage.at(path, "-new")?) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return move_to_free_name(at, &full);
+                return move_to_free_place(at, &full);
             }
             ours => ours?,
         };
@@ -254,7 +254,7 @@ impl<'a> Change<'a> {
                     Some(put) if put.replaces.is_some() => {
                         self.move_back(moved.path, put, &moved.at)?;
                     }
-                    _ => move_to_free_name(&moved.at, &self.root.join(moved.path))?,
+                    _ => move_to_free_place(&moved.at, &self.root.join(moved.path))?,
                 }
                 Ok(false)
             };

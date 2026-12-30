@@ -3,8 +3,15 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::thread;
 
+#[cfg(windows)]
+use super::free::from_windows;
+#[cfg(unix)]
+use super::free::is_unknown_here;
+use super::free::move_to_free_place;
+#[cfg(windows)]
 use super::{is_held, with_patience};
 
 /// Puts a file or link in the place of another one, and loses neither. It returns where the old one is.
@@ -26,29 +33,20 @@ pub fn swap(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// Gives a file, link or folder another name on the same disk, and never replaces anything.
-///
-/// # Errors
-///
-/// Returns [`io::ErrorKind::AlreadyExists`] when something has the name, or what the system answered.
-pub fn move_to_free_name(from: &Path, to: &Path) -> io::Result<()> {
-    with_patience(is_held, thread::sleep, || rename_to_free(from, to))
-}
-
 pub(super) fn set_aside(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
-    move_to_free_name(target, aside)?;
-    match move_to_free_name(new, target) {
+    move_to_free_place(target, aside)?;
+    match move_to_free_place(new, target) {
         Ok(()) => Ok(aside.to_owned()),
         Err(error) => {
             // The caller finds it at `aside` when even this does not work.
-            drop(move_to_free_name(aside, target));
+            drop(move_to_free_place(aside, target));
             Err(error)
         }
     }
 }
 
 /// Returns nothing when the disk cannot do it.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(unix)]
 fn at_once(new: &Path, target: &Path, _aside: &Path) -> io::Result<Option<PathBuf>> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     match renameat_with(CWD, new, CWD, target, RenameFlags::EXCHANGE) {
@@ -82,50 +80,7 @@ fn at_once(new: &Path, target: &Path, aside: &Path) -> io::Result<Option<PathBuf
     }
     // NOTE: Microsoft, ReplaceFileW; after error 1177 the old file has the name `aside` already.
     if is_there(aside) && !is_there(target) {
-        drop(move_to_free_name(aside, target));
+        drop(move_to_free_place(aside, target));
     }
     Ok(None)
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn rename_to_free(from: &Path, to: &Path) -> io::Result<()> {
-    use rustix::fs::{CWD, RenameFlags, renameat_with};
-    match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-        Ok(()) => Ok(()),
-        Err(error) if is_unknown_here(error) => rename_after_a_look(from, to),
-        Err(error) => Err(error.into()),
-    }
-}
-
-#[cfg(windows)]
-fn rename_to_free(from: &Path, to: &Path) -> io::Result<()> {
-    let (Some(from_name), Some(to_name)) = (from.to_str(), to.to_str()) else {
-        return rename_after_a_look(from, to);
-    };
-    // Without a flag, Windows refuses a name that is taken.
-    winsafe::MoveFileEx(from_name, Some(to_name), winsafe::co::MOVEFILE::default())
-        .map_err(from_windows)
-}
-
-/// For a disk that knows no better. Between the look and the rename somebody can take the name.
-fn rename_after_a_look(from: &Path, to: &Path) -> io::Result<()> {
-    match to.symlink_metadata() {
-        Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => std::fs::rename(from, to),
-        Err(error) => Err(error),
-    }
-}
-
-/// Whether the system or the disk does not know the request.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn is_unknown_here(error: rustix::io::Errno) -> bool {
-    use rustix::io::Errno;
-    // NOTE: rename(2) of Linux and of Apple; EINVAL also stands for a folder that would lie in itself,
-    // and the longer way refuses that too.
-    [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::INVAL, Errno::NOSYS].contains(&error)
-}
-
-#[cfg(windows)]
-fn from_windows(error: winsafe::co::ERROR) -> io::Error {
-    io::Error::from_raw_os_error(error.raw().cast_signed())
 }

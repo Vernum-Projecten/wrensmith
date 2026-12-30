@@ -7,6 +7,7 @@ use gpui_kit::{Action, SharedString, actions};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use super::documents::DOCUMENT_CONTEXT;
 use super::{PANELS, PanelKind, SIDES};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -42,6 +43,8 @@ actions!(
         FillWindow,
         /// Hides the panel. The View menu brings it back.
         Hide,
+        /// Closes the tab of a file.
+        CloseTab,
         /// Shows or hides the left side.
         ToggleLeftSide,
         /// Shows or hides the right side.
@@ -74,6 +77,11 @@ pub(super) fn add_panels(menus: &mut Menus, kinds: &[PanelKind]) {
 }
 
 pub(super) fn add_items(menus: &mut Menus) {
+    let close = Place(MenuName::File, 80, 5);
+    menus.item(close, Text::new("menu.file.close_tab"), CloseTab);
+    // The same keys close the window. The nearest part that knows them wins.
+    menus.shortcut("mod-w", Box::new(CloseTab), DOCUMENT_CONTEXT);
+
     let side = |order| Place(MenuName::View, SIDES, order);
     let text = Text::new("menu.view.left_side");
     menus.item(side(10), text, ToggleLeftSide);

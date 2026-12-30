@@ -15,7 +15,8 @@ use super::flush::flush_with;
 use super::swap::set_aside;
 use super::{
     Access, ChangeLock, LEFT_BEHIND, Links, PAUSES, SaveError, Saving, copy_aside,
-    copy_to_new_file, move_to_free_name, open_real_file, save, save_if, swap, with_patience,
+    copy_to_new_file, look_and_try, move_to_free_place, open_real_file, save, save_if, swap,
+    with_patience,
 };
 use crate::folders::{Build, Folders};
 
@@ -68,6 +69,46 @@ fn another_error_is_not_tried_again() {
     );
     assert!(result.is_err());
     assert_eq!(tries, 1);
+}
+
+/// Saves over a file that is held for two tries. `look` gets the number of the look.
+fn save_over_held(
+    mut look: impl FnMut(usize) -> Result<bool, &'static str>,
+) -> (Result<Result<Saving, io::ErrorKind>, &'static str>, usize) {
+    let (mut looks, mut tries) = (0, 0);
+    let answer = look_and_try(
+        |error| error.kind() == io::ErrorKind::ResourceBusy,
+        |_| {},
+        &mut || {
+            looks += 1;
+            look(looks)
+        },
+        || {
+            tries += 1;
+            if tries > 2 {
+                Ok(())
+            } else {
+                Err(io::ErrorKind::ResourceBusy.into())
+            }
+        },
+    );
+    let answer = answer.map(|saving| saving.map_err(|error| error.kind()));
+    (answer, tries)
+}
+
+/// On Windows a try can be two seconds after the first look.
+#[test]
+fn a_file_that_changes_while_it_is_held_is_not_replaced() {
+    assert_eq!(save_over_held(|_| Ok(true)), (Ok(Ok(Saving::Saved)), 3));
+    let changed = save_over_held(|look| Ok(look < 3));
+    assert_eq!(changed, (Ok(Ok(Saving::Stopped)), 2));
+    // Who holds the file can also keep us from reading it for a moment.
+    let unreadable = save_over_held(|look| if look == 2 { Err("held") } else { Ok(true) });
+    assert_eq!(unreadable, (Ok(Ok(Saving::Saved)), 3));
+    let broken = save_over_held(|_| Err("broken"));
+    assert_eq!(broken, (Err("broken"), 0));
+    let gone = save_over_held(|look| if look == 1 { Ok(true) } else { Err("gone") });
+    assert_eq!(gone, (Err("gone"), 1));
 }
 
 #[test]
@@ -220,22 +261,25 @@ fn two_files_change_places_and_none_is_lost() -> Outcome {
     Ok(())
 }
 
+fn is_taken<T>(answer: io::Result<T>) -> bool {
+    answer.is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists)
+}
+
 #[test]
 fn a_taken_name_is_never_replaced() -> Outcome {
     let folder = tempfile::tempdir()?;
     let [from, to] = ["from", "to"].map(|name| folder.path().join(name));
     fs::write(&from, "from")?;
     fs::write(&to, "to")?;
-    let taken = move_to_free_name(&from, &to);
-    assert!(taken.is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists));
+    assert!(is_taken(move_to_free_place(&from, &to)));
     let copied = copy_to_new_file(&from, &to, || true);
-    assert!(copied.is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists));
+    assert!(is_taken(copied));
     assert_eq!(
         (fs::read(&from)?, fs::read(&to)?),
         (b"from".into(), b"to".into())
     );
     fs::remove_file(&to)?;
-    move_to_free_name(&from, &to)?;
+    move_to_free_place(&from, &to)?;
     assert_eq!(fs::read(&to)?, b"from");
     assert!(copy_to_new_file(&to, &from, || true)?);
     assert_eq!(fs::read(&from)?, b"from");
@@ -280,6 +324,71 @@ fn a_read_only_file_goes_without_a_wait() -> Outcome {
     assert_eq!(
         (fs::read(&target)?, fs::read(&old)?),
         (b"new".into(), b"old".into())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_moves_to_a_free_place_only() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let (from, to) = (folder.path().join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    move_to_free_place(&from, &to)?;
+    assert!(!from.exists());
+    fs::write(&from, "two")?;
+    assert!(is_taken(move_to_free_place(&from, &to)));
+    assert_eq!(
+        (fs::read(&to)?, fs::read(&from)?),
+        (b"one".into(), b"two".into())
+    );
+    assert!(move_to_free_place(&from, &folder.path().join("none/to")).is_err());
+    assert!(from.exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_moves_itself_and_counts_as_something() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let (link, to) = (folder.path().join("link"), folder.path().join("to"));
+    std::os::unix::fs::symlink("nowhere", &link)?;
+    move_to_free_place(&link, &to)?;
+    assert_eq!(fs::read_link(&to)?, std::path::Path::new("nowhere"));
+    fs::write(&link, "a file")?;
+    assert!(is_taken(move_to_free_place(&link, &to)));
+    Ok(())
+}
+
+/// The file is in its new place then, and its old name stays too.
+#[cfg(unix)]
+#[test]
+fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = tempfile::tempdir()?;
+    let closed = folder.path().join("closed");
+    fs::create_dir_all(&closed)?;
+    let (from, to) = (closed.join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o500))?;
+    let moved = super::free::without_the_flag(&from, &to);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700))?;
+    moved?;
+    assert_eq!(fs::read(&to)?, b"one");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_disk_without_that_move_loses_nothing_either() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let (from, to) = (folder.path().join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    super::free::without_the_flag(&from, &to)?;
+    fs::write(&from, "two")?;
+    assert!(super::free::without_the_flag(&from, &to).is_err());
+    assert_eq!(
+        (fs::read(&to)?, fs::read(&from)?),
+        (b"one".into(), b"two".into())
     );
     Ok(())
 }

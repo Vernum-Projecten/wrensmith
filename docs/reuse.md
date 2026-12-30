@@ -5,7 +5,7 @@
 
 What already exists for each part of Wrensmith, checked on 2026-12-29.
 [ADR 0014](adr/0014-reuse.md) has the rules for copying. "Read" means that only
-the documentation and structure were looked at. Nothing has been copied yet.
+the documentation and structure were looked at. What is copied stands under "Copied".
 
 ## Best starting points
 
@@ -22,7 +22,7 @@ holds what Bevy does not have.
 | Installers, signing, notarization | [herdr-app](https://github.com/herdrdev/herdr-app) `51704c8`: `scripts/mac-sign`, `scripts/mac-dmg`, `scripts/install-linux` | Apache-2.0 | A working release route for macOS and Linux |
 | Code editor | [GPUI Kit](https://github.com/longbridge/gpui-kit) `22f7e12`: `examples/editor` | Apache-2.0 | Shows how to connect completion, errors and hover help. `rust-analyzer` runs as its own process |
 | Components, docking, diffs, themes | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Apache-2.0 | The base of the shell |
-| Scene files | Bevy's own reader for `.bsn` ([#26043](https://github.com/bevyengine/bevy/pull/26043)), see [ADR 0041](adr/0041-no-jackdaw.md) | MIT or Apache-2.0 | Until it is in, `jackdaw_bsn` reads scenes in the engine |
+| Scene files | Bevy's own reader for `.bsn` ([#26043](https://github.com/bevyengine/bevy/pull/26043)), see [ADR 0041](adr/0041-no-jackdaw.md) | MIT or Apache-2.0 | Our `wrensmith_bsn` is held against it ([ADR 0042](adr/0042-scene-document.md)). `jackdaw_bsn` still reads scenes in the engine, until that moves to `wrensmith_scene` |
 
 ## Worth reading for ideas
 
@@ -42,6 +42,25 @@ holds what Bevy does not have.
 | [FundaCAD](https://github.com/Paraxdev/FundaCAD), a CAD app in GPUI | AGPL-3.0 |
 | [farcaster](https://github.com/behzade/farcaster), an agent workspace | GPL-3.0 |
 | [bevy-gpui](https://github.com/r4ai/bevy-gpui), Bevy in GPUI | No licence found |
+
+## Copied
+
+| What | From | Licence | Where, and what changed |
+| --- | --- | --- | --- |
+| The reader for `.bsn` | [Bevy](https://github.com/bevyengine/bevy) `81f4402854f2e427bcf88b110123ba84e07c5457`, `crates/bevy_bsn` | MIT or Apache-2.0 | `crates/wrensmith_bsn/tests/it/bevy_bsn`, only in tests. Paths to modules, the form and two notes. It goes when Bevy 0.21 has the crate |
+| 46 scenes | [#24233](https://github.com/bevyengine/bevy/pull/24233) of Bevy at `1eee5d4630f2e1d50380f00c32e15b39b779529b` | MIT or Apache-2.0 | `crates/wrensmith_bsn/tests/scenes`, unchanged |
+
+## Looked at for scenes
+
+Read on 2026-12-30.
+
+| Part | Used | Not used, and why |
+| --- | --- | --- |
+| Reading `.bsn` | Our own, held against the reader of Bevy | The reader of Bevy itself drops comments and places, and has no limits ([ADR 0042](adr/0042-scene-document.md)) |
+| Letters of a name | `unicode-ident`, which `syn` and so the macro `bsn!` use | |
+| A tree that keeps every byte | Our own | [`rowan`](https://docs.rs/rowan) 0.17 and `tree-sitter` 0.27 hold a node for each sign, and the edits would still be ours |
+| Undo | Our own (ADR 0041) | [`undo`](https://docs.rs/undo/0.52.0/undo/) 0.52, of March 2025, has a list, merging and a limit for the number of steps. It has no author, no list of what changed and no limit for memory, and those are the work |
+| Recovery data | `rmp-serde` and `sha2`, which we had | |
 
 ## Looked at for opening and building a project
 
@@ -74,6 +93,18 @@ Read on 2026-12-30. No code was copied.
 | Exchanging two files, and a name that is never replaced | `rustix` on macOS and Linux, `winsafe` on Windows, both in `Cargo.lock` before | [`renamore`](https://crates.io/crates/renamore) 0.3.2 does only the second, and had its last release in July 2023. `atomicwrites` 0.4.4 has no exchange either |
 | Attributes of files | Nothing, and ADR 0007 says so | [`xattr`](https://crates.io/crates/xattr) 1.7.0 reads and writes them on macOS and Linux. Each file would need another question to the system |
 | Reading a changed file | The rule of Git for its index, with our own list | `gix-index` reads the index of the user, which says nothing about files that Git does not track |
+
+## Looked at for Git in the app
+
+Read on 2026-12-30. No code was copied.
+
+| Part | Used | Not used, and why |
+| --- | --- | --- |
+| Everything in a repository | The installed Git, 2.34 or newer | `gix` 0.91.0 cannot push. `git2` 0.22.0 holds libgit2, which is GPL-2.0 with a linking exception, runs no hooks by itself and has no Git LFS |
+| The state and the changes | The formats that Git promises to keep: `status --porcelain=v2 -z`, `diff-index` with patches, `for-each-ref --format` | `gix-status` would be a second opinion about filters, ends of lines and ignored files |
+| Questions for a password | `GIT_ASKPASS`, `SSH_ASKPASS` and `SSH_ASKPASS_REQUIRE` | A terminal of our own around Git. It would have to guess questions from text |
+| A hook that failed | `GIT_TRACE2_EVENT`, which names it with its code | The words of Git, which do not say it |
+| Rules for the name of a branch | The list of `git check-ref-format`, written again | Starting Git for each letter that somebody types. A random test holds ours against the real one |
 
 ## What this changes
 
