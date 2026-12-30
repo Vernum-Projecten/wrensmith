@@ -186,12 +186,14 @@ impl App {
         Ok(GitProgram::open(self.setup()?)?)
     }
 
+    pub(crate) fn variables(&self) -> Environment {
+        let variables = self.variables.iter();
+        let variables = variables.map(|(name, value)| (name.clone(), value.clone()));
+        variables.collect()
+    }
+
     pub(crate) fn setup(&self) -> Result<Setup, Box<dyn Error>> {
-        let environment: Environment = self
-            .variables
-            .iter()
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
+        let environment = self.variables();
         let helper = PathBuf::from(env!("CARGO_BIN_EXE_wrensmith_git_helper"));
         let mut setup =
             wrensmith_process::Setup::new(environment, helper.clone(), self.path("app/records"));

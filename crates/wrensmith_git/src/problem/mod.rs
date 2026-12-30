@@ -115,6 +115,7 @@ impl From<StartError> for GitError {
             StartError::Find(_) => Problem::NoGit,
             StartError::Git(NotForGit::Ended(ended)) => Problem::AskAboutTrust(ended),
             StartError::Git(_) => Problem::AskAboutTrust(TrustEnded::GitChanged),
+            StartError::Stopped => Problem::Stopped,
             other => Problem::DidNotStart(other),
         }
         .into()

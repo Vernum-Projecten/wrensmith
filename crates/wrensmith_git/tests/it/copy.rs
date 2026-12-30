@@ -295,6 +295,72 @@ fn ssh_asks_about_a_new_server_and_a_key() -> Answer {
     Ok(())
 }
 
+/// On macOS the app becomes each program, and something can hold it up there for long.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_git_that_starts_slowly_is_waited_for_and_never_missing() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::time::{Duration, Instant};
+    use wrensmith_git::{GitProgram, News};
+    let app = App::new()?;
+    let game = app.game()?;
+    let hangs = app.path("hangs");
+    app.write(
+        "slow-app",
+        format!(
+            "#!/bin/sh\n[ -f '{}' ] && exec sleep 1000\nexec '{}' \"$@\"\n",
+            hangs.display(),
+            env!("CARGO_BIN_EXE_wrensmith_git_helper")
+        ),
+    )?;
+    fs::set_permissions(app.path("slow-app"), fs::Permissions::from_mode(0o755))?;
+    let environment = app.variables();
+    let mut slow =
+        wrensmith_process::Setup::new(environment, app.path("slow-app"), app.path("slow"));
+    slow.asks_the_system = false;
+    slow.start_limit = Duration::from_secs(6);
+    let programs = std::sync::Arc::new(wrensmith_process::Programs::open(slow)?);
+    let setup = || -> Result<wrensmith_git::Setup, Box<dyn std::error::Error>> {
+        let mut setup = app.setup()?;
+        setup.programs = std::sync::Arc::clone(&programs);
+        Ok(setup)
+    };
+    let repository = GitProgram::open(setup()?)?.repository(&app.trust(&game.folder)?)?;
+    repository.state(&quiet())?;
+
+    fs::write(&hangs, "")?;
+    let Err(error) = GitProgram::open(setup()?) else {
+        return Err("it cannot start".into());
+    };
+    assert!(matches!(error, NoGit::NoAnswer(_)), "{error:?}");
+    assert_eq!(error.help(), []);
+    let slowly = Cell::new(0);
+    let hear = |news| {
+        if matches!(news, News::StartsSlowly) {
+            slowly.set(slowly.get() + 1);
+        }
+    };
+    let late = repository.state(&Watch::new(&hear, &|| true));
+    let Err(error) = late else {
+        return Err("it cannot start".into());
+    };
+    assert_eq!(error.problem().next_step(), NextStep::TryAgain, "{error:?}");
+    assert_eq!(slowly.get(), 1);
+    // The person stops the wait after the app told it.
+    slowly.set(0);
+    let begin = Instant::now();
+    let stopped = repository.state(&Watch::new(&hear, &|| slowly.get() == 0));
+    assert!(matches!(problem(stopped)?, Problem::Stopped));
+    assert!(
+        begin.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        begin.elapsed()
+    );
+    fs::remove_file(&hangs)?;
+    repository.state(&quiet())?;
+    Ok(())
+}
+
 #[test]
 fn without_git_the_app_says_how_to_get_it() -> Answer {
     use wrensmith_build::computer::{Help, State};

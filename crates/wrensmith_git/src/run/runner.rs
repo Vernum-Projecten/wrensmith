@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::cell::Cell;
 use std::io::{self, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
@@ -19,6 +20,9 @@ use crate::problem::{GitError, Problem};
 
 /// How often to look whether the command should stop.
 const LOOK: Duration = Duration::from_millis(20);
+
+/// A start that takes longer than this is told. Usually it takes some milliseconds.
+const SLOW: Duration = Duration::from_secs(2);
 
 /// How long Git may take to clean up when it is stopped.
 const ENDING: Duration = Duration::from_secs(5);
@@ -263,7 +267,13 @@ impl Runner {
         };
         let has_input = !order.input.is_empty();
         let start = self.complete(start, &order, door.as_ref(), events.as_deref())?;
-        let mut running = self.programs.start(start)?;
+        let (begin, is_told) = (Instant::now(), Cell::new(false));
+        let mut running = self.programs.start_while(start, &|| {
+            if begin.elapsed() > SLOW && !is_told.replace(true) {
+                watch.tell(News::StartsSlowly);
+            }
+            !self.has_to_stop(watch)
+        })?;
         listen(running.take_output(), &tell, Heard::Output)?;
         listen(running.take_errors(), &tell, Heard::Words)?;
         drop(tell);

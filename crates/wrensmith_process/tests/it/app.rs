@@ -37,6 +37,7 @@ fn forgets() -> Answer {
 #[cfg(target_os = "macos")]
 mod on_macos {
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
 
     use wrensmith_process::{Ended, Programs, StartError, Word};
 
@@ -141,20 +142,72 @@ mod on_macos {
     #[test]
     fn an_app_that_hangs_does_not_hold_up_the_start_for_ever() -> Answer {
         let app = App::new()?;
-        let limit = std::time::Duration::from_secs(5);
         let mut setup = app.setup();
         setup.app = app.program("Wrensmith", "exec sleep 1000")?;
-        setup.start_limit = limit;
-        let begin = std::time::Instant::now();
+        setup.start_limit = Duration::from_secs(1);
         let programs = Programs::open(setup)?;
         let started = programs.start(app.start("/usr/bin/true")?);
         assert!(
-            matches!(&started, Err(StartError::DidNotStart { error, .. })
-                if error.to_string().contains("in time")),
+            matches!(&started, Err(StartError::NoAnswer(program)) if program.ends_with("true")),
             "{started:?}"
         );
-        // The guard, both tries of the shell and the program would need four times the limit.
-        assert!(begin.elapsed() < limit * 3, "{:?}", begin.elapsed());
+        Ok(())
+    }
+
+    /// A guard against malware can look at the app for long, also right after a start in vain.
+    #[test]
+    fn a_slow_start_after_one_in_vain_gets_all_the_time() -> Answer {
+        let app = App::new()?;
+        let hangs = app.path("hangs").display().to_string();
+        let mut setup = app.setup();
+        setup.app = app.guard("Wrensmith", "exec sleep 1000")?;
+        let text = std::fs::read_to_string(&setup.app)?;
+        std::fs::write(
+            &setup.app,
+            text.replacen(
+                '\n',
+                &format!("\n[ -f '{hangs}' ] && exec sleep 1000\nsleep 3\n"),
+                1,
+            ),
+        )?;
+        setup.asks_the_system = false;
+        setup.start_limit = Duration::from_secs(15);
+        let programs = Programs::open(setup)?;
+        std::fs::write(&hangs, "")?;
+        let started = programs.start(app.start("/usr/bin/true")?);
+        assert!(
+            matches!(started, Err(StartError::NoAnswer(_))),
+            "{started:?}"
+        );
+        std::fs::remove_file(&hangs)?;
+        assert!(starts(&app, &programs)?);
+        Ok(())
+    }
+
+    /// Nobody has to wait for the limit.
+    #[test]
+    fn a_start_that_hangs_can_be_stopped() -> Answer {
+        let app = App::new()?;
+        let mut setup = app.setup();
+        setup.app = app.guard("Wrensmith", "exec sleep 1000")?;
+        setup.asks_the_system = false;
+        let programs = Programs::open(setup)?;
+        let ran = app.path("ran");
+        let slow = app.program("slow", &format!("echo > '{}'", ran.display()))?;
+        let file = app.path("Wrensmith");
+        let text = std::fs::read_to_string(&file)?;
+        std::fs::write(&file, text.replacen('\n', "\nsleep 5\n", 1))?;
+        let begin = Instant::now();
+        let goes_on = || begin.elapsed() < Duration::from_secs(1);
+        let started = programs.start_while(app.start(&slow)?, &goes_on);
+        assert!(matches!(started, Err(StartError::Stopped)), "{started:?}");
+        assert!(
+            begin.elapsed() < Duration::from_secs(4),
+            "{:?}",
+            begin.elapsed()
+        );
+        // What comes too late is ended with the app, and the app can still end.
+        programs.end_all(LONG)?;
         Ok(())
     }
 

@@ -4,7 +4,6 @@
 use std::io::{self, PipeReader, PipeWriter, Read as _, Write as _};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Instant;
 
 use rustix::process::{Pid, Signal, kill_process};
 
@@ -31,9 +30,9 @@ pub(super) fn hand_over(
         let mut answer = Vec::new();
         drop(says.send(from.read_to_end(&mut answer).map(|_| answer)));
     });
-    let answer = hears.recv_timeout(app.patience().now(Instant::now()));
-    app.patience().ended(answer.is_ok(), Instant::now());
-    let answer = answer.unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
+    let answer = hears
+        .recv_timeout(app.limit())
+        .unwrap_or_else(|_| Err(io::Error::other(AppProblem::Silent)));
     if matches!(answer.as_deref(), Ok([READY])) {
         return Ok(());
     }

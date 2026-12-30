@@ -18,8 +18,6 @@ mod app;
 mod channel;
 mod kept;
 mod life;
-#[cfg(unix)]
-mod patience;
 mod spawn;
 mod start;
 mod text;

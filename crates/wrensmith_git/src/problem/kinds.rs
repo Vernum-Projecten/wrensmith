@@ -36,7 +36,7 @@ pub enum Problem {
     /// Git said nothing for a long time.
     #[error("Git gave no answer")]
     TookTooLong,
-    /// Git was found and did not start.
+    /// Git was found and did not start. With [`StartError::NoAnswer`] it took too long.
     #[error("Git did not start")]
     DidNotStart(#[source] StartError),
     /// Git said more than fits into memory.
@@ -351,7 +351,7 @@ impl Problem {
             Self::DiskFull => NextStep::MakeRoom,
             Self::IsItDone(_) => NextStep::SayIfItIsDone,
             Self::Locked => NextStep::LookAtLocks,
-            Self::TookTooLong => NextStep::TryAgain,
+            Self::TookTooLong | Self::DidNotStart(StartError::NoAnswer(_)) => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,
             Self::NoFiles
             | Self::Stopped
