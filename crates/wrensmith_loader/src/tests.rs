@@ -10,10 +10,14 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
+use async_channel::Sender;
 use bevy::app::{App, TaskPoolPlugin};
-use bevy::asset::{AssetPlugin, AssetServer, Handle, LoadState};
+use bevy::asset::io::memory::{Dir, MemoryAssetReader};
+use bevy::asset::io::{AssetSourceBuilder, AssetSourceEvent, AssetSourceId, AssetWatcher};
+use bevy::asset::{AssetApp as _, AssetPlugin, AssetServer, Handle, LoadState};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -28,7 +32,6 @@ use bevy::reflect::Reflect;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::scene::{Ready, ScenePatch, ScenePatchInstance, ScenePlugin, WorldSceneExt as _, bsn};
 use bevy::transform::components::Transform;
-use tempfile::TempDir;
 
 use crate::BsnPlugin;
 
@@ -62,25 +65,54 @@ struct Riders(Vec<Entity>);
 #[derive(Default, Resource)]
 struct Told(Vec<Entity>);
 
+/// Files in memory, and the way to say that one changed. The system can tell that very late when it is
+/// busy, and no test here is about the system.
+#[derive(Clone)]
+struct Files {
+    folder: Dir,
+    changed: Sender<AssetSourceEvent>,
+}
+
+/// Bevy watches for changes as long as it has one of these.
+struct Watching;
+
+impl AssetWatcher for Watching {}
+
 struct Game {
     app: App,
-    folder: TempDir,
+    files: Option<Files>,
 }
 
 impl Game {
     fn new(files: &[(&str, &str)]) -> Result<Self, Box<dyn std::error::Error>> {
-        let folder = tempfile::tempdir()?;
+        let folder = Dir::default();
         for (name, text) in files {
-            write(folder.path(), name, text)?;
+            folder.insert_asset_text(Path::new(name), text);
         }
+        let (tell, told) = channel();
+        let root = folder.clone();
+        let source = AssetSourceBuilder::new(move || {
+            let root = root.clone();
+            Box::new(MemoryAssetReader { root })
+        });
+        let source = source.with_watcher(move |changed| {
+            tell.send(changed).ok()?;
+            Some(Box::new(Watching))
+        });
         let mut app = App::new();
+        app.register_asset_source(AssetSourceId::Default, source);
+        let app = Self::start(app, AssetPlugin::default());
+        let changed = told.recv()?;
+        let files = Some(Files { folder, changed });
+        Ok(Self { app, files })
+    }
+
+    fn start(mut app: App, assets: AssetPlugin) -> App {
         app.add_plugins((
             TaskPoolPlugin::default(),
             AssetPlugin {
-                // The folder for temporary files is behind a link on macOS, and Bevy watches the real one.
-                file_path: folder.path().canonicalize()?.to_string_lossy().into_owned(),
                 watch_for_changes_override: Some(true),
-                ..AssetPlugin::default()
+                ..assets
             },
             ScenePlugin,
             BsnPlugin,
@@ -96,7 +128,7 @@ impl Game {
             });
         app.finish();
         app.cleanup();
-        Ok(Self { app, folder })
+        app
     }
 
     /// Loads a file and spawns it, the way a game does that has the path in a variable.
@@ -132,7 +164,10 @@ impl Game {
         text: &str,
         is_so: impl Fn(&mut World) -> bool,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        write(self.folder.path(), name, text)?;
+        let files = self.files.as_ref().ok_or("files in memory")?;
+        files.folder.insert_asset_text(Path::new(name), text);
+        let changed = AssetSourceEvent::ModifiedAsset(name.into());
+        files.changed.send_blocking(changed)?;
         Ok(self.until(is_so)?)
     }
 
@@ -147,14 +182,6 @@ impl Game {
     fn named(&mut self, name: &str) -> Entity {
         named(self.app.world_mut(), name).unwrap_or(Entity::PLACEHOLDER)
     }
-}
-
-fn write(folder: &Path, name: &str, text: &str) -> std::io::Result<()> {
-    let path = folder.join(name);
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    fs::write(path, text)
 }
 
 fn children(world: &World, entity: Entity) -> Vec<Entity> {
@@ -251,7 +278,9 @@ fn a_part_that_the_game_does_not_know_leaves_the_rest() -> Answer {
 #[test]
 fn a_file_that_is_missing_or_wrong_does_not_stop_the_game() -> Answer {
     let mut game = Game::new(&[("wrong.bsn", "#Top (("), ("bytes.bsn", "")])?;
-    fs::write(game.folder.path().join("bytes.bsn"), [0xFF, 0xFE])?;
+    let files = game.files.as_ref().ok_or("files in memory")?;
+    let bytes = vec![0xFF, 0xFE];
+    files.folder.insert_asset(Path::new("bytes.bsn"), bytes);
     for file in ["missing.bsn", "wrong.bsn", "bytes.bsn"] {
         let scene = game.load(file);
         let entity = game
@@ -467,4 +496,43 @@ fn a_mistake_in_a_changed_file_keeps_the_scene() -> Answer {
     assert_eq!(game.named("Top"), top);
     let text = scene("#Top LAMP");
     game.change("top.bsn", &text, |world| world.get::<Lamp>(top).is_some())
+}
+
+/// Wrensmith writes a new file and swaps it with the old one, and so do many editors. Bevy has its own
+/// events for that on each system.
+#[test]
+fn a_file_that_is_swapped_shows() -> Answer {
+    let folder = tempfile::tempdir()?;
+    // The folder for temporary files is behind a link on macOS, and Bevy watches the real one.
+    let folder = folder.path().canonicalize()?;
+    let file = folder.join("top.bsn");
+    let text = |rooms: u32| scene(&format!("#Top HOUSE {{ rooms: {rooms} }}"));
+    fs::write(&file, text(1))?;
+    let assets = AssetPlugin {
+        file_path: folder.to_string_lossy().into_owned(),
+        ..AssetPlugin::default()
+    };
+    let app = Game::start(App::new(), assets);
+    let mut game = Game { app, files: None };
+    let top = game.spawn("top.bsn")?;
+    let begun = Instant::now();
+    // A busy system can lose the news of one change, and somebody who works saves again.
+    for rooms in 2.. {
+        let new = folder.join("top.bsn.new");
+        fs::write(&new, text(rooms))?;
+        fs::rename(&new, &file)?;
+        let saved = Instant::now();
+        while saved.elapsed() < Duration::from_secs(5) {
+            game.app.update();
+            let house = game.get::<House>(top).ok_or("a house")?;
+            if house.rooms > 1 {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if begun.elapsed() > LONG {
+            break;
+        }
+    }
+    Err("no change shows".into())
 }
