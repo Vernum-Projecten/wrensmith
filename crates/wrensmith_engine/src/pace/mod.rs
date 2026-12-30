@@ -12,7 +12,7 @@ mod breakage;
 mod clock;
 mod redraw;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::time::Instant;
 
