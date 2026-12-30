@@ -3,6 +3,8 @@
 
 use std::ffi::OsString;
 use std::io;
+#[cfg(unix)]
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -48,6 +50,29 @@ pub(crate) fn spawn(
     app: &App,
     on_change: Box<dyn Fn() + Send + Sync>,
 ) -> io::Result<Started> {
+    #[cfg(unix)]
+    return spawn_with(blueprint, app, None, on_change);
+    #[cfg(windows)]
+    spawn_with(blueprint, app, on_change)
+}
+
+/// Does the same for a program whose input and output is a terminal.
+#[cfg(unix)]
+pub(crate) fn spawn_in_terminal(
+    blueprint: &Blueprint,
+    app: &App,
+    terminal: &OwnedFd,
+    on_change: Box<dyn Fn() + Send + Sync>,
+) -> io::Result<Started> {
+    spawn_with(blueprint, app, Some(terminal), on_change)
+}
+
+fn spawn_with(
+    blueprint: &Blueprint,
+    app: &App,
+    #[cfg(unix)] terminal: Option<&OwnedFd>,
+    on_change: Box<dyn Fn() + Send + Sync>,
+) -> io::Result<Started> {
     if !blueprint.program.is_absolute() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -64,7 +89,7 @@ pub(crate) fn spawn(
         .spawn(move || {
             #[cfg(unix)]
             if let Ok(life) = from_here.recv() {
-                life.follow(true);
+                life.follow();
             }
             #[cfg(windows)]
             if let Ok((life, child)) = from_here.recv() {
@@ -75,14 +100,21 @@ pub(crate) fn spawn(
     #[cfg(windows)]
     let taskkill = crate::environment::folder_of_windows(&blueprint.environment)
         .join(r"System32\taskkill.exe");
-    let (output, errors) = (blueprint.output, blueprint.errors);
-    let process = start(blueprint, app)?;
+    #[cfg(windows)]
+    let (output, errors, process) = (blueprint.output, blueprint.errors, start(blueprint, app)?);
+    #[cfg(unix)]
+    let (output, errors) = match terminal {
+        Some(_) => (Output::Ignore, Output::Ignore),
+        None => (blueprint.output, blueprint.errors),
+    };
+    #[cfg(unix)]
+    let process = start(blueprint, app, terminal)?;
 
     #[cfg(unix)]
     let life = {
         let mark = crate::ending::one(process.id).map(|row| row.mark);
         let kin = crate::ending::Kin::new(process.id, true, mark);
-        Arc::new(Life::new(process.id, kin, on_change))
+        Arc::new(Life::new(process.id, kin, terminal.is_some(), on_change))
     };
     #[cfg(windows)]
     let (life, child) = {
@@ -126,24 +158,6 @@ pub(crate) fn spawn(
             Err(error)
         }
     }
-}
-
-/// Follows a program that something else started as a child of the app.
-///
-/// It has to lead a session of its own, and whoever started it collects it.
-#[cfg(unix)]
-pub(crate) fn adopt(id: u32, on_change: Box<dyn Fn() + Send + Sync>) -> io::Result<Arc<Life>> {
-    let mark = crate::ending::one(id).map(|row| row.mark);
-    let life = Arc::new(Life::new(
-        id,
-        crate::ending::Kin::new(id, true, mark),
-        on_change,
-    ));
-    let followed = Arc::clone(&life);
-    thread::Builder::new()
-        .name("program".into())
-        .spawn(move || followed.follow(false))?;
-    Ok(life)
 }
 
 /// Stands in for the app in a unit test. Only macOS asks the app to start something.

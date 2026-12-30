@@ -4,16 +4,19 @@
 # Keeps the checks fast (ADR 0029): warns above 10 minutes and fails above 20.
 #   ci-time.sh < jobs.json    the jobs of a run, as the GitHub API gives them
 #   ci-time.sh --self-test    prove the limits
-# The time runs from the first job that started to the last one that ended.
+# The time runs from the first job that started to the last one that ended. Running a failed job
+# again gives the other jobs a new created_at and their old started_at. Those two groups count apart,
+# because nothing ran in between.
 set -euo pipefail
 
 judge() {
   local seconds slowest
   read -r seconds slowest < <(jq -r '
     [.jobs[] | select(.started_at and .completed_at and .conclusion != "skipped")
-      | {name, from: (.started_at | fromdate), to: (.completed_at | fromdate)}]
+      | {name, from: (.started_at | fromdate), to: (.completed_at | fromdate),
+         earlier: (.created_at != null and .started_at < .created_at)}]
     | if length == 0 then "0 none" else
-        "\((map(.to) | max) - (map(.from) | min)) \(max_by(.to - .from) | "\(.name), \(.to - .from) s")"
+        "\(group_by(.earlier) | map((map(.to) | max) - (map(.from) | min)) | max) \(max_by(.to - .from) | "\(.name), \(.to - .from) s")"
       end')
   echo "The checks took ${seconds} s. The slowest was ${slowest}."
   if [[ "$seconds" -gt 1200 ]]; then
@@ -33,6 +36,12 @@ if [[ "${1:-}" = "--self-test" ]]; then
   slow="$(try 00:15)" || { echo "self-test: 15 minutes failed" >&2; exit 1; }
   case "$slow" in *::warning::*) ;; *) echo "self-test: 15 minutes did not warn" >&2; exit 1 ;; esac
   if try 00:25 > /dev/null; then echo "self-test: 25 minutes passed" >&2; exit 1; fi
+  again='{"jobs":[{"name":"a","conclusion":"success","created_at":"2026-01-01T02:00:00Z","started_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-01T00:09:00Z"},{"name":"b","conclusion":"success","created_at":"2026-01-01T02:00:00Z","started_at":"2026-01-01T02:00:05Z","completed_at":"2026-01-01T02:%s:00Z"}]}'
+  # shellcheck disable=SC2059 # The text above is the format.
+  good="$(printf "$again" 05 | judge)" || { echo "self-test: a job that ran again failed" >&2; exit 1; }
+  case "$good" in *::*) echo "self-test: a job that ran again warned" >&2; exit 1 ;; esac
+  # shellcheck disable=SC2059
+  if printf "$again" 25 | judge > /dev/null; then echo "self-test: 25 minutes again passed" >&2; exit 1; fi
   echo "ci-time: self-test passed"
   exit 0
 fi

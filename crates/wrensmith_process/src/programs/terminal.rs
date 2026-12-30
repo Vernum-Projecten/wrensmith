@@ -1,307 +1,196 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
-use std::sync::Arc;
-
-use super::{Programs, TerminalError};
+use super::{Programs, StartError};
 use crate::environment::Environment;
 use crate::request::Start;
+use crate::terminal::{self, InTerminal, TerminalSize};
 
-/// Says what the terminal has to start, in the form that `alacritty_terminal` takes.
+/// How the variables begin in which another terminal says what it is. The app has them when somebody
+/// started it there, and a program would believe that it runs there too.
 ///
-/// That crate starts the program itself, because it belongs to the pseudo-terminal. It adds
-/// variables to the environment of the app and cannot take one out, so this holds the
-/// difference with the environment that every other program gets.
-///
-/// ```text
-/// let ready = programs.for_terminal(start)?;
-/// let options = tty::Options {
-///     shell: Some(tty::Shell::new(ready.program, ready.arguments)),
-///     working_directory: Some(ready.folder),
-///     env: ready.environment.into_iter().collect(),
-///     escape_args: ready.escape_arguments, // only exists on Windows
-///     ..tty::Options::default()
-/// };
-/// let pty = tty::new(&options, size, window)?;
-/// let adopted = programs.adopt("claude", pty.child().id())?; // macOS and Linux
-/// let adopted = programs.adopt(pty.child_watcher().raw_handle())?; // Windows
-/// ```
-#[derive(Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct ForTerminal {
-    /// The program, ready for the start of a command line on Windows.
-    pub program: String,
-    /// Its arguments.
-    pub arguments: Vec<String>,
-    /// Whether the terminal has to quote the arguments, on Windows.
-    pub escape_arguments: bool,
-    /// The variables to add to the environment of the app.
-    pub environment: Vec<(String, String)>,
-    /// The folder to run in.
-    pub folder: PathBuf,
-    /// Variables that are not as they should be in the terminal, so tell it when one matters.
-    ///
-    /// Their value is no text, or it is Windows and they had to go. The terminal gives a
-    /// program there every variable of the app, and has no way to leave one out.
-    pub left_out: Vec<OsString>,
+/// Each terminal puts its own name first, so a new variable of it goes too.
+const OF_TERMINALS: [&str; 12] = [
+    "ALACRITTY_",
+    "GHOSTTY_",
+    "ITERM_",
+    "KITTY_",
+    "KONSOLE_",
+    "TERM_",
+    "VSCODE_",
+    "VTE_",
+    "WARP_",
+    "WEZTERM_",
+    "WT_",
+    "ZELLIJ",
+];
+
+/// The ones without the name of their terminal in front, and those of programs that have a terminal
+/// inside. `TMUX_TMPDIR` and `NVIM_APPNAME` are settings of the user, so these have no rule.
+const MORE_OF_TERMINALS: [&str; 15] = [
+    "COLUMNS",
+    "GNOME_TERMINAL_SCREEN",
+    "GNOME_TERMINAL_SERVICE",
+    "INSIDE_EMACS",
+    "LC_TERMINAL",
+    "LC_TERMINAL_VERSION",
+    "LINES",
+    "NVIM",
+    "NVIM_LISTEN_ADDRESS",
+    "STY",
+    "TERMCAP",
+    "TERMINAL_EMULATOR",
+    "TMUX",
+    "TMUX_PANE",
+    "WINDOWID",
+];
+
+/// Says whether a variable tells about the terminal in which the app was started.
+fn is_of_a_terminal(name: &str) -> bool {
+    let name = if cfg!(windows) {
+        name.to_ascii_uppercase()
+    } else {
+        name.to_owned()
+    };
+    // `KITTY_CONFIG_DIRECTORY` and `WEZTERM_CONFIG_FILE` are settings of the user.
+    let begins = OF_TERMINALS.iter().any(|start| name.starts_with(start));
+    begins && !name.contains("CONFIG") || MORE_OF_TERMINALS.contains(&name.as_str())
 }
 
-impl std::fmt::Debug for ForTerminal {
-    // The environment and the arguments can hold keys.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ForTerminal")
-            .field("program", &self.program)
-            .field("folder", &self.folder)
-            .finish_non_exhaustive()
+/// Returns the names of the variables that tell about another terminal.
+fn of_other_terminals(environment: &Environment) -> Vec<String> {
+    let mut names: Vec<String> = environment
+        .iter()
+        .filter_map(|(name, _)| name.to_str())
+        .filter(|name| is_of_a_terminal(name))
+        .map(str::to_owned)
+        .collect();
+    // VS Code lets Git ask for a password through a program that needs the variables above.
+    if environment.get("VSCODE_GIT_ASKPASS_MAIN").is_some() {
+        names.push("GIT_ASKPASS".into());
     }
-}
-
-/// Is a program that the terminal started and that ends with the app.
-#[derive(Debug)]
-#[must_use = "dropping it ends the program"]
-pub struct Adopted {
-    #[cfg(unix)]
-    life: Arc<crate::launch::Life>,
-    #[cfg(windows)]
-    job: Arc<crate::ending::AdoptingJob>,
+    names
 }
 
 impl Programs {
-    /// Finds a program for the terminal and says how to start it there.
+    /// Starts a program in a terminal. This waits for the first environment, so call it in the
+    /// background.
     ///
-    /// The rules are those of [`Programs::start`]. Input and output of the [`Start`] do not
-    /// count, because the terminal is both.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`TerminalError`] that says what was wrong.
-    pub fn for_terminal(&self, start: Start) -> Result<ForTerminal, TerminalError> {
-        let (_, is_batch, blueprint) = self.prepare(start)?;
-        #[cfg(unix)]
-        let _: bool = is_batch;
-        let text = |text: &OsStr| {
-            text.to_str()
-                .map(str::to_owned)
-                .ok_or(TerminalError::NotText)
-        };
-        let program = text(blueprint.program.as_os_str())?;
-        let arguments = blueprint
-            .arguments
-            .iter()
-            .map(|argument| text(argument))
-            .collect::<Result<Vec<_>, _>>()?;
-        let difference = Difference::between(
-            &self.inner.setup.environment,
-            &blueprint.environment,
-            cfg!(unix),
-        );
-        let (program, arguments, escape_arguments) = command(
-            &program,
-            arguments,
-            #[cfg(unix)]
-            &difference.removed,
-            #[cfg(windows)]
-            &blueprint.environment,
-            #[cfg(windows)]
-            is_batch,
-        )?;
-        Ok(ForTerminal {
-            program,
-            arguments,
-            escape_arguments,
-            environment: difference.set,
-            folder: blueprint.folder,
-            left_out: difference.left_out,
-        })
-    }
-
-    /// Makes a program that the terminal started end with the app. Call it right after the start.
-    ///
-    /// This can wait two seconds for the guard and the disk, so call it in the background.
-    ///
-    /// The program has to lead a session of its own, as `alacritty_terminal` does it. The
-    /// terminal stays the one that collects it.
+    /// The rules are those of [`Programs::start`]. Input and output of the [`Start`] do not count,
+    /// because the terminal is both. The program hears through `TERM` and `COLORTERM` that the
+    /// terminal works like `xterm` and has all colors. A [`Start`] that sets a variable itself wins.
     ///
     /// # Errors
     ///
-    /// Returns [`TerminalError::Follow`] when the system gives no thread. End the program then.
-    #[cfg(unix)]
-    pub fn adopt(&self, name: &str, id: u32) -> Result<Adopted, TerminalError> {
-        self.inner
-            .list
-            .adopt(name, id)
-            .map(|life| Adopted { life })
-            .map_err(TerminalError::Follow)
-    }
-
-    /// Makes a program that the terminal started end with the app. Call it right after the start.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TerminalError::Follow`] when the program cannot be put into a job. End the
-    /// program then.
-    #[cfg(windows)]
-    pub fn adopt(
+    /// Returns a [`StartError`] that says what was wrong. Nothing runs then.
+    pub fn start_in_terminal(
         &self,
-        process: std::os::windows::io::RawHandle,
-    ) -> Result<Adopted, TerminalError> {
-        self.inner
-            .list
-            .adopt(process)
-            .map(|job| Adopted { job })
-            .map_err(TerminalError::Follow)
+        mut start: Start,
+        size: TerminalSize,
+    ) -> Result<InTerminal, StartError> {
+        let of_the_start = std::mem::take(&mut start.environment);
+        let (has_language, of_terminals) = {
+            let answer = self.inner.store.wait();
+            (
+                has_language(&answer.environment),
+                of_other_terminals(&answer.environment),
+            )
+        };
+        start
+            .environment
+            .extend(of_terminals.into_iter().map(|name| (name.into(), None)));
+        start = start
+            .set("TERM", crate::Word::fixed("xterm-256color"))
+            .set("COLORTERM", crate::Word::fixed("truecolor"))
+            .set("TERM_PROGRAM", crate::Word::fixed("Wrensmith"))
+            .set(
+                "TERM_PROGRAM_VERSION",
+                crate::Word::fixed(env!("CARGO_PKG_VERSION")),
+            );
+        // An app that is not started from a terminal has no language on macOS, and then programs
+        // show question marks for every sign outside English.
+        if cfg!(unix) && !has_language {
+            let utf_8 = if cfg!(target_os = "macos") {
+                "UTF-8"
+            } else {
+                "C.UTF-8"
+            };
+            start = start.set("LC_CTYPE", crate::Word::fixed(utf_8));
+        }
+        start.environment.extend(of_the_start);
+        self.open_terminal(start, size)
     }
-}
 
-impl Adopted {
-    /// Ends the program and everything that it started.
-    ///
-    /// It is asked first, and what is left after `limit` is ended by the system.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`EndError`](crate::EndError) when a process stays.
     #[cfg(unix)]
-    pub fn end(&self, limit: std::time::Duration) -> Result<(), crate::EndError> {
-        self.life.end(limit).map(drop)
+    fn open_terminal(&self, start: Start, size: TerminalSize) -> Result<InTerminal, StartError> {
+        let (name, _, blueprint) = self.prepare(start)?;
+        terminal::open(size, StartError::NoTerminal, |theirs| {
+            self.inner
+                .list
+                .launch_in_terminal(&name, &blueprint, theirs)
+                .map_err(|error| super::did_not_start(&blueprint, error))
+        })?
+        .ok_or(StartError::Closing)
     }
 
-    /// Ends the program and everything that it started, at once.
-    ///
-    /// Close the terminal first to ask the program.
     #[cfg(windows)]
-    pub fn end(&self) {
-        self.job.end();
+    fn open_terminal(&self, start: Start, size: TerminalSize) -> Result<InTerminal, StartError> {
+        let (_, is_batch, blueprint) = self.prepare(start)?;
+        let list = std::sync::Arc::clone(&self.inner.list);
+        terminal::open(
+            size,
+            &blueprint,
+            is_batch,
+            &self.inner.setup.environment,
+            move |process, id| list.adopt(process, id),
+        )
     }
 }
 
-impl Drop for Adopted {
-    fn drop(&mut self) {
-        #[cfg(windows)]
-        self.job.end();
-        #[cfg(unix)]
-        super::running::end_in_the_background(&self.life);
-    }
-}
-
-/// Is what has to change to get from one environment to another.
-struct Difference {
-    set: Vec<(String, String)>,
-    removed: Vec<OsString>,
-    left_out: Vec<OsString>,
-}
-
-impl Difference {
-    /// Without `can_remove`, what has to go is reported as left out.
-    fn between(from: &Environment, to: &Environment, can_remove: bool) -> Self {
-        let mut difference = Self {
-            set: Vec::new(),
-            removed: Vec::new(),
-            left_out: Vec::new(),
-        };
-        let lookup = |environment: &Environment, name: &OsStr| {
-            environment
-                .iter()
-                .find(|(other, _)| *other == name)
-                .map(|(_, value)| value.to_os_string())
-        };
-        for (name, value) in to.iter() {
-            if lookup(from, name).as_deref() == Some(value) {
-                continue;
-            }
-            match (name.to_str(), value.to_str()) {
-                (Some(name), Some(value)) => difference.set.push((name.into(), value.into())),
-                _ => difference.left_out.push(name.into()),
-            }
-        }
-        let gone = from
-            .iter()
-            .map(|(name, _)| name)
-            .filter(|name| lookup(to, name).is_none())
-            .map(OsStr::to_os_string);
-        if can_remove {
-            difference.removed.extend(gone);
-        } else {
-            difference.left_out.extend(gone);
-        }
-        difference
-    }
-}
-
-/// Puts `env -u NAME` in front when a variable has to go, such as one of an `AppImage`.
+/// Says whether the environment names the signs that programs may write.
 ///
-/// Only names stand in that command, because other users can read the command of a program.
-#[cfg(unix)]
-fn command(
-    program: &str,
-    arguments: Vec<String>,
-    removed: &[OsString],
-) -> Result<(String, Vec<String>, bool), TerminalError> {
-    if removed.is_empty() {
-        return Ok((program.into(), arguments, false));
-    }
-    // `env` would read a path with this sign as a variable.
-    if program.contains('=') {
-        return Err(TerminalError::Start(super::StartError::Argument));
-    }
-    let mut all = Vec::new();
-    for name in removed {
-        let name = name.to_str().ok_or(TerminalError::NotText)?;
-        all.extend(["-u".to_owned(), name.to_owned()]);
-    }
-    all.push(program.into());
-    all.extend(arguments);
-    Ok(("/usr/bin/env".into(), all, false))
-}
-
-/// Puts the program between quotes, and a batch file into `cmd.exe`.
-///
-/// The terminal hands one line to Windows, which would try `C:\Program.exe` first for a
-/// program in `C:\Program Files`.
-/// <https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw>
-#[cfg(windows)]
-fn command(
-    program: &str,
-    arguments: Vec<String>,
-    environment: &Environment,
-    is_batch: bool,
-) -> Result<(String, Vec<String>, bool), TerminalError> {
-    if !is_batch {
-        return Ok((format!("\"{program}\""), arguments, true));
-    }
-    let shell = crate::environment::folder_of_windows(environment).join(r"System32\cmd.exe");
-    let line = super::batch::line(program, &arguments)?;
-    let options = ["/e:ON", "/v:OFF", "/d", "/c"].map(str::to_owned);
-    Ok((
-        format!("\"{}\"", shell.display()),
-        options.into_iter().chain([line]).collect(),
-        false,
-    ))
+/// <https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap08.html>
+fn has_language(environment: &Environment) -> bool {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .any(|name| environment.get(name).is_some_and(|value| !value.is_empty()))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
     use super::*;
 
     #[test]
-    fn a_variable_that_cannot_go_is_reported() {
-        let environment = |list: &[(&str, &str)]| -> Environment {
-            list.iter()
-                .map(|(name, value)| (OsString::from(name), OsString::from(value)))
-                .collect()
-        };
-        let app = environment(&[("KEPT", "1"), ("GOES", "1"), ("CHANGES", "1")]);
-        let program = environment(&[("KEPT", "1"), ("CHANGES", "2")]);
+    fn what_another_terminal_says_goes_and_the_settings_of_the_user_stay() {
+        let names = [
+            "GHOSTTY_RESOURCES_DIR",
+            "GIT_ASKPASS",
+            "LC_TERMINAL",
+            "NVIM",
+            "STY",
+            "TERM_SESSION_ID",
+            "TMUX",
+            "VSCODE_GIT_ASKPASS_MAIN",
+            "WT_SESSION",
+            "KITTY_CONFIG_DIRECTORY",
+            "LC_ALL",
+            "NVIM_APPNAME",
+            "TERMINFO",
+            "TMUX_TMPDIR",
+        ];
+        let environment: Environment = names
+            .iter()
+            .map(|name| (OsString::from(name), OsString::from("1")))
+            .collect();
+        let mut gone = of_other_terminals(&environment);
+        gone.sort();
+        assert_eq!(gone, names[..9]);
 
-        let difference = Difference::between(&app, &program, true);
-        assert_eq!(difference.removed, ["GOES"]);
-        assert_eq!(difference.left_out, [""; 0]);
-
-        let difference = Difference::between(&app, &program, false);
-        assert_eq!(difference.removed, [""; 0]);
-        assert_eq!(difference.left_out, ["GOES"]);
-        assert_eq!(difference.set, [("CHANGES".into(), "2".into())]);
+        let without: Environment = [("GIT_ASKPASS".into(), "mine".into())]
+            .into_iter()
+            .collect();
+        assert_eq!(of_other_terminals(&without), [""; 0]);
     }
 }

@@ -226,11 +226,12 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
     let size = next.engine.input(view(64, 64, 1.0));
     let began = Instant::now();
     let opened = block_on(next.engine.open_again(&state, &[], LONG));
-    opened.project.ok_or("no project")??;
+    let project = opened.project.ok_or("no project")?;
+    next.explain("open the project again", project)?;
     let [(_, scene)] = opened.scenes.as_slice() else {
         return Err("not the scene that was open".into());
     };
-    scene.clone()?;
+    next.explain("load the scene again", scene.clone())?;
     assert_eq!(
         next.engine.state().suspects().count(),
         0,
@@ -274,7 +275,8 @@ fn a_system_that_fails_does_not_end_the_engine() -> Outcome {
         let input = running.engine.input(press(down));
         running.wait_for_picture(input, |_| true)?;
     }
-    running.engine.ask(End {}, LONG).wait()?;
+    let answer = running.engine.ask(End {}, LONG).wait();
+    running.explain("end", answer)?;
     let (_, log) = running.process.finish()?;
     let log = ours(&log);
     let told = log
@@ -291,7 +293,8 @@ fn it_answers_and_says_goodbye_when_asked_to_end() -> Outcome {
     let running = start(ENGINE)?;
     let first = running.engine.input(view(320, 200, 1.0));
     running.wait_for_picture(first, |_| true)?;
-    running.engine.ask(End {}, LONG).wait()?;
+    let answer = running.engine.ask(End {}, LONG).wait();
+    running.explain("end", answer)?;
     let News::Gone { how, .. } = running.hear_end()? else {
         return Err("no end".into());
     };
@@ -390,7 +393,7 @@ fn plays_an_app() -> Outcome {
     };
     let running = let_in(Process::start(ENGINE, |_| {})?)?;
     let half = file.with_extension("half");
-    std::fs::write(&half, running.process.child.id().to_string())?;
+    std::fs::write(&half, running.process.child.borrow().id().to_string())?;
     std::fs::rename(half, file)?;
     loop {
         drop(running.engine.news());

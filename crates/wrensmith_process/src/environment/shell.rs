@@ -162,6 +162,11 @@ impl Account {
     }
 }
 
+/// Returns the shell of the user, or `None` when nothing names one. It can wait for a server.
+pub(crate) fn shell_of_the_user(environment: &Environment) -> Option<PathBuf> {
+    of_the_user(environment, &Account::of_the_user())
+}
+
 /// Returns the shell of the user, or `None` when nothing names one.
 pub(super) fn of_the_user(environment: &Environment, account: &Account) -> Option<PathBuf> {
     environment

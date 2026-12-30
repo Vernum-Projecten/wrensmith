@@ -12,7 +12,8 @@
 //!
 //! macOS also needs the app for each start. There the app starts in the new process, reads what
 //! it has to become and becomes that program. The new process then never runs code of the
-//! app that was copied while another thread was busy, which ends some of them.
+//! app that was copied while another thread was busy, which ends some of them. On Linux a program in
+//! a terminal starts this way too, because only the new process itself can take the terminal.
 //!
 //! The program of the app has to begin with this. Without it,
 //! [`Programs::open`](crate::Programs::open) refuses to work in the second one:
@@ -28,7 +29,7 @@ mod stand;
 
 use std::ffi::OsString;
 
-/// The argument that makes the app start a program in its own place, on macOS.
+/// The argument that makes the app start a program in its own place, on macOS and Linux.
 pub(crate) const BECOMES: &str = "--wrensmith-becomes-program";
 
 /// The argument that makes the app a guard.
@@ -40,7 +41,7 @@ pub(crate) const ANSWER: u8 = b'.';
 
 /// Does the work that the arguments ask for, and returns `true` when there is no more to do.
 ///
-/// That is to stand guard, or to become a program on macOS.
+/// That is to stand guard, or to become a program.
 ///
 /// Call it first in `main`, before a window or a log is opened and before anything is printed.
 /// The guard answers the app through its output.
@@ -49,7 +50,7 @@ pub fn stand_when_asked(arguments: impl IntoIterator<Item = OsString>) -> bool {
     let mut arguments = arguments.into_iter().skip(1);
     let first = arguments.next();
     if first.as_deref() == Some(BECOMES.as_ref()) {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         crate::launch::become_program(arguments.next());
         return true;
     }

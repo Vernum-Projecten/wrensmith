@@ -215,7 +215,7 @@ fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)
 /// Asks the system about the process of the engine. Windows has no `ps`.
 #[expect(clippy::disallowed_types, reason = "a measurement asks the system")]
 pub(crate) fn ps(running: &Running, what: &str) -> Outcome<String> {
-    let id = running.process.child.id().to_string();
+    let id = running.process.child.borrow().id().to_string();
     let answer = std::process::Command::new("ps")
         .args(["-o", what, "-p", &id])
         .output()?;

@@ -49,7 +49,7 @@ fn a_type_inside_a_type_without_end_is_refused() -> Outcome {
     let project = Project::new()?;
     project.write("assets/a.bsn", "a<".repeat(1_000_000))?;
     let running = open(&project)?;
-    let answer = running.load("assets/a.bsn");
+    let answer = running.try_load("assets/a.bsn");
     let refused = matches!(
         answer,
         Err(AskError::Refused(Refusal::SceneNotReadable { .. }))
@@ -184,7 +184,7 @@ fn files_without_end_are_refused_before_they_are_read() -> Outcome {
     for file in ["assets/a.bsn", "assets/huge.png"] {
         File::create(project.path(file))?.set_len(3_000_000_000)?;
     }
-    let answer = running.load("assets/a.bsn");
+    let answer = running.try_load("assets/a.bsn");
     let Err(AskError::Refused(Refusal::SceneNotReadable {
         problem, reason, ..
     })) = answer
