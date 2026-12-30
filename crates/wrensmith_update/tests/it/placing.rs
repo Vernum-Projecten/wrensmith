@@ -37,7 +37,7 @@ fn the_new_version_can_start_after_the_old_one() -> Answer {
     Ok(())
 }
 
-/// Whoever keeps an AppImage for themselves alone keeps the new one so too, and can start it.
+/// Whoever keeps an `AppImage` for themselves alone keeps the new one so too, and can start it.
 #[cfg(not(target_os = "macos"))]
 #[test]
 fn the_new_version_has_the_rights_of_the_old_one() -> Answer {

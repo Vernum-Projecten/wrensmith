@@ -166,7 +166,7 @@ fn remove_old(app: &Path) -> io::Result<()> {
 
 /// Copies the program and brings it to the disk, with the rights that the person gave the old one.
 ///
-/// An AppImage reads itself, so its owner can always read and start the new one.
+/// An `AppImage` reads itself, so its owner can always read and start the new one.
 #[cfg(not(target_os = "macos"))]
 fn copy(from: &Path, to: &Path, old: &Path) -> io::Result<()> {
     let rights = fs::metadata(old)?.permissions().mode() & 0o777;

@@ -64,6 +64,11 @@ pub(crate) fn app(folder: &Path, version: &str) -> Result<PathBuf, Box<dyn Error
     macos::place(&app, version)?;
     #[cfg(not(target_os = "macos"))]
     fs::write(&app, contents(version))?;
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&app, fs::Permissions::from_mode(0o755))?;
+    }
     Ok(app)
 }
 
@@ -94,7 +99,7 @@ pub(crate) fn version_of(app: &Path) -> Result<String, Box<dyn Error>> {
     {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = fs::metadata(app)?.permissions().mode();
-        if version != "0.1.0" && mode & 0o777 != 0o755 {
+        if mode & 0o500 != 0o500 {
             return Err(format!("nobody can start the app: {mode:o}").into());
         }
     }
