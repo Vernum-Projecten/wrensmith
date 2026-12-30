@@ -64,7 +64,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         clock.begins(Instant::now());
         questions::work(app.world_mut());
         let (moves, is_late) = update(app);
-        if let Some(why) = card.lost() {
+        if let Some(why) = card.trouble() {
             return Ended::Broken(why);
         }
         if let Some(exit) = app.should_exit() {

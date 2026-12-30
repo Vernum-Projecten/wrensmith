@@ -68,7 +68,7 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    | The engine has more than half of the memory of the computer, or of its container | It says so and ends, with the scene and the files that it was reading | The other half is for the system, the app, the tools of the user and the compiler |
    | It has more than a quarter, and less than a sixteenth is left for all programs | The same | Systems begin to move memory to the disk, and everything becomes slow |
    | A file of the scene is read for 10 seconds | The user hears which one, and the rest of the scene goes on | Large files take a few seconds |
-   | Files of an earlier scene keep all four threads for files for 5 seconds, and a new scene waits | It says that it has to start again, and ends | A start takes about as long |
+   | Files of an earlier scene keep all four threads for files for 5 seconds, or some of them for 10 while other files keep the rest, and a new scene waits | It says that it has to start again, and ends | A start takes about as long |
    | A file of an earlier scene is read for a minute | The same | It costs a core of the computer |
 
    Bevy cannot stop a loader, so only a new process gets rid of one. The app opens everything again

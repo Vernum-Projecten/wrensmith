@@ -4,8 +4,8 @@
 use std::env;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -14,6 +14,7 @@ use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
 use tracing::{error, info};
+use wrensmith_link::engine::Handle;
 use wrensmith_link::message::ReasonCode;
 
 use crate::trouble::Trouble;
@@ -107,34 +108,60 @@ fn find_compiler(folder: Option<&Path>) -> Dx12Compiler {
 /// How long to wait after a panic for the news that the card is gone.
 const LATE_NEWS: Duration = Duration::from_millis(200);
 
-/// Knows whether the graphics card is still there.
+/// Knows whether the graphics card is still there, and whether it takes what it gets.
 #[derive(Clone)]
 pub(crate) struct CardWatch {
     device: RenderDevice,
     lost: Arc<AtomicBool>,
+    refused: Arc<OnceLock<ReasonCode>>,
 }
 
 impl CardWatch {
     pub(super) fn new(device: RenderDevice) -> Self {
-        let lost = Arc::new(AtomicBool::new(false));
-        Self { device, lost }
+        let (lost, refused) = (Arc::default(), Arc::default());
+        Self {
+            device,
+            lost,
+            refused,
+        }
     }
 
     /// Starts to listen. Call it when the Bevy app is ready.
     ///
     /// This takes the place of what Bevy does with the news. Most work on a card that is gone
-    /// panics before Bevy looks, and then nobody would know why.
-    pub(super) fn start(&self) {
+    /// panics before Bevy looks, and then nobody would know why. It also looks only when it draws
+    /// the next picture, and a view where nothing moves has none.
+    pub(super) fn start(&self, main_loop: Handle) {
         let news = News(Arc::clone(&self.lost));
         let device = self.device.wgpu_device();
         device.set_device_lost_callback(move |why, _| {
             error!(?why, "the graphics card is gone");
             news.arrives();
         });
+        let refused = Arc::clone(&self.refused);
+        device.on_uncaptured_error(Arc::new(move |why| {
+            // The type of this value is not handed on by Bevy, and its text can name things of
+            // the project.
+            let is_full = format!("{why:?}").starts_with("OutOfMemory");
+            error!(is_full, "the graphics card refused something");
+            refused.get_or_init(|| {
+                if is_full {
+                    ReasonCode::GraphicsMemoryFull
+                } else {
+                    ReasonCode::GraphicsFailed
+                }
+            });
+            main_loop.wake();
+        }));
     }
 
-    /// Returns what to tell the user when the card is gone.
-    pub(crate) fn lost(&self) -> Option<Trouble> {
+    /// Returns what to tell the user when the card is gone, or did not take something.
+    pub(crate) fn trouble(&self) -> Option<Trouble> {
+        self.lost()
+            .or_else(|| self.refused.get().copied().map(explain_refusal))
+    }
+
+    fn lost(&self) -> Option<Trouble> {
         self.lost.load(Ordering::Acquire).then(|| {
             Trouble::new(
                 ReasonCode::GraphicsLost,
@@ -162,6 +189,16 @@ impl CardWatch {
             "The engine has a mistake and stopped.",
         )
     }
+}
+
+/// Says why the engine cannot draw any more.
+pub(crate) fn explain_refusal(code: ReasonCode) -> Trouble {
+    let text = if code == ReasonCode::GraphicsMemoryFull {
+        "The graphics card has no memory left for this scene, so the view stopped."
+    } else {
+        "The graphics card refused to draw this scene, so the view stopped."
+    };
+    Trouble::new(code, text)
 }
 
 /// The news that the card is gone.

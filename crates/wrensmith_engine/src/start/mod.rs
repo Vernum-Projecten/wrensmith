@@ -27,8 +27,8 @@ use crate::pace::{self, Ended};
 use crate::picture;
 use crate::scene::{Files, Problems};
 use crate::trouble::Trouble;
-pub(crate) use graphics::CardWatch;
 use graphics::Graphics;
+pub(crate) use graphics::{CardWatch, explain_refusal};
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
 pub const BEVY: &str = "0.20.1";
@@ -104,7 +104,7 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     match ended {
         Ended::Asked => ExitCode::SUCCESS,
         Ended::Gone(_) => ExitCode::FAILURE,
-        Ended::Broken(why) => crash(&link, why, files.loading().culprit().0),
+        Ended::Broken(why) => crash(&link, why, files.loading().shown()),
     }
 }
 
@@ -154,8 +154,8 @@ fn work(
     let card = CardWatch::new(device.clone());
     // A panic ends the process here, on both threads. The scope would wait for the other one,
     // which can wait for the graphics card, and an engine without pictures is of no use.
-    let culprit = || files.loading().culprit().0;
-    let stop = || -> ! { crash(link, card.explain_panic(), culprit()) };
+    let shown = || files.loading().shown();
+    let stop = || -> ! { crash(link, card.explain_panic(), shown()) };
     let (copied, pictures) = channel();
     let (working, no_longer) = channel();
     thread::scope(|scope| {
@@ -165,7 +165,7 @@ fn work(
             let work = AssertUnwindSafe(|| picture::hand_over(&device, &pictures, link));
             match panic::catch_unwind(work) {
                 Ok(Ok(())) => {}
-                Ok(Err(why)) => crash(link, why, culprit()),
+                Ok(Err(why)) => crash(link, why, shown()),
                 Err(_) => stop(),
             }
         };
@@ -201,7 +201,7 @@ fn work(
             }
             app.finish();
             app.cleanup();
-            card.start();
+            card.start(link.handle());
             pace::work(&mut app, link, &card)
         }));
         worked.unwrap_or_else(|_| stop())
@@ -211,7 +211,7 @@ fn work(
 /// Tells the app what happened, and ends the process while the connection is still open.
 ///
 /// Dropping the link would say goodbye, and the app would take that for a good end. The scene is
-/// the one that the engine worked for.
+/// the one in the view, or the one that is to blame.
 fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
     error!("the engine stops: {}", why.text);
     if link.tell(why.into_event(scene)).is_ok() && !link.flush(LAST_WORDS) {

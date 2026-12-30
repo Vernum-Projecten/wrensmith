@@ -266,7 +266,8 @@ impl Running {
                 None => thread::sleep(Duration::from_millis(1)),
             }
         }
-        Err(format!("no problem with {part:?}, only {others:?}").into())
+        let log: Vec<String> = self.process.log.try_iter().collect();
+        Err(format!("no problem with {part:?}, only {others:?}, with {log:#?}").into())
     }
 
     /// Waits until the connection is over.

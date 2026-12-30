@@ -16,8 +16,8 @@ use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{Event, Reason, ReasonCode};
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, is_red, let_in, middle, start, view};
-use crate::ending::{press_x, start_part};
+use crate::app_side::{LONG, Outcome, Running, is_red, let_in, middle, pointer, start, view};
+use crate::ending::start_part;
 use crate::project::{Project, TRANSFORM, deep_scene, scene, write_cube};
 
 /// Never gets to the end of a file, and cannot be stopped.
@@ -154,11 +154,11 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
         return Err("no problem".into());
     };
     let took = asked.elapsed();
-    assert!(took < Duration::from_secs(15), "it took {took:?}");
+    assert!(took < Duration::from_secs(40), "it took {took:?}");
     assert_eq!(file, Some(scene("assets/a.bsn")));
     let reason = reason.ok_or("a reason")?;
     assert_eq!(reason.code, ReasonCode::FileNeverEnds);
-    assert_eq!(reason.values.len(), 4, "one for each thread: {reason:?}");
+    assert!((1..=4).contains(&reason.values.len()), "{reason:?}");
     starts_again(&running)
 }
 
@@ -196,7 +196,7 @@ fn the_scene_that_the_graphics_card_refuses_is_named() -> Outcome {
     running.load("assets/a.bsn")?;
     // The first pictures came long ago, so nothing but the name tells which scene it is.
     running.settle();
-    press_x(&running);
+    running.engine.input(pointer(5.0, 5.0));
     let Event::Problem { file, reason, .. } = running.hear_problem("graphics card refused")? else {
         return Err("no problem".into());
     };

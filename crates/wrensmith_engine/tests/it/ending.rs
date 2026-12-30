@@ -19,6 +19,7 @@ use bevy::app::{App, Startup, Update};
 use bevy::asset::AssetApp as _;
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
+use bevy::ecs::message::MessageReader;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::render::render_resource::{
@@ -26,6 +27,7 @@ use bevy::render::render_resource::{
 };
 use bevy::render::renderer::RenderDevice;
 use bevy::tasks::block_on;
+use bevy::window::CursorMoved;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{End, Event, Input, Key, Leaving};
@@ -52,7 +54,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
             "never reads to the end" => app.register_asset_loader(net::Endless),
             "is hungry" => app.register_asset_loader(net::Hungry),
             "hangs" => app.add_systems(Update, hang_on_a_key),
-            "asks too much of the card" => app.add_systems(Update, ask_too_much_on_a_key),
+            "asks too much of the card" => app.add_systems(Update, ask_too_much),
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
             _ => app.add_systems(Update, fail_on_a_key),
         };
@@ -89,23 +91,31 @@ fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDev
     }
 }
 
-fn ask_too_much_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDevice>) {
-    if keys.just_pressed(KeyCode::KeyX) {
-        device.create_texture(&TextureDescriptor {
-            label: None,
-            size: Extent3d {
-                width: 1_000_000,
-                height: 1_000_000,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: TextureDimension::D2,
-            format: TextureFormat::Rgba8Unorm,
-            usage: TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+/// When the pointer moves, because nothing is drawn for that.
+///
+/// Bevy catches the mistakes in a shader on the thread that makes it, and that thread can run this
+/// system meanwhile. So the mistake comes from a thread of its own.
+fn ask_too_much(mut moves: MessageReader<CursorMoved>, device: Res<RenderDevice>) {
+    if moves.read().next().is_none() {
+        return;
     }
+    let too_much = TextureDescriptor {
+        label: None,
+        size: Extent3d {
+            width: 1_000_000,
+            height: 1_000_000,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: TextureDimension::D2,
+        format: TextureFormat::Rgba8Unorm,
+        usage: TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| device.create_texture(&too_much));
+    });
 }
 
 fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {
@@ -142,7 +152,7 @@ fn start_with(part: &str) -> Outcome<Running> {
     Ok(running)
 }
 
-pub(crate) fn press_x(running: &Running) {
+fn press_x(running: &Running) {
     let key = Key::of("x").expect("a key");
     let (down, again) = (true, false);
     running.engine.input(Input::Key { key, down, again });

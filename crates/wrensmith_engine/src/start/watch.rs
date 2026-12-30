@@ -52,7 +52,7 @@ pub(super) fn watch(
         if let Some(memory) = &mut memory {
             let (use_, limits) = (memory.look(), memory.limits);
             if let Some(limit) = limits.broken_by(use_) {
-                let (scene, files) = loading.culprit();
+                let (scene, files) = loading.hungry();
                 return Some((explain_memory(limit, &files), scene));
             }
             pause = limits.pause(use_);

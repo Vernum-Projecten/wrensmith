@@ -30,8 +30,17 @@ fn show(file: &str, content: &[u8], thing: &str) -> Outcome<(Project, Running)> 
     Ok((project, running))
 }
 
-/// Waits for the problem with this file, and looks whether the engine works on.
 fn refuses(file: &str, content: &[u8], thing: &str, expected: ReasonCode) -> Outcome {
+    refuses_as(file, content, thing, |code| code == expected)
+}
+
+/// Waits for the problem with this file, and looks whether the engine works on.
+fn refuses_as(
+    file: &str,
+    content: &[u8],
+    thing: &str,
+    is_right: impl Fn(ReasonCode) -> bool,
+) -> Outcome {
     let (_project, running) = show(file, content, thing)?;
     let Event::Problem {
         file: told, reason, ..
@@ -43,7 +52,8 @@ fn refuses(file: &str, content: &[u8], thing: &str, expected: ReasonCode) -> Out
         told,
         Some(PathInProject::try_from(format!("assets/{file}"))?)
     );
-    assert_eq!(reason.map(|reason| reason.code), Some(expected), "{file}");
+    let code = reason.ok_or("a reason")?.code;
+    assert!(is_right(code), "{file}: {code:?}");
     running.load("assets/good.bsn")?;
     let input = running.engine.input(view(65, 65, 1.0));
     running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
@@ -92,7 +102,10 @@ fn a_small_picture_that_unpacks_to_a_huge_one_is_refused() -> Outcome {
     png[16..24].copy_from_slice(&[0, 1, 0, 0, 0, 1, 0, 0]);
     refuses("a.png", &png, &sprite("a.png"), ReasonCode::PictureTooLong)?;
     let hdr = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 16000 +X 16000\n";
-    refuses("a.hdr", hdr, &sprite("a.hdr"), ReasonCode::PictureTooLarge)
+    // Each side of this one fits most graphics cards, and it takes 4 GB.
+    refuses_as("a.hdr", hdr, &sprite("a.hdr"), |code| {
+        [ReasonCode::PictureTooLarge, ReasonCode::PictureTooLong].contains(&code)
+    })
 }
 
 #[test]
@@ -112,7 +125,11 @@ fn a_large_picture_still_loads() -> Outcome {
     running.open(&project)?;
     running.load("assets/a.bsn")?;
     running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
-    assert!(running.news().is_none(), "it is no problem");
+    while let Some(news) = running.news() {
+        // Without a graphics card the engine tells that, and names no file.
+        let about_file = matches!(news, News::Event(Event::Problem { file: Some(_), .. }));
+        assert!(!about_file, "{news:?}");
+    }
     Ok(())
 }
 

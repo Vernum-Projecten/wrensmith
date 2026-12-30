@@ -29,6 +29,9 @@ pub(crate) const SLOW: Duration = Duration::from_secs(10);
 /// engine again takes about as long as this.
 const STUCK: Duration = Duration::from_secs(5);
 
+/// The same when only some of them are surely of the old one. Files of the new scene can be large.
+const STUCK_WITH_OTHERS: Duration = Duration::from_secs(10);
+
 /// How long a file may go on after its scene is gone. It costs a core of the computer.
 const FORGOTTEN: Duration = Duration::from_secs(60);
 
@@ -77,10 +80,6 @@ impl Loading {
         now.since = Some(Instant::now());
     }
 
-    pub(super) fn shown(&self) -> Option<PathInProject> {
-        self.now().shown.clone()
-    }
-
     /// Does the work of reading a scene, and knows meanwhile which one it is.
     pub(crate) fn read_scene<T>(&self, scene: &PathInProject, work: impl FnOnce() -> T) -> T {
         self.now().next = Some(scene.clone());
@@ -112,14 +111,23 @@ impl Loading {
         }
     }
 
-    /// Returns the scene that the engine works for, also while the main loop is busy, and the
-    /// files that it reads. The one that has read the longest counts first.
-    pub(crate) fn culprit(&self) -> (Option<PathInProject>, Vec<String>) {
+    /// Returns the scene in the view, also while the main loop is busy.
+    pub(crate) fn shown(&self) -> Option<PathInProject> {
+        self.now().shown.clone()
+    }
+
+    /// Returns the scene that probably takes the memory, and the files that are being read.
+    ///
+    /// That is the one whose text is read or the one in the view. Only when nothing but files of
+    /// an earlier scene are read, it is that one.
+    pub(crate) fn hungry(&self) -> (Option<PathInProject>, Vec<String>) {
         let now = self.now();
-        let of_files = now.files.values().find_map(|file| file.scene.clone());
-        let scene = of_files.or_else(|| now.next.clone());
+        let is_old = |file: &&File| file.turn != now.turn;
+        let old = now.files.values().find(is_old);
+        let old = old.filter(|_| now.files.values().all(|file| is_old(&file)));
+        let shown = || old.map_or_else(|| now.shown.clone(), |old| old.scene.clone());
         let files = now.files.values().map(|file| file.name.clone());
-        (scene.or_else(|| now.shown.clone()), files.collect())
+        (now.next.clone().or_else(shown), files.collect())
     }
 
     /// Tells about each file of the view that takes long. `tell` returns whether the app took it.
@@ -143,9 +151,17 @@ impl Loading {
             .values()
             .filter(|file| file.turn != now.turn)
             .collect();
+        // Some of the old files begin just after the view changed, and look like new ones.
+        let limit = if old.len() >= FILE_THREADS {
+            STUCK
+        } else {
+            STUCK_WITH_OTHERS
+        };
         let is_blocked = now.shown.is_some()
-            && old.len() >= FILE_THREADS
-            && now.since.is_some_and(|since| waited(since) >= STUCK);
+            && !old.is_empty()
+            && now.files.len() >= FILE_THREADS
+            && now.files.values().all(|file| waited(file.began) >= limit)
+            && now.since.is_some_and(|since| waited(since) >= limit);
         let is_forgotten = old.iter().any(|file| waited(file.began) >= FORGOTTEN);
         (is_blocked || is_forgotten).then(|| Stuck {
             scene: old.iter().find_map(|file| file.scene.clone()),
@@ -210,7 +226,7 @@ mod tests {
 
     use wrensmith_link::message::PathInProject;
 
-    use super::{FILE_THREADS, FORGOTTEN, Loading, SLOW, STUCK};
+    use super::{FILE_THREADS, FORGOTTEN, Loading, SLOW, STUCK, STUCK_WITH_OTHERS};
 
     fn scene(name: &str) -> PathInProject {
         name.to_owned().try_into().expect("a path")
@@ -254,16 +270,22 @@ mod tests {
         let at = Instant::now() + STUCK;
         let stuck = loading.find_stuck(at).expect("they are stuck");
         assert_eq!((stuck.scene, stuck.files.len()), (Some(scene("a.bsn")), 4));
-        assert_eq!(loading.culprit().0, Some(scene("a.bsn")));
+        assert_eq!(loading.hungry().0, Some(scene("a.bsn")));
+        assert_eq!(loading.shown(), Some(scene("b.bsn")));
         old.pop();
         assert_eq!(loading.find_stuck(at), None, "there is a free thread");
+        old.push(loading.begins("late".to_owned()));
+        assert_eq!(loading.hungry().0, Some(scene("b.bsn")));
+        assert_eq!(loading.find_stuck(at), None, "this one may be new");
+        let later = Instant::now() + STUCK_WITH_OTHERS;
+        assert!(loading.find_stuck(later).is_some());
         let much_later = at + FORGOTTEN;
         assert!(loading.find_stuck(much_later).is_some(), "it costs a core");
         old.clear();
         assert_eq!(loading.find_stuck(much_later), None);
-        assert_eq!(loading.culprit(), (Some(scene("b.bsn")), Vec::new()));
+        assert_eq!(loading.hungry(), (Some(scene("b.bsn")), Vec::new()));
         loading.read_scene(&scene("c.bsn"), || {
-            assert_eq!(loading.culprit().0, Some(scene("c.bsn")));
+            assert_eq!(loading.hungry().0, Some(scene("c.bsn")));
         });
     }
 }
