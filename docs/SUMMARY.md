@@ -71,3 +71,4 @@
   - [0042: A scene is a document that keeps every byte](adr/0042-scene-document.md)
   - [0043: What the terminal lets a program do](adr/0043-terminal.md)
   - [0044: One small crate calls Windows for Ctrl+C](adr/0044-one-crate-with-unsafe.md)
+  - [0045: Many small releases up to a stable 1.0.0](adr/0045-many-small-releases.md)

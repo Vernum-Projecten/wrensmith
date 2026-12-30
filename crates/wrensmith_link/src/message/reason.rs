@@ -68,9 +68,11 @@ impl ReasonCode {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ReasonCode {
-    /// The file is not there.
+    /// The file is not there. It has a value when the file has no place in the project: the path in
+    /// the scene.
     FileMissing,
-    /// The path or a link in it leads out of the project.
+    /// The path or a link in it leads out of the project. Its value is the path in the scene, when
+    /// the file has no place in the project.
     FileOutside,
     /// The file is too large. Its value is the limit in MiB.
     FileTooLarge,

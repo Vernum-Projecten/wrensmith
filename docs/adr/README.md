@@ -55,5 +55,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0042](0042-scene-document.md) | A scene is a document that keeps every byte, and a thing has a number in memory | Accepted |
 | [0043](0043-terminal.md) | What the terminal lets a program do | Accepted |
 | [0044](0044-one-crate-with-unsafe.md) | One small crate calls Windows for Ctrl+C | Accepted |
+| [0045](0045-many-small-releases.md) | Many small releases up to a stable 1.0.0 | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

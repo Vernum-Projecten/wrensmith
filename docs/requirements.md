@@ -3,8 +3,9 @@
 
 # Requirements
 
-"Must" marks what the first public release needs. "Should" marks what follows
-it. Each requirement has an id that issues and tests refer to. An id is never used
+Release 1.0.0 needs every "Must" and every "Should". A "Must" is something that no game
+can do without, and a "Should" makes the work better. The [roadmap](roadmap.md) says in which
+release each subject comes. Each requirement has an id that issues and tests refer to. An id is never used
 again for something else.
 
 ## Who it is for
@@ -51,7 +52,7 @@ far, and will sometimes need help.
 | PRJ-4 | Must | Ask whether a project is trusted before running any of its code. |
 | PRJ-5 | Should | Open a file and line in another code editor that the user chose. |
 | PRJ-6 | Should | Change the game's name, icon, window, first scene and graphics in project settings. |
-| PRJ-7 | Should | Find, add and remove add-ons, with their licence and Bevy support shown first. |
+| PRJ-7 | Must | Find, add, update and remove add-ons, with their maker, licence and Bevy support shown first, and use their parts in scenes. |
 | PRJ-8 | Must | Move a project to a new Bevy version in a copy: change known names in scenes and code, ask where a choice is needed, show add-ons that do not fit yet, and compare before and after. |
 | PRJ-9 | Should | Show how much space the build files of a project take, and clean them. |
 
@@ -122,11 +123,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| CTL-1 | Must | Select one or more things, and write to the agent in a message box beside them, with the selection attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
+| CTL-1 | Must | Select one or more things, or click a place where nothing stands, and write to the agent in a message box beside it, with the selection or the place attached. This works in the 3D view, the scene tree, the assets, the inspector and the code, while editing and while playing. |
 | CTL-2 | Must | Change every value of the running game in the inspector. |
 | CTL-3 | Must | Keep a tuned value in the project, or throw it away. |
 | CTL-4 | Must | Open the code behind a thing. |
-| CTL-5 | Should | Draw on a picture of the game and send it to the agent. |
 | CTL-6 | Must | Mark what the agent changed in the scene tree, the inspector and the files, and keep or undo each change. |
 
 ### Scene and play
@@ -188,6 +188,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SCN-53 | Must | Add a component from one window with groups and search, by our name or the name in Bevy. |
 | SCN-54 | Must | Show the parts that Bevy does not list, such as a sound file and the sky of real air. |
 | SCN-55 | Must | Say when a new start value of Bevy would change the look of a scene, and offer to keep the old look. |
+| SCN-56 | Should | Go from one animation to another by rules, such as from walking to running, and blend them. |
+| SCN-57 | Should | Join two bodies, such as a door on a hinge, and show the joint in the 3D view. |
+| SCN-58 | Should | Draw a path in the view, and let things move along it. |
+| SCN-59 | Must | Explain the errors of Bevy in plain words, and lead to the thing or the line that causes them. |
 
 ### Parts of the game
 
@@ -196,6 +200,9 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | GAM-1 | Should | Set keys and controller buttons per action and situation, and try them. |
 | GAM-2 | Should | Keep the texts of the game in a table per language, and show what is missing or too long. |
 | GAM-3 | Should | Choose what a saved game holds, and test older saved games. |
+| GAM-4 | Should | Give a game a page where a player sets the volume, the screen and the keys, and keep what they chose. |
+| GAM-5 | Should | Give a game a character that walks and a camera that follows, in 2D and 3D. |
+| GAM-6 | Should | Keep data of the game, such as items and enemies, in files that the inspector edits. |
 
 ### Git
 
@@ -219,7 +226,7 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| COD-1 | Must | Open, edit and save the project's code and text files, with colours for Rust, TOML and WGSL. |
+| COD-1 | Must | Open, edit and save the project's code and text files, with colours for Rust, TOML, WGSL and WESL. |
 | COD-2 | Must | Search in a file and in the whole project. |
 | COD-3 | Must | Show errors and warnings at the line where they are. |
 | COD-4 | Must | Suggest completions, show help for a name, and go to its definition. |
@@ -243,9 +250,11 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 
 | Id | Level | Requirement |
 | --- | --- | --- |
-| SHP-1 | Should | Make a release build with its assets in one folder for the current system. |
-| SHP-2 | Should | Leave all editor and AI parts out of that build. |
-| SHP-3 | Should | Explain how to sign and publish the result. |
+| SHP-1 | Must | Make a release build with its assets in one folder for the current system. |
+| SHP-2 | Must | Leave all editor and AI parts out of that build. |
+| SHP-3 | Must | Explain how to sign and publish the result. |
+| SHP-4 | Must | Build the game for Windows, macOS and Linux through the person's own GitHub. |
+| SHP-5 | Must | Put the licences of all code in the finished game, and name each asset without a known origin. |
 
 ### AI tools
 
@@ -295,7 +304,7 @@ proves wrong is changed here with the measurement.
 
 | Id | Requirement |
 | --- | --- |
-| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first public release. |
+| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first release. |
 | Q-2 | The macOS app is signed with a Developer ID and notarized, so it opens without an unidentified developer warning. The Windows installer is signed with the publisher's name. |
 | Q-3 | Every download has a published checksum and a signature that the updater verifies. |
 | Q-4 | The app opens to the project list within 3 seconds on an M1 Mac. |
@@ -318,7 +327,7 @@ proves wrong is changed here with the measurement.
 ## Checking the requirements
 
 Every "Must" requirement has at least one test or a written manual check before
-the first public release. The issue that builds it names the id. A requirement
+release 1.0.0. The issue that builds it names the id. A requirement
 that turns out wrong is changed here in the same pull request as the code.
 
 ## The example game

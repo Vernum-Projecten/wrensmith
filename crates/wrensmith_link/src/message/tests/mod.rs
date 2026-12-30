@@ -277,6 +277,7 @@ fn an_older_app_reads_a_problem_with_a_reason() -> Outcome {
     }
     let event = Event::Problem {
         file: None,
+        scene: Some(PathInProject::try_from("assets/a.bsn".to_owned())?),
         text: Text::new("too large")?,
         reason: Some(Reason::new(ReasonCode::FileTooLarge).with("16")),
     };

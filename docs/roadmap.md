@@ -3,8 +3,31 @@
 
 # Roadmap
 
-The order puts the largest risks first. A phase ends when its proof is
-demonstrated on Windows, macOS and Linux.
+Wrensmith grows in small releases up to 1.0.0. Each one adds one thing that you can do, and
+works on Windows, macOS and Linux. The order puts the largest risks first, and nothing comes before
+what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
+
+| Release | What you can do with it |
+| --- | --- |
+| 0.1.0 | Open a project and see its scenes, in an app with menus, movable panels, settings and updates |
+| 0.2.0 | Build a scene by hand: place, change and undo things, and save them safely |
+| 0.3.0 | Play your game, change its code and use your assets, also with the official examples of Bevy |
+| 0.4.0 | Never lose work, with Git and checkpoints in the app |
+| 0.5.0 | Give your own AI tool a task in the editor, and check its proof |
+| 0.6.0 | Use add-ons of the community, physics, controls and a character that walks, and move to a new Bevy |
+| 0.7.0 | Make 2D games with pictures, tiles and frames, and start from templates |
+| 0.8.0 | Use your own models from Blender, and set materials, light and sky |
+| 0.9.0 | Make the menus, languages, saved games and data of a game |
+| 0.10.0 | Make animation, sound and effects |
+| 0.11.0 | Make large worlds with terrain, paths, characters that decide, and cutscenes |
+| 0.12.0 | Make a finished game that others can download |
+| 0.13.0 | Work together, with history, pull requests, merging and several agents |
+| 0.14.0 | Install it with a signature on Windows, and learn it with a guide and a tour |
+| 1.0.0 | Trust it: everything above is tested and stays compatible |
+
+The [milestones](https://github.com/Vernum-Projecten/wrensmith/milestones) hold the issues of each
+release. Releases stand together in phases, and a phase ends when its proof is shown on all three
+systems.
 
 ## Phase 0: spikes
 
@@ -31,53 +54,39 @@ fails, Wrensmith opens the user's own terminal app with the project prepared.
 
 ## Phase 1: the first working editor
 
-The workspace with its lints and CI on three systems comes first. Then, in this order:
+Releases 0.1.0 to 0.5.0. Five small spikes belong here or just after it. S4 checks early that a
+notarized build opens on a clean Mac (ADR 0008). S6 checks how Rust code can change while the game
+runs, and how long each way takes (ADR 0025). S8 checks before the 2D view is built that a 2D
+scene can be edited in our window (ADR 0034). Another one decides how the code of a game and its
+add-ons reach the editor (ADR 0023). S5 checks in release 0.8.0 that saving in Blender updates the
+scene (ADR 0006).
 
-1. Project creation, trust prompt, toolchain check, menus, movable panels, settings, and
-   the list of background work. Getting a project from Git, commits, branches, pull and push.
-2. The view with its camera and handles, for 3D scenes and for 2D scenes with pictures, scene tree, inspector, asset browser and
-   console. Commands with undo, saving and recovery come with the first edit.
-3. Play, and changed values and assets going into the running game.
-4. The add menu, right-click menus, working on several things at once, and the small code
-   editor.
-5. The agent terminal with adapters that a user can add, the MCP server with its button,
-   checkpoints, the message box on a selection, and tasks with proof.
+**Proof:** the example game is built in Wrensmith, with plants and moving characters. Part of it is
+made by hand and part by an agent.
 
-Four smaller spikes belong to later work. S4 checks early in this phase that a
-notarized build opens on a clean Mac (ADR 0008). S5 checks at the start of phase 2
-that saving in Blender updates the scene (ADR 0006). S6 checks early in phase 1 how
-Rust code can change while the game runs, and how long each way takes (ADR 0025). S8
-checks before the 2D view is built that a 2D scene can be edited in our window (ADR 0034).
+## Phase 2: everything a game needs
 
-**Proof:** the example game is built in Wrensmith: terrain, plants and moving
-characters. Part of it is made by hand and part by an agent.
+Releases 0.6.0 to 0.11.0. The libraries for controls, sound, effects, paths and saved games are
+tried together first (ADR 0022), and so is the way in which languages work.
 
-## Phase 2: your own models, and more tools
+**Proof:** two people outside the project each make a small game of their own, with their own
+models, and say what they missed.
 
-Blender export on save, model preview, a material editor, templates, collision shapes,
-controls, light and sky, the undo list, a profiler, the history of Git, and moving a project to
-a new Bevy version. For 2D games: tiles, animation with pictures
-and collision shapes.
+## Phase 3: share and work together
 
-**Proof:** two people outside the project each start a small game of their own, with
-their own models, and say what they missed.
+Releases 0.12.0 and 0.13.0.
 
-## Phase 3: public release
+**Proof:** someone without Rust starts a game that was made with Wrensmith, on each system. Two
+people work on one game, and no work is lost.
 
-Signed Windows installer, signed and notarized macOS app, Linux packages, updater,
-merging of scenes and code, pull requests, a user guide, and a template gallery with one good template. Signing
-for Windows is arranged in this phase, with a test on a clean computer (S7).
+## Phase 4: the stable release
 
-**Proof:** someone outside the project goes from download to a changed, running
-game in under 30 minutes, excluding the first Bevy compile.
+Releases 0.14.0 and 1.0.0. Signing for Windows is arranged here, with a test on a clean computer
+(S7). A user guide and a template gallery belong to it too.
 
-## Phase 4: wider
-
-AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
-worktrees, the tools for terrain, animation, effects, sound
-and game menus, and release builds of games. Then path finding, behaviour, cutscenes,
-languages, saved games and add-ons. The people who use Wrensmith decide
-the order.
+**Proof:** someone outside the project goes from download to a changed, running game in under 30
+minutes, excluding the first Bevy compile. Each "Must" requirement has a passing test or a written
+manual check.
 
 ## Largest risks
 

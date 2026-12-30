@@ -325,10 +325,8 @@ impl Running {
         let mut others = Vec::new();
         while start.elapsed() < LONG {
             match self.news() {
-                Some(News::Event(Event::Problem { file, text, reason }))
-                    if text.as_str().contains(part) =>
-                {
-                    return Ok(Event::Problem { file, text, reason });
+                Some(News::Event(event @ Event::Problem { .. })) if says(&event, part) => {
+                    return Ok(event);
                 }
                 Some(News::Event(Event::Problem { text, .. })) => {
                     others.push(text.as_str().to_owned());
@@ -378,4 +376,8 @@ pub(crate) fn is_red([red, green, blue]: [u8; 3]) -> bool {
 
 pub(crate) fn is_green([red, green, blue]: [u8; 3]) -> bool {
     green > 100 && green > red.saturating_mul(2) && green > blue.saturating_mul(2)
+}
+
+fn says(event: &Event, part: &str) -> bool {
+    matches!(event, Event::Problem { text, .. } if text.as_str().contains(part))
 }

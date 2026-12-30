@@ -63,9 +63,11 @@ pub(super) fn watch(
             pause = OFTEN;
         }
         let now = Instant::now();
+        let scene = loading.shown();
         loading.tell_slow(now, |file| {
             let place = PathInProject::try_from(file.to_owned()).ok();
-            link.tell(explain_slow().into_event(place)).is_ok()
+            link.tell(explain_slow().into_event(place, scene.clone()))
+                .is_ok()
         });
         if let Some(Stuck { scene, files }) = loading.find_stuck(now) {
             return Some((explain_stuck(&files), scene));

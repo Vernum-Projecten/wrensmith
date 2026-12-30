@@ -24,7 +24,7 @@ No. The editor is complete without it.
 
 ## Which systems does it run on?
 
-Windows, macOS and Linux, all three from the first public release. Each change is
+Windows, macOS and Linux, all three from the first release. Each change is
 checked on all three. The 3D view and the terminal were tried on macOS only so far.
 
 ## Can I make games for phones or consoles?

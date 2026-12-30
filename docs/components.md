@@ -103,7 +103,6 @@ Six things to know for every component:
 | Boxes with lines, for behaviour | GPUI Kit has none |
 | Bars inside bars, for the profiler and the systems | `Chart` has one value for each bar. `Plot` and `Stack` help |
 | Scene differences and merging | Only we know what a scene means |
-| Drawing on a picture | GPUI Kit has none |
 | Wave and level of a sound | GPUI Kit draws only a live microphone |
 | Recording a key or a controller button | GPUI Kit has none |
 
