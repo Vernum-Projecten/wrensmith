@@ -13,6 +13,7 @@ mod tests;
 mod watch;
 mod worker;
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use bevy::app::{App, Plugin};
@@ -20,7 +21,9 @@ use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
-use wrensmith_link::message::{PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, Text};
+use wrensmith_link::message::{
+    PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, SceneState, Text,
+};
 use wrensmith_scene::file::{Look, SaveSceneError};
 use wrensmith_scene::{Changes, ReadAgainError};
 
@@ -48,6 +51,10 @@ pub(crate) struct Disk {
     worker: Worker,
     watch: Watch,
     keeper: Keeper,
+    /// The scenes with a save on its way, once for each save.
+    saving: Vec<PathInProject>,
+    /// The last save of each scene that failed since the last look.
+    failed: HashMap<PathInProject, Refusal>,
 }
 
 impl Disk {
@@ -77,11 +84,38 @@ impl Disk {
         }
     }
 
-    /// Throws away the edits that a crash left of a scene.
-    pub(crate) fn forget(&mut self, file: String, files: &Files) {
+    /// Throws away the edits that a crash left of a scene. When it is open, `open` is its name, and
+    /// its unsaved edits are kept again from now on.
+    pub(crate) fn forget(&mut self, file: String, open: Option<&PathInProject>, files: &Files) {
         if let Some(folder) = self.keeper.folder.clone() {
             self.worker.start(Job::Forget { folder, file }, files);
         }
+        if let Some(open) = open {
+            self.keeper.forgot(open);
+        }
+    }
+
+    /// Whether a save of this scene is on its way, or of any scene when none is given.
+    pub(crate) fn is_saving(&self, scene: Option<&PathInProject>) -> bool {
+        match scene {
+            Some(scene) => self.saving.contains(scene),
+            None => !self.saving.is_empty(),
+        }
+    }
+
+    /// Forgets the saves that failed, because the app heard of them.
+    pub(crate) fn forget_failed(&mut self) {
+        self.failed.clear();
+    }
+
+    /// Returns why a save of this scene failed, or of any scene, and forgets it.
+    pub(crate) fn take_failed(&mut self, scene: Option<&PathInProject>) -> Option<Refusal> {
+        let failed = match scene {
+            Some(scene) => self.failed.remove(scene),
+            None => self.failed.values().next().cloned(),
+        };
+        self.forget_failed();
+        failed
     }
 
     fn take_finished(&mut self, world: &mut World) {
@@ -91,12 +125,29 @@ impl Disk {
                     path,
                     result,
                     reply,
-                } => is_saved(world, &path, result, reply),
+                } => {
+                    if let Some(at) = self.saving.iter().position(|scene| *scene == path) {
+                        self.saving.swap_remove(at);
+                    }
+                    match is_saved(world, &path, result) {
+                        Ok(state) => reply.give(state),
+                        Err(refusal) => {
+                            self.failed.insert(path, refusal.clone());
+                            reply.refuse(refusal);
+                        }
+                    }
+                }
                 Finished::Kept { path, result } => {
                     if let Some(trouble) = self.keeper.is_kept(&path, result) {
                         scene::tell_problem(world, &path, trouble);
                     }
                 }
+            }
+        }
+        if !self.worker.is_running() {
+            // Whoever waits for these would wait for ever.
+            for scene in self.saving.drain(..) {
+                self.failed.insert(scene, Refusal::NotAnswered);
             }
         }
     }
@@ -124,10 +175,16 @@ pub(crate) fn save(world: &mut World, question: &SaveScene, reply: Reply<SaveSce
                 reply,
             };
             let files = world.resource::<Files>().clone();
-            let refused = world.resource_mut::<Disk>().worker.start(job, &files);
-            if let Some(Job::Save { reply, .. }) = refused {
-                reply.refuse(Refusal::NotAnswered);
-            }
+            world.resource_scope(|world, mut disk: Mut<Disk>| {
+                let opened = world.resource::<Scenes>().get(path);
+                if let Some(keep) = opened.and_then(|opened| disk.keeper.before_save(opened)) {
+                    disk.worker.start(keep, &files);
+                }
+                match disk.worker.start(job, &files) {
+                    Some(Job::Save { reply, .. }) => reply.refuse(Refusal::NotAnswered),
+                    _ => disk.saving.push(path.clone()),
+                }
+            });
         }
         Some(Ok((None, state))) => reply.give(state),
         Some(Err(())) | None => reply.refuse(Refusal::SceneNotOpen),
@@ -168,27 +225,18 @@ fn is_saved(
     world: &mut World,
     path: &PathInProject,
     result: Result<wrensmith_scene::file::Saved, SaveSceneError>,
-    reply: Reply<SaveScene>,
-) {
-    let saved = match result {
-        Ok(saved) => saved,
-        Err(SaveSceneError::ChangedOutside) => {
-            reply.refuse(Refusal::FileChanged);
-            return;
-        }
-        Err(error) => {
+) -> Result<SceneState, Refusal> {
+    let saved = result.map_err(|error| match error {
+        SaveSceneError::ChangedOutside => Refusal::FileChanged,
+        error => {
             let why = describe(&error);
-            reply.refuse(Refusal::NotSaved {
+            let trouble = Trouble::new(ReasonCode::FileRefused, why.clone()).with(&why);
+            Refusal::NotSaved {
                 problem: Text::shortened(&why),
-                reason: Some(
-                    Trouble::new(ReasonCode::FileRefused, why.clone())
-                        .with(&why)
-                        .into_reason(),
-                ),
-            });
-            return;
+                reason: Some(trouble.into_reason()),
+            }
         }
-    };
+    })?;
     let noted = scene::edit(world, path, |opened| {
         opened.scene.was_saved(saved);
         opened.file = SceneFile::Known;
@@ -196,9 +244,9 @@ fn is_saved(
         Ok::<_, ()>((opened.state(), Changes::default()))
     });
     match noted {
-        Some(Ok(state)) => reply.give(state),
-        // It was closed while the disk was busy, and its file is right.
-        _ => reply.refuse(Refusal::SceneNotOpen),
+        Some(Ok(state)) => Ok(state),
+        // Closing waits for the save, so this comes only when the project went another way.
+        _ => Err(Refusal::SceneNotOpen),
     }
 }
 

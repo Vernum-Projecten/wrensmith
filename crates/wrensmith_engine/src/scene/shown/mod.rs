@@ -16,6 +16,7 @@ mod tests;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bevy::app::App;
 use bevy::asset::{AssetServer, UntypedAssetId};
 use bevy::ecs::entity::{Entity, EntityHashMap};
 use bevy::ecs::hierarchy::ChildOf;
@@ -36,6 +37,11 @@ use crate::view::{self, Stand};
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
+
+/// Lets go of models that come too late.
+pub(super) fn add_to(app: &mut App) {
+    app.add_observer(build::remove_late_models);
+}
 
 /// The things of the scene in the view.
 #[derive(Debug, Default, Resource)]

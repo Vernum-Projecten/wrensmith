@@ -14,7 +14,7 @@ mod redraw;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bevy::app::{App, Plugin};
 use bevy::render::RenderApp;
@@ -29,6 +29,10 @@ use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
+
+/// How long the engine may work on scenes before the app takes it for one that hangs. The largest
+/// edits of the largest scenes stay far below.
+const LONGEST_WORK: Duration = Duration::from_mins(2);
 
 pub(crate) struct PacePlugin;
 
@@ -71,8 +75,11 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             Err(ended) => return ended,
         };
         clock.begins(Instant::now());
+        // The answer to a long edit comes late, and the app must not start another engine for it.
+        let works = link.handle().works(LONGEST_WORK);
         disk::work(app.world_mut());
         questions::work(app.world_mut());
+        drop(works);
         let (moves, is_late) = update(app);
         if let Some(why) = card.trouble() {
             return Ended::Broken(why);

@@ -59,6 +59,10 @@ What we met when it ran:
 - The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
   each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
   keeps the messages.
+- Bevy also makes the lists `EntitiesNeedingSpecialization` anew in each round. When a colour changed in a
+  round without drawing, the thing kept the place of its old material, and the next thing that got this
+  place was drawn in the wrong colour. A slow Windows computer showed it. The engine keeps
+  these lists too (`redraw::keep_lists`).
 - Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
   option for it does nothing. It draws without the ones that are not ready. So a Mac never shows
   a picture with gaps, and tests on a Mac do not find that. `PipelineCache` tells which ones wait.

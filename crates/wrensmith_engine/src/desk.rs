@@ -177,6 +177,29 @@ impl Desk {
         }
     }
 
+    /// Asks two things right after each other, and returns both answers.
+    pub(crate) fn ask_both<A: Question, B: Question>(
+        &mut self,
+        first: A,
+        second: B,
+    ) -> (Result<A::Answer, AskError>, Result<B::Answer, AskError>) {
+        let first = self.editor.ask(first, LONG);
+        let first = thread::spawn(move || first.wait());
+        let second = self.ask(second);
+        while !first.is_finished() {
+            self.round();
+        }
+        (first.join().expect("no panic"), second)
+    }
+
+    /// Works for some time.
+    pub(crate) fn work_for(&mut self, time: Duration) {
+        let start = Instant::now();
+        while start.elapsed() < time {
+            self.round();
+        }
+    }
+
     pub(crate) fn ask<Q: Question>(&mut self, question: Q) -> Result<Q::Answer, AskError> {
         let answer = self.editor.ask(question, LONG);
         let answer = thread::spawn(move || answer.wait());
@@ -243,8 +266,12 @@ impl Desk {
 
     /// Returns the text of the scene as it is in the engine.
     pub(crate) fn text(&self) -> String {
+        self.text_of(&scene())
+    }
+
+    pub(crate) fn text_of(&self, scene: &PathInProject) -> String {
         let scenes = self.app.world().resource::<Scenes>();
-        let opened = scenes.get(&scene()).expect("an open scene");
+        let opened = scenes.get(scene).expect("an open scene");
         opened.scene.document().write()
     }
 }

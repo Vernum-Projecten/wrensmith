@@ -134,6 +134,8 @@ still to come.
 - A component that says to whom a thing belongs (`ChildOf(#Door)`) is left out of the view, and the user hears
   it. It could make a circle, and Bevy follows a circle for ever. Lists such as `Children [...]`
   cannot.
+- When several things have one name, a value that points to it (`#Door`) means the first of them in the file, as
+  in Bevy.
 - A list of another relationship, such as `village::Riders [ ... ]`, is shown as `Children`. The document and
   the file keep it as it is.
 
@@ -153,4 +155,12 @@ Added on 2026-12-30 with saving.
   edit, and after five seconds while edits go on. So a crash loses at most five seconds. When the app is
   gone, the graphics card is lost or the engine ends, the last ones are kept at once. A save or closing
   the scene removes them.
+- **Before a save** they are kept too, when the last ones are older than the save. So after a crash they are
+  never older than the file.
+- **Damaged ones** are put aside under a name that ends in `.damaged`, and the user hears where. Newer edits
+  never go over them.
+- **Each file is open once.** Another name for an open one, such as a link or other capitals, is refused with
+  the name by which it is open (`OpenAs`). Two would go over the edits of each other.
+- **Closing waits for a save** that is on its way. When that fails, the scene stays open with its edits, and the
+  answer says why.
 - **A newer Wrensmith wrote them:** they stay untouched, the scene comes from its file, and the user hears it.

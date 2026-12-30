@@ -6,17 +6,19 @@
 use std::collections::BTreeMap;
 
 use bevy::app::App;
-use bevy::asset::AssetServer;
+use bevy::asset::{AssetServer, Assets, Handle};
 use bevy::camera::visibility::Visibility;
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
 use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use bevy::reflect::Reflect;
 use bevy::sprite::Sprite;
 use bevy::transform::components::Transform;
+use bevy::world_serialization::{WorldAsset, WorldAssetRoot, WorldSerializationPlugin};
 use proptest::prelude::*;
 use wrensmith_link::message::PathInProject;
 use wrensmith_scene::{Author, Command, Done, Edit, Holder, OpenScene, Place, StepId, ThingId};
@@ -34,12 +36,30 @@ struct Link(Entity);
 const LINK: &str = "wrensmith_engine::scene::shown::tests::Link";
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 const VISIBILITY: &str = "bevy_camera::visibility::Visibility";
+const MODEL: &str = "bevy_world_serialization::components::WorldAssetRoot";
 const SPRITE: &str = "bevy_sprite::sprite::Sprite";
 const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
 
+/// Two models, which are there from the start.
+#[derive(Resource)]
+struct Models(#[expect(dead_code, reason = "it keeps them")] Vec<Handle<WorldAsset>>);
+
 fn app() -> App {
     let mut app = desk::app();
-    app.register_type::<Link>().register_type::<Sprite>();
+    app.add_plugins(WorldSerializationPlugin);
+    app.register_type::<Link>()
+        .register_type::<Sprite>()
+        .register_type::<WorldAssetRoot>();
+    let server = app.world().resource::<AssetServer>().clone();
+    let models = ["one.model", "two.model"].map(|path| {
+        let mut world = World::new();
+        world.spawn((Name::new(format!("in {path}")), Transform::default()));
+        let model = server.load(path);
+        let mut all = app.world_mut().resource_mut::<Assets<WorldAsset>>();
+        all.insert(&model, WorldAsset::new(world)).expect("a place");
+        model
+    });
+    app.insert_resource(Models(models.into()));
     app
 }
 
@@ -56,7 +76,7 @@ struct Look {
     size: String,
     link: String,
     parent: String,
-    children: Vec<Option<ThingId>>,
+    children: Vec<ThingId>,
     components: Vec<String>,
 }
 
@@ -66,7 +86,11 @@ fn look(world: &World) -> BTreeMap<ThingId, Look> {
     let looks = shown.things.iter().map(|(thing, entity)| {
         let entity = world.entity(*entity);
         let kinds = world.inspect_entity(entity.id()).expect("it is there");
-        let mut components: Vec<String> = kinds.map(|(_, kind)| kind.name().to_string()).collect();
+        let kinds = kinds.map(|(_, kind)| kind.name().to_string());
+        // Bevy adds these in the next round for a model.
+        let of_models = ["::WorldInstance", "::Children"];
+        let kinds = kinds.filter(|kind| !of_models.iter().any(|name| kind.ends_with(name)));
+        let mut components: Vec<String> = kinds.collect();
         components.sort();
         let children = entity.get::<Children>().into_iter();
         let look = Look {
@@ -81,7 +105,7 @@ fn look(world: &World) -> BTreeMap<ThingId, Look> {
             parent: format!("{:?}", entity.get::<ChildOf>().map(|of| id(of.parent()))),
             children: children
                 .flat_map(|all| all.iter())
-                .map(|child| id(*child))
+                .filter_map(|child| id(*child))
                 .collect(),
             components,
         };
@@ -110,17 +134,42 @@ fn run(app: &mut App, wanted: Edit) -> bool {
     change(app, |scene| scene.run_knowing(&command, &types).ok())
 }
 
+/// Returns what models brought into each thing, after Bevy had time for that.
+fn models(app: &mut App) -> BTreeMap<ThingId, Vec<String>> {
+    for _ in 0..4 {
+        app.update();
+    }
+    let world = app.world();
+    let shown = world.resource::<ShownScene>();
+    let models = shown.things.iter().map(|(thing, entity)| {
+        let children = world.get::<Children>(*entity).into_iter();
+        let children = children.flat_map(|all| all.iter()).copied();
+        let brought = children.filter(|child| !shown.entities.contains_key(child));
+        let names = brought.map(|child| format!("{:?}", world.get::<Name>(child)));
+        (*thing, names.collect())
+    });
+    models.collect()
+}
+
+/// Checks that the models are the same as in a view that was made anew.
+fn check_models(app: &mut App, anew: &mut App) {
+    show(anew.world_mut(), &path(), scene(app).document());
+    let expected = models(anew);
+    take(anew.world_mut());
+    assert_eq!(models(app), expected, "{}", scene(app).document().write());
+}
+
 /// Checks that a view that was made anew has the same.
 fn check(app: &App, anew: &mut App) {
     show(anew.world_mut(), &path(), scene(app).document());
     let expected = look(anew.world());
     take(anew.world_mut());
-    assert_eq!(
-        look(app.world()),
-        expected,
-        "{}",
-        scene(app).document().write()
-    );
+    let text = scene(app).document().write();
+    let mut found = look(app.world());
+    for (thing, expected) in expected {
+        assert_eq!(found.remove(&thing), Some(expected), "{thing:?} in {text}");
+    }
+    assert!(found.is_empty(), "{found:?} in {text}");
 }
 
 const SCENE: &str = "#House Transform
@@ -139,6 +188,8 @@ CHILDREN [
 #Sun Transform Transform { scale: glam::Vec3 { x: 2.0 } }
 --
 #Moon Link(#Nobody)
+--
+#Tree Transform Model(\"one.model\") Visibility::Hidden
 ";
 
 fn text() -> String {
@@ -146,6 +197,7 @@ fn text() -> String {
         .replace("Transform", TRANSFORM)
         .replace("CHILDREN", CHILDREN)
         .replace("Link", LINK)
+        .replace("Model(", &format!("{MODEL}("))
         .replace("Visibility", VISIBILITY)
         .replace("Sprite", SPRITE)
 }
@@ -282,6 +334,86 @@ fn many_things_that_move_or_go_keep_their_order() {
     }
 }
 
+/// Bevy forgets a model without removing it when its component goes.
+#[test]
+fn a_model_goes_with_its_part_and_never_stands_there_twice() {
+    let mut app = app();
+    add(app.world_mut(), opened(&path(), &text()));
+    let tree = named(&app, "Tree");
+    let there = |app: &mut App| models(app).remove(&tree).unwrap_or_default().len();
+    let part = |part: &str| Edit::RemovePart {
+        things: vec![tree],
+        part: part.to_owned(),
+    };
+    let set = |file: &str| Edit::SetValue {
+        things: vec![tree],
+        part: MODEL.to_owned(),
+        field: "0".parse().expect("a way"),
+        value: format!("{file:?}"),
+    };
+    assert_eq!(there(&mut app), 1);
+    assert!(run(&mut app, part(&format!("{VISIBILITY}::Hidden"))));
+    assert_eq!(there(&mut app), 1);
+    assert!(run(&mut app, set("two.model")));
+    assert_eq!(there(&mut app), 1);
+    assert!(run(&mut app, part(MODEL)));
+    assert_eq!(there(&mut app), 0);
+    // Several edits before Bevy comes to it.
+    for step in 0..3 {
+        assert!(change(&mut app, |scene| scene.undo().ok()?), "step {step}");
+    }
+    assert!(run(&mut app, set("two.model")));
+    app.update();
+    assert!(run(&mut app, set("late.model")));
+    app.update();
+    assert!(run(&mut app, set("one.model")));
+    // This one was asked for and is only there now.
+    let server = app.world().resource::<AssetServer>().clone();
+    let late = server.load("late.model");
+    let mut world = World::new();
+    world.spawn(Name::new("late"));
+    let mut all = app.world_mut().resource_mut::<Assets<WorldAsset>>();
+    all.insert(&late, WorldAsset::new(world)).expect("a place");
+    assert_eq!(there(&mut app), 1);
+}
+
+/// Bevy takes the first in the file when a value points to a name that several have.
+#[test]
+fn a_name_that_two_things_have_means_the_first() {
+    let mut app = app();
+    let text = format!("#Door -- #Door {TRANSFORM} -- #L {LINK}(#Door)");
+    add(app.world_mut(), opened(&path(), &text));
+    let all = things(&app);
+    let points_to = |app: &App| {
+        let link = app.world().get::<Link>(entity(app, all[2])).copied();
+        link.map(|link| link.0)
+    };
+    assert_eq!(points_to(&app), Some(entity(&app, all[0])));
+    let moved = Edit::Move {
+        things: vec![all[1]],
+        place: Place::Before(all[0]),
+    };
+    assert!(run(&mut app, moved));
+    assert_eq!(points_to(&app), Some(entity(&app, all[1])));
+    let gone = Edit::Remove {
+        things: vec![all[1]],
+    };
+    assert!(run(&mut app, gone));
+    assert_eq!(points_to(&app), Some(entity(&app, all[0])));
+    assert!(change(&mut app, |scene| scene.undo().ok()?));
+    assert_eq!(points_to(&app), Some(entity(&app, all[1])));
+    check(&app, &mut self::app());
+}
+
+#[test]
+fn a_part_that_stands_twice_keeps_the_values_of_both() {
+    let mut app = app();
+    let text = format!("#A {TRANSFORM} {{ scale: glam::Vec3 {{ x: 5.0 }} }} {TRANSFORM}");
+    add(app.world_mut(), opened(&path(), &text));
+    let place = app.world().get::<Transform>(entity(&app, things(&app)[0]));
+    assert_eq!(place.map(|place| place.scale.x), Some(5.0));
+}
+
 #[derive(Clone, Debug)]
 struct Random {
     kind: u8,
@@ -298,6 +430,49 @@ fn any_edit() -> impl Strategy<Value = Random> {
         other,
         value,
     })
+}
+
+/// Adds, removes or replaces a part.
+fn edit_of_parts(random: &Random, things: Vec<ThingId>) -> Edit {
+    let part = |part: &str| part.to_owned();
+    match random.kind {
+        9 => Edit::AddPart {
+            things,
+            part: match random.value % 7 {
+                5 => format!("{MODEL}(\"one.model\")"),
+                6 => format!("{MODEL}(\"two.model\")"),
+                0 => part(SPRITE),
+                1 => part(TRANSFORM),
+                2 => format!("{VISIBILITY}::Visible"),
+                3 => format!("{LINK}(#Roof)"),
+                _ => part("bevy_ecs::name::Name(\"Long name\")"),
+            },
+        },
+        10 => Edit::RemovePart {
+            things,
+            part: match random.value % 8 {
+                6 => part(MODEL),
+                7 => format!("{VISIBILITY}::Hidden"),
+                0 => part(SPRITE),
+                1 | 2 => part(TRANSFORM),
+                3 => part(LINK),
+                4 => part("#"),
+                _ => part(CHILDREN),
+            },
+        },
+        11 if random.value % 2 == 0 => Edit::SetValue {
+            things,
+            part: part(MODEL),
+            field: "0".parse().expect("a way"),
+            value: ["\"one.model\"", "\"two.model\"", "\"\""][usize::from(random.value % 3)]
+                .to_owned(),
+        },
+        _ => Edit::ReplacePart {
+            things,
+            part: format!("{VISIBILITY}::Hidden"),
+            new: format!("{VISIBILITY}::Visible"),
+        },
+    }
 }
 
 /// Does something with a scene. Some of it is refused.
@@ -355,31 +530,7 @@ fn does(app: &mut App, random: &Random) {
                 .expect("a way"),
             value: format!("{:?}", f32::from(random.value)),
         },
-        9 => Edit::AddPart {
-            things,
-            part: match random.value % 5 {
-                0 => part(SPRITE),
-                1 => part(TRANSFORM),
-                2 => format!("{VISIBILITY}::Visible"),
-                3 => format!("{LINK}(#Roof)"),
-                _ => part("bevy_ecs::name::Name(\"Long name\")"),
-            },
-        },
-        10 => Edit::RemovePart {
-            things,
-            part: match random.value % 6 {
-                0 => part(SPRITE),
-                1 | 2 => part(TRANSFORM),
-                3 => part(LINK),
-                4 => part("#"),
-                _ => part(CHILDREN),
-            },
-        },
-        11 => Edit::ReplacePart {
-            things,
-            part: format!("{VISIBILITY}::Hidden"),
-            new: format!("{VISIBILITY}::Visible"),
-        },
+        9..=11 => edit_of_parts(random, things),
         12 => Edit::Paste {
             place: Place::Before(other),
             things: format!("#Door {TRANSFORM} {LINK}(#Door) {CHILDREN} [ #Roof {SPRITE} ]"),
@@ -416,7 +567,11 @@ proptest! {
             if number % 5 == 0 {
                 app.update();
             }
+            if number % 7 == 0 {
+                check_models(&mut app, &mut anew);
+            }
         }
+        check_models(&mut app, &mut anew);
         // The files of the scene stay with it, and nothing is left when it closes.
         drop(app.world().resource::<AssetServer>().clone());
         crate::scene::close_all(app.world_mut());

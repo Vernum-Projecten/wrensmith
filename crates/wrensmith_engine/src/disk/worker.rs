@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::Duration;
 
@@ -88,9 +88,22 @@ impl Worker {
 
     pub(super) fn take(&mut self) -> Option<Finished> {
         let running = self.running.as_mut()?;
-        let finished = running.finished.get_mut().ok()?.try_recv().ok()?;
-        running.open = running.open.saturating_sub(1);
-        Some(finished)
+        match running.finished.get_mut().ok()?.try_recv() {
+            Ok(finished) => {
+                running.open = running.open.saturating_sub(1);
+                Some(finished)
+            }
+            Err(TryRecvError::Empty) => None,
+            // It is gone after a panic, and nothing that waited for it is written.
+            Err(TryRecvError::Disconnected) => {
+                self.running = None;
+                None
+            }
+        }
+    }
+
+    pub(super) const fn is_running(&self) -> bool {
+        self.running.is_some()
     }
 
     pub(super) fn wait(&mut self, files: &Files) -> Wait {
@@ -100,6 +113,16 @@ impl Worker {
         let (tell, told) = channel();
         self.start(Job::Tell(tell), files);
         Wait(Some(told))
+    }
+
+    /// Leaves it as after a panic of the thread.
+    #[cfg(test)]
+    pub(super) fn lose_the_thread(&mut self) {
+        self.running = Some(Running {
+            jobs: channel().0,
+            finished: Mutex::new(channel().1),
+            open: 1,
+        });
     }
 
     #[cfg(test)]

@@ -153,8 +153,8 @@ sequenceDiagram
   app opens the scene once more, and leaves it closed when the engine ends a second time before a
   picture shows the scene. A scene that makes the engine
   panic after its first picture is not found.
-- **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
-  it. The engine only counts as there when its main loop gets to its messages. The time that the
+- **When the engine hangs,** the app says so after 5 seconds, or after 2 minutes while the engine says that it
+  works on a scene, and nothing in the app waits for it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
 - **When either side sends rubbish,** the connection ends and says what was wrong. A message that
   is only unknown, as from a newer version, is refused, and the connection stays.

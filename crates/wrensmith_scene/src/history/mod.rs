@@ -126,6 +126,9 @@ pub struct OpenScene {
     /// The first save that can still tell something new.
     pub(crate) first_save: u64,
     pub(crate) forgot_unsaved: bool,
+    /// The last step that the file had when it went away. Without an edit since then, it can come
+    /// back with anything.
+    pub(crate) went_at: Option<StepId>,
     /// The newest step that left the list because it was full.
     pub(crate) forgotten: StepId,
     limits: Limits,
@@ -162,6 +165,7 @@ impl OpenScene {
             next_save: 0,
             first_save: 0,
             forgot_unsaved: false,
+            went_at: None,
             forgotten: StepId(0),
             limits: LIMITS,
             revision: 0,
@@ -428,6 +432,9 @@ impl OpenScene {
 
     /// Takes a new text of the file when nothing is unsaved, as one step that can be undone.
     ///
+    /// A file that went away and comes back is taken too when nobody edited the scene in between,
+    /// as when somebody changes the branch in Git and goes back.
+    ///
     /// A thing that is the same in both keeps its identity, also when it moved or changed a
     /// little. When the file has what the scene has, the unsaved edits are in it already.
     ///
@@ -437,7 +444,8 @@ impl OpenScene {
     pub fn read_again(&mut self, text: &str) -> Result<Done, ReadAgainError> {
         // A broken file stands in the way of nothing.
         let other = Document::read(text)?;
-        if self.has_unsaved_edits() && self.document.write() != text {
+        let is_untouched = !self.has_unsaved_edits() || self.went_at == Some(self.moment());
+        if !is_untouched && self.document.write() != text {
             return Err(self.unsaved_edits().into());
         }
         self.take_other(text, &other)
@@ -474,7 +482,7 @@ impl OpenScene {
         self.saved = Some(self.done.len());
         self.disk = Some(disk);
         self.forget_saves();
-        self.forgot_unsaved = false;
+        (self.forgot_unsaved, self.went_at) = (false, None);
         self.count_revision();
     }
 
@@ -492,12 +500,22 @@ impl OpenScene {
             None => (moment == self.forgotten).then_some(0),
         };
         self.disk = Some(disk);
-        self.forgot_unsaved = false;
+        (self.forgot_unsaved, self.went_at) = (false, None);
         self.count_revision();
+    }
+
+    /// Returns the last step that the file has, when a step leads there.
+    fn saved_moment(&self) -> Option<StepId> {
+        let Some(last) = self.saved?.checked_sub(1) else {
+            return Some(self.forgotten);
+        };
+        let mut steps = self.done.iter().chain(self.undone.iter().rev());
+        steps.nth(last).map(|step| step.id)
     }
 
     /// Notes that no file has any state of this scene.
     pub(crate) fn is_nowhere(&mut self) {
+        self.went_at = self.saved_moment().or(self.went_at);
         (self.saved, self.disk) = (None, None);
         self.forget_saves();
         self.count_revision();
@@ -586,7 +604,7 @@ impl OpenScene {
             self.document = document;
         }
         (self.done, self.undone, self.saved) = (VecDeque::new(), Vec::new(), None);
-        self.forgot_unsaved = true;
+        (self.forgot_unsaved, self.went_at) = (true, None);
     }
 
     /// Empties the list when it cannot be trusted.

@@ -66,7 +66,8 @@ read its code and ran it. It is made for a game that loads its own files:
    unsaved. So undo works over it. With unsaved edits the app gets the steps that are in the way, and
    the person chooses, also when the file is no scene and no text any more. A save looks at the file just
    before it replaces it, and stops when the contents are not what we last read or wrote. What a save on its
-   way writes counts as ours.
+   way writes counts as ours, also after a crash. A file that went away and comes back, as with another
+   branch in Git, is taken without a question when nobody edited the scene in between.
 10. **Recovery data** holds the document with its numbers, the whole list and what the file had. It lies in
     the data folder of the user ([ADR 0032](0032-fixed-from-the-first-release.md)), with a version and
     a checksum. Every step is tried when it opens. Steps that do not fit are dropped, the scene stays,

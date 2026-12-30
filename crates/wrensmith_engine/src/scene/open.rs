@@ -72,6 +72,12 @@ impl Scenes {
         self.all.iter().find(|opened| opened.path == *scene)
     }
 
+    /// Returns the scene of a file, by whatever name it is open.
+    pub(crate) fn at(&self, place: &ProjectPath) -> Option<&Opened> {
+        let mut all = self.all.iter();
+        all.find(|opened| opened.place.absolute() == place.absolute())
+    }
+
     fn get_mut(&mut self, scene: &PathInProject) -> Option<&mut Opened> {
         self.all.iter_mut().find(|opened| opened.path == *scene)
     }

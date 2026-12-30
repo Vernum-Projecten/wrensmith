@@ -317,7 +317,8 @@ impl OpenScene {
         self.is_saved_at(saved.moment, saved.fingerprint);
     }
 
-    /// Notes that the file is gone. The scene then counts as unsaved.
+    /// Notes that the file is gone. The scene then counts as unsaved. When the file comes back
+    /// before the next edit, [`OpenScene::read_again`] takes what it has.
     pub fn file_is_gone(&mut self) {
         self.is_nowhere();
     }
@@ -328,6 +329,6 @@ impl OpenScene {
     /// [`look`] found, or the fingerprint that it gave for something that is no scene.
     pub fn keep_over(&mut self, now: Fingerprint) {
         self.is_nowhere();
-        self.disk = Some(now);
+        (self.disk, self.went_at) = (Some(now), None);
     }
 }

@@ -72,6 +72,7 @@ impl Plugin for ScenePlugin {
         problems::add_to(app);
         refused::add_to(app);
         shapes::add_to(app);
+        shown::add_to(app);
         letters::add_to(app);
     }
 }
