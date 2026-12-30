@@ -259,6 +259,12 @@ The editor with its text at 200%. Requirements: DSK-15.
 
 ![Large text screen: the editor with its text at 200%](large-text.jpg)
 
+### About Wrensmith
+
+The versions, the computer and the licences. "Copy" takes the text without names or folders.
+
+![About screen: the logo, the versions, the system, the graphics card and links to the licences](about.jpg)
+
 ## Set up the game
 
 ### Project settings
@@ -450,6 +456,12 @@ The button and the window show the download. You can go on working, and stop it.
 Before the restart, the window names what is unsaved or still running.
 
 ![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+
+### Unfinished restore
+
+The app stopped while it went back to a checkpoint, so it asks before the project opens. Requirements: CHK-3.
+
+![Unfinished restore screen: 14 of 20 files are done, with buttons to finish it or to go back](unfinished-restore.jpg)
 
 ## Go deeper
 
@@ -655,3 +667,15 @@ macOS draws the menu, with our items as text. Requirements: DSK-1, GIT-1, GIT-5,
 Our own menu inside the window, with icons and counts. Requirements: DSK-2, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
 
 ![The Git menu on Windows and Linux screen: our own menu inside the window, with icons and counts](git-menu-windows.jpg)
+
+### Stop while commits are moved
+
+What nothing else keeps is named before you go back. Requirements: GIT-5.
+
+![Stop screen: two commits that no branch, tag or server keeps, with a button to keep them in a new branch](git-stop.jpg)
+
+### A lock that Git left behind
+
+Git was ended in the middle. The app says so, and removes the lock only after your yes. Requirements: GIT-1.
+
+![Git lock screen: the file, its age and a button to remove it](git-lock.jpg)
