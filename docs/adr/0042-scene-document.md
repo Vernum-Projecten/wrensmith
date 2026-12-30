@@ -56,9 +56,10 @@ read its code and ran it. It is made for a game that loads its own files:
 6. **An edit is a command of `wrensmith_scene`,** with a name from a fixed list, an author, its things and
    what undo needs. A command with several edits counts whole or not at all. A gesture has a number, and
    its commands become one step. One call of an agent is one command.
-7. **Each open scene has its own list.** It holds 10,000 steps and 64 MiB, and forgets the oldest. This
-   makes point 7 of ADR 0020 exact: the lists together belong to the project. Undo in one scene does not
-   change another file.
+7. **Each open scene has its own undo list.** The owner decided this on 30 December 2026. Undo in one
+   scene never changes another file. Edits outside a scene, such as the settings of the project, get a
+   list of their own and never go into this one. Point 7 of ADR 0020 says the same. The list holds 10,000
+   steps and 64 MiB, and forgets the oldest.
 8. **Everything else follows the list of changes.** Each command, undo and reload returns which things
    came and moved, which parts changed and which things went. The 3D view applies those, in that order.
 9. **A file that another program changed** is read again as a step by `AnotherProgram`, when nothing is
@@ -118,4 +119,5 @@ line for the log. When Bevy has its loader, the project changes one line, and th
 - The crate knows no types. It checks that a value can be read, and the engine checks that it fits. When a
   value is changed inside one that the file leaves out, the engine has to give the whole outer value,
   because only it knows the defaults (`EditError::ValueNotWritten`).
-- Changed code and asset files (point 5 of ADR 0020) and values from play (point 6) are not in this list yet.
+- Values from play that you keep (point 6 of ADR 0020) are not in this list yet. The list for edits outside a
+  scene, also for changed code and asset files (point 5), is not built.

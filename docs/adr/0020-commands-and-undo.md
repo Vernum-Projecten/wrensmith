@@ -25,10 +25,12 @@ finished editor means changing every tool, so the model has to be there first.
 5. A changed code or asset file is a step too. Undo puts the old content back only if
    the file has not changed since.
 6. Values changed while playing join the list when you keep them.
-7. The list belongs to the open project and is kept for recovery after a crash.
-   Checkpoints remain the way back over a longer time
-   ([ADR 0007](0007-git-checkpoints.md)). Each open scene has its own list
-   ([ADR 0042](0042-scene-document.md)).
+7. Each open scene has its own undo list, so undo in one scene never changes another file.
+   The owner decided this on 2026-12-30 ([ADR 0042](0042-scene-document.md)). Edits outside a
+   scene, such as the settings of the project and the files of point 5, get a list of their
+   own and never go into the list of a scene. Values from point 6 go into the list of their
+   scene. The list of a scene is kept for recovery after a crash. Checkpoints remain the way back over
+   a longer time ([ADR 0007](0007-git-checkpoints.md)).
 
 ## Consequences
 
