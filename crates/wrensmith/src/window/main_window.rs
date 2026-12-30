@@ -8,8 +8,8 @@ use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
     AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement,
-    IntoElement, OperatingSystem, ParentElement, Render, Styled, Subscription, Task, Window,
-    WindowBounds, WindowOptions, div, img, point, px, rems, size,
+    IntoElement, ParentElement, Render, Styled, Subscription, Task, Window, WindowBounds,
+    WindowOptions, div, img, px, rems, size,
 };
 
 use wrensmith_project::layout::LayoutOwner;
@@ -165,17 +165,20 @@ impl MainWindow {
 }
 
 /// Puts the window buttons of macOS in the middle of our bar, which grows with the text.
+#[cfg(target_os = "macos")]
 #[expect(
     clippy::disallowed_methods,
     reason = "macOS draws the buttons in one size and places them in pixels"
 )]
 fn put_window_buttons(window: &mut Window, cx: &App) {
     const HEIGHT: f32 = 14.;
-    if SYSTEM == OperatingSystem::Mac {
-        let above = (top_bar_height(cx) - px(HEIGHT)) / 2.;
-        window.set_traffic_light_position(point(px(HEIGHT), above));
-    }
+    let above = (top_bar_height(cx) - px(HEIGHT)) / 2.;
+    window.set_traffic_light_position(gpui_kit::point(px(HEIGHT), above));
 }
+
+/// The bar holds the window buttons itself on the other systems.
+#[cfg(not(target_os = "macos"))]
+fn put_window_buttons(_: &mut Window, _: &App) {}
 
 impl Render for MainWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
