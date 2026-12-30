@@ -9584,10 +9584,12 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "gix-config",
+ "gix-sec",
  "glob",
  "icu_locale_core",
  "icu_properties",
  "jiff 1.1.1",
+ "nix",
  "proptest",
  "rustix",
  "semver",
@@ -9596,6 +9598,7 @@ dependencies = [
  "thiserror 2.0.27",
  "toml_edit 0.25.22+spec-1.1.0",
  "winapi-util",
+ "winsafe",
 ]
 
 [[package]]

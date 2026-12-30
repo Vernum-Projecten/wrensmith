@@ -648,7 +648,7 @@ fn all(file: &File) -> impl Iterator<Item = (String, String, String)> {
     })
 }
 
-fn parse(text: &str) -> Option<File> {
+pub(super) fn parse(text: &str) -> Option<File> {
     // NOTE: `gix-config` 0.63; this form reads no other file and starts no program.
     let options = init::Options::default();
     File::from_bytes_no_includes(text.as_bytes(), Metadata::api(), options).ok()

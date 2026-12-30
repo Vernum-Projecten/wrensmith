@@ -3,19 +3,24 @@
 
 //! What Git would start in a project, read without starting Git.
 //!
+//! - `owner`: says why Git itself would not work in a repository
 //! - `place`: tells whether Git takes a folder for a repository, and which parts it has
 //! - `reader`: finds every settings file and hook of a repository, with its submodules
 //! - `kind`: says what a setting does
 
 mod kind;
+mod owner;
 mod place;
 mod reader;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+pub use owner::{GitRefuses, Owner, Stranger};
+pub(super) use owner::{User, refuses_new};
 pub use place::{GitPlace, GitTree};
 
+use owner::{Found, refuses};
 use reader::Reader;
 
 use super::origin::Origin;
@@ -30,6 +35,8 @@ pub(super) struct Repository {
     pub(super) origin: Origin,
     /// Where Git finds it, or nothing when there is none.
     pub(super) place: Option<GitPlace>,
+    /// Why Git finds it and does not work in it.
+    pub(super) refuses: Option<GitRefuses>,
     /// Settings and hooks that start a program when a Git command runs, and what we cannot read.
     pub(super) programs: Vec<ProgramSetting>,
     /// Files outside the repository that its settings include, with their whole text. They are not
@@ -52,6 +59,7 @@ pub(super) fn look(root: &ProjectRoot, own: &OwnFolders, budget: &Budget<'_>) ->
     let mut found = Repository {
         origin: Origin::NoRepository,
         place: None,
+        refuses: None,
         programs: Vec::new(),
         outside: Vec::new(),
     };
@@ -76,6 +84,18 @@ pub(super) fn look(root: &ProjectRoot, own: &OwnFolders, budget: &Budget<'_>) ->
             if found.origin == Origin::NoRepository || !goes_on {
                 found.origin = read.origin;
             }
+            found.refuses = read.place.as_ref().and_then(|place| {
+                let parts = Found {
+                    file: Some(&*git).filter(|git| !is_bare && !git.is_dir()),
+                    tree: (!is_bare).then_some(folder),
+                    folder: match is_bare {
+                        true => folder,
+                        false if git.is_dir() => &git,
+                        false => place.folder(),
+                    },
+                };
+                refuses(&parts, root.folder(), own)
+            });
             found.place = read.place;
             let (programs, outside) = reader.finish();
             found.programs.extend(programs);

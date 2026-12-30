@@ -26,6 +26,38 @@ fn trusted_git(app: &App, folder: &Path) -> Result<TrustedGit, Box<dyn std::erro
     }
 }
 
+/// The proofs of somebody whose repository belongs to somebody else since then.
+#[test]
+fn git_does_not_run_for_a_repository_of_somebody_else() -> Answer {
+    let app = App::new()?;
+    let game = app.path("game");
+    std::fs::create_dir_all(&game)?;
+    let settings = app.path("settings of git");
+    let own = OwnFolders::default()
+        .with_settings_of_git(vec![settings.clone()])
+        .owning_nothing();
+    let folders = Folders::inside(&app.path("app data"), Build::Release);
+    let question = TrustQuestion::about(&look_at(&game)?, &own);
+    let granted = TrustFile::new(&folders).user_trusts(&question)?;
+    let GitTrust::Trusted(git) = granted.git else {
+        return Err(format!("{:?}", granted.git).into());
+    };
+    let programs = app.open()?;
+    let refused = NotForGit::Ended(TrustEnded::GitRefuses);
+    // There is no repository yet, and Git would not work in a new one.
+    let made = programs.make_repository(&granted.project);
+    assert!(matches!(made, Err(StartError::Git(error)) if error == refused));
+    std::fs::create_dir_all(game.join(".git/objects"))?;
+    std::fs::create_dir_all(game.join(".git/refs"))?;
+    std::fs::write(game.join(".git/HEAD"), "ref: refs/heads/main\n")?;
+    std::fs::write(game.join(".git/config"), "[core]\nbare = false\n")?;
+    let run = || programs.start(start(Path::new(HELPER), Folder::project_with_git(&git)));
+    assert!(matches!(run(), Err(StartError::Git(error)) if error == refused));
+    std::fs::write(&settings, "[safe]\ndirectory = *\n")?;
+    assert_eq!(run()?.wait(LONG), Some(Ended::Code(7)));
+    Ok(())
+}
+
 /// Describes a start of our helper, which ends with the code 7.
 fn start(program: &Path, folder: Folder) -> Start {
     let choice = UserChoice::made_by_the_user(program.display().to_string());

@@ -7,10 +7,12 @@
 //! - `answers`: what is remembered, and what asks again
 //! - `programs`: the settings of Cargo, `rustup` and `rust-analyzer`
 //! - `git`: the settings and hooks of Git
+//! - `owner`: a repository of somebody else, beside the real Git
 //! - `real_git`: the same beside the real Git
 
 mod answers;
 mod git;
+mod owner;
 mod place;
 mod programs;
 mod real_git;

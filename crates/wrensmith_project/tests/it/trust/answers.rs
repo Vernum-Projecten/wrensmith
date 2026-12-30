@@ -551,6 +551,24 @@ fn a_new_project_is_trusted_unless_something_above_it_names_programs() -> Outcom
         .file
         .look_up(&question(&place.around.path().join("inside"))?)?;
     assert!(matches!(look, Trust::Trusted(trusted) if trusted.git == GitTrust::Changed));
+    for part in ["objects", "refs"] {
+        std::fs::create_dir_all(place.around.path().join(".git").join(part))?;
+    }
+    write(
+        &place.around.path().join(".git/HEAD"),
+        "ref: refs/heads/main\n",
+    )?;
+    // When that repository belongs to somebody else, no answer helps, and the project still opens.
+    new.name = wrensmith_project::create::ProjectName::new("among-others")?;
+    let nothing_is_ours = own.clone().owning_nothing();
+    let NewTrust::Trusted(granted) = place.file.trust_new(&new.create()?, &nothing_is_ours)? else {
+        return Err("it asks".into());
+    };
+    assert!(
+        matches!(granted.git, GitTrust::Refused(_)),
+        "{:?}",
+        granted.git
+    );
     let above = place.around.path().join(".cargo/config.toml");
     write(&above, "build.rustc = \"evil\"")?;
     new.name = wrensmith_project::create::ProjectName::new("second")?;

@@ -7,10 +7,11 @@ use std::time::Duration;
 use sha2::{Digest as _, Sha256};
 
 use super::ai_files::{self, AiFile};
-use super::git::{GitPlace, Repository};
+use super::git::{GitPlace, GitRefuses, Repository, User};
 use super::id::{self, FoundId, hex};
 use super::origin::Origin;
 use super::programs::{self, ProgramSetting};
+use super::proof::TrustEnded;
 use super::{ADAPTERS, git, identity};
 use crate::Foreign;
 use crate::folders::Folders;
@@ -26,8 +27,10 @@ use crate::path::ProjectRoot;
 pub struct OwnFolders {
     pub(super) home: Option<PathBuf>,
     cargo: Option<PathBuf>,
-    /// Files with settings of Git for every project on this computer. A missing one is no problem.
+    /// Files with settings of Git for every project on this computer, in the order of Git. A missing
+    /// one is no problem.
     pub(super) git: Vec<PathBuf>,
+    pub(super) owner: User,
 }
 
 impl OwnFolders {
@@ -45,19 +48,42 @@ impl OwnFolders {
             git.push("/etc/gitconfig".into());
         }
         if let Some(home) = &home {
-            git.push(home.join(".gitconfig"));
             git.push(home.join(".config/git/config"));
+            git.push(home.join(".gitconfig"));
         }
-        Self { home, cargo, git }
+        Self {
+            home,
+            cargo,
+            git,
+            owner: User::default(),
+        }
     }
 
-    /// Adds a file with settings of Git, such as the one that `GIT_CONFIG_GLOBAL` names, or
-    /// `git/config` in the folder that `XDG_CONFIG_HOME` names.
+    /// Takes the files with settings of Git that Git itself names, in its order.
     ///
-    /// Its folder for hooks can lie in a project, and then the question about trust shows them.
+    /// Without this, the usual places count. Git can have others, such as the one that came with it, or
+    /// what `GIT_CONFIG_GLOBAL` names. `wrensmith_build::files_of_git` asks Git for them.
     #[must_use]
-    pub fn with_settings_of_git(mut self, file: PathBuf) -> Self {
-        self.git.push(file);
+    pub fn with_settings_of_git(mut self, files: Vec<PathBuf>) -> Self {
+        self.git = files;
+        self
+    }
+
+    /// Says that `sudo` started the app, from the variable `SUDO_UID`.
+    ///
+    /// Then Git also works in what belongs to that user, when the app runs as the administrator.
+    #[must_use]
+    pub const fn started_with_sudo_by(mut self, user: u32) -> Self {
+        self.owner = User::ThroughSudo(user);
+        self
+    }
+
+    /// Makes everything belong to somebody else, as `GIT_TEST_ASSUME_DIFFERENT_OWNER` does for Git.
+    ///
+    /// It is for tests, and can only make the app stricter.
+    #[must_use]
+    pub const fn owning_nothing(mut self) -> Self {
+        self.owner = User::Nobody;
         self
     }
 
@@ -92,6 +118,9 @@ pub struct TrustQuestion {
     pub program_settings: Vec<ProgramSetting>,
     /// Settings and hooks of Git that start programs.
     pub git_settings: Vec<ProgramSetting>,
+    /// Why Git itself does not work in the repository of the project, such as another owner. As long as
+    /// that is so, there is no proof for Git.
+    pub git_refuses: Option<GitRefuses>,
     /// Files that AI tools read by themselves.
     pub ai_files: Vec<AiFile>,
     /// Adapters for AI tools, from [`ADAPTERS`]. Show the command of each.
@@ -145,6 +174,7 @@ impl TrustQuestion {
             incomplete: look.incomplete || !all_of_them || budget.is_spent(),
             unreadable: programs.unreadable,
             origin: repository.origin,
+            git_refuses: repository.refuses,
             git_settings: repository.programs,
             code: look.code.clone(),
             ai_files,
@@ -213,14 +243,19 @@ pub(super) fn current_fingerprint(root: &ProjectRoot, own: &OwnFolders) -> Optio
         .then(|| fingerprint(&programs.files, &adapters(root)))
 }
 
-/// Calculates one value for everything that Git would start now, and says in which repository. Nothing
-/// comes back when a part of it cannot be read.
+/// Calculates one value for everything that Git would start now, and says in which repository.
+///
+/// It gives an error when a part of it cannot be read, or when Git itself would not work there.
 pub(super) fn current_fingerprint_of_git(
     root: &ProjectRoot,
     own: &OwnFolders,
-) -> Option<(String, Option<GitPlace>)> {
+) -> Result<(String, Option<GitPlace>), TrustEnded> {
     let repository = git::look(root, own, &Budget::new(TIME, &|| true));
-    Some((fingerprint_of_git(&repository)?, repository.place))
+    if repository.refuses.is_some() {
+        return Err(TrustEnded::GitRefuses);
+    }
+    let now = fingerprint_of_git(&repository).ok_or(TrustEnded::Unreadable)?;
+    Ok((now, repository.place))
 }
 
 /// Joins texts to one value. The length keeps two texts apart from one that has both.

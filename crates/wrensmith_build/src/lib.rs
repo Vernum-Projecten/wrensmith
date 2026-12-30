@@ -10,6 +10,7 @@
 //! - [`computer`]: which tools and libraries are there, and how to get what is missing
 //! - [`Build`]: one build of a game, with its progress and its messages
 //! - [`start_repository`]: the Git repository of a new project
+//! - [`files_of_git`]: where Git keeps the settings of the user
 
 mod ask;
 mod build;
@@ -19,4 +20,4 @@ mod repository;
 pub use build::{
     Build, BuildEvent, BuildMessage, Failure, NotStarted, Outcome, Phase, Place, Progress, Weight,
 };
-pub use repository::{Repository, RepositoryError, start_repository};
+pub use repository::{Repository, RepositoryError, files_of_git, start_repository};

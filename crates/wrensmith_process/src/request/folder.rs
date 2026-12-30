@@ -27,7 +27,7 @@ enum ForGit {
     /// Nobody was asked about Git.
     No,
     /// Only the one command that makes a repository, which `Start` writes itself.
-    NewRepository,
+    NewRepository(Box<TrustedProject>),
     /// The user agreed to what Git starts there. The folder is the real one.
     Proof(Box<TrustedGit>, PathBuf),
 }
@@ -110,7 +110,7 @@ impl Folder {
 
     pub(super) fn for_a_new_repository(project: &TrustedProject) -> Self {
         Self {
-            git: ForGit::NewRepository,
+            git: ForGit::NewRepository(Box::new(project.clone())),
             ..Self::project(project)
         }
     }
@@ -128,7 +128,10 @@ impl Folder {
             }
             ForGit::No if runs_git && self.project.is_some() => Err(NotForGit::NoProof),
             ForGit::No => Ok(Checked::NotForGit),
-            ForGit::NewRepository => Ok(Checked::NewRepository),
+            ForGit::NewRepository(project) if project.refuses_a_repository().is_some() => {
+                Err(TrustEnded::GitRefuses.into())
+            }
+            ForGit::NewRepository(_) => Ok(Checked::NewRepository),
         }
     }
 
