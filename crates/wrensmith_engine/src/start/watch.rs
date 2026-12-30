@@ -288,9 +288,19 @@ impl Limits {
 
 #[cfg(test)]
 mod tests {
+    use std::error::Error;
+    use std::fs;
+    use std::path::Path;
+    use std::pin::pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::task::{Context, Poll, Wake, Waker};
     use std::time::Instant;
 
-    use crate::scene::Loading;
+    use bevy::asset::io::AssetReader as _;
+    use wrensmith_project::ProjectRoot;
+
+    use crate::scene::Files;
 
     use super::{
         Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use, look, resident_and_swapped, smallest,
@@ -340,10 +350,30 @@ mod tests {
     }
 
     #[test]
-    fn files_do_not_wait_for_a_system_that_does_not_tell_its_memory() {
-        let loading = Loading::default();
-        assert!(look(None, &loading).is_none());
-        assert_eq!(loading.room(), Some(u64::MAX));
+    fn files_do_not_wait_for_a_system_that_does_not_tell_its_memory() -> Result<(), Box<dyn Error>>
+    {
+        struct Woken(AtomicBool);
+        impl Wake for Woken {
+            fn wake(self: Arc<Self>) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        let folder = tempfile::tempdir()?;
+        fs::create_dir_all(folder.path().join("assets"))?;
+        fs::write(folder.path().join("assets/a.txt"), "text")?;
+        let files = Files::default();
+        files.open(ProjectRoot::open(folder.path())?);
+        files.loading().look_ends(0);
+        let woken = Arc::new(Woken(AtomicBool::new(false)));
+        let waker = Waker::from(Arc::clone(&woken));
+        let mut context = Context::from_waker(&waker);
+        let mut reading = pin!(files.read(Path::new("a.txt")));
+        assert!(reading.as_mut().poll(&mut context).is_pending());
+        assert!(look(None, files.loading()).is_none());
+        assert!(woken.0.load(Ordering::Relaxed), "nobody wakes it");
+        let read = reading.as_mut().poll(&mut context);
+        assert!(matches!(read, Poll::Ready(Ok(_))), "it still waits");
+        Ok(())
     }
 
     #[test]

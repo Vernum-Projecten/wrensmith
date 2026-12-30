@@ -279,11 +279,6 @@ impl Loading {
         wakers.into_iter().for_each(Waker::wake);
     }
 
-    #[cfg(test)]
-    pub(crate) fn room(&self) -> Option<u64> {
-        self.now().room
-    }
-
     /// Returns the scene in the view, also while the main loop is busy.
     pub(crate) fn shown(&self) -> Option<PathInProject> {
         self.now().shown.clone()

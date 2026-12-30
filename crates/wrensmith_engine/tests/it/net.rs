@@ -189,7 +189,7 @@ fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;
-    running.settle();
+    running.settle()?;
     running.load("assets/good.bsn")?;
     let asked = Instant::now();
     let Event::Problem { file, reason, .. } = running.hear_problem("start again")? else {
@@ -213,7 +213,7 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/a.bsn")?;
-    running.settle();
+    running.settle()?;
     running.load("assets/small.bsn")?;
     let until = Instant::now() + Slow::TIME;
     while Instant::now() < until {
@@ -407,7 +407,7 @@ fn the_scene_that_the_graphics_card_refuses_is_named() -> Outcome {
     running.load("assets/good.bsn")?;
     running.load("assets/a.bsn")?;
     // The first pictures came long ago, so nothing but the name tells which scene it is.
-    running.settle();
+    running.settle()?;
     running.engine.input(pointer(5.0, 5.0));
     let Event::Problem { file, reason, .. } = running.hear_problem("graphics card refused")? else {
         return Err("no problem".into());
