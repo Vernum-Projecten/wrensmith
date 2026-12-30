@@ -34,12 +34,16 @@ fn close(running: &Running, path: &str) -> Result<(), AskError> {
 #[test]
 fn a_scene_needs_a_project() -> Outcome {
     let running = start(ENGINE)?;
-    assert_eq!(refusal(running.load("assets/a.bsn")), Refusal::NoProject);
+    assert_eq!(
+        refusal(running.try_load("assets/a.bsn")),
+        Refusal::NoProject
+    );
     assert_eq!(
         refusal(close(&running, "assets/a.bsn")),
         Refusal::SceneNotOpen
     );
-    running.engine.ask(CloseProject {}, LONG).wait()?;
+    let closed = running.engine.ask(CloseProject {}, LONG).wait();
+    running.explain("close the project", closed)?;
     let gone = Project::new()?;
     let folder = (&gone.root()?).into();
     drop(gone);
@@ -48,7 +52,10 @@ fn a_scene_needs_a_project() -> Outcome {
         refusal(opened),
         Refusal::ProjectNotReadable { .. }
     ));
-    assert_eq!(refusal(running.load("assets/a.bsn")), Refusal::NoProject);
+    assert_eq!(
+        refusal(running.try_load("assets/a.bsn")),
+        Refusal::NoProject
+    );
     Ok(())
 }
 
@@ -79,13 +86,13 @@ fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     running.load("assets/green.bsn")?;
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    let refused = refusal(running.load("assets/broken.bsn"));
+    let refused = refusal(running.try_load("assets/broken.bsn"));
     assert!(
         matches!(refused, Refusal::SceneNotReadable { line: Some(2), .. }),
         "{refused:?}"
     );
     assert_eq!(
-        refusal(running.load("assets/none.bsn")),
+        refusal(running.try_load("assets/none.bsn")),
         Refusal::SceneNotFound
     );
     let same = running.engine.input(view(65, 65, 1.0));
