@@ -15,8 +15,8 @@ use std::path::Path;
 
 use toml_edit::{DocumentMut, Item};
 
-pub(crate) use change::change;
 pub use change::{ChangeError, Changed};
+pub(crate) use change::{Edit, change};
 use text::Text;
 
 /// The key of the version in every file of ours.

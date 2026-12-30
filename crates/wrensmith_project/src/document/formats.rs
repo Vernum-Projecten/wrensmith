@@ -17,3 +17,9 @@ pub(crate) const PROJECT: Format = Format { upgrades: &[] };
 
 /// `windows.toml`, the places of windows.
 pub(crate) const WINDOWS: Format = Format { upgrades: &[] };
+
+/// The files in `layouts`, which say where the panels of a window were.
+pub(crate) const LAYOUT: Format = Format { upgrades: &[] };
+
+/// `layouts.toml`, the layouts that a person saved under a name.
+pub(crate) const NAMED_LAYOUTS: Format = Format { upgrades: &[] };

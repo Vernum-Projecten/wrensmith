@@ -4,12 +4,13 @@
 //! Safe paths, and the files that Wrensmith keeps for a person and a project.
 //!
 //! Everything that reads or writes a file of the user starts here. A [`ProjectPath`]
-//! cannot point outside its project, [`save`] never leaves half a file, and [`settings`]
-//! and [`window_place`] hold what the app remembers. All of it works with files, so call it
-//! from a background task and not from the interface thread.
+//! cannot point outside its project, [`save`] never leaves half a file, and [`settings`],
+//! [`window_place`] and [`layout`] hold what the app remembers. All of it works with files, so
+//! call it from a background task and not from the interface thread.
 
 mod document;
 mod folders;
+pub mod layout;
 mod path;
 mod readable;
 mod save;

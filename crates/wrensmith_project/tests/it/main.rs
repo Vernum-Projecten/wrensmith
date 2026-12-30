@@ -8,6 +8,7 @@
     reason = "a test uses `?` for its setup and an assertion for its answer"
 )]
 
+mod layouts;
 mod paths;
 mod saving;
 mod settings;
@@ -76,8 +77,10 @@ fn holds_the_locks(folder: &Path) -> Outcome {
     fs::create_dir_all(&locks)?;
     let settings = File::create(locks.join("settings.lock"))?;
     let windows = File::create(locks.join("windows.lock"))?;
+    let layouts = File::create(locks.join("layouts.lock"))?;
     settings.try_lock()?;
     windows.try_lock()?;
+    layouts.try_lock()?;
     println!("\nheld");
     loop {
         thread::park();
