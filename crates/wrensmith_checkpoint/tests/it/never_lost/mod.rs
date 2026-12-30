@@ -41,6 +41,9 @@ const NAMES: [&str; 12] = [
     ".gitignore",
 ];
 
+/// A file whose turn comes after each one that is held, so that a crash can come in between.
+const AFTER_HELD: &str = "f/g";
+
 /// What somebody does to the project.
 #[derive(Clone, Copy, Debug)]
 enum Do {
@@ -158,8 +161,12 @@ fn around() -> impl Strategy<Value = Around> {
     })
 }
 
-fn phase() -> impl Strategy<Value = Phase> {
-    let way = || prop_oneof![Just(Way::On), Just(Way::Back)];
+fn way() -> impl Strategy<Value = Way> {
+    prop_oneof![Just(Way::On), Just(Way::Back)]
+}
+
+/// A crash with a held file, and somebody who works on.
+fn crash_with_held_file() -> impl Strategy<Value = Phase> {
     let since = select(
         &[
             Since::Nothing,
@@ -173,11 +180,22 @@ fn phase() -> impl Strategy<Value = Phase> {
     // The same name again and again, so that these meet.
     let held = (
         select(&["a", "b/c", "f/x.log"][..]),
-        0..4_u64,
+        // `e` goes first, then the held one, and then the one after it.
+        prop_oneof![1 => 0..5_u64, 2 => Just(2)],
         since,
         way(),
         around(),
     );
+    held.prop_map(|(name, at, since, way, around)| Phase::CrashWithHeld {
+        name,
+        at,
+        since,
+        way,
+        around,
+    })
+}
+
+fn phase() -> impl Strategy<Value = Phase> {
     prop_oneof![
         4 => proptest::collection::vec(action(), 1..6).prop_map(Phase::Act),
         3 => any::<bool>().prop_map(|is_fresh| Phase::Record { is_fresh }),
@@ -189,13 +207,7 @@ fn phase() -> impl Strategy<Value = Phase> {
             prop::option::of(select(&NAMES[..])),
         )
             .prop_map(|(step, at, held)| Phase::Crash(step, at, held)),
-        3 => held.prop_map(|(name, at, since, way, around)| Phase::CrashWithHeld {
-            name,
-            at,
-            since,
-            way,
-            around,
-        }),
+        3 => crash_with_held_file(),
         2 => (way(), around()).prop_map(|(way, around)| Phase::Finish { way, around }),
         1 => (1..4_usize).prop_map(Phase::CleanUp),
         2 => select(&NAMES[..]).prop_map(Phase::Damage),
@@ -216,7 +228,7 @@ fn run(phases: &[Phase]) -> Answer {
         needed: Mutex::default(),
     };
     let mut recorded = BTreeSet::new();
-    for name in ["a", "b/c"] {
+    for name in ["a", "b/c", AFTER_HELD] {
         let what = Do::Write {
             name,
             is_large: false,
@@ -333,6 +345,7 @@ fn crash_with_held(
     for _ in 0..2 {
         guard.act(write(name), &recorded);
         guard.act(write("e"), &recorded);
+        guard.act(write(AFTER_HELD), &recorded);
         record(guard, true)?;
         recorded = guard.check(&(name, at))?;
     }
@@ -471,7 +484,17 @@ fn no_content_gets_lost() -> Answer {
         max_shrink_iters: 400,
         ..ProptestConfig::default()
     });
-    let phases = proptest::collection::vec(phase(), 3..14);
+    // Each case has that crash, because it takes the most steps to get there by chance.
+    let phases = (
+        proptest::collection::vec(phase(), 0..5),
+        crash_with_held_file(),
+        proptest::collection::vec(phase(), 1..7),
+    );
+    let phases = phases.prop_map(|(mut before, crash, after)| {
+        before.push(crash);
+        before.extend(after);
+        before
+    });
     let start = Instant::now();
     runner.run(&phases, |phases| {
         if !has_time(start) {
