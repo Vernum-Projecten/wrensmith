@@ -92,9 +92,12 @@ fn a_report_has_the_place_and_not_the_message() -> Outcome {
             &format!("Run: {id}\n"),
             "crashes.rs:",
             "Address of FIXED_PLACE: 0x",
-            "repeat_the_secret",
         ] {
             assert!(text.contains(part), "{part}: {text}");
+        }
+        // The release profile leaves the names of functions out.
+        if cfg!(debug_assertions) {
+            assert!(text.contains("repeat_the_secret"), "{text}");
         }
         // The frames have addresses, for a program without names.
         assert!(text.contains(" 0x") || text.contains(": 0x"), "{text}");
