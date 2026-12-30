@@ -21,6 +21,7 @@
 [Website](https://wrensmith.eu) |
 [Documentation](https://wrensmith.eu/docs/) |
 [Screens](docs/design/README.md) |
+[Design in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor) |
 [Roadmap](docs/roadmap.md) |
 [Compared with other engines](docs/comparison.md) |
 [Discussions](https://github.com/Vernum-Projecten/wrensmith/discussions)
@@ -60,7 +61,8 @@ It runs on Windows, macOS and Linux, all three from the first public release.
 | ![Design of the drawing screen with marks on a picture of the game](docs/design/draw.jpg)<br>**Draw** what you mean | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
 | ![Design of a 2D scene: tunnels under the ground with a red creature](docs/design/scene-2d.jpg)<br>**2D scenes** in the same project | ![Design of the terrain tool: a brush raises the ground of an island](docs/design/terrain.jpg)<br>**Terrain** as a tool in the 3D view |
 
-See [all the screens](docs/design/README.md).
+See [all the screens](docs/design/README.md), or
+[look around in them in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor). You can zoom in, and copy what you like.
 
 ## Where it stands
 

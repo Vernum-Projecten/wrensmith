@@ -9,6 +9,9 @@ examples. The MCP logo
 in them belongs to the Model Context Protocol project. The logos of GitHub and GitLab belong to those companies. The [interface guide](../interface.md) has the rules, and the
 [requirements](../requirements.md) say what is needed and when.
 
+The same screens are [in Figma](https://www.figma.com/design/PZ2LwzXq6xsdtMZSCGXV0y/Wrensmith--the-editor), where you can zoom in
+and copy parts. That is a copy, and the pictures here are the ones we build from.
+
 An AI made the drawings and the game scene in them, see the
 [AI policy](../../AI_POLICY.md).
 
@@ -87,6 +90,18 @@ One list while you type, also with your project and the values that the thing ha
 The sun with its shadows, and the sky that Bevy cannot show by itself. Requirements: SCN-54.
 
 ![The sun and a sky of real air screen: the sun with its shadows, and the sky that Bevy cannot show by itself](sun-and-sky.jpg)
+
+### Fields that open
+
+What a field shows when you click it: a colour, a file, another thing, layers, a number, a ready curve or a choice. Requirements: SCN-37.
+
+![Fields that open screen: a colour, a file, another thing, layers, a number, a ready curve and a choice](fields-that-open.jpg)
+
+### Choose a colour
+
+The picker beside the base colour of a material. Requirements: SCN-17, SCN-37.
+
+![Choose a colour screen: the picker beside the base colour of a material](choose-a-colour.jpg)
 
 ### Rare kinds of value
 

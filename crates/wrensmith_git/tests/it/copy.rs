@@ -66,10 +66,7 @@ fn a_project_comes_as_a_whole_and_nobody_trusts_it() -> Answer {
     let look = wrensmith_project::look::look_at(&folder)?;
     let question = wrensmith_project::trust::TrustQuestion::about(&look, &own);
     let trust = wrensmith_project::trust::TrustFile::new(&app.folders()).look_up(&question)?;
-    assert!(
-        matches!(trust, wrensmith_project::trust::Trust::Ask(_)),
-        "{trust:?}"
-    );
+    assert!(matches!(trust, wrensmith_project::trust::Trust::Ask(_)));
     assert!(matches!(
         problem(program.copy(&new, &quiet()))?,
         Problem::FolderTaken(_)
