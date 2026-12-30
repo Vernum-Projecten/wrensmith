@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use wrensmith_project::ProjectRoot;
-use wrensmith_project::trust::Marks;
+use wrensmith_project::trust::{Marks, is_on_the_disk_of};
 
 use super::json;
 use crate::StoreError;
@@ -100,31 +100,55 @@ impl About {
     }
 
     fn fits(&self, now: &Self) -> Option<Match> {
-        let is_number = self.number.is_some() && self.number == now.number;
-        if is_number && now.is_sure {
+        let is_number = self.number.is_some() && self.number == now.number && now.is_sure;
+        let has_other_id = self.id.is_some() && now.id.is_some() && self.id != now.id;
+        // Another project took the place of this one.
+        if has_other_id && !is_number {
+            return None;
+        }
+        let is_place = self.folder == now.folder;
+        // A disk without sure numbers says nothing, so then only a person knows.
+        let is_id = self.id.is_some() && self.id == now.id;
+        if !is_place && !is_id && (self.number.is_none() || self.number != now.number) {
+            return None;
+        }
+        let old_place = if is_place {
+            OldPlace::ThisFolder
+        } else {
+            self.old_place()?
+        };
+        // A copy of a whole disk has the same numbers. Such a one is connected somewhere else.
+        if is_number && !has_other_id && (is_place || self.was_on_the_disk_of(now)) {
             return Some(Match::Same);
         }
-        // Another project took the place of this one.
-        if self.id.is_some() && now.id.is_some() && self.id != now.id {
-            return None;
-        }
-        if self.folder == now.folder {
-            return Some(Match::Perhaps(OldPlace::ThisFolder));
-        }
-        let is_id = self.id.is_some() && self.id == now.id;
-        if !is_id && !is_number {
-            return None;
-        }
-        Some(Match::Perhaps(self.old_place()?))
+        Some(Match::Perhaps(old_place))
+    }
+
+    fn was_on_the_disk_of(&self, now: &Self) -> bool {
+        let folders = self.folder().zip(now.folder());
+        folders.is_some_and(|(before, now)| {
+            ProjectRoot::open(&now).is_ok_and(|now| is_on_the_disk_of(&before, &now))
+        })
+    }
+
+    /// Says whether a store without a checkpoint can serve the project, without a question.
+    ///
+    /// Only the same place counts, because two projects would otherwise share it from then on.
+    pub(super) fn is_for(&self, now: &Self) -> bool {
+        self.folder == now.folder
+            && (self.number == now.number || !now.is_sure)
+            && self.matches(now).is_some()
     }
 
     /// Looks what stands in the place of this project. Nothing comes back when it is still there, so
-    /// the one with the same id is a copy.
+    /// the one with the same id or number is a copy.
     fn old_place(&self) -> Option<OldPlace> {
         let folder = self.folder()?;
         if folder.symlink_metadata().is_ok() {
-            let marks = Marks::of(&ProjectRoot::open(&folder).ok()?);
-            let is_still_there = marks.is_sure && marks.folder == self.number;
+            let is_still_there = ProjectRoot::open(&folder).is_ok_and(|root| {
+                let marks = Marks::of(&root);
+                marks.is_sure && marks.folder == self.number
+            });
             return (!is_still_there).then_some(OldPlace::AnotherFolder);
         }
         let is_there = folder
@@ -177,6 +201,10 @@ pub(super) fn remove(store: &Path) -> Result<(), StoreError> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test may fail with an assertion or with an error"
+)]
 mod tests {
     use super::*;
 
@@ -219,9 +247,39 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_that_only_one_folder_has_is_enough() {
-        let one = about("/none/one", Some("7-9"), Some("1"), true);
-        let now = about("/none/two", Some("7-9"), Some("2"), true);
-        assert_eq!(one.matches(&now), Some(Match::Same));
+    fn a_mark_that_only_one_folder_has_is_enough() -> std::io::Result<()> {
+        let around = tempfile::tempdir()?;
+        let folder = |name: &str| around.path().join(name).to_string_lossy().into_owned();
+        std::fs::create_dir_all(folder("two"))?;
+        let one = about(&folder("one"), Some("7-9"), Some("1"), true);
+        for (place, id, expected) in [
+            ("one", Some("1"), Match::Same),
+            // It moved on its disk.
+            ("two", Some("1"), Match::Same),
+            ("two", None, Match::Same),
+            // Two ids are never the same project without a question.
+            ("one", Some("2"), Match::Perhaps(OldPlace::ThisFolder)),
+            ("two", Some("2"), Match::Perhaps(OldPlace::Gone)),
+        ] {
+            let now = about(&folder(place), Some("7-9"), id, true);
+            assert_eq!(one.matches(&now), Some(expected), "{place} {id:?}");
+        }
+        Ok(())
+    }
+
+    /// Two projects that are open would share it from then on.
+    #[test]
+    fn a_store_without_a_checkpoint_serves_its_own_place_only() {
+        let one = about("/none/one", Some("5-0"), None, false);
+        for (folder, number, is_sure, expected) in [
+            ("/none/one", "5-0", false, true),
+            // Linux makes up such numbers anew.
+            ("/none/one", "6-0", false, true),
+            ("/none/one", "6-9", true, false),
+            ("/none/two", "5-0", false, false),
+        ] {
+            let now = about(folder, Some(number), None, is_sure);
+            assert_eq!(one.is_for(&now), expected, "{folder} {number}");
+        }
     }
 }

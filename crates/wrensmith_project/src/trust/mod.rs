@@ -69,6 +69,8 @@ mod programs;
 mod proof;
 mod question;
 
+use std::path::Path;
+
 pub use ai_files::AiFile;
 pub use file::{
     AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
@@ -92,10 +94,19 @@ pub struct Marks {
     /// the folder moves on that disk, and a copy or a new clone has another one.
     pub folder: Option<String>,
     /// Whether no other disk can have the same mark. FAT and exFAT keep no moment for their first folder,
-    /// so on macOS and Linux two such disks look the same.
+    /// so on macOS and Linux two such disks look the same. A copy of a whole disk has the same marks
+    /// everywhere, and nothing can tell it apart when only one of the two is connected.
     pub is_sure: bool,
     /// The id in `wrensmith.toml`, which a copy has too. Everyone can write it.
     pub id: Option<String>,
+}
+
+/// Says whether a place would lie on the same disk as a folder. The place does not have to be there, and
+/// then the last folder above it that is there counts.
+#[must_use]
+pub fn is_on_the_disk_of(place: &Path, folder: &ProjectRoot) -> bool {
+    let there = place.ancestors().find_map(identity::disk);
+    there.is_some() && there == identity::disk(folder.folder())
 }
 
 impl Marks {
@@ -104,7 +115,9 @@ impl Marks {
     pub fn of(root: &ProjectRoot) -> Self {
         let folder = identity::of(root.folder());
         Self {
-            is_sure: folder.as_deref().is_some_and(identity::is_sure),
+            is_sure: folder
+                .as_deref()
+                .is_some_and(|mark| identity::is_sure(root.folder(), mark)),
             folder,
             id: match id::read(root) {
                 id::FoundId::Known(id) => Some(id.as_str().to_owned()),

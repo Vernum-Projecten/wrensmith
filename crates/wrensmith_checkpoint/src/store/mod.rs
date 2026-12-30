@@ -84,13 +84,13 @@ fn set_aside(store: &Path, work: &Work<'_>) -> Result<(), StoreError> {
     about.save(store)
 }
 
-/// Finds a store without a checkpoint that was made for this project, or makes one.
+/// Finds a store without a checkpoint that was made for this place, or makes one.
 ///
 /// A project whose mark is not sure would otherwise get one more each time it opens.
 fn empty_store(all: &Path, now: About, work: &Work<'_>) -> Result<PathBuf, StoreError> {
     for store in entries(all)?.into_iter().filter(|store| store.is_dir()) {
-        let is_ours = About::open(&store)
-            .is_ok_and(|about| about.is_some_and(|about| about.matches(&now).is_some()));
+        let is_ours =
+            About::open(&store).is_ok_and(|about| about.is_some_and(|about| about.is_for(&now)));
         let is_empty = || Kept::all(&store).is_ok_and(|ids| ids.is_empty());
         if is_ours && is_empty() {
             follow(&store, now, work)?;
