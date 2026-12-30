@@ -1505,6 +1505,17 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 
+## The server of SonarQube Cloud for AI tools
+
+Checked on 30 December 2026. `.mcp.json` holds the address of Sonar's own server and no key. Each person
+signs in with their own account, and the AI tool can do what that person can do. Claude Code is on Sonar's
+list of programs that can sign in this way.
+
+- <https://docs.sonarsource.com/sonarqube-mcp-server/setup/sonarqube-cloud-hosted>
+- It can also change something: `change_sonar_issue_status` and `change_security_hotspot_status` close a
+  warning. The owner says yes to each one first.
+  <https://docs.sonarsource.com/sonarqube-mcp-server/reference/tools>
+
 ## The Figma server for AI tools
 
 Checked on 30 December 2026. `.mcp.json` holds the address of Figma's own server and no key. Each person signs
