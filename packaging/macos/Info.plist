@@ -22,6 +22,9 @@
   <string>@VERSION@</string>
   <key>CFBundleVersion</key>
   <string>@VERSION@</string>
+  <!-- The oldest system that GPUI Kit 1.2 supports: https://gpui-kit.com/docs/installation/ -->
+  <key>LSMinimumSystemVersion</key>
+  <string>15.0</string>
   <!-- Finder offers the app for a folder. Alternate keeps Finder itself the first choice (DSK-14). -->
   <key>CFBundleDocumentTypes</key>
   <array>

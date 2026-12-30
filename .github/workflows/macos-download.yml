@@ -74,6 +74,14 @@ jobs:
         with:
           name: macos-programs
           path: programs
+      # Before the certificate comes, so that nothing is fetched while it is there.
+      - name: Tools
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh --self-test
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
       - name: Certificate and sign-in at Apple, when they are there
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
@@ -83,14 +91,7 @@ jobs:
           NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: packaging/macos/keychain.sh make
       - name: Package
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/tools"
-          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
-          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
-          packaging/macos/package.sh --self-test
-          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
-          packaging/macos/package.sh "$version" programs made
+        run: packaging/macos/package.sh programs made
       - name: Forget the certificate
         if: always()
         run: packaging/macos/keychain.sh delete

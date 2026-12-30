@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Makes the .dmg for macOS from the two programs (ADR 0047), and prints its name.
-#   package.sh <version> <folder of the programs> <new folder for the result>
-#   package.sh --self-test    prove the answers about certificates
+#   package.sh <folder of the programs> <new folder for the result>
+#   package.sh --self-test    prove the answers about certificates and programs
+# The version is the one in Cargo.toml, so that no other can stand in the name.
 # It reads these, and a file of the repository never holds them:
 #   WRENSMITH_SIGNING_IDENTITY  name or hash of a "Developer ID Application" certificate. Without
 #                               it the app is only sealed, and macOS warns people about it.
@@ -33,11 +34,27 @@ lasts() {
 # Writes the certificate with this hash to a file. Only its public part is read.
 certificate() {
   security find-certificate -a -Z -p ${keychain[@]+"${keychain[@]}"} | awk -v wanted="$1" '
-    /^SHA-1 hash:/ { found = ($3 == wanted) }
-    /BEGIN CERTIFICATE/ { inside = 1 }
-    inside && found { print }
-    /END CERTIFICATE/ { if (found) exit; inside = 0 }' > "$2"
+    /^SHA-1 hash:/ { found = ($3 == wanted && !done) }
+    # It reads to the end, because `security` fails when nobody listens any more.
+    found && /BEGIN CERTIFICATE/ { inside = 1 }
+    inside { print }
+    inside && /END CERTIFICATE/ { inside = 0; done = 1 }' > "$2"
   [[ -s "$2" ]] || fail "the certificate cannot be read"
+}
+
+# Says no to a program that is not for Apple Silicon, and only for that.
+check_program() {
+  local made_for
+  made_for="$(lipo -archs "$1" 2> /dev/null)" || made_for="no program"
+  [[ "$made_for" = arm64 ]] || fail "$(basename "$1") is for: $made_for. It has to be arm64"
+}
+
+# Prints the version that stands in this Cargo.toml.
+version_of() {
+  local version
+  version="$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' "$1")"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the version in Cargo.toml has to look like 0.1.0"
+  printf '%s\n' "$version"
 }
 
 # Prints the hash of the one certificate that the name or hash stands for. One that has ended counts,
@@ -74,6 +91,17 @@ self_test() {
   done
   if (check_certificate "$folder/test.pem" 8726400) 2> /dev/null; then fail "an ended certificate was taken"; fi
   (check_certificate "$folder/test.pem" 6134400) 2>&1 | grep -q "within 30 days" || fail "no warning"
+  printf 'text' > "$folder/text"
+  if (check_program "$folder/text") 2> /dev/null; then fail "a text was taken as a program"; fi
+  # A program of macOS holds more than one processor, and we ship one.
+  if (check_program /bin/ls) 2> /dev/null; then fail "a program for two processors was taken"; fi
+  lipo /bin/ls -thin x86_64 -output "$folder/intel"
+  if (check_program "$folder/intel") 2> /dev/null; then fail "a program for Intel was taken"; fi
+  printf '[package]\nversion = "9.9.9"\n[workspace.package]\nversion = "1.2.3"\n[x]\nversion = "8.8.8"\n' \
+    > "$folder/Cargo.toml"
+  [[ "$(version_of "$folder/Cargo.toml")" = 1.2.3 ]] || fail "it read another version"
+  printf '[workspace.package]\nversion = "1.2"\n' > "$folder/Cargo.toml"
+  if (version_of "$folder/Cargo.toml") 2> /dev/null; then fail "half a version was taken"; fi
   say "package.sh: self-test passed"
 }
 
@@ -112,11 +140,13 @@ if [[ "${1:-}" = --self-test ]]; then
   self_test
   exit
 fi
-[[ $# = 3 ]] || fail "usage: package.sh <version> <folder of the programs> <new folder>"
-version="$1" programs="$2" out="$3"
+[[ $# = 2 ]] || fail "usage: package.sh <folder of the programs> <new folder>"
+programs="$1" out="$2"
 here="$(cd "$(dirname "$0")" && pwd)"
 brand="$here/../../docs/design/brand/icon.svg"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "the version has to look like 0.1.0"
+version="$(version_of "$here/../../Cargo.toml")"
+check_program "$programs/wrensmith"
+check_program "$programs/wrensmith_engine"
 mkdir "$out"
 out="$(cd "$out" && pwd)"
 
@@ -153,7 +183,8 @@ if [[ -n "${WRENSMITH_NOTARY_PROFILE:-}" ]]; then
   xcrun stapler staple -q "$app"
   note=
 fi
-dmg="$out/Wrensmith-$version-macos-arm64$note.dmg"
+# It gets its real name when everything about it is right.
+dmg="$out/work/finished.dmg"
 draw "$here/window.svg" 660 "$out/work/window.png" 400
 draw "$here/window.svg" 1320 "$out/work/window@2x.png" 800
 dmgbuild --settings "$here/window.py" -D "app=$app" -D "background=$out/work/window.png" \
@@ -164,4 +195,17 @@ if [[ -z "$note" ]]; then
   xcrun stapler staple -q "$dmg"
   spctl --assess --type open --context context:primary-signature "$dmg"
 fi
-printf '%s\n' "$dmg"
+
+# People take the app out of the image, so the seal has to hold there and in a copy.
+image="$out/work/image"
+mkdir "$image"
+hdiutil attach -quiet -nobrowse -readonly -mountpoint "$image" "$dmg"
+trap 'hdiutil detach -quiet -force "$image"' EXIT
+codesign --verify --deep --strict "$image/Wrensmith.app"
+ditto "$image/Wrensmith.app" "$out/work/copy.app"
+codesign --verify --deep --strict "$out/work/copy.app"
+if [[ -z "$note" ]]; then spctl --assess --type execute "$out/work/copy.app"; fi
+
+named="$out/Wrensmith-$version-macos-arm64$note.dmg"
+mv "$dmg" "$named"
+printf '%s\n' "$named"

@@ -7,7 +7,7 @@ import os.path
 app = defines["app"]  # noqa: F821
 files = [app]
 symlinks = {"Applications": "/Applications"}
-hide_extensions = [os.path.basename(app)]
+# No `hide_extensions`: it writes on the app, and that breaks its seal. Finder shows no ending of an app.
 # The picture for a Retina screen lies beside it, with @2x in its name.
 background = defines["background"]  # noqa: F821
 # The height includes the bar with the title.

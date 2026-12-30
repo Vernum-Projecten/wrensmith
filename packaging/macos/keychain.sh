@@ -9,6 +9,8 @@ set -euo pipefail
 
 keychain="${RUNNER_TEMP:?only for a job of GitHub}/wrensmith.keychain-db"
 if [[ "${1:-}" = delete ]]; then
+  # Also what a step left that failed halfway.
+  rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8"
   if [[ -f "$keychain" ]]; then security delete-keychain "$keychain"; fi
   exit
 fi
