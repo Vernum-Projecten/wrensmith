@@ -130,7 +130,8 @@ whole file, and not only to the settings in it.
 
 ## Window places
 
-The main window and the About window open where they were, with the same size, also when they
+The first time, the main window opens in the middle of the main screen and fits on it. After
+that, the main window and the About window open where they were, with the same size, also when they
 were maximised or in full screen. If the screen is gone or became smaller, the window opens on
 a screen that is there and fits on it. The old place stays in the file until you move the window,
 so it counts again when the screen is back. The app writes the place half a second after you stop
@@ -152,7 +153,8 @@ ending, the new one waits for that and then opens.
 ## When the window cannot open
 
 This can happen with a broken driver of the graphics card. macOS and Windows show a message box,
-and Linux shows a notification. The next start that works says it once more and offers the log.
+and Linux shows a notification. It also says when a log was saved. The next start that works
+says it once more and offers that log.
 
 ## Logs and crash reports
 

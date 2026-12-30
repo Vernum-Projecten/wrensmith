@@ -144,6 +144,11 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 - A panic in the background of GPUI 0.3.0, read in its source on 2026-12-30: macOS and Windows end
   the process, because the panic reaches a function of the system. On Linux only that thread
   ends, and on every system the same holds for a thread that we start.
+- A task of GPUI 0.3.0 that is detached and outlives its app panics with "app was released before
+  async operation completed" (`async_context.rs`). A task that the app holds is cancelled with it,
+  so ours are kept by `tasks::keep` or by their owner.
+- Full screen on a real system: GPUI 0.3.0 can first make an ordinary window and enlarge it a
+  moment later, so the first measure of a window is not yet how it was asked for.
 - Wayland with a scale such as 150 percent: GPUI 0.3.0 measures the screen of a window with the
   real scale, and the screens in its list with the next whole number. We always take the screen
   from the list. **No such screen was tried,** a test has the numbers.
