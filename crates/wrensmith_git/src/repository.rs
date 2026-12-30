@@ -101,18 +101,32 @@ impl Repository {
         watch: &Watch<'_>,
     ) -> Result<Done, GitError> {
         let mut names = BTreeSet::new();
+        let mut lists = vec![Word::fixed(":.gitmodules")];
         // Git takes the file, and the one in the index when there is no file.
         if self.top.join(".gitmodules").symlink_metadata().is_ok() {
             let file = Order::look(&["config", "-z", "--file", ".gitmodules"]);
-            names.extend(self.submodules_in(file, watch)?);
+            match self.submodules_in(file, watch) {
+                Ok(found) => names.extend(found),
+                // With a conflict in it, the index has the version of each side.
+                // https://git-scm.com/docs/gitrevisions#Documentation/gitrevisions.txt-emltngtltpathgtem
+                Err(error) => {
+                    let sides = [":2:.gitmodules", ":3:.gitmodules"].map(Word::fixed);
+                    let mut has_sides = false;
+                    for side in sides {
+                        has_sides |= self.commit_at(side.clone(), watch)?.is_some();
+                        lists.push(side);
+                    }
+                    if !has_sides {
+                        return Err(error);
+                    }
+                }
+            }
         }
         let of_commit = to
             .map(|commit| Word::name(&Foreign::<String>::from(format!("{commit}:.gitmodules"))))
             .transpose()?;
-        for list in [Some(Word::fixed(":.gitmodules")), of_commit]
-            .into_iter()
-            .flatten()
-        {
+        lists.extend(of_commit);
+        for list in lists {
             if let Some(content) = self.commit_at(list, watch)? {
                 let blob = Order::look(&["config", "-z", "--blob"]).word(content.word());
                 names.extend(self.submodules_in(blob, watch)?);

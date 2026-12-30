@@ -146,6 +146,12 @@ impl CommitId {
         (matches!(text.len(), 40 | 64) && text.bytes().all(is_digit)).then(|| Self(text.to_owned()))
     }
 
+    /// Reads a number from a plan of Git, where it can be a short one.
+    pub(crate) fn read_short(text: &str) -> Option<Self> {
+        let is_digit = |byte: u8| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f');
+        (matches!(text.len(), 4..=64) && text.bytes().all(is_digit)).then(|| Self(text.to_owned()))
+    }
+
     /// Returns the whole number, for copying.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -166,7 +172,7 @@ impl CommitId {
     /// Returns it for a command.
     #[expect(
         clippy::expect_used,
-        reason = "it has 40 or 64 digits, so it is not empty and begins with no `-`"
+        reason = "it has digits only, so it is not empty and begins with no `-`"
     )]
     pub(crate) fn word(&self) -> Word {
         Word::name(&Foreign::from(self.0.clone())).expect("digits are no option")

@@ -322,7 +322,7 @@ fn a_merge_ends_with_a_commit_of_all_of_it() -> Answer {
     let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
     let merge = |what| repository.commit(&new_commit("Both", what), &quiet());
     // The marks of Git are still in the file.
-    assert!(matches!(problem(merge(what.clone()))?, Problem::Conflicts(files) if files.len() == 1));
+    assert!(matches!(problem(merge(what.clone()))?, Problem::HasMarks(files) if files.len() == 1));
     game.write("src/main.rs", "both\n")?;
     assert!(matches!(problem(merge(Vec::new()))?, Problem::Conflicts(_)));
     merge(what).map_err(|error| told(&error))?;

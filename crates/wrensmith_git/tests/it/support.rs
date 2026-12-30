@@ -342,6 +342,7 @@ pub(crate) fn new_commit(message: &str, what: Vec<Choice>) -> NewCommit {
         what,
         replaces: None,
         index_can_go: false,
+        marks_can_stay: false,
     }
 }
 

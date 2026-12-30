@@ -92,9 +92,27 @@ fn is_a_repository(part: &Path) -> std::io::Result<()> {
 }
 
 /// Each way that Git has to keep its settings: <https://git-scm.com/docs/gitrepository-layout>
+const BOTH_SIDES: &str = "<<<<<<< HEAD\n[submodule \"a\"]\n\tpath = libs/a\n=======\n\
+                          [submodule \"b\"]\n\tpath = libs/b\n>>>>>>> other\n";
+
+/// A mark of a conflict can be a part of a value, and then nobody knows what Git reads.
+#[test]
+fn a_mark_inside_a_value_is_not_taken_out() -> Outcome {
+    let place = Place::new()?;
+    place.write(".git/config", GOOD)?;
+    is_a_repository(&place.game().join(".git/config"))?;
+    place.write(
+        ".gitmodules",
+        "[submodule \"a\"]\n\tpath = \\\n<<<<<<< libs\n=======\n",
+    )?;
+    let settings = place.question()?.git_settings;
+    assert_eq!(keys(&settings), [("", SettingKind::Unreadable)]);
+    Ok(())
+}
+
 #[test]
 fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
-    let layouts: [&[(&str, &str)]; 6] = [
+    let layouts: [&[(&str, &str)]; 8] = [
         &[(".git", "gitdir: .hidden\n"), (".hidden/config", EVIL)],
         &[
             (".git/config", GOOD),
@@ -113,6 +131,17 @@ fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
             (".git/config", GOOD),
             (".gitmodules", "[submodule \"a\"]\n\tpath = libs/a\n"),
             ("libs/a/.git/config", EVIL),
+        ],
+        // In the middle of a merge, both sides count.
+        &[
+            (".git/config", GOOD),
+            (".gitmodules", BOTH_SIDES),
+            ("libs/a/.git/config", EVIL),
+        ],
+        &[
+            (".git/config", GOOD),
+            (".gitmodules", BOTH_SIDES),
+            ("libs/b/.git/config", EVIL),
         ],
     ];
     for files in layouts {

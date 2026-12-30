@@ -84,6 +84,16 @@ to sign in to GitHub and GitLab.
       through a link. The app deletes nothing there, so a second crash loses nothing either.
     - The person sees each file that goes, also ones that nobody chose, as in a folder that has the place of a
       file. A file on another disk inside the project is not thrown away, because moving it is not one step.
+17. **Every state that Git can be in has a way on.** The app goes on with a merge, a rebase, patches and
+    picked commits, or leaves them. A bisect goes on in a terminal, and the app can leave it.
+    - A conflict from a stash belongs to nothing that goes on. Its files are committed or thrown away one by
+      one, and Git keeps the stash.
+    - No file with the marks of a conflict is committed without a question, also when somebody added it to the
+      index in a terminal.
+    - With a conflict in `.gitmodules`, the question about trust reads what both sides name, and the settings
+      for submodules come from both versions in the index. A mark that is part of a value still stops it.
+    - A normal end of the app waits for a step that would leave files of two versions. When the app is killed
+      in a switch, both kinds of files stay, and the app shows them as changes.
 
 The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
 and lists of projects in phase 2. Merging and pull requests in phase 3.

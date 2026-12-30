@@ -435,6 +435,13 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
   `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
   `what_leaving_changes` and `leave`.
+- **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
+  commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, `skip` passes over one commit,
+  and `leave` goes back. Only a bisect goes on in a terminal.
+- **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
+  a yes.
+- **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
+  reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way
   out. Tell the person, show the folder, and offer `put_back`. It moves files to free places only. What does
   not fit stays in the folder, and the state names it until the person deletes it. Git, a commit and the

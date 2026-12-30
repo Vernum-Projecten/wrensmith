@@ -7,7 +7,7 @@ use std::fs;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
-use super::chosen::{check, whole, with_marks};
+use super::chosen::{are_marks_in, check, whole, with_marks};
 use crate::changes::{Choice, ChosenLines, HowMuch};
 use crate::index::{Entry, PrivateIndex};
 use crate::names::{CommitId, RepoPath};
@@ -31,6 +31,9 @@ pub struct NewCommit {
     /// Whether a version of a chosen file may go that only the index has. See
     /// [`Problem::IndexHasMore`].
     pub index_can_go: bool,
+    /// Whether the lines that Git puts around a conflict may be in the commit. Ask the person first. See
+    /// [`Problem::HasMarks`].
+    pub marks_can_stay: bool,
 }
 
 /// A commit that was made.
@@ -100,6 +103,14 @@ impl Repository {
         } else {
             check(&state, &new.what, new.index_can_go)?
         };
+        if !new.marks_can_stay {
+            no_marks(
+                chosen
+                    .iter()
+                    .filter(|(_, choice)| matches!(choice, Choice::Whole(_))),
+                self,
+            )?;
+        }
         self.person(watch)?;
 
         let index = PrivateIndex::copy_of(self)?;
@@ -108,7 +119,9 @@ impl Repository {
         for (file, choice) in &chosen {
             match choice {
                 Choice::Whole(_) => entries.extend(whole(file)),
-                Choice::Lines(lines) => entries.extend(self.with_lines(file, lines, watch)?),
+                Choice::Lines(lines) => {
+                    entries.extend(self.with_lines(file, lines, new.marks_can_stay, watch)?);
+                }
             }
         }
         self.put_into_index(&entries, Some(&index), watch)?;
@@ -120,6 +133,8 @@ impl Repository {
             // The commit would undo what came in between.
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
+        // The command itself can be stopped, and what comes after it cannot.
+        let _unfinished = self.runner().begin()?;
         let order = commit_order(new).with_index(index.file())?;
         let made = self.make(order, watch)?;
         // The index of the person does not know the commit yet. The commit is there, so it cannot be
@@ -168,9 +183,23 @@ impl Repository {
             .filter(is_open)
             .map(|file| file.path.clone())
             .collect();
-        open.extend(with_marks(chosen.iter().map(|(file, _)| *file), self.top()));
         if !open.is_empty() {
+            open.sort();
             return Err(Problem::Conflicts(open).into());
+        }
+        if !new.marks_can_stay {
+            // Somebody can have put a file into the index with the marks still in it.
+            let in_index = state
+                .files
+                .iter()
+                .filter(|file| file.index != InIndex::Nothing);
+            let all = chosen.iter().map(|(file, _)| *file).chain(in_index);
+            let mut marked = with_marks(all, self.top());
+            marked.sort();
+            marked.dedup();
+            if !marked.is_empty() {
+                return Err(Problem::HasMarks(marked).into());
+            }
         }
         self.person(watch)?;
         let entries: Vec<Entry> = chosen.iter().flat_map(|(file, _)| whole(file)).collect();
@@ -218,7 +247,9 @@ impl Repository {
         let chosen: BTreeSet<&RepoPath> = chosen.iter().map(|(file, _)| &file.path).collect();
         let mut rest = Vec::new();
         for file in &state.files {
-            if file.index != InIndex::Nothing && !chosen.contains(&file.path) {
+            let is_in_index =
+                file.index != InIndex::Nothing || matches!(file.change, Change::Conflict(_));
+            if is_in_index && !chosen.contains(&file.path) {
                 rest.push(file.path.clone());
                 if let Change::Moved { from } = &file.change {
                     rest.push(from.clone());
@@ -233,6 +264,7 @@ impl Repository {
         &self,
         file: &ChangedFile,
         lines: &ChosenLines,
+        marks_can_stay: bool,
         watch: &Watch<'_>,
     ) -> Result<Vec<Entry>, GitError> {
         if lines.all() == HowMuch::Nothing {
@@ -255,6 +287,9 @@ impl Repository {
             None => Vec::new(),
         };
         let content = lines.added_to(&old).ok_or_else(gone)?;
+        if !marks_can_stay && are_marks_in(&mut content.as_slice()) {
+            return Err(Problem::HasMarks(vec![file.path.clone()]).into());
+        }
         if changes.new.is_none() && lines.all() == HowMuch::All {
             return Ok(vec![Entry::Nothing(file.path.clone())]);
         }
@@ -349,6 +384,19 @@ impl Repository {
         let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
         let text = lines.join("\n").trim().to_owned();
         Ok((!text.is_empty()).then(|| text.into()))
+    }
+}
+
+/// Makes sure that no file still has the marks of a conflict.
+fn no_marks<'a>(
+    chosen: impl Iterator<Item = &'a (&'a ChangedFile, &'a Choice)>,
+    repository: &Repository,
+) -> Result<(), GitError> {
+    let marked = with_marks(chosen.map(|(file, _)| *file), repository.top());
+    if marked.is_empty() {
+        Ok(())
+    } else {
+        Err(Problem::HasMarks(marked).into())
     }
 }
 

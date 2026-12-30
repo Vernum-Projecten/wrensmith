@@ -170,7 +170,8 @@ fn leaving_writes_over_no_file() -> Answer {
             game.git(&["checkout", "--quiet", &first])?;
         }
         game.write("notes.log", "mine")?;
-        let Problem::WouldOverwrite(files) = problem(repository.leave(&Everything, &quiet()))?
+        let Problem::WouldOverwrite(files) =
+            problem(repository.leave(false, &Everything, &quiet()))?
         else {
             return Err(format!("{start:?} has a file in the way").into());
         };
@@ -178,7 +179,7 @@ fn leaving_writes_over_no_file() -> Answer {
         assert_eq!(game.read("notes.log")?, "mine");
         fs::remove_file(game.folder.join("notes.log"))?;
         repository
-            .leave(&Everything, &quiet())
+            .leave(false, &Everything, &quiet())
             .map_err(|error| told(&error))?;
         assert_eq!(game.read("notes.log")?, "in a commit");
         assert_eq!(game.git(&["branch", "--show-current"])?, "main");
@@ -197,7 +198,7 @@ fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
     game.write("src/main.rs", "ours\n")?;
     game.save("Ours")?;
     let repository = game.open()?;
-    let left = repository.leave(&Everything, &quiet());
+    let left = repository.leave(false, &Everything, &quiet());
     assert!(matches!(problem(left)?, Problem::NothingGoesOn));
     for (what, going_on) in [
         ("merge", GoingOn::Merge),
@@ -206,13 +207,13 @@ fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
         assert!(game.git(&[what, "other"]).is_err());
         assert_eq!(repository.state(&quiet())?.going_on, Some(going_on));
         let checkpoint = AllBut("src/main.rs".into(), RefCell::default());
-        let left = repository.leave(&checkpoint, &quiet());
+        let left = repository.leave(false, &checkpoint, &quiet());
         assert!(matches!(problem(left)?, Problem::NotInCheckpoint(_)));
         let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
         let thrown = throw(&repository, &what, false, &Everything);
         assert!(matches!(problem(thrown)?, Problem::Conflicts(_)));
         repository
-            .leave(&Everything, &quiet())
+            .leave(false, &Everything, &quiet())
             .map_err(|error| told(&error))?;
         let state = repository.state(&quiet())?;
         assert!(
@@ -289,11 +290,11 @@ fn leaving_needs_the_checkpoint_for_an_ignored_file() -> Answer {
         game.write(".env", "KEY=the real one\n")?;
         let repository = game.open()?;
         let checkpoint = AllBut(".env".into(), RefCell::default());
-        let left = repository.leave(&checkpoint, &quiet());
+        let left = repository.leave(false, &checkpoint, &quiet());
         assert!(matches!(problem(left)?, Problem::NotInCheckpoint(files) if files.len() == 1));
         assert_eq!(game.read(".env")?, "KEY=the real one\n");
         repository
-            .leave(&Everything, &quiet())
+            .leave(false, &Everything, &quiet())
             .map_err(|error| told(&error))?;
         assert_eq!(game.read(".env")?, "KEY=example\n");
     }

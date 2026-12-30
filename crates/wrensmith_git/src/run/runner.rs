@@ -4,7 +4,7 @@
 use std::io::{self, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -95,6 +95,29 @@ pub(crate) struct Runner {
     private: PathBuf,
     /// Commands that ended and left a program behind. It ends with this value.
     left: Mutex<Vec<Running>>,
+    ending: Mutex<Ending>,
+    /// Hears when a step is done.
+    is_done: Condvar,
+}
+
+/// Steps that would leave things half done, and whether the app wants to end.
+#[derive(Debug, Default)]
+struct Ending {
+    unfinished: u32,
+    is_wanted: bool,
+}
+
+/// A step that goes to its end. The app waits for it before it quits.
+#[derive(Debug)]
+pub(crate) struct Unfinished<'a>(&'a Runner);
+
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        let mut ending = self.0.ending();
+        ending.unfinished = ending.unfinished.saturating_sub(1);
+        drop(ending);
+        self.0.is_done.notify_all();
+    }
 }
 
 /// What came of a command.
@@ -150,12 +173,46 @@ impl Runner {
             app,
             private,
             left: Mutex::default(),
+            ending: Mutex::default(),
+            is_done: Condvar::new(),
         }
     }
 
     /// Returns the folder of the app that remembers its folders in projects.
     pub(crate) fn notes(&self) -> &Path {
         &self.notes
+    }
+
+    fn ending(&self) -> MutexGuard<'_, Ending> {
+        // It holds two plain values, which are right also after a panic.
+        self.ending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Begins a step that goes to its end. When the app ends, only parts of one that began before start.
+    pub(crate) fn begin(&self) -> Result<Unfinished<'_>, GitError> {
+        let mut ending = self.ending();
+        if ending.is_wanted && ending.unfinished == 0 {
+            return Err(Problem::Stopped.into());
+        }
+        ending.unfinished = ending.unfinished.saturating_add(1);
+        Ok(Unfinished(self))
+    }
+
+    /// Says whether a command that can be stopped has to stop, because the app ends.
+    fn has_to_stop(&self, watch: &Watch<'_>) -> bool {
+        !watch.goes_on() || !watch.goes_to_the_end() && self.ending().is_wanted
+    }
+
+    /// Stops what can be stopped, starts nothing new, and waits for the rest. It returns `false` when the
+    /// rest took longer than this.
+    pub(crate) fn end(&self, limit: Duration) -> bool {
+        let mut ending = self.ending();
+        ending.is_wanted = true;
+        let waited = self
+            .is_done
+            .wait_timeout_while(ending, limit, |ending| ending.unfinished > 0);
+        let (ending, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        ending.unfinished == 0
     }
 
     /// Makes a folder for one command, which is gone when it is dropped.
@@ -185,9 +242,10 @@ impl Runner {
     }
 
     fn run_from(&self, start: Start, order: Order, watch: &Watch<'_>) -> Result<Done, GitError> {
-        if !watch.goes_on() {
+        if self.has_to_stop(watch) {
             return Err(Problem::Stopped.into());
         }
+        let _unfinished = watch.goes_to_the_end().then(|| self.begin()).transpose()?;
         let own = order.works.then(|| self.own_folder()).transpose()?;
         let events = own.as_ref().map(|own| own.path().join("events"));
         let (tell, told) = sync_channel(64);
@@ -218,6 +276,7 @@ impl Runner {
         let mut lines = Lines::default();
         let mut output = Vec::new();
         let heard = Listening {
+            runner: self,
             running: &running,
             told: &told,
             door: door.as_ref(),
@@ -362,6 +421,7 @@ fn listen(
 }
 
 struct Listening<'a> {
+    runner: &'a Runner,
     running: &'a Running,
     told: &'a Receiver<Heard>,
     door: Option<&'a Door>,
@@ -377,7 +437,7 @@ impl Listening<'_> {
         let mut last = Instant::now();
         let mut quiet_since_the_end: Option<Instant> = None;
         while open > 0 {
-            if !self.watch.goes_on() {
+            if self.runner.has_to_stop(self.watch) {
                 return Err(Break::Stopped);
             }
             let heard = self.told.recv_timeout(LOOK);
@@ -417,7 +477,7 @@ impl Listening<'_> {
             if let Some(ended) = self.running.wait(LOOK) {
                 return Ok(ended);
             }
-            if !self.watch.goes_on() {
+            if self.runner.has_to_stop(self.watch) {
                 return Err(Break::Stopped);
             }
             if last.elapsed() > self.patience {

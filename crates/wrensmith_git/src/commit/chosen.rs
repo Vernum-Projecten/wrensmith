@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead as _, BufReader};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use crate::changes::Choice;
@@ -65,31 +65,44 @@ pub(crate) fn whole(file: &ChangedFile) -> Vec<Entry> {
     }
 }
 
+/// A larger file is no text that somebody writes, and Git makes no marks in one that is no text.
+const LARGEST: u64 = 16 * 1024 * 1024;
+
 /// Returns the files whose text still has the marks that Git puts around a conflict.
 pub(crate) fn with_marks<'a>(
     files: impl IntoIterator<Item = &'a ChangedFile>,
     top: &Path,
 ) -> Vec<RepoPath> {
     let files = files.into_iter().filter(|file| {
-        matches!(file.change, Change::Conflict(_))
-            && matches!(file.kind, FileKind::File | FileKind::Program)
+        matches!(file.kind, FileKind::File | FileKind::Program)
             && file.path.below(top).is_some_and(|path| has_marks(&path))
     });
     files.map(|file| file.path.clone()).collect()
 }
 
-/// <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
 fn has_marks(file: &Path) -> bool {
     // NOTE: our own design; a file that is gone or cannot be read has no marks to find.
-    let Ok(file) = File::open(file) else {
-        return false;
-    };
+    let is_text = file
+        .symlink_metadata()
+        .is_ok_and(|file| file.is_file() && file.len() <= LARGEST);
+    is_text && File::open(file).is_ok_and(|file| are_marks_in(&mut BufReader::new(file)))
+}
+
+/// <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
+pub(super) fn are_marks_in(text: &mut dyn BufRead) -> bool {
     let mut wanted = [&b"<<<<<<< "[..], b"=======", b">>>>>>> "]
         .into_iter()
         .peekable();
-    for line in BufReader::new(file).split(b'\n') {
+    for line in text.split(b'\n') {
         let Ok(line) = line else { return false };
-        wanted.next_if(|mark| line.starts_with(mark));
+        if line.contains(&0) {
+            return false;
+        }
+        wanted.next_if(|mark| {
+            let is_whole =
+                *mark == b"=======" && line.strip_suffix(b"\r").unwrap_or(&line) == *mark;
+            is_whole || *mark != b"=======" && line.starts_with(mark)
+        });
         if wanted.peek().is_none() {
             return true;
         }

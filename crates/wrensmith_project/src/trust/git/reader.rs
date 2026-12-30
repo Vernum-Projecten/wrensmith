@@ -472,7 +472,9 @@ impl<'a> Reader<'a> {
             Ok(Some(text)) => text,
             Err(_problem) => return self.unknown(&list),
         };
-        let Some(file) = parse(&text) else {
+        // After a merge the file can have the versions of both sides.
+        let file = parse(&text).or_else(|| parse(&both_sides(&text)?));
+        let Some(file) = file else {
             return self.unknown(&list);
         };
         for section in file.sections() {
@@ -646,6 +648,31 @@ fn all(file: &File) -> impl Iterator<Item = (String, String, String)> {
         let values = part.body().into_iter();
         values.map(move |(key, value)| (section.clone(), key, value.to_string()))
     })
+}
+
+/// Takes the marks of a conflict out, so that what both sides name is there.
+///
+/// A line can go on in the next one with a `\` at its end, and then a mark would be a part of a value.
+/// Nothing comes back for that. <https://git-scm.com/docs/git-merge#_how_conflicts_are_presented>
+fn both_sides(text: &str) -> Option<String> {
+    let is_mark = |line: &str| {
+        let sides = ["<<<<<<< ", "||||||| ", ">>>>>>> "];
+        line == "=======" || line == "|||||||" || sides.iter().any(|side| line.starts_with(side))
+    };
+    let mut both = String::new();
+    let mut goes_on = false;
+    for line in text.lines() {
+        if is_mark(line) {
+            if goes_on {
+                return None;
+            }
+            continue;
+        }
+        goes_on = line.ends_with('\\');
+        both.push_str(line);
+        both.push('\n');
+    }
+    Some(both)
 }
 
 pub(super) fn parse(text: &str) -> Option<File> {

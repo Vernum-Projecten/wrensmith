@@ -167,7 +167,8 @@ impl Repository {
                 .collect()
         };
         let conflicts = of(&|file| matches!(file.change, Change::Conflict(_)));
-        if !conflicts.is_empty() {
+        // Without a merge or the like it comes from a stash, which Git keeps, and nothing can be left.
+        if !conflicts.is_empty() && state.going_on.is_some() {
             return Err(Problem::Conflicts(conflicts).into());
         }
         let others = of(&|file| file.kind == FileKind::Repository);
@@ -190,6 +191,7 @@ impl Repository {
             };
             let is_new = match &file.change {
                 Change::New | Change::OnlyInIndex => true,
+                Change::Conflict(_) if file.before.is_none() => true,
                 Change::Moved { from } => {
                     comes_back(from);
                     true
@@ -202,7 +204,8 @@ impl Repository {
             if is_new && file.change != Change::OnlyInIndex {
                 gone.push(file.path.clone());
             }
-            if is_new && file.index != InIndex::Nothing {
+            let is_open = matches!(file.change, Change::Conflict(_));
+            if is_new && (is_open || file.index != InIndex::Nothing) {
                 plan.known.push(file.path.clone());
             }
         }

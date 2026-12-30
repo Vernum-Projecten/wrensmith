@@ -64,6 +64,10 @@ pub enum Problem {
     /// These files have parts from two sides, and nobody chose yet.
     #[error("files have a conflict")]
     Conflicts(Vec<RepoPath>),
+    /// These files still have the lines that Git puts around a conflict (`<<<<<<<`). Ask the person whether
+    /// that is meant so. [`NewCommit::marks_can_stay`](crate::NewCommit::marks_can_stay) says yes.
+    #[error("files still have the marks of a conflict")]
+    HasMarks(Vec<RepoPath>),
     /// These files, or the repository, changed since the person saw them. Look again.
     #[error("something changed in the meantime")]
     ChangedMeanwhile(Vec<RepoPath>),
@@ -301,7 +305,7 @@ impl Problem {
             Self::AskAboutTrust(_) => NextStep::AskAboutTrust,
             Self::NoRepository => NextStep::MakeRepository,
             Self::GoingOn(_) => NextStep::FinishFirst,
-            Self::Conflicts(_) => NextStep::SolveConflicts,
+            Self::Conflicts(_) | Self::HasMarks(_) => NextStep::SolveConflicts,
             Self::ChangedMeanwhile(_)
             | Self::NoSuchPlace
             | Self::ServerMoved

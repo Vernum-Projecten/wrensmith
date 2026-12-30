@@ -31,6 +31,14 @@ pub enum GoingOn {
     CherryPick,
     /// A commit is undone with a new one. A commit ends it.
     Revert,
+    /// Several commits are copied or undone. The one before is done, and others still have to come.
+    /// [`Repository::go_on`] makes them.
+    MoreToCome {
+        /// Whether they are undone. Otherwise they are copied.
+        undoes: bool,
+        /// How many still have to come.
+        left: usize,
+    },
     /// The person looks for the commit that broke something, with `git bisect` in a terminal.
     Bisect,
 }
@@ -92,7 +100,50 @@ pub(crate) fn look(
             return Ok(Some(what));
         }
     }
+    if let Some((undoes, commits)) = picks(repository) {
+        // The first one is that which is done.
+        let left = commits.len().saturating_sub(1);
+        return Ok(Some(GoingOn::MoreToCome { undoes, left }));
+    }
     Ok(has("BISECT_LOG").then_some(GoingOn::Bisect))
+}
+
+/// Reads the list of commits that are copied or undone, with the present one, and says whether they are
+/// undone.
+///
+/// Git's own prompt for a shell reads the same file.
+fn picks(repository: &Repository) -> Option<(bool, Vec<CommitId>)> {
+    let text = fs::read(repository.inside().join("sequencer/todo")).ok()?;
+    let text = String::from_utf8_lossy(&text);
+    let first = text.lines().find(|line| !line.starts_with('#'))?;
+    Some((first.starts_with("revert "), numbers_in(&text)))
+}
+
+/// Returns the commits that Git still makes when the person goes on. They have short numbers.
+pub(crate) fn still_to_come(repository: &Repository) -> Vec<CommitId> {
+    let folder = repository.inside();
+    let plans = ["sequencer/todo", "rebase-merge/git-rebase-todo"];
+    let plans = plans
+        .iter()
+        .filter_map(|plan| fs::read(folder.join(plan)).ok());
+    plans
+        .flat_map(|plan| numbers_in(&String::from_utf8_lossy(&plan)))
+        .collect()
+}
+
+/// Reads lines such as `pick 7c49aba Title` and `merge -C 7c49aba name # Title`.
+///
+/// <https://git-scm.com/docs/git-rebase#_interactive_mode>
+fn numbers_in(plan: &str) -> Vec<CommitId> {
+    let lines = plan.lines().filter(|line| !line.starts_with('#'));
+    let numbers = lines.filter_map(|line| {
+        let mut words = line
+            .split(' ')
+            .skip(1)
+            .filter(|word| !word.starts_with('-'));
+        words.next().and_then(CommitId::read_short)
+    });
+    numbers.collect()
 }
 
 /// Returns the commit that leaving goes back to, when that is another one than the last.
@@ -102,7 +153,8 @@ pub(crate) fn before(
     watch: &Watch<'_>,
 ) -> Result<Option<CommitId>, GitError> {
     let files: &[&str] = match going_on {
-        GoingOn::Merge => &[],
+        // Leaving in between keeps what is done.
+        GoingOn::Merge | GoingOn::MoreToCome { .. } => &[],
         GoingOn::Rebase { .. } => &["rebase-merge/orig-head", "rebase-apply/orig-head"],
         GoingOn::Patches => return repository.commit_at(Word::fixed("ORIG_HEAD^{commit}"), watch),
         GoingOn::CherryPick | GoingOn::Revert => &["sequencer/head"],
@@ -123,4 +175,17 @@ fn text(file: &Path) -> Option<String> {
     let is_short = fs::metadata(file).is_ok_and(|file| file.is_file() && file.len() < MOST);
     let text = is_short.then(|| fs::read(file).ok())??;
     Some(String::from_utf8_lossy(&text).trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_commits_of_a_plan_are_read() {
+        let plan = "label onto\n\nreset onto\npick 7c49aba One\nmerge -C 989cebd side # Join\n\
+                    # pick aaaaaaa\nexec make\nrevert dbc9385 Three\n";
+        let numbers: Vec<String> = numbers_in(plan).iter().map(ToString::to_string).collect();
+        assert_eq!(numbers, ["7c49aba", "989cebd", "dbc9385"]);
+    }
 }

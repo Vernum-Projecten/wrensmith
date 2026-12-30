@@ -7,7 +7,7 @@
 //! - `aside`: keeps the files that go, until everything is done
 //! - `note`: remembers our folders in the data of the app, and locks them
 //! - `left`: what is still there after the app was ended in the middle
-//! - `leave`: leaving a merge, a rebase and the like
+//! - `leave`: leaving a merge, a rebase and the like, and going on with it
 
 mod aside;
 mod leave;
@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use self::aside::Aside;
+pub use self::leave::WentOn;
 pub use self::left::{LeftBehind, LeftState};
 use self::plan::Plan;
 pub use self::plan::ToThrowAway;
@@ -113,6 +114,7 @@ impl Repository {
         }
         self.all_kept(&plan.leaving, checkpoint)?;
 
+        let _unfinished = self.runner().begin()?;
         let watch = watch.without_stop();
         // They say which filter the others need, and Git reads them where they are.
         let (attributes, others) = plan.with_attributes_first(self.top());
