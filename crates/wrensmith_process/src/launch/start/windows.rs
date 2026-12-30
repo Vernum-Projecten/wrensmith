@@ -2,19 +2,18 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io;
-use std::path::Path;
 
 use process_wrap::std::{CommandWrap, CreationFlags, JobObject, KillOnDrop};
 
 use super::{Process, boxed, command};
-use crate::launch::{Blueprint, PipeWriter};
+use crate::launch::{App, Blueprint, PipeWriter};
 
 /// Starts a process in a job that ends with the app.
 #[expect(
     clippy::disallowed_types,
     reason = "this is the one place that starts programs"
 )]
-pub(in crate::launch) fn start(blueprint: &Blueprint, _app: &Path) -> io::Result<Process> {
+pub(in crate::launch) fn start(blueprint: &Blueprint, _app: &App) -> io::Result<Process> {
     // https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut child = CommandWrap::from(command(blueprint))

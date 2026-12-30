@@ -105,8 +105,13 @@ impl Programs {
     ///
     /// # Errors
     ///
-    /// Returns [`StartError::System`] when the system gives no thread for the question.
+    /// Returns [`StartError::System`] when the system gives no thread for the question, and
+    /// [`StartError::NotAsked`] when `main` does not begin with
+    /// [`stand_when_asked`](crate::guard::stand_when_asked).
     pub fn open(setup: Setup) -> Result<Self, StartError> {
+        if crate::guard::is_asked(std::env::args_os()) {
+            return Err(StartError::NotAsked);
+        }
         #[cfg(unix)]
         let leftovers = crate::records::leftovers(&setup.records);
         #[cfg(windows)]
@@ -188,7 +193,7 @@ impl Programs {
         find::find(
             program.which(),
             &answer.environment,
-            &self.inner.setup.app,
+            &self.inner.list.app().place(),
             project,
         )
     }
@@ -201,6 +206,12 @@ impl Programs {
     pub fn start(&self, start: Start) -> Result<Running, StartError> {
         let (name, _, blueprint) = self.prepare(start)?;
         let started = self.inner.list.launch(&name, &blueprint).map_err(|error| {
+            #[cfg(target_os = "macos")]
+            if error.get_ref().and_then(|error| error.downcast_ref())
+                == Some(&crate::launch::AppProblem::Moved)
+            {
+                return StartError::AppMoved;
+            }
             if error.kind() == std::io::ErrorKind::InvalidInput {
                 StartError::Argument
             } else {

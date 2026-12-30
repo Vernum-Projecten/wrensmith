@@ -186,11 +186,15 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
   own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as the watch on files. So `posix_spawn` starts the app as a new process, and that goes to
-  the folder of the program and becomes the program. The number of the process stays the same,
-  and the app hears why it failed when it did. This costs the time that the app needs to load,
-  about 10 ms. `main` has to begin with `guard::stand_when_asked`. Without it, a start on macOS
-  opens the app again.
+  such as the watch on files. So `posix_spawn` starts the app as a new process, which reads an
+  order from a pipe and becomes the program. The order holds the arguments and variables,
+  because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
+  the same, and the app hears why it failed when it did. When the app is gone by then, nothing
+  starts. This costs the time that the app needs to load, about 10 ms. `main` has to begin with
+  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it.
+- **A moved app on macOS.** The app keeps its own file open, so it finds itself after a move.
+  When its file was deleted, or a version stands there that does not know the form of the order,
+  `StartError::AppMoved` says that the app has to be started again.
 - **When the app is killed.** On macOS and Linux the app starts itself a second time as a
   guard, which ends the programs when the app is gone. A list on disk lets the next start find
   what was left when the guard was gone too. It shows them and ends nothing by itself. A

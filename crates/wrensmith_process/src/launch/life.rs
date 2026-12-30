@@ -268,7 +268,7 @@ impl Life {
 
 /// Takes the message that a child of the app has ended, which frees its number.
 #[cfg(unix)]
-fn collect(id: u32) -> Ended {
+pub(super) fn collect(id: u32) -> Ended {
     use rustix::process::{Pid, WaitOptions, waitpid};
     let pid = i32::try_from(id).ok().and_then(Pid::from_raw);
     if pid.is_none() {
@@ -388,7 +388,7 @@ impl Life {
                 errors: Output::Ignore,
             },
             // Windows starts it without help of the app.
-            std::path::Path::new(""),
+            &super::App::at(std::path::Path::new("")),
             Box::new(|| {}),
         )?;
         asked.life.wait(Duration::from_secs(2));
@@ -422,8 +422,8 @@ impl Life {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::super::spawn::app_for_tests;
-    use super::super::{Blueprint, Input, Output, spawn};
+    use super::super::spawn::testing;
+    use super::super::{App, Blueprint, Input, Output, spawn};
     use super::*;
 
     /// A program that a person stopped, as with Ctrl+Z, has not ended.
@@ -444,7 +444,7 @@ mod tests {
                 output: Output::Ignore,
                 errors: Output::Ignore,
             },
-            &app_for_tests().expect("a script"),
+            &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
         )
         .expect("a program");
@@ -503,7 +503,7 @@ mod tests {
                 output: Output::Ignore,
                 errors: Output::Ignore,
             },
-            &app_for_tests().expect("a script"),
+            &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
         )
         .expect("a program");

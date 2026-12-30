@@ -12,7 +12,7 @@ use super::list::Protection;
 use crate::ending::{Mark, one};
 use crate::environment::Environment;
 use crate::guard::ANSWER;
-use crate::launch::{Blueprint, Input, Life, Output, spawn};
+use crate::launch::{App, Blueprint, Input, Life, Output, spawn};
 use crate::records::{Record, Recorded};
 
 /// How long a start waits for its record. Both places answer in much less.
@@ -36,9 +36,9 @@ pub(super) struct Guard {
 }
 
 impl Notebook {
-    pub(super) fn open(setup: &Setup) -> Self {
+    pub(super) fn open(setup: &Setup, program: &App) -> Self {
         let app = one(std::process::id()).map(|row| row.mark);
-        let guard = start_guard(setup)
+        let guard = start_guard(setup, program)
             .inspect_err(|error| tracing::warn!(%error, "the guard did not start"))
             .ok();
         let notebook = Self::new(app, guard, setup.records.clone());
@@ -150,15 +150,11 @@ impl Delivery {
 }
 
 /// Starts the app a second time, to end the programs when this one is gone.
-fn start_guard(setup: &Setup) -> io::Result<Guard> {
-    // An app that forgets `stand_when_asked` would otherwise start itself for ever.
-    if std::env::args_os().any(|argument| argument == crate::guard::ARGUMENT) {
-        return Err(io::Error::other("this process was started to be the guard"));
-    }
+fn start_guard(setup: &Setup, app: &App) -> io::Result<Guard> {
     let mut started = spawn(
         &Blueprint {
-            program: setup.app.clone(),
-            arguments: vec![crate::guard::ARGUMENT.into()],
+            program: app.place(),
+            arguments: vec![crate::guard::GUARDS.into()],
             // It is the app itself, so inside an `AppImage` it needs the libraries of that.
             environment: Environment::clone(&setup.environment),
             folder: "/".into(),
@@ -166,7 +162,7 @@ fn start_guard(setup: &Setup) -> io::Result<Guard> {
             output: Output::Direct,
             errors: Output::Ignore,
         },
-        &setup.app,
+        app,
         Box::new(|| {}),
     )?;
     let mut pipe = started

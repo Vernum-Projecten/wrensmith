@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -12,7 +12,7 @@ use std::time::Duration;
 use process_wrap::std::{ChildWrapper, JobObjectChild};
 
 use super::start::start;
-use super::{Channel, Input, Life, Output, PipeWriter};
+use super::{App, Channel, Input, Life, Output, PipeWriter};
 use crate::environment::Environment;
 
 /// Says exactly what the system has to start. Nothing is looked for any more.
@@ -45,7 +45,7 @@ pub(crate) struct Started {
 /// `on_change` runs in another thread each time the program gets further.
 pub(crate) fn spawn(
     blueprint: &Blueprint,
-    app: &Path,
+    app: &App,
     on_change: Box<dyn Fn() + Send + Sync>,
 ) -> io::Result<Started> {
     if !blueprint.program.is_absolute() {
@@ -146,16 +146,31 @@ pub(crate) fn adopt(id: u32, on_change: Box<dyn Fn() + Send + Sync>) -> io::Resu
     Ok(life)
 }
 
-/// Returns something that starts a program as the app does it.
-///
-/// A unit test has no program file of the app, and only macOS asks for one.
+/// Stands in for the app in a unit test. Only macOS asks the app to start something.
 #[cfg(all(test, unix))]
-pub(crate) fn app_for_tests() -> io::Result<tempfile::TempPath> {
-    use std::io::Write as _;
+pub(crate) mod testing {
+    use std::io::{self, Write as _};
     use std::os::unix::fs::PermissionsExt as _;
-    let mut file = tempfile::NamedTempFile::new()?;
-    file.write_all(b"#!/bin/sh\ncd \"$2\" || exit; shift 2; exec 3>&-; exec \"$@\"\n")?;
-    let path = file.into_temp_path();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
-    Ok(path)
+
+    /// Returns a script that starts this test program as the app.
+    pub(crate) fn app() -> io::Result<tempfile::TempPath> {
+        let mut file = tempfile::NamedTempFile::new()?;
+        let me = std::env::current_exe()?;
+        let test = "launch::spawn::testing::stands_in_for_the_app";
+        writeln!(
+            file,
+            "#!/bin/sh\nexec '{}' --exact {test} --ignored --nocapture -- \"$@\"",
+            me.display()
+        )?;
+        let path = file.into_temp_path();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
+        Ok(path)
+    }
+
+    #[test]
+    #[ignore = "other tests start it"]
+    fn stands_in_for_the_app() {
+        let arguments = std::env::args_os().skip_while(|argument| argument != "--");
+        assert!(crate::guard::stand_when_asked(arguments));
+    }
 }

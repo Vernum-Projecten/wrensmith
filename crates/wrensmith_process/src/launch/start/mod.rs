@@ -5,6 +5,7 @@
 //!
 //! - `linux`: a new session, with the standard library
 //! - `macos`: a new session, without a copy of the app in between
+//! - `order`: what the app tells the new process there
 //! - `starter`: the short part of that start that runs in the new process
 //! - `windows`: a job object
 
@@ -12,6 +13,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod order;
 #[cfg(target_os = "macos")]
 mod starter;
 #[cfg(windows)]
@@ -22,7 +25,7 @@ pub(super) use linux::start;
 #[cfg(target_os = "macos")]
 pub(super) use macos::start;
 #[cfg(target_os = "macos")]
-pub(crate) use starter::{ARGUMENT, become_program};
+pub(crate) use starter::become_program;
 #[cfg(windows)]
 pub(super) use windows::start;
 

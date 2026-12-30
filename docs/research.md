@@ -495,6 +495,13 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
   has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
   as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- macOS takes `DYLD_` variables away from a program that is signed with the hardened runtime.
+  We measured it on macOS 27.2 with `codesign --options runtime`. Apple's page about it could
+  not be read without a browser, so its text is not checked here.
+  <https://developer.apple.com/documentation/security/hardened-runtime>
+- `fcntl` with `F_GETPATH` tells where an open file is now, also after a move. `rustix` offers it
+  as `fs::getpath`. A deleted file can still have its old path, so we compare the file itself.
+  <https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man2/fcntl.2.html>
 - `/usr/bin/env -C` could go to the folder, but it came with FreeBSD 14.2, so an older macOS
   does not have it. It would also hide why a program did not start.
   <https://github.com/apple-oss-distributions/shell_cmds/blob/main/env/env.1>

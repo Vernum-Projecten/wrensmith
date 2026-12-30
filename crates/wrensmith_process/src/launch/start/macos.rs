@@ -1,19 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::ffi::{CString, OsStr, OsString};
+use std::ffi::CString;
 use std::fs::File;
-use std::io::{self, PipeReader, Read as _};
+use std::io::{self, PipeReader, Read as _, Write as _};
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
 use std::process::ChildStdin;
 
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 
-use super::starter::{ARGUMENT, REPORT};
+use super::order::{READY, UNKNOWN, VERSION, order};
+use super::starter::{ANSWER, ORDER};
 use super::{Process, boxed};
-use crate::launch::{Blueprint, Input, Output, PipeWriter};
+use crate::guard::BECOMES;
+use crate::launch::{App, AppProblem, Blueprint, Input, Output, PipeWriter};
 
 // From `sys/spawn.h` of the macOS SDK. `nix` and `libc` do not name them.
 /// The process leads a session of its own.
@@ -26,13 +27,15 @@ const CLOEXEC_DEFAULT: i32 = 0x4000;
 /// The standard library makes a copy of the app for this, with `fork`. The parts of macOS then
 /// run code in the copy, and end it when another thread of the app was busy to set one of them
 /// up, such as the watch on files. `posix_spawn` makes no copy. It cannot be told a folder
-/// without `unsafe` code of ours, so `app` starts first in the new process, goes to the folder
-/// and becomes the program there. The number of the process stays the same.
+/// without `unsafe` code of ours, so `app` starts first in the new process, reads its order from
+/// a pipe and becomes the program. The number of the process stays the same. Arguments and
+/// variables of the program stand in the order, because macOS takes `DYLD_` variables away from
+/// a signed app, and other users can read the arguments of a process.
 #[expect(
     clippy::disallowed_methods,
     reason = "this is the one place that starts programs"
 )]
-pub(in crate::launch) fn start(blueprint: &Blueprint, app: &Path) -> io::Result<Process> {
+pub(in crate::launch) fn start(blueprint: &Blueprint, app: &App) -> io::Result<Process> {
     let (input, ours) = match blueprint.input {
         Input::Nothing => (OwnedFd::from(File::open("/dev/null")?), None),
         Input::Open => {
@@ -43,49 +46,67 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, app: &Path) -> io::Result<
     };
     let (their_output, our_output) = output(blueprint.output)?;
     let (their_errors, our_errors) = output(blueprint.errors)?;
-    let (mut report, theirs) = io::pipe()?;
+    let order = order(std::process::id(), blueprint).written()?;
+    let (their_order, mut our_order) = io::pipe()?;
+    let (mut our_answer, their_answer) = io::pipe()?;
 
     // A number that is in the way of another one would be closed too early.
     let files = [
         above(&input)?,
         above(&their_output)?,
         above(&their_errors)?,
-        above(&theirs)?,
+        above(&their_order)?,
+        above(&their_answer)?,
     ];
-    drop((input, their_output, their_errors, theirs));
+    drop((input, their_output, their_errors, their_order, their_answer));
     let mut actions = PosixSpawnFileActions::init()?;
-    for (file, number) in files.iter().zip([0, 1, 2, REPORT]) {
+    for (file, number) in files.iter().zip([0, 1, 2, ORDER, ANSWER]) {
         actions.add_dup2(file.as_raw_fd(), number)?;
     }
     let mut attributes = PosixSpawnAttr::init()?;
     attributes.set_flags(PosixSpawnFlags::from_bits_retain(SETSID | CLOEXEC_DEFAULT))?;
-    let arguments = [
-        app.as_os_str(),
-        OsStr::new(ARGUMENT),
-        blueprint.folder.as_os_str(),
-        blueprint.program.as_os_str(),
-    ]
-    .into_iter()
-    .chain(blueprint.arguments.iter().map(OsString::as_os_str))
-    .map(|argument| Ok(CString::new(argument.as_bytes())?))
-    .collect::<io::Result<Vec<_>>>()?;
-    let environment = blueprint
-        .environment
-        .iter()
-        .map(|(name, value)| {
-            let entry = [name.as_bytes(), b"=", value.as_bytes()].concat();
-            Ok(CString::new(entry)?)
-        })
-        .collect::<io::Result<Vec<_>>>()?;
-    let pid = posix_spawn(app, &actions, &attributes, &arguments, &environment)?;
+    let place = app.place();
+    let or_moved = |problem: io::Error| {
+        if app.is_at(&place) {
+            problem
+        } else {
+            io::Error::other(AppProblem::Moved)
+        }
+    };
+    let arguments = [place.as_os_str(), BECOMES.as_ref(), VERSION.as_ref()]
+        .map(|argument| CString::new(argument.as_bytes()));
+    let arguments = arguments.into_iter().collect::<Result<Vec<_>, _>>()?;
+    // The new process is the app until it becomes the program, so it loads as the app did.
+    let environment = std::env::vars_os()
+        .map(|(name, value)| CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()))
+        .collect::<Result<Vec<_>, _>>()?;
+    let pid = posix_spawn(
+        place.as_path(),
+        &actions,
+        &attributes,
+        &arguments,
+        &environment,
+    )
+    .map_err(|error| or_moved(error.into()))?;
     drop(files);
 
-    // The report ends without a word when the process became the program.
-    let mut error = Vec::new();
-    report.read_to_end(&mut error)?;
-    if let Ok(error) = <[u8; 4]>::try_from(error.as_slice()) {
-        nix::sys::wait::waitpid(pid, None)?;
-        return Err(io::Error::from_raw_os_error(i32::from_ne_bytes(error)));
+    // One that ended already says so with its answer.
+    drop(our_order.write_all(&order));
+    drop(our_order);
+    let mut answer = Vec::new();
+    our_answer.read_to_end(&mut answer)?;
+    if answer != [READY] {
+        // One that says nothing and stays is no app, and nobody else would end it.
+        nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL)?;
+        let ended = crate::launch::collect(pid.as_raw().unsigned_abs());
+        return Err(match answer.split_first() {
+            Some((&READY, error)) => <[u8; 4]>::try_from(error)
+                .map_or_else(io::Error::other, |error| {
+                    io::Error::from_raw_os_error(i32::from_ne_bytes(error))
+                }),
+            Some((&UNKNOWN, _)) => io::Error::other(AppProblem::Moved),
+            _ => or_moved(io::Error::other(AppProblem::Ended(ended))),
+        });
     }
     Ok(Process {
         id: u32::try_from(pid.as_raw()).map_err(io::Error::other)?,
@@ -111,7 +132,7 @@ fn output(wanted: Output) -> io::Result<(OwnedFd, Option<PipeReader>)> {
 
 /// Returns the same file under a number that no file of the program has.
 fn above(file: &impl AsFd) -> io::Result<OwnedFd> {
-    Ok(rustix::io::fcntl_dupfd_cloexec(file, REPORT + 1)?)
+    Ok(rustix::io::fcntl_dupfd_cloexec(file, ANSWER + 1)?)
 }
 
 /// The app watches its settings with `FSEvents`, about when the first programs start.
@@ -129,7 +150,7 @@ mod tests {
     use super::*;
     use crate::Environment;
     use crate::ending::Ended;
-    use crate::launch::{app_for_tests, spawn};
+    use crate::launch::{spawn, testing};
 
     const ROUNDS: usize = 10;
     const AT_ONCE: usize = 4;
@@ -169,7 +190,8 @@ mod tests {
     #[ignore = "the other test starts it"]
     fn one_round() {
         let folder = tempfile::tempdir().expect("a folder");
-        let app = app_for_tests().expect("a script");
+        let file = testing::app().expect("a script");
+        let app = App::at(&file);
         let blueprint = Blueprint {
             program: "/usr/bin/true".into(),
             arguments: Vec::new(),

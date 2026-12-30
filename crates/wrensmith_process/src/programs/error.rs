@@ -31,6 +31,15 @@ pub enum StartError {
         #[source]
         error: io::Error,
     },
+    /// The file of the app was moved, deleted or replaced while the app runs, on macOS.
+    ///
+    /// Nothing can start any more. Tell the user to start the app again.
+    #[error("the app was moved or replaced while it runs, so it has to be started again")]
+    AppMoved,
+    /// The `main` function of the app does not begin with
+    /// [`stand_when_asked`](crate::guard::stand_when_asked).
+    #[error("the app was started to help another one, and did not ask for that")]
+    NotAsked,
     /// The app is closing, so nothing starts any more.
     #[error("the app is closing")]
     Closing,

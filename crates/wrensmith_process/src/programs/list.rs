@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::PathBuf;
 #[cfg(unix)]
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
@@ -14,7 +13,7 @@ use std::time::Instant;
 use super::Setup;
 #[cfg(unix)]
 use super::notebook::{Guard, Notebook};
-use crate::launch::{Blueprint, EndError, Life, Stage, Started, spawn};
+use crate::launch::{App, Blueprint, EndError, Life, Stage, Started, spawn};
 #[cfg(unix)]
 use crate::records::Recorded;
 
@@ -50,7 +49,7 @@ type OnChange = Box<dyn Fn() + Send + Sync>;
 #[derive(Debug)]
 pub(super) struct List {
     /// The program file of the app.
-    app: PathBuf,
+    app: App,
     state: Mutex<State>,
     /// A start is over, and a program that came too late is ended.
     started: Condvar,
@@ -104,12 +103,13 @@ impl List {
         expect(clippy::unnecessary_wraps, reason = "macOS and Linux start a thread")
     )]
     pub(super) fn open(setup: &Setup) -> io::Result<Arc<Self>> {
+        let app = App::at(&setup.app);
         #[cfg(unix)]
         let (wake, woken) = sync_channel(1);
         #[cfg(unix)]
-        let notebook = Notebook::open(setup);
+        let notebook = Notebook::open(setup, &app);
         let list = Arc::new(Self {
-            app: setup.app.clone(),
+            app,
             state: Mutex::new(State {
                 closing: false,
                 next: 0,
@@ -136,6 +136,10 @@ impl List {
                 })?;
         }
         Ok(list)
+    }
+
+    pub(super) fn app(&self) -> &App {
+        &self.app
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -440,7 +444,7 @@ mod tests {
 
     use super::*;
     use crate::Environment;
-    use crate::launch::{Input, Output, app_for_tests};
+    use crate::launch::{Input, Output, testing};
 
     fn sleeps() -> Blueprint {
         Blueprint {
@@ -461,7 +465,7 @@ mod tests {
         let folder = tempfile::tempdir()?;
         // It starts programs, and cannot be a guard.
         let app = folder.path().join("app");
-        app_for_tests()?.persist(&app)?;
+        testing::app()?.persist(&app)?;
         let setup = Setup::new(Environment::default(), app, folder.path().join("records"));
         Ok((List::open(&setup)?, folder))
     }

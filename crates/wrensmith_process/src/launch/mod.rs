@@ -9,10 +9,12 @@
 //! - `spawn`: a start with the means to end the program again
 //! - `start`: the start itself, for each system
 //! - `life`: waits for the process and ends it
+//! - `app`: where the program file of the app is
 //! - `channel`: input and output
 //! - `kept`: output that is kept, up to a limit
 //! - `text`: puts characters together that arrive in pieces
 
+mod app;
 mod channel;
 mod kept;
 mod life;
@@ -20,15 +22,20 @@ mod spawn;
 mod start;
 mod text;
 
+pub(crate) use app::App;
+#[cfg(target_os = "macos")]
+pub(crate) use app::AppProblem;
 pub(crate) use channel::Channel;
 pub use channel::{Input, Output, Pipe, PipeWriter};
 pub use kept::{Kept, KeptText};
 pub use life::EndError;
+#[cfg(target_os = "macos")]
+use life::collect;
 pub(crate) use life::{Life, Stage};
 #[cfg(unix)]
 pub(crate) use spawn::adopt;
 #[cfg(all(test, unix))]
-pub(crate) use spawn::app_for_tests;
+pub(crate) use spawn::testing;
 pub(crate) use spawn::{Blueprint, Started, spawn};
 #[cfg(target_os = "macos")]
-pub(crate) use start::{ARGUMENT, become_program};
+pub(crate) use start::become_program;

@@ -10,6 +10,7 @@
     reason = "a test uses `?` for its setup and an assertion for its answer"
 )]
 
+mod app;
 mod arguments;
 #[cfg(windows)]
 mod batch;
