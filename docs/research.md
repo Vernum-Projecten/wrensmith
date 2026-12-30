@@ -1066,10 +1066,10 @@ the same form, with 2.9 GB:
 | `git fast-import`, SHA-1, with compression 1 | 104 s | 2.8 GB |
 | Copying all files with `cp -c`, which shares their room | 75 s | |
 | Ours, the first checkpoint | 8 to 44 s | 3,063 MB |
-| Ours, when nothing changed | 0.3 to 0.5 s | 3,063 MB |
-| Ours, after ten small files and one model changed | 0.3 s | 3,273 MB |
-| Ours, bringing those 11 back | 0.5 to 0.7 s | 3,273 MB |
-| Ours, bringing all 20,013 back | 50 s | 3,271 MB |
+| Ours, when nothing changed | 0.2 to 0.6 s | 3,063 MB |
+| Ours, after ten small files and one model changed | 0.3 to 0.9 s | 3,273 MB |
+| Ours, bringing those 11 back | 0.7 to 2.2 s | 3,273 MB |
+| Ours, bringing all 20,013 back | 34 to 105 s | 3,271 MB |
 
 `rustic_core` 0.15.0, in a release build with the second project and its usual settings:
 
