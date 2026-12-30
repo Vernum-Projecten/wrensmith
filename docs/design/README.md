@@ -247,6 +247,18 @@ Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
 
 ![Editor settings screen: theme, text size, language and privacy](settings.jpg)
 
+### Settings that you changed
+
+A setting that you changed says so and can be put back. When the app cannot read a value in your settings file, it shows the text of the file at that setting and says what it uses in its place. Requirements: DSK-8, DSK-13.
+
+![Editor settings with a theme that you chose, and a text size that the app cannot read](settings-changed.jpg)
+
+### Programs
+
+The programs that Wrensmith starts for you, with where each one was found. You can choose another file. A project can never change them. Requirements: DSK-8, DSK-13.
+
+![Programs in the editor settings: Git was found by itself, and the file chosen for Cargo is gone](settings-programs.jpg)
+
 ### AI tools
 
 The AI tools on this computer, and the one for new tasks. Requirements: AI-2, AI-7, AI-12, AI-16.
@@ -532,6 +544,12 @@ A tab that is dragged, the panels and saved layouts. Requirements: DSK-7, DSK-12
 Every shortcut, with a conflict. Requirements: DSK-3, DSK-8, DSK-11.
 
 ![Shortcuts screen: every shortcut, with a conflict](shortcuts.jpg)
+
+### A shortcut that is taken
+
+When another action has the keys already, you see which one before anything is saved. Requirements: DSK-11.
+
+![A window that asks for new keys and says that another action has them already](shortcut-taken.jpg)
 
 ## Shape an idea together
 
