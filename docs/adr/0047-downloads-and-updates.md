@@ -245,3 +245,5 @@ The table of tests at the end of that page:
    sign harmful programs in the owner's name. Withdrawing it then stops every installed copy of Wrensmith,
    and of each other app that it signed.
 5. What the app does when a new version does not start.
+6. Whether Ubuntu 22.04 stays the oldest one. The packages install and start there, and with its software
+   driver the window of the real app stays black. The spike used a small app and did not show that.

@@ -1080,6 +1080,10 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
   - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
   - Linux, built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
+- On Ubuntu 22.04 with the software driver of Mesa 23.2.1 the window of the real app opens and stays black,
+  from the AppImage and from the `.deb`. `vkcube` draws there, and the app draws on the newest Ubuntu of
+  GitHub. `WGPU_BACKEND=gl` and one thread for the driver change nothing, and the log of the app names no
+  error. Nobody knows the cause yet, or what a real graphics card does. Tried on 2026-12-30.
 - `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
   with an error.
 - On a disk of FAT or exFAT macOS keeps the attributes of `X` in a file `._X` beside it. `codesign` seals

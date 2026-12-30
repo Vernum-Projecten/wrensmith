@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Starts a program without a screen, and waits until its window is there and stays.
+# Starts a program without a screen, and waits until its window is there, stays and shows something.
 #   try.sh <picture of the window> <program> [<argument>...]
 # It needs xvfb, xdotool and imagemagick, and a driver for Vulkan.
 set -euo pipefail
@@ -24,4 +24,6 @@ done
 sleep 5
 kill -0 "$app" || { echo "the program ended after its window came" >&2; exit 1; }
 import -window root "$picture"
+colours="$(identify -format %k "$picture")"
+[[ "$colours" -gt 100 ]] || { echo "the window shows nothing, only $colours colours" >&2; exit 1; }
 echo "the window is there: $(xdotool getwindowname "$window")"
