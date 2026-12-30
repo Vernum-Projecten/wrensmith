@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_link"
+description = "Messages and pictures between the Wrensmith app and its engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+getrandom.workspace = true
+rmp-serde.workspace = true
+semver.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+wrensmith_project.workspace = true
+
+# The standard library has the sockets, and this sets how much one of them can hold.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["net"] }
+
+[target.'cfg(windows)'.dependencies]
+interprocess.workspace = true
+sysinfo.workspace = true
+widestring.workspace = true
+
+[dev-dependencies]
+dhat.workspace = true
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

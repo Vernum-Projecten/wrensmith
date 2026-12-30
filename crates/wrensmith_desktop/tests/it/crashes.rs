@@ -95,8 +95,9 @@ fn a_report_has_the_place_and_not_the_message() -> Outcome {
         ] {
             assert!(text.contains(part), "{part}: {text}");
         }
-        // The release profile leaves the names of functions out.
-        if cfg!(debug_assertions) {
+        // The release profile leaves the names of functions out. Windows keeps them apart from
+        // the program, and without debug information it shows the nearest one that it knows.
+        if cfg!(debug_assertions) && !cfg!(windows) {
             assert!(text.contains("repeat_the_secret"), "{text}");
         }
         // The frames have addresses, for a program without names.
