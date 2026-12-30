@@ -43,7 +43,17 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    | Things, names and components | 1,000,000 | The reader needs about 400 bytes for each |
    | A scene file | 16 MiB | A hundred thousand ordinary things take 490 MB in the engine |
    | Any other file | 2 GiB | The largest picture of a graphics card is as large |
+   | What a picture unpacks to | 2 GiB | The same picture, 16384 by 16384 with 8 bytes for a point |
+   | A side of a picture | What the graphics card says, mostly 16384 | It refuses a longer one, and that ends the engine |
    | Parts of a model inside each other | 256 | The reader of Bevy calls itself for each one |
+   | Places of a part in a model | 1 | glTF asks for it. Two places double the work at each level, so 34 parts never end |
+   | Values that a model counts | What its data holds | Bevy makes them all, whatever the file holds |
+   | Values without data in a model | 256 MiB | glTF has them for small changes of a shape |
+   | What a model unpacks to | 8 GiB | A hundred pictures of 4096 by 4096 with room for shapes. Each use of a value, a picture or a part counts, as Bevy makes it again |
+
+   The size of a picture stands in its first bytes. Bevy 0.20.1 turns the limits of the crate
+   `image` off, so the engine reads these bytes itself, for PNG, JPEG, HDR and KTX2, and inside a
+   model too. For a model it uses the parser that Bevy brings along (`bevy::gltf::gltf`).
 
 6. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
    left out of the view, stays in the document, and the user hears which file it is. We ran three

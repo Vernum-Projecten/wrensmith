@@ -69,6 +69,11 @@ impl Graphics {
         self.0.0.clone()
     }
 
+    /// The most points that a picture has in a row.
+    pub(super) fn longest_side(&self) -> u32 {
+        self.0.0.limits().max_texture_dimension_2d
+    }
+
     /// Whether the processor does the drawing.
     pub(super) fn is_software(&self) -> bool {
         // Bevy does not hand on the type of this value.

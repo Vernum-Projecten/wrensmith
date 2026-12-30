@@ -55,6 +55,22 @@ fn app() -> App {
     app
 }
 
+/// The first bytes of a picture with these sides, and nothing of the picture.
+pub(super) fn png_header(width: u32, height: u32, bits: u8) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bytes.extend(width.to_be_bytes());
+    bytes.extend(height.to_be_bytes());
+    // Colours with transparency, and then the usual ways to pack.
+    bytes.extend([bits, 6, 0, 0, 0]);
+    let sum = !bytes[12..].iter().fold(!0_u32, |sum, byte| {
+        (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
+            (sum >> 1) ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
+        })
+    });
+    bytes.extend(sum.to_be_bytes());
+    bytes
+}
+
 fn path(text: &str) -> PathInProject {
     PathInProject::try_from(text.to_owned()).expect("a path in a project")
 }

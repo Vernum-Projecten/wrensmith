@@ -6,16 +6,18 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use bevy::app::{App, Plugin};
-use bevy::asset::AssetApp as _;
 use bevy::asset::io::{
     AssetReader, AssetReaderError, AssetSourceBuilder, AssetSourceId, PathStream, Reader, VecReader,
 };
+use bevy::asset::{AssetApp as _, AssetPath};
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
 use wrensmith_project::{PathError, ProjectRoot};
 
-use super::limits::{LARGEST_FILE, check_model, read_at_most};
+use super::limits::{LARGEST_FILE, read_at_most};
+use super::model::{Beside, check_model};
+use super::picture::check_picture;
 
 /// The folder where a game made with Bevy keeps its files.
 pub(super) const ASSETS: &str = "assets";
@@ -29,6 +31,34 @@ struct Shared {
     project: RwLock<Option<ProjectRoot>>,
     /// Lets the main loop come round when something was read.
     main_loop: OnceLock<Handle>,
+    longest_side: OnceLock<u32>,
+}
+
+/// The files that a model names, which stand beside it.
+struct Neighbours<'a> {
+    files: &'a Files,
+    path: &'a Path,
+}
+
+impl Neighbours<'_> {
+    /// Finds a file as the reader of models does.
+    fn find(&self, name: &str) -> Option<PathBuf> {
+        let path = AssetPath::from_path(self.path)
+            .resolve_embed_str(name)
+            .ok()?;
+        let place = self.files.find(path.path()).ok()?;
+        place.is_file().then_some(place)
+    }
+}
+
+impl Beside for Neighbours<'_> {
+    fn size(&self, name: &str) -> Option<u64> {
+        Some(self.find(name)?.metadata().ok()?.len())
+    }
+
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        read_at_most(&self.find(name)?, LARGEST_FILE).ok()
+    }
 }
 
 impl Files {
@@ -96,10 +126,23 @@ impl Files {
         {
             return Err(missing());
         }
-        let bytes = read_at_most(&place, LARGEST_FILE)
-            .and_then(|bytes| check_model(&bytes).map(|()| bytes))
-            .map_err(|error| not_there(error, path))?;
+        let bytes = read_at_most(&place, LARGEST_FILE).map_err(|error| not_there(error, path))?;
+        let longest = self.longest_side();
+        let beside = Neighbours { files: self, path };
+        check_picture(&bytes, longest)
+            .and_then(|_| check_model(&bytes, longest, &beside))
+            .map_err(io::Error::from)?;
         Ok(VecReader::new(bytes))
+    }
+
+    /// Takes the longest side of a picture that the graphics card draws. The first one counts.
+    pub(crate) fn tell_longest_side(&self, longest: u32) {
+        self.0.longest_side.get_or_init(|| longest);
+    }
+
+    fn longest_side(&self) -> u32 {
+        const USUAL: u32 = 16384;
+        self.0.longest_side.get().copied().unwrap_or(USUAL)
     }
 }
 

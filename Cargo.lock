@@ -11964,8 +11964,12 @@ dependencies = [
 name = "wrensmith_engine"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "bevy",
+ "image",
  "jackdaw_bsn",
+ "ktx2",
+ "percent-encoding",
  "serde",
  "serde_json",
  "sysinfo 0.40.5",

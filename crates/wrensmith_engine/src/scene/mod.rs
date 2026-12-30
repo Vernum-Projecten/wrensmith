@@ -11,7 +11,9 @@
 mod document;
 mod files;
 mod limits;
+mod model;
 mod open;
+mod picture;
 mod problems;
 mod refused;
 mod shown;

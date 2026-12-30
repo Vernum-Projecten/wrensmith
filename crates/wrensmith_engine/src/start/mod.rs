@@ -166,10 +166,12 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
         }
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
+            let longest_side = graphics.longest_side();
             let mut app = plugins::app(graphics.into_creation(), copied);
             more(&mut app);
             let files = app.world().resource::<Files>();
             files.tell_main_loop(link.handle());
+            files.tell_longest_side(longest_side);
             if software {
                 app.world_mut().resource_mut::<Problems>().add(
                     None,
