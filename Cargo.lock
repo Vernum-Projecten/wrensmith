@@ -9102,12 +9102,12 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
- "sysinfo 0.40.5",
  "tempfile",
  "thiserror 2.0.27",
  "tracing",
  "tracing-subscriber",
  "widestring",
+ "wrensmith_link",
  "wrensmith_project",
 ]
 
