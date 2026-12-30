@@ -65,3 +65,4 @@
   - [0036: Follow Bevy](adr/0036-follow-bevy.md)
   - [0037: Pictures go over a socket of their own](adr/0037-pictures-without-shared-memory.md)
   - [0038: How a project is looked at, trusted, made and built](adr/0038-open-trust-and-create.md)
+  - [0041: No parts of another editor in our engine](adr/0041-no-jackdaw.md)

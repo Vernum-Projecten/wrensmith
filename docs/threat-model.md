@@ -51,8 +51,8 @@ cannot make untrusted code safe.
 | T-31 | A checkpoint keeps a password or a key in a second place. | Files that usually hold one are left out by their name, and ignored files as well. The store lies in a folder that only the user can open, and so do the files of a restore until they have their place. A file comes back with the rights that it had. On Windows a new one gets the access list of the project folder. A secret in another file is recorded. |
 | T-32 | A link in a project makes a checkpoint read a file elsewhere, or a restore write there. | A link is recorded as a link and never followed. Files are opened without following a link, and a pipe is refused. Our own files have names that nobody can guess. Before each change the app looks whether a folder above it is a link. A program that puts one there in that moment has the rights of the user already. |
 | T-33 | A restore that stops in the middle leaves half a project. | Every file is ready and checked before the first one changes, and a note says how to go on or back. |
-| T-34 | A restore deletes the only good copy, because the store is damaged or somebody just wrote to the file. | The store is compared before the first change. A file that goes is moved and compared, and comes back when no checkpoint has it. A random test holds the rule for any order of changes, damage and crashes (ADR 0007). |
-| T-35 | A download with the id of another project gets its checkpoints. | Only the number of the folder on its disk is enough. For the id or the place the app asks the user. |
+| T-36 | A restore deletes the only good copy, because the store is damaged or somebody just wrote to the file. | The store is compared before the first change. A file that goes is moved and compared, and comes back when no checkpoint has it. A random test holds the rule for any order of changes, damage and crashes (ADR 0007). |
+| T-37 | A download with the id of another project gets its checkpoints. | Only the number of the folder on its disk is enough. For the id or the place the app asks the user. |
 
 ## Accepted risk
 

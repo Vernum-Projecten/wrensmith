@@ -41,7 +41,7 @@ that is a separate step the caller takes after seeing the plan.
      the task changes the design, the plan includes the `docs/architecture.md`
      update.
    - **Which external behaviour it relies on:** for anything that depends on
-     Bevy, Jackdaw, GPUI, Blender, a vendor CLI or an operating system, name the
+     Bevy, GPUI, Blender, a vendor CLI or an operating system, name the
      official documentation and version the work is read against, or say that the behaviour is undocumented and must be verified
      by hand first.
    - **What "done" looks like** for this task specifically: the issue's

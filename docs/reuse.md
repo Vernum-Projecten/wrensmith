@@ -22,8 +22,7 @@ holds what Bevy does not have.
 | Installers, signing, notarization | [herdr-app](https://github.com/herdrdev/herdr-app) `51704c8`: `scripts/mac-sign`, `scripts/mac-dmg`, `scripts/install-linux` | Apache-2.0 | A working release route for macOS and Linux |
 | Code editor | [GPUI Kit](https://github.com/longbridge/gpui-kit) `22f7e12`: `examples/editor` | Apache-2.0 | Shows how to connect completion, errors and hover help. `rust-analyzer` runs as its own process |
 | Components, docking, diffs, themes | [GPUI Kit](https://github.com/longbridge/gpui-kit) | Apache-2.0 | The base of the shell |
-| Scene files and undo | Jackdaw crates, see [ADR 0013](adr/0013-own-engine.md) | MIT or Apache-2.0 | Usable without its editor |
-| Brushes, prefabs, play mode, and handles where Bevy's fall short | [Jackdaw](https://github.com/jbuehler23/jackdaw) `dd278df`: `gizmos.rs`, `brush`, `prefab` and `pie.rs` in `jackdaw_editor_core` | MIT or Apache-2.0 | Editing logic with little or no interface code in it. This commit targets Bevy's main branch, so compare with the 0.20.2 release |
+| Scene files | Bevy's own reader for `.bsn` ([#26043](https://github.com/bevyengine/bevy/pull/26043)), see [ADR 0041](adr/0041-no-jackdaw.md) | MIT or Apache-2.0 | Until it is in, `jackdaw_bsn` reads scenes in the engine |
 
 ## Worth reading for ideas
 
@@ -32,6 +31,7 @@ holds what Bevy does not have.
 | [hutan](https://github.com/robertt3kuk/hutan) | Apache-2.0 | Showing what an AI did, and approvals. macOS only |
 | [gentle-shell-gpui](https://github.com/Gentleman-Programming/gentle-shell-gpui) | MIT | A workspace with agents, files, Git and previews |
 | [Pomelo](https://github.com/HaiwenZhang/Pomelo-Desktop) | Apache-2.0 | A 3D view with orbit, picking and display settings in GPUI Kit. It uses a changed GPUI |
+| [Jackdaw](https://github.com/jbuehler23/jackdaw) | MIT or Apache-2.0 | How another editor for Bevy solves handles, brushes and play mode. Only for ideas ([ADR 0041](adr/0041-no-jackdaw.md)) |
 | [GPUI Kit showcase](https://gpui-kit.com/apps/) | Varies | More apps to look at |
 
 ## Not to copy
