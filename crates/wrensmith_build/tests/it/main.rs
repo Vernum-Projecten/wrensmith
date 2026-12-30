@@ -15,3 +15,4 @@ mod game;
 mod repository;
 mod slow;
 mod support;
+mod this_computer;
