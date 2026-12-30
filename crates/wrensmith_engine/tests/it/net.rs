@@ -417,8 +417,17 @@ fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
 
 #[test]
 fn the_scene_that_the_graphics_card_refuses_is_named() -> Outcome {
+    names_the_refused_scene("asks too much of the card")
+}
+
+#[test]
+fn a_panic_does_not_hide_what_the_graphics_card_refused() -> Outcome {
+    names_the_refused_scene("asks too much of the card and panics")
+}
+
+fn names_the_refused_scene(part: &str) -> Outcome {
     let project = project("none", 0)?;
-    let running = let_in(start_part("asks too much of the card", |_| {})?)?;
+    let running = let_in(start_part(part, |_| {})?)?;
     running.engine.input(view(64, 64, 1.0));
     running.open(&project)?;
     running.load("assets/good.bsn")?;

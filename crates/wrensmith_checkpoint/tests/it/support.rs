@@ -1,0 +1,248 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime};
+
+use wrensmith_checkpoint::{
+    Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NewCheckpoint, Opened, Restored,
+    StoreError, Stores, Work,
+};
+use wrensmith_project::trust::OwnFolders;
+use wrensmith_project::{Build, Folders, ProjectRoot};
+
+pub(crate) type Answer = Result<(), Box<dyn Error>>;
+
+/// What stands at a path: the bytes with the right to run it, the target of a link, or a folder.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum There {
+    File(Vec<u8>, bool),
+    Link(PathBuf),
+    Folder,
+}
+
+pub(crate) struct World {
+    around: PathBuf,
+    /// Removes the folder, unless another program made it.
+    _folder: Option<tempfile::TempDir>,
+}
+
+/// Goes on to the end, and tells nobody.
+pub(crate) fn quiet() -> Work<'static> {
+    Work::new(&|_| {}, &|| true)
+}
+
+/// Far enough from the files that a test has just written, so the next look believes their stamps.
+///
+/// On a disk that keeps the time in steps of seconds that would be a lie.
+pub(crate) fn later() -> SystemTime {
+    let is_coarse = std::env::var_os("WRENSMITH_TEST_DISKS").is_some();
+    SystemTime::now() + Duration::from_secs(if is_coarse { 0 } else { 10 })
+}
+
+pub(crate) fn asked(label: &str) -> NewCheckpoint {
+    NewCheckpoint {
+        now: later(),
+        cause: Cause::Asked,
+        label: Some(label.into()),
+        needed_by: None,
+    }
+}
+
+/// Says whether a random test may take another case.
+///
+/// The run at night asks for thousands, and a case that restores several times takes about a second. A
+/// test may take five minutes, so two leave room for the last case and for making one that found
+/// something smaller. `WRENSMITH_TEST_MINUTES` gives a search by hand more time.
+pub(crate) fn has_time(start: Instant) -> bool {
+    let minutes = std::env::var("WRENSMITH_TEST_MINUTES").ok();
+    let minutes = minutes
+        .and_then(|minutes| minutes.parse().ok())
+        .unwrap_or(2);
+    start.elapsed() < Duration::from_mins(minutes)
+}
+
+impl World {
+    pub(crate) fn new() -> Result<Self, Box<dyn Error>> {
+        let folder = tempfile::tempdir()?;
+        fs::create_dir_all(folder.path().join("game"))?;
+        Ok(Self {
+            around: folder.path().to_owned(),
+            _folder: Some(folder),
+        })
+    }
+
+    /// Uses the folder of a world that another program made.
+    pub(crate) fn of(around: PathBuf) -> Self {
+        Self {
+            around,
+            _folder: None,
+        }
+    }
+
+    pub(crate) fn around(&self) -> &Path {
+        &self.around
+    }
+
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
+        self.around.join(name)
+    }
+
+    pub(crate) fn game(&self) -> PathBuf {
+        self.path("game")
+    }
+
+    /// Writes a file of the project.
+    pub(crate) fn write(&self, name: &str, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+        let path = self.game().join(name);
+        fs::create_dir_all(path.parent().unwrap_or(&path))?;
+        fs::write(path, bytes)
+    }
+
+    pub(crate) fn folders(&self) -> Folders {
+        Folders::inside(&self.path("app"), Build::Release)
+    }
+
+    /// The folder with the checkpoints of all projects.
+    pub(crate) fn stores_folder(&self) -> std::io::Result<PathBuf> {
+        self.folders().data().join("checkpoints").canonicalize()
+    }
+
+    pub(crate) fn stores(&self) -> Stores {
+        Stores::new(&self.folders())
+    }
+
+    pub(crate) fn open(&self) -> Result<Checkpoints, Box<dyn Error>> {
+        self.open_at(&self.game())
+    }
+
+    pub(crate) fn open_at(&self, game: &Path) -> Result<Checkpoints, Box<dyn Error>> {
+        match self.look_for(game)? {
+            Opened::Ready(checkpoints) => Ok(*checkpoints),
+            Opened::Choose(candidates) => Err(format!("it asks: {candidates:?}").into()),
+        }
+    }
+
+    pub(crate) fn look_for(&self, game: &Path) -> Result<Opened, Box<dyn Error>> {
+        let root = ProjectRoot::open(game)?;
+        Ok(self.stores().open(&root, &self.own(), &quiet())?)
+    }
+
+    pub(crate) fn choose(
+        &self,
+        game: &Path,
+        choice: Choice<'_>,
+    ) -> Result<Checkpoints, StoreError> {
+        let root = ProjectRoot::open(game).map_err(|_error| StoreError::ProjectMoved)?;
+        self.stores().choose(&root, &self.own(), choice, &quiet())
+    }
+
+    fn own(&self) -> OwnFolders {
+        OwnFolders::default().with_settings_of_git(vec![self.path("git settings")])
+    }
+
+    /// The folder with the checkpoints of the only project.
+    pub(crate) fn store(&self) -> Result<PathBuf, Box<dyn Error>> {
+        let entries = self.stores_folder()?.read_dir()?.flatten();
+        let store = entries.map(|entry| entry.path()).find(|path| path.is_dir());
+        Ok(store.ok_or("no store")?)
+    }
+
+    pub(crate) fn record(&self) -> Result<Checkpoint, Box<dyn Error>> {
+        Ok(self.open()?.record(asked("a test"), &quiet())?)
+    }
+
+    pub(crate) fn restore(&self, id: CheckpointId) -> Result<Restored, Box<dyn Error>> {
+        Ok(self.open()?.restore(id, SystemTime::now(), &quiet())?)
+    }
+
+    pub(crate) fn there(&self) -> Result<BTreeMap<String, There>, Box<dyn Error>> {
+        there(&self.game())
+    }
+}
+
+/// Reads everything in a folder. The names have `/` on every system.
+pub(crate) fn there(folder: &Path) -> Result<BTreeMap<String, There>, Box<dyn Error>> {
+    let mut found = BTreeMap::new();
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(now) = waiting.pop() {
+        for entry in now.read_dir()? {
+            let path = entry?.path();
+            let metadata = path.symlink_metadata()?;
+            let name = path
+                .strip_prefix(folder)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let what = if metadata.is_symlink() {
+                There::Link(path.read_link()?)
+            } else if metadata.is_dir() {
+                waiting.push(path);
+                There::Folder
+            } else {
+                There::File(fs::read(&path)?, runs(&metadata))
+            };
+            found.insert(name, what);
+        }
+    }
+    Ok(found)
+}
+
+#[cfg(unix)]
+fn runs(metadata: &fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    metadata.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(windows)]
+fn runs(_metadata: &fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(unix)]
+pub(crate) fn link(to: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(to, at)
+}
+
+#[cfg(windows)]
+pub(crate) fn link(to: &Path, at: &Path) -> std::io::Result<()> {
+    let seen = at.parent().unwrap_or(at).join(to);
+    if seen.is_dir() {
+        std::os::windows::fs::symlink_dir(to, at)
+    } else {
+        std::os::windows::fs::symlink_file(to, at)
+    }
+}
+
+/// Says in one line for each name how two folders differ.
+pub(crate) fn differences(
+    one: &BTreeMap<String, There>,
+    other: &BTreeMap<String, There>,
+) -> Vec<String> {
+    let short = |there: Option<&There>| match there {
+        Some(There::File(bytes, runs)) => {
+            let start = bytes.get(..20).unwrap_or(bytes);
+            format!(
+                "{} bytes {:?} runs: {runs}",
+                bytes.len(),
+                String::from_utf8_lossy(start)
+            )
+        }
+        other => format!("{other:?}"),
+    };
+    let names: std::collections::BTreeSet<&String> = one.keys().chain(other.keys()).collect();
+    let differ = names
+        .into_iter()
+        .filter(|name| one.get(*name) != other.get(*name));
+    differ
+        .map(|name| {
+            format!(
+                "{name}: {} and {}",
+                short(one.get(name)),
+                short(other.get(name))
+            )
+        })
+        .collect()
+}

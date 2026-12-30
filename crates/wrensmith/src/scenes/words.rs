@@ -7,6 +7,7 @@ use gpui_kit::SharedString;
 use wrensmith_link::message::Refusal;
 use wrensmith_project::Foreign;
 
+use super::reasons;
 use crate::engine::Why;
 use crate::language::Text;
 
@@ -14,8 +15,12 @@ use crate::language::Text;
 pub(super) fn refusal(why: &Refusal) -> SharedString {
     match why {
         Refusal::SceneNotFound => Text::new("scene.refused.not_found").into(),
-        Refusal::SceneNotReadable { problem, line, .. } => {
-            let problem = Foreign::from(problem.as_str().to_owned()).to_string();
+        Refusal::SceneNotReadable {
+            problem,
+            line,
+            reason,
+        } => {
+            let problem = reasons::words(reason.as_ref(), problem);
             match line {
                 Some(line) => Text::new("scene.refused.line")
                     .with(&[("line", &line.to_string()), ("problem", &problem)]),
@@ -40,6 +45,7 @@ pub(super) fn gave_up(why: Option<&Why>) -> SharedString {
             ("found", &found.to_string()),
         ]),
         Why::Project => Text::new("scene.gave_up.project").into(),
+        Why::Ended => Text::new("scene.gave_up.ended").into(),
         Why::DidNotCome => Text::new("scene.gave_up.did_not_come").into(),
         Why::System(reason) => {
             let reason = Foreign::from(reason.clone()).to_string();

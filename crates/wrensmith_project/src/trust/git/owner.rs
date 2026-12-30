@@ -147,7 +147,7 @@ fn is_part_of_another(folder: &Path) -> bool {
 }
 
 fn may_be_bare(own: &OwnFolders) -> bool {
-    values(own, "barerepository").is_some_and(|values| {
+    values(own, "safe", "barerepository").is_some_and(|values| {
         // Git knows `all` and `explicit`, and ends with an error for another value.
         let is_known = |value: &String| value == "all" || value == "explicit";
         values.iter().all(is_known) && values.last().is_none_or(|last| last == "all")
@@ -158,7 +158,8 @@ fn may_be_bare(own: &OwnFolders) -> bool {
 ///
 /// Only the settings of the user and the computer count, never those of a repository.
 fn is_allowed(repository: &Path, asked: &Path, own: &OwnFolders) -> bool {
-    let (Some(values), Ok(real)) = (values(own, "directory"), repository.canonicalize()) else {
+    let (Some(values), Ok(real)) = (values(own, "safe", "directory"), repository.canonicalize())
+    else {
         return false;
     };
     let mut is_allowed = false;
@@ -189,7 +190,7 @@ fn is_allowed(repository: &Path, asked: &Path, own: &OwnFolders) -> bool {
 }
 
 /// Returns the full path of a value, or nothing for one that Git passes over.
-fn expanded(value: &str, own: &OwnFolders) -> Option<String> {
+pub(super) fn expanded(value: &str, own: &OwnFolders) -> Option<String> {
     let value = value.strip_prefix(":(optional)").unwrap_or(value);
     // NOTE: only a full path counts here; one below the folder of Git allows nothing of ours.
     let value = value.strip_prefix("%(prefix)/").unwrap_or(value);
@@ -204,14 +205,14 @@ fn expanded(value: &str, own: &OwnFolders) -> Option<String> {
     Path::new(&full).is_absolute().then_some(full)
 }
 
-/// Reads every value of a setting of `safe`, in small letters, from the files that Git calls protected.
+/// Reads every value of a setting, named in small letters, from the files that Git calls protected.
 /// Nothing comes back when one of them cannot be read.
 ///
 /// <https://git-scm.com/docs/git-config#SCOPES>
-fn values(own: &OwnFolders, key: &str) -> Option<Vec<String>> {
+pub(super) fn values(own: &OwnFolders, section: &str, key: &str) -> Option<Vec<String>> {
     let mut found = Vec::new();
     for file in &own.git {
-        add_file(file, own, key, 0, &mut found)?;
+        add_file(file, own, (section, key), 0, &mut found)?;
     }
     Some(found)
 }
@@ -220,7 +221,7 @@ fn values(own: &OwnFolders, key: &str) -> Option<Vec<String>> {
 fn add_file(
     file: &Path,
     own: &OwnFolders,
-    wanted: &str,
+    wanted: (&str, &str),
     depth: usize,
     found: &mut Vec<String>,
 ) -> Option<()> {
@@ -239,7 +240,7 @@ fn add_file(
         let name = part.header().name().to_string().to_ascii_lowercase();
         for (key, value) in part.body() {
             let value = value.to_string();
-            if name == "safe" && key.eq_ignore_ascii_case(wanted) {
+            if name == wanted.0 && key.eq_ignore_ascii_case(wanted.1) {
                 found.push(value);
             } else if name == "include" && key.eq_ignore_ascii_case("path") {
                 let named = match value.strip_prefix("~/") {

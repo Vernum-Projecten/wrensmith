@@ -116,23 +116,30 @@ game maker finds things where they expect them. The
 project opens in it with these panels. A bar shows only what works.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
-  tab in the middle. The tabs open again with the project. `Mod+W` closes one while it has the
-  focus, and a middle click does too.
+  tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
+  while the window is in front, and at once when the window comes back. In a very large game, or while
+  the computer is very busy, it takes longer. The tabs open again with the project. `Mod+W` closes one
+  while it has the focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
-- **Problems**, at the bottom, has what the compiler says. The numbers in the bar at the bottom go
-  there.
+- **Problems**, at the bottom, has what the compiler says, and what the 3D view says about the open
+  scenes: the parts that it leaves out, and the files that are missing, too large or slow. Each one
+  has its file, and the errors stand first. The numbers in the bar at the bottom count both and go
+  there. What belongs to a scene goes when its tab closes.
 
 The tab of a scene has its 3D view. It needs no build of the game, and nothing of it runs before the
-person trusts the project. The engine draws one scene at a time, which is the one in use. While
-there is no picture, a card in the tab says why:
+person trusts the project. The engine draws one scene at a time, which is the one in use. It hears
+the pointer, the wheel and the keys while the picture is live. The keys of the app come first, so
+Tab always leaves the view.
+
+While there is no picture, a card in the tab says why:
 
 | State | What the card offers |
 | --- | --- |
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
-| It stopped five times in a row, or cannot start | The reason, and "Start it again" |
-| The engine says that it stopped because of this scene, or it stopped twice in a row while it opened it | The scene stays closed until "Open it again" |
+| It stopped five times in a row, said nothing for a minute at its start, or cannot start | The reason, and "Start it again" |
+| The engine says that it stopped because of this scene, it stopped twice in a row while it opened it, or it stopped three times while it was open and never worked for an hour | The reason when the engine knows it. The scene stays closed until "Open it again" |
 | Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |

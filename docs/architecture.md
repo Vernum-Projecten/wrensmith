@@ -139,6 +139,8 @@ sequenceDiagram
 - **Inputs** get no answer. Each has a number, and a picture says which input it shows. When the
   engine is far behind, it hears that no key and no button is down any more, so none stays down for
   ever. The newest size, focus, modifiers and place of the pointer still arrive.
+- **Problems** come by themselves and name the scene that has them, also when the file is a model.
+  The app forgets them when it asks for the scene again, and the engine then tells them all anew.
 - **Paths** are places in the project. The one who gets a path resolves it before it touches a
   file.
 - **When the engine dies,** every open question ends at once. The app knows which project and
@@ -147,9 +149,14 @@ sequenceDiagram
   closed (Q-12, Q-19). When the engine could name the scene, as it does when the graphics card
   refuses it or the memory runs out, only that one is left closed, and at once. Without a word from
   the engine, one end can be chance: the system or a person can end a program at any moment. So the
-  app opens the scene once more, and leaves it closed when the engine ends a second time before a
-  picture shows the scene. A scene that makes the engine
-  panic after its first picture is not found.
+  app opens the scene once more, and leaves it closed when the engine ends a second time in a row
+  while it opens. Any picture shows that the engine works, and then the counting begins anew, also
+  after the tab closed or the person started the 3D view again. A scene that ends the engine after
+  its first picture stays closed after the third time. An hour of work in between begins that
+  counting anew. `scenes.toml` in the data folder keeps these scenes, so the project opens the next
+  time without starting them, until a person opens one again and a picture shows it. A scene is not in
+  it when the engine named a lost graphics card, the system or its own mistake as the reason. Then the
+  pauses begin anew for the other scenes.
 - **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
   it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
@@ -481,9 +488,29 @@ app measured. Tasks are stored under `.wrensmith/`.
 
 ### Checkpoints
 
-A checkpoint is a commit in a separate Git store that Wrensmith keeps outside the
-project ([ADR 0007](adr/0007-git-checkpoints.md)). The project's own repository is
-never written to.
+The part without a window is built, in `wrensmith_checkpoint`. The screens and the call before an AI
+session are not. [ADR 0007](adr/0007-git-checkpoints.md) has the reasons.
+
+A checkpoint is the state of every file of a project that belongs in it. It lies in
+`checkpoints` in the data folder of the app. No program starts for it, neither Git nor one that the
+project names, and the repository of the project is never written to.
+
+- **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
+  some that only possibly belong to it. Show them, and answer with `Stores::choose`.
+- **`Checkpoints::record`** keeps the present state. `left_out` says what is not in it and why, and
+  `would_leave_out` says that before the first one.
+- **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
+  both sides.
+- **`restore`** records the present state and then brings the earlier one back. `Restored` names what
+  stayed as it is. `NoRights` and `InUse` name what is in the way, and nothing has changed then.
+- **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
+  middle goes on or back with `finish`.
+- **`fetch_from_disks`** belongs after that, and whenever a disk comes back. `Restored::not_connected` names
+  the disks that were away when a restore looked for them. A text that somebody wrote there comes back with this.
+- **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
+
+Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except
+while the files of a restore get their names.
 
 ## The main loop
 
@@ -530,7 +557,7 @@ sequenceDiagram
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |
-| `wrensmith_checkpoint` | Checkpoints in Git | No |
+| `wrensmith_checkpoint` | Recording a project, comparing it and bringing it back | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |
 | `wrensmith_mcp` | The MCP server and its tools | No |
 

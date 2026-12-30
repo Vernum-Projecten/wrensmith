@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::io;
+use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::thread;
+
+#[cfg(windows)]
+use super::free::from_windows;
+#[cfg(unix)]
+use super::free::is_unknown_here;
+use super::free::move_to_free_place;
+#[cfg(windows)]
+use super::{is_held, with_patience};
+
+/// Puts a file or link in the place of another one, and loses neither. It returns where the old one is.
+///
+/// macOS and Linux exchange both in one step. Where a disk cannot do that, the old one gets the name
+/// `aside` first, so for a moment nothing stands at `target`. All three have to be on one disk. On
+/// Windows the new file takes over the rights and the other streams of the old one.
+///
+/// Compare the old one afterwards. A program can have written to it until the last moment.
+///
+/// # Errors
+///
+/// Returns what the system answered. The old one stands at `target` then, or at `aside` when
+/// somebody made something at `target` in the same moment.
+pub fn swap(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
+    match at_once(new, target, aside)? {
+        Some(old) => Ok(old),
+        None => set_aside(new, target, aside),
+    }
+}
+
+pub(super) fn set_aside(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
+    move_to_free_place(target, aside)?;
+    match move_to_free_place(new, target) {
+        Ok(()) => Ok(aside.to_owned()),
+        Err(error) => {
+            // The caller finds it at `aside` when even this does not work.
+            drop(move_to_free_place(aside, target));
+            Err(error)
+        }
+    }
+}
+
+/// Returns nothing when the disk cannot do it.
+#[cfg(unix)]
+fn at_once(new: &Path, target: &Path, _aside: &Path) -> io::Result<Option<PathBuf>> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    match renameat_with(CWD, new, CWD, target, RenameFlags::EXCHANGE) {
+        Ok(()) => Ok(Some(new.to_owned())),
+        Err(error) if is_unknown_here(error) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(windows)]
+fn at_once(new: &Path, target: &Path, aside: &Path) -> io::Result<Option<PathBuf>> {
+    // Its own name for a file that is no text goes the longer way.
+    let (Some(new), Some(target_name), Some(aside_name)) =
+        (new.to_str(), target.to_str(), aside.to_str())
+    else {
+        return Ok(None);
+    };
+    let is_there = |path: &Path| path.symlink_metadata().is_ok();
+    let found = target.symlink_metadata()?;
+    // NOTE: our own design; a read-only file is refused with the same error as one that a program holds,
+    // and only for the second it helps to wait.
+    if !found.is_file() || found.permissions().readonly() || is_there(aside) {
+        return Ok(None);
+    }
+    let flags = winsafe::co::REPLACEFILE::default();
+    let replaced = with_patience(is_held, thread::sleep, || {
+        winsafe::ReplaceFile(target_name, new, Some(aside_name), flags).map_err(from_windows)
+    });
+    if replaced.is_ok() {
+        return Ok(Some(aside.to_owned()));
+    }
+    // NOTE: Microsoft, ReplaceFileW; after error 1177 the old file has the name `aside` already.
+    if is_there(aside) && !is_there(target) {
+        drop(move_to_free_place(aside, target));
+    }
+    Ok(None)
+}
