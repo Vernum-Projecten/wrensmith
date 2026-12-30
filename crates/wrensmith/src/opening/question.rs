@@ -144,6 +144,7 @@ fn because(because: Because) -> Option<Text> {
         Because::Asked(AskBecause::NeverAsked) => None,
         Because::Asked(AskBecause::AnotherProject) => Some(Text::new("trust.because.another")),
         Because::Asked(AskBecause::ProgramsChanged) => Some(Text::new("trust.because.changed")),
+        Because::Asked(AskBecause::DiskSaysLittle) => Some(Text::new("trust.because.disk")),
         Because::Asked(AskBecause::Unreadable) => Some(Text::new("trust.because.unreadable")),
         Because::NoAnswers => Some(Text::new("trust.because.no_answers")),
     }
