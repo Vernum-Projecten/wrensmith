@@ -3,11 +3,13 @@
 
 //! What Git would start in a project, read without starting Git.
 //!
+//! - `ignored`: finds the rules for files that Git ignores
 //! - `owner`: says why Git itself would not work in a repository
 //! - `place`: tells whether Git takes a folder for a repository, and which parts it has
 //! - `reader`: finds every settings file and hook of a repository, with its submodules
 //! - `kind`: says what a setting does
 
+mod ignored;
 mod kind;
 mod owner;
 mod place;
@@ -16,6 +18,7 @@ mod reader;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+pub use ignored::IgnoreRules;
 pub use owner::{GitRefuses, Owner, Stranger};
 pub(super) use owner::{User, refuses_new};
 pub use place::{GitPlace, GitTree};
@@ -35,6 +38,8 @@ pub(super) struct Repository {
     pub(super) origin: Origin,
     /// Where Git finds it, or nothing when there is none.
     pub(super) place: Option<GitPlace>,
+    /// The folder with its `.git`, or nothing for one that looks like the inside of `.git`.
+    top: Option<PathBuf>,
     /// Why Git finds it and does not work in it.
     pub(super) refuses: Option<GitRefuses>,
     /// Settings and hooks that start a program when a Git command runs, and what we cannot read.
@@ -66,6 +71,7 @@ pub(super) fn look(
     let mut found = Repository {
         origin: Origin::NoRepository,
         place: None,
+        top: None,
         refuses: None,
         programs: Vec::new(),
         outside: Vec::new(),
@@ -106,6 +112,7 @@ pub(super) fn look(
                 };
                 refuses(&parts, asked, own)
             });
+            found.top = (read.place.is_some() && !is_bare).then(|| folder.to_owned());
             found.place = read.place;
             let (programs, outside) = reader.finish();
             found.programs.extend(programs);

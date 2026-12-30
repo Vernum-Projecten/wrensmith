@@ -247,7 +247,7 @@ impl Taken {
 }
 
 /// Moves a file to a free place and makes the folders for it, or returns `false` when something is there.
-fn put(from: &Path, to: &Path) -> io::Result<bool> {
+pub(super) fn put(from: &Path, to: &Path) -> io::Result<bool> {
     if let Some(around) = to.parent()
         && fs::create_dir_all(around).is_err()
         && !around.is_dir()
@@ -255,5 +255,9 @@ fn put(from: &Path, to: &Path) -> io::Result<bool> {
         // A file has the place of a folder.
         return Ok(false);
     }
-    move_to_free_place(from, to)
+    match move_to_free_place(from, to) {
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
 }

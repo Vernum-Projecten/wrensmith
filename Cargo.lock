@@ -12029,6 +12029,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_checkpoint"
+version = "0.0.0"
+dependencies = [
+ "ignore",
+ "proptest",
+ "rmp-serde",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.27",
+ "tracing",
+ "wrensmith_project",
+]
+
+[[package]]
 name = "wrensmith_console"
 version = "0.0.0"
 dependencies = [

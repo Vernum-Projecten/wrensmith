@@ -17,7 +17,6 @@ holds what Bevy does not have.
 | Terminal panel | [condr](https://github.com/condrdev/condr) `6c9b379`: `condr-gui/src/terminal_element`, `condr-core/src/terminal`, `condr-ghostty-vt` | Apache-2.0 | GPUI Kit 1.2 like us, on macOS, Linux and Windows. Has input methods, images, search and mouse support |
 | Finding AI CLIs and their status | condr: `condr-core/src/agent` | Apache-2.0 | One file per CLI, with Claude Code and Codex. Finds them without running them |
 | Tasks, proof and changes | bunshn and [hutan](https://github.com/robertt3kuk/hutan) `e0648e9` | Apache-2.0 | Threads with approvals, changes per turn and recorded evidence |
-| Checkpoints | [bunshn](https://github.com/Bunshn/bunshn) `acccc83`: `bunshn-server/src/checkpoint.rs` | Apache-2.0 | Keeps snapshots in a separate Git store, with time limits and differences |
 | Menus | [sheprd](https://github.com/sheprd-labs/sheprd) `56da49d8`: `sheprd-gpui/src/menus` | Apache-2.0 | System menus and a menu bar inside the window |
 | Bevy without a window, on the GPU of GPUI | [gpui_interop](https://github.com/bite-gpui/gpui_interop) `bb85925`: `examples/interop_bevy` | Apache-2.0 | Shows Bevy 0.20 inside GPUI, with measurements |
 | Installers, signing, notarization | [herdr-app](https://github.com/herdrdev/herdr-app) `51704c8`: `scripts/mac-sign`, `scripts/mac-dmg`, `scripts/install-linux` | Apache-2.0 | A working release route for macOS and Linux |
@@ -79,6 +78,21 @@ Read on 2026-12-30. No code was copied.
 | Rules for names | The lists of `cargo new`, written again | `cargo-util-schemas` has only the check of the signs. The lists stand inside Cargo itself |
 | Templates in the app | `include_bytes!` and a build script of 50 lines | `include_dir` 0.7.4 had its last release in June 2024, and does not notice a new file on the stable compiler |
 | The start of a game | The examples of Bevy 0.20.1, for the form of the code | `bevy_new_2d` and `bevy_new_3d` are whole games with menus and sounds, and need `cargo generate` |
+
+## Looked at for checkpoints
+
+Read on 2026-12-30. No code was copied.
+
+| Part | Used | Not used, and why |
+| --- | --- | --- |
+| The store | Plain files and the standard library, which shares the room of a copy on APFS, Btrfs and XFS | A Git store, as [bunshn](https://github.com/Bunshn/bunshn) and Cline have it. ADR 0007 has the reasons and the times |
+| | | `gix` 0.91 and `rustic_core` 0.15. ADR 0007 says what each would save. `rustic_core` keeps a changed model in far less room |
+| | | `redb` 5.0.1 and SQLite: one file for everything, which nobody can read without them, and large models do not belong in them |
+| Rules of `.gitignore` | `ignore`, from ripgrep | `git check-ignore` is Git. A test compares both |
+| Finding the files | Our own walk | The one of `ignore` does not say what it leaves out, and we need that with the reason |
+| Exchanging two files, and a name that is never replaced | `rustix` on macOS and Linux, `winsafe` on Windows, both in `Cargo.lock` before | [`renamore`](https://crates.io/crates/renamore) 0.3.2 does only the second, and had its last release in July 2023. `atomicwrites` 0.4.4 has no exchange either |
+| Attributes of files | Nothing, and ADR 0007 says so | [`xattr`](https://crates.io/crates/xattr) 1.7.0 reads and writes them on macOS and Linux. Each file would need another question to the system |
+| Reading a changed file | The rule of Git for its index, with our own list | `gix-index` reads the index of the user, which says nothing about files that Git does not track |
 
 ## Looked at for Git in the app
 

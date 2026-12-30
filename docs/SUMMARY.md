@@ -33,7 +33,7 @@
   - [0004: Never handle AI credentials](adr/0004-no-credentials.md)
   - [0005: Offer project tools over MCP](adr/0005-mcp-for-project-tools.md)
   - [0006: Keep Blender a separate program](adr/0006-blender-as-a-separate-process.md)
-  - [0007: Store checkpoints in a separate Git store](adr/0007-git-checkpoints.md)
+  - [0007: Store checkpoints outside the project, without Git](adr/0007-git-checkpoints.md)
   - [0008: macOS and Linux first, signed releases](adr/0008-platforms-and-signing.md)
   - [0009: MIT licence](adr/0009-licence.md)
   - [0010: Build the interface with GPUI, and run Bevy beside it](adr/0010-gpui-shell.md)
