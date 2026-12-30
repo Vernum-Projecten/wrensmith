@@ -103,3 +103,28 @@ fn reason(error: &ChangeError) -> &'static str {
         _ => "not written",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui_kit::component::dock::DockAreaState;
+    use wrensmith_project::layout::{Layout, LayoutOwner};
+
+    use super::{Files, write};
+    use crate::process::tests::folders;
+
+    /// A window can open again before the background saved what the last one left.
+    #[test]
+    fn what_waits_is_saved_before_it_is_read() {
+        let around = tempfile::tempdir().unwrap();
+        let files = Files::new(&folders(around.path()));
+        for name in ["old", "new"] {
+            let layout = Layout {
+                name: Some(name.to_owned()),
+                panels: write(&DockAreaState::default()).unwrap(),
+            };
+            files.add(LayoutOwner::App, layout);
+        }
+        let (name, _) = files.read(&LayoutOwner::App).unwrap();
+        assert_eq!(name.as_deref(), Some("new"));
+    }
+}

@@ -61,6 +61,12 @@ pub(crate) struct Workspace {
 }
 
 impl Workspace {
+    /// Returns where the panels are in the window.
+    #[cfg(test)]
+    pub(crate) fn bounds(&self, cx: &App) -> gpui_kit::Bounds<Pixels> {
+        self.area.read(cx).bounds()
+    }
+
     /// Builds the panels where they were the last time.
     pub(crate) fn new(
         kinds: Vec<PanelKind>,

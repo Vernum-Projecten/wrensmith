@@ -7,7 +7,7 @@ You can change settings in the app or in a text file. The files are
 [TOML](https://toml.io), so you can read them, compare them and keep them in Git. This page
 says where they are and what you can write in them.
 
-> The app reads and writes your own settings and the places of its windows. The settings window
+> The app reads and writes your own settings and the places of its windows and panels. The settings window
 > and opening a project are still being built, so the two levels of a project do not count yet.
 
 ## Where the files are
@@ -15,7 +15,7 @@ says where they are and what you can write in them.
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
 | Settings | `%APPDATA%\Wrensmith` | `~/Library/Application Support/eu.wrensmith.Wrensmith` | `~/.config/wrensmith` |
-| Window places and other things the app remembers | `%LOCALAPPDATA%\Wrensmith\data` | `data` in the folder above | `~/.local/share/wrensmith` |
+| Window places, layouts and other things the app remembers | `%LOCALAPPDATA%\Wrensmith\data` | `data` in the folder above | `~/.local/share/wrensmith` |
 | Cache, which you can delete at any time | `%LOCALAPPDATA%\Wrensmith\cache` | `~/Library/Caches/eu.wrensmith.Wrensmith` | `~/.cache/wrensmith` |
 | Logs and crash reports | `%LOCALAPPDATA%\Wrensmith\logs` | `~/Library/Logs/Wrensmith` | `~/.local/state/wrensmith/logs` |
 
@@ -142,6 +142,26 @@ moving the window, and when the window closes.
   normal window.
 - **Linux with Wayland** does not tell an app where its windows are, so only the size and the
   screen are kept, and the system chooses the place.
+
+## Layouts of the panels
+
+The app keeps where your panels are, for each project apart. It writes that half a second after
+you change something, and when the window closes. The files are in the folder for what the app
+remembers:
+
+| File | Holds |
+| --- | --- |
+| `layouts/<project>-<code>.toml` | The panels of one project. The name is made like that of the settings of a project |
+| `layouts/app.toml` | The panels of the window without a project |
+| `layouts.toml` | The layouts that you saved under a name. You can use them in every project |
+
+- A panel that this version does not have keeps its place in the file, and the others are shown.
+  A new panel gets its usual place.
+- A file that is broken or from a newer Wrensmith is not used. The panels then stand where they
+  usually do, and the log says why. A newer file is never written. A broken one is copied beside
+  itself first.
+- Sizes are kept for a text size of 100% and a window with enough room. In a small window the
+  sides get smaller or close, and that does not change the file.
 
 ## Opening the app twice
 

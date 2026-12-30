@@ -54,9 +54,9 @@ Some sizes are pixels in GPUI Kit. The app or the view has to give these for eac
 
 | What | How it grows |
 | --- | --- |
-| Our title bar, and where messages and sheets start below it | The theme does it |
+| Our bars at the top and bottom, and where messages and sheets start below it | The theme does it |
 | Width of a dialog | `.width(scaled(448., cx))`. The window limits it |
-| Rows and columns of a `DataTable`, width of a dock | `scaled`, and again after every change of `Theme` |
+| Rows and columns of a `DataTable` | `scaled`, and again after every change of `Theme` |
 | Width of a message (382 pixels) and of a sheet (350) | They stay, because together they just fit in the smallest window. Their text wraps |
 | Space at the sides of fields, cells and messages, bars for scrolling, buttons of the window | They stay |
 
@@ -112,6 +112,42 @@ game maker finds things where they expect them. The
 +------------------------------------------------------------------+
 ```
 
+**What works today.** The frame has its bars, its panels, layouts and the command palette. The
+app has no panels of its own yet, so its window says that no project is open and offers to find
+a command or read the guide. A bar shows only what works, so the one at the bottom is not there yet.
+
+**Panels**
+
+- They stand at the left, at the right, at the bottom, and in the middle. The left and right
+  side have the full height, and the bottom is as wide as the middle. In the pictures the assets
+  also lie under the scene tree. A side of its own can close, open and keep its size.
+- You drag a tab to another place, or an edge to make a side larger. The palette has a command
+  for each of these, and the keys are in [Menus](menus.md#only-in-the-command-palette). Only the
+  mouse can split an area into a new one.
+- A hidden panel comes back where it was. A panel keeps its content when it moves, and when you
+  choose another layout.
+- The layout button at the top holds the layouts and the three sides.
+- **When there is little room,** the middle keeps 480 by 300 pixels, or 55% of the width and 60%
+  of the height in a smaller window. The sides get smaller first. When both would become less
+  than 220 pixels wide, one closes, and the one that you opened last stays. The bottom closes to
+  its tabs. These sizes grow with the text. With more room everything comes back.
+
+**The command palette** lists every command of the menus with its keys and its menu, and also those
+that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
+word of four or more letters is forgiven. What cannot run now stands last, in grey.
+
+**The bars** have a fixed place for each part: saving, Scene and Code, playing, finding, the project
+and the layout at the top, and work, saving, errors, warnings, the branch and the MCP button at the
+bottom.
+
+**Adding to the frame**
+
+| What | How |
+| --- | --- |
+| A panel | `panels::add(PanelKind::new(name, title, side, order, build), cx)` at the start of the app. The name stands in files, so it never changes. The View menu and the palette get it by themselves |
+| A part of a bar | `bars::add(Spot::Errors, build, cx)`, with the `Spot` that is meant for it. It redraws when its own view changes |
+| A command | `item` or `item_with_keys` of `Menus`, in `add_items` of the feature. `command` and `command_with_keys` add one that stands only in the palette |
+
 - **Scene and Code** are the only two places at the top, and they never change
   ([ADR 0033](adr/0033-open-what-you-change.md)).
 - **You open what you want to change.** A double-click or Enter on a material, effect, game
@@ -160,10 +196,7 @@ game maker finds things where they expect them. The
   tooltip and its label for screen readers say the same.
 - **Playing** gives the 3D view a green border. The app asks whether to keep values
   that changed while playing.
-- You drag a tab to another place, next to another tab or to an edge to split that area.
-  The top bar and the status bar always stay in the window.
-- Panels can be resized, hidden, moved and reset. The layout is remembered per
-  project.
+- The top bar and the status bar always stay in the window.
 
 ## Values in the inspector
 

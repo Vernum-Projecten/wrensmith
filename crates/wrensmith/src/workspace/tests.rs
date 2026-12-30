@@ -274,9 +274,33 @@ fn the_mouse_moves_an_edge_and_a_tab(cx: &mut TestAppContext) {
     assert!(text.contains("330"), "{text}");
 }
 
-fn workspace_bounds(cx: &App) -> gpui_kit::Bounds<Pixels> {
+/// A layout keeps the sizes of a text size of 100%, so they fit when the text changes.
+#[gpui_kit::test]
+fn an_edge_that_moved_at_large_text_keeps_its_place(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look, cx));
+    resize_window(window, 2400., 1300., cx);
+    assert_eq!(width(Side::Left, cx), Some(px(520.)));
+    drag(
+        window,
+        point(px(519.5), px(600.)),
+        point(px(600.), px(600.)),
+        cx,
+    );
+    assert_eq!(width(Side::Left, cx), Some(px(600.)));
+    cx.update(|cx| set_look(Look::default(), cx));
+    cx.run_until_parked();
+    assert_eq!(width(Side::Left, cx), Some(px(300.)));
+}
+
+fn workspace_bounds(cx: &App) -> Bounds<Pixels> {
     let workspace = layouts::open_windows(cx).pop().unwrap();
-    workspace.read(cx).area.read(cx).bounds()
+    workspace.read(cx).bounds(cx)
 }
 
 fn drag(window: AnyWindowHandle, from: Point<Pixels>, to: Point<Pixels>, cx: &mut TestAppContext) {

@@ -7,7 +7,7 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::fit::{Fitted, Room, Sides, Wanted, fit};
-use super::shape::{START, complete, pixels, usual_size};
+use super::shape::{START, complete, pixels, to_keep, usual_size};
 use crate::panels::tests::kinds;
 use crate::panels::{PanelKind, Side};
 
@@ -131,6 +131,17 @@ fn what_makes_no_sense_is_left_out() {
 fn a_whole_layout_does_not_change() {
     let once = complete(DockAreaState::default(), &kinds());
     assert_eq!(complete(once.clone(), &kinds()), once);
+}
+
+/// Only the shares of a split are kept, so another window size is no change of the layout.
+#[test]
+fn a_larger_window_does_not_make_another_layout() {
+    let kept = |sizes| {
+        let parts = [tabs(&["view"], 0), tabs(&["console"], 0)];
+        to_keep(read(json!({"center": split(&parts, sizes)})))
+    };
+    assert_eq!(kept(&[300., 200.]), kept(&[900., 600.]));
+    assert_ne!(kept(&[300., 200.]), kept(&[200., 300.]));
 }
 
 fn wanted(size: f32) -> Wanted {

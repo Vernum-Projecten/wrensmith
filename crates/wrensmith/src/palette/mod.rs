@@ -114,10 +114,9 @@ impl Palette {
             return;
         };
         let (action, before) = (entry.action.boxed_clone(), self.before.clone());
+        // It gives the focus back, and after that the command can move it on.
         window.close_dialog(cx);
-        // The dialog gives the focus back first, because the command can move it on.
         window.defer(cx, move |window, cx| {
-            before.focus(window, cx);
             before.dispatch_action(action.as_ref(), window, cx);
         });
     }

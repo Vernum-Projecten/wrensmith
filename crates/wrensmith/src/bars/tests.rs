@@ -9,6 +9,7 @@ use gpui_kit::{
 
 use super::{Spot, add, height};
 use crate::language::Text;
+use crate::layouts;
 use crate::panels::tests::add_all;
 use crate::process::tests::start_app_with;
 use crate::theme::{bottom_bar_height, title_bar_height, top_bar_height};
@@ -66,7 +67,14 @@ fn every_spot_has_its_own_place(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_bar_at_the_bottom_waits_until_it_has_something_to_say(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
-    start_app_with(around.path(), |_| {}, cx);
+    let window = start_app_with(around.path(), add_all, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let workspace = layouts::open_windows(cx).pop().unwrap();
+        let end = workspace.read(cx).bounds(cx).bottom();
+        assert_eq!(end, window.viewport_size().height);
+    })
+    .unwrap();
     let menus = |cx: &App| {
         if cfg!(target_os = "macos") {
             Pixels::ZERO

@@ -181,6 +181,16 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   memory over a window. A rate of 120 is a budget of 8.33 ms for a frame, and says nothing about
   a window at rest. Its numbers count in a release build only, and leave out what the graphics
   card and the screen still have to do. <https://gpui-kit.com/docs/fps/>, read on 29 December 2026.
+- The work of our main window for one input, measured on 2026-12-30 with a release build on macOS 27
+  with an Apple M5 Pro, while other programs kept the processor busy. Three runs, in a window
+  of 1440 by 900 without a screen, with small panels made for the measurement. A key in the command
+  palette took 4.4 to 5.7 ms in the middle, 6.9 to 8.0 ms for 99 of 100 keys, and 10.4 ms at most.
+  A step of an edge took 1.7 to 2.1 ms, 3.5 ms for 99 of 100 steps, and 4.2 ms at most. The test
+  tools of GPUI Kit draw about four frames for each key, so one frame costs less. The graphics card
+  and the screen are not in it. Try it with
+  `cargo run -p wrensmith --release --example pictures -- --speed`.
+- The `driver` of GPUI Kit 1.2.0 worked with our real window on macOS while the screen was locked,
+  on 2026-12-30. <https://gpui-kit.com/docs/driver/>
 - The `gpui-kit` 1.2.0 crate is the one apps depend on. It pins GPUI 0.3.0.
   <https://crates.io/crates/gpui-kit>
 - GPUI's source has `set_menus`, `set_dock_menu` and `add_recent_document` for
