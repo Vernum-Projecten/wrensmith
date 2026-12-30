@@ -1,0 +1,166 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Which thing is in which, and in what order.
+
+use std::collections::{BTreeMap, HashMap};
+
+use bevy::ecs::entity::{Entity, EntityHashSet};
+use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::world::World;
+use wrensmith_scene::{Document, ThingId, ThingView};
+
+use super::ShownScene;
+
+/// Up to so many things find their place one by one. For more, the whole list is made again.
+const FEW: usize = 16;
+
+/// Puts things where they stand in the document.
+pub(super) fn place(
+    world: &mut World,
+    shown: &ShownScene,
+    document: &Document,
+    things: &[ThingId],
+) {
+    let mut by_owner: BTreeMap<ThingId, Vec<ThingId>> = BTreeMap::new();
+    let mut leaving = Vec::new();
+    for thing in things {
+        // The order at the top means nothing to Bevy.
+        let owner = document.thing(*thing).and_then(|thing| thing.owner());
+        let owner = owner.map(|(owner, _)| owner);
+        if let Some(owner) = owner {
+            by_owner.entry(owner).or_default().push(*thing);
+        }
+        let parent = owner.and_then(|owner| shown.things.get(&owner)).copied();
+        if let Some(entity) = shown.things.get(thing)
+            && parent_of(world, *entity).is_some_and(|old| Some(old) != parent)
+        {
+            leaving.push(*entity);
+        }
+    }
+    // All of them leave first, so no thing is ever inside itself.
+    leave(world, &leaving);
+    for (owner, things) in by_owner {
+        let (Some(parent), Some(owner)) = (shown.things.get(&owner), document.thing(owner)) else {
+            continue;
+        };
+        let has_children = world.get::<Children>(*parent).is_some();
+        if has_children && things.len() <= FEW {
+            place_few(world, shown, *parent, &owner, &things);
+        } else {
+            place_all(world, shown, *parent, &owner);
+        }
+    }
+}
+
+fn place_all(world: &mut World, shown: &ShownScene, parent: Entity, owner: &ThingView<'_>) {
+    let things = owner.lists().flat_map(|list| list.things());
+    let things = things.filter_map(|thing| shown.things.get(&thing.id()).copied());
+    let mut all: Vec<Entity> = things.collect();
+    if let Some(children) = world.get::<Children>(parent) {
+        // A model in this thing brought these along.
+        let ours: EntityHashSet = all.iter().copied().collect();
+        let others = children.iter().filter(|child| !ours.contains(*child));
+        all.extend(others.copied().collect::<Vec<_>>());
+        world.entity_mut(parent).replace_children(&all);
+    } else {
+        world.entity_mut(parent).add_children(&all);
+    }
+}
+
+fn place_few(
+    world: &mut World,
+    shown: &ShownScene,
+    parent: Entity,
+    owner: &ThingView<'_>,
+    things: &[ThingId],
+) {
+    let before = |thing: ThingId| {
+        let lists = owner.lists();
+        let mut last = None;
+        for list in lists {
+            for other in list.things() {
+                if other.id() == thing {
+                    return last;
+                }
+                last = Some(other.id());
+            }
+        }
+        last
+    };
+    let mut waiting: HashMap<ThingId, Option<ThingId>> = things
+        .iter()
+        .map(|thing| (*thing, before(*thing)))
+        .collect();
+    // One comes after the thing before it has its place.
+    while let Some((thing, before)) = waiting
+        .iter()
+        .find(|(_, before)| before.is_none_or(|before| !waiting.contains_key(&before)))
+        .map(|(thing, before)| (*thing, *before))
+    {
+        waiting.remove(&thing);
+        let Some(entity) = shown.things.get(&thing).copied() else {
+            continue;
+        };
+        let before = before.and_then(|before| shown.things.get(&before));
+        let children = world.get::<Children>(parent).into_iter();
+        let mut others = children
+            .flat_map(|all| all.iter())
+            .filter(|child| **child != entity);
+        let found = before.and_then(|before| others.position(|child| child == before));
+        let place = found.map_or(0, |place| place.saturating_add(1));
+        world.entity_mut(parent).insert_children(place, &[entity]);
+    }
+}
+
+fn parent_of(world: &World, thing: Entity) -> Option<Entity> {
+    world.get::<ChildOf>(thing).map(ChildOf::parent)
+}
+
+/// Takes things out of what they are in.
+fn leave(world: &mut World, things: &[Entity]) {
+    let mut by_parent: BTreeMap<Entity, EntityHashSet> = BTreeMap::new();
+    for thing in things {
+        if let Some(parent) = parent_of(world, *thing) {
+            by_parent.entry(parent).or_default().insert(*thing);
+        }
+    }
+    for (parent, leaving) in by_parent {
+        if leaving.len() <= FEW {
+            for thing in leaving {
+                world.entity_mut(thing).remove::<ChildOf>();
+            }
+            continue;
+        }
+        // Bevy looks through the whole list for each one that goes.
+        let children = world.get::<Children>(parent).into_iter();
+        let stay = children.flat_map(|all| all.iter()).copied();
+        let stay: Vec<Entity> = stay.filter(|child| !leaving.contains(child)).collect();
+        world.entity_mut(parent).replace_children(&stay);
+    }
+}
+
+/// Removes things with everything in them.
+pub(super) fn remove(world: &mut World, shown: &mut ShownScene, things: &[ThingId]) {
+    let gone = things.iter().filter_map(|thing| shown.things.remove(thing));
+    let gone: Vec<Entity> = gone.collect();
+    let all: EntityHashSet = gone.iter().copied().collect();
+    for thing in &gone {
+        shown.entities.remove(thing);
+    }
+    for thing in things {
+        shown.lists.remove(thing);
+    }
+    let is_outer = |thing: &Entity| {
+        let parent = parent_of(world, *thing);
+        parent.is_none_or(|parent| !all.contains(&parent))
+    };
+    let outer: Vec<Entity> = gone.iter().copied().filter(is_outer).collect();
+    leave(world, &outer);
+    for thing in outer.into_iter().chain(gone) {
+        // Those inside another one went with it.
+        if let Ok(thing) = world.get_entity_mut(thing) {
+            thing.despawn();
+        }
+    }
+}

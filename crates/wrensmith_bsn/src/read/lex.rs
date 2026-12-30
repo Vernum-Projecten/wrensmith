@@ -70,6 +70,12 @@ impl<'t> Lexer<'t> {
         Mistake::at(kind, self.text, start, end)
     }
 
+    /// Points to the last line that has something, because that is where a person looks.
+    pub(crate) fn ends_too_early(&self) -> Mistake {
+        let end = self.text.trim_end().len();
+        self.mistake(MistakeKind::EndsTooEarly, end, end)
+    }
+
     fn rest(&self) -> &'t str {
         self.text.get(self.at..).unwrap_or_default()
     }

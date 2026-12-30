@@ -19,7 +19,7 @@ fn a_mistake_has_its_line() {
         refused("#A\nB {\n  x: 1 y: 2\n}"),
         (MistakeKind::WrongSign, 3)
     );
-    assert_eq!(refused("A [\n B\n"), (MistakeKind::EndsTooEarly, 3));
+    assert_eq!(refused("A [\n B\n"), (MistakeKind::EndsTooEarly, 2));
     assert_eq!(refused("A\n\"b"), (MistakeKind::OpenQuote, 2));
     let mistake = read("A {\n  x: 1,\n  y: $\n}").unwrap_err();
     assert_eq!(

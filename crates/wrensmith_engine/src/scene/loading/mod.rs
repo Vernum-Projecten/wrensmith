@@ -172,18 +172,17 @@ impl Loading {
     /// Bevy goes on with a file that the scene before named too, so it belongs to both.
     pub(super) fn show(&self, scene: Option<PathInProject>, names: &BTreeSet<String>) {
         let mut now = self.now();
-        now.shown.clone_from(&scene);
+        now.shown = scene;
         now.turn = now.turn.saturating_add(1);
         now.since = Some(Instant::now());
         now.waits = None;
-        let turn = now.turn;
-        let Now { files, named, .. } = &mut *now;
-        let of_models = names.iter().filter_map(|name| named.get(name)).flatten();
-        let names: BTreeSet<&String> = names.iter().chain(of_models).collect();
-        for file in files.values_mut() {
-            if names.contains(&file.name) {
-                (file.scene, file.turn) = (scene.clone(), turn);
-            }
+        now.takes_over(names);
+    }
+
+    /// Notes more files that the scene in the view names, after an edit.
+    pub(super) fn add_names(&self, names: &BTreeSet<String>) {
+        if !names.is_empty() {
+            self.now().takes_over(names);
         }
     }
 
@@ -346,6 +345,24 @@ impl Loading {
 }
 
 impl Now {
+    /// Lets the files with these names, and what their models name, belong to the scene of now.
+    fn takes_over(&mut self, names: &BTreeSet<String>) {
+        let Self {
+            files,
+            named,
+            shown,
+            turn,
+            ..
+        } = self;
+        let of_models = names.iter().filter_map(|name| named.get(name)).flatten();
+        let names: BTreeSet<&String> = names.iter().chain(of_models).collect();
+        for file in files.values_mut() {
+            if names.contains(&file.name) {
+                (file.scene, file.turn) = (shown.clone(), *turn);
+            }
+        }
+    }
+
     /// Whether a file with this size has its place in memory now.
     ///
     /// What the others need counts as a whole, also the part that they have already. So few large

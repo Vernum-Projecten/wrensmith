@@ -108,14 +108,10 @@ impl Tree {
             .filter(move |(_, _, part)| is_wanted(part))
     }
 
-    /// Returns the names behind `#`, with how often each is there.
-    fn names(&self) -> BTreeMap<String, usize> {
-        let mut names = BTreeMap::new();
-        for (_, _, part) in self.parts_with(|part| matches!(part.kind, Kind::Name)) {
-            let count: &mut usize = names.entry(name_in(part).unwrap_or_default()).or_default();
-            *count = count.saturating_add(1);
-        }
-        names
+    /// Returns the names behind `#`.
+    fn names(&self) -> BTreeSet<String> {
+        let names = self.parts_with(|part| matches!(part.kind, Kind::Name));
+        names.filter_map(|(_, _, part)| name_in(part)).collect()
     }
 
     /// Goes through the values that point to a thing.
@@ -148,7 +144,7 @@ impl Tree {
         if found.things.is_empty() {
             return Ok(text.to_owned());
         }
-        let mut taken: BTreeSet<String> = self.names().into_keys().collect();
+        let mut taken: BTreeSet<String> = self.names();
         let mut pointed = self.pointed_names();
         pointed.extend(found.references.iter().map(|(name, _)| name.clone()));
         // A new name must mean nothing yet, also not to the text and to a value without its thing.
@@ -200,89 +196,166 @@ fn free_name(name: &str, taken: &BTreeSet<String>) -> String {
 impl Work<'_> {
     /// Gives a thing another name, or none.
     ///
-    /// A name that is one word stands behind `#`. Any other text stands in the component `Name`
-    /// behind it, as Bevy writes it. The values that point to the thing follow the first kind.
-    ///
-    /// A value finds its thing by the first kind only. So the edit is refused when that would make
-    /// one point to two things, or to none.
+    /// A name that is one word stands behind `#`, and the values that point to the thing follow it.
+    /// Any other text stands in the component `Name` behind it, as Bevy writes it. So does a word that
+    /// would make a value point to another thing. A person always gets the name that was asked for.
     pub(crate) fn rename(&mut self, thing: ThingId, name: Option<&str>) -> Result<(), EditError> {
-        let name = name.filter(|name| !name.is_empty());
-        let parts = &self.thing(thing)?.parts;
-        let short = parts
-            .iter()
-            .rposition(|part| matches!(part.kind, Kind::Name));
-        let long = parts.iter().rposition(is_name_part);
-        let old = short.and_then(|at| parts.get(at)).and_then(name_in);
-        match name {
-            Some(name) if is_name(name) => {
-                self.check_name(thing, name, old.as_deref())?;
-                self.remove_parts_that(thing, is_name_part)?;
-                let core = format!("#{name}");
-                let is_only = old
-                    .as_ref()
-                    .is_some_and(|old| old != name && self.tree.names().get(old) == Some(&1));
-                let parts = &self.thing(thing)?.parts;
-                let short = parts
-                    .iter()
-                    .rposition(|part| matches!(part.kind, Kind::Name));
-                if let Some(at) = short {
-                    self.set_core(thing, at, &core)?;
-                } else {
-                    // The macro only takes a cached scene at the start.
-                    let first = parts.first().map(|part| &part.kind);
-                    let at = usize::from(matches!(first, Some(Kind::Scene { cached: true })));
-                    self.insert_part(thing, at, &core, None)?;
-                }
-                if let Some(old) = old.filter(|_| is_only) {
-                    self.point_to(&old, name)?;
-                }
-                Ok(())
+        let Some(name) = name.filter(|name| !name.is_empty()) else {
+            for name in self.short_names(thing)? {
+                self.check_goes(thing, &name)?;
             }
-            Some(name) => {
-                let value = quote(name);
-                if let Some(at) = long {
-                    let key = self.thing(thing)?.parts.get(at).map(Part::key);
-                    let core = format!("{}({value})", key.as_deref().unwrap_or(NAME));
-                    return self.set_core(thing, at, &core);
-                }
-                let at = short.map_or(0, |at| at.saturating_add(1));
-                self.insert_part(thing, at, &format!("{NAME}({value})"), None)
-            }
-            None => {
-                let names = self.tree.names();
-                let pointed = self.tree.pointed_names();
-                let own = parts.iter().filter(|part| matches!(part.kind, Kind::Name));
-                let is_needed =
-                    |name: String| names.get(&name) == Some(&1) && pointed.contains(&name);
-                if own.filter_map(name_in).any(is_needed) {
-                    return Err(EditError::NameIsNeeded(thing));
-                }
-                self.remove_parts_that(thing, |part| {
-                    matches!(part.kind, Kind::Name) || is_name_part(part)
-                })
-            }
+            let is_any = |part: &Part| matches!(part.kind, Kind::Name) || is_name_part(part);
+            return self.remove_names(thing, is_any);
+        };
+        let old = self.short_names(thing)?.pop();
+        if is_name(name) && self.is_free(thing, name, old.as_deref())? {
+            self.set_short_name(thing, name, old)
+        } else {
+            self.set_long_name(thing, name)
         }
     }
 
-    /// Refuses a name of another thing when something points to one of the two.
-    fn check_name(&self, thing: ThingId, new: &str, old: Option<&str>) -> Result<(), EditError> {
-        if old == Some(new) || !self.tree.names().contains_key(new) {
-            return Ok(());
+    /// Returns the names of a thing behind `#`. The last one counts.
+    fn short_names(&self, thing: ThingId) -> Result<Vec<String>, EditError> {
+        let parts = self.thing(thing)?.parts.iter();
+        let names = parts.filter(|part| matches!(part.kind, Kind::Name));
+        Ok(names.filter_map(name_in).collect())
+    }
+
+    fn place_of(
+        &self,
+        thing: ThingId,
+        is_wanted: impl Fn(&Part) -> bool,
+    ) -> Result<Option<usize>, EditError> {
+        Ok(self.thing(thing)?.parts.iter().rposition(is_wanted))
+    }
+
+    fn short_name_at(&self, thing: ThingId) -> Result<Option<usize>, EditError> {
+        self.place_of(thing, |part| matches!(part.kind, Kind::Name))
+    }
+
+    /// Returns where a name can come in a thing that has none. The macro of Bevy only takes a cached
+    /// scene at the start.
+    fn first_place(&self, thing: ThingId) -> Result<usize, EditError> {
+        let first = self.thing(thing)?.parts.first().map(|part| &part.kind);
+        let is_cached = matches!(first, Some(Kind::Scene { cached: true }));
+        Ok(usize::from(is_cached))
+    }
+
+    /// Finds another thing with this name behind `#`.
+    fn other_with(&self, thing: ThingId, name: &str) -> Option<ThingId> {
+        let mut names = self
+            .tree
+            .parts_with(|part| matches!(part.kind, Kind::Name))
+            .filter(|(other, ..)| *other != thing);
+        names
+            .find(|(_, _, part)| name_in(part).as_deref() == Some(name))
+            .map(|(other, ..)| other)
+    }
+
+    /// Whether every value still points to its own thing when this one gets the name.
+    fn is_free(&self, thing: ThingId, new: &str, old: Option<&str>) -> Result<bool, EditError> {
+        if old == Some(new) {
+            return Ok(true);
         }
         let pointed = self.tree.pointed_names();
-        if pointed.contains(new) || old.is_some_and(|old| pointed.contains(old)) {
-            return Err(EditError::NameIsTaken(thing));
-        }
-        Ok(())
+        let is_old_pointed = old.is_some_and(|old| pointed.contains(old));
+        // The values that point to the old name come along, and then two things have the new one.
+        let is_mixed_up = is_old_pointed && self.other_with(thing, new).is_some();
+        // A value can also look for a name that no thing has. An earlier name of this thing is its own.
+        let is_own = self.short_names(thing)?.iter().any(|own| own == new);
+        Ok((is_own || !pointed.contains(new)) && !is_mixed_up)
     }
 
-    fn remove_parts_that(
+    /// Refuses to take a name away that a value needs, or that two things have. Then nobody can say
+    /// which of the two a value means.
+    fn check_goes(&self, thing: ThingId, name: &str) -> Result<(), EditError> {
+        if !self.tree.pointed_names().contains(name) {
+            return Ok(());
+        }
+        Err(self
+            .other_with(thing, name)
+            .map_or(EditError::NameIsNeeded(thing), EditError::NameIsTaken))
+    }
+
+    /// Checks whether a part can go without a value that then points to nothing.
+    pub(crate) fn check_part_goes(&self, thing: ThingId, at: usize) -> Result<(), EditError> {
+        let part = self.thing(thing)?.parts.get(at);
+        let name = part.filter(|part| matches!(part.kind, Kind::Name));
+        let Some(name) = name.and_then(name_in) else {
+            return Ok(());
+        };
+        let names = self.short_names(thing)?;
+        if names.iter().filter(|own| **own == name).count() > 1 {
+            return Ok(());
+        }
+        self.check_goes(thing, &name)
+    }
+
+    /// Writes the name behind `#`, and lets the values follow.
+    fn set_short_name(
+        &mut self,
+        thing: ThingId,
+        name: &str,
+        old: Option<String>,
+    ) -> Result<(), EditError> {
+        let old = old.filter(|old| old != name);
+        if let Some(old) = &old
+            && let Some(other) = self.other_with(thing, old)
+            && self.tree.pointed_names().contains(old)
+        {
+            return Err(EditError::NameIsTaken(other));
+        }
+        let core = format!("#{name}");
+        if let Some(at) = self.short_name_at(thing)? {
+            self.set_core(thing, at, &core)?;
+        } else if let Some(at) = self.place_of(thing, is_name_part)? {
+            self.set_core(thing, at, &core)?;
+        } else {
+            let at = self.first_place(thing)?;
+            self.insert_part(thing, at, &core, None)?;
+        }
+        self.remove_names(thing, is_name_part)?;
+        // An earlier name of the same thing can be the new one.
+        while let Some(last) = self.short_name_at(thing)?
+            && let parts = self.thing(thing)?.parts.iter().take(last)
+            && let Some(at) = parts.into_iter().position(|part| {
+                matches!(part.kind, Kind::Name) && name_in(part).as_deref() == Some(name)
+            })
+        {
+            self.remove_but_comments(thing, at)?;
+        }
+        old.map_or(Ok(()), |old| self.point_to(&old, name))
+    }
+
+    /// Writes the name in the component `Name`, behind the short one.
+    fn set_long_name(&mut self, thing: ThingId, name: &str) -> Result<(), EditError> {
+        let short = self.short_name_at(thing)?;
+        let value = quote(name);
+        if let Some(at) = self.place_of(thing, is_name_part)?
+            && short.is_none_or(|short| short < at)
+        {
+            let key = self.thing(thing)?.parts.get(at).map(Part::key);
+            let core = format!("{}({value})", key.as_deref().unwrap_or(NAME));
+            return self.set_core(thing, at, &core);
+        }
+        // The last name counts, so one before the short name would not.
+        self.remove_names(thing, is_name_part)?;
+        let at = match self.short_name_at(thing)? {
+            Some(at) => at.saturating_add(1),
+            None => self.first_place(thing)?,
+        };
+        self.insert_part(thing, at, &format!("{NAME}({value})"), None)
+    }
+
+    /// Removes names, and keeps what somebody wrote beside them.
+    fn remove_names(
         &mut self,
         thing: ThingId,
         is_wanted: impl Fn(&Part) -> bool,
     ) -> Result<(), EditError> {
-        while let Some(at) = self.thing(thing)?.parts.iter().rposition(&is_wanted) {
-            self.remove_part(thing, at)?;
+        while let Some(at) = self.place_of(thing, &is_wanted)? {
+            self.remove_but_comments(thing, at)?;
         }
         Ok(())
     }

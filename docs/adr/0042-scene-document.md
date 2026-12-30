@@ -64,8 +64,10 @@ read its code and ran it. It is made for a game that loads its own files:
    came and moved, which parts changed and which things went. The 3D view applies those, in that order.
 9. **A file that another program changed** is read again as a step by `AnotherProgram`, when nothing is
    unsaved. So undo works over it. With unsaved edits the app gets the steps that are in the way, and
-   the person chooses. A save looks at the file just before it replaces it, and stops when the contents
-   are not what we last read or wrote.
+   the person chooses, also when the file is no scene and no text any more. A save looks at the file just
+   before it replaces it, and stops when the contents are not what we last read or wrote. What a save on its
+   way writes counts as ours, also after a crash. A file that went away and comes back, as with another
+   branch in Git, is taken without a question when nobody edited the scene in between.
 10. **Recovery data** holds the document with its numbers, the whole list and what the file had. It lies in
     the data folder of the user ([ADR 0032](0032-fixed-from-the-first-release.md)), with a version and
     a checksum. Every step is tried when it opens. Steps that do not fit are dropped, the scene stays,
@@ -117,12 +119,16 @@ line for the log. When Bevy has its loader, the project changes one line, and th
 - A thing that was renamed, moved and changed at once outside the app can come back as a new one. The
   selection then loses it. The scene itself is right.
 - A value such as `Link(#Door)` finds its thing by the name behind `#`, in the whole file. So a rename, a copy
-  or a paste keeps it on the same thing. A rename to a name that is taken is refused when something points to
-  one of the two, and so is taking away a name that something points to.
+  or a paste keeps it on the same thing. A person always gets the name that was asked for: when a value would
+  then point to another thing, the name stands in `Name("Door")` and the word behind `#` stays. Two edits are
+  refused with a reason: taking away a name that a value needs, and changing one that two things have
+  while a value points to it, because nobody can say which of the two is meant.
 - A template can have the values `size` and `@size`. A way to a value names the second with its `@`.
 - An edit writes the line ends that the file has, also for what comes from the clipboard.
 - The crate knows no types. It checks that a value can be read, and the engine checks that it fits. When a
-  value is changed inside one that the file leaves out, the engine has to give the whole outer value,
-  because only it knows the defaults (`EditError::ValueNotWritten`).
+  value is changed inside one that the file leaves out, the crate asks for the whole outer value through
+  `Types`, because only the engine knows the defaults. So `translation.y` works on a thing whose file has
+  only `Transform`. When the engine does not know the type either, the edit is refused
+  (`EditError::ValueNotWritten`).
 - Values from play that you keep (point 6 of ADR 0020) are not in this list yet. The list for edits outside a
   scene, also for changed code and asset files (point 5), is not built.

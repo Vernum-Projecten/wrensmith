@@ -17,7 +17,7 @@ use super::super::key::NAMED_KEYS;
 use super::super::{
     Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Loaded,
     Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question,
-    Reason, ReasonCode, Refusal, Scroll, Text, ViewSize,
+    Reason, ReasonCode, Refusal, Scroll, Text, UnsavedEdits, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -35,7 +35,11 @@ pub(super) struct Sample {
     renew: fn(&[u8]) -> Option<Vec<u8>>,
 }
 
-fn sample<T: Serialize + DeserializeOwned>(name: &'static str, kind: Kind, value: &T) -> Sample {
+pub(super) fn sample<T: Serialize + DeserializeOwned>(
+    name: &'static str,
+    kind: Kind,
+    value: &T,
+) -> Sample {
     Sample {
         name,
         kind,
@@ -45,11 +49,11 @@ fn sample<T: Serialize + DeserializeOwned>(name: &'static str, kind: Kind, value
     }
 }
 
-fn question<Q: Question>(question: Q) -> Sample {
+pub(super) fn question<Q: Question>(question: Q) -> Sample {
     sample(Q::NAME, Kind::Question, &question.into_any())
 }
 
-fn path(text: &str) -> PathInProject {
+pub(super) fn path(text: &str) -> PathInProject {
     text.to_owned().try_into().expect("a path")
 }
 
@@ -61,15 +65,22 @@ fn point(x: f32, y: f32) -> Point {
     Point::new(x, y).expect("a place")
 }
 
-fn text(text: &str) -> Text {
+pub(super) fn text(text: &str) -> Text {
     Text::new(text).expect("a short text")
 }
 
 pub(super) fn samples() -> Vec<Sample> {
-    [greetings(), questions(), inputs(), from_the_engine()]
-        .into_iter()
-        .flatten()
-        .collect()
+    let scenes = super::recorded_scenes::samples();
+    [
+        greetings(),
+        questions(),
+        inputs(),
+        from_the_engine(),
+        scenes,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn greetings() -> Vec<Sample> {
@@ -127,13 +138,19 @@ fn questions() -> Vec<Sample> {
     let folder = ProjectFolder::try_from(folder).expect("a complete path");
     let scene = path("assets/village.bsn");
     vec![
-        question(OpenProject { folder }),
-        question(CloseProject {}),
+        question(OpenProject {
+            folder,
+            unsaved: UnsavedEdits::Keep,
+        }),
+        question(CloseProject {
+            unsaved: UnsavedEdits::ThrowAway,
+        }),
         question(LoadScene {
             scene: scene.clone(),
         }),
         question(CloseScene {
             scene: scene.clone(),
+            unsaved: UnsavedEdits::Keep,
         }),
         question(End {}),
         sample("done", Kind::Answer, &Done::new()),
@@ -210,7 +227,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 44] = [
+const REASONS: [ReasonCode; 65] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -255,6 +272,27 @@ const REASONS: [ReasonCode; 44] = [
     ReasonCode::GraphicsMemoryFull,
     ReasonCode::GraphicsFailed,
     ReasonCode::SystemRefused,
+    ReasonCode::ShownAsChildren,
+    ReasonCode::TextRefused,
+    ReasonCode::ThingGone,
+    ReasonCode::PartGone,
+    ReasonCode::PartIsThere,
+    ReasonCode::NotAPart,
+    ReasonCode::NotARelationship,
+    ReasonCode::NameIsTaken,
+    ReasonCode::NameIsNeeded,
+    ReasonCode::NoValues,
+    ReasonCode::NoSuchValue,
+    ReasonCode::ValuesAroundUnknown,
+    ReasonCode::NotTheLast,
+    ReasonCode::IntoItself,
+    ReasonCode::NothingNamed,
+    ReasonCode::UndoLost,
+    ReasonCode::WorkDamaged,
+    ReasonCode::WorkFromNewer,
+    ReasonCode::WorkNotKept,
+    ReasonCode::TextNotReadable,
+    ReasonCode::SpritesMisplaced,
 ];
 
 fn from_the_engine() -> Vec<Sample> {
@@ -332,6 +370,18 @@ fn from_the_engine() -> Vec<Sample> {
             },
         ),
         refusal("scene_not_open", Refusal::SceneNotOpen),
+        refusal(
+            "has_unsaved_edits",
+            Refusal::HasUnsavedEdits {
+                scenes: vec![path("assets/a.bsn")],
+            },
+        ),
+        refusal(
+            "open_as",
+            Refusal::OpenAs {
+                scene: path("assets/a.bsn"),
+            },
+        ),
         sample("asked", Kind::Goodbye, &Leaving::Asked),
         sample("no_graphics", Kind::Goodbye, &Leaving::NoGraphics),
     ]
@@ -377,7 +427,7 @@ fn frame(sample: &Sample) -> Vec<u8> {
 
 /// The message that holds a path of the system.
 fn is_only_for_unix(name: &str) -> bool {
-    name == "open_project"
+    matches!(name, "open_project" | "keep_work")
 }
 
 #[test]
