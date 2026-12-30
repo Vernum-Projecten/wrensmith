@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::thread;
 use std::time::Duration;
 
 use bevy::camera::{Camera2d, Projection};
 use bevy::ecs::query::With;
 use bevy::math::{Vec2, Vec3};
-use bevy::time::TimeUpdateStrategy;
 use wrensmith_link::message::{
     Amount, Button, CameraMove, CameraPlace, CameraStand, Input, Key, PathInProject, Point,
     Position, Scroll, ViewChange, ViewSide,
@@ -258,9 +258,6 @@ fn it_goes_faster_from_far_away() {
     let mut ways = Vec::new();
     for distance in [10.0, 1000.0] {
         let mut table = table();
-        // The camera is smooth in time, so the way depends on the clock.
-        let round = TimeUpdateStrategy::ManualDuration(Duration::from_millis(16));
-        table.app.insert_resource(round);
         let place = |z| Position::new(0.0, 0.0, z).expect("a place");
         let stand = CameraStand {
             at: place(distance),
@@ -272,7 +269,12 @@ fn it_goes_faster_from_far_away() {
         let from = Vec2::new(100.0, 100.0);
         table.hear(&[to(from), button(Button::Middle, true)]);
         table.hear(&[to(from + Vec2::new(100.0, 0.0))]);
-        table.rounds(20);
+        // Bevy asks the system for the time here. A pointer that moved just before would let the view
+        // slide on.
+        for _ in 0..20 {
+            table.rounds(1);
+            thread::sleep(Duration::from_millis(10));
+        }
         table.hear(&[button(Button::Middle, false)]);
         table.rest();
         let slid = table.eye().translation.distance(start);
