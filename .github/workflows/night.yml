@@ -60,6 +60,18 @@ jobs:
         run: cargo build --release --locked --workspace
       - name: Tests on that build, with much random input
         run: cargo nextest run --release --locked --workspace --no-fail-fast
+      # No limit of the engine may refuse a model that Bevy shows, and the view rests (ADR 0039).
+      - name: Show every model of the examples of Bevy
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          bevy="$(cargo pkgid bevy)"
+          sources="$RUNNER_TEMP/bevy"
+          git clone --depth 1 --branch "v${bevy##*[@#]}" --filter=blob:none --sparse \
+            https://github.com/bevyengine/bevy "$sources"
+          git -C "$sources" sparse-checkout set assets
+          BEVY_SOURCES="$sources" cargo nextest run --release --locked -p wrensmith_engine \
+            --lib --run-ignored only
       - name: Start, end and crash the real app
         # A test that fails does not hide what the app itself does.
         if: ${{ !cancelled() }}
