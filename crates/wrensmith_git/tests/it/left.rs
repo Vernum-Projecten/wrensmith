@@ -10,8 +10,8 @@ use std::thread;
 
 use wrensmith_git::{LeftState, Problem};
 
-use crate::support::{Answer, App, Game, listed, problem, quiet, throw, told, whole};
-use crate::throwing::{Everything, left_with};
+use crate::support::{Answer, App, Game, listed, problem, quiet, told};
+use crate::throwing::left_with;
 
 fn note_of(app: &App, folder: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let name = folder.file_name().ok_or("a name")?;
@@ -229,6 +229,9 @@ fn a_second_file_of_macos_is_no_work_of_the_person() -> Answer {
 #[test]
 fn a_folder_that_nobody_may_write_in_goes_too() -> Answer {
     use std::os::unix::fs::PermissionsExt as _;
+
+    use crate::support::{throw, whole};
+    use crate::throwing::Everything;
     let app = App::new()?;
     let game = app.game()?;
     game.write("new/a", "1\n")?;
