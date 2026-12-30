@@ -32,6 +32,7 @@ use super::document::{Document, parse};
 use super::files::Files;
 use super::{Problems, ReaderWords, ScenePlugin, Scenes, add, close, close_all, read, show_open};
 use crate::pace::Redraw;
+use crate::trouble::Trouble;
 use crate::view::{ViewCamera, ViewPlugin};
 
 type Outcome = Result<(), Box<dyn Error>>;
@@ -234,9 +235,8 @@ fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() {
     // Another scene and back, and the document is still whole.
     add(app.world_mut(), &path("assets/b.bsn"), document("#Other"));
     assert!(show_open(app.world_mut(), &file));
-    let world = app.world_mut();
-    let syntax = world.remove_resource::<jackdaw_bsn::SceneBsnAst>();
-    let text = jackdaw_bsn::emit_scene(&syntax.expect("the open document"));
+    let document = super::shown::take(app.world_mut());
+    let text = document.write().unwrap_or_else(|error| panic!("{error:?}"));
     for part in [
         "village::Goblin",
         "hunger: 3",
@@ -258,6 +258,96 @@ fn a_value_that_does_not_fit_is_told() {
     assert_eq!(names(&mut app), ["Bent"]);
     let told = problems(&app);
     assert!(told.iter().any(|text| text.contains("size")), "{told:?}");
+    let mut hears = |scene: &str, words: &[&str]| {
+        let earlier = problems(&app).len();
+        add(app.world_mut(), &path("assets/b.bsn"), document(scene));
+        let told: Vec<_> = problems(&app).into_iter().skip(earlier).collect();
+        assert_eq!(told.len(), words.len(), "{scene}: {told:?}");
+        for word in words {
+            assert!(told.iter().any(|text| text.contains(word)), "{told:?}");
+        }
+    };
+    let (look, vector) = ("bevy_camera::visibility::Visibility", "glam::Vec3");
+    // The name of a part that is left out can stand in a warning about another one.
+    let bent = format!("#A {vector} {{ x: 1.0 }} {TRANSFORM} {{ translation: 3 }}");
+    hears(&bent, &["no components", "an authored value"]);
+    hears(&format!("#A {vector}"), &["no components"]);
+    hears(&format!("#A {TRANSFORM}::foo"), &["has no choices"]);
+    hears(&format!("#A {look} {{ x: 1 }}"), &["no values with names"]);
+    hears(
+        &format!("#A {look}::Hidden {{ x: 1 }}"),
+        &["no such choice"],
+    );
+    hears(&format!("#A {look}::Hiden"), &["Hiden"]);
+    hears(&format!("#A {look}(1)"), &["not a tuple struct"]);
+    hears(&format!("#A {look}::Hidden(1)"), &["Hidden"]);
+    hears(
+        "#A bevy_ecs::name::Name { x: 1 }",
+        &["no values with names"],
+    );
+    let lens = "bevy_camera::projection::Projection::Perspective";
+    hears(&format!("#A {lens} {{ x: 1 }}"), &["no such choice"]);
+    hears(&format!("#A {look}::Hidden {TRANSFORM}"), &[]);
+}
+
+#[test]
+fn the_user_hears_that_there_are_more_problems() {
+    let mut all = Problems::default();
+    let mut add = |number: u32| {
+        all.add(
+            None,
+            Trouble::new(ReasonCode::FileMissing, number.to_string()),
+        );
+    };
+    (0..100).for_each(&mut add);
+    // This one is known already.
+    add(7);
+    assert_eq!(all.waiting().count(), 100);
+    (100..150).for_each(|number| {
+        all.add(
+            None,
+            Trouble::new(ReasonCode::FileMissing, number.to_string()),
+        );
+    });
+    assert_eq!(all.waiting().count(), 101);
+    let last = all.waiting().last();
+    let Some(Event::Problem { reason, .. }) = last else {
+        panic!("{last:?}");
+    };
+    let more = Reason::new(ReasonCode::MoreProblems).with("100");
+    assert_eq!(reason.as_ref(), Some(&more));
+}
+
+/// The reader makes `Children` of all of them, and writing that would change the scene.
+#[test]
+fn a_scene_with_another_relationship_is_not_written() {
+    let mut app = app();
+    let text = "#A village::Riders [ #B village::Horse ] Children [ #C ]";
+    let file = path("assets/a.bsn");
+    let refused = |document: &Document| match document.write() {
+        Err(trouble) => match trouble.into_event(None) {
+            Event::Problem { reason, .. } => reason.expect("a reason"),
+            other => panic!("{other:?}"),
+        },
+        Ok(text) => panic!("{text}"),
+    };
+    let reason = Reason::new(ReasonCode::OtherRelationships).with("village::Riders");
+    let riders = document(text);
+    assert_eq!(refused(&riders), reason);
+    add(app.world_mut(), &file, riders);
+    let told = problems(&app);
+    assert!(told.iter().any(|text| text.contains("Riders")), "{told:?}");
+    let back = super::shown::take(app.world_mut());
+    assert_eq!(refused(&back), reason, "it was in the view");
+    for fine in [
+        "#A Children [ #B ]",
+        "#A bevy_ecs::hierarchy::Children [ #B a::C { d: e::F, g: [h, i] } ]",
+        "#A a::B { v: [1] } bevy::prelude::Children [ a::C(1) ]",
+    ] {
+        assert!(document(fine).other_relationships.is_empty(), "{fine}");
+    }
+    let nested = document("#A Children [ #B a::Many<b::C> [ #D ] ]");
+    assert_eq!(refused(&nested).values.len(), 1);
 }
 
 #[test]

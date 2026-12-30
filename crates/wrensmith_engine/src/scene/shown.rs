@@ -11,7 +11,8 @@ use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
 use bevy::ecs::resource::{IsResource, Resource};
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
-use bevy::reflect::{TypeRegistration, TypeRegistry};
+use bevy::reflect::enums::VariantInfo;
+use bevy::reflect::{TypeInfo, TypeRegistration, TypeRegistry};
 use jackdaw_bsn::{
     BsnSceneAssets, DocumentOnlyTypes, SceneBsnAst, UnresolvedTypes, load_bsn_document,
 };
@@ -19,7 +20,7 @@ use tracing::error;
 use wrensmith_link::message::{PathInProject, Reason, ReasonCode};
 
 use super::Files;
-use super::document::{Document, Part};
+use super::document::{Document, Part, Values};
 use super::problems::{self, Problems};
 use crate::trouble::Trouble;
 use crate::view::{self, Stand};
@@ -31,6 +32,8 @@ const MOST_NAMES: usize = 10;
 #[derive(Debug, Default, Resource)]
 pub(crate) struct ShownScene {
     roots: Vec<Entity>,
+    /// Goes back into the document, see [`Document`].
+    other_relationships: BTreeSet<String>,
 }
 
 impl ShownScene {
@@ -51,6 +54,8 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
         std::iter::empty::<String>().collect(),
     ));
     problems::forget_words_of_the_reader();
+    let relationships = document.explain_relationships();
+    let other_relationships = document.other_relationships;
     let loaded = load_bsn_document(world, document.syntax);
     remove_resources(world, &loaded.entities);
     let roots = loaded
@@ -58,23 +63,19 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
         .into_iter()
         .filter(|thing| world.get::<ChildOf>(*thing).is_none())
         .collect();
-    world.insert_resource(ShownScene { roots });
+    world.insert_resource(ShownScene {
+        roots,
+        other_relationships,
+    });
     let mut problems = world.resource_mut::<Problems>();
-    problems.start_scene();
-    for trouble in left_out.explain() {
+    problems.start_scene(path);
+    for trouble in left_out.explain().into_iter().chain(relationships) {
         problems.add(Some(path.clone()), trouble);
     }
     for words in problems::words_of_the_reader() {
-        // It says this for some of them too.
-        if left_out
-            .no_components
-            .iter()
-            .any(|name| words.contains(name))
-        {
-            continue;
+        if !left_out.are_told_by(&words) {
+            problems.add(Some(path.clone()), refused_value(words));
         }
-        let trouble = Trouble::new(ReasonCode::ValueRefused, words.clone()).with(&words);
-        problems.add(Some(path.clone()), trouble);
     }
     match world.run_system_cached(view::first_stand) {
         Ok(stand) => view::look(world, stand),
@@ -98,7 +99,10 @@ pub(super) fn take(world: &mut World) -> Document {
     world.insert_resource(BsnSceneAssets::default());
     world.insert_resource(UnresolvedTypes::default());
     view::look(world, Stand::default());
-    Document { syntax }
+    Document {
+        syntax,
+        other_relationships: shown.other_relationships,
+    }
 }
 
 /// What stands in the file and is not in the view.
@@ -108,6 +112,8 @@ struct LeftOut {
     no_components: BTreeSet<String>,
     templates: BTreeSet<String>,
     scenes: BTreeSet<String>,
+    /// The values that the reader leaves out without a word.
+    misfits: BTreeSet<String>,
 }
 
 impl LeftOut {
@@ -116,8 +122,12 @@ impl LeftOut {
         let mut left_out = Self::default();
         for part in document.parts() {
             let _ = match part {
-                Part::Component(name) => match find_type(&registry, &name) {
-                    Some(kind) if is_component(kind) => false,
+                Part::Component(name, values) => match find_type(&registry, &name) {
+                    Some((kind, choice)) if is_component(kind) => {
+                        let misfit = find_misfit(kind, choice, &name, &values);
+                        left_out.misfits.extend(misfit);
+                        false
+                    }
                     Some(_) => left_out.no_components.insert(name),
                     None => left_out.unknown.insert(name),
                 },
@@ -152,17 +162,73 @@ impl LeftOut {
                  file."
             )
         });
+        let misfits = self.misfits.iter().cloned().map(refused_value);
         [unknown, no_components, templates, scenes]
             .into_iter()
             .flatten()
+            .chain(misfits)
             .collect()
+    }
+
+    /// Whether the reader says of a part that it is no component, which we say ourselves.
+    fn are_told_by(&self, words: &str) -> bool {
+        let part = words.strip_prefix("cannot apply '");
+        let part = part.and_then(|part| part.split_once("': "));
+        let Some((name, "not a reflectable component" | "no ReflectDefault registered")) = part
+        else {
+            return false;
+        };
+        let mut left_out = self.no_components.iter();
+        // It names the type of a choice without the choice.
+        left_out.any(|part| {
+            let choice = part.strip_prefix(name);
+            choice.is_some_and(|choice| choice.is_empty() || choice.starts_with("::"))
+        })
     }
 }
 
-/// Finds a type, or the type that this is a choice of.
-fn find_type<'a>(registry: &'a TypeRegistry, name: &str) -> Option<&'a TypeRegistration> {
+fn refused_value(words: String) -> Trouble {
+    Trouble::new(ReasonCode::ValueRefused, words.clone()).with(&words)
+}
+
+/// Finds a type, or the type that this is a choice of, with the name of the choice.
+fn find_type<'a, 'b>(
+    registry: &'a TypeRegistry,
+    name: &'b str,
+) -> Option<(&'a TypeRegistration, Option<&'b str>)> {
     let find = |name| registry.get_with_type_path(name);
-    find(name).or_else(|| name.rsplit_once("::").and_then(|(owner, _)| find(owner)))
+    let choice = || {
+        let (owner, choice) = name.rsplit_once("::")?;
+        Some((find(owner)?, Some(choice)))
+    };
+    find(name).map(|kind| (kind, None)).or_else(choice)
+}
+
+/// Finds values that cannot belong to a component, and about which the reader says nothing.
+fn find_misfit(
+    kind: &TypeRegistration,
+    choice: Option<&str>,
+    name: &str,
+    values: &Values,
+) -> Option<String> {
+    let owner = kind.type_info().type_path();
+    let Some(choice) = choice else {
+        let has_names = matches!(kind.type_info(), TypeInfo::Struct(_));
+        return (!has_names && matches!(values, Values::Named(_)))
+            .then(|| format!("cannot apply '{name}': it has no values with names"));
+    };
+    let TypeInfo::Enum(choices) = kind.type_info() else {
+        return Some(format!("cannot apply '{name}': '{owner}' has no choices"));
+    };
+    // The reader names a choice that is not there, but not when it has values with names.
+    let (Values::Named(names), choice) = (values, choices.variant(choice)) else {
+        return None;
+    };
+    let Some(VariantInfo::Struct(fields)) = choice else {
+        return Some(format!("cannot apply '{name}': no such choice with names"));
+    };
+    let wrong = names.iter().find(|name| fields.field(name).is_none())?;
+    Some(format!("unknown field '{wrong}' on '{name}'"))
 }
 
 /// Whether a thing can have it. Bevy keeps a resource as a component of a thing of its own, and
@@ -182,7 +248,7 @@ fn remove_resources(world: &mut World, things: &[Entity]) {
     }
 }
 
-fn tell_names(
+pub(super) fn tell_names(
     code: ReasonCode,
     names: &BTreeSet<String>,
     text: impl FnOnce(&str) -> String,

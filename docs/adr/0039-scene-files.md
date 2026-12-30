@@ -81,5 +81,8 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
 - It does not use another scene as a base (`:"tree.bsn"`), and no templates (`@Tree`). Both stay in
   the document, and the user hears that the view lacks them.
 - It gives no line for a mistake. We read the text once more with its own signs to find it.
+- It makes `Children` of every relationship and forgets the name, such as `village::Riders`. The
+  view shows such a scene, the user hears it, and the engine refuses to write it as text until the
+  reader keeps the name.
 - Saving a scene has to keep the unknown parts too. A test shows that they are still there when
   the document is written as text. Comments and spaces were not tested.

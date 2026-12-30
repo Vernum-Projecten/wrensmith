@@ -43,19 +43,32 @@ pub(super) fn add_to(app: &mut App) {
 pub(crate) struct Problems {
     known: BTreeSet<(Option<PathInProject>, String)>,
     waiting: VecDeque<Event>,
+    /// Whether the user knows that there are more.
+    has_more: bool,
+    scene: Option<PathInProject>,
 }
 
 impl Problems {
     pub(crate) fn add(&mut self, file: Option<PathInProject>, trouble: Trouble) {
         let known = (file.clone(), trouble.text.clone());
-        if self.known.len() < MOST && self.known.insert(known) {
+        if self.known.contains(&known) {
+            return;
+        }
+        if self.known.len() < MOST {
+            self.known.insert(known);
             self.waiting.push_back(trouble.into_event(file));
+        } else if !std::mem::replace(&mut self.has_more, true) {
+            let text = format!("There are more than {MOST} problems. These are the first ones.");
+            let more = Trouble::new(ReasonCode::MoreProblems, text).with(&MOST.to_string());
+            self.waiting.push_back(more.into_event(self.scene.clone()));
         }
     }
 
     /// Lets the problems of an earlier scene be told again, because this scene has them too.
-    pub(super) fn start_scene(&mut self) {
+    pub(super) fn start_scene(&mut self, scene: &PathInProject) {
         self.known.clear();
+        self.has_more = false;
+        self.scene = Some(scene.clone());
     }
 
     /// Gives the app as many as it takes now.
@@ -177,7 +190,7 @@ impl<S: Subscriber> Layer<S> for ReaderWords {
         let mut message = Message::default();
         event.record(&mut message);
         if let Ok(mut words) = WORDS.lock()
-            && words.len() < MOST
+            && words.len() <= MOST
         {
             words.push(message.0);
         }

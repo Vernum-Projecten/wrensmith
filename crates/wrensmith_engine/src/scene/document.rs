@@ -1,17 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::io;
 
 use jackdaw_bsn::syntax::parse_stream::{ParseError, ParseStream};
 use jackdaw_bsn::syntax::span::Span;
 use jackdaw_bsn::syntax::types::BsnListRoot;
-use jackdaw_bsn::{BsnPatch, SceneBsnAst, parse_bsn_text};
+use jackdaw_bsn::{BsnPatch, SceneBsnAst, emit_scene, parse_bsn_text};
 use wrensmith_link::message::{PathInProject, ReasonCode, Refusal};
 use wrensmith_project::{PathError, ProjectRoot};
 
 use super::limits::{Beyond, LARGEST_SCENE, read_at_most};
+use super::shown::tell_names;
 use crate::trouble::Trouble;
 
 /// The deepest brackets in a scene, also the ones of a type inside a type. The reader and the
@@ -26,6 +28,8 @@ const MOST_PARTS: usize = 1_000_000;
 /// A scene as it stands in its file.
 pub(crate) struct Document {
     pub(super) syntax: SceneBsnAst,
+    /// The names of relationships that the reader keeps as `Children`.
+    pub(super) other_relationships: BTreeSet<String>,
 }
 
 /// Reads the file of a scene. It waits for the disk, so call it on a thread for that.
@@ -64,9 +68,12 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
 /// Turns the text of a scene into a document.
 pub(crate) fn parse(text: &str) -> Result<Document, Refusal> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    check_size(text)?;
+    let other_relationships = check_signs(text)?;
     match parse_bsn_text(text) {
-        Ok(syntax) => Ok(Document { syntax }),
+        Ok(syntax) => Ok(Document {
+            syntax,
+            other_relationships,
+        }),
         Err(error) => {
             let (trouble, line) =
                 find_mistake(text).unwrap_or_else(|| (broken(&error.to_string()), None));
@@ -158,10 +165,11 @@ fn line_after(text: &[u8]) -> u32 {
     u32::try_from(lines).unwrap_or(u32::MAX)
 }
 
-/// Refuses a scene that would take too much memory, with the line where it goes too far.
+/// Refuses a scene that would take too much memory, with the line where it goes too far. Returns
+/// the names of its relationships other than `Children`, which the reader forgets.
 ///
 /// The signs come from the reader itself, so a bracket in a text or a comment does not count.
-fn check_size(text: &str) -> Result<(), Refusal> {
+fn check_signs(text: &str) -> Result<BTreeSet<String>, Refusal> {
     use jackdaw_bsn::syntax::lex::Token;
     let too_much = |code, limit: usize, problem: String, line| {
         Err(Trouble::new(code, problem)
@@ -170,14 +178,28 @@ fn check_size(text: &str) -> Result<(), Refusal> {
     };
     let (mut depth, mut inside, mut parts) = (0_usize, 0_usize, 0_usize);
     let mut in_path = false;
+    // The last name that stands outside of all values.
+    let (mut path, mut relationships) = (String::new(), BTreeSet::new());
     for sign in Span::from(text) {
         // The reader finds this mistake again and explains it.
         let Ok(sign) = sign else {
-            return Ok(());
+            return Ok(relationships);
         };
         let token = &sign.token;
         if matches!(token, Token::LBrace | Token::LParen | Token::Less) {
             inside = inside.saturating_add(1);
+        }
+        if inside == 0 {
+            match token {
+                Token::Ident(name) if in_path => path.push_str(name),
+                Token::Ident(name) => path.clone_from(name),
+                Token::DoubleColon => path.push_str("::"),
+                Token::Greater => {}
+                Token::LBracket if !path.is_empty() && !is_children(&path) => {
+                    relationships.insert(std::mem::take(&mut path));
+                }
+                _ => path.clear(),
+            }
         }
         match token {
             Token::LBrace | Token::LBracket | Token::LParen | Token::Less => {
@@ -209,19 +231,54 @@ fn check_size(text: &str) -> Result<(), Refusal> {
             );
         }
     }
-    Ok(())
+    Ok(relationships)
+}
+
+fn is_children(relationship: &str) -> bool {
+    let of_bevy = relationship.starts_with("bevy") && relationship.ends_with("::Children");
+    relationship == "Children" || of_bevy
 }
 
 impl Document {
+    /// Writes the scene as text, with everything that the engine does not know.
+    ///
+    /// The reader makes `Children` of every relationship. Writing that would change the scene, so
+    /// such a document is refused.
+    #[cfg_attr(not(test), expect(dead_code, reason = "#95 saves scenes with it"))]
+    pub(crate) fn write(&self) -> Result<String, Trouble> {
+        self.explain_relationships()
+            .map_or_else(|| Ok(emit_scene(&self.syntax)), Err)
+    }
+
+    /// Explains why the scene cannot be written, when that is so.
+    pub(super) fn explain_relationships(&self) -> Option<Trouble> {
+        tell_names(
+            ReasonCode::OtherRelationships,
+            &self.other_relationships,
+            |names| {
+                format!(
+                    "The view shows these relationships as if they were `Children`: {names}. The \
+                     engine cannot save this scene, because they would get lost."
+                )
+            },
+        )
+    }
+
     /// Returns each part of the things in this scene that names a type, or another scene.
     pub(super) fn parts(&mut self) -> Vec<Part> {
         let mut patches = self.syntax.world.query::<&BsnPatch>();
         patches
             .iter(&self.syntax.world)
             .filter_map(|patch| match patch {
-                BsnPatch::Type(name) => Some(Part::Component(name.clone())),
-                BsnPatch::Struct(part) => Some(Part::Component(part.type_path.clone())),
-                BsnPatch::TupleStruct(part) => Some(Part::Component(part.type_path.clone())),
+                BsnPatch::Type(name) => Some(Part::Component(name.clone(), Values::None)),
+                BsnPatch::Struct(part) => {
+                    let names = part.fields.0.iter().map(|field| field.name.clone());
+                    let values = Values::Named(names.collect());
+                    Some(Part::Component(part.type_path.clone(), values))
+                }
+                BsnPatch::TupleStruct(part) => {
+                    Some(Part::Component(part.type_path.clone(), Values::Listed))
+                }
                 BsnPatch::Template(name, _) => Some(Part::Template(name.clone())),
                 BsnPatch::Base(scene) => Some(Part::OtherScene(scene.clone())),
                 BsnPatch::Name(_) | BsnPatch::Children(_) => None,
@@ -230,11 +287,21 @@ impl Document {
     }
 }
 
+/// How the values of a component are written.
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum Values {
+    None,
+    /// `{ name: value }`
+    Named(Vec<String>),
+    /// `(value)`
+    Listed,
+}
+
 /// What a thing in a scene is made of.
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum Part {
-    /// A component, by the name of its type.
-    Component(String),
+    /// A component, by the name of its type, and the values that it gets.
+    Component(String, Values),
     /// A template that makes components.
     Template(String),
     /// Another scene that this one starts from.
