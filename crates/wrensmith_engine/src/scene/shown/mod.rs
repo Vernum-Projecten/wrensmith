@@ -58,6 +58,24 @@ impl ShownScene {
         self.entities.contains_key(&top)
     }
 
+    /// Returns the thing of the scene that something in the world belongs to, such as a part of a
+    /// model.
+    pub(crate) fn thing_of(&self, entity: Entity, parents: &Query<&ChildOf>) -> Option<ThingId> {
+        let all = std::iter::once(entity).chain(parents.iter_ancestors(entity));
+        let mut things = all.filter_map(|entity| self.entities.get(&entity));
+        things.next().copied()
+    }
+
+    /// Returns what stands for a thing in the world.
+    pub(crate) fn entity_of(&self, thing: ThingId) -> Option<Entity> {
+        self.things.get(&thing).copied()
+    }
+
+    /// Whether something in the world stands for a thing itself.
+    pub(crate) fn is_thing(&self, entity: Entity) -> bool {
+        self.entities.contains_key(&entity)
+    }
+
     fn add_files(&self, files: HashSet<UntypedAssetId>) {
         if !files.is_empty() {
             let mut all = self.files.lock().unwrap_or_else(PoisonError::into_inner);

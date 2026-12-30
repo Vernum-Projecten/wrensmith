@@ -19,6 +19,7 @@ use wrensmith_scene::{Changes, Done, OpenScene, ThingId};
 use super::problems::Problems;
 use super::shown;
 use crate::pace::Redraw;
+use crate::select::Selected;
 
 /// The most things that one event names. After more, the app reads the scene again.
 const MOST_NAMED: usize = 10_000;
@@ -70,6 +71,11 @@ impl Scenes {
 
     pub(crate) fn get(&self, scene: &PathInProject) -> Option<&Opened> {
         self.all.iter().find(|opened| opened.path == *scene)
+    }
+
+    /// Returns the scene in the view.
+    pub(crate) fn shown(&self) -> Option<&PathInProject> {
+        self.shown.as_ref()
     }
 
     fn get_mut(&mut self, scene: &PathInProject) -> Option<&mut Opened> {
@@ -152,6 +158,8 @@ pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
     let mut scenes = world.resource_mut::<Scenes>();
     let at = scenes.all.iter().position(|opened| opened.path == *path)?;
     let closed = scenes.all.remove(at);
+    world.resource_mut::<Selected>().close(path);
+    let mut scenes = world.resource_mut::<Scenes>();
     scenes
         .waiting
         .retain(|event| !matches!(event, Event::SceneChanged { scene, .. } if scene == path));
@@ -165,6 +173,7 @@ pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
 /// Closes every scene, and returns them.
 pub(crate) fn close_all(world: &mut World) -> Vec<Opened> {
     let old = std::mem::take(&mut *world.resource_mut::<Scenes>());
+    *world.resource_mut::<Selected>() = Selected::default();
     if old.shown.is_some() {
         shown::take(world);
     }
@@ -195,6 +204,7 @@ pub(crate) fn edit<T, E>(
             shown::follow(world, path, opened.scene.document(), &changes);
             world.resource_mut::<Redraw>().ask();
         }
+        world.resource_mut::<Selected>().forget(path, &changes.removed);
         if is_different || !changes.is_empty() {
             scenes.tell_later(path, to_message(changes));
         }

@@ -55,6 +55,7 @@ features = [
   # The cameras of the view.
   "free_camera",
   "pan_orbit_camera",
+  "pan_orbit_gizmo",
 ]
 
 # `sysinfo` leaves out what macOS has packed or moved to the disk.
