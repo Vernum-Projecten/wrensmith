@@ -74,8 +74,9 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    Bevy cannot stop a loader, so only a new process gets rid of one. The app opens everything again
    but the scene that the engine named (`LastState::suspects`). The thread looks once a second, and
    up to every 50 ms when the engine could reach a limit before that. It counts with 8 GB a second.
-   A single step that takes more in that time is not caught. `sysinfo` gives the numbers, so we
-   have no `unsafe` for it. `WRENSMITH_ENGINE_MEMORY` lowers the limit, in MiB, and cannot raise it.
+   A single step that takes more in that time is not caught. What the system has packed or
+   moved to the disk counts too, because a full computer does that with the engine first. `sysinfo`
+   gives the numbers, and `libproc` the one that it lacks on macOS, so we have no `unsafe` for it. `WRENSMITH_ENGINE_MEMORY` lowers the limit, in MiB, and cannot raise it.
 7. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
    left out of the view, stays in the document, and the user hears which file it is. We ran three
    faults: a world that names itself grows for ever, a resource in it stays after the scene and

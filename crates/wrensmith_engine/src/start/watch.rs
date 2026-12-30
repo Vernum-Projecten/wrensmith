@@ -10,6 +10,8 @@ use std::process;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+use libproc::pid_rusage::{RUsageInfoV2, pidrusage};
 use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use tracing::{info, warn};
 use wrensmith_link::engine::Link;
@@ -153,10 +155,46 @@ impl Memory {
         let process = self.system.process(self.engine);
         let total = self.system.total_memory();
         Use {
-            engine: process.map_or(0, sysinfo::Process::memory),
+            engine: process.map_or(0, |process| process.memory().max(with_moved(process))),
             left: total.saturating_sub(self.system.used_memory()),
         }
     }
+}
+
+/// Returns the memory of this process with the part that is packed or on the disk.
+///
+/// A system that gets full moves memory away, and what is left in place then gets smaller while the
+/// engine takes more and more. `sysinfo` has one number for this, on Windows only.
+#[cfg(windows)]
+fn with_moved(process: &sysinfo::Process) -> u64 {
+    process.virtual_memory()
+}
+
+/// The same. The activity monitor of macOS shows this number.
+#[cfg(target_os = "macos")]
+fn with_moved(process: &sysinfo::Process) -> u64 {
+    let engine = i32::try_from(process.pid().as_u32()).ok();
+    let usage = engine.and_then(|engine| pidrusage::<RUsageInfoV2>(engine).ok());
+    usage.map_or(0, |usage| usage.ri_phys_footprint)
+}
+
+/// The same.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn with_moved(process: &sysinfo::Process) -> u64 {
+    let file = format!("/proc/{}/status", process.pid());
+    std::fs::read_to_string(file).map_or(0, |status| resident_and_swapped(&status))
+}
+
+/// Adds up the two numbers of Linux, which counts in KiB.
+#[cfg(any(test, not(any(windows, target_os = "macos"))))]
+fn resident_and_swapped(status: &str) -> u64 {
+    let number = |name: &str| {
+        let line = status.lines().find_map(|line| line.strip_prefix(name));
+        let number = line.and_then(|line| line.split_whitespace().next());
+        number.and_then(|number| number.parse::<u64>().ok())
+    };
+    let parts = ["VmRSS:", "VmSwap:"].into_iter().filter_map(number);
+    parts.fold(0, u64::saturating_add).saturating_mul(1024)
 }
 
 /// How much memory the engine has, and how much the whole computer has left.
@@ -212,7 +250,7 @@ impl Limits {
 mod tests {
     use std::time::Instant;
 
-    use super::{Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use};
+    use super::{Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use, resident_and_swapped};
 
     const GIBIBYTE: u64 = 1024 * MEBIBYTE;
 
@@ -246,6 +284,13 @@ mod tests {
         assert_eq!(limits.pause(uses(9 * GIBIBYTE, GIBIBYTE)), OFTEN);
         let between = limits.pause(uses(12 * GIBIBYTE, free));
         assert!(between > OFTEN && between < SELDOM, "{between:?}");
+    }
+
+    #[test]
+    fn what_linux_moved_to_the_disk_counts() {
+        let status = "Name:\tengine\nVmRSS:\t    2048 kB\nVmSwap:\t    1024 kB\n";
+        assert_eq!(resident_and_swapped(status), 3 * MEBIBYTE);
+        assert_eq!(resident_and_swapped(""), 0);
     }
 
     #[test]
