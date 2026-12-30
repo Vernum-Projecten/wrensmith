@@ -4,7 +4,8 @@
 # 0020: Every edit is a command
 
 Status: proposed, 2026-12-29. Decided when the first scene edit works in phase 1. The owner decided on
-2026-12-30 that it is code of our own ([ADR 0041](0041-no-jackdaw.md)).
+2026-12-30 that it is code of our own ([ADR 0041](0041-no-jackdaw.md)). `wrensmith_scene` has the commands and the list for scenes, and
+[ADR 0042](0042-scene-document.md) says how. The engine does not use them yet.
 
 ## Context
 
@@ -26,7 +27,8 @@ finished editor means changing every tool, so the model has to be there first.
 6. Values changed while playing join the list when you keep them.
 7. The list belongs to the open project and is kept for recovery after a crash.
    Checkpoints remain the way back over a longer time
-   ([ADR 0007](0007-git-checkpoints.md)).
+   ([ADR 0007](0007-git-checkpoints.md)). Each open scene has its own list
+   ([ADR 0042](0042-scene-document.md)).
 
 ## Consequences
 
