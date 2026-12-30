@@ -100,7 +100,7 @@ pub(super) fn end(ending: Ending, cx: &mut App) {
 }
 
 /// Someone asked for the end, and GPUI did not get to it yet.
-struct Quitting;
+pub(super) struct Quitting;
 
 impl Global for Quitting {}
 

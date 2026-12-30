@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
 use std::fs::{self, File, Metadata};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use wrensmith_process::{RequestError, Word};
 use wrensmith_project::{Access, move_to_free_place, save};
 
 use super::InCheckpoint;
+use super::at_once::{side_by_side, whole_folders};
 use super::note::{Note, remove_empty};
 use crate::names::RepoPath;
 use crate::on_disk::{OnDisk, true_name};
@@ -38,6 +40,8 @@ pub(super) struct Aside {
     top: PathBuf,
     note: Note,
     files: Vec<Taken>,
+    /// The folders that came here as a whole.
+    folders: Vec<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -62,35 +66,115 @@ impl Aside {
             top: top.to_owned(),
             note,
             files: Vec::new(),
+            folders: Vec::new(),
         })
     }
 
-    /// Moves a file or a link here. One that is gone already is no error.
-    pub(super) fn take(&mut self, path: &RepoPath) -> Result<(), GitError> {
-        let changed = || Problem::ChangedMeanwhile(vec![path.clone()]);
-        let place = path.below(&self.top).ok_or_else(changed)?;
-        let now = path.below(&self.note.folder().join(FILES));
-        let now = now.ok_or_else(changed)?;
-        if place.symlink_metadata().is_ok_and(|file| file.is_dir()) {
-            return Err(changed().into());
+    /// Moves files and links here. One that is gone already is no error. Afterwards, those in `coming` come.
+    pub(super) fn take_all(
+        &mut self,
+        paths: &BTreeSet<RepoPath>,
+        coming: &BTreeSet<&Path>,
+    ) -> Result<(), GitError> {
+        let going = paths.iter().map(|path| path.foreign().raw().as_path());
+        let for_good: BTreeSet<&Path> = going.filter(|path| !coming.contains(path)).collect();
+        for folder in whole_folders(&self.top, &for_good, coming) {
+            self.take_whole(folder, &for_good)?;
         }
+        let together = self.files.iter().map(|file| file.path.clone());
+        let together: BTreeSet<RepoPath> = together.collect();
+        let rest: Vec<&RepoPath> = paths
+            .iter()
+            .filter(|path| !together.contains(*path))
+            .collect();
+        let mut failed = None;
+        for taken in side_by_side(&rest, |path| self.take(path)) {
+            match taken {
+                Ok(taken) => self.files.extend(taken),
+                Err(error) => failed = failed.or(Some(error)),
+            }
+        }
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Moves a whole folder here. A file in it that is not in `for_good` goes back.
+    fn take_whole(&mut self, folder: PathBuf, for_good: &BTreeSet<&Path>) -> Result<(), GitError> {
+        let files = self.take_folder(&folder)?;
+        let (ours, others): (Vec<RepoPath>, Vec<RepoPath>) = files
+            .into_iter()
+            .partition(|path| for_good.contains(path.foreign().raw().as_path()));
+        if others.is_empty() && !ours.is_empty() {
+            self.folders.push(folder);
+        }
+        for path in &ours {
+            self.files.push(self.taken(path)?);
+        }
+        let mut stay = Vec::new();
+        // Somebody made these in the last moment.
+        for path in others {
+            if let Some(file) = self.put_back(&path)? {
+                self.files.push(file);
+                stay.push(path);
+            }
+        }
+        if stay.is_empty() {
+            Ok(())
+        } else {
+            Err(Problem::ChangedMeanwhile(stay).into())
+        }
+    }
+
+    /// Moves a whole folder here and returns what is in it. When it cannot move, nothing is.
+    fn take_folder(&self, folder: &Path) -> Result<Vec<RepoPath>, GitError> {
+        let now = self.note.folder().join(FILES).join(folder);
         if let Some(around) = now.parent() {
             fs::create_dir_all(around)?;
         }
-        match fs::rename(&place, &now) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-                return Err(Problem::OnAnotherDisk(vec![path.clone()]).into());
-            }
-            moved => moved?,
+        // On Windows a program that has a file in it open keeps it. Then the files move one by one.
+        if fs::rename(self.top.join(folder), &now).is_err() {
+            return Ok(Vec::new());
         }
-        self.files.push(Taken {
+        let folder = RepoPath::from_git(folder.as_os_str().as_encoded_bytes());
+        let files = self.note.folder().join(FILES);
+        Ok(OnDisk::at(&folder, &files, usize::MAX).files())
+    }
+
+    /// Puts a file back that is none of ours, or returns it when it has to stay here.
+    fn put_back(&self, path: &RepoPath) -> Result<Option<Taken>, GitError> {
+        let file = self.taken(path)?;
+        let is_back = put(&file.now, &file.place).unwrap_or(false);
+        Ok((!is_back).then_some(file))
+    }
+
+    fn taken(&self, path: &RepoPath) -> Result<Taken, GitError> {
+        let changed = || Problem::ChangedMeanwhile(vec![path.clone()]);
+        Ok(Taken {
             path: path.clone(),
-            place,
-            now,
+            place: path.below(&self.top).ok_or_else(changed)?,
+            now: path
+                .below(&self.note.folder().join(FILES))
+                .ok_or_else(changed)?,
             compared: None,
-        });
-        Ok(())
+        })
+    }
+
+    /// Moves a file or a link here.
+    fn take(&self, path: &RepoPath) -> Result<Option<Taken>, GitError> {
+        let taken = self.taken(path)?;
+        let is_folder = |file: Metadata| file.is_dir();
+        if taken.place.symlink_metadata().is_ok_and(is_folder) {
+            return Err(Problem::ChangedMeanwhile(vec![path.clone()]).into());
+        }
+        if let Some(around) = taken.now.parent() {
+            fs::create_dir_all(around)?;
+        }
+        match fs::rename(&taken.place, &taken.now) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+                Err(Problem::OnAnotherDisk(vec![path.clone()]).into())
+            }
+            moved => Ok(moved.map(|()| Some(taken))?),
+        }
     }
 
     /// Returns the files that the checkpoint does not have as they are.
@@ -157,10 +241,23 @@ impl Aside {
         new.is_some_and(|new| new.symlink_metadata().is_ok())
     }
 
-    /// Puts a new file to its place, or returns `false` when something is there again.
+    /// Puts new files to their places, and returns those where something is there again.
     ///
-    /// Git knows the rights of its files. One with `old_rights` gets those of the file before.
-    pub(super) fn put_in_place(&self, path: &RepoPath, old_rights: bool) -> Result<bool, GitError> {
+    /// Git knows the rights of its files. One with `true` gets those of the file before.
+    pub(super) fn put_all(&self, files: &[(&RepoPath, bool)]) -> Result<Vec<RepoPath>, GitError> {
+        let done = side_by_side(files, |(path, old_rights)| {
+            self.put_in_place(path, *old_rights)
+        });
+        let mut taken = Vec::new();
+        for ((path, _), done) in files.iter().zip(done) {
+            if !done? {
+                taken.push((*path).clone());
+            }
+        }
+        Ok(taken)
+    }
+
+    fn put_in_place(&self, path: &RepoPath, old_rights: bool) -> Result<bool, GitError> {
         let new = path.below(&self.note.folder().join(COMING));
         let Some((new, place)) = new.zip(path.below(&self.top)) else {
             return Ok(false);
@@ -214,9 +311,19 @@ impl Aside {
     /// comes back.
     pub(super) fn end(self, puts_back: bool, checkpoint: &impl InCheckpoint) -> Option<PathBuf> {
         let mut is_needed = false;
+        // A folder that goes back as a whole keeps its rights.
+        let back = |folder: &&PathBuf| {
+            let now = self.note.folder().join(FILES).join(folder);
+            puts_back && put(&now, &self.top.join(folder)).unwrap_or(false)
+        };
+        let back: Vec<&PathBuf> = self.folders.iter().filter(back).collect();
+        let is_back = |file: &Taken| {
+            let path = file.path.foreign().raw();
+            back.iter().any(|folder| path.starts_with(folder))
+        };
         // The last one first, because a file can lie where a folder was.
         for file in self.files.iter().rev() {
-            if puts_back && put(&file.now, &file.place).unwrap_or(false) {
+            if is_back(file) || puts_back && put(&file.now, &file.place).unwrap_or(false) {
                 continue;
             }
             // A program that had the file open can still have written into it.
@@ -259,5 +366,32 @@ pub(super) fn put(from: &Path, to: &Path) -> io::Result<bool> {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
         Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![expect(
+        clippy::panic_in_result_fn,
+        reason = "a test uses `?` for its setup and an assertion for its answer"
+    )]
+
+    use super::*;
+
+    #[test]
+    fn a_file_of_the_last_moment_stays_when_its_folder_goes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let folder = tempfile::tempdir()?;
+        let [top, notes] = ["top", "notes"].map(|name| folder.path().join(name));
+        fs::create_dir_all(top.join("new"))?;
+        fs::create_dir_all(&notes)?;
+        fs::write(top.join("new/ours"), "ours")?;
+        fs::write(top.join("new/late"), "late")?;
+        let mut aside = Aside::in_folder(&top, &notes)?;
+        aside.take_whole("new".into(), &BTreeSet::from([Path::new("new/ours")]))?;
+        assert_eq!(fs::read_to_string(top.join("new/late"))?, "late");
+        assert!(!top.join("new/ours").exists());
+        assert_eq!(aside.files.len(), 1);
+        Ok(())
     }
 }

@@ -8,6 +8,7 @@ use std::fs;
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
     CloseProject, CloseScene, Event, LoadScene, OpenProject, Reason, ReasonCode, Refusal,
+    UnsavedEdits,
 };
 
 use crate::ENGINE;
@@ -27,7 +28,10 @@ fn refusal<T: std::fmt::Debug>(answer: Result<T, AskError>) -> Refusal {
 }
 
 fn close(running: &Running, path: &str) -> Result<(), AskError> {
-    let question = CloseScene { scene: scene(path) };
+    let question = CloseScene {
+        scene: scene(path),
+        unsaved: UnsavedEdits::Keep,
+    };
     running.engine.ask(question, LONG).wait().map(|_| ())
 }
 
@@ -42,12 +46,21 @@ fn a_scene_needs_a_project() -> Outcome {
         refusal(close(&running, "assets/a.bsn")),
         Refusal::SceneNotOpen
     );
-    let closed = running.engine.ask(CloseProject {}, LONG).wait();
+    let closed = running.engine.ask(CloseProject::default(), LONG).wait();
     running.explain("close the project", closed)?;
     let gone = Project::new()?;
     let folder = (&gone.root()?).into();
     drop(gone);
-    let opened = running.engine.ask(OpenProject { folder }, LONG).wait();
+    let opened = running
+        .engine
+        .ask(
+            OpenProject {
+                folder,
+                unsaved: UnsavedEdits::Keep,
+            },
+            LONG,
+        )
+        .wait();
     assert!(matches!(
         refusal(opened),
         Refusal::ProjectNotReadable { .. }
@@ -132,7 +145,13 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
         for (project, fits) in turns {
             // Nobody waits between these two.
             let folder = (&project.root()?).into();
-            let opened = running.engine.ask(OpenProject { folder }, LONG);
+            let opened = running.engine.ask(
+                OpenProject {
+                    folder,
+                    unsaved: UnsavedEdits::Keep,
+                },
+                LONG,
+            );
             let question = LoadScene {
                 scene: scene("assets/deep.bsn"),
             };
@@ -249,7 +268,7 @@ fn a_question_that_is_taken_back_while_it_waits_changes_nothing() -> Outcome {
         scene: scene("assets/large.bsn"),
     };
     let large = running.engine.ask(question, LONG);
-    drop(running.engine.ask(CloseProject {}, LONG));
+    drop(running.engine.ask(CloseProject::default(), LONG));
     large.wait()?;
     running.load("assets/green.bsn")?;
     Ok(())

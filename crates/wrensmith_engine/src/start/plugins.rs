@@ -9,7 +9,6 @@ use bevy::DefaultPlugins;
 use bevy::app::{App, AppExit, PluginGroup as _, TerminalCtrlCHandlerPlugin};
 use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
 use bevy::ecs::world::World;
-use bevy::log::LogPlugin;
 use bevy::render::RenderPlugin;
 use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
@@ -19,6 +18,7 @@ use bevy::utils::default;
 use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
 
+use crate::disk::DiskPlugin;
 use crate::input::InputPlugin;
 use crate::pace::{Breakage, PacePlugin};
 use crate::picture::{Copied, PicturePlugin};
@@ -65,8 +65,6 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
                 ..default()
             })
             .set(ScenePlugin::assets())
-            // `start/log.rs` says why.
-            .disable::<LogPlugin>()
             // It waits for the next picture to end the process, and a still view has none.
             .disable::<TerminalCtrlCHandlerPlugin>()
             // It draws each picture beside the work for the next one, so an input shows later.
@@ -77,6 +75,7 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
         ViewPlugin,
         ScenePlugin,
         QuestionPlugin,
+        DiskPlugin,
         PacePlugin,
         PicturePlugin(Mutex::new(Some(pictures))),
     ));

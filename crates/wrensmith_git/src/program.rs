@@ -130,6 +130,18 @@ impl GitProgram {
         Ok(if is_set_up { Lfs::Ready } else { Lfs::NotSetUp })
     }
 
+    /// Gets ready for the end of the app. Call it in a background task when the person quits, and show that
+    /// something is being finished when it takes more than a moment.
+    ///
+    /// Commands that only read or that talk to a server stop, and nothing new starts after the rest. A
+    /// switch, a merge or throwing files away goes to its end, because half of it would leave files of two
+    /// versions. It returns `false` when that takes longer than `limit`. The person can wait on, or end the
+    /// app all the same.
+    #[must_use]
+    pub fn end(&self, limit: Duration) -> bool {
+        self.runner.end(limit)
+    }
+
     pub(crate) fn runner(&self) -> &Runner {
         &self.runner
     }

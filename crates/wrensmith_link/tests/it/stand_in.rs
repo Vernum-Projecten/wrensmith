@@ -89,6 +89,11 @@ fn play() -> Outcome {
                 scenes.clear();
                 reply.give(Done::new());
             }
+            FromApp::Asked(Asked::KeepWork(_, reply)) => {
+                assert!(project.is_none(), "it comes before the scenes");
+                tell("keeps work")?;
+                reply.give(Done::new());
+            }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let Some(project) = &project else {
                     reply.refuse(Refusal::NoProject);

@@ -87,16 +87,8 @@ fn visual_studio(
 /// Returns the folder of the SDK of Windows 10 and 11.
 fn sdk(places: &Places) -> Option<PathBuf> {
     #[cfg(windows)]
-    for path in [
-        r"SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots",
-        r"SOFTWARE\Microsoft\Windows Kits\Installed Roots",
-    ] {
-        let root = windows_registry::LOCAL_MACHINE
-            .open(path)
-            .and_then(|key| key.get_string("KitsRoot10"));
-        if let Ok(root) = root {
-            return Some(root.into());
-        }
+    if let Some(root) = installed_root(windows_registry::LOCAL_MACHINE) {
+        return Some(root);
     }
     Some(
         places
@@ -107,10 +99,78 @@ fn sdk(places: &Places) -> Option<PathBuf> {
     )
 }
 
+/// Returns the folder that the installer of the SDK wrote in the registry.
+#[cfg(windows)]
+fn installed_root(registry: &windows_registry::Key) -> Option<PathBuf> {
+    [
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots",
+        r"SOFTWARE\Microsoft\Windows Kits\Installed Roots",
+    ]
+    .into_iter()
+    .find_map(|path| {
+        let key = registry.open(path).ok()?;
+        key.get_string("KitsRoot10").ok().map(PathBuf::from)
+    })
+}
+
 /// Says whether one version of the SDK has the library that every program needs.
 fn has_library(kits: &Path, folder: &str) -> bool {
     let versions = kits.join("Lib").read_dir().into_iter().flatten().flatten();
     versions
         .map(|version| version.path().join("um").join(folder).join("kernel32.lib"))
         .any(|library| library.is_file())
+}
+
+#[cfg(all(test, windows))]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test uses `?` for its setup and an assertion for its answer"
+)]
+mod tests {
+    use std::path::PathBuf;
+
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+
+    use super::{has_library, installed_root};
+
+    /// The computer that builds this test for MSVC has the SDK.
+    #[test]
+    fn the_registry_of_this_computer_leads_to_the_sdk() {
+        let kits = installed_root(LOCAL_MACHINE);
+        assert!(
+            kits.as_ref().is_some_and(|kits| has_library(kits, "x64")),
+            "{kits:?}"
+        );
+    }
+
+    /// A part of the registry that only this test uses.
+    struct Own(String);
+
+    impl Drop for Own {
+        fn drop(&mut self) {
+            // It is a rest of a few bytes when this fails, and the test has its answer.
+            drop(CURRENT_USER.remove_tree(&self.0));
+        }
+    }
+
+    #[test]
+    fn both_places_of_the_registry_count_and_the_one_for_32_bits_comes_first()
+    -> windows_registry::Result<()> {
+        let own = Own(format!(r"Software\Wrensmith test {}", std::process::id()));
+        let registry = CURRENT_USER.create(&own.0)?;
+        assert_eq!(installed_root(&registry), None);
+        let place = |above: &str| {
+            let path = format!(r"SOFTWARE\{above}Microsoft\Windows Kits\Installed Roots");
+            registry.create(path)
+        };
+        let usual = place("")?;
+        assert_eq!(installed_root(&registry), None, "it names no folder yet");
+        usual.set_string("KitsRoot10", r"D:\Kits\10\")?;
+        let found = installed_root(&registry);
+        assert_eq!(found, Some(PathBuf::from(r"D:\Kits\10\")));
+        place(r"WOW6432Node\")?.set_string("KitsRoot10", r"E:\Kits\10\")?;
+        let found = installed_root(&registry);
+        assert_eq!(found, Some(PathBuf::from(r"E:\Kits\10\")));
+        Ok(())
+    }
 }

@@ -44,6 +44,7 @@
 //!         what: state.files.into_iter().map(|file| Choice::Whole(file.path)).collect(),
 //!         replaces: None,
 //!         index_can_go: false,
+//!         marks_can_stay: false,
 //!     };
 //!     show(repository.commit(&new, &watch)?);
 //!     Ok(())
@@ -63,6 +64,7 @@ mod branches;
 mod changes;
 mod commit;
 mod index;
+mod locks;
 mod names;
 mod on_disk;
 mod problem;
@@ -80,6 +82,7 @@ pub use changes::{
     Sizes, Version,
 };
 pub use commit::{Committed, LastCommit, NewCommit, Person};
+pub use locks::{HeldBy, Lock};
 pub use names::{
     Address, AddressKind, AddressProblem, BranchName, CommitId, NameProblem, RemoteName, RepoPath,
 };
@@ -89,6 +92,9 @@ pub use remotes::{AtAddress, Force, Gone, Join, NewCopy, Pulled, PushTarget, Pus
 pub use repository::Repository;
 pub use run::{News, Progress, Step, Watch, Words};
 pub use state::{
-    Apart, Change, ChangedFile, Conflict, FileKind, GoingOn, Head, InIndex, State, Upstream,
+    Apart, Change, ChangedFile, Conflict, FileKind, GoingOn, Head, InIndex, OpenStep, State,
+    Upstream,
 };
-pub use throwing::{InCheckpoint, LeftBehind, LeftState, ToThrowAway};
+pub use throwing::{
+    InCheckpoint, Leaving, LeftBehind, LeftState, LostCommit, StepIs, ToLeave, ToThrowAway, WentOn,
+};

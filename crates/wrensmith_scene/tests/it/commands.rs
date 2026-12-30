@@ -240,49 +240,191 @@ fn a_new_name_is_followed_by_what_points_to_it() {
         },
         "B\n",
     );
-    // Two things have the name, so nobody knows which one is meant.
+    // What somebody wrote beside the long name stays.
+    let shorter = |old: &'static str| {
+        move |scene: &OpenScene| Edit::Rename {
+            thing: named(scene, old),
+            name: Some("C".to_owned()),
+        }
+    };
+    for (before, after) in [
+        ("Name(\"Long one\") // oak\nB\n", "#C // oak\nB\n"),
+        ("#A Name(\"Long one\") // oak\nB\n", "#C // oak\nB\n"),
+        ("#A\nName(\"Long one\") // oak\n", "#C // oak\n"),
+        (
+            "Name(\"Old\") // oak\n#A\nName(\"Long one\")\n",
+            "// oak\n#C\n",
+        ),
+    ] {
+        check(before, shorter("Long one"), after);
+    }
+}
+
+fn rename(old: &str, new: Option<&str>) -> impl FnOnce(&OpenScene) -> Edit {
+    move |scene| Edit::Rename {
+        thing: named(scene, old),
+        name: new.map(ToOwned::to_owned),
+    }
+}
+
+/// Bevy looks a name up in the whole file, so two things with one name would be mixed up. The person
+/// gets the name all the same, in the component that no value looks at.
+#[test]
+fn a_name_that_is_pointed_to_stays_the_only_one() {
+    let long = |name: &str| format!("bevy_ecs::name::Name(\"{name}\")");
+    let text = "#A -- #B -- L(#A) -- M(#B)\n";
+    for (old, new) in [("A", "B"), ("B", "A")] {
+        let after = text.replacen(&format!("#{old}"), &format!("#{old} {}", long(new)), 1);
+        check(text, rename(old, Some(new)), &after);
+    }
+    for (before, old, new, after) in [
+        // Only one of the two is pointed to, and nobody could say any more which.
+        (
+            "#A -- #B -- L(#A)",
+            "A",
+            "B",
+            format!("#A {} -- #B -- L(#A)", long("B")),
+        ),
+        (
+            "#A -- #B -- L(#B)",
+            "A",
+            "B",
+            format!("#A {} -- #B -- L(#B)", long("B")),
+        ),
+        // A value looks for a name that no thing has.
+        (
+            "#B -- L(#A) M(#B)",
+            "B",
+            "A",
+            format!("#B {} -- L(#A) M(#B)", long("A")),
+        ),
+        (
+            "Name(\"C D\") -- L(#A)",
+            "C D",
+            "A",
+            "Name(\"A\") -- L(#A)".to_owned(),
+        ),
+        // The last name counts, so the long one has to stand behind the short one.
+        (
+            "Name(\"C D\") #E -- L(#A)",
+            "E",
+            "A",
+            format!("#E {} -- L(#A)", long("A")),
+        ),
+        // Nothing points to either.
+        ("#A -- #B -- C", "A", "B", "#B -- #B -- C".to_owned()),
+        // The other name is its own.
+        ("#A #B -- L(#A)", "B", "A", "#A -- L(#A)".to_owned()),
+        (
+            "#A #B -- L(#A) M(#B)",
+            "B",
+            "A",
+            "#A -- L(#A) M(#A)".to_owned(),
+        ),
+        (
+            "#A Name(\"C D\") -- L(#A)",
+            "C D",
+            "A",
+            "#A -- L(#A)".to_owned(),
+        ),
+    ] {
+        check(before, rename(old, Some(new)), &after);
+    }
     check(
-        "#A -- #A -- Link(#A)",
+        ":\"a.bsn\" C -- L(#A)",
         |scene| Edit::Rename {
-            thing: named(scene, "A"),
-            name: Some("B".to_owned()),
+            thing: scene.document().all_things()[0],
+            name: Some("A".to_owned()),
         },
-        "#B -- #A -- Link(#A)",
+        &format!(":\"a.bsn\" {} C -- L(#A)", long("A")),
     );
 }
 
-/// Bevy looks a name up in the whole file, so two things with one name would be mixed up.
+/// The new name can be an earlier one of the thing itself, and still belong to another thing too.
 #[test]
-fn a_name_that_is_pointed_to_stays_the_only_one() {
-    let text = "#A -- #B -- L(#A) -- M(#B)\n";
-    for (old, new) in [("A", "B"), ("B", "A")] {
-        let error = refused(text, |scene| Edit::Rename {
-            thing: named(scene, old),
-            name: Some(new.to_owned()),
-        });
-        assert!(matches!(error, EditError::NameIsTaken(_)), "{error:?}");
-    }
-    // Only one of the two is pointed to, and nobody could say any more which.
-    for text in ["#A -- #B -- L(#A)", "#A -- #B -- L(#B)"] {
-        let error = refused(text, |scene| Edit::Rename {
-            thing: named(scene, "A"),
-            name: Some("B".to_owned()),
-        });
-        assert!(matches!(error, EditError::NameIsTaken(_)), "{error:?}");
-    }
+fn an_earlier_name_can_also_be_that_of_another_thing() {
+    // The last name counts, so `Door` is what the thing is called.
+    let rename = |scene: &OpenScene| Edit::Rename {
+        thing: named(scene, "Door"),
+        name: Some("Door2".to_owned()),
+    };
+    let long = "bevy_ecs::name::Name(\"Door2\")";
     check(
-        "#A -- #B -- C",
-        |scene| Edit::Rename {
-            thing: named(scene, "A"),
-            name: Some("B".to_owned()),
-        },
-        "#B -- #B -- C",
+        "#Door2 #Door -- L(#Door) -- #Door2",
+        rename,
+        &format!("#Door2 #Door {long} -- L(#Door) -- #Door2"),
     );
-    let error = refused("#A B -- L(#A)", |scene| Edit::Rename {
-        thing: named(scene, "A"),
+    check(
+        " A [ A [ A [ #Door2  #Door ] ]  --  A [ A{\n} ] ]  A(A(A{ a: #Door\n}))  #Door2 ",
+        rename,
+        &format!(
+            " A [ A [ A [ #Door2  #Door {long} ] ]  --  A [ A{{\n}} ] ]  A(A(A{{ a: #Door\n}}))  #Door2 "
+        ),
+    );
+    // Only this thing has the name, so the values can follow.
+    check(
+        "#Door2 #Door -- L(#Door) M(#Door2)",
+        rename,
+        "#Door2 -- L(#Door2) M(#Door2)",
+    );
+}
+
+#[test]
+fn a_name_that_a_value_needs_does_not_go() {
+    let without = |scene: &OpenScene| Edit::RemovePart {
+        things: vec![named(scene, "A")],
+        part: "#".to_owned(),
+    };
+    let text = "#A B -- L(#A)";
+    for error in [refused(text, rename("A", None)), refused(text, without)] {
+        assert!(matches!(error, EditError::NameIsNeeded(_)), "{error:?}");
+    }
+    check("#A B", without, "B");
+    check("#A #A B -- L(#A)", without, "#A B -- L(#A)");
+}
+
+/// The new line that ends a comment stays, or the comment would swallow the parts behind it.
+#[test]
+fn a_line_comment_ends_when_the_name_behind_it_goes() {
+    let first = |scene: &OpenScene| Edit::Rename {
+        thing: scene.document().all_things()[0],
         name: None,
-    });
-    assert!(matches!(error, EditError::NameIsNeeded(_)), "{error:?}");
+    };
+    for (before, after) in [
+        ("A // why\n#B /* b */ C", "A // why\n/* b */ C"),
+        ("A // why\r\n#B /* b */ C", "A // why\r\n/* b */ C"),
+        ("A // why\n#B /* b */", "A // why\n /* b */"),
+        ("A // why\n#B C", "A // why\nC"),
+    ] {
+        check(before, first, after);
+    }
+}
+
+/// Nobody can say which of the two a value means. The reason holds the other one.
+#[test]
+fn a_name_that_is_there_twice_does_not_change() {
+    let text = "#A -- #A -- L(#A)";
+    let scene = OpenScene::from_file(text).unwrap();
+    let [first, second, _] = scene.document().all_things()[..] else {
+        panic!("three things");
+    };
+    for (thing, other) in [(first, second), (second, first)] {
+        let rename = |name: Option<&str>| Edit::Rename {
+            thing,
+            name: name.map(ToOwned::to_owned),
+        };
+        let part = "#".to_owned();
+        let things = vec![thing];
+        for edit in [
+            rename(Some("B")),
+            rename(None),
+            Edit::RemovePart { things, part },
+        ] {
+            assert_eq!(refused(text, |_| edit), EditError::NameIsTaken(other));
+        }
+    }
+    let long = "#A bevy_ecs::name::Name(\"Long one\") -- #A -- L(#A)";
+    check(text, rename("A", Some("Long one")), long);
 }
 
 #[test]

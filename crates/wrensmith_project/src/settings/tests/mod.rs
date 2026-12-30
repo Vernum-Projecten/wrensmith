@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+mod levels;
+
 use std::path::PathBuf;
 
 use proptest::prelude::{ProptestConfig, any, prop_assert, proptest};
@@ -10,6 +12,7 @@ use super::projects::file_name;
 use super::setting::{Check, Layer};
 use super::{
     ALL, Kind, Level, ProblemKind, Reach, Setting, Settings, TEXT_SIZE, TextSize, ValueProblem,
+    value,
 };
 
 /// A setting that names a program. No real one exists yet.
@@ -24,6 +27,15 @@ const PROGRAM: Setting<String> = Setting::new(
     |program: &String| Value::from(program.as_str()),
 );
 
+/// A setting that every level may have, which no real one may yet.
+const SIZE: Setting<TextSize> = Setting::new(
+    "test.size",
+    Reach::EveryLevel,
+    || TextSize::NORMAL,
+    value::read_text_size,
+    |size| i64::from(size.percent()).into(),
+);
+
 fn settings(files: &[(Level, &str)]) -> Settings {
     let layers = files
         .iter()
@@ -35,6 +47,7 @@ fn settings(files: &[(Level, &str)]) -> Settings {
         .collect();
     let mut known: Vec<&dyn Check> = ALL.to_vec();
     known.push(&PROGRAM);
+    known.push(&SIZE);
     Settings::new(layers, Vec::new(), &known)
 }
 
@@ -71,16 +84,13 @@ fn a_program_of_a_project_does_not_count_without_one_of_the_user() {
 #[test]
 fn the_last_level_with_a_good_value_wins() {
     let files = [
-        (Level::User, "interface.text_size = 110"),
-        (Level::SharedProject, "interface.text_size = 120"),
-        (Level::LocalProject, "interface.text_size = 1000"),
+        (Level::User, "test.size = 110"),
+        (Level::SharedProject, "test.size = 120"),
+        (Level::LocalProject, "test.size = 1000"),
     ];
     let size = |files| {
         let settings = settings(files);
-        (
-            settings.get(&TEXT_SIZE).percent(),
-            settings.level(&TEXT_SIZE),
-        )
+        (settings.get(&SIZE).percent(), settings.level(&SIZE))
     };
     assert_eq!(size(&[]), (100, Level::Default));
     assert_eq!(size(&files[..1]), (110, Level::User));
@@ -101,9 +111,9 @@ fn the_names_and_reach_of_settings_are_permanent() {
         (CHECK_FOR_UPDATES.name(), CHECK_FOR_UPDATES.reach()),
     ];
     let permanent = [
-        ("interface.theme", Reach::EveryLevel),
-        ("interface.contrast", Reach::EveryLevel),
-        ("interface.text_size", Reach::EveryLevel),
+        ("interface.theme", Reach::UserOnly),
+        ("interface.contrast", Reach::UserOnly),
+        ("interface.text_size", Reach::UserOnly),
         ("interface.language", Reach::UserOnly),
         ("updates.check", Reach::UserOnly),
     ];

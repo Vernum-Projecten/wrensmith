@@ -7,7 +7,7 @@ use std::fs;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
-use super::chosen::{check, whole, with_marks};
+use super::chosen::{check, whole};
 use crate::changes::{Choice, ChosenLines, HowMuch};
 use crate::index::{Entry, PrivateIndex};
 use crate::names::{CommitId, RepoPath};
@@ -31,6 +31,9 @@ pub struct NewCommit {
     /// Whether a version of a chosen file may go that only the index has. See
     /// [`Problem::IndexHasMore`].
     pub index_can_go: bool,
+    /// Whether the lines that Git puts around a conflict may be in the commit. Ask the person first. See
+    /// [`Problem::HasMarks`].
+    pub marks_can_stay: bool,
 }
 
 /// A commit that was made.
@@ -108,10 +111,15 @@ impl Repository {
         for (file, choice) in &chosen {
             match choice {
                 Choice::Whole(_) => entries.extend(whole(file)),
-                Choice::Lines(lines) => entries.extend(self.with_lines(file, lines, watch)?),
+                Choice::Lines(lines) => {
+                    entries.extend(self.with_lines(file, lines, watch)?);
+                }
             }
         }
         self.put_into_index(&entries, Some(&index), watch)?;
+        if !new.marks_can_stay {
+            self.no_marks_in(&index, watch)?;
+        }
         if !only_the_message && self.is_like_the_last(&state, &index, watch)? {
             return Err(Problem::NothingToCommit.into());
         }
@@ -120,8 +128,10 @@ impl Repository {
             // The commit would undo what came in between.
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
+        // The command itself can be stopped, and what comes after it cannot.
+        let _unfinished = self.runner().begin()?;
         let order = commit_order(new).with_index(index.file())?;
-        let made = self.make(order, watch)?;
+        let made = self.make(order, None, watch)?;
         // The index of the person does not know the commit yet. The commit is there, so it cannot be
         // stopped any more.
         let watch = watch.without_stop();
@@ -168,15 +178,27 @@ impl Repository {
             .filter(is_open)
             .map(|file| file.path.clone())
             .collect();
-        open.extend(with_marks(chosen.iter().map(|(file, _)| *file), self.top()));
         if !open.is_empty() {
+            open.sort();
             return Err(Problem::Conflicts(open).into());
         }
-        self.person(watch)?;
         let entries: Vec<Entry> = chosen.iter().flat_map(|(file, _)| whole(file)).collect();
+        if !new.marks_can_stay {
+            self.no_marks_with(&entries, watch)?;
+        }
+        self.person(watch)?;
         self.put_into_index(&entries, None, watch)?;
+        let step = match state.going_on {
+            Some(GoingOn::CherryPick) => Some("CHERRY_PICK_HEAD"),
+            Some(GoingOn::Revert) => Some("REVERT_HEAD"),
+            _ => None,
+        };
+        let step = match step {
+            Some(name) => self.commit_at(Word::fixed(name), watch)?,
+            None => None,
+        };
         // This is the index of the person, so it knows also what came in between.
-        let made = self.make(commit_order(new), watch)?;
+        let made = self.make(commit_order(new), step.as_ref(), watch)?;
         Ok(Committed {
             commit: made.commit,
             words: made.words,
@@ -193,6 +215,7 @@ impl Repository {
     ) -> Result<(), GitError> {
         let ours = self.paths_between(before, commit, watch)?;
         self.reset_in_index(&ours, None, watch)?;
+        self.refresh_index(watch)?;
         // A commit of the whole index that came before this line does not have our files.
         let last = self.last(watch)?.ok_or(Problem::StrangeAnswer)?;
         if last == *commit {
@@ -218,7 +241,9 @@ impl Repository {
         let chosen: BTreeSet<&RepoPath> = chosen.iter().map(|(file, _)| &file.path).collect();
         let mut rest = Vec::new();
         for file in &state.files {
-            if file.index != InIndex::Nothing && !chosen.contains(&file.path) {
+            let is_in_index =
+                file.index != InIndex::Nothing || matches!(file.change, Change::Conflict(_));
+            if is_in_index && !chosen.contains(&file.path) {
                 rest.push(file.path.clone());
                 if let Change::Moved { from } = &file.change {
                     rest.push(from.clone());

@@ -82,7 +82,7 @@ far, and will sometimes need help.
 | DSK-10 | Must | List running and finished background work in one place, with progress and a way to stop it. |
 | DSK-11 | Should | Start from the shortcuts of Blender, Unity, Unreal Engine or Godot, and show conflicts. |
 | DSK-12 | Should | Show several views of the scene at once, and put panels on a second screen. |
-| DSK-13 | Must | Keep settings for the user, for the shared project and for the project on this computer. A setting of a project never decides which program starts. |
+| DSK-13 | Must | Keep editor settings for the user, and project settings for the shared project and for the project on this computer. A setting of a project never decides which program starts. |
 | DSK-14 | Should | Open a project from the file manager, also when the app already runs. |
 | DSK-15 | Must | Change the size of the whole interface with one setting, including code, differences and the terminal. |
 | DSK-16 | Must | Prepare a problem report with version, system and log, show all of it, and send nothing by itself. |

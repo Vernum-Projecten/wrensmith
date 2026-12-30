@@ -22,6 +22,7 @@ icu_locale_core = { workspace = true, features = ["alloc"] }
 icu_properties = { workspace = true, features = ["compiled_data"] }
 jiff.workspace = true
 semver.workspace = true
+serde.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
@@ -33,6 +34,11 @@ toml_edit.workspace = true
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 rustix.workspace = true
+
+# It asks the disk whether it can exchange two files. Apple documents that question.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
 
 # The standard library gives neither the number of a folder on Windows nor its owner.
 [target.'cfg(windows)'.dependencies]

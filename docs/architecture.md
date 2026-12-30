@@ -74,8 +74,9 @@ scene, draws the 3D view, and handles selection, editing and undo. The shell sen
 it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
 has one place to land.
 
-This is what is built. It opens scenes and draws them. Selection, editing, undo and moving the
-camera of the view are not built, and the app does not start the engine yet.
+This is what is built. It opens scenes, draws them, changes them with undo, saves them, and keeps
+unsaved edits for a crash. Selection and moving the camera of the view are not built. The app shows
+scenes, and has no screens for edits yet.
 
 - **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
   input, finds what can draw, and joins. Started by hand it says so and ends.
@@ -90,7 +91,9 @@ camera of the view are not built, and the app does not start the engine yet.
   gets it, and hears `Preparing` until the view is complete. On Windows the compiler for DirectX 12
   makes the difference ([ADR 0040](adr/0040-directx-compiler.md)). A picture that cannot be read is
   drawn again.
-- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A disk thread reads them. The
+- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A thread of its own reads them, another
+  one writes them, and a third looks whether a file changed outside. The view follows each edit, and
+  makes only what changed again. The app hears of it as `SceneChanged`. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
@@ -157,8 +160,8 @@ sequenceDiagram
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
   it when the engine named a lost graphics card, the system or its own mistake as the reason. Then the
   pauses begin anew for the other scenes.
-- **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
-  it. The engine only counts as there when its main loop gets to its messages. The time that the
+- **When the engine hangs,** the app says so after 5 seconds, or after 2 minutes while the engine says that it
+  works on a scene, and nothing in the app waits for it. The engine only counts as there when its main loop gets to its messages. The time that the
   computer sleeps counts for no limit.
 - **When either side sends rubbish,** the connection ends and says what was wrong. A message that
   is only unknown, as from a newer version, is refused, and the connection stays.
@@ -257,7 +260,9 @@ The engine runs commands and keeps the list for undo. Menus, shortcuts, the comm
 palette and the MCP tools come from the same register.
 
 The crate `wrensmith_scene` does this for scenes, without Bevy
-([ADR 0042](adr/0042-scene-document.md)). The engine does not use it yet.
+([ADR 0042](adr/0042-scene-document.md)). The engine uses it, and the app and an agent send their commands
+over `wrensmith_link`: `EditScene`, `Undo`, `Redo`, `GoToStep`, `SaveScene` and `AnswerFileChange`. They look into a
+scene with `ListThings`, `ReadThing` and `ListSteps`.
 
 - **A document** keeps every byte of its file, also comments and what nobody knows. An edit changes
   the text in one place.
@@ -267,7 +272,8 @@ The crate `wrensmith_scene` does this for scenes, without Bevy
   world of Bevy along.
 - **Each open scene** has its list of steps, with names and authors. A drag is one step. The list has a limit
   for memory.
-- **A crash** loses nothing that was written as recovery data, in the data folder of the user.
+- **A crash** loses at most the edits of the last five seconds. The others are written as recovery data, in the
+  data folder of the user, as soon as the app names that folder with `KeepWork`.
 - **A file that changed outside** becomes a step too. With unsaved edits the person chooses.
 
 `wrensmith_bsn` reads the text below it, and uses none of our other crates, because a game loads its scenes
@@ -326,7 +332,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
   own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as the watch on files. So `posix_spawn` starts the app as a new process, which reads an
+  such as a watch on files. So `posix_spawn` starts the app as a new process, which reads an
   order from a pipe and becomes the program. The order holds the arguments and variables,
   because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
   the same, and the app hears why it failed when it did. When the app is gone by then, nothing
@@ -462,8 +468,23 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Choosing lines.** `ChosenLines` has the ticks for the parts and lines of one file. A commit is made
   in a private copy of the index, so what somebody put into the index with another tool stays there.
 - **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
-  `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
-  `what_leaving_changes` and `leave`.
+  `throw_away` takes that answer. A file that nobody was asked about stops it.
+- **Leaving** a merge, a rebase and the like is the same with `to_leave` and `leave`. `ToLeave` names the files,
+  and the commits that no branch has afterwards. `Leaving::KeepWhatIsDone` is there for copied and undone
+  commits and for patches: the commits that are done stay, and only the present one goes. `leave` returns
+  commits that another program made in the last moment. Show them, and offer a branch for them.
+- **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
+  commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
+  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. With
+  `Problem::IsItDone` nobody knows whether it is done. Show the commit with the last ones of the history, and
+  give the answer of the person to `go_on_after`. Only a bisect goes on in a terminal.
+- **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
+  a yes.
+- **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
+  `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
+  `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
+- **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
+  reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way
   out. Tell the person, show the folder, and offer `put_back`. It moves files to free places only. What does
   not fit stays in the folder, and the state names it until the person deletes it. Git, a commit and the

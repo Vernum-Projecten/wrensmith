@@ -12,7 +12,7 @@ Checked on 2026-12-29. Recheck a fact before relying on it in code or a release.
 - An official editor is the project's next priority and has no date. It is
   planned as "a normal Bevy app built on top of Bevy UI + BSN".
   <https://bevy.org/news/bevys-sixth-birthday/>
-- Bevy 0.20 has no built-in loader for `.bsn` files. Jackdaw brings its own.
+- Bevy 0.20 has no built-in loader for `.bsn` files.
   <https://bevy.org/news/bevy-0-20/>
 
 ### What Bevy 0.20 already has
@@ -59,6 +59,10 @@ What we met when it ran:
 - The part that draws drops the messages of Bevy after two rounds. An engine that does not draw in
   each round lost the news of a loaded shader and never drew. `MessageRegistry::should_update`
   keeps the messages.
+- Bevy also makes the lists `EntitiesNeedingSpecialization` anew in each round. When a colour changed in a
+  round without drawing, the thing kept the place of its old material, and the next thing that got this
+  place was drawn in the wrong colour. We showed that on a Mac, by holding one round back. The engine keeps
+  these lists too (`redraw::keep_lists`).
 - Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
   option for it does nothing. It draws without the ones that are not ready. So a Mac never shows
   a picture with gaps, and tests on a Mac do not find that. `PipelineCache` tells which ones wait.
@@ -85,11 +89,9 @@ Read on 30 December 2026 on crates.io and in the source.
 | Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
 | --- | --- | --- | --- | --- |
 | [`bevy`](https://docs.rs/bevy/0.20.1/bevy/) | 0.20.1 | MIT or Apache-2.0 | Draws, with 12 of its features. The Bevy project | It is the engine |
-| [`jackdaw_bsn`](https://docs.rs/jackdaw_bsn/0.20.2/jackdaw_bsn/) | 0.20.2 | MIT or Apache-2.0 | Reads `.bsn`. An internal crate of Jackdaw | One folder, when Bevy has its own reader |
 | [`image`](https://docs.rs/image/0.25.10/image/), [`ktx2`](https://docs.rs/ktx2/0.5.0/ktx2/), [`base64`](https://docs.rs/base64/0.23.1/base64/) and [`percent-encoding`](https://docs.rs/percent-encoding/2.3.2/percent_encoding/) | 0.25.10, 0.5.0, 0.23.1, 2.3.2 | MIT or Apache-2.0, and `ktx2` Apache-2.0 only | Measure pictures, also inside a model. Bevy brings all four, so nothing new is compiled | Some lines |
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | Tells how much memory the engine and the computer have. Guillaume Gomez | One file |
 | [`libproc`](https://docs.rs/libproc/0.15.0/libproc/) | 0.15.0 | MIT | The memory of a process on macOS with what is packed. It needs `bindgen` and the tools of Xcode to build, on macOS only. Andrew Mackenzie | One function |
-| [`log`](https://docs.rs/log/0.4.35/log/) | 0.4.35 | MIT or Apache-2.0 | Hears the warnings of `jackdaw_bsn`. The Rust project | Some lines |
 
 - `ImageReader` of the crate `image` has limits (`image::Limits`), and Bevy 0.20.1 turns them off
   with `no_limits()`. `ImageLoaderSettings` has no way to turn them on, and models do not use it.
@@ -104,7 +106,6 @@ Read on 30 December 2026 on crates.io and in the source.
   engine turns `std` on. <https://docs.rs/wgpu/30.0.2/wgpu/struct.Device.html#method.push_error_scope>
 - `encase`, under Bevy, has the licence MIT-0. It is MIT without the duty to name the author, so
   `deny.toml` allows it.
-- `jackdaw_bsn` does not compile without the feature `bevy_log` of Bevy, and does not ask for it.
 
 ### The engine in numbers
 
@@ -123,6 +124,28 @@ shadows.
 
 - From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
   empty picture, 254 ms until 400 cubes.
+
+**Edits of a scene with 100,000 flat pictures**, 14 MB of text, in a view of 640 by 400. Measured on 30
+December 2026 on the same computer with much other work, by `large::edits_of_a_large_scene`. "Answer" is
+what the app waits for over the link. The next picture has all of the edit.
+
+| What | Answer | Picture |
+| --- | --- | --- |
+| Open. With `jackdaw_bsn` it took 7.0 s | 0.6 s | |
+| One value | 14 ms the first time | 15 ms |
+| A step while dragging, the middle of 120, and the slowest 5% | 0.2 ms, 1.7 ms | |
+| Undo of the drag | 0.2 ms | 24 ms |
+| A value of 10,000 things | 60 ms | 89 ms |
+| Remove 10,000 things, and undo | 30 ms, 33 ms | 78 ms, 68 ms |
+| Move 10,000 things into another, and undo | 41 ms, 15 ms | 60 ms, 35 ms |
+| Copy one thing | 44 ms | 64 ms |
+| Save | 81 ms | |
+| Another program changes one value in the file | | 2.3 s, with 1 s for the file to be still |
+
+**The same pictures as before.** 55 scenes, with the 46 of Bevy's
+[#24233](https://github.com/bevyengine/bevy/pull/24233), were drawn by the engine with `jackdaw_bsn` and by the
+one with our own code, and compared point by point: no point differs. Four scenes that could not be read
+before can be read now: a value twice, `#Door` as a value, a range and a template at the start.
 - The first start of a program that was just built is slower: 0.5 to 0.9 seconds before it does
   anything, because macOS looks at a new file. Once, with many other builds running, it took 13.6
   seconds until the engine was in. That did not come back, and the cause is **not known**.
@@ -202,8 +225,10 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
-| [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Tells that a settings file changed. The `notify-rs` project | One file, `preferences/watch.rs` |
+| [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Begins a watch on files in a test of `wrensmith_process`, because macOS then ends a copy made by `fork`. The app itself does not use it, see below. The `notify-rs` project | One test |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
+| [`libproc`](https://docs.rs/libproc/0.15.0/libproc/) | 0.15.0 | MIT | Says on macOS which signals the app was told to ignore. The engine uses it too. Andrew Mackenzie | One function |
+| [`url`](https://docs.rs/url/2.5.9/url/) | 2.5.9 | MIT or Apache-2.0 | Turns the address that macOS hands over into a path, and reads links in the terminal. The Servo project, and GPUI brings it along | One function in each of two crates |
 | [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
 | [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` and `MessageBox` without `unsafe` in our code. One person | Two lines |
 | [`objc2-app-kit`](https://docs.rs/objc2-app-kit/0.3.2/objc2_app_kit/), [`objc2-foundation`](https://docs.rs/objc2-foundation/0.3.2/objc2_foundation/), [`objc2`](https://docs.rs/objc2/0.6.5/objc2/) | 0.3.2, 0.3.2, 0.6.5 | MIT; `objc2-app-kit` also Zlib or Apache-2.0 | `NSAlert` without `unsafe` in our code. GPUI has them already, so they add no crate to the build. The `objc2` project | One function in `app/alert.rs` |
@@ -259,8 +284,19 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
     other two we have the calls already.
 - `nohup` starts a program with SIGHUP ignored, and
   [POSIX.1-2024](https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html) keeps an
-  ignored signal ignored in a program that is started. Asking the system for it needs `unsafe`
-  code. So we start `/bin/sh`, which inherits the same, and let it send itself the signal.
+  ignored signal ignored in a program that is started. The call for it is `sigaction`, which
+  `nix` 0.32.0 and `signal-hook` 0.4.7 do not offer as safe code. The system also says it about
+  a process: Linux in the line `SigIgn` of
+  [`/proc/self/status`](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html), and macOS
+  in `p_sigignore` of `sysctl` with `KERN_PROC_PID`, which `libproc` 0.15.0 reads with
+  [`kproc_info_raw`](https://docs.rs/libproc/0.15.0/libproc/libproc/proc_pid/fn.kproc_info_raw.html).
+  So nothing has to be started. Tried on macOS 27.2 on 2026-12-30.
+- macOS starts no second process for a folder that somebody opens with the app. It calls
+  [`application(_:open:)`](https://developer.apple.com/documentation/appkit/nsapplicationdelegate/application(_:open:)),
+  which GPUI 0.3.0 passes on with `Application::on_open_urls` as texts such as
+  `file:///Users/ann/My%20game/`. It only does so for an app whose `Info.plist` names folders in
+  [`CFBundleDocumentTypes`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundledocumenttypes),
+  with the type `public.folder`. The package of the app has to have that. Read on 2026-12-30.
 - A panic in the background of GPUI 0.3.0, read in its source on 2026-12-30: macOS and Windows end
   the process, because the panic reaches a function of the system. On Linux only that thread
   ends, and on every system the same holds for a thread that we start.
@@ -822,6 +858,9 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   `notify` 9.0.1 and a load of about 40: of 60 new files, one each quarter of a second, 9 were told
   the first time and 7 the second, up to 4 seconds late. So the list of scenes reads the folders
   itself. Reading the names of 10,000 files took 157 ms at that load.
+- It loses the same with one file, and `notify` asks for no new look then. With a load of 32 to 60, one file changed every 10
+  seconds, 20 times: 3 changes were told in time when it was written in place, and 5 when a new file
+  took its place. So the app looks at the time, the size and the number of its settings files itself.
 - The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
   `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
   session, and on macOS for its own `setsid`, which is not stable either.
@@ -1313,6 +1352,19 @@ Git 2.54:
   manual of macOS, and `MoveFileExW` without a flag on Windows
   (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
   library has only `std::fs::rename`, which replaces.
+- Git 2.34.1 and 2.98.0 write the list `sequencer/todo` for the next commit before they write
+  `sequencer/abort-safety`, so after a kill the two can disagree. `cherry-pick --continue` always passes over
+  the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
+  `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
+  2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
+  2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
+  <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
+- Tried on macOS 27.2 on 2026-12-30 with Git 2.54.0: a commit signed with an SSH key, a project from a real
+  OpenSSH 10.5 server on the same computer with a new server and a key with a passphrase, and Git LFS 3.8.1
+  for looking, committing and throwing away. Not tried: a signature
+  with GPG, a hardware key, a real sign-in program such as the key store of a system, a server on the internet,
+  and SSH and Git LFS on Windows and Linux. The test of the signature runs on all three systems.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
@@ -1431,6 +1483,29 @@ that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
 The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
+## Sprites with DirectX 12
+
+Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
+Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
+
+With two sprites in a scene, the one that Bevy draws last was missing. With three, the second stood in the
+place of the third, and the third was missing. A small program with only Bevy shows the same, with FXC and
+with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` are right.
+
+- **The cause:** naga, the part of wgpu that writes shaders for DirectX 12, adds the number of the first
+  instance at each use of `instance_index`. `sprite_material.wesl` of Bevy keeps that number in a `let`, so
+  it is added twice, and sprite 1 reads the place of sprite 2. We translated a small shader with both
+  versions: naga 30.0.2 adds it twice, and 31.0.1 once.
+- **Real graphics cards have it too,** because the text of the shader is wrong before a driver gets it. The
+  reports name three, from NVIDIA and Intel. With Vulkan it is right.
+- **Known at Bevy:** reported in <https://github.com/bevyengine/bevy/issues/26509>, and repaired on its main
+  branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
+- **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
+  0.20.1 uses 30.0.2.
+- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+  because the games of the user would have the fault all the same.
 
 ## Checkpoints
 
@@ -1588,6 +1663,23 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Exchanging two files on macOS
+
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
+`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+
+| macOS | FAT | exFAT | HFS+ | APFS |
+|---|---|---|---|---|
+| 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
+| 27.2 | Refused | Refused | Refused | Done |
+
+- `RENAME_EXCL` never replaced a file, on all of them.
+- What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
+  [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
+  We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
+  A list of the kinds that can do it would work too, but it would say nothing about a network disk.
+- The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
+
 ## Pictures and reports with a pull request
 
 Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
@@ -1598,6 +1690,25 @@ and [the reference](https://docs.github.com/en/pull-requests/reference/pull-requ
   public preview and can change. Each person turns it on under Feature preview.
 - `github/gh-pr-artifact` 0.5.1 is GitHub's own extension (MIT), and works with `gh` 2.0 and later.
 - An artifact has nothing to do with the artifacts of GitHub Actions, which are files of a run.
+
+## Names for settings
+
+Read on 2026-12-30.
+
+- Godot 4.8: [EditorSettings](https://docs.godotengine.org/en/stable/classes/class_editorsettings.html)
+  "holds the project-independent editor settings", in the menu "Editor Settings".
+  [Project Settings](https://docs.godotengine.org/en/stable/tutorials/editor/project_settings.html)
+  stand in `project.godot`.
+- Unreal Engine 5.9:
+  [Editor Preferences](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-editor-and-project-settings-in-unreal-engine)
+  count on your own computer only. Project Settings count for everybody.
+- Unity 6.7:
+  [Preferences](https://docs.unity.com/en-us/engine/current/manual/unity-editor/editor-settings-reference/preferences)
+  are personal and "apply to your computer across all projects". On macOS the item is "Settings".
+  Project Settings are a window of their own.
+- [Apple](https://developer.apple.com/design/human-interface-guidelines/settings): the item is
+  "Settings" in the menu of the app, people expect Command and comma, and options of one document go
+  in another menu.
 
 ## Still to verify
 

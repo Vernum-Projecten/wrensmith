@@ -9,11 +9,13 @@ mod recovery;
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
+use std::string::FromUtf8Error;
 
 use sha2::{Digest as _, Sha256};
-use wrensmith_bsn::Limits;
+use wrensmith_bsn::{Limits, Mistake};
 use wrensmith_project::{Access, ProjectPath, SaveError, Saving, save_if};
 
+use crate::document::Document;
 use crate::history::{OpenScene, StepId};
 pub use recovery::{RecoverError, Recovered, Recovery};
 
@@ -58,6 +60,19 @@ pub enum ReadError {
     },
 }
 
+impl ReadError {
+    fn system(path: &Path, source: io::Error) -> Self {
+        Self::System {
+            path: path.to_owned(),
+            source,
+        }
+    }
+
+    fn is_missing(&self) -> bool {
+        matches!(self, Self::System { source, .. } if source.kind() == io::ErrorKind::NotFound)
+    }
+}
+
 /// Reads the text of a scene, for [`OpenScene::from_file`].
 ///
 /// # Errors
@@ -65,37 +80,54 @@ pub enum ReadError {
 /// Returns an error when the file cannot be read, is too large or is no text.
 pub fn read(path: &Path) -> Result<String, ReadError> {
     let bytes = read_bytes(path)?;
-    String::from_utf8(bytes).map_err(|error| {
-        let right = error.utf8_error().valid_up_to();
-        let before = error.as_bytes().get(..right).unwrap_or_default();
-        let before = String::from_utf8_lossy(before);
-        ReadError::NotText {
-            path: path.to_owned(),
-            line: before.matches('\n').count().saturating_add(1),
-        }
+    String::from_utf8(bytes).map_err(|error| ReadError::NotText {
+        path: path.to_owned(),
+        line: wrong_line(&error),
     })
 }
 
-fn read_bytes(path: &Path) -> Result<Vec<u8>, ReadError> {
-    let system = |source| ReadError::System {
-        path: path.to_owned(),
-        source,
-    };
+/// Returns the first line that is no text, counted from 1.
+fn wrong_line(error: &FromUtf8Error) -> usize {
+    let right = error.utf8_error().valid_up_to();
+    let before = error.as_bytes().iter().take(right);
+    before
+        .filter(|byte| **byte == b'\n')
+        .count()
+        .saturating_add(1)
+}
+
+fn open(path: &Path) -> Result<File, ReadError> {
+    let system = |source| ReadError::system(path, source);
     // Opening a pipe would wait for ever.
     if !path.metadata().map_err(system)?.is_file() {
         return Err(ReadError::NotAFile(path.to_owned()));
     }
+    File::open(path).map_err(system)
+}
+
+fn read_bytes(path: &Path) -> Result<Vec<u8>, ReadError> {
+    let file = open(path)?;
     let most = Limits::default().bytes;
-    let file = File::open(path).map_err(system)?;
     let mut bytes = Vec::new();
     let one_more = u64::try_from(most).unwrap_or(u64::MAX).saturating_add(1);
     file.take(one_more)
         .read_to_end(&mut bytes)
-        .map_err(system)?;
+        .map_err(|source| ReadError::system(path, source))?;
     if bytes.len() > most {
         return Err(ReadError::TooLarge(path.to_owned()));
     }
     Ok(bytes)
+}
+
+/// What the file of a scene may hold without a change by another program: what the scene last read
+/// or wrote, and what it is writing.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Known(Vec<Option<Fingerprint>>);
+
+impl Known {
+    fn has(&self, found: Option<Fingerprint>) -> bool {
+        self.0.contains(&found)
+    }
 }
 
 /// What a look at the file of an open scene found.
@@ -105,32 +137,70 @@ pub enum Look {
     Same,
     /// Another program changed it. This is the text for [`OpenScene::read_again`].
     Changed(String),
+    /// Another program made something of it that is no text in UTF-8.
+    NoText {
+        /// The first line that is wrong, counted from 1.
+        line: usize,
+        /// What it has now, for [`OpenScene::keep_over`].
+        fingerprint: Fingerprint,
+    },
+    /// Another program made it larger than a scene may be.
+    TooLarge(Fingerprint),
     /// It is gone.
     Gone,
 }
 
 /// Looks whether the file of a scene is still what it was.
 ///
-/// `known` comes from [`OpenScene::fingerprint`].
+/// `known` comes from [`OpenScene::known`].
 ///
 /// # Errors
 ///
 /// Returns an error when the file is there and cannot be read.
-pub fn look(path: &Path, known: Option<Fingerprint>) -> Result<Look, ReadError> {
-    match fingerprint(path)? {
-        None => Ok(Look::Gone),
-        found if found == known => Ok(Look::Same),
-        Some(_) => read(path).map(Look::Changed),
+pub fn look(path: &Path, known: &Known) -> Result<Look, ReadError> {
+    let bytes = match read_bytes(path) {
+        Ok(bytes) => bytes,
+        Err(ReadError::TooLarge(_)) => {
+            return Ok(match fingerprint(path)? {
+                Some(fingerprint) => Look::TooLarge(fingerprint),
+                None => Look::Gone,
+            });
+        }
+        Err(error) if error.is_missing() => return Ok(Look::Gone),
+        Err(error) => return Err(error),
+    };
+    let fingerprint = Fingerprint::of(&bytes);
+    if known.has(Some(fingerprint)) {
+        return Ok(Look::Same);
     }
+    Ok(match String::from_utf8(bytes) {
+        Ok(text) => Look::Changed(text),
+        Err(error) => Look::NoText {
+            line: wrong_line(&error),
+            fingerprint,
+        },
+    })
 }
 
 /// Returns the fingerprint of a file, or nothing when it is not there.
+///
+/// It takes a file of any size, because a save can replace one that is no scene.
 fn fingerprint(path: &Path) -> Result<Option<Fingerprint>, ReadError> {
-    match read_bytes(path) {
-        Ok(bytes) => Ok(Some(Fingerprint::of(&bytes))),
-        Err(ReadError::System { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
-            Ok(None)
+    let compute = || {
+        let mut file = open(path)?;
+        let (mut hash, mut piece) = (Sha256::new(), vec![0; 64 << 10]);
+        loop {
+            match file.read(&mut piece) {
+                Ok(0) => return Ok(Fingerprint(hash.finalize().into())),
+                Ok(length) => hash.update(piece.get(..length).unwrap_or_default()),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(source) => return Err(ReadError::system(path, source)),
+            }
         }
+    };
+    match compute() {
+        Ok(found) => Ok(Some(found)),
+        Err(error) if error.is_missing() => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -145,6 +215,9 @@ pub enum SaveSceneError {
     /// The file that is there cannot be read, so nobody knows what a save would replace.
     #[error("the old file cannot be read")]
     Unknown(#[from] ReadError),
+    /// The new text is no scene, which is a mistake of ours. Nobody could open it again.
+    #[error("the scene could not be read again after saving, because of {0}")]
+    NotReadable(#[from] Mistake),
     /// The file could not be written.
     #[error("the scene cannot be saved")]
     Save(#[from] SaveError),
@@ -157,13 +230,17 @@ pub struct ToSave {
     /// The last step in it.
     moment: StepId,
     /// What the file has, as far as the scene knows.
-    replaces: Option<Fingerprint>,
+    replaces: Known,
+    /// Which save of the scene it is.
+    number: u64,
+    fingerprint: Fingerprint,
 }
 
 /// A save that worked, for [`OpenScene::was_saved`].
 #[derive(Clone, Copy, Debug)]
 pub struct Saved {
     moment: StepId,
+    number: u64,
     fingerprint: Fingerprint,
 }
 
@@ -176,15 +253,20 @@ impl ToSave {
 
     /// Saves the scene, unless another program changed its file.
     ///
+    /// The new text is read first, as when the scene is opened. So a mistake of ours costs a save and
+    /// never the scene.
+    ///
     /// # Errors
     ///
-    /// Returns an error when the file changed, cannot be read or cannot be written.
+    /// Returns an error when the file changed, cannot be read or cannot be written, and when the new
+    /// text is no scene. The old file stays then.
     pub fn save(&self, path: &ProjectPath) -> Result<Saved, SaveSceneError> {
-        let is_known = || Ok::<_, SaveSceneError>(fingerprint(path.absolute())? == self.replaces);
+        let is_known = || Ok::<_, SaveSceneError>(self.replaces.has(fingerprint(path.absolute())?));
         // The first look spares the work, and the last one is just before the file goes.
         if !is_known()? {
             return Err(SaveSceneError::ChangedOutside);
         }
+        Document::read(&self.text)?;
         let (path, text) = (path.absolute(), self.text.as_bytes());
         match save_if(path, text, Access::LikeOtherFiles, is_known)? {
             Saving::Saved => Ok(self.saved()),
@@ -195,46 +277,107 @@ impl ToSave {
     fn saved(&self) -> Saved {
         Saved {
             moment: self.moment,
-            fingerprint: Fingerprint::of(self.text.as_bytes()),
+            number: self.number,
+            fingerprint: self.fingerprint,
         }
     }
 }
 
 impl OpenScene {
-    /// Returns what the file had when it was last read or saved, or nothing for a scene without
-    /// a file.
+    /// Returns what the file may hold, for [`look`]. A save counts from the moment it was taken.
     #[must_use]
-    pub const fn fingerprint(&self) -> Option<Fingerprint> {
-        self.disk
+    pub fn known(&self) -> Known {
+        let saving = self.saving.iter().map(|(_, saving)| Some(*saving));
+        Known(std::iter::once(self.disk).chain(saving).collect())
     }
 
     /// Takes the text at this moment, to save it on another thread.
     ///
     /// A gesture that goes on becomes another step, because this moment is a place to come back to.
+    /// Several can be on their way. Save them in the order in which they were taken.
     pub fn to_save(&mut self) -> ToSave {
         self.end_gesture();
+        let replaces = self.known();
+        let text = self.document.write();
+        let fingerprint = Fingerprint::of(text.as_bytes());
+        let number = self.next_save;
+        self.next_save = number.saturating_add(1);
+        // The same text twice is one content of the file.
+        self.saving.retain(|(_, saving)| *saving != fingerprint);
+        self.saving.push((number, fingerprint));
         ToSave {
-            text: self.document.write(),
+            text,
             moment: self.moment(),
-            replaces: self.disk,
+            replaces,
+            number,
+            fingerprint,
         }
     }
 
     /// Notes that a save worked. Edits that came in the meantime stay unsaved.
+    ///
+    /// A save that was taken before one that worked already says nothing about the file any more.
     pub fn was_saved(&mut self, saved: Saved) {
+        if saved.number < self.first_save {
+            return;
+        }
+        self.first_save = saved.number.saturating_add(1);
+        self.saving.retain(|(number, _)| *number > saved.number);
         self.is_saved_at(saved.moment, saved.fingerprint);
     }
 
-    /// Notes that the file is gone. The scene then counts as unsaved.
+    /// Notes that the file is gone. The scene then counts as unsaved. When the file comes back
+    /// before the next edit, [`OpenScene::read_again`] takes what it has.
     pub fn file_is_gone(&mut self) {
         self.is_nowhere();
     }
 
     /// Keeps the scene when the file has something else, so that the next save replaces that.
     ///
-    /// Only a person may decide this. `text` is what the file has now.
-    pub fn keep_over(&mut self, text: &str) {
+    /// Only a person may decide this. `now` is what the file has: [`Fingerprint::of`] the text that
+    /// [`look`] found, or the fingerprint that it gave for something that is no scene.
+    pub fn keep_over(&mut self, now: Fingerprint) {
         self.is_nowhere();
-        self.disk = Some(Fingerprint::of(text.as_bytes()));
+        (self.disk, self.went_at) = (Some(now), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::fs;
+
+    use wrensmith_project::ProjectRoot;
+
+    use super::{Fingerprint, SaveSceneError};
+    use crate::history::OpenScene;
+
+    /// No edit gives such a text. If one ever does, the file has to stay.
+    #[test]
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "a failed assertion ends the test"
+    )]
+    fn a_text_that_is_no_scene_never_replaces_the_file() -> Result<(), Box<dyn Error>> {
+        let folder = tempfile::tempdir()?;
+        let project = ProjectRoot::open(folder.path())?;
+        let place = project.resolve("a.bsn")?;
+        let old = "#A\nvillage::Door(1)\n";
+        fs::write(place.absolute(), old)?;
+        let mut scene = OpenScene::from_file(old)?;
+        let mut to_save = scene.to_save();
+        to_save.text = "#A\nvillage::Door { 0: 1 }\n".to_owned();
+        to_save.fingerprint = Fingerprint::of(to_save.text.as_bytes());
+        match to_save.save(&place) {
+            Err(SaveSceneError::NotReadable(mistake)) => assert_eq!(mistake.line, 2),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(fs::read_to_string(place.absolute())?, old);
+        assert_eq!(
+            fs::read_dir(folder.path())?.count(),
+            1,
+            "nothing is left beside it"
+        );
+        Ok(())
     }
 }

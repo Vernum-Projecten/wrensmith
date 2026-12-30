@@ -42,6 +42,11 @@ pub(super) struct KeptScene<'a> {
     done: Vec<KeptStep<'a>>,
     #[serde(borrow)]
     undone: Vec<KeptStep<'a>>,
+    /// What saves on their way write. After a crash the file can have any of it.
+    #[serde(default)]
+    saving: Vec<[u8; 32]>,
+    #[serde(default)]
+    went_at: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -375,6 +380,8 @@ impl<'a> KeptScene<'a> {
             lists: lists.collect(),
             done: scene.done.iter().map(KeptStep::of).collect(),
             undone: scene.undone.iter().map(KeptStep::of).collect(),
+            saving: scene.saving.iter().map(|(_, saving)| saving.0).collect(),
+            went_at: scene.went_at.map(|step| step.0),
         }
     }
 
@@ -395,6 +402,14 @@ impl<'a> KeptScene<'a> {
         scene.next_step = self.next_step;
         scene.forgotten = StepId(self.forgotten);
         scene.forgot_unsaved = self.forgot_unsaved;
+        scene.went_at = self.went_at.map(StepId);
+        for saving in &self.saving {
+            // Nobody tells any more whether it worked.
+            scene
+                .saving
+                .push((scene.next_save, super::Fingerprint(*saving)));
+            scene.next_save = scene.next_save.saturating_add(1);
+        }
         let open = |steps: &[KeptStep<'_>]| -> Result<Vec<Step>, Damaged> {
             steps.iter().map(KeptStep::open).collect()
         };

@@ -22,6 +22,7 @@ pub use ignored::IgnoreRules;
 pub use owner::{GitRefuses, Owner, Stranger};
 pub(super) use owner::{User, refuses_new};
 pub use place::{GitPlace, GitTree};
+pub use reader::both_sides;
 
 use owner::{Found, refuses};
 use reader::Reader;

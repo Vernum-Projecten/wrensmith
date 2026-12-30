@@ -58,6 +58,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let written = measure("write as text", || scene.document().write());
     println!("the same bytes: {}", written == text);
+    measure("read back before a save", || {
+        OpenScene::from_file(&written).map(drop)
+    })?;
     let all = measure("list all things", || scene.document().all_things());
     let things = all.get(1..).unwrap_or_default().to_vec();
     let middle = things

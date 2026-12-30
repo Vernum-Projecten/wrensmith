@@ -9,18 +9,32 @@ use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use wrensmith_build::computer::Places;
 use wrensmith_git::ask::{Begin, Question, Ready, answer_for_git};
 use wrensmith_git::{
-    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, NewCommit, News, Problem,
-    Progress, Repository, Setup, State, Watch,
+    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, Leaving, LostCommit,
+    NewCommit, News, Problem, Progress, Repository, Setup, State, Watch,
 };
 use wrensmith_process::{Environment, Programs};
 use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{GitTrust, OwnFolders, TrustFile, TrustQuestion, TrustedGit};
 use wrensmith_project::{Build, Folders};
+
+/// So long a test with programs tries random input, whatever number of cases is asked for.
+///
+/// `PROPTEST_CASES` is stronger than the number that a test gives. At night that is 10,240 cases, and a
+/// test may take five minutes. So this leaves room for the last case and for making a finding smaller.
+/// `wrensmith_project` has the same. <https://docs.rs/proptest/1.12.0/proptest/test_runner/struct.Config.html>
+const LOOKS_FOR: Duration = Duration::from_mins(2);
+
+/// Whether a random test tried for long enough. `cargo nextest` gives each test its own process.
+pub(crate) fn time_is_over() -> bool {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed() > LOOKS_FOR
+}
 
 pub(crate) type Answer = Result<(), Box<dyn Error>>;
 
@@ -342,6 +356,7 @@ pub(crate) fn new_commit(message: &str, what: Vec<Choice>) -> NewCommit {
         what,
         replaces: None,
         index_can_go: false,
+        marks_can_stay: false,
     }
 }
 
@@ -401,4 +416,14 @@ pub(crate) fn throw(
 ) -> Result<(), GitError> {
     let what = repository.to_throw_away(what.to_vec(), index_can_go, &quiet())?;
     repository.throw_away(&what, checkpoint, &quiet())
+}
+
+/// Goes back to where it was, after a yes to everything that goes.
+pub(crate) fn leave(
+    repository: &Repository,
+    index_can_go: bool,
+    checkpoint: &impl InCheckpoint,
+) -> Result<Vec<LostCommit>, GitError> {
+    let what = repository.to_leave(Leaving::GoBack, index_can_go, &quiet())?;
+    repository.leave(&what, checkpoint, &quiet())
 }

@@ -7,11 +7,12 @@ use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use wrensmith_project::Stamp;
 use wrensmith_project::trust::IgnoreRules;
 
+use super::Why;
 use super::left_out::{by_contents, by_name};
 use super::rules::Rules;
-use super::{Stamp, Why};
 use crate::rights::Rights;
 use crate::work::Step;
 use crate::written::Written;
