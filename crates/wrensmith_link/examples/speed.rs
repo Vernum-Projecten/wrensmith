@@ -9,6 +9,11 @@
 //!
 //! It checks every picture, and fails when one is damaged or none arrives. The numbers belong
 //! to the computer, so it does not judge them.
+//!
+//! The engine makes a picture when it is due, and leaves out the ones that it is too late for.
+//! So a picture that was made and did not arrive was replaced by a newer one, because the way
+//! or one of the processes was slower than the pictures. The longest pause says how long the
+//! system let a process stand still.
 
 #![expect(clippy::print_stdout, reason = "it shows its results")]
 
@@ -18,13 +23,14 @@ use std::io::stdin;
 use std::pin::pin;
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use wrensmith_link::Invitation;
-use wrensmith_link::app::{Door, Engine, Expected, Pulse};
+use wrensmith_link::app::{Door, Engine, Expected, Picture, Pulse};
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
     Asked, CloseProject, Done, Input, InputNumber, PixelSize, Text, ViewSize,
@@ -37,6 +43,7 @@ const PART: &str = "WRENSMITH_SPEED_PART";
 const LIMIT: Duration = Duration::from_secs(30);
 
 fn main() -> Outcome {
+    watch_for_pauses();
     if env::var_os(PART).is_some() {
         return be_the_engine();
     }
@@ -84,7 +91,7 @@ fn measure(engine: &Engine, duration: Duration) -> Outcome {
             let start = Instant::now();
             let number = engine.input(Input::PointerLeft {});
             loop {
-                let picture = block_on(engine.next_picture()).ok_or("the engine is gone")?;
+                let picture = next_picture(engine)?;
                 if picture.input() == number {
                     break;
                 }
@@ -104,41 +111,55 @@ fn measure(engine: &Engine, duration: Duration) -> Outcome {
     Ok(())
 }
 
+fn next_picture(engine: &Engine) -> Result<Picture, &'static str> {
+    within(LIMIT, engine.next_picture())
+        .ok_or("no picture came")?
+        .ok_or("the engine is gone")
+}
+
 /// Lets the engine draw by itself for some time, and looks at what arrives.
 fn rates(engine: &Engine, size: ViewSize, rate: u32, duration: Duration) -> Outcome {
     engine.input(Input::View { size });
     let text = Text::new(rate.to_string())?;
     let number = engine.input(Input::Text { text });
-    let (mut times, mut arrived, mut first) = (Vec::new(), 0_u32, None);
-    let mut start = Instant::now();
+    // The first one shows that the engine has begun, and counts for nothing else.
+    let first = loop {
+        let picture = next_picture(engine)?;
+        if picture.input() >= number && picture.size() == size.pixels() {
+            break picture;
+        }
+    };
+    let (mut times, mut gaps, mut late) = (Vec::new(), Vec::new(), Vec::new());
+    let start = Instant::now();
+    let (mut before, mut pause) = (start, Duration::ZERO);
+    LONGEST_PAUSE.store(0, Ordering::Relaxed);
     let last = loop {
-        let picture = block_on(engine.next_picture()).ok_or("the engine is gone")?;
-        let now = now();
-        if picture.input() < number || picture.size() != size.pixels() {
-            start = Instant::now();
-            continue;
-        }
-        let (stamp, rest) = picture
-            .pixels()
-            .split_first_chunk::<8>()
-            .ok_or("a picture is empty")?;
-        // Reading all of it would measure the reading.
-        if rest.last() != Some(&PAINT) {
-            return Err("a picture is damaged".into());
-        }
-        times.push(now.saturating_sub(Duration::from_nanos(u64::from_le_bytes(*stamp))));
-        arrived += 1;
-        first.get_or_insert(picture.number());
+        let picture = next_picture(engine)?;
+        let (arrived, now) = (Instant::now(), now());
+        let stamp = Stamp::read(picture.pixels()).ok_or("a picture is damaged")?;
+        times.push(now.saturating_sub(stamp.made));
+        gaps.push(arrived.saturating_duration_since(before));
+        before = arrived;
+        late.push(stamp.late);
+        pause = pause.max(stamp.pause);
         if start.elapsed() >= duration {
             break picture.number();
         }
     };
-    let made = last.saturating_sub(first.unwrap_or(last)).saturating_add(1);
+    let made = last.saturating_sub(first.number());
     let (width, height) = (size.pixels().width(), size.pixels().height());
     println!(
-        "{width}x{height} at {rate:3} a second: made {made}, arrived {arrived} in {:.1} s, {}",
+        "{width}x{height}, {rate} a second for {:.1} s: made {made}, arrived {}",
         start.elapsed().as_secs_f32(),
-        spread(&mut times)
+        times.len(),
+    );
+    println!("  time on the way               {}", spread(&mut times));
+    println!("  gap between two that arrived  {}", spread(&mut gaps));
+    println!("  the engine woke up late by    {}", spread(&mut late));
+    println!(
+        "  longest pause of a process    app {} ms, engine {} ms",
+        milliseconds(longest_pause()),
+        milliseconds(pause)
     );
     let text = Text::new("0")?;
     engine.input(Input::Text { text });
@@ -150,7 +171,7 @@ fn spread(times: &mut [Duration]) -> String {
     let at = |part: usize| -> String {
         let index = times.len().saturating_mul(part).div_euclid(100);
         let time = times.get(index).or(times.last()).copied();
-        format!("{:.3}", time.unwrap_or_default().as_secs_f64() * 1000.0)
+        milliseconds(time.unwrap_or_default())
     };
     format!(
         "middle {} ms, 95% {} ms, slowest {} ms",
@@ -166,7 +187,62 @@ fn now() -> Duration {
         .unwrap_or_default()
 }
 
+fn milliseconds(time: Duration) -> String {
+    format!("{:.3}", time.as_secs_f64() * 1000.0)
+}
+
+/// How long the system let this process stand still at most, in nanoseconds.
+static LONGEST_PAUSE: AtomicU64 = AtomicU64::new(0);
+
+fn longest_pause() -> Duration {
+    Duration::from_nanos(LONGEST_PAUSE.load(Ordering::Relaxed))
+}
+
+/// Sleeps for a moment again and again, and notes how much later it wakes.
+fn watch_for_pauses() {
+    const MOMENT: Duration = Duration::from_millis(1);
+    thread::spawn(|| {
+        loop {
+            let start = Instant::now();
+            thread::sleep(MOMENT);
+            let late = start.elapsed().saturating_sub(MOMENT).as_nanos();
+            LONGEST_PAUSE.fetch_max(u64::try_from(late).unwrap_or(u64::MAX), Ordering::Relaxed);
+        }
+    });
+}
+
 const PAINT: u8 = 0x5a;
+
+/// What the engine writes into the first pixels.
+struct Stamp {
+    made: Duration,
+    /// How much later than due.
+    late: Duration,
+    /// The longest pause of the engine until then.
+    pause: Duration,
+}
+
+impl Stamp {
+    fn write(&self, pixels: &mut [u8]) -> Outcome {
+        let times = [self.made, self.late, self.pause];
+        for (time, place) in times.into_iter().zip(pixels.as_chunks_mut::<8>().0) {
+            *place = u64::try_from(time.as_nanos())?.to_le_bytes();
+        }
+        Ok(())
+    }
+
+    /// Reads it from a whole picture. Looking at every pixel would measure the looking.
+    fn read(pixels: &[u8]) -> Option<Self> {
+        let (made, rest) = pixels.split_first_chunk::<8>()?;
+        let (late, rest) = rest.split_first_chunk::<8>()?;
+        let (pause, rest) = rest.split_first_chunk::<8>()?;
+        (rest.last() == Some(&PAINT)).then(|| Self {
+            made: Duration::from_nanos(u64::from_le_bytes(*made)),
+            late: Duration::from_nanos(u64::from_le_bytes(*late)),
+            pause: Duration::from_nanos(u64::from_le_bytes(*pause)),
+        })
+    }
+}
 
 /// Memory for a picture that comes back when it was sent, as from a graphics card.
 struct Lent {
@@ -192,15 +268,13 @@ struct Painter {
 }
 
 impl Painter {
-    fn paint(&self, link: &Link, size: PixelSize, input: InputNumber) -> Outcome {
+    fn paint(&self, link: &Link, size: PixelSize, input: InputNumber, late: Duration) -> Outcome {
         let step = usize::try_from(size.width())?.saturating_mul(4);
         let bytes = step.saturating_mul(usize::try_from(size.height())?);
         let mut pixels = self.free.try_recv().unwrap_or_default();
         pixels.resize(bytes, PAINT);
-        let nanoseconds = u64::try_from(now().as_nanos())?;
-        if let Some(stamp) = pixels.first_chunk_mut::<8>() {
-            *stamp = nanoseconds.to_le_bytes();
-        }
+        let (made, pause) = (now(), longest_pause());
+        Stamp { made, late, pause }.write(&mut pixels)?;
         let back = self.back.clone();
         let lent = Lent { pixels, back };
         link.show(Drawing::new(
@@ -239,23 +313,34 @@ fn be_the_engine() -> Outcome {
                         let rate: u32 = text.as_str().parse()?;
                         pause = Duration::from_secs(1).checked_div(rate);
                         next = Instant::now();
+                        LONGEST_PAUSE.store(0, Ordering::Relaxed);
                     }
-                    _ => painter.paint(&link, size, shown)?,
+                    _ => painter.paint(&link, size, shown, Duration::ZERO)?,
                 }
             }
             Some(FromApp::Gone(_)) => return Ok(()),
-            None if pause.is_some() => painter.paint(&link, size, shown)?,
+            None if pause.is_some() => painter.paint(&link, size, shown, next.elapsed())?,
             Some(_) | None => {}
         }
+        let now = Instant::now();
         if let Some(pause) = pause
-            && next <= Instant::now()
+            && next <= now
         {
-            next = next.checked_add(pause).unwrap_or(next);
+            // One that is more than half a step late takes the place of the next. Making up for
+            // it would give two pictures at once, and nobody sees the first of them.
+            let due = next.checked_add(pause).unwrap_or(next);
+            let soonest = now.checked_add(pause.div_f32(2.0)).unwrap_or(now);
+            next = if due < soonest {
+                now.checked_add(pause).unwrap_or(now)
+            } else {
+                due
+            };
         }
     }
 }
 
-fn block_on<T>(wait: impl Future<Output = T>) -> T {
+/// Waits for something at most this long.
+fn within<T>(limit: Duration, wait: impl Future<Output = T>) -> Option<T> {
     struct Unpark(Thread);
     impl Wake for Unpark {
         fn wake(self: Arc<Self>) {
@@ -264,10 +349,11 @@ fn block_on<T>(wait: impl Future<Output = T>) -> T {
     }
     let waker = Waker::from(Arc::new(Unpark(thread::current())));
     let mut wait = pin!(wait);
+    let start = Instant::now();
     loop {
-        match wait.as_mut().poll(&mut Context::from_waker(&waker)) {
-            Poll::Ready(value) => return value,
-            Poll::Pending => thread::park(),
+        if let Poll::Ready(value) = wait.as_mut().poll(&mut Context::from_waker(&waker)) {
+            return Some(value);
         }
+        thread::park_timeout(limit.checked_sub(start.elapsed())?);
     }
 }

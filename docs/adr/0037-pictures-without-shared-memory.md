@@ -35,8 +35,9 @@ own, which GPUI needs. It is in milliseconds, for the middle one and for the slo
 Pictures of 1280 by 800 took 0.3 ms over the socket on macOS and 0.7 ms on Linux, at both
 rates. Linux ran in a virtual machine on the same computer, with 8 processors.
 
-**We use the socket, and a named pipe on Windows.** At 60 pictures a second it costs 1 to 2 ms
-more than shared memory. From an input to its picture, S1 measured 16 ms. For that we get:
+**We use the socket, and a named pipe on Windows.** The middle picture takes 0.6 to 0.8 ms longer
+than with `iceoryx2` or a mapped file on macOS, and 1.2 to 2.3 ms longer on Linux. From an input
+to its picture, S1 measured 16 ms. For that we get:
 
 - The engine can never change memory that the app is reading.
 - A picture says its own size, so nothing has to be agreed on when the view changes.
@@ -102,6 +103,24 @@ Measured with `cargo run --release -p wrensmith_link --example speed`, which any
 - A picture takes its own size once, in the app. The system copies it twice: out of the memory
   of the engine, and into that of the app. When the graphics card puts space between the rows, the
   engine packs them first, which is a third copy in pieces of 1 MiB.
+
+## What a person sees
+
+A person sees the gaps between the pictures, so the program measures them too. In CI up to two
+thirds of the pictures were missing, and those that came were fast. The same happens on this Mac
+in a process that macOS slows down with `taskpolicy -b`: 125 made, 23 arrived. The system wakes
+the measuring engine too late there. It then made several pictures at once to catch up, and only
+the newest of them is shown. Now it leaves out what it is too late for, and every picture that it
+makes arrives. The program prints how late the engine woke up, so CI shows its own reason.
+
+macOS also woke a normal thread half of its waiting time too late, so an engine that waits 16 ms
+for its next picture was up to 8 ms late. `Link::next_within` now waits in parts that become
+shorter. Large pictures at 60 a second, release build, in milliseconds:
+
+| | One wait | Parts |
+| --- | --- | --- |
+| Gap between two pictures, middle and slowest 5% | 16.8, 22.4 | 16.7, 17.2 |
+| Woke up too late, middle and slowest 5% | 3.2, 7.3 | 0.2, 0.3 |
 
 ## Consequences
 

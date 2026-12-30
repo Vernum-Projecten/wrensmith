@@ -272,9 +272,10 @@ jobs:
         run: cargo nextest run --locked --workspace --no-fail-fast
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace
-      # Shows what pictures cost on this system. It fails when one is damaged or none comes.
+      # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
+      # for 30 seconds.
       - name: Pictures between two processes
-        run: cargo run --locked -p wrensmith_link --example speed -- 2
+        run: cargo run --release --locked -p wrensmith_link --example speed -- 2
       - name: Open the real window
         run: |
           set -euo pipefail
