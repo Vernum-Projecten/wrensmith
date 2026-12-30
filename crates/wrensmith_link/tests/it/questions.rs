@@ -3,9 +3,12 @@
 
 //! Each question gets one answer, an error or a time limit.
 
+use std::error::Error;
 use std::time::Duration;
 
-use wrensmith_link::app::{AskError, Engine, Gone, MOST_QUESTIONS, News, Pending, Pulse};
+use wrensmith_link::app::{
+    AskError, Engine, Gone, LastState, MOST_QUESTIONS, News, Pending, Pulse,
+};
 use wrensmith_link::message::{
     CloseScene, Done, End, Event, Input, Leaving, LoadScene, OpenProject, PathInProject, Refusal,
     Text,
@@ -50,6 +53,16 @@ impl Game {
     pub(crate) fn open(&self, engine: &Engine) -> Pending<Done> {
         let folder = (&self.root).into();
         engine.ask(OpenProject { folder }, LONG)
+    }
+
+    /// Returns what an engine leaves behind that was asked for these scenes.
+    pub(crate) fn last_state(&self, scenes: &[&str]) -> Result<LastState, Box<dyn Error>> {
+        let (engine, _process) = meet(Pulse::default())?;
+        self.open(&engine).let_go();
+        for scene in scenes {
+            self.load(&engine, scene, LONG).let_go();
+        }
+        Ok(engine.state())
     }
 
     pub(crate) fn load(&self, engine: &Engine, name: &str, limit: Duration) -> Pending<Done> {

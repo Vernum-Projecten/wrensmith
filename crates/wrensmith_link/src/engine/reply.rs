@@ -38,6 +38,9 @@ impl<Q: Question> Reply<Q> {
 
     /// Returns whether the app took the question back. Stop the work then, and refuse with
     /// [`Refusal::Cancelled`].
+    ///
+    /// For an [`OpenProject`](crate::message::OpenProject), first close the project that was
+    /// open. The app takes this answer to mean that it is closed.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
         self.slip.is_cancelled()

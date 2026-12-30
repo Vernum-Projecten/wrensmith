@@ -266,8 +266,11 @@ impl Drop for Door {
         self.guests.close();
         self.places.close();
         // Accepting waits for a connection, so make one. Without it the thread stays until
-        // the process ends, and does nothing.
-        drop(Stream::connect(&self.invitation.address));
+        // the process ends, and does nothing. When that thread is gone already, a pipe of
+        // Windows can be busy for some seconds, and nobody waits for that here.
+        let address = self.invitation.address.clone();
+        let thread = thread::Builder::new().name("engine door end".to_owned());
+        drop(thread.spawn(move || Stream::connect(&address)));
     }
 }
 

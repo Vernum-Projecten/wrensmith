@@ -16,7 +16,8 @@ pub enum Refusal {
     /// The engine dropped the question without a result, which is a mistake in the engine.
     #[error("the engine gave no answer")]
     NotAnswered,
-    /// The question was taken back before it was done. Something may have changed already.
+    /// The question was taken back before it was done. Something may have changed already, and
+    /// after an [`OpenProject`](super::OpenProject) no project is open.
     #[error("the question was taken back")]
     Cancelled,
     /// The question was taken back before the engine began with it, so nothing changed.

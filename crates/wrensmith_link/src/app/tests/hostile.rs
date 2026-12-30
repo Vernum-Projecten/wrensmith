@@ -2,11 +2,16 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io::Write as _;
+use std::thread;
 use std::time::Duration;
 
-use super::{Gone, Kind, LONG, NO_PULSE, News, Outcome, Pulse, end_of, hear, meet};
+use super::{
+    Gone, Kind, LONG, NO_PULSE, News, Outcome, Pulse, end_of, hear, meet, shared_without_threads,
+};
 use crate::app::AskError;
+use crate::app::waits::Task;
 use crate::message::{CloseProject, Done, Leaving, Refusal};
+use crate::queue::Next;
 use crate::wire::{LARGEST_MESSAGE, Reader, Rubbish};
 
 #[test]
@@ -92,6 +97,30 @@ fn what_cannot_be_read_is_left_out_and_the_connection_stays() -> Outcome {
 
     puppet.say(Kind::Goodbye, 0, &"a goodbye of tomorrow")?;
     assert_eq!(end_of(&engine), Some(Gone::Left(Leaving::Unknown)));
+    Ok(())
+}
+
+/// Whether the engine is silent is decided when it is the turn of this news, and not before.
+#[test]
+fn news_that_waited_for_their_turn_say_how_it_is_now() -> Outcome {
+    let pulse = Pulse {
+        every: Duration::ZERO,
+        patience: Duration::ZERO,
+    };
+    let shared = shared_without_threads(pulse)?;
+    let Task::Ping(number) = shared.waits.next_task() else {
+        return Err("a ping".into());
+    };
+    assert!(matches!(shared.waits.next_task(), Task::Silent));
+    thread::scope(|scope| {
+        shared.news.change(|_| {
+            scope.spawn(|| shared.tell_pulse());
+            // Long enough for the thread to come as far as it can.
+            thread::sleep(Duration::from_millis(100));
+            assert_eq!(shared.waits.pong(number), Ok(()));
+        });
+    });
+    assert_eq!(shared.news.take(), Next::Nothing);
     Ok(())
 }
 

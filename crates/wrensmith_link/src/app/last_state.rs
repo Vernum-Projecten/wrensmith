@@ -32,6 +32,8 @@ pub(super) enum Ended {
     Worked,
     /// The engine began with it, and it did not work.
     Failed,
+    /// The app took it back while the engine worked on it.
+    TakenBack,
     /// The engine never began, so nothing changed.
     NotBegun,
 }
@@ -40,6 +42,7 @@ impl From<&Refusal> for Ended {
     fn from(refusal: &Refusal) -> Self {
         match refusal {
             Refusal::NotBegun | Refusal::NotUnderstood => Self::NotBegun,
+            Refusal::Cancelled => Self::TakenBack,
             _ => Self::Failed,
         }
     }
@@ -48,6 +51,8 @@ impl From<&Refusal> for Ended {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Open {
     project: Option<ProjectFolder>,
+    /// The engine did not open the project yet, and the app wants it open.
+    planned: bool,
     scenes: Vec<Scene>,
 }
 
@@ -82,7 +87,7 @@ enum Step {
         question: AnyQuestion,
         ended: Option<Ended>,
     },
-    Planned(Vec<PathInProject>),
+    Planned(ProjectFolder, Vec<PathInProject>),
 }
 
 /// A scene that worked, and that no picture has shown yet.
@@ -95,7 +100,7 @@ struct Fresh {
 }
 
 impl LastState {
-    /// Returns the project that is open.
+    /// Returns the project that is open, or still to be opened again.
     #[must_use]
     pub const fn project(&self) -> Option<&ProjectFolder> {
         self.after.project.as_ref()
@@ -147,9 +152,9 @@ impl LastState {
         }
     }
 
-    /// Notes scenes that the app is going to ask for, so a crash before that forgets none.
-    pub(super) fn plans(&mut self, scenes: Vec<PathInProject>) {
-        self.add(Step::Planned(scenes));
+    /// Notes what the app is going to open, so nothing is forgotten whatever happens before.
+    pub(super) fn plans(&mut self, project: ProjectFolder, scenes: Vec<PathInProject>) {
+        self.add(Step::Planned(project, scenes));
     }
 
     /// Returns whether a scene still waits to be asked for.
@@ -236,7 +241,7 @@ impl Step {
     const fn is_over(&self) -> bool {
         match self {
             Self::Asked { ended, .. } => ended.is_some(),
-            Self::Planned(_) => true,
+            Self::Planned(..) => true,
         }
     }
 }
@@ -246,18 +251,14 @@ impl Open {
     /// in the middle of it has to be tried again.
     fn take(&mut self, step: &Step) {
         let (question, ended) = match step {
-            Step::Planned(scenes) => return self.plan(scenes),
+            Step::Planned(project, scenes) => return self.plan(project, scenes),
             Step::Asked {
                 question, ended, ..
             } => (question, *ended),
         };
         match (question, ended) {
             (_, Some(Ended::NotBegun)) => {}
-            (AnyQuestion::OpenProject(question), _) => {
-                self.scenes.clear();
-                let works = ended != Some(Ended::Failed);
-                self.project = works.then(|| question.folder.clone());
-            }
+            (AnyQuestion::OpenProject(question), _) => self.open(&question.folder, ended),
             (AnyQuestion::CloseProject(_), Some(Ended::Worked)) => *self = Self::default(),
             (AnyQuestion::LoadScene(question), None) => self.load(&question.scene).loading = true,
             (AnyQuestion::LoadScene(question), Some(Ended::Worked)) => {
@@ -274,22 +275,36 @@ impl Open {
                 self.scenes
                     .retain(|other| other.path != *scene || !other.is_planned());
             }
-            (
+            // Taking it back changes nothing, so what was planned or open stays that.
+            (AnyQuestion::LoadScene(_), Some(Ended::TakenBack))
+            | (
                 AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_) | AnyQuestion::End(_),
                 _,
             ) => {}
         }
     }
 
-    fn plan(&mut self, scenes: &[PathInProject]) {
-        if self.project.is_none() {
-            return;
-        }
-        for path in scenes {
-            if self.scenes.iter().all(|scene| scene.path != *path) {
-                self.scenes.push(Scene::planned(path.clone()));
+    fn open(&mut self, folder: &ProjectFolder, ended: Option<Ended>) {
+        let was_planned = self.planned && self.project.as_ref() == Some(folder);
+        match ended {
+            None | Some(Ended::TakenBack) if was_planned => {}
+            Some(Ended::Worked) if was_planned => self.planned = false,
+            Some(Ended::Failed | Ended::TakenBack) => *self = Self::default(),
+            _ => {
+                *self = Self {
+                    project: Some(folder.clone()),
+                    ..Self::default()
+                }
             }
         }
+    }
+
+    fn plan(&mut self, project: &ProjectFolder, scenes: &[PathInProject]) {
+        *self = Self {
+            project: Some(project.clone()),
+            planned: true,
+            scenes: scenes.iter().cloned().map(Scene::planned).collect(),
+        };
     }
 
     /// Returns the scene, which is in the view now. The ones that are planned come after it.

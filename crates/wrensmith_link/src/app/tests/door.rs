@@ -102,6 +102,21 @@ fn strangers_who_talk_slowly_only_keep_the_engine_waiting_for_a_moment() -> Outc
     Ok(())
 }
 
+/// The door is dropped just before the app gets its engine, so this must not wait. On Windows
+/// a pipe with only taken places is busy for some seconds.
+#[test]
+fn a_door_closes_at_once_also_when_every_place_is_taken() -> Outcome {
+    let (_around, door) = open()?;
+    let strangers: Vec<_> = (0..8)
+        .map(|_| Stream::connect(&door.invitation().address))
+        .collect::<Result<_, _>>()?;
+    let start = Instant::now();
+    drop(door);
+    assert!(start.elapsed() < Duration::from_secs(1));
+    drop(strangers);
+    Ok(())
+}
+
 #[test]
 fn an_invitation_counts_once() -> Outcome {
     let (_around, door) = open()?;

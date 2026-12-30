@@ -194,27 +194,42 @@ impl Engine {
     /// [`LastState::suspects`] has one scene. Open that state with the scene in `leave_closed`,
     /// because it may be why (Q-19).
     ///
-    /// Each question has this `limit`. The scenes that it did not come to stay in
+    /// Call it on a new engine. It begins at once, and goes on while you wait for it. Each
+    /// question has this `limit`. The project and the scenes that it did not come to stay in
     /// [`state`](Self::state), also when you drop the future. It leaves out what the user
     /// closed in the meantime, and ends when another project opens.
-    pub async fn open_again(
-        &self,
+    pub fn open_again<'engine>(
+        &'engine self,
         last: &LastState,
         leave_closed: &[PathInProject],
         limit: Duration,
-    ) -> OpenedAgain {
+    ) -> impl Future<Output = OpenedAgain> + use<'engine> {
         if let Some(size) = last.view() {
             self.input(Input::View { size });
         }
-        let mut waiting: VecDeque<_> = last
+        let scenes: Vec<_> = last
             .scenes()
             .filter(|scene| !leave_closed.contains(scene))
             .cloned()
             .collect();
+        let project = last.project().cloned().map(|folder| {
+            // First the plan, because the question can be over in no time.
+            let mut state = self.shared.state();
+            state.plans(folder.clone(), scenes.clone());
+            drop(state);
+            self.ask(OpenProject { folder }, limit)
+        });
+        self.open_scenes(project, scenes.into(), limit)
+    }
+
+    /// Opens one scene after the other when the project is open.
+    async fn open_scenes(
+        &self,
+        project: Option<Pending<Done>>,
+        mut waiting: VecDeque<PathInProject>,
+        limit: Duration,
+    ) -> OpenedAgain {
         let mut scenes = Vec::new();
-        let project = last.project().cloned();
-        let project = project.map(|folder| self.ask(OpenProject { folder }, limit));
-        self.shared.state().plans(waiting.iter().cloned().collect());
         let project = match project {
             Some(answer) => Some(answer.await),
             None => None,

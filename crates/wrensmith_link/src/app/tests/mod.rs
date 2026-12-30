@@ -15,8 +15,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use wrensmith_project::{Build, Folders};
 
+use super::shared::{Connection, Shared};
 use super::{Door, Engine, Expected, Gone, News, Pulse};
-use crate::channel::Stream;
+use crate::channel::{Listener, Stream};
 use crate::engine::knock_for_tests;
 use crate::handshake::{Abilities, Introduction};
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Writer};
@@ -86,6 +87,19 @@ fn meet(pulse: Pulse) -> Result<(Engine, Puppet), Box<dyn Error>> {
     let app = door.wait(&expected(pulse), LONG)?;
     let (messages, pictures) = engine.join().expect("no panic")?;
     Ok((app, Puppet { messages, pictures }))
+}
+
+/// Both sides of nothing, for a test that plays the threads itself.
+fn shared_without_threads(pulse: Pulse) -> Result<Shared, Box<dyn Error>> {
+    let around = tempfile::tempdir()?;
+    let listener = Listener::open(&Folders::inside(around.path(), Build::Release))?;
+    let connection = Connection {
+        messages: Stream::connect(listener.address())?,
+        pictures: Stream::connect(listener.address())?,
+        protocol: 1,
+        introduction: introduction(),
+    };
+    Ok(Shared::new(connection, pulse))
 }
 
 /// Waits for the next news.

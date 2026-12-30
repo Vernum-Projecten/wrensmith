@@ -22,10 +22,14 @@ fn close(name: &str) -> AnyQuestion {
     CloseScene { scene: scene(name) }.into_any()
 }
 
-fn open(name: &str) -> AnyQuestion {
+fn folder(name: &str) -> ProjectFolder {
     let root = if cfg!(windows) { r"C:\" } else { "/" };
     let folder = std::ffi::OsString::from(format!("{root}{name}"));
-    let folder = ProjectFolder::try_from(folder).expect("a complete path");
+    ProjectFolder::try_from(folder).expect("a complete path")
+}
+
+fn open(name: &str) -> AnyQuestion {
+    let folder = folder(name);
     OpenProject { folder }.into_any()
 }
 
@@ -149,8 +153,8 @@ fn a_scene_is_a_suspect_until_a_picture_shows_it_or_some_time_went_by() {
 #[test]
 fn scenes_that_are_planned_are_not_forgotten_and_are_no_suspects() {
     let mut state = LastState::default();
+    state.plans(folder("game"), ["a", "b", "c"].map(scene).into());
     state.asks(1, &open("game"));
-    state.plans(["a", "b", "c"].map(scene).into());
     answered(&mut state, 1, Ended::Worked);
     state.asks(2, &load("a"));
     answered(&mut state, 2, Ended::Worked);
@@ -167,16 +171,44 @@ fn scenes_that_are_planned_are_not_forgotten_and_are_no_suspects() {
     answered(&mut state, 4, Ended::Failed);
     assert_eq!(scenes(&state), ["a"]);
 
+    state.plans(folder("broken"), vec![scene("d")]);
     state.asks(5, &open("broken"));
-    state.plans(vec![scene("d")]);
     answered(&mut state, 5, Ended::Failed);
     assert!(state.project().is_none() && scenes(&state).is_empty());
+}
+
+#[test]
+fn a_plan_stays_until_the_engine_says_that_it_does_not_work() {
+    let plan = |how| {
+        let mut state = LastState::default();
+        state.plans(folder("game"), ["a", "b"].map(scene).into());
+        state.asks(1, &open("game"));
+        answered(&mut state, 1, how);
+        state
+    };
+    for how in [Ended::NotBegun, Ended::TakenBack, Ended::Worked] {
+        let mut state = plan(how);
+        assert_eq!(state.project(), Some(&folder("game")), "{how:?}");
+        assert_eq!(scenes(&state), ["a", "b"], "{how:?}");
+        state.asks(2, &load("a"));
+        answered(&mut state, 2, Ended::TakenBack);
+        assert_eq!(scenes(&state), ["a", "b"], "{how:?}");
+        // Another project is something else, and so is the same one a second time.
+        state.asks(3, &open("other"));
+        assert!(scenes(&state).is_empty(), "{how:?}");
+    }
+    let failed = plan(Ended::Failed);
+    assert!(failed.project().is_none() && scenes(&failed).is_empty());
+    let mut opened = plan(Ended::Worked);
+    opened.asks(2, &open("game"));
+    assert_eq!(scenes(&opened).len(), 0);
 }
 
 fn any_end() -> impl Strategy<Value = Ended> {
     prop_oneof![
         6 => Just(Ended::Worked),
         1 => Just(Ended::Failed),
+        1 => Just(Ended::TakenBack),
         1 => Just(Ended::NotBegun),
     ]
 }
@@ -204,6 +236,8 @@ impl Model {
         }
         if self.tries(question, how == Ended::Worked) {
             Ended::Worked
+        } else if how == Ended::TakenBack {
+            how
         } else {
             Ended::Failed
         }

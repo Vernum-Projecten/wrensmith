@@ -312,6 +312,35 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_of_a_minute_ends_after_a_minute() -> Result<(), NoRoom> {
+        let quiet = Duration::from_hours(1);
+        let pulse = Pulse {
+            every: quiet,
+            patience: quiet,
+        };
+        let start = Instant::now();
+        let waits = Waits::new(pulse, start);
+        let limit = Duration::from_mins(1);
+        waits.add(limit, Box::new(ignore), |_| {})?;
+        let mut table = waits.lock();
+        // Nothing happens, so the clock only looks when its pause is over.
+        let mut now = start;
+        for _ in 0..1000 {
+            let time = table.clock.look(now);
+            match table.task(time, pulse) {
+                Some(Task::TimeOut(_)) => {
+                    let took = now.duration_since(start);
+                    assert!(took <= limit + Duration::from_secs(2), "{took:?}");
+                    return Ok(());
+                }
+                Some(_) => {}
+                None => now += table.pause(time, pulse),
+            }
+        }
+        panic!("it never ended");
+    }
+
+    #[test]
     fn an_engine_that_answers_at_the_last_moment_is_not_silent_afterwards() {
         let pulse = Pulse {
             every: Duration::ZERO,

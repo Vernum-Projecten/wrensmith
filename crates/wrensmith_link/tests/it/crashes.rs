@@ -4,11 +4,12 @@
 //! The app goes on when the engine crashes or hangs (Q-12), and can leave the scene that
 //! does it closed (Q-19).
 
+use std::slice;
 use std::thread;
 use std::time::Duration;
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
-use wrensmith_link::message::{Done, Input, PixelSize, ViewSize};
+use wrensmith_link::message::{CloseScene, Done, Input, PixelSize, Refusal, ViewSize};
 use wrensmith_project::{Build, Folders};
 
 use crate::questions::Game;
@@ -101,6 +102,59 @@ fn opening_again_finds_the_one_scene_that_crashes_the_engine() -> Outcome {
         drop(engine);
         assert!(process.finish()?.success());
     }
+    Ok(())
+}
+
+#[test]
+fn opening_again_forgets_nothing_when_nobody_waits_for_it() -> Outcome {
+    let (game, other) = (Game::new()?, Game::new()?);
+    let last = game.last_state(&["one.bsn", "two.bsn"])?;
+    let (engine, process) = meet(Pulse::default())?;
+    // The engine is busy with a scene of another project, so it does not begin with this.
+    other.open(&engine).wait()?;
+    let busy = other.load(&engine, "long.bsn", LONG);
+    assert_eq!(process.hear()?, "loading");
+    drop(engine.open_again(&last, &[], LONG));
+    drop(busy);
+    // An answer to something later, so the engine has said all about it.
+    let scene = other.path("three.bsn");
+    let later = engine.ask(CloseScene { scene }, LONG).wait();
+    assert_eq!(later, Err(Refusal::SceneNotOpen.into()));
+    let state = engine.state();
+    assert_eq!(state.project(), last.project());
+    assert!(state.scenes().eq(last.scenes()), "{state:?}");
+    Ok(())
+}
+
+#[test]
+fn opening_again_leaves_out_what_the_user_closed_meanwhile() -> Outcome {
+    let game = Game::new()?;
+    let last = game.last_state(&["one.bsn", "two.bsn"])?;
+    let (engine, _process) = meet(Pulse::default())?;
+    let again = engine.open_again(&last, &[], LONG);
+    // Nobody waits for it yet, so it has only asked for the project.
+    let scene = game.path("one.bsn");
+    drop(engine.ask(CloseScene { scene }, LONG).wait());
+    let opened = within(LONG, again).ok_or("in time")?;
+    let two = game.path("two.bsn");
+    assert_eq!(opened.scenes, [(two.clone(), Ok(Done::new()))]);
+    assert!(engine.state().scenes().eq([&two]));
+    Ok(())
+}
+
+#[test]
+fn opening_again_stops_at_a_scene_that_takes_too_long() -> Outcome {
+    let game = Game::new()?;
+    let last = game.last_state(&["long.bsn", "two.bsn"])?;
+    let (engine, process) = meet(Pulse::default())?;
+    let again = engine.open_again(&last, &[], Duration::from_secs(2));
+    let opened = within(LONG, again).ok_or("in time")?;
+    let (long, two) = (game.path("long.bsn"), game.path("two.bsn"));
+    assert_eq!(opened.scenes, [(long.clone(), Err(AskError::TimedOut))]);
+    assert_eq!(opened.not_tried, slice::from_ref(&two));
+    assert_eq!(process.hear()?, "loading");
+    assert_eq!(process.hear()?, "cancelled");
+    assert!(engine.state().scenes().eq([&long, &two]));
     Ok(())
 }
 
