@@ -155,6 +155,7 @@ fn a_scene_that_the_engine_names_as_the_reason_is_not_tried_twice(cx: &mut TestA
     let window = open_and_trust(&folder, cx);
     choose("guilty.bsn", window, cx);
     wait_words("This scene stays closed", cx);
+    wait_words("The scene needs more than 512 MB of memory", cx);
     assert_eq!(starts(&desk).len(), 1);
 }
 
@@ -375,4 +376,32 @@ fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext
     fs::remove_file(folder.join("assets/empty.bsn")).unwrap();
     click("open-again", cx);
     wait_words("Its file is gone", cx);
+}
+
+#[gpui_kit::test]
+fn what_the_engine_says_stands_in_the_problems_until_the_scene_closes(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["odd.bsn", "island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("There are no problems.", cx);
+    choose("odd.bsn", window, cx);
+    wait_words(
+        "does not know these components, and leaves them out: village::Goblin",
+        cx,
+    );
+    wait_words("The scene uses this file, and it is not there.", cx);
+    wait_words("assets/fox\\u{202e}.glb", cx);
+    wait_words("The moon is full.", cx);
+    wait_words("2 errors", cx);
+    wait_words("1 warning", cx);
+    // Another scene in front changes nothing, and coming back does not say it twice.
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    wait_words("2 errors", cx);
+    go_to("odd.bsn", window, cx);
+    wait_for("the picture", cx, draws("odd.bsn"));
+    wait_words("2 errors", cx);
+    act(window, "panel::CloseTab", cx);
+    wait_words("There are no problems.", cx);
+    wait_words("0 errors", cx);
 }

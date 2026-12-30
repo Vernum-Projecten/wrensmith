@@ -120,8 +120,10 @@ project opens in it with these panels. A bar shows only what works.
   focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
-- **Problems**, at the bottom, has what the compiler says. The numbers in the bar at the bottom go
-  there.
+- **Problems**, at the bottom, has what the compiler says, and what the 3D view says about the open
+  scenes: the parts that it leaves out, and the files that are missing, too large or slow. Each one
+  has its file, and the errors stand first. The numbers in the bar at the bottom count both and go
+  there. What belongs to a scene goes when its tab closes.
 
 The tab of a scene has its 3D view. It needs no build of the game, and nothing of it runs before the
 person trusts the project. The engine draws one scene at a time, which is the one in use. While
@@ -132,7 +134,7 @@ there is no picture, a card in the tab says why:
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
 | It stopped five times in a row, or cannot start | The reason, and "Start it again" |
-| The engine says that it stopped because of this scene, or it stopped twice in a row while it opened it | The scene stays closed until "Open it again" |
+| The engine says that it stopped because of this scene, or it stopped twice in a row while it opened it | The reason when the engine knows it. The scene stays closed until "Open it again" |
 | Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |

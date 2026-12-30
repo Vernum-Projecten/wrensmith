@@ -6,10 +6,12 @@
 //! - `list`: the panel with every scene of the game
 //! - `view`: the tab of one scene
 //! - `card`: what stands in that tab while there is no picture
+//! - `reasons`: what the engine has to say about a scene and its files, in the words of the app
 //! - `words`: what the app says about the engine
 
 mod card;
 mod list;
+pub(crate) mod reasons;
 mod view;
 mod words;
 

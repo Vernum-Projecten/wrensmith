@@ -139,6 +139,8 @@ sequenceDiagram
 - **Inputs** get no answer. Each has a number, and a picture says which input it shows. When the
   engine is far behind, it hears that no key and no button is down any more, so none stays down for
   ever. The newest size, focus, modifiers and place of the pointer still arrive.
+- **Problems** come by themselves and name the scene that has them, also when the file is a model.
+  The app forgets them when it asks for the scene again, and the engine then tells them all anew.
 - **Paths** are places in the project. The one who gets a path resolves it before it touches a
   file.
 - **When the engine dies,** every open question ends at once. The app knows which project and

@@ -68,11 +68,11 @@ impl Problems {
         }
         if self.known.len() < MOST {
             self.known.insert(known);
-            self.push(trouble.into_event(file));
+            self.push(trouble.into_event(file, self.scene.clone()));
         } else if !std::mem::replace(&mut self.has_more, true) {
             let text = format!("There are more than {MOST} problems. These are the first ones.");
             let more = Trouble::new(ReasonCode::MoreProblems, text).with(&MOST.to_string());
-            self.push(more.into_event(self.scene.clone()));
+            self.push(more.into_event(self.scene.clone(), self.scene.clone()));
         }
     }
 

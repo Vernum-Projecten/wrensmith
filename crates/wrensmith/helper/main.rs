@@ -73,6 +73,11 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     crash();
                 }
+                if scene.contains("odd") {
+                    for problem in odd(&question.scene) {
+                        link.tell(problem)?;
+                    }
+                }
                 match load(project.as_ref(), question.scene.as_str()) {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
                     Err(why) => reply.refuse(why),
@@ -107,10 +112,37 @@ fn crash() -> ! {
 /// Names a scene as the reason for the end, as the engine does when the memory is full.
 fn blame(scene: PathInProject) -> Event {
     Event::Problem {
-        file: Some(scene),
+        file: Some(scene.clone()),
+        scene: Some(scene),
         text: Text::shortened("The memory is full."),
-        reason: Some(Reason::new(ReasonCode::MemoryFull)),
+        reason: Some(Reason::new(ReasonCode::MemoryFull).with("512")),
     }
+}
+
+/// What the engine says about a scene that has a part of the game and a model that is gone. The
+/// last one comes from an engine that is newer than the app.
+fn odd(scene: &PathInProject) -> Vec<Event> {
+    let model = PathInProject::try_from("assets/fox\u{202e}.glb".to_owned()).ok();
+    let goblin = Reason::new(ReasonCode::UnknownComponents).with("village::Goblin");
+    let problem = |file, text, reason| Event::Problem {
+        file,
+        scene: Some(scene.clone()),
+        text: Text::shortened(text),
+        reason,
+    };
+    vec![
+        problem(Some(scene.clone()), "It is unknown.", Some(goblin)),
+        problem(
+            model,
+            "It is gone.",
+            Some(Reason::new(ReasonCode::FileMissing)),
+        ),
+        problem(
+            None,
+            "The moon is full.",
+            Some(Reason::new(ReasonCode::Unknown)),
+        ),
+    ]
 }
 
 /// Says whether nothing stands in the scene.

@@ -348,10 +348,22 @@ fn the_user_hears_that_there_are_more_problems() {
     assert_eq!(reason.as_ref(), Some(&more));
 }
 
+#[test]
+fn a_problem_names_the_scene_that_has_it() {
+    let mut app = app();
+    let scene = path("assets/a.bsn");
+    add(app.world_mut(), &scene, document("#A village::Goblin"));
+    let first = app.world().resource::<Problems>().waiting().next();
+    assert!(matches!(
+        first,
+        Some(Event::Problem { scene: Some(told), .. }) if *told == scene
+    ));
+}
+
 /// Returns why a scene is not written.
 fn refused(document: &Document) -> Reason {
     match document.write() {
-        Err(trouble) => match trouble.into_event(None) {
+        Err(trouble) => match trouble.into_event(None, None) {
             Event::Problem { reason, .. } => reason.expect("a reason"),
             other => panic!("{other:?}"),
         },

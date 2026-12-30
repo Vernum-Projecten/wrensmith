@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use super::view::SceneView;
-use super::words;
+use super::{reasons, words};
 use crate::engine::Status;
 use crate::language::Text;
 use crate::pieces::{button, card, text};
@@ -64,9 +64,9 @@ impl Says {
                 Text::new("scene.not_trusted"),
                 Way::Decide,
             ),
-            Status::LeftClosed => Self::stands(
+            Status::LeftClosed(why) => Self::stands(
                 Text::new("scene.left_closed.title"),
-                Text::new("scene.left_closed.text"),
+                why.map_or_else(|| Text::new("scene.left_closed.text").into(), reasons::told),
                 Way::OpenAgain,
             ),
             Status::Refused(why) => Self::stands(

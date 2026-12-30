@@ -7,10 +7,12 @@
 //! project. When it crashes, it starts again with the same scene, unless that scene was the
 //! reason (Q-12, Q-19). Nothing here waits for it on the interface thread.
 //!
+//! - `problems`: what it says about the scenes
 //! - `process`: the program, from its start to its end
 //! - `tries`: how often it starts again
 //! - `screen`: its pictures
 
+mod problems;
 mod process;
 mod screen;
 mod tries;
@@ -31,9 +33,11 @@ use wrensmith_project::look::{BevyVersion, Game};
 use wrensmith_project::trust::TrustedProject;
 
 use crate::tools;
+use problems::Problems;
 use process::Process;
 use tries::Tries;
 
+pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
 
@@ -53,6 +57,7 @@ pub(crate) struct Engine {
     scenes: BTreeMap<PathInProject, Scene>,
     /// The scene that the last engine was opening when it ended. No picture has shown it since.
     suspect: Option<PathInProject>,
+    problems: Problems,
     tries: Tries,
     screen: Entity<Screen>,
     /// Starts the engine and listens to it. Another one takes its place.
@@ -120,8 +125,9 @@ enum Scene {
 pub(crate) enum Status<'a> {
     /// Nothing of the project may run.
     NotTrusted,
-    /// It stays closed until the person wants it, because the engine crashed with it.
-    LeftClosed,
+    /// It stays closed until the person wants it, because the engine crashed with it. The engine
+    /// could sometimes say why.
+    LeftClosed(Option<&'a Problem>),
     Refused(&'a Refusal),
     TookTooLong,
     /// The engine does not start by itself any more. There is a reason, or it ended too often.
@@ -151,6 +157,7 @@ impl Engine {
             view: None,
             scenes: BTreeMap::new(),
             suspect: None,
+            problems: Problems::default(),
             tries: Tries::default(),
             screen: cx.new(|_| Screen::default()),
             work: None,
@@ -191,6 +198,7 @@ impl Engine {
         self.stop(cx);
         self.scenes.clear();
         self.suspect = None;
+        self.problems = Problems::default();
         cx.notify();
     }
 
@@ -228,6 +236,7 @@ impl Engine {
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.hide(scene, cx);
         self.scenes.remove(scene);
+        self.problems.forget(scene);
         if self.front.as_ref() == Some(scene) {
             self.front = None;
             self.loading = None;
@@ -277,7 +286,9 @@ impl Engine {
         }
         let state = self.scenes.get(scene);
         match (state, &self.stage) {
-            (Some(Scene::LeftClosed), _) => Status::LeftClosed,
+            (Some(Scene::LeftClosed), _) => {
+                Status::LeftClosed(self.problems.of(scene).iter().rfind(|it| it.is_fatal()))
+            }
             (Some(Scene::Refused(why)), _) => Status::Refused(why),
             (Some(Scene::TookTooLong), _) => Status::TookTooLong,
             (_, Stage::GaveUp(why)) => Status::GaveUp(why.as_ref()),
@@ -293,6 +304,11 @@ impl Engine {
             },
             (_, Stage::Runs(_)) => Status::Opens,
         }
+    }
+
+    /// Returns everything that the engine said about the open scenes and about itself.
+    pub(crate) fn problems(&self) -> impl Iterator<Item = &Problem> {
+        self.problems.iter()
     }
 
     /// Whether the tab in front waits for its scene. One that crashed the engine stays closed.
@@ -416,6 +432,7 @@ impl Engine {
             _opens: opens,
             _process: process,
         });
+        self.problems.forget_the_engine();
         self.load(cx);
         self.look(cx);
         cx.notify();
@@ -434,6 +451,8 @@ impl Engine {
         let link = Arc::clone(&running.link);
         let question = scene.clone();
         let answer = link.ask(LoadScene { scene: question }, ANSWERS);
+        // The engine says them again.
+        self.problems.forget(&scene);
         self.scenes.insert(scene.clone(), Scene::Opens);
         self.loading = Some(cx.spawn(async move |this, cx| {
             let answer = answer.await;
@@ -506,6 +525,17 @@ impl Engine {
             News::Event(Event::Preparing { goes_on }) => running.is_preparing = goes_on,
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,
+            News::Event(Event::Problem {
+                file,
+                scene,
+                text,
+                reason,
+            }) => {
+                let problem = Problem { file, text, reason };
+                if !self.problems.add(scene, problem) {
+                    return;
+                }
+            }
             News::Gone { how, state } => return self.gone(how, &state, cx),
             _ => return,
         }

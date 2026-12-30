@@ -1,21 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The panel with what the compiler has to say.
+//! The panel with what the compiler and the engine have to say.
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
 };
 use wrensmith_build::{BuildMessage, Weight};
+use wrensmith_project::Foreign;
 
 use super::Project;
+use crate::engine::Problem;
 use crate::language::Text;
 use crate::panels::documents::Open;
 use crate::pieces::{mark, muted, text};
+use crate::scenes::reasons;
 use crate::theme::TextSizes;
 use crate::window::reading;
 
@@ -32,13 +35,13 @@ pub(super) fn open() -> Open {
 pub(super) struct Problems {
     project: Entity<Project>,
     focus: FocusHandle,
-    _changes: Subscription,
+    _changes: [Subscription; 2],
 }
 
 impl Problems {
     pub(super) fn new(project: Entity<Project>, _: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
-            _changes: cx.observe(&project, |_, _, cx| cx.notify()),
+            _changes: observe(&project, cx),
             project,
             focus: cx.focus_handle(),
         }
@@ -53,15 +56,20 @@ impl Focusable for Problems {
 
 impl Render for Problems {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let told = &self.project.read(cx).build;
-        let nothing = told
-            .messages
+        let project = self.project.read(cx);
+        let told = &project.build;
+        let compiler: Vec<_> = told.messages.iter().take(MOST_SHOWN).collect();
+        let kept = u64::try_from(compiler.len()).unwrap_or(u64::MAX);
+        let hidden = (told.errors.saturating_add(told.warnings)).saturating_sub(kept);
+        let mut all: Vec<Row> = compiler.into_iter().map(Row::of_the_compiler).collect();
+        all.extend(project.engine().read(cx).problems().map(Row::of_the_engine));
+        // The errors of both come first.
+        all.sort_by_key(|row| !row.is_error);
+        let nothing = all
             .is_empty()
             .then(|| muted("nothing", Text::new("problems.none"), cx));
-        let shown = told.messages.iter().take(MOST_SHOWN).enumerate();
-        let rows: Vec<_> = shown.map(|(place, one)| row(place, one, cx)).collect();
-        let all = told.errors.saturating_add(told.warnings);
-        let hidden = all.saturating_sub(u64::try_from(rows.len()).unwrap_or(u64::MAX));
+        let rows = all.into_iter().enumerate();
+        let rows: Vec<_> = rows.map(|(place, one)| row(place, one, cx)).collect();
         let more = (hidden > 0).then(|| {
             let words = Text::new("build.more_messages").count(hidden, &[]);
             muted("more", words, cx)
@@ -79,21 +87,75 @@ impl Render for Problems {
     }
 }
 
-fn row(place: usize, one: &BuildMessage, cx: &App) -> impl IntoElement + use<> {
-    let (icon, colour, weight) = match one.weight {
-        Weight::Error => (
+/// Draws a view again when the build or the engine of a project has something new to say.
+pub(super) fn observe<V: 'static>(
+    project: &Entity<Project>,
+    cx: &mut Context<V>,
+) -> [Subscription; 2] {
+    let engine = project.read(cx).engine().clone();
+    [
+        cx.observe(project, |_, _, cx| cx.notify()),
+        cx.observe(&engine, |_, _, cx| cx.notify()),
+    ]
+}
+
+/// Counts the errors and the warnings.
+pub(super) fn count(project: &Project, cx: &App) -> (u64, u64) {
+    let told = &project.build;
+    let (mut errors, mut warnings) = (told.errors, told.warnings);
+    for problem in project.engine().read(cx).problems() {
+        let kind = if problem.is_error() {
+            &mut errors
+        } else {
+            &mut warnings
+        };
+        *kind = kind.saturating_add(1);
+    }
+    (errors, warnings)
+}
+
+struct Row {
+    is_error: bool,
+    words: SharedString,
+    place: Option<String>,
+}
+
+impl Row {
+    fn of_the_compiler(one: &BuildMessage) -> Self {
+        let place = one.place.as_ref();
+        Self {
+            is_error: one.weight == Weight::Error,
+            words: one.message.to_string().into(),
+            place: place.map(|place| format!("{}:{}", place.file, place.line)),
+        }
+    }
+
+    fn of_the_engine(one: &Problem) -> Self {
+        let file = one.file.as_ref();
+        Self {
+            is_error: one.is_error(),
+            words: reasons::told(one),
+            place: file.map(|file| Foreign::<String>::from(file.as_str()).to_string()),
+        }
+    }
+}
+
+fn row(place: usize, one: Row, cx: &App) -> impl IntoElement + use<> {
+    let (icon, colour, weight) = if one.is_error {
+        (
             IconName::CircleX,
             cx.theme().danger,
             Text::new("build.error"),
-        ),
-        Weight::Warning => (
+        )
+    } else {
+        (
             IconName::TriangleAlert,
             cx.theme().warning,
             Text::new("build.warning"),
-        ),
+        )
     };
-    let where_it_is = one.place.as_ref().map(|place| {
-        muted("place", format!("{}:{}", place.file, place.line), cx)
+    let where_it_is = one.place.map(|place| {
+        muted("place", place, cx)
             .text_small()
             .font_family(cx.theme().mono_font_family.clone())
     });
@@ -116,7 +178,7 @@ fn row(place: usize, one: &BuildMessage, cx: &App) -> impl IntoElement + use<> {
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(text("message", one.message.to_string()))
+                .child(text("message", one.words))
                 .children(where_it_is),
         )
 }
