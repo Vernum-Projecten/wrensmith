@@ -13,7 +13,7 @@ use wrensmith_project::trust::Marks;
 use crate::scan::{RESTORING, has_real_parents};
 use crate::store::{read_json, write_json};
 use crate::written::Written;
-use crate::{CheckpointId, StoreError};
+use crate::{CheckpointId, GivenBack, StoreError};
 
 /// The file with the restores that wait for a disk.
 const WAITING: &str = "waiting.json";
@@ -29,6 +29,19 @@ pub(crate) struct Journal {
     tries: Vec<Try>,
     /// Whether a file of the project can have changed already.
     pub(super) changes: bool,
+    /// What got a place in the project again. The last try tells it all, because an earlier one can have
+    /// stopped before anybody heard of it.
+    #[serde(default)]
+    given: Vec<Given>,
+}
+
+/// A text that stands in the project again.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+struct Given {
+    file: Vec<Written>,
+    now: Vec<Written>,
+    /// The first checkpoint that has it under that name.
+    checkpoint: Option<CheckpointId>,
 }
 
 /// What one try uses in the project.
@@ -58,7 +71,7 @@ struct OurFolder {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct Disk {
     at: Vec<Written>,
-    /// What tells its top folder apart from the one that stands there without it.
+    /// What tells its top folder apart from any other one that stands there, when the disk keeps that.
     mark: Option<String>,
 }
 
@@ -77,26 +90,45 @@ impl OurFolder {
 
     /// Says whether it has to stay until its disk is there and somebody looked into it.
     fn has_to_wait(&self, root: &Path) -> bool {
-        let can_go = self.is_known && self.has_disk(root);
+        let can_go = self.is_known && self.disk(root) != DiskNow::Away;
         !can_go && !self.is_gone(root)
     }
 
     /// Says whether it is gone for good, and not with its disk.
     fn is_gone(&self, root: &Path) -> bool {
         // The disk is there before and after the look, so it did not come back in between.
-        self.has_disk(root) && ours(root, &self.path).is_none() && self.has_disk(root)
+        self.disk(root) == DiskNow::There
+            && ours(root, &self.path).is_none()
+            && self.disk(root) == DiskNow::There
     }
 
-    /// Says whether the disk that it lies on is there.
-    fn has_disk(&self, root: &Path) -> bool {
-        let disk = self.disk.as_ref();
-        disk.is_none_or(|disk| read(&disk.at).is_some_and(|at| mark(root, &at) == disk.mark))
+    /// Looks for the disk that it lies on.
+    fn disk(&self, root: &Path) -> DiskNow {
+        let Some(disk) = &self.disk else {
+            return DiskNow::There;
+        };
+        match (&disk.mark, read(&disk.at)) {
+            (None, _) => DiskNow::Unknown,
+            (mark, Some(at)) if self::mark(root, &at) == *mark => DiskNow::There,
+            _ => DiskNow::Away,
+        }
     }
 }
 
+/// Whether a disk is connected now.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DiskNow {
+    There,
+    Away,
+    /// Its mark says too little, so another disk can stand in its place.
+    Unknown,
+}
+
+/// Returns what tells the disk at a folder apart from any other one.
 fn mark(root: &Path, folder: &Path) -> Option<String> {
     let folder = ProjectRoot::open(root.join(folder)).ok()?;
-    Marks::of(&folder).folder
+    let marks = Marks::of(&folder);
+    marks.folder.filter(|_| marks.is_sure)
 }
 
 /// Something in one of our folders after a crash.
@@ -117,7 +149,42 @@ impl Journal {
             to,
             tries: Vec::new(),
             changes: false,
+            given: Vec::new(),
         }
+    }
+
+    /// Notes where a text stands again.
+    pub(super) fn give(&mut self, file: &Path, now: &Path) {
+        self.given.push(Given {
+            file: written(file),
+            now: written(now),
+            checkpoint: None,
+        });
+    }
+
+    /// Notes which checkpoint has the texts that stand again. Says whether that is news.
+    pub(super) fn has_given(&mut self, id: CheckpointId, has: impl Fn(&Path) -> bool) -> bool {
+        let mut is_news = false;
+        // Somebody can change a file later, so the first checkpoint that has it counts.
+        for one in self.given.iter_mut().filter(|one| one.checkpoint.is_none()) {
+            if read(&one.now).is_some_and(|now| has(&now)) {
+                one.checkpoint = Some(id);
+                is_news = true;
+            }
+        }
+        is_news
+    }
+
+    /// Lists what stands in the project again since the first try.
+    pub(super) fn given(&self) -> Vec<GivenBack> {
+        let given = self.given.iter().filter_map(|one| {
+            Some(GivenBack {
+                file: read(&one.file)?.into(),
+                now: read(&one.now)?.into(),
+                checkpoint: one.checkpoint,
+            })
+        });
+        given.collect()
     }
 
     /// Writes down what the next try uses.
@@ -146,14 +213,17 @@ impl Journal {
         });
     }
 
-    /// Takes out the folders for which this is so, with what stands for them.
-    fn take_out(&mut self, is_wanted: impl Fn(&OurFolder) -> bool) -> Self {
+    /// Takes out the folders that have to wait, with what stands for them.
+    fn take_out_waiting(&mut self, root: &Path) -> Self {
         let mut taken = self.clone();
         for (one, left) in taken.tries.iter_mut().zip(&mut self.tries) {
-            one.folders.retain(&is_wanted);
-            left.folders.retain(|folder| !is_wanted(folder));
+            // A disk can come back in between, so each folder is asked once.
+            let folders = std::mem::take(&mut left.folders).into_iter();
+            (one.folders, left.folders) = folders.partition(|folder| folder.has_to_wait(root));
         }
         taken.tries.retain(|one| !one.folders.is_empty());
+        // This restore tells what it gave back itself.
+        taken.given.clear();
         taken
     }
 
@@ -176,13 +246,22 @@ impl Journal {
     pub(crate) fn needed(store: &Path) -> Result<Vec<CheckpointId>, StoreError> {
         let journals = Self::open(store)?.into_iter().chain(Self::waiting(store)?);
         Ok(journals
-            .flat_map(|journal| [journal.before, journal.to])
+            .flat_map(|journal| {
+                let given = journal.given.into_iter();
+                let given = given.filter_map(|one| one.checkpoint);
+                [journal.before, journal.to].into_iter().chain(given)
+            })
             .collect())
     }
 
     /// Lists the restores that ended before we could look into one of our folders on another disk.
     pub(super) fn waiting(store: &Path) -> Result<Vec<Self>, StoreError> {
         Ok(read_json(&store.join(WAITING))?.unwrap_or_default())
+    }
+
+    /// Writes them down again as they are, with what they gave back.
+    pub(super) fn keep_waiting(waiting: &[Self], store: &Path) -> Result<(), StoreError> {
+        write_json(&store.join(WAITING), &waiting)
     }
 
     /// Cleans up the folders that we looked into, and keeps the rest waiting.
@@ -193,7 +272,7 @@ impl Journal {
     ) -> Result<(), StoreError> {
         let unknown = waiting.iter_mut().map(|journal| {
             journal.remove_folders(root);
-            journal.take_out(|folder| folder.has_to_wait(root))
+            journal.take_out_waiting(root)
         });
         let unknown: Vec<Self> = unknown
             .filter(|journal| !journal.tries.is_empty())
@@ -254,7 +333,7 @@ impl Journal {
         store: &Path,
         root: &Path,
     ) -> Result<BTreeSet<PathBuf>, StoreError> {
-        let unknown = self.take_out(|folder| folder.has_to_wait(root));
+        let unknown = self.take_out_waiting(root);
         if !unknown.tries.is_empty() {
             let mut waiting = Self::waiting(store)?;
             // It is there already when the last time stopped just after this.

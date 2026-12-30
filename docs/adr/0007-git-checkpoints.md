@@ -63,7 +63,8 @@ starts no program.
    disk, a damaged checkpoint, a folder that may not change, or a file that another program holds on Windows
    shows before anything changes. Files and folders get the rights that they had, and never more in between.
    When contents are damaged, the answer names each file. You can go on without them, and what stands there
-   now stays. The same goes for a restore that stopped in the middle.
+   now stays. The same goes for a restore that stopped in the middle. Only when the list of the first folder is
+   damaged, nothing can come back: the store has the contents then, and not their names. The answer says so.
 7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or back.
    Both ways first record the mixed state, so what somebody wrote since then is safe too. A file that somebody
    wrote to after it went, because a program still had it open, gets its place back. When something else
@@ -96,6 +97,8 @@ starts no program.
     place or the same id in `wrensmith.toml` is only a hint. A new clone has them too, and a disk that is not
     connected looks like a folder that is gone. The app asks you then, and shows what stands in the old
     place. Until you answer, no store changes hands. A copy beside the first project gets a store of its own.
+    A store that cannot be read is named, because it can be the one of this project. After its repair two
+    stores can fit. An empty one steps back, and between two others you choose.
 
 ## Libraries that exist
 

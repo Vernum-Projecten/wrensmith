@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_checkpoint::{
-    Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NewCheckpoint, Opened, Restored,
+    Cause, Checkpoint, CheckpointId, Checkpoints, Choice, Found, NewCheckpoint, Opened, Restored,
     StoreError, Stores, Work,
 };
 use wrensmith_project::trust::OwnFolders;
@@ -120,9 +120,9 @@ impl World {
     }
 
     pub(crate) fn open_at(&self, game: &Path) -> Result<Checkpoints, Box<dyn Error>> {
-        match self.look_for(game)? {
-            Opened::Ready(checkpoints) => Ok(*checkpoints),
-            Opened::Choose(candidates) => Err(format!("it asks: {candidates:?}").into()),
+        match self.look_for(game)?.found {
+            Found::Ready(checkpoints) => Ok(*checkpoints),
+            Found::Choose(candidates) => Err(format!("it asks: {candidates:?}").into()),
         }
     }
 

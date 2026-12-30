@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::{fs, io, thread};
 
+#[cfg(unix)]
+use super::TEMPORARY;
 use super::{is_held, with_patience};
 
 /// Moves a file, link or folder in one step to a place where nothing is.
@@ -54,10 +56,45 @@ pub(super) fn without_the_flag(from: &Path, to: &Path) -> io::Result<()> {
     if from.symlink_metadata()?.is_file() && fs::hard_link(from, to).is_ok() {
         // The file is in its place now. An old name that stays does no harm, and taking the new one away
         // could hit what another program put there meanwhile.
-        drop(fs::remove_file(from));
+        remove_old_name(from, to);
         return Ok(());
     }
     after_a_look(from, to)
+}
+
+/// Removes a name of a file that has a second one now, and never another file.
+///
+/// An editor can save under the old name in the same moment, with a new file in its place. So whatever
+/// has the name goes aside in one step, and only then we look what it is.
+#[cfg(unix)]
+pub(super) fn remove_old_name(from: &Path, second: &Path) {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let Some(folder) = from.parent() else { return };
+    let aside = tempfile::Builder::new()
+        .prefix(".")
+        .suffix(TEMPORARY)
+        .make_in(folder, |aside| {
+            if aside.symlink_metadata().is_ok() {
+                return Err(io::ErrorKind::AlreadyExists.into());
+            }
+            fs::rename(from, aside)
+        });
+    // Without the right to change the folder the name stays.
+    let Ok(aside) = aside else { return };
+    let number = |path: &Path| {
+        let found = path.symlink_metadata().ok()?;
+        Some((found.dev(), found.ino()))
+    };
+    let number_aside = number(aside.path());
+    if number_aside.is_some() && number_aside == number(second) {
+        // Dropping it removes the name, and the file has the second one.
+        return;
+    }
+    if let Ok(((), aside)) = aside.keep() {
+        // It fails when somebody saved once more. The older version then stays beside the newest one.
+        drop(after_a_look(&aside, from));
+    }
 }
 
 /// For a disk that knows no better. Between the look and the move somebody can take the place.

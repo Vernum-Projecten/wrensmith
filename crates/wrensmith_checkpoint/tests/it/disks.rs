@@ -228,9 +228,9 @@ impl Disk {
         }
     }
 
-    fn make(world: &World) -> Result<Self, Box<dyn std::error::Error>> {
-        let (image, at) = (world.path("disk.dmg"), world.game().join("disk"));
-        let start = ["create", "-size", "20m", "-fs", "APFS"].map(AsRef::as_ref);
+    fn make(world: &World, name: &str, format: &str) -> Result<Self, Box<dyn std::error::Error>> {
+        let (image, at) = (world.path(name), world.game().join("disk"));
+        let start = ["create", "-size", "20m", "-fs", format].map(AsRef::as_ref);
         Self::tool(&[&start[..], &[image.as_os_str()]].concat())?;
         fs::create_dir_all(&at)?;
         let disk = Self { image, at };
@@ -259,10 +259,10 @@ impl Drop for Disk {
 
 /// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
 #[cfg(target_os = "macos")]
-fn stopped_with_a_held_file() -> Result<(Disk, World), Box<dyn std::error::Error>> {
+fn stopped_with_a_held_file(format: &str) -> Result<(Disk, World), Box<dyn std::error::Error>> {
     use std::io::Write as _;
     let world = World::new()?;
-    let disk = Disk::make(&world)?;
+    let disk = Disk::make(&world, "disk.dmg", format)?;
     for text in ["first", "second"] {
         world.write("disk/a", text)?;
         world.write("disk/z", text)?;
@@ -288,7 +288,7 @@ fn disk_of_its_own_that_becomes_a_repository() -> Answer {
         wrensmith_checkpoint::Way::On,
         wrensmith_checkpoint::Way::Back,
     ] {
-        let (disk, world) = stopped_with_a_held_file()?;
+        let (disk, world) = stopped_with_a_held_file("APFS")?;
         world.write("disk/.git/HEAD", "ref: refs/heads/main\n")?;
         world.write("disk/a", "written since")?;
         let checkpoints = world.open()?;
@@ -310,7 +310,7 @@ fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
         wrensmith_checkpoint::Way::On,
         wrensmith_checkpoint::Way::Back,
     ] {
-        let (disk, world) = stopped_with_a_held_file()?;
+        let (disk, world) = stopped_with_a_held_file("APFS")?;
         disk.take_away()?;
         let checkpoints = world.open()?;
         let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
@@ -322,6 +322,34 @@ fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
             return Err(format!("{way:?}: {back:?}").into());
         };
         assert_eq!(fs::read(world.game().join(one.now.raw()))?, b"held text");
+    }
+    Ok(())
+}
+
+/// The first folder of such a disk has the same mark on each of them.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "it makes a disk"]
+fn disk_of_its_own_with_another_one_in_its_place() -> Answer {
+    for format in ["ExFAT", "MS-DOS"] {
+        let (disk, world) = stopped_with_a_held_file(format)?;
+        disk.take_away()?;
+        let checkpoints = world.open()?;
+        {
+            let _other = Disk::make(&world, "other.dmg", format)?;
+            let way = wrensmith_checkpoint::Way::Back;
+            let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+            assert_eq!(finished.ok_or("nothing")?.not_connected.len(), 1);
+            assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
+        }
+        disk.connect()?;
+        let back = checkpoints.fetch_from_disks(&quiet())?;
+        let [one] = back.as_slice() else {
+            return Err(format!("{format}: {back:?}").into());
+        };
+        let text = fs::read(world.game().join(one.now.raw()))?;
+        assert!(text.starts_with(b"held text"), "{format}");
+        assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
     }
     Ok(())
 }

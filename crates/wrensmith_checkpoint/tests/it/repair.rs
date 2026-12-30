@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 
-use wrensmith_checkpoint::{Progress, RestoreError, Step, StoreError, Way, WhyKept, Work};
+use wrensmith_checkpoint::{Progress, RestoreError, Rule, Step, StoreError, Way, WhyKept, Work};
 
-use crate::support::{Answer, World, asked, quiet};
+use crate::support::{Answer, World, asked, later, quiet};
 
 /// Lists the files below a folder.
 fn files(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
@@ -388,6 +388,172 @@ fn a_stopped_restore_goes_on_without_what_is_damaged() -> Answer {
         assert_eq!(checkpoints.unfinished(&quiet())?, None);
     }
     Ok(())
+}
+
+/// The first try can give back a text and then stop at a damaged file. The next one tells of both.
+#[test]
+fn what_an_earlier_try_gave_back_is_told_in_the_end() -> Answer {
+    use std::io::Write as _;
+    for way in [Way::On, Way::Back] {
+        let world = World::new()?;
+        for text in ["first", "second"] {
+            for name in ["a", "y", "z"] {
+                world.write(name, format!("{text} state of {name}"))?;
+            }
+            if text == "first" {
+                world.record()?;
+            }
+        }
+        let path = world.game().join("a");
+        let mut held = fs::File::options().write(true).open(path)?;
+        assert!(!crate::stopped::restore_and_end(
+            world.around(),
+            "changing 1"
+        )?);
+        held.write_all(b"held text")?;
+        world.write("a", "written since")?;
+        // Nothing can repair the store, because the project has neither of these.
+        let lost = match way {
+            Way::On => "first state of z",
+            Way::Back => "second state of a",
+        };
+        world.write("z", "written since too")?;
+        assert!(damage(&world, lost.as_bytes())? >= 1, "{way:?}");
+        for path in files(&world.game())? {
+            if fs::read(&path)?.starts_with(lost.as_bytes()) {
+                fs::write(path, "written since")?;
+            }
+        }
+        let checkpoints = world.open()?;
+        let finished = checkpoints.finish(way, SystemTime::now(), &quiet());
+        let is_damaged = matches!(&finished, Err(RestoreError::Damaged(files)) if files.len() == 1);
+        assert!(is_damaged, "{way:?}: {finished:?}");
+        // A rule can take every checkpoint that nobody needs, and somebody will ask for this text.
+        checkpoints.clean_up(Rule { days: 0, newest: 0 }, later(), &quiet())?;
+        let now = SystemTime::now();
+        let finished = checkpoints.finish_without_damaged(way, now, &quiet())?;
+        let finished = finished.ok_or("nothing to finish")?;
+        let mut given = finished.given_back.iter();
+        let given = given.find(|given| given.file.to_string() == "a");
+        let given = given.ok_or_else(|| format!("{way:?}: {finished:?}"))?;
+        let id = given.checkpoint.ok_or("no checkpoint has it")?;
+        let text = checkpoints.file(id, given.now.raw(), 99, &quiet())?;
+        let text = text.ok_or("it is not there")?;
+        assert!(text.starts_with(b"held text"), "{way:?}: {text:?}");
+    }
+    Ok(())
+}
+
+/// What a look found before it was stopped is known with the next checkpoint.
+#[test]
+fn a_look_that_was_stopped_forgets_nothing() -> Answer {
+    let world = World::new()?;
+    for number in 0..50 {
+        world.write(&format!("{number}"), format!("number {number}."))?;
+    }
+    let first = world.record()?;
+    for number in 0..50 {
+        world.write(&format!("{number}"), "another one")?;
+    }
+    assert_eq!(damage(&world, b"number 7.")?, 1);
+    let checkpoints = world.open()?;
+    let is_at_the_end = std::sync::atomic::AtomicBool::new(false);
+    let progress = |progress: Progress| {
+        if progress.step == Step::Checking && Some(progress.done) == progress.total {
+            is_at_the_end.store(true, Ordering::Relaxed);
+        }
+    };
+    let goes_on = || !is_at_the_end.load(Ordering::Relaxed);
+    let stopped = checkpoints.check(&Work::new(&progress, &goes_on));
+    assert!(matches!(stopped, Err(StoreError::Stopped)), "{stopped:?}");
+    let recorded = checkpoints.record(asked("two"), &quiet())?;
+    assert_eq!(recorded.damaged, [first.id]);
+    Ok(())
+}
+
+/// Without its first list a checkpoint is only a heap of texts, and the answer says so.
+#[test]
+fn a_checkpoint_without_its_first_list_says_so() -> Answer {
+    let world = World::new()?;
+    world.write("only first", "one")?;
+    let first = world.record()?;
+    fs::remove_file(world.game().join("only first"))?;
+    world.write("only second", "two")?;
+    let second = world.record()?;
+    assert_eq!(damage(&world, b"[{\"name\":\"only first\"")?, 1);
+    let present = world.there()?;
+    let checkpoints = world.open()?;
+    let now = SystemTime::now();
+    for answer in [
+        checkpoints.restore(first.id, now, &quiet()),
+        checkpoints.restore_without_damaged(first.id, now, &quiet()),
+    ] {
+        let Err(RestoreError::Before(StoreError::NoList(id))) = answer else {
+            return Err(format!("{answer:?}").into());
+        };
+        assert_eq!(id, first.id);
+        assert_eq!(world.there()?, present);
+    }
+    // The others work as before.
+    checkpoints.restore(second.id, now, &quiet())?;
+    assert_eq!(world.there()?, present);
+    Ok(())
+}
+
+/// Nobody has to stay in a mixed state, also when nothing is known about both ways.
+#[test]
+fn a_stopped_restore_ends_without_any_list() -> Answer {
+    let world = World::new()?;
+    for text in ["first", "second"] {
+        for path in files(&world.game())? {
+            fs::remove_file(path)?;
+        }
+        world.write(&format!("{text} a"), text)?;
+        world.write(&format!("{text} b"), text)?;
+        if text == "first" {
+            world.record()?;
+        }
+    }
+    assert!(!crate::stopped::restore_and_end(
+        world.around(),
+        "changing 1"
+    )?);
+    for text in ["first", "second"] {
+        let list = format!("[{{\"name\":\"{text} a\"");
+        assert!(damage(&world, list.as_bytes())? >= 1, "{text}");
+    }
+    world.write("since", "since")?;
+    let checkpoints = world.open()?;
+    let now = SystemTime::now();
+    for way in [Way::On, Way::Back] {
+        let finished = checkpoints.finish(way, now, &quiet());
+        let has_no_list = matches!(finished, Err(RestoreError::Before(StoreError::NoList(_))));
+        assert!(has_no_list, "{way:?}: {finished:?}");
+    }
+    let before = there_without_ours(&world)?;
+    let finished = checkpoints.finish_without_damaged(Way::Back, now, &quiet())?;
+    let finished = finished.ok_or("nothing to finish")?;
+    assert_eq!(
+        (finished.written, finished.removed),
+        (Vec::new(), Vec::new())
+    );
+    let after = world.there()?;
+    assert!(
+        before
+            .iter()
+            .all(|(name, what)| after.get(name) == Some(what))
+    );
+    assert_eq!(checkpoints.unfinished(&quiet())?, None);
+    checkpoints.record(asked("three"), &quiet())?;
+    Ok(())
+}
+
+fn there_without_ours(
+    world: &World,
+) -> Result<std::collections::BTreeMap<String, crate::support::There>, Box<dyn std::error::Error>> {
+    let mut there = world.there()?;
+    there.retain(|name, _| !name.contains(".wrensmith-restoring-"));
+    Ok(there)
 }
 
 #[cfg(unix)]

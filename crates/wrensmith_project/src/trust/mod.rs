@@ -91,6 +91,9 @@ pub struct Marks {
     /// The number of the folder on its disk, with the moment when it was made. It stays the same when
     /// the folder moves on that disk, and a copy or a new clone has another one.
     pub folder: Option<String>,
+    /// Whether no other disk can have the same mark. FAT and exFAT keep no moment for their first folder,
+    /// so on macOS and Linux two such disks look the same.
+    pub is_sure: bool,
     /// The id in `wrensmith.toml`, which a copy has too. Everyone can write it.
     pub id: Option<String>,
 }
@@ -99,8 +102,10 @@ impl Marks {
     /// Reads the marks of a project.
     #[must_use]
     pub fn of(root: &ProjectRoot) -> Self {
+        let folder = identity::of(root.folder());
         Self {
-            folder: identity::of(root.folder()),
+            is_sure: folder.as_deref().is_some_and(identity::is_sure),
+            folder,
             id: match id::read(root) {
                 id::FoundId::Known(id) => Some(id.as_str().to_owned()),
                 id::FoundId::None | id::FoundId::Unreadable => None,

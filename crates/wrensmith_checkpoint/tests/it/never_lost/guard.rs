@@ -132,7 +132,7 @@ impl Guard<'_> {
             for path in lock(&self.paths).iter() {
                 match checkpoints.file(one.id, path, 1_000_000, &quiet()) {
                     Ok(file) => found.extend(file.and_then(|bytes| name_of(&bytes))),
-                    Err(StoreError::Damaged(_)) => {}
+                    Err(StoreError::Damaged(_) | StoreError::NoList(_)) => {}
                     Err(error) => return Err(error.into()),
                 }
             }
@@ -313,9 +313,8 @@ impl Guard<'_> {
         let Some(error) = error else { return Ok(()) };
         let is_allowed = match &error {
             RestoreError::Before(StoreError::Stopped) => around.stops_after.is_some(),
-            RestoreError::Before(StoreError::Damaged(_)) | RestoreError::Damaged(_) => {
-                *lock(&self.is_damaged)
-            }
+            RestoreError::Before(StoreError::Damaged(_) | StoreError::NoList(_))
+            | RestoreError::Damaged(_) => *lock(&self.is_damaged),
             RestoreError::NoRights(_) => *lock(&self.is_closed),
             RestoreError::InUse(_) => cfg!(windows),
             // Somebody else changed something in the same moment.
