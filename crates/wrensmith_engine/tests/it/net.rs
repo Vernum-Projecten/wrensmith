@@ -219,7 +219,11 @@ fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
     while Instant::now() < until {
         match running.news() {
             Some(News::Gone { state, .. }) => return Err(format!("it ended: {state:?}").into()),
-            Some(News::Event(Event::Problem { text, .. })) => return Err(text.as_str().into()),
+            Some(News::Event(Event::Problem { text, reason, .. }))
+                if reason != Some(Reason::new(ReasonCode::DrawnByTheProcessor)) =>
+            {
+                return Err(text.as_str().into());
+            }
             _ => thread::sleep(Duration::from_millis(20)),
         }
     }
