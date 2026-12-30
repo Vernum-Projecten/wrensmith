@@ -11,7 +11,7 @@ use wrensmith_link::app::{
 };
 use wrensmith_link::message::{
     CloseScene, Done, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
-    Refusal, Text,
+    Refusal, Text, UnsavedEdits,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -52,7 +52,13 @@ impl Game {
 
     pub(crate) fn open(&self, engine: &Engine) -> Pending<Done> {
         let folder = (&self.root).into();
-        engine.ask(OpenProject { folder }, LONG)
+        engine.ask(
+            OpenProject {
+                folder,
+                unsaved: UnsavedEdits::Keep,
+            },
+            LONG,
+        )
     }
 
     /// Returns what an engine leaves behind that was asked for these scenes.
@@ -81,7 +87,13 @@ fn a_project_and_its_scenes_open_and_the_engine_ends_in_good_order() -> Outcome 
     let loaded = game.load(&engine, "one.bsn", LONG);
     let missing = game.load(&engine, "missing.bsn", LONG);
     let scene = game.path("two.bsn");
-    let closed = engine.ask(CloseScene { scene }, LONG);
+    let closed = engine.ask(
+        CloseScene {
+            scene,
+            unsaved: UnsavedEdits::Keep,
+        },
+        LONG,
+    );
     assert_eq!(missing.wait(), Err(Refusal::SceneNotFound.into()));
     assert_eq!(closed.wait(), Err(Refusal::SceneNotOpen.into()));
     assert_eq!(loaded.wait(), Ok(Loaded::new(false)));

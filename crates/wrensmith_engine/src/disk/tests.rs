@@ -11,7 +11,7 @@ use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
     AnswerFileChange, CloseProject, CloseScene, EditScene, FileAnswer, ForgetWork, LoadScene,
     OpenProject, PathInProject, ProjectFolder, Redo, Refusal, SaveScene, SceneAuthor, SceneCommand,
-    SceneEdit, SceneFile, ThingNumber, Undo,
+    SceneEdit, SceneFile, ThingNumber, Undo, UnsavedEdits,
 };
 use wrensmith_project::ProjectRoot;
 use wrensmith_scene::file::Recovery;
@@ -219,7 +219,10 @@ fn unsaved_edits_come_back_after_a_crash() -> Outcome {
     // A scene that was closed on purpose does not come back.
     size(&mut desk, "4")?;
     wait_for_kept(&mut desk, &room, 1)?;
-    desk.ask(CloseScene { scene: scene() })?;
+    desk.ask(CloseScene {
+        scene: scene(),
+        unsaved: UnsavedEdits::ThrowAway,
+    })?;
     desk.ask(LoadScene { scene: scene() })?;
     assert_eq!(desk.text(), door(3));
     assert_eq!(room.kept(), 0);
@@ -278,7 +281,10 @@ fn kept_edits_that_cannot_be_read_are_told() -> Outcome {
     assert_eq!(desk.text(), TEXT);
     size(&mut desk, "3")?;
     finish(desk.app.world_mut());
-    desk.ask(CloseScene { scene: scene() })?;
+    desk.ask(CloseScene {
+        scene: scene(),
+        unsaved: UnsavedEdits::ThrowAway,
+    })?;
     drop(desk);
     assert_eq!(
         fs::read(file)?,
@@ -338,7 +344,10 @@ fn a_file_is_open_by_one_name_only() -> Outcome {
         assert_eq!(refused, Err(AskError::Refused(open_as)), "{name}");
         assert_eq!(desk.text(), door(2));
         // Alone it opens, and then the first name waits.
-        desk.ask(CloseScene { scene: scene() })?;
+        desk.ask(CloseScene {
+            scene: scene(),
+            unsaved: UnsavedEdits::ThrowAway,
+        })?;
         desk.ask(load)?;
         let refused = desk.ask(LoadScene { scene: scene() });
         let open_as = Refusal::OpenAs {
@@ -346,7 +355,10 @@ fn a_file_is_open_by_one_name_only() -> Outcome {
         };
         assert_eq!(refused, Err(AskError::Refused(open_as)));
         assert_eq!(desk.text_of(&other), TEXT);
-        desk.ask(CloseScene { scene: other })?;
+        desk.ask(CloseScene {
+            scene: other,
+            unsaved: UnsavedEdits::Keep,
+        })?;
         desk.ask(LoadScene { scene: scene() })?;
         size(&mut desk, "2")?;
     }
@@ -394,40 +406,66 @@ fn a_file_that_goes_and_comes_back_asks_nobody() -> Outcome {
     Ok(())
 }
 
+/// No order of messages loses an edit. The app hears of a save that failed when it wants.
 #[test]
-fn closing_waits_for_a_save_and_keeps_the_scene_when_it_fails() -> Outcome {
+fn closing_never_loses_an_edit_that_nobody_threw_away() -> Outcome {
     let room = Room::with(TEXT)?;
+    fs::write(room.file().with_file_name("b.bsn"), TEXT)?;
     let mut desk = room.start()?;
-    let (save, close) = (
-        || SaveScene { scene: scene() },
-        || CloseScene { scene: scene() },
-    );
+    let save = || SaveScene { scene: scene() };
+    let close = |unsaved| CloseScene {
+        scene: scene(),
+        unsaved,
+    };
     size(&mut desk, "2")?;
-    let (saved, closed) = desk.ask_both(save(), close());
+    let (saved, closed) = desk.ask_both(save(), close(UnsavedEdits::Keep));
     assert!(!saved?.is_unsaved);
     closed?;
-    assert_eq!(room.read()?, door(2));
+    assert_eq!(room.read()?, door(2), "it waits for the save");
 
     desk.ask(LoadScene { scene: scene() })?;
     size(&mut desk, "3")?;
     room.write(door(9))?;
-    let refused = Err(AskError::Refused(Refusal::FileChanged));
-    let (saved, closed) = desk.ask_both(save(), close());
-    assert_eq!(saved.map(|_| ()), refused);
-    assert_eq!(closed.map(|_| ()), refused);
-    assert_eq!(desk.text(), door(3), "the edits are still there");
-    // The same for the whole project, and for the next one.
-    let (_, closed) = desk.ask_both(save(), CloseProject {});
-    assert_eq!(closed.map(|_| ()), refused);
+    let refused = || {
+        let scenes = vec![scene()];
+        Err(AskError::Refused(Refusal::HasUnsavedEdits { scenes }))
+    };
+    let other = PathInProject::try_from("assets/b.bsn".to_owned())?;
+    for rounds in 0..6 {
+        let (saved, closed) = desk.ask_while(save(), |desk| {
+            (0..rounds).for_each(|_| desk.round());
+            let scene = other.clone();
+            desk.ask(LoadScene { scene })?;
+            desk.ask(close(UnsavedEdits::Keep))
+        });
+        assert_eq!(closed, refused(), "after {rounds} rounds");
+        assert_eq!(saved, Err(AskError::Refused(Refusal::FileChanged)));
+    }
     let folder = room.file();
     let folder = folder.ancestors().nth(2).ok_or("a folder")?;
     let folder = ProjectFolder::from(&ProjectRoot::open(folder)?);
-    let (_, opened) = desk.ask_both(save(), OpenProject { folder });
-    assert_eq!(opened.map(|_| ()), refused);
-    assert_eq!(desk.text(), door(3));
+    let open = |unsaved| OpenProject {
+        folder: folder.clone(),
+        unsaved,
+    };
+    let unsaved = UnsavedEdits::Keep;
+    let (_, closed) = desk.ask_both(save(), CloseProject { unsaved });
+    assert_eq!(closed, refused());
+    let (_, opened) = desk.ask_both(save(), open(unsaved));
+    assert_eq!(opened, refused());
+    assert_eq!(desk.text(), door(3), "the edits are still there");
+    wait_for_kept(&mut desk, &room, 1)?;
+
+    let unsaved = UnsavedEdits::ThrowAway;
+    desk.ask(close(unsaved))?;
+    wait_for_kept(&mut desk, &room, 0)?;
     assert_eq!(room.read()?, door(9));
-    // Who knows that the save failed can close without it.
-    desk.ask(close())?;
+    desk.ask(LoadScene { scene: scene() })?;
+    size(&mut desk, "4")?;
+    desk.ask(open(unsaved))?;
+    desk.ask(LoadScene { scene: scene() })?;
+    size(&mut desk, "5")?;
+    desk.ask(CloseProject { unsaved })?;
     wait_for_kept(&mut desk, &room, 0)
 }
 
@@ -440,8 +478,10 @@ fn closing_does_not_wait_for_a_thread_that_is_gone() -> Outcome {
     let mut threads = desk.app.world_mut().resource_mut::<super::Disk>();
     threads.worker.lose_the_thread();
     threads.saving.push(scene());
-    // The app heard already that this save has no answer.
-    desk.ask(CloseScene { scene: scene() })?;
+    desk.ask(CloseScene {
+        scene: scene(),
+        unsaved: UnsavedEdits::ThrowAway,
+    })?;
     // The next save gets another thread.
     desk.ask(LoadScene { scene: scene() })?;
     size(&mut desk, "3")?;

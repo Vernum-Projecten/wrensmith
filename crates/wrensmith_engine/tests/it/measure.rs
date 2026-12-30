@@ -22,7 +22,7 @@ use bevy::image::Image;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
-    End, Event, Input, Key, NamedKey, OpenProject, PathInProject, ProjectFolder,
+    End, Event, Input, Key, NamedKey, OpenProject, PathInProject, ProjectFolder, UnsavedEdits,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -88,6 +88,7 @@ fn a_picture_of_each_scene() -> Outcome {
     let running = start(ENGINE)?;
     let project_folder = ProjectFolder::from(&project);
     let question = OpenProject {
+        unsaved: UnsavedEdits::Keep,
         folder: project_folder,
     };
     running.engine.ask(question, LONG).wait()?;

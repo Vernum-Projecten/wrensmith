@@ -18,7 +18,7 @@ use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
     AnswerFileChange, Asked, Done, LoadScene, Loaded, OpenProject, PathInProject, Question,
-    Refusal, SceneFile,
+    Refusal, SceneFile, UnsavedEdits,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::OpenScene;
@@ -108,52 +108,39 @@ pub(crate) fn work(world: &mut World) {
     });
 }
 
-/// Returns the next question that can be answered now.
-fn next(world: &mut World, questions: &mut Questions) -> Option<Asked> {
-    let mut disk = world.resource_mut::<Disk>();
-    if let Some(asked) = questions.closing.take() {
-        if disk.is_saving(closes(&asked)) {
-            questions.closing = Some(asked);
-            return None;
-        }
-        let Some(why) = disk.take_failed(closes(&asked)) else {
-            return Some(asked);
-        };
-        // The edits are still there, and the person hears why.
-        refuse_to_close(asked, why);
-    }
-    let asked = questions.waiting.pop_front()?;
-    if is_to_close(&asked) && disk.is_saving(closes(&asked)) {
-        disk.forget_failed();
+/// Returns the next question that can be answered now. One that closes scenes waits for their saves.
+fn next(world: &World, questions: &mut Questions) -> Option<Asked> {
+    let asked = questions.closing.take();
+    let asked = asked.or_else(|| questions.waiting.pop_front())?;
+    let disk = world.resource::<Disk>();
+    let is_early = match &asked {
+        Asked::CloseScene(question, _) => disk.is_saving(Some(&question.scene)),
+        Asked::CloseProject(..) | Asked::OpenProject(..) => disk.is_saving(None),
+        _ => false,
+    };
+    if is_early {
         questions.closing = Some(asked);
         return None;
     }
     Some(asked)
 }
 
-/// Whether a question closes scenes.
-const fn is_to_close(asked: &Asked) -> bool {
-    matches!(
-        asked,
-        Asked::CloseScene(..) | Asked::CloseProject(..) | Asked::OpenProject(..)
-    )
-}
-
-/// Returns the scene that a question closes, or nothing when it closes all of them.
-const fn closes(asked: &Asked) -> Option<&PathInProject> {
-    match asked {
-        Asked::CloseScene(question, _) => Some(&question.scene),
-        _ => None,
+/// Refuses to close scenes with unsaved edits, unless the question says to throw them away. The app
+/// may not know of them yet, because a save failed or an agent edited a moment ago.
+fn may_close<'s>(
+    scenes: impl IntoIterator<Item = &'s Opened>,
+    unsaved: UnsavedEdits,
+) -> Result<(), Refusal> {
+    if unsaved == UnsavedEdits::ThrowAway {
+        return Ok(());
     }
-}
-
-fn refuse_to_close(asked: Asked, why: Refusal) {
-    match asked {
-        Asked::CloseScene(_, reply) => reply.refuse(why),
-        Asked::CloseProject(_, reply) => reply.refuse(why),
-        Asked::OpenProject(_, reply) => reply.refuse(why),
-        // Nothing else closes a scene, and a dropped question says that it has no answer.
-        _ => {}
+    let scenes = scenes.into_iter();
+    let scenes = scenes.filter(|opened| opened.scene.has_unsaved_edits());
+    let scenes: Vec<PathInProject> = scenes.map(|opened| opened.path.clone()).collect();
+    if scenes.is_empty() {
+        Ok(())
+    } else {
+        Err(Refusal::HasUnsavedEdits { scenes })
     }
 }
 
@@ -161,6 +148,10 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
     match asked {
         Asked::OpenProject(question, reply) => {
             let Some(reply) = wanted(reply) else { return };
+            let scenes = world.resource::<Scenes>().iter();
+            if let Err(refusal) = may_close(scenes, question.unsaved) {
+                return reply.refuse(refusal);
+            }
             // The old one closes also when the new one cannot be opened.
             close_project(world, questions);
             let folder = question.folder.clone();
@@ -171,7 +162,8 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             });
             questions.reading = reading.map(Answering::OpenProject);
         }
-        Asked::CloseProject(_, reply) => answer(reply, || {
+        Asked::CloseProject(question, reply) => answer(reply, || {
+            may_close(world.resource::<Scenes>().iter(), question.unsaved)?;
             close_project(world, questions);
             Ok(Done::new())
         }),
@@ -181,6 +173,8 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             }
         }
         Asked::CloseScene(question, reply) => answer(reply, || {
+            let open = world.resource::<Scenes>().get(&question.scene);
+            may_close(open, question.unsaved)?;
             let closed = scene::close(world, &question.scene);
             let closed = closed.ok_or(Refusal::SceneNotOpen)?;
             let files = world.resource::<Files>().clone();

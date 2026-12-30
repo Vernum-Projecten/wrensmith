@@ -61,7 +61,7 @@ What we met when it ran:
   keeps the messages.
 - Bevy also makes the lists `EntitiesNeedingSpecialization` anew in each round. When a colour changed in a
   round without drawing, the thing kept the place of its old material, and the next thing that got this
-  place was drawn in the wrong colour. A slow Windows computer showed it. The engine keeps
+  place was drawn in the wrong colour. We showed that on a Mac, by holding one round back. The engine keeps
   these lists too (`redraw::keep_lists`).
 - Bevy makes its pipelines on other threads on Linux and Windows, and at once on macOS, where the
   option for it does nothing. It draws without the ones that are not ready. So a Mac never shows

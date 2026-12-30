@@ -13,7 +13,6 @@ mod tests;
 mod watch;
 mod worker;
 
-use std::collections::HashMap;
 use std::time::Duration;
 
 use bevy::app::{App, Plugin};
@@ -53,8 +52,6 @@ pub(crate) struct Disk {
     keeper: Keeper,
     /// The scenes with a save on its way, once for each save.
     saving: Vec<PathInProject>,
-    /// The last save of each scene that failed since the last look.
-    failed: HashMap<PathInProject, Refusal>,
 }
 
 impl Disk {
@@ -103,21 +100,6 @@ impl Disk {
         }
     }
 
-    /// Forgets the saves that failed, because the app heard of them.
-    pub(crate) fn forget_failed(&mut self) {
-        self.failed.clear();
-    }
-
-    /// Returns why a save of this scene failed, or of any scene, and forgets it.
-    pub(crate) fn take_failed(&mut self, scene: Option<&PathInProject>) -> Option<Refusal> {
-        let failed = match scene {
-            Some(scene) => self.failed.remove(scene),
-            None => self.failed.values().next().cloned(),
-        };
-        self.forget_failed();
-        failed
-    }
-
     fn take_finished(&mut self, world: &mut World) {
         while let Some(finished) = self.worker.take() {
             match finished {
@@ -131,10 +113,7 @@ impl Disk {
                     }
                     match is_saved(world, &path, result) {
                         Ok(state) => reply.give(state),
-                        Err(refusal) => {
-                            self.failed.insert(path, refusal.clone());
-                            reply.refuse(refusal);
-                        }
+                        Err(refusal) => reply.refuse(refusal),
                     }
                 }
                 Finished::Kept { path, result } => {
@@ -146,9 +125,7 @@ impl Disk {
         }
         if !self.worker.is_running() {
             // Whoever waits for these would wait for ever.
-            for scene in self.saving.drain(..) {
-                self.failed.insert(scene, Refusal::NotAnswered);
-            }
+            self.saving.clear();
         }
     }
 

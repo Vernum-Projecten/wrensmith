@@ -30,7 +30,7 @@ use semver::Version;
 use wrensmith_link::app::{AskError, Engine as Link, Gone, LastState, News};
 use wrensmith_link::message::{
     CloseScene, End, Event, Input, Leaving, LoadScene, Loaded, OpenProject, PathInProject,
-    ProjectFolder, Refusal, ViewSize,
+    ProjectFolder, Refusal, UnsavedEdits, ViewSize,
 };
 use wrensmith_project::bevy::SUPPORTED;
 use wrensmith_project::look::{BevyVersion, Game};
@@ -284,7 +284,16 @@ impl Engine {
         }
         if let Stage::Runs(running) = &self.stage {
             let scene = scene.clone();
-            running.link.ask(CloseScene { scene }, ANSWERS).let_go();
+            running
+                .link
+                .ask(
+                    CloseScene {
+                        scene,
+                        unsaved: UnsavedEdits::Keep,
+                    },
+                    ANSWERS,
+                )
+                .let_go();
         }
         cx.notify();
     }
@@ -507,7 +516,13 @@ impl Engine {
             return;
         };
         let folder = game.folder.clone();
-        let opened = link.ask(OpenProject { folder }, ANSWERS);
+        let opened = link.ask(
+            OpenProject {
+                folder,
+                unsaved: UnsavedEdits::Keep,
+            },
+            ANSWERS,
+        );
         let opens = cx.spawn(async move |this, cx| {
             // A lost engine says so by itself.
             if let Err(AskError::Refused(_) | AskError::TimedOut) = opened.await {

@@ -22,7 +22,7 @@ use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
 use wrensmith_link::message::{
     EditScene, Event, KeepWork, LoadScene, LookAtScene, OpenProject, PathInProject, ProjectFolder,
     Question, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneState,
-    WorkFolder,
+    UnsavedEdits, WorkFolder,
 };
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
@@ -138,7 +138,10 @@ impl Room {
         desk.ask(KeepWork { folder })?;
         let project = ProjectRoot::open(self.folder.path().join("game"))?;
         let folder = ProjectFolder::from(&project);
-        desk.ask(OpenProject { folder })?;
+        desk.ask(OpenProject {
+            folder,
+            unsaved: UnsavedEdits::Keep,
+        })?;
         Ok(desk)
     }
 }
@@ -183,9 +186,18 @@ impl Desk {
         first: A,
         second: B,
     ) -> (Result<A::Answer, AskError>, Result<B::Answer, AskError>) {
-        let first = self.editor.ask(first, LONG);
+        self.ask_while(first, |desk| desk.ask(second))
+    }
+
+    /// Asks something, and does something else before the answer is looked at.
+    pub(crate) fn ask_while<Q: Question, T>(
+        &mut self,
+        question: Q,
+        other: impl FnOnce(&mut Self) -> T,
+    ) -> (Result<Q::Answer, AskError>, T) {
+        let first = self.editor.ask(question, LONG);
         let first = thread::spawn(move || first.wait());
-        let second = self.ask(second);
+        let second = other(self);
         while !first.is_finished() {
             self.round();
         }

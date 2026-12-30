@@ -40,7 +40,7 @@ impl Puppet {
     }
 
     fn ask(&self, number: u64) -> Outcome {
-        self.say(Kind::Question, number, &CloseProject {}.into_any())
+        self.say(Kind::Question, number, &CloseProject::default().into_any())
     }
 }
 

@@ -12,7 +12,9 @@
 //! use std::io::Write;
 //! use std::time::Duration;
 //! use wrensmith_link::app::{Door, Expected, News, Pulse};
-//! use wrensmith_link::message::{Input, LoadScene, OpenProject, PixelSize, ViewSize};
+//! use wrensmith_link::message::{
+//!     Input, LoadScene, OpenProject, PixelSize, UnsavedEdits, ViewSize,
+//! };
 //! # use wrensmith_link::message::PathInProject;
 //! # use wrensmith_project::{Folders, ProjectRoot};
 //!
@@ -33,7 +35,8 @@
 //!     engine.input(Input::View { size });
 //! }
 //! let limit = Duration::from_secs(60);
-//! let opened = engine.ask(OpenProject { folder: project.into() }, limit);
+//! let (folder, unsaved) = (project.into(), UnsavedEdits::Keep);
+//! let opened = engine.ask(OpenProject { folder, unsaved }, limit);
 //! let scene = PathInProject::new(&project.resolve("assets/village.bsn")?)?;
 //! let loaded = engine.ask(LoadScene { scene }, limit);
 //! opened.wait()?;

@@ -17,7 +17,7 @@ use super::super::key::NAMED_KEYS;
 use super::super::{
     Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Loaded,
     Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question,
-    Reason, ReasonCode, Refusal, Scroll, Text, ViewSize,
+    Reason, ReasonCode, Refusal, Scroll, Text, UnsavedEdits, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -138,13 +138,19 @@ fn questions() -> Vec<Sample> {
     let folder = ProjectFolder::try_from(folder).expect("a complete path");
     let scene = path("assets/village.bsn");
     vec![
-        question(OpenProject { folder }),
-        question(CloseProject {}),
+        question(OpenProject {
+            folder,
+            unsaved: UnsavedEdits::Keep,
+        }),
+        question(CloseProject {
+            unsaved: UnsavedEdits::ThrowAway,
+        }),
         question(LoadScene {
             scene: scene.clone(),
         }),
         question(CloseScene {
             scene: scene.clone(),
+            unsaved: UnsavedEdits::Keep,
         }),
         question(End {}),
         sample("done", Kind::Answer, &Done::new()),
@@ -362,6 +368,12 @@ fn from_the_engine() -> Vec<Sample> {
             },
         ),
         refusal("scene_not_open", Refusal::SceneNotOpen),
+        refusal(
+            "has_unsaved_edits",
+            Refusal::HasUnsavedEdits {
+                scenes: vec![path("assets/a.bsn")],
+            },
+        ),
         refusal(
             "open_as",
             Refusal::OpenAs {
