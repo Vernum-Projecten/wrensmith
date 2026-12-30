@@ -134,6 +134,7 @@ there is no picture, a card in the tab says why:
 | It stopped five times in a row, or cannot start | The reason, and "Start it again" |
 | The engine says that it stopped because of this scene, or it stopped twice in a row while it opened it | The scene stays closed until "Open it again" |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
+| It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
 | The project is not trusted | "Look and decide" |
 | Another scene is in the 3D view | "Show this one" |
 

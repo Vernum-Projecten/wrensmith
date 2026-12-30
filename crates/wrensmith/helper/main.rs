@@ -4,14 +4,14 @@
 //! Stands for the engine in the tests of the app. It draws every scene in one colour, and the
 //! name of a scene can say what goes wrong.
 //!
-//! It writes the number of its process in the file `starts` beside it. With a file `dies` there,
-//! it ends before it joins.
+//! It writes the number of its process in the file `starts` beside it, and each size of the view in
+//! `sizes`. With a file `dies` there, it ends before it joins.
 
 use std::error::Error;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write as _};
 use std::time::Duration;
-use std::{env, process};
+use std::{env, process, thread};
 
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
@@ -33,6 +33,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let starts = program.with_file_name("starts");
     let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
     writeln!(starts, "{}", process::id())?;
+    let sizes = program.with_file_name("sizes");
+    let mut sizes = OpenOptions::new().create(true).append(true).open(sizes)?;
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
@@ -61,6 +63,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                         crash();
                     }
                 }
+                if scene.contains("hangs") {
+                    thread::sleep(LONG);
+                }
                 if scene.contains("guilty") {
                     link.tell(blame(question.scene.clone()))?;
                     if !link.flush(LONG) {
@@ -81,7 +86,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             FromApp::Input {
                 number,
                 input: Input::View { size },
-            } => link.show(drawing(size.pixels(), number)?),
+            } => {
+                let pixels = size.pixels();
+                writeln!(sizes, "{} {}", pixels.width(), pixels.height())?;
+                link.show(drawing(pixels, number)?);
+            }
             FromApp::Gone(_) => break,
             _ => {}
         }

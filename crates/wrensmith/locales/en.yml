@@ -700,7 +700,9 @@ scene:
   not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
   starts: "Starting the 3D view"
   opens: "Opening the scene"
-  busy: "The 3D view is busy"
+  busy:
+    title: "The 3D view is busy"
+    text: "It may go on by itself. When it does not, start it again. Your files do not change."
   open_again: "Open it again"
   start_again: "Start it again"
   show_this: "Show this one"

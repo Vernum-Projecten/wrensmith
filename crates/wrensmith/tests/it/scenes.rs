@@ -243,3 +243,123 @@ fn the_last_scenes_open_again_with_the_project_and_a_closed_one_does_not(cx: &mu
     let said = words(window, cx);
     assert!(!said.iter().any(|it| it == "3D view of beach.bsn"));
 }
+
+/// Returns the last size of the view that the engine heard of, and how many there were.
+fn sizes(desk: &Desk) -> (Option<(f32, f32)>, usize) {
+    let text = fs::read_to_string(desk.path("programs/sizes")).unwrap_or_default();
+    let last = text.lines().last().and_then(|line| {
+        let (width, height) = line.split_once(' ')?;
+        Some((width.parse().ok()?, height.parse().ok()?))
+    });
+    (last, text.lines().count())
+}
+
+fn activate(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+}
+
+fn go_to(scene: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let tab = format!("scene:assets/{scene}");
+    act_with(window, "panel::Open", serde_json::json!({ "tab": tab }), cx);
+}
+
+#[gpui_kit::test]
+fn of_two_scenes_beside_each_other_the_one_in_use_gives_the_size(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "beach.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for scene in ["island.bsn", "beach.bsn"] {
+        choose(scene, window, cx);
+        wait_for("the picture", cx, draws(scene));
+    }
+    act(window, "panel::MoveRight", cx);
+    wait_for("both", cx, |window| window.find_all("view").len() == 2);
+    // GPUI tells about the focus only in the window that a person works in.
+    activate(window, cx);
+    for scene in ["beach.bsn", "island.bsn", "beach.bsn"] {
+        go_to(scene, window, cx);
+        let label = format!("3D view of {scene}");
+        wait_for("its size", cx, |window| {
+            let views = window.find_all("view");
+            let view = views.iter().find(|it| it.label() == Some(&label));
+            view.is_some_and(|view| {
+                let size = view.bounds().size.scale(window.scale_factor());
+                let is_near = |told: f32, side: gpui_kit::ScaledPixels| (told - side.0).abs() <= 1.;
+                sizes(&desk).0.is_some_and(|(width, height)| {
+                    is_near(width, size.width) && is_near(height, size.height)
+                })
+            })
+        });
+        // Only the other one has a card then.
+        wait_for("its picture", cx, |window| {
+            window.find_all("scene-card").len() == 1
+        });
+        let before = sizes(&desk).1;
+        for _ in 0..30 {
+            step(cx);
+        }
+        assert_eq!(sizes(&desk).1, before, "nothing changes at rest");
+    }
+}
+
+#[gpui_kit::test]
+fn an_engine_that_hangs_can_be_started_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["hangs.bsn", "island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("hangs.bsn", window, cx);
+    wait_words("The 3D view is busy", cx);
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view is busy", cx);
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let all = starts(&desk);
+    assert_eq!(all.len(), 2);
+    wait_so("the end of the first one", cx, |_| !is_running(all[0]));
+}
+
+/// The signs turn the end of a name around, or show nothing (T-25).
+#[gpui_kit::test]
+fn a_name_with_hidden_signs_shows_them(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["harmless\u{202e}nsb.bsn", "a\u{200b}b/c\u{200b}d.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_id("scenes", cx);
+    for scene in ["harmless\u{202e}nsb.bsn", "a\u{200b}b/c\u{200b}d.bsn"] {
+        go_to(scene, window, cx);
+    }
+    wait_words("3D view of c\\u{200b}d.bsn", cx);
+    let said = words(window, cx);
+    assert!(
+        said.iter()
+            .any(|it| it.contains("harmless\\u{202e}nsb.bsn"))
+    );
+    let hidden = ['\u{202e}', '\u{200b}'];
+    let raw: Vec<_> = said.iter().filter(|it| it.contains(hidden)).collect();
+    assert!(raw.is_empty(), "{raw:?}");
+}
+
+#[gpui_kit::test]
+fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["m.bsn", "z.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("m.bsn", window, cx);
+    wait_for("the picture", cx, draws("m.bsn"));
+    go_to("z.bsn", window, cx);
+    wait_for("the picture", cx, draws("z.bsn"));
+    write(&folder.join("assets/a.bsn"), "").unwrap();
+    // The person makes it in another program and comes back.
+    gpui_kit::VisualTestContext::from_window(window, cx).deactivate_window();
+    activate(window, cx);
+    wait_words("a.bsn", cx);
+    let search = look(window, cx, |window| {
+        let fields = window.find_all_by_role(Role::TextInput);
+        fields.first().map(|field| field.bounds().center())
+    });
+    click_at(window, search.flatten().unwrap(), cx);
+    press(window, "enter", cx);
+    wait_for("the scene that was chosen", cx, draws("m.bsn"));
+}

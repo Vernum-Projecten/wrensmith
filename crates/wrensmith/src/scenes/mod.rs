@@ -15,6 +15,7 @@ mod words;
 
 use gpui_kit::{App, AppContext};
 use wrensmith_link::message::PathInProject;
+use wrensmith_project::Foreign;
 
 use crate::language::Text;
 use crate::panels::{self, PanelKind, Side, documents};
@@ -42,7 +43,7 @@ pub(crate) fn add_panels(cx: &mut App) {
 }
 
 /// Returns the name of a scene for the screen, without its folders.
-fn name(scene: &PathInProject) -> &str {
+fn name(scene: &PathInProject) -> String {
     let path = scene.as_str();
-    path.rsplit('/').next().unwrap_or(path)
+    Foreign::<String>::from(path.rsplit('/').next().unwrap_or(path)).to_string()
 }

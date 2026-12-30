@@ -160,11 +160,6 @@ impl Engine {
         &self.screen
     }
 
-    /// Returns the size that the view had last.
-    pub(crate) const fn view(&self) -> Option<ViewSize> {
-        self.view
-    }
-
     /// Lets the engine run for a game that the person trusts.
     pub(crate) fn allow(&mut self, _: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
         // As `cargo run` does it, the files of a game are beside its `Cargo.toml`.
@@ -211,17 +206,23 @@ impl Engine {
         cx.notify();
     }
 
+    /// Whether a view can have the engine without taking it from another one that is seen.
+    pub(crate) const fn is_free(&self) -> bool {
+        !self.is_seen
+    }
+
     /// Notes that nobody sees a scene any more, because another tab or window is over it.
-    pub(crate) fn hide(&mut self, scene: &PathInProject) {
-        if self.front.as_ref() == Some(scene) {
+    pub(crate) fn hide(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
+        if self.is_seen && self.front.as_ref() == Some(scene) {
             self.is_seen = false;
             self.pictures = None;
+            cx.notify();
         }
     }
 
     /// Lets go of a scene whose tab closed.
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
-        self.hide(scene);
+        self.hide(scene, cx);
         self.scenes.remove(scene);
         if self.front.as_ref() == Some(scene) {
             self.front = None;
@@ -235,7 +236,13 @@ impl Engine {
         cx.notify();
     }
 
-    /// Tells the engine how large the view is.
+    /// Whether the engine has to know that the view of this scene has this size. Another view beside
+    /// it can have another one, and only the one in use counts.
+    pub(crate) fn needs_size(&self, scene: &PathInProject, view: ViewSize) -> bool {
+        self.front.as_ref() == Some(scene) && self.view != Some(view)
+    }
+
+    /// Tells the engine how large the view in use is.
     pub(crate) fn resize(&mut self, view: ViewSize, cx: &mut Context<Self>) {
         self.view = Some(view);
         if let Stage::Runs(running) = &self.stage {
@@ -302,9 +309,9 @@ impl Engine {
         self.loading = None;
         self.pictures = None;
         self.stage = Stage::Rests;
-        // An engine that is gone has no scenes. What was wrong with one stays wrong.
+        // The next engine opens them anew. What was wrong with a file stays wrong.
         self.scenes
-            .retain(|_, scene| !matches!(scene, Scene::Opens | Scene::IsOpen));
+            .retain(|_, scene| matches!(scene, Scene::Refused(_) | Scene::LeftClosed));
         self.screen.update(cx, |screen, _| screen.clear());
     }
 

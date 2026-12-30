@@ -15,7 +15,7 @@ use gpui_kit::{
     Window, div, rems,
 };
 use wrensmith_link::message::PathInProject;
-use wrensmith_project::{ProjectRoot, scenes};
+use wrensmith_project::{Foreign, ProjectRoot, scenes};
 
 use super::{SCENE, name};
 use crate::language::Text;
@@ -94,7 +94,12 @@ impl SceneList {
     fn take(&mut self, found: Found, window: &mut Window, cx: &mut Context<Self>) {
         let had_focus = self.focus_handle(cx).contains_focused(window, cx);
         self.list.update(cx, |list, cx| {
-            list.delegate_mut().take(&found.scenes);
+            let rows = list.delegate_mut();
+            let chosen = rows.chosen().cloned();
+            rows.take(&found.scenes);
+            // The list of GPUI Kit keeps the place, and a new scene can stand there now.
+            let place = chosen.and_then(|scene| rows.place_of(&scene));
+            list.set_selected_index(place, window, cx);
             cx.notify();
         });
         self.found = Some(found);
@@ -213,11 +218,20 @@ impl Rows {
         self.shown = self.all.iter().filter(fits).cloned().collect();
     }
 
+    fn chosen(&self) -> Option<&PathInProject> {
+        self.shown.get(self.selected?.row)
+    }
+
+    fn place_of(&self, scene: &PathInProject) -> Option<IndexPath> {
+        let place = self.shown.iter().position(|other| other == scene)?;
+        Some(IndexPath::new(place))
+    }
+
     /// Returns the folder of a scene inside the assets, when it is in one.
     fn folder(scene: &PathInProject) -> Option<SharedString> {
         let inside = scene.as_str().strip_prefix(scenes::ASSETS)?;
         let (folder, _) = inside.strip_prefix('/')?.rsplit_once('/')?;
-        Some(folder.to_owned().into())
+        Some(Foreign::<String>::from(folder).to_string().into())
     }
 }
 
@@ -248,7 +262,7 @@ impl ListDelegate for Rows {
         let scene = self.shown.get(index.row)?;
         Some(match Self::folder(scene) {
             Some(folder) => format!("{}, {folder}", name(scene)).into(),
-            None => name(scene).to_owned().into(),
+            None => name(scene).into(),
         })
     }
 
@@ -261,7 +275,7 @@ impl ListDelegate for Rows {
         let scene = self.shown.get(index.row)?;
         let folder = Self::folder(scene).map(|folder| muted("folder", folder, cx));
         Some(
-            ListItem::new(index).child(
+            ListItem::new(SharedString::from(scene.as_str().to_owned())).child(
                 h_flex()
                     .flex_row_dir(cx)
                     .w_full()
@@ -278,7 +292,7 @@ impl ListDelegate for Rows {
                             .flex_1()
                             .min_w_0()
                             .text_normal()
-                            .child(text("name", name(scene).to_owned()))
+                            .child(text("name", name(scene)))
                             .children(folder),
                     ),
             ),
@@ -305,8 +319,7 @@ impl ListDelegate for Rows {
     }
 
     fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
-        let scene = self.selected.and_then(|index| self.shown.get(index.row));
-        if let Some(scene) = scene {
+        if let Some(scene) = self.chosen() {
             let tab = documents::name(SCENE, scene.as_str());
             window.dispatch_action(Box::new(Open { tab }), cx);
         }

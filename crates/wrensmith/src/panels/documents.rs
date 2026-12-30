@@ -12,6 +12,7 @@ use std::rc::Rc;
 use gpui_kit::{Action, App, Context, Entity, Focusable, Global, Render, SharedString, Window};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use wrensmith_project::Foreign;
 
 use super::Content;
 
@@ -64,7 +65,7 @@ type Build = Rc<dyn Fn(&str, &mut Window, &mut App) -> Option<Shown>>;
 #[derive(Clone)]
 pub(crate) struct Tab {
     pub(crate) name: SharedString,
-    /// The name of the file without its folders.
+    /// The name of the file without its folders, for the screen.
     pub(crate) title: SharedString,
     build: Build,
 }
@@ -111,7 +112,9 @@ pub(crate) fn find(name: &str, cx: &App) -> Option<Tab> {
     let (_, build) = kinds.iter().find(|(known, _)| *known == kind)?;
     Some(Tab {
         name: name.to_owned().into(),
-        title: file.rsplit('/').next()?.to_owned().into(),
+        title: Foreign::<String>::from(file.rsplit('/').next()?)
+            .to_string()
+            .into(),
         build: Rc::clone(build),
     })
 }

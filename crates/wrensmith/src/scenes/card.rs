@@ -77,7 +77,8 @@ impl Says {
             Status::TookTooLong => Self::stands(
                 Text::new("scene.too_long.title"),
                 Text::new("scene.too_long.text"),
-                Way::OpenAgain,
+                // The same engine can still be at it.
+                Way::StartAgain,
             ),
             Status::GaveUp(why) => Self::stands(
                 Text::new("scene.gave_up.title"),
@@ -94,7 +95,14 @@ impl Says {
                 more: Some(Text::new("scene.starts_again.text").into()),
                 ..Self::busy(Text::new("scene.starts_again.title"))
             },
-            Status::Silent => Self::busy(Text::new("scene.busy")),
+            Status::Silent => Self {
+                is_busy: true,
+                ..Self::stands(
+                    Text::new("scene.busy.title"),
+                    Text::new("scene.busy.text"),
+                    Way::StartAgain,
+                )
+            },
             Status::IsOpen { is_preparing: true } => Self {
                 more: Some(Text::new("scene.preparing.text").into()),
                 ..Self::busy(Text::new("scene.preparing.title"))

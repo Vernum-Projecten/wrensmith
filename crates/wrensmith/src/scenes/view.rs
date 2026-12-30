@@ -48,7 +48,12 @@ impl SceneView {
         let closes = (engine.clone(), scene.clone());
         Self {
             _changes: vec![
-                cx.observe(&engine, |_, _, cx| cx.notify()),
+                cx.observe_in(&engine, window, |this, engine, window, cx| {
+                    if engine.read(cx).is_free() {
+                        this.tell(window, cx);
+                    }
+                    cx.notify();
+                }),
                 cx.observe_in(&screen, window, |this, _, window, cx| {
                     this.take_picture(window, cx);
                 }),
@@ -57,7 +62,6 @@ impl SceneView {
                 cx.observe_window_visibility(window, |this, _, window, cx| {
                     this.tell(window, cx);
                 }),
-                // Two views can stand beside each other, and the engine draws the one in use.
                 cx.on_focus_in(&focus, window, Self::tell),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
@@ -74,15 +78,17 @@ impl SceneView {
         }
     }
 
-    /// Lets the engine draw for this view, or not when nobody sees it.
+    /// Lets the engine draw for this view, or not when nobody sees it. Two views can stand beside
+    /// each other, and then the one with the focus has it.
     fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let is_seen = self.is_in_front && window.is_visible();
+        let is_in_use = self.focus.contains_focused(window, cx);
         let scene = &self.scene;
         self.engine.update(cx, |engine, cx| {
-            if is_seen {
+            if !is_seen {
+                engine.hide(scene, cx);
+            } else if is_in_use || engine.is_free() {
                 engine.show(scene, cx);
-            } else {
-                engine.hide(scene);
             }
         });
     }
@@ -135,15 +141,15 @@ impl Document for SceneView {
 impl Render for SceneView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_live = self.is_live(cx);
-        let label = Text::new("scene.view").with(&[("name", name(&self.scene))]);
+        let label = Text::new("scene.view").with(&[("name", &name(&self.scene))]);
         let picture = self.picture.clone();
-        let engine = self.engine.clone();
+        let (engine, scene) = (self.engine.clone(), self.scene.clone());
         let measured = canvas(
             move |bounds, window, cx| {
                 let Some(size) = view_size(bounds, window.scale_factor()) else {
                     return;
                 };
-                if engine.read(cx).view() != Some(size) {
+                if engine.read(cx).needs_size(&scene, size) {
                     engine.update(cx, |engine, cx| engine.resize(size, cx));
                 }
             },
