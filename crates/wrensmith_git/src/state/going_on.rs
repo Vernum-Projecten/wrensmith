@@ -5,8 +5,9 @@ use std::fs;
 use std::path::Path;
 
 use wrensmith_process::Word;
+use wrensmith_project::Foreign;
 
-use crate::names::BranchName;
+use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;
 use crate::run::Watch;
@@ -92,6 +93,29 @@ pub(crate) fn look(
         }
     }
     Ok(has("BISECT_LOG").then_some(GoingOn::Bisect))
+}
+
+/// Returns the commit that leaving goes back to, when that is another one than the last.
+pub(crate) fn before(
+    repository: &Repository,
+    going_on: &GoingOn,
+    watch: &Watch<'_>,
+) -> Result<Option<CommitId>, GitError> {
+    let files: &[&str] = match going_on {
+        GoingOn::Merge => &[],
+        GoingOn::Rebase { .. } => &["rebase-merge/orig-head", "rebase-apply/orig-head"],
+        GoingOn::Patches => return repository.commit_at(Word::fixed("ORIG_HEAD^{commit}"), watch),
+        GoingOn::CherryPick | GoingOn::Revert => &["sequencer/head"],
+        // The name of a branch, or a commit.
+        GoingOn::Bisect => &["BISECT_START"],
+    };
+    let mut names = files
+        .iter()
+        .filter_map(|name| text(&repository.inside().join(name)));
+    names.next().map_or(Ok(None), |name| {
+        let name = Foreign::<String>::from(format!("{name}^{{commit}}"));
+        repository.commit_at(Word::name(&name)?, watch)
+    })
 }
 
 /// Reads one short line. Git can remove such a file at any moment.

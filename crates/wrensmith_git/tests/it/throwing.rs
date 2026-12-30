@@ -145,6 +145,50 @@ fn nothing_outside_the_project_is_deleted_through_a_link() -> Answer {
     Ok(())
 }
 
+/// The way back brings a file that Git ignores by now, and somebody has one of their own there.
+#[test]
+fn leaving_writes_over_no_file() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    let first = game.git(&["rev-parse", "HEAD"])?;
+    // The rebase stops at the first of these, and does not know the file of the second one yet.
+    game.write("src/main.rs", "mine\n")?;
+    game.save("Mine")?;
+    game.write("notes.log", "in a commit")?;
+    game.save("Notes")?;
+    game.git(&["switch", "--quiet", "--create", "other", &first])?;
+    game.write("src/main.rs", "theirs\n")?;
+    game.save("Theirs")?;
+    game.git(&["switch", "--quiet", "main"])?;
+    game.write(".git/info/exclude", "*.log\n")?;
+    let repository = game.open()?;
+    for start in [
+        ["rebase", "other"].as_slice(),
+        &["bisect", "start", "HEAD", &first],
+    ] {
+        let started = game.git(start);
+        if start.first() == Some(&"rebase") {
+            assert!(started.is_err());
+        } else {
+            game.git(&["checkout", "--quiet", &first])?;
+        }
+        game.write("notes.log", "mine")?;
+        let Problem::WouldOverwrite(files) = problem(repository.leave(&Everything, &quiet()))?
+        else {
+            return Err(format!("{start:?} has a file in the way").into());
+        };
+        assert_eq!(files.len(), 1);
+        assert_eq!(game.read("notes.log")?, "mine");
+        fs::remove_file(game.folder.join("notes.log"))?;
+        repository
+            .leave(&Everything, &quiet())
+            .map_err(|error| told(&error))?;
+        assert_eq!(game.read("notes.log")?, "in a commit");
+        assert_eq!(game.git(&["branch", "--show-current"])?, "main");
+    }
+    Ok(())
+}
+
 #[test]
 fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
     let app = App::new()?;

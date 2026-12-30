@@ -19,7 +19,7 @@ use wrensmith_project::Foreign;
 
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
-pub(crate) use going_on::look as what_goes_on;
+pub(crate) use going_on::{before as commit_before, look as what_goes_on};
 
 use crate::names::{BranchName, CommitId, RepoPath};
 use crate::problem::{GitError, Problem};

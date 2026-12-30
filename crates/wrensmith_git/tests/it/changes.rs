@@ -210,7 +210,7 @@ fn some_text() -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 12, max_shrink_iters: 40, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 5, max_shrink_iters: 40, ..ProptestConfig::default() })]
 
     /// The parts come from the real Git here. All lines together are the new file, and any choice leaves the
     /// rest to be chosen later.

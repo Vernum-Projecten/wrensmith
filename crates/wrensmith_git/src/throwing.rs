@@ -15,7 +15,7 @@ use crate::names::{RepoPath, as_pathspecs};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Order, Watch};
-use crate::state::{Change, ChangedFile, FileKind, GoingOn, State};
+use crate::state::{Change, ChangedFile, FileKind, GoingOn, State, commit_before};
 
 /// Shows that a checkpoint was made, so that thrown away work can come back.
 ///
@@ -151,17 +151,18 @@ impl Repository {
     ///
     /// # Errors
     ///
-    /// Returns [`Problem::NothingGoesOn`], [`Problem::NotInCheckpoint`] or another problem.
+    /// Returns [`Problem::NothingGoesOn`], [`Problem::NotInCheckpoint`],
+    /// [`Problem::WouldOverwrite`] or another problem.
     pub fn leave(&self, checkpoint: &impl InCheckpoint, watch: &Watch<'_>) -> Result<(), GitError> {
         let state = self.plain_state(false, watch)?;
-        let words: [&'static str; 2] = match state.going_on {
-            None => return Err(Problem::NothingGoesOn.into()),
-            Some(GoingOn::Merge) => ["merge", "--abort"],
-            Some(GoingOn::Rebase { .. }) => ["rebase", "--abort"],
-            Some(GoingOn::Patches) => ["am", "--abort"],
-            Some(GoingOn::CherryPick) => ["cherry-pick", "--abort"],
-            Some(GoingOn::Revert) => ["revert", "--abort"],
-            Some(GoingOn::Bisect) => ["bisect", "reset"],
+        let going_on = state.going_on.ok_or(Problem::NothingGoesOn)?;
+        let words: [&'static str; 2] = match going_on {
+            GoingOn::Merge => ["merge", "--abort"],
+            GoingOn::Rebase { .. } => ["rebase", "--abort"],
+            GoingOn::Patches => ["am", "--abort"],
+            GoingOn::CherryPick => ["cherry-pick", "--abort"],
+            GoingOn::Revert => ["revert", "--abort"],
+            GoingOn::Bisect => ["bisect", "reset"],
         };
         // A file that Git does not know stays where it is.
         let known = state.files.iter().filter(|file| {
@@ -175,7 +176,13 @@ impl Repository {
         if !missing.is_empty() {
             return Err(Problem::NotInCheckpoint(missing).into());
         }
-        self.run_on_files(Order::work(&words), None, &watch.without_stop())?
+        // All of these write over an ignored file without a word.
+        let to = commit_before(self, &going_on, watch)?;
+        if let Some(to) = &to {
+            let from = self.last(watch)?;
+            self.nothing_in_the_way(from.as_ref(), to, None, watch)?;
+        }
+        self.run_on_files(Order::work(&words), to.as_ref(), &watch.without_stop())?
             .well()?;
         Ok(())
     }
