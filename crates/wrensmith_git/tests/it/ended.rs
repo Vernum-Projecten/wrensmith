@@ -89,7 +89,6 @@ fn conflicts(repository: &Repository) -> Result<Vec<RepoPath>, Box<dyn Error>> {
 /// Lets a hook end Git at the change of a branch with this number.
 fn end_at(app: &App, game: &Game<'_>, number: u32) -> std::io::Result<()> {
     let count = app.path("count").display().to_string();
-    let count = count.replace('\\', "/");
     app.write("count", "0")?;
     game.hook(
         "reference-transaction",
@@ -263,8 +262,8 @@ fn a_rebase_that_was_ended_anywhere_can_be_left() -> Answer {
     Ok(())
 }
 
-/// Goes through all of them, which the random test does not do. Run it with
-/// `cargo test -p wrensmith_git --test it every_kill_point -- --ignored`.
+/// Goes through all of them, which the random test does not do. It runs every night, and here with
+/// `cargo nextest run -p wrensmith_git --run-ignored only -E 'test(every_kill_point)'`.
 #[test]
 #[ignore = "it takes several minutes"]
 fn every_kill_point() {

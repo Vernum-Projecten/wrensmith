@@ -1267,7 +1267,9 @@ Git 2.54:
   <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
 - Tried on macOS 27.2 on 2026-12-30 with Git 2.54.0: a commit signed with an SSH key, a project from a real
   OpenSSH 10.5 server on the same computer with a new server and a key with a passphrase, and Git LFS 3.8.1
-  for looking, committing and throwing away. A hardware key and the key store of a system were not tried.
+  for looking, committing and throwing away. Not tried: a signature
+  with GPG, a hardware key, a real sign-in program such as the key store of a system, a server on the internet,
+  and SSH and Git LFS on Windows and Linux. The test of the signature runs on all three systems.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
