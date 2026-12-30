@@ -84,7 +84,7 @@ impl Prepared {
             // The signature of the file names its version, and nothing here has a seal.
             let _ = (setup, version);
             let new = folder.path().join("new");
-            copy(package, &new).map_err(Problem::of_the_system)?;
+            copy(package, &new, app).map_err(Problem::of_the_system)?;
             new
         };
         flush_folder(folder.path());
@@ -164,10 +164,13 @@ fn remove_old(app: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Copies the program and brings it to the disk.
+/// Copies the program and brings it to the disk, with the rights that the person gave the old one.
+///
+/// An AppImage reads itself, so its owner can always read and start the new one.
 #[cfg(not(target_os = "macos"))]
-fn copy(from: &Path, to: &Path) -> io::Result<()> {
+fn copy(from: &Path, to: &Path, old: &Path) -> io::Result<()> {
+    let rights = fs::metadata(old)?.permissions().mode() & 0o777;
     copy_to_new_file(from, to, || true)?;
-    fs::set_permissions(to, Permissions::from_mode(0o755))?;
+    fs::set_permissions(to, Permissions::from_mode(rights | 0o500))?;
     flush_file(&File::open(to)?)
 }

@@ -37,6 +37,26 @@ fn the_new_version_can_start_after_the_old_one() -> Answer {
     Ok(())
 }
 
+/// Whoever keeps an AppImage for themselves alone keeps the new one so too, and can start it.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_new_version_has_the_rights_of_the_old_one() -> Answer {
+    for (old, new) in [
+        (0o700, 0o700),
+        (0o755, 0o755),
+        (0o775, 0o775),
+        (0o600, 0o700),
+    ] {
+        let world = World::new()?;
+        fs::set_permissions(&world.app, Permissions::from_mode(old))?;
+        assert_eq!(world.start(OLD)?.update(Next::End)?, None);
+        assert_eq!(world.installed()?, "0.2.0");
+        let rights = fs::metadata(&world.app)?.permissions().mode() & 0o7777;
+        assert_eq!(rights, new, "{rights:o} after {old:o}");
+    }
+    Ok(())
+}
+
 #[test]
 fn an_app_that_was_removed_does_not_come_back() -> Answer {
     let world = World::new()?;

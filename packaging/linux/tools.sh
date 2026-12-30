@@ -8,8 +8,8 @@ set -euo pipefail
 mkdir "${1:?usage: tools.sh <new folder>}"
 folder="$(cd "$1" && pwd)"
 from=https://github.com/AppImage
-curl -fsSL "$from/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" -o "$folder/appimagetool"
-curl -fsSL "$from/type2-runtime/releases/download/20251108/runtime-x86_64" -o "$folder/runtime"
+curl --proto '=https' -fsSL "$from/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage" -o "$folder/appimagetool"
+curl --proto '=https' -fsSL "$from/type2-runtime/releases/download/20251108/runtime-x86_64" -o "$folder/runtime"
 (
   cd "$folder"
   # A new runtime can hold other libraries. Then site/licences/appimage-runtime.txt changes too.
