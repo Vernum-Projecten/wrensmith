@@ -303,13 +303,15 @@ fn nothing_that_opens_covers_the_title_bar(cx: &mut TestAppContext) {
         cx.update_window(page, |_, window, cx| {
             window.render_frame(cx);
             let bar = title_bar_height(cx);
+            // Windows and Linux have a row with menus above the bar with the tools.
+            let highest = cx.theme().notification.margins.top;
             let sheet = window.find_by_label("History").bounds();
             assert!(sheet.top() >= bar.floor(), "{sheet:?} at {percent}");
             let messages = window.find_all_by_role(Role::Alert);
             let message = messages
                 .iter()
                 .map(ElementSnapshot::bounds)
-                .find(|message| message.left() < sheet.left() && message.top() < bar * 2.)
+                .find(|message| message.left() < sheet.left() && message.top() < highest + bar)
                 .unwrap();
             assert!(message.top() >= bar.floor(), "{message:?} at {percent}");
             assert!(message.left() >= px(0.), "{message:?} at {percent}");
