@@ -475,6 +475,12 @@ Another program changed a file you are working on. Requirements: SAV-4.
 
 ![Changed elsewhere screen: another program changed a file you are working on](changed-elsewhere.jpg)
 
+### Another folder in the place of a project
+
+Somebody moved the project that you have open, and another folder has its name now. The app stops, opens nothing of the new folder, and lets you save your scenes somewhere else. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
+
+![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
+
 ### Unsaved work
 
 Closing with changes that are not saved. Requirements: SAV-2.
