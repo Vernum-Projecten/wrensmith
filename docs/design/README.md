@@ -481,6 +481,12 @@ Somebody moved the project that you have open, and another folder has its name n
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
 
+### Lines that the app adds to a project
+
+A game needs a line in two files to load your scenes. The app shows both before it writes anything, and you can copy them, say no, or undo it later. The same question comes for every line that the app adds to your code. Requirements: GAM-7.
+
+![A question that shows one new line in Cargo.toml and one in src/main.rs](add-lines.jpg)
+
 ### Unsaved work
 
 Closing with changes that are not saved. Requirements: SAV-2.
