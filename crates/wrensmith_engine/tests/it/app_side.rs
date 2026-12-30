@@ -3,6 +3,8 @@
 
 //! The side of the app, with the real engine in a process of its own.
 
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::error::Error;
 use std::io::{self, BufRead as _, BufReader};
 use std::process::{Child, ExitStatus, Stdio};
@@ -117,6 +119,10 @@ impl Drop for Process {
 pub(crate) struct Running {
     pub(crate) engine: Engine,
     pub(crate) process: Process,
+    /// The news that nobody took yet.
+    waiting: RefCell<VecDeque<News>>,
+    /// Whether the graphics card still gets ready.
+    preparing: Cell<bool>,
 }
 
 pub(crate) fn expected() -> Expected {
@@ -137,7 +143,12 @@ pub(crate) fn let_in(mut process: Process) -> Outcome<Running> {
     let door = Door::open(&Folders::inside(around.path(), Build::Release))?;
     process.invite(&door)?;
     let engine = door.wait(&expected(), LONG)?;
-    Ok(Running { engine, process })
+    Ok(Running {
+        engine,
+        process,
+        waiting: RefCell::default(),
+        preparing: Cell::new(false),
+    })
 }
 
 pub(crate) fn view(width: u32, height: u32, scale: f32) -> Input {
@@ -192,12 +203,32 @@ impl Running {
         Err(format!("no such picture, and the last one is {last:?}, with {log:#?}").into())
     }
 
-    /// Counts the pictures until none came for half a second, and returns the last one. It gives
-    /// up after some seconds, so an engine that never rests is found by its number.
+    /// Returns the next news, and keeps to itself that the graphics card gets ready.
+    pub(crate) fn news(&self) -> Option<News> {
+        self.listen();
+        self.waiting.borrow_mut().pop_front()
+    }
+
+    fn listen(&self) {
+        while let Some(news) = self.engine.news() {
+            match news {
+                News::Event(Event::Preparing { goes_on }) => self.preparing.set(goes_on),
+                news => self.waiting.borrow_mut().push_back(news),
+            }
+        }
+    }
+
+    /// Counts the pictures until none came for half a second and the graphics card is ready, and
+    /// returns the last one. It gives up after some seconds, so an engine that never rests is
+    /// found by its number.
     pub(crate) fn settle(&self) -> (usize, Option<Picture>) {
         let (mut count, mut last, mut since) = (0, None, Instant::now());
-        let start = Instant::now();
+        let (first, mut start) = (Instant::now(), Instant::now());
         while since.elapsed() < Duration::from_millis(500) && start.elapsed() < SETTLED {
+            self.listen();
+            if self.preparing.get() && first.elapsed() < LONG {
+                (start, since) = (Instant::now(), Instant::now());
+            }
             if let Some(picture) = self.engine.picture() {
                 (count, last, since) = (count + 1, Some(picture), Instant::now());
             }
@@ -211,7 +242,7 @@ impl Running {
         let start = Instant::now();
         let mut others = Vec::new();
         while start.elapsed() < LONG {
-            match self.engine.news() {
+            match self.news() {
                 Some(News::Event(Event::Problem { file, text, reason }))
                     if text.as_str().contains(part) =>
                 {
@@ -235,7 +266,7 @@ impl Running {
     pub(crate) fn hear_end(&self) -> Outcome<News> {
         let start = Instant::now();
         while start.elapsed() < LONG {
-            match self.engine.news() {
+            match self.news() {
                 Some(news @ News::Gone { .. }) => return Ok(news),
                 Some(_) => {}
                 None => thread::sleep(Duration::from_millis(1)),

@@ -17,7 +17,7 @@ use std::time::Instant;
 use bevy::app::{App, Plugin};
 use bevy::render::RenderApp;
 use wrensmith_link::engine::{FromApp, Gone, Link};
-use wrensmith_link::message::{Asked, Done, ReasonCode};
+use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
 use crate::questions::Questions;
 use crate::scene::Problems;
@@ -53,6 +53,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     view::prepare(app.world_mut());
     app.update();
     let mut clock = Clock::new(Instant::now());
+    let mut told_late = false;
     loop {
         let heard = match listen(app, link, &clock) {
             Ok(heard) => heard,
@@ -60,7 +61,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         };
         clock.begins(Instant::now());
         questions::work(app.world_mut());
-        let moves = update(app);
+        let (moves, is_late) = update(app);
         if let Some(why) = card.lost() {
             return Ended::Broken(why);
         }
@@ -78,6 +79,10 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             return Ended::Broken(why);
         }
         app.world_mut().resource_mut::<Problems>().tell(link);
+        // An app that takes no news now hears it in a later round.
+        if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {
+            told_late = is_late;
+        }
         let busy = moves || app.world().resource::<Questions>().is_busy();
         clock.ends(busy, heard);
     }
@@ -117,21 +122,21 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
 }
 
 /// Lets every system work once, and draws when something asks for it. Returns whether the next
-/// round has to come soon.
+/// round has to come soon, and whether the view lacks something for a long time.
 ///
 /// This is `App::update` with a choice. The part of Bevy that draws hears what changed in rounds
 /// without drawing the next time: the lists of what is gone stay until then, and
 /// `redraw::keep_messages` keeps the messages.
-fn update(app: &mut App) -> bool {
+fn update(app: &mut App) -> (bool, bool) {
     app.main_mut().run_default_schedule();
     let outlook = app.sub_app_mut(RenderApp).world_mut();
     let outlook = picture::look_ahead(outlook);
     let mut redraw = app.world_mut().resource_mut::<Redraw>();
     let draws = redraw.decide(outlook);
-    let waits = redraw.is_asked() && outlook.soon;
+    let waits = redraw.is_asked() && !outlook.can_send;
     if draws {
         app.update_sub_app_by_label(RenderApp);
         app.world_mut().clear_trackers();
     }
-    draws || waits
+    (draws || waits, outlook.is_late)
 }

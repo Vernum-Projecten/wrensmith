@@ -159,7 +159,7 @@ fn a_model_that_goes_too_deep_is_refused() -> Outcome {
     running.hear_problem("inside each other")?;
     running.load("assets/b.bsn")?;
     running.settle();
-    assert!(running.engine.news().is_none(), "it is no problem");
+    assert!(running.news().is_none(), "it is no problem");
     still_works(&running)
 }
 

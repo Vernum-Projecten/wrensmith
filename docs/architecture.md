@@ -86,8 +86,9 @@ camera of the view are not built, and the app does not start the engine yet.
 - **Pictures.** Bevy draws into a picture of the asked size. The graphics card copies it into one
   of three buffers, and a thread of its own sends it. While no buffer is free, the engine draws
   nothing, so a slow computer gets no pile of work. A picture that lacks something, because
-  Bevy still makes the programs for the graphics card, waits up to 2 seconds. A picture that
-  cannot be read is drawn again.
+  Bevy still makes the programs for the graphics card, waits up to 2 seconds. After that the app
+  gets it, and hears `Preparing` until the view is complete. A picture that cannot be read is
+  drawn again.
 - **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A disk thread reads them. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.

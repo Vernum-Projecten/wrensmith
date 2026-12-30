@@ -52,10 +52,10 @@ enum Last {
 pub(crate) struct Outlook {
     /// Whether the app lacks something that can be drawn now.
     pub(crate) owes: bool,
-    /// Whether a picture that is drawn now would reach the app.
+    /// Whether a picture that is drawn now would reach the app. When not, it soon does.
     pub(crate) can_send: bool,
-    /// Whether to look again soon.
-    pub(crate) soon: bool,
+    /// Whether the view lacks something for a long time, because it is still being prepared.
+    pub(crate) is_late: bool,
 }
 
 impl Copier {
@@ -79,11 +79,10 @@ impl Copier {
             Last::SentWithGaps => progress == Progress::Complete,
             Last::HeldBack => true,
         };
-        let can_send = has_room && progress != Progress::Making;
         Outlook {
             owes,
-            can_send,
-            soon: !can_send,
+            can_send: has_room && progress != Progress::Making,
+            is_late: progress == Progress::Late,
         }
     }
 }
@@ -94,6 +93,10 @@ pub(crate) fn look_ahead(render: &mut World) -> Outlook {
     let now = Instant::now();
     render.resource_scope(|render, mut copier: Mut<Copier>| {
         render.resource_mut::<PipelineCache>().process_queue();
+        if copier.view.is_none() {
+            // Nobody waits for a picture, so nothing is late.
+            return copier.outlook(Progress::Complete);
+        }
         let progress = render.resource_scope(|render, mut pipelines: Mut<Pipelines>| {
             pipelines.look(render.resource::<PipelineCache>(), now)
         });
@@ -115,15 +118,15 @@ pub(super) fn copy(
     device: Res<RenderDevice>,
     queue: Res<RenderQueue>,
 ) {
+    let Some(view) = copier.view else {
+        copier.last = Last::Sent;
+        return;
+    };
     let now = Instant::now();
     let progress = pipelines.look(&cache, now);
     if progress == Progress::Complete {
         pipelines.done(&cache, now);
     }
-    let Some(view) = copier.view else {
-        copier.last = Last::Sent;
-        return;
-    };
     let is_sent = progress.is_worth_sending()
         && start_copy(&mut copier, images.get(view), &device, &queue).is_some();
     copier.last = match progress {
@@ -179,7 +182,7 @@ mod tests {
         let mut copier = Copier::new(channel().0);
         copier.last = Last::HeldBack;
         let outlook = copier.outlook(Progress::Making);
-        assert!(outlook.owes && !outlook.can_send && outlook.soon);
+        assert!(outlook.owes && !outlook.can_send);
         for progress in [Progress::NotBegun, Progress::Complete] {
             let outlook = copier.outlook(progress);
             assert!(
@@ -207,9 +210,10 @@ mod tests {
         copier.last = Last::SentWithGaps;
         let outlook = copier.outlook(Progress::Late);
         assert!(
-            !outlook.owes && outlook.can_send,
+            !outlook.owes && outlook.can_send && outlook.is_late,
             "what the user does still shows"
         );
-        assert!(copier.outlook(Progress::Complete).owes);
+        let outlook = copier.outlook(Progress::Complete);
+        assert!(outlook.owes && !outlook.is_late);
     }
 }

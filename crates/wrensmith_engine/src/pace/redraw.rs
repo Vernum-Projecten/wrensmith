@@ -197,7 +197,7 @@ mod tests {
     const READY: Outlook = Outlook {
         owes: false,
         can_send: true,
-        soon: false,
+        is_late: false,
     };
 
     fn app() -> App {
@@ -249,7 +249,6 @@ mod tests {
     fn what_cannot_be_sent_now_is_drawn_later() {
         const FULL: Outlook = Outlook {
             can_send: false,
-            soon: true,
             ..READY
         };
         let mut redraw = Redraw::default();
