@@ -52,7 +52,8 @@ Relationships between issues live in `issue-relationships.md`; the board is
    #1, so repeat the keyword per issue and verify after the merge. **Read what the scans and bots say
    before it can merge:** when the checks are done, run `scripts/gh/findings.sh <n>`. It
    asks SonarQube Cloud, CodeQL and every other bot. Repair each finding, or write in the PR why it is
-   a false alarm and tell the owner, who closes it. Then arm auto-merge as its own command
+   a false alarm and tell the owner, who closes it
+   or says yes to that one. After a yes, `change_sonar_issue_status` of Sonar's server (`.mcp.json`) closes it. Then arm auto-merge as its own command
    (`gh pr merge <n> --auto`). A new commit needs a new look.
 6. **Close out** with `/phase-done`: verify the acceptance criteria are met,
    write the close narrative into the PR description, and post the handoff
