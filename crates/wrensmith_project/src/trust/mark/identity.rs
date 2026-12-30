@@ -53,6 +53,10 @@ pub(super) const fn is_a_disk(_folder: &Path) -> bool {
 /// It is the number of the folder on its disk with the moment when it was made, because a
 /// disk gives the number of a deleted folder to a new one. The number of the disk itself is not in
 /// it on macOS and Linux, where it can change at each start of the computer.
+///
+/// The first folder has the same number on every disk of a kind, and many tools give it a moment in whole
+/// seconds. So two disks that were made together would look the same. There the name of the disk is in it
+/// too, when the system tells one that lasts.
 #[cfg(unix)]
 pub(super) fn of(folder: &File) -> Option<String> {
     use std::os::unix::fs::MetadataExt as _;
@@ -64,7 +68,35 @@ pub(super) fn of(folder: &File) -> Option<String> {
         .and_then(|made| made.duration_since(UNIX_EPOCH).ok())
         // NOTE: our own design; an old disk that keeps no such moment leaves only the number.
         .map_or(0, |made| made.as_nanos());
-    Some(format!("{}-{made}", found.ino()))
+    let identity = format!("{}-{made}", found.ino());
+    let is_coarse = !has_exact_moment(&identity) || is_fat(folder);
+    let name = if is_coarse {
+        lasting_name(folder)
+    } else {
+        None
+    };
+    Some(name.map_or_else(|| identity.clone(), |name| format!("{identity}-{name}")))
+}
+
+/// Returns a name of the disk that stays the same after a new start of the computer.
+///
+/// Linux folds the UUID of the disk into `f_fsid` for these two kinds. Others put the number of the device
+/// there, which another disk can get. `FS_IOC_GETFSUUID` tells more, from Linux 6.9 and with unsafe code.
+/// <https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c>
+/// <https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c>
+#[cfg(target_os = "linux")]
+fn lasting_name(folder: &File) -> Option<String> {
+    // NOTE: statfs(2) of Linux, `EXT4_SUPER_MAGIC` and `BTRFS_SUPER_MAGIC`.
+    const EXT: rustix::fs::FsWord = 0xef53;
+    const BTRFS: rustix::fs::FsWord = 0x9123_683e;
+    let kind = rustix::fs::fstatfs(folder).ok()?.f_type;
+    let name = rustix::fs::fstatvfs(folder).ok()?.f_fsid;
+    ([EXT, BTRFS].contains(&kind) && name != 0).then(|| format!("{name:x}"))
+}
+
+#[cfg(target_os = "macos")]
+fn lasting_name(folder: &File) -> Option<String> {
+    uuid(folder)
 }
 
 /// Returns what tells a folder apart from another one that takes its place.
@@ -85,12 +117,14 @@ pub(super) fn of(folder: &File) -> Option<String> {
 /// Says whether another disk can have a folder with the same identity by chance.
 ///
 /// That is so on FAT and exFAT, which number their folders alike, and on a disk that does not know when the
-/// folder was made. Linux makes the numbers up each time that it connects a disk with FAT:
+/// folder was made. It is also so when that moment is a whole second and the disk has no name that lasts.
+/// Linux makes the numbers up each time that it connects a disk with FAT:
 /// <https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c>
 /// <https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c>
 #[cfg(unix)]
 pub(super) fn says_little(folder: &File, identity: &str) -> bool {
-    !has_moment(identity) || is_fat(folder)
+    let has_name = identity.split('-').nth(2).is_some();
+    !has_moment(identity) || is_fat(folder) || !(has_name || has_exact_moment(identity))
 }
 
 /// The number of the disk is in the identity on Windows.
@@ -124,52 +158,86 @@ fn is_fat(folder: &File) -> bool {
 fn has_moment(identity: &str) -> bool {
     /// The third day of 1980 in nanoseconds since 1970, because the disk has the time of its place.
     const KNOWN_FROM: u128 = 315_705_600_000_000_000;
-    let made = identity.split_once('-');
-    let made = made.and_then(|(_, made)| made.parse::<u128>().ok());
-    made.is_some_and(|made| made >= KNOWN_FROM)
+    moment(identity).is_some_and(|made| made >= KNOWN_FROM)
+}
+
+/// Says whether the moment has a part of a second. Then no other disk has the same one by chance.
+#[cfg(unix)]
+fn has_exact_moment(identity: &str) -> bool {
+    moment(identity).is_some_and(|made| made % 1_000_000_000 != 0)
+}
+
+#[cfg(unix)]
+fn moment(identity: &str) -> Option<u128> {
+    identity.split('-').nth(1)?.parse().ok()
 }
 
 /// Tells a disk that is connected now apart from another one, and from itself after it was away.
 ///
 /// Linux 6.8 has a number for each time that a disk is connected, and never uses one twice. An older Linux
-/// gives such a number to another disk later: <https://man7.org/linux/man-pages/man2/statx.2.html>
+/// gives such a number to another disk at once, so there the name of the disk has to come with it:
+/// <https://man7.org/linux/man-pages/man2/statx.2.html>
 #[cfg(target_os = "linux")]
 pub(super) fn disk(folder: &File) -> Option<String> {
     use rustix::fs::{AtFlags, StatxFlags, statx};
     // NOTE: statx(2), `STATX_MNT_ID_UNIQUE`, which `rustix` has no name for.
     const UNIQUE: StatxFlags = StatxFlags::from_bits_retain(0x4000);
-    let found = statx(
-        folder,
-        c"",
-        AtFlags::EMPTY_PATH,
-        UNIQUE | StatxFlags::MNT_ID,
-    )
-    .ok()?;
-    Some(found.stx_mnt_id.to_string())
+    let ask = |what| statx(folder, c"", AtFlags::EMPTY_PATH, what).ok();
+    let is_told = |told: u32, what: StatxFlags| told & what.bits() != 0;
+    if let Some(found) = ask(UNIQUE).filter(|found| is_told(found.stx_mask, UNIQUE)) {
+        return Some(found.stx_mnt_id.to_string());
+    }
+    let name = name_of_udev(folder)?;
+    let found = ask(StatxFlags::MNT_ID);
+    let found = found.filter(|found| is_told(found.stx_mask, StatxFlags::MNT_ID));
+    let number = found.map_or(0, |found| found.stx_mnt_id);
+    Some(format!("{number}-{name}"))
+}
+
+/// Returns the UUID, or the number of a disk with FAT, as every desktop with Linux lists it.
+/// <https://www.freedesktop.org/software/systemd/man/latest/udev.html>
+#[cfg(target_os = "linux")]
+fn name_of_udev(folder: &File) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let number = folder.metadata().ok()?.dev();
+    let mut names = Path::new("/dev/disk/by-uuid").read_dir().ok()?.flatten();
+    let is_it = |path: &Path| path.metadata().is_ok_and(|disk| disk.rdev() == number);
+    let name = names.find(|name| is_it(&name.path()))?.file_name();
+    let is_plain = |name: &String| {
+        name.chars()
+            .all(|sign| sign.is_ascii_alphanumeric() || sign == '-')
+    };
+    name.into_string().ok().filter(is_plain)
 }
 
 /// Tells a disk that is connected now apart from another one. A copy of a whole disk looks the same.
-/// <https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey>
 #[cfg(target_os = "macos")]
 pub(super) fn disk(folder: &File) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let number = folder.metadata().ok()?.dev();
+    // The number alone can belong to another disk soon.
+    Some(format!("{number}-{}", uuid(folder)?))
+}
+
+/// Returns the name that a disk got when it was made. A copy of a whole disk has the same one.
+/// <https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey>
+#[cfg(target_os = "macos")]
+fn uuid(folder: &File) -> Option<String> {
     use objc2::rc::autoreleasepool;
     use objc2_foundation::{NSArray, NSString, NSURL};
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt as _;
-    use std::os::unix::fs::MetadataExt as _;
-    let number = folder.metadata().ok()?.dev();
     // The disk cannot go away while the folder is open, so this path leads to the same disk.
     let path = rustix::fs::getpath(folder).ok()?;
     let path = Path::new(OsStr::from_bytes(path.as_bytes()));
-    let name = autoreleasepool(|_| {
+    autoreleasepool(|_| {
         // Only unsafe code can read the constant of Apple, so its name stands here.
         let key = NSString::from_str("NSURLVolumeUUIDStringKey");
         let folder = NSURL::from_directory_path(path)?;
         let found = folder.resourceValuesForKeys_error(&NSArray::from_slice(&[&*key]));
         let answer = found.ok()?.objectForKey(&key)?;
         Some(answer.downcast_ref::<NSString>()?.to_string())
-    });
-    Some(format!("{number}-{}", name.unwrap_or_default()))
+    })
 }
 
 /// Tells a disk apart from another one, by the number that it got when it was made.
@@ -181,7 +249,7 @@ pub(super) fn disk(folder: &File) -> Option<String> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{disk, has_moment, of, open, says_little};
+    use super::{disk, has_exact_moment, has_moment, of, open, says_little};
 
     /// The disk with the folder for tests is a usual one. On macOS this also shows that the name of the
     /// question to Apple is right.
@@ -205,9 +273,41 @@ mod tests {
             ("5-0", false),
             ("1-315529200000000000", false),
             ("892156218-1798644222881472891", true),
+            ("2-1798671735000000000-8f2c", true),
             ("2", false),
         ] {
             assert_eq!(has_moment(identity), expected, "{identity}");
         }
+    }
+
+    /// Two disks with ext4 that were made in the same second have the same first folder.
+    #[test]
+    fn a_whole_second_needs_the_name_of_the_disk() {
+        let around = tempfile::tempdir().unwrap();
+        let folder = open(around.path()).unwrap();
+        for (identity, is_little) in [
+            ("2-1798671735000000000", true),
+            ("2-1798671735000000000-8f2c", false),
+            ("2-1798671735881472891", false),
+            ("2-0-8f2c", true),
+        ] {
+            assert_eq!(says_little(&folder, identity), is_little, "{identity}");
+        }
+        assert!(!has_exact_moment("2-1798671735000000000-8f2c"));
+    }
+
+    /// The list of the system is right for the disk of the tests, when the system has such a list.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[expect(clippy::disallowed_types, reason = "only another program can check it")]
+    fn the_name_of_a_disk_is_the_one_that_the_system_tells() {
+        let around = tempfile::tempdir().unwrap();
+        let Some(name) = super::name_of_udev(&open(around.path()).unwrap()) else {
+            return;
+        };
+        let mut findmnt = std::process::Command::new("findmnt");
+        findmnt.args(["-n", "-o", "UUID", "-T"]).arg(around.path());
+        let told = String::from_utf8(findmnt.output().unwrap().stdout).unwrap();
+        assert_eq!(told.trim(), name);
     }
 }

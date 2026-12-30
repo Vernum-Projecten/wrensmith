@@ -162,7 +162,11 @@ impl Disk {
         #[cfg(target_os = "linux")]
         {
             fs::File::create_new(&image)?.set_len(40 << 20)?;
-            run(&format!("mkfs.{}", kind.name()), &[image.as_os_str()])?;
+            // Two disks that were made in the same second are the hard case, so ext4 gets it each time.
+            let time = "E2FSPROGS_FAKE_TIME=1700000000".as_ref();
+            let newer = "SOURCE_DATE_EPOCH=1700000000".as_ref();
+            let make = format!("mkfs.{}", kind.name());
+            run("env", &[time, newer, make.as_ref(), image.as_os_str()])?;
         }
         #[cfg(windows)]
         diskpart(&[
