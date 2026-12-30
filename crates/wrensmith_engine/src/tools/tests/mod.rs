@@ -7,7 +7,7 @@ use bevy::app::App;
 use bevy::asset::Assets;
 use bevy::camera::Camera;
 use bevy::camera::visibility::Visibility;
-use bevy::color::Color;
+use bevy::color::{Color, Srgba};
 use bevy::gizmos::transform_gizmo::{
     TransformGizmoAxis, TransformGizmoCamera, TransformGizmoFocus, TransformGizmoMeshMarker,
     TransformGizmoMode, TransformGizmoSettings, TransformGizmoState, VIEW_CIRCLE_MAJOR,
@@ -26,7 +26,7 @@ use wrensmith_scene::OpenScene;
 
 use crate::questions::{change_view, move_camera, move_things};
 use crate::scene::{self, Scenes, split_done};
-use crate::show::tag;
+use crate::show::{AXES, tag};
 use crate::tools::table::{Table, button, camera, key, shift, thing, to};
 
 /// Two cubes, and one inside a thing that is turned and moved.
@@ -334,11 +334,14 @@ fn a_handle_shows_what_it_does() {
         seen.dedup();
         seen
     };
-    let colour = |by: f32, [red, green, blue]: [f32; 3]| {
-        let part = |part: f32| (part * by).min(1.0);
-        tag(Color::srgb(part(red), part(green), part(blue))).value
+    let colour = |by: f32, axis: Color| {
+        let Srgba {
+            red, green, blue, ..
+        } = axis.to_srgba();
+        let [red, green, blue] = [red, green, blue].map(|part| (part * by).min(1.0));
+        tag(Color::srgb(red, green, blue)).value
     };
-    let (x, y) = ([1.0, 0.0, 0.49], [0.0, 1.0, 0.49]);
+    let [x, y, _] = AXES;
     table.select(&["One"]);
     let middle = table.place("One").translation();
     let at_x = table.in_view(middle) + Vec2::new(50.0, 0.0);

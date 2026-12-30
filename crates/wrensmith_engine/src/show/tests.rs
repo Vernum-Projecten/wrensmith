@@ -4,13 +4,12 @@
 use bevy::asset::Assets;
 use bevy::color::color_difference::EuclideanDistance as _;
 use bevy::color::{Color, ColorToComponents as _, LinearRgba, Oklaba};
-use bevy::gizmos::transform_gizmo::{COLOR_X, COLOR_Y, COLOR_Z};
 use bevy::math::{Mat3, Vec3};
 use bevy::pbr::StandardMaterial;
 use bevy::pbr::wireframe::WireframeConfig;
 use wrensmith_link::message::{HelperKind, Refusal, Shading, ViewChange};
 
-use super::Shown;
+use super::{AXES, Shown};
 use crate::pace::tests::round;
 use crate::questions::change_view;
 use crate::tools::table::{Table, camera, thing};
@@ -119,9 +118,10 @@ fn everybody_can_tell_the_axes_apart() {
             [0.004_733, 0.691_367, 0.303_9],
         ],
     ];
+    let [x, y, z] = AXES;
     for eye in eyes {
         let eye = Mat3::from_cols_array_2d(&eye);
-        for (one, other) in [(COLOR_X, COLOR_Y), (COLOR_X, COLOR_Z), (COLOR_Y, COLOR_Z)] {
+        for (one, other) in [(x, y), (x, z), (y, z)] {
             let apart = seen(one, eye).distance(&seen(other, eye));
             assert!(apart > 0.2, "{one:?} and {other:?}: {apart}");
         }

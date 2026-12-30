@@ -30,7 +30,8 @@ use wrensmith_scene::ThingId;
 use crate::pace::Redraw;
 use crate::scene::{Scenes, ShownScene};
 pub(crate) use body::{Bodies, Body};
-pub(crate) use outline::{COLOUR, EDGE, LAYER};
+pub(crate) use coming::Coming;
+pub(crate) use outline::{COLOUR, DeepOutline, EDGE, LAYER, scale_of};
 pub(crate) use pick::{Mark, Marks, Picker};
 use twin::Twin;
 

@@ -357,8 +357,8 @@ fn a_tool_is_ready_when_the_scene_is() -> Outcome {
     Ok(())
 }
 
-/// What each tool and each way to show costs when it is used for the first time. The checks print it
-/// on each system.
+/// What each tool and each way to show costs when it is used for the first time. Of a number above five
+/// seconds a fifth is the first picture, and the rest is `touch`, which waits to see that all is still.
 #[test]
 #[ignore = "it has nothing to fail for"]
 fn the_first_time_of_each_tool() -> Outcome {

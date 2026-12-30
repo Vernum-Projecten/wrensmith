@@ -20,6 +20,14 @@ type Shape = (
     Option<&'static WorldInstance>,
 );
 
+type ShapeOf<'a> = (
+    Option<&'a Mesh3d>,
+    Option<&'a Mesh2d>,
+    Option<&'a Sprite>,
+    Option<&'a WorldAssetRoot>,
+    Option<&'a WorldInstance>,
+);
+
 /// What gives a thing its shape, and whether it is there.
 #[derive(SystemParam)]
 pub(crate) struct Coming<'w, 's> {
@@ -33,19 +41,25 @@ impl Coming<'_, '_> {
     /// Whether something gets a shape soon, itself or inside it. A file that failed brings none.
     pub(crate) fn contains(&self, entity: Entity) -> bool {
         let inside = self.children.iter_descendants(entity);
-        std::iter::once(entity).chain(inside).any(|part| {
-            let shapes = self.shapes.get(part);
-            shapes.is_ok_and(|(deep, flat, sprite, model, instance)| {
-                let files = [
-                    deep.map(|mesh| mesh.0.id().untyped()),
-                    flat.map(|mesh| mesh.0.id().untyped()),
-                    sprite.map(|sprite| sprite.image.id().untyped()),
-                    model.map(|model| model.0.id().untyped()),
-                ];
-                files.into_iter().flatten().any(|file| self.is_read(file))
-                    || model.is_some_and(|model| self.is_made(model, instance))
-            })
-        })
+        std::iter::once(entity)
+            .chain(inside)
+            .any(|part| self.shapes.get(part).is_ok_and(|shape| self.comes(shape)))
+    }
+
+    /// Whether anything in the world gets a shape soon.
+    pub(crate) fn has_any(&self) -> bool {
+        self.shapes.iter().any(|shape| self.comes(shape))
+    }
+
+    fn comes(&self, (deep, flat, sprite, model, instance): ShapeOf<'_>) -> bool {
+        let files = [
+            deep.map(|mesh| mesh.0.id().untyped()),
+            flat.map(|mesh| mesh.0.id().untyped()),
+            sprite.map(|sprite| sprite.image.id().untyped()),
+            model.map(|model| model.0.id().untyped()),
+        ];
+        files.into_iter().flatten().any(|file| self.is_read(file))
+            || model.is_some_and(|model| self.is_made(model, instance))
     }
 
     fn is_read(&self, file: UntypedAssetId) -> bool {

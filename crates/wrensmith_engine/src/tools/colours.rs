@@ -4,8 +4,8 @@
 //! How the handles look.
 //!
 //! Bevy gives them its material for things in the light, and with its switch `unlit` the graphics
-//! card still gets the whole arithmetic. On Windows the first handle took 13 seconds. The meshes,
-//! their places and their colours stay Bevy's.
+//! card still gets the whole arithmetic. On Windows the first handle took 8 seconds. The meshes
+//! and their places stay Bevy's.
 
 use bevy::app::{App, PostStartup, PostUpdate};
 use bevy::asset::Assets;
@@ -17,14 +17,14 @@ use bevy::ecs::query::With;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{Commands, Query};
 use bevy::gizmos::transform_gizmo::{
-    COLOR_VIEW, COLOR_X, COLOR_Y, COLOR_Z, INACTIVE_ALPHA, TransformGizmoAxis,
-    TransformGizmoMeshMarker, TransformGizmoSettings, TransformGizmoState,
+    COLOR_VIEW, INACTIVE_ALPHA, TransformGizmoAxis, TransformGizmoMeshMarker,
+    TransformGizmoSettings, TransformGizmoState,
 };
 use bevy::mesh::MeshTag;
 use bevy::pbr::{MeshMaterial3d, StandardMaterial};
 
 use super::handles::AfterHandles;
-use crate::show::{Plain, tag};
+use crate::show::{AXES, Plain, tag};
 
 /// How much lighter Bevy makes the handle below the pointer.
 const LIGHTER: f32 = 1.4;
@@ -58,7 +58,7 @@ fn dress(
     }
 }
 
-/// Shows the handles of the tool, each in the colour that Bevy gives it.
+/// Shows the handles of the tool, each in the colour of its direction.
 fn paint(
     settings: Res<TransformGizmoSettings>,
     state: Res<TransformGizmoState>,
@@ -85,10 +85,11 @@ fn paint(
 }
 
 fn colour_of(axis: TransformGizmoAxis, by: f32) -> Color {
+    let [x, y, z] = AXES;
     let colour = match axis {
-        TransformGizmoAxis::X => COLOR_X,
-        TransformGizmoAxis::Y => COLOR_Y,
-        TransformGizmoAxis::Z => COLOR_Z,
+        TransformGizmoAxis::X => x,
+        TransformGizmoAxis::Y => y,
+        TransformGizmoAxis::Z => z,
         TransformGizmoAxis::View => COLOR_VIEW,
     };
     let Srgba {

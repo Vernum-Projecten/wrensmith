@@ -47,7 +47,7 @@ use super::outside::go_on_outside;
 use super::shift::{Group, Shift, duplicate, remove, shift};
 use crate::pace::Redraw;
 use crate::scene::{self, Scenes, split_done};
-use crate::select::{self, Selected};
+use crate::select::{self, DeepOutline, Selected};
 use crate::show::{Helper, Samples, unit_at};
 use crate::view::ViewCamera;
 
@@ -272,7 +272,11 @@ fn see_handles(
     if let Some(target) = target
         && target.is_changed()
     {
-        commands.entity(entity).insert(RenderTarget::clone(&target));
+        // It shows each colour on every ground.
+        let edge = DeepOutline::edge_only(select::scale_of(Some(&target)));
+        commands
+            .entity(entity)
+            .insert((RenderTarget::clone(&target), edge));
     }
     for pivot in &pivots {
         let distance = eye.translation().distance(pivot.translation);

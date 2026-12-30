@@ -14,6 +14,8 @@ struct Outline {
     edge_width: f32,
     // Whether another colour means another thing.
     has_numbers: u32,
+    // Whether the things show too, with only the dark edge around them.
+    keeps_things: u32,
 }
 
 @group(0) @binding(0) var things: texture_2d<f32>;
@@ -69,6 +71,10 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let at = in.position.xy;
     let here = thing_at(at);
     let inside = clamp(here.a, 0.0, 1.0);
+    if outline.keeps_things != 0u {
+        let near = max(covered_around(at, 1.0), covered_around(at, outline.edge_width));
+        return vec4(here.rgb, inside + near * (1.0 - inside) * outline.edge.a);
+    }
     if inside > 0.99 {
         if outline.has_numbers == 0u {
             return vec4(0.0);

@@ -13,6 +13,7 @@ mod shading;
 mod tests;
 
 use bevy::app::{App, Plugin};
+use bevy::color::Color;
 use bevy::ecs::component::Component;
 use bevy::ecs::resource::Resource;
 use wrensmith_link::message::Shading;
@@ -21,6 +22,14 @@ pub(crate) use grid::GridLook;
 pub(crate) use marks::unit_at;
 pub(crate) use plain::{Plain, tag};
 pub(crate) use sample::Samples;
+
+/// The colours of the directions X, Y and Z, for the handles and the grid. Red and blue are a little
+/// stronger than `#ef4444` and `#3b82f6` in the design, so that everybody can tell them apart.
+pub(crate) const AXES: [Color; 3] = [
+    Color::srgb_u8(0xdf, 0x2a, 0x2a),
+    Color::srgb_u8(0x4a, 0xde, 0x80),
+    Color::srgb_u8(0x30, 0x72, 0xf0),
+];
 
 /// It needs the part of Bevy that draws.
 pub(crate) struct ShowPlugin;

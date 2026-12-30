@@ -16,7 +16,6 @@ use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::component::Component;
 use bevy::ecs::query::With;
 use bevy::ecs::system::{Commands, Query};
-use bevy::gizmos::transform_gizmo::{COLOR_X, COLOR_Y, COLOR_Z};
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::material::AlphaMode;
 use bevy::math::Vec3;
@@ -29,7 +28,7 @@ use bevy::render::render_resource::{
 };
 use bevy::shader::ShaderRef;
 
-use super::{Helper, Shown};
+use super::{AXES, Helper, Shown};
 use crate::view::ViewCamera;
 
 const SHADER: &str = "embedded://wrensmith_engine/show/grid.wesl";
@@ -112,12 +111,12 @@ fn lay(
     );
     let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, triangle);
     let grey = |light, strength| Color::srgba(light, light, light, strength).to_linear();
+    let [x_axis, y_axis, z_axis] = AXES.map(|colour| colour.to_linear());
     let look = GridLook {
         colours: Colours {
-            // The handles have these, and Bevy lets nobody choose them.
-            x_axis: COLOR_X.to_linear(),
-            y_axis: COLOR_Y.to_linear(),
-            z_axis: COLOR_Z.to_linear(),
+            x_axis,
+            y_axis,
+            z_axis,
             small: grey(0.5, 0.35),
             large: grey(0.6, 0.6),
         },

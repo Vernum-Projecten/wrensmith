@@ -47,7 +47,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
 | `MeshPickingPlugin` | `MeshRayCast` of it | The plugin looks at each move of the pointer. We look at a click, and need everything behind too |
 | `TransformGizmoPlugin` | Yes | On a helper, because it writes to one thing and knows no undo |
-| `TransformGizmoRenderPlugin` | Without its material | It gives the handles `StandardMaterial` with `unlit`, which brings the whole arithmetic of the light too. `tools/colours.rs` gives them ours, with the colours of Bevy |
+| `TransformGizmoRenderPlugin` | Without its material | It gives the handles `StandardMaterial` with `unlit`, which brings the whole arithmetic of the light too. `tools/colours.rs` gives them ours, with the colours of the design |
 | `WireframePlugin` | Yes | Where the graphics card can do it. `ViewState` says so |
 | Lights of `bevy_light::gizmos` | For what a light reaches | Only when it is selected alone. The lines of several fill the view |
 | `ShowFrustumGizmo` | No | They go to the farthest place, which is a kilometre as a rule |
@@ -70,15 +70,24 @@ stands still there, and `tools/outside.rs` goes on with it. It uses the arithmet
 and a test compares both inside the view.
 
 Counted with `the_first_time_of_each_tool` in a scene of two cubes, on macOS. Opening it made 46
-pipelines, the first click on a model 4 and the first handle 2. On Windows with a processor in place of a
-graphics card and the compiler FXC, that handle took 13 seconds. Now opening makes 51, a click at most one, for a mesh with other
-parts than the sample of `show/sample.rs`, and a handle none. The edges of the triangles make 1, and a
-straight view 5, because Bevy makes each material anew for a lens without depth.
+pipelines, the first click on a model 4 and the first handle 2. Now the click makes at most one, for a
+mesh with other parts than the sample of `show/sample.rs`, and a handle none. The sample is drawn right
+after the first whole picture of the scene.
 
-The colours of the handles are fixed in Bevy. Worked out from pictures of the view with the numbers of
-[Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113) for eyes without the cones for
-green, our first red and green in the grid were 2.9 apart (OKLab, times 100), and those of Bevy are
-12.6. So the grid has the colours of Bevy.
+On 30 December 2026 on `windows-latest`, which draws with the processor (FXC, a debug build), the first
+handle came after 8.4 s: 1.7 s to make its pipeline and 6.5 s to draw with it for the first time. With our
+small material it comes after 1.2 s, like the change to any other tool. The test waits four times as long
+as the first picture took, so its numbers above 5 s are five times those.
+
+The edges of the triangles still make 1 pipeline when they are first asked for. A straight view makes 5
+and comes after 2.2 s there. That is known and Bevy's own: it makes each material anew for a lens without
+depth, also the light of the scene.
+
+The directions X, Y and Z are `#df2a2a`, `#4ade80` and `#3072f0`. The arrows in the design had `#ef4444`,
+`#4ade80` and `#3b82f6`. Worked out with the numbers of
+[Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113), red and green of those are
+15.1 apart (OKLab, times 100) without the cones for green, and green and blue 17.3 without those for blue.
+Ours are at least 20 apart for everybody, which `everybody_can_tell_the_axes_apart` checks.
 
 ### Bevy without a window
 

@@ -70,13 +70,15 @@ pub(super) fn add_to(app: &mut App) {
 /// How the line looks, for a view with depth.
 #[derive(Clone, Component, Copy, Debug, Default, ExtractComponent, PartialEq, ShaderType)]
 #[extract_app(RenderApp)]
-struct DeepOutline {
+pub(crate) struct DeepOutline {
     line: Vec4,
     edge: Vec4,
     width: f32,
     edge_width: f32,
     /// Whether another colour means another thing.
     has_numbers: u32,
+    /// Whether the things show too, with only the dark edge around them.
+    keeps_things: u32,
 }
 
 /// The same for a flat view, which Bevy draws in steps of its own.
@@ -88,6 +90,8 @@ struct FlatOutline {
     width: f32,
     edge_width: f32,
     has_numbers: u32,
+    /// Whether the things show too, with only the dark edge around them.
+    keeps_things: u32,
 }
 
 impl DeepOutline {
@@ -99,6 +103,16 @@ impl DeepOutline {
             width: (1.5 * scale).max(1.0),
             edge_width: (0.75 * scale).max(1.0),
             has_numbers: 1,
+            keeps_things: 0,
+        }
+    }
+
+    /// Only a dark edge, around things that show in their own colours. The camera has to add its
+    /// picture with colours that are multiplied already.
+    pub(crate) fn edge_only(scale: f32) -> Self {
+        Self {
+            keeps_things: 1,
+            ..Self::new(scale)
         }
     }
 }
@@ -119,6 +133,7 @@ impl From<DeepOutline> for FlatOutline {
             edge_width,
             // A picture has many colours of its own.
             has_numbers: 0,
+            keeps_things: 0,
         }
     }
 }
@@ -287,11 +302,16 @@ fn adding_camera() -> Camera {
     }
 }
 
-fn draw_into(follower: &mut EntityCommands<'_>, target: Option<&RenderTarget>, is_flat: bool) {
-    let scale = match target {
+/// Returns how many pixels a unit of the interface has.
+pub(crate) const fn scale_of(target: Option<&RenderTarget>) -> f32 {
+    match target {
         Some(RenderTarget::Image(image)) => image.scale_factor,
         _ => 1.0,
-    };
+    }
+}
+
+fn draw_into(follower: &mut EntityCommands<'_>, target: Option<&RenderTarget>, is_flat: bool) {
+    let scale = scale_of(target);
     if let Some(target) = target {
         follower.insert(target.clone());
     }

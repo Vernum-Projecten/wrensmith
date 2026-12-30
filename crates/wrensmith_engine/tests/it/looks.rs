@@ -19,7 +19,7 @@ use wrensmith_link::message::{
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, pointer, start, view};
 use crate::measure::save;
-use crate::project::{Project, TRANSFORM, scene};
+use crate::project::{Project, TRANSFORM, scene, write_cube};
 
 const SCENE: &str = "assets/island.bsn";
 
@@ -326,4 +326,45 @@ fn drag(scene: &Shooting<'_>) -> Outcome {
     scene.stand(USUAL.0, USUAL.1)?;
     scene.select(&["Fox", "SecondFox", "ThirdFox"])?;
     scene.shoot("40-one-pixel-for-each-unit")
+}
+
+/// Saves the handles and the grid on a dark, a light and a green ground, for a person to judge.
+#[test]
+#[ignore = "it has nothing to fail for"]
+fn pictures_of_the_handles() -> Outcome {
+    let folder = env::var_os("WRENSMITH_PICTURES").ok_or("where do the pictures go?")?;
+    let folder = PathBuf::from(folder);
+    fs::create_dir_all(&folder)?;
+    for (ground, colour) in [
+        ("dark", [0.02, 0.02, 0.025]),
+        ("light", [0.78, 0.78, 0.78]),
+        ("grass", [0.25, 0.32, 0.045]),
+    ] {
+        let project = Project::new()?;
+        write_cube(&project.path("assets"), colour)?;
+        let text = format!(
+            "bevy_ecs::hierarchy::Children [ #Ground bevy_world_serialization::components::\
+             WorldAssetRoot(\"models/cube.gltf#Scene0\") {TRANSFORM} {{ translation: glam::Vec3 {{ \
+             x: 0.0, y: -0.6, z: 0.0 }}, scale: glam::Vec3 {{ x: 40.0, y: 1.0, z: 40.0 }} }} ]"
+        );
+        project.write(SCENE, text)?;
+        let running = start(ENGINE)?;
+        running.engine.input(view(1000, 700, 2.0));
+        running.open(&project)?;
+        running.load(SCENE)?;
+        let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
+        running.look(CameraMove::Stand(CameraStand {
+            at: place(3.0, 3.0, 5.0)?,
+            target: place(0.0, 0.0, 0.0)?,
+        }))?;
+        running.select_in(SCENE, SelectWhat::All, SelectHow::Only)?;
+        for tool in [HandleTool::Move, HandleTool::Turn] {
+            running.change(vec![
+                ViewChange::Shading(Shading::Unlit),
+                ViewChange::Tool(tool),
+            ])?;
+            save(&running, &folder.join(format!("{ground}-{tool:?}.png")))?;
+        }
+    }
+    Ok(())
 }
