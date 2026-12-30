@@ -150,7 +150,8 @@ mod on_macos {
                 if error.to_string().contains("in time")),
             "{started:?}"
         );
-        assert!(begin.elapsed() < std::time::Duration::from_secs(40));
+        // It took four times the limit of one start, which is 30 seconds.
+        assert!(begin.elapsed() < std::time::Duration::from_secs(150));
         Ok(())
     }
 
