@@ -12001,6 +12001,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrensmith_bsn"
+version = "0.0.0"
+dependencies = [
+ "memchr",
+ "nom 8.0.0",
+ "proptest",
+ "thiserror 2.0.27",
+ "unicode-ident",
+]
+
+[[package]]
 name = "wrensmith_build"
 version = "0.0.0"
 dependencies = [
