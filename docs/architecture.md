@@ -86,7 +86,7 @@ camera of the view are not built, and the app does not start the engine yet.
 - **Pictures.** Bevy draws into a picture of the asked size. The graphics card copies it into one
   of three buffers, and a thread of its own sends it. When no buffer is free, the next round
   draws again.
-- **Scenes** are `.bsn` files ([ADR 0038](adr/0038-scene-files.md)). A disk thread reads them. The
+- **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A disk thread reads them. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key

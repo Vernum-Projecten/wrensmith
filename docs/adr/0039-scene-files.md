@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0038: Scenes are `.bsn` files, read with `jackdaw_bsn`
+# 0039: Scenes are `.bsn` files, read with `jackdaw_bsn`
 
 Status: accepted, 2026-12-30, on tests with Bevy 0.20.1. It is decided again when Bevy reads
 `.bsn` files itself. It fills in [ADR 0013](0013-own-engine.md).

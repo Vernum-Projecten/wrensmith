@@ -48,6 +48,6 @@ not rewritten. A later record replaces it and both link to each other.
 | [0035](0035-git-in-the-app.md) | Git is a full part of the app, and runs the Git of the computer | Accepted |
 | [0036](0036-follow-bevy.md) | Keep a list of what Bevy has, and move projects along with rules | Accepted |
 | [0037](0037-pictures-without-shared-memory.md) | Pictures go over a socket of their own, and messages are MessagePack | Accepted |
-| [0038](0038-scene-files.md) | Scenes are `.bsn` files, read with `jackdaw_bsn` | Accepted |
+| [0038](0039-scene-files.md) | Scenes are `.bsn` files, read with `jackdaw_bsn` | Accepted |
 
 A new record copies the headings of an existing one and takes the next number.

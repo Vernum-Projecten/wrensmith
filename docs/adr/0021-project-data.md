@@ -33,4 +33,4 @@ Wrensmith project has to keep working with `cargo run` and without Wrensmith.
 - Deleting `.wrensmith/` loses nothing that matters.
 - A file that was both moved and changed outside the app has to be pointed out by hand.
 - How much of points 4 and 5 Bevy's own scene format covers is still to be tested. The format
-  is `.bsn`, and what reads it today does not apply templates ([ADR 0038](0038-scene-files.md)).
+  is `.bsn`, and what reads it today does not apply templates ([ADR 0039](0039-scene-files.md)).
