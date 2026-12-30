@@ -249,6 +249,7 @@ label security         ee0701 "Security fix or hardening."
 label blocked-upstream 6f42c1 "Waiting on an upstream change (Bevy, GPUI, a crate or a vendor CLI)."
 label accessibility f143ab "Something that is hard or impossible to use for people with a disability."
 label on-hold c5def5 "Waits for a decision of the owner. Nobody starts on it"
+label "help wanted" 008672 "Needs somebody outside, and the issue says how to help"
 
 echo "== area labels =="
 label shell       1d76db "The GPUI app: window, panels and theme."

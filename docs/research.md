@@ -1436,6 +1436,29 @@ The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its 
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
 
+## Sprites with DirectX 12
+
+Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
+Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
+
+With two sprites in a scene, the one that Bevy draws last was missing. With three, the second stood in the
+place of the third, and the third was missing. A small program with only Bevy shows the same, with FXC and
+with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` are right.
+
+- **The cause:** naga, the part of wgpu that writes shaders for DirectX 12, adds the number of the first
+  instance at each use of `instance_index`. `sprite_material.wesl` of Bevy keeps that number in a `let`, so
+  it is added twice, and sprite 1 reads the place of sprite 2. We translated a small shader with both
+  versions: naga 30.0.2 adds it twice, and 31.0.1 once.
+- **Real graphics cards have it too,** because the text of the shader is wrong before a driver gets it. The
+  reports name three, from NVIDIA and Intel. With Vulkan it is right.
+- **Known at Bevy:** reported in <https://github.com/bevyengine/bevy/issues/26509>, and repaired on its main
+  branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
+- **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
+  0.20.1 uses 30.0.2.
+- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+  because the games of the user would have the fault all the same.
+
 ## Checkpoints
 
 Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
@@ -1591,6 +1614,17 @@ in with their own account.
   <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
+
+## Pictures and reports with a pull request
+
+Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
+[how to add one](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request)
+and [the reference](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts).
+
+- A pull request has an Artifacts tab with reports in Markdown or HTML, each for one commit. It is a
+  public preview and can change. Each person turns it on under Feature preview.
+- `github/gh-pr-artifact` 0.5.1 is GitHub's own extension (MIT), and works with `gh` 2.0 and later.
+- An artifact has nothing to do with the artifacts of GitHub Actions, which are files of a run.
 
 ## Still to verify
 

@@ -26,6 +26,7 @@ mod net;
 mod pictures;
 mod project;
 mod scenes;
+mod sprites;
 mod tools;
 
 /// The engine that Cargo built for these tests.
