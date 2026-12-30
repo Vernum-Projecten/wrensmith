@@ -161,16 +161,13 @@ impl Contents {
         self.broken.insert(hash);
     }
 
-    /// Looks again at the contents that were wrong once, and forgets the ones that are right or that
-    /// nobody needs.
-    pub(crate) fn look_again(
-        &mut self,
-        needed: &BTreeSet<Hash>,
-        work: &Work<'_>,
-    ) -> Result<(), StoreError> {
-        self.broken.retain(|hash| needed.contains(hash));
+    /// Looks again at the contents that were wrong once, and forgets the ones that are right or gone.
+    ///
+    /// Nobody can say that a checkpoint does not need one, because the list that names it can be damaged.
+    pub(crate) fn look_again(&mut self, work: &Work<'_>) -> Result<(), StoreError> {
         for hash in self.broken.clone() {
-            if self.is_whole(hash, work)? {
+            let is_there = self.small.contains_key(&hash) || self.large(hash).exists();
+            if !is_there || self.is_whole(hash, work)? {
                 self.broken.remove(&hash);
             }
         }

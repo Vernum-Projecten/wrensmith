@@ -32,7 +32,8 @@ starts no program.
    is compared with the stored one, and written again when that is damaged or gone. Each new checkpoint looks
    whether everything of the earlier ones is there in its size, and names the ones that are not whole. Only
    reading finds a content that changed, so the app reads the whole store when nothing else happens. It
-   remembers what was wrong, and the next checkpoint writes that again when the project still has it.
+   remembers what was wrong until it is right again or gone, and the next checkpoint writes that again when the
+   project still has it.
 2. **Each folder has a list** of its names in JSON, which is a content too. What did not change takes no
    room again. An empty folder has a list, so it comes back.
 3. **Everything can be read without us:** plain files, and lists as text.
@@ -74,6 +75,12 @@ starts no program.
    connected does not keep the restore from ending. The answer names that disk, and a text on it comes back
    into the project when the disk does. Both checkpoints stay until then. Our own folder goes only when we
    looked into it, because a disk can come back at any moment.
+
+   Our folder can lie in a folder of the project that gets another name: on a second disk, or when the first
+   folder of the project may not be changed. Its own name is random, so the app then looks for it in the whole
+   project. When it is nowhere, nobody knows whether it was deleted or moved out of the project. The answer
+   says so, and the app looks again each time the project opens, until you say that it does not come back.
+   The answer also names the checkpoint with what you did after the crash.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:
@@ -84,6 +91,9 @@ starts no program.
      it moved. Finishing after a crash does so at its begin and at its end.
    - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On a disk
      that cannot do so, such as FAT, nothing stands in the place for a moment.
+   - Some disks know no move that refuses a taken place, such as those of a network. When an editor saves
+     twice in that moment, the first of both versions stands beside the last one, as `scene 1.ron`, and the
+     answer names it.
    - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
      to a file that is gone. The same goes for one that has the file mapped into its memory, when the system
      does not show the change yet. The version before that is in the checkpoint.
@@ -93,12 +103,16 @@ starts no program.
     waiting. The system ends the lock with the program.
 11. **Cleaning up:** a checkpoint goes after 30 days. The newest ten stay, however old they are. So does
     one that you keep, one that an unfinished task needs, and both of an unfinished restore.
-12. **Finding the store again:** by the number of the folder on its disk, also when it moved there. The same
-    place or the same id in `wrensmith.toml` is only a hint. A new clone has them too, and a disk that is not
+12. **Finding the store again:** by the number of the folder on its disk with the moment when it was made,
+    also when it moved there. The first folder of a disk with FAT or exFAT has the same number on each of
+    them and no such moment, so for a project there the app asks each time. It also reads every file on such
+    a disk again for each checkpoint, because another disk can stand there. Another id in `wrensmith.toml`
+    is another project. The same place or the same id in `wrensmith.toml` is only a hint. A new clone has them too, and a disk that is not
     connected looks like a folder that is gone. The app asks you then, and shows what stands in the old
     place. Until you answer, no store changes hands. A copy beside the first project gets a store of its own.
     A store that cannot be read is named, because it can be the one of this project. After its repair two
-    stores can fit. An empty one steps back, and between two others you choose.
+    stores can fit. An empty one steps back, and between two others you choose. Such a store can also have a
+    restore that stopped, which the new one knows nothing of. The answer says so, or that nobody can know.
 
 ## Libraries that exist
 

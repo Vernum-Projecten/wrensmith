@@ -472,6 +472,25 @@ fn a_look_that_was_stopped_forgets_nothing() -> Answer {
 }
 
 /// Without its first list a checkpoint is only a heap of texts, and the answer says so.
+/// The list that names a damaged content is damaged as well, so nobody can say what needs it.
+#[test]
+fn damage_below_a_damaged_list_is_not_forgotten() -> Answer {
+    let world = World::new()?;
+    world.write("folder/x", "text of x")?;
+    world.write("y", "y")?;
+    let one = world.record()?.id;
+    let checkpoints = world.open()?;
+    assert_eq!(damage(&world, b"text of x")?, 1);
+    assert_eq!(checkpoints.check(&quiet())?, [one]);
+    assert_eq!(damage(&world, b"[{\"name\":\"x\"")?, 1);
+    assert_eq!(checkpoints.check(&quiet())?, [one]);
+    // The project still has both, so the next checkpoint writes both again.
+    let recorded = checkpoints.record(asked("two"), &quiet())?;
+    assert_eq!(recorded.damaged, []);
+    assert_eq!(checkpoints.check(&quiet())?, [], "it is really whole");
+    Ok(())
+}
+
 #[test]
 fn a_checkpoint_without_its_first_list_says_so() -> Answer {
     let world = World::new()?;

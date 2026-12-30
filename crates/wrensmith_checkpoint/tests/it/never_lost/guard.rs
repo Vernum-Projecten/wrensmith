@@ -19,6 +19,8 @@ use crate::support::{Answer, World, later, link, quiet};
 pub(super) struct Disk {
     /// The folder of the project where it belongs.
     pub(super) at: &'static str,
+    /// Where it stands when it is back.
+    pub(super) comes_to: &'static str,
     /// When it comes back, or only after the restore.
     pub(super) back: Option<(Step, u64)>,
 }
@@ -108,6 +110,19 @@ pub(super) fn contents(game: &Path) -> BTreeSet<(String, PathBuf)> {
     found
 }
 
+/// Gives back all rights that somebody took away from a folder and what is in it.
+pub(super) fn open_below(folder: PathBuf) {
+    let mut waiting = vec![folder];
+    while let Some(path) = waiting.pop() {
+        if path.is_symlink() {
+            continue;
+        }
+        let _opened = give(&path, 0o700);
+        let entries = path.read_dir().into_iter().flatten().flatten();
+        waiting.extend(entries.map(|entry| entry.path()));
+    }
+}
+
 pub(super) fn names(contents: BTreeSet<(String, PathBuf)>) -> BTreeSet<String> {
     contents.into_iter().map(|(name, _)| name).collect()
 }
@@ -184,8 +199,12 @@ impl Guard<'_> {
             return;
         };
         let game = self.world.game();
-        let below = names(contents(&game.join(disk.at)));
-        let at = game.join(disk.at);
+        // The empty folder in its place goes in any case.
+        let _empty = fs::remove_dir(game.join(disk.at));
+        let at = game.join(disk.comes_to);
+        let below = names(contents(&at));
+        // Whoever connects a disk does not ask for the rights of the folder in its place.
+        open_below(at.clone());
         let _hidden = fs::remove_dir_all(&at).or_else(|_| fs::remove_file(&at));
         self.let_go_on_windows();
         let connected = fs::rename(self.world.path("disk"), at);

@@ -237,7 +237,7 @@ fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
 }
 
 /// A program that had `folder/a` open when the app ended, and wrote to it afterwards.
-fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
+pub(crate) fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
     use std::io::Write as _;
     let world = World::new()?;
     for text in ["first", "second"] {
@@ -255,7 +255,7 @@ fn with_a_held_file(held: &[u8]) -> Result<World, Box<dyn std::error::Error>> {
 }
 
 /// Says whether a text is in a file of the project or of a checkpoint.
-fn is_somewhere(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
+pub(crate) fn is_somewhere(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::Error>> {
     let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
     let there = world.there()?;
     if there
@@ -271,8 +271,11 @@ fn is_recorded(world: &World, text: &[u8]) -> Result<bool, Box<dyn std::error::E
     let has = |bytes: &[u8]| bytes.windows(text.len()).any(|part| part == text);
     let checkpoints = world.open()?;
     for one in checkpoints.list()?.0 {
-        for name in ["folder/a", "folder/a 1", "folder/a 2", "a 1"] {
-            let file = checkpoints.file(one.id, name.as_ref(), 1_000_000, &quiet());
+        let folders = ["folder", "moved", "other", "deep/other", "back", ""];
+        let names =
+            folders.map(|folder| ["a", "a 1", "a 2"].map(|name| Path::new(folder).join(name)));
+        for name in names.iter().flatten() {
+            let file = checkpoints.file(one.id, name, 1_000_000, &quiet());
             // One that the disk damaged is no copy.
             if matches!(&file, Ok(Some(bytes)) if has(bytes)) {
                 return Ok(true);

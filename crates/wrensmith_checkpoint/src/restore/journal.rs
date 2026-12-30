@@ -1,19 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::Marks;
+use wrensmith_project::{Links, ProjectRoot, open_real_file};
 
+use super::stage::same_disk;
+use crate::contents::Hash;
+use crate::listing::Entry;
 use crate::scan::{RESTORING, has_real_parents};
 use crate::store::{read_json, write_json};
 use crate::written::Written;
-use crate::{CheckpointId, GivenBack, StoreError};
+use crate::{CheckpointId, GivenBack, StoreError, Work};
 
 /// The file with the restores that wait for a disk.
 const WAITING: &str = "waiting.json";
@@ -40,6 +44,9 @@ pub(crate) struct Journal {
 struct Given {
     file: Vec<Written>,
     now: Vec<Written>,
+    /// Its content, to find it again when a folder above it gets another name.
+    #[serde(default)]
+    hash: Option<Hash>,
     /// The first checkpoint that has it under that name.
     checkpoint: Option<CheckpointId>,
 }
@@ -88,18 +95,24 @@ impl OurFolder {
         }
     }
 
-    /// Says whether it has to stay until its disk is there and somebody looked into it.
-    fn has_to_wait(&self, root: &Path) -> bool {
-        let can_go = self.is_known && self.disk(root) != DiskNow::Away;
-        !can_go && !self.is_gone(root)
+    /// Returns it at the place where it stands now, because a folder above it got another name.
+    fn moved(&self, root: &Path, path: &Path) -> Self {
+        let disk = self.disk.as_ref().and(path.parent());
+        let disk = disk.map(|folder| same_disk(root, folder));
+        // It can lie on the disk of the project by now.
+        let disk = disk.filter(|at| !at.as_os_str().is_empty());
+        Self {
+            is_known: false,
+            ..Self::new(root, path, disk.as_deref())
+        }
     }
 
-    /// Says whether it is gone for good, and not with its disk.
-    fn is_gone(&self, root: &Path) -> bool {
-        // The disk is there before and after the look, so it did not come back in between.
-        self.disk(root) == DiskNow::There
-            && ours(root, &self.path).is_none()
-            && self.disk(root) == DiskNow::There
+    /// Says whether it has to stay until somebody can look into it.
+    ///
+    /// One that is not in its place is never taken for deleted. It can be on a disk that is away, or in a
+    /// folder that somebody moved out of the project for a time.
+    fn has_to_wait(&self, root: &Path) -> bool {
+        !self.is_known || self.disk(root) == DiskNow::Away
     }
 
     /// Looks for the disk that it lies on.
@@ -154,20 +167,33 @@ impl Journal {
     }
 
     /// Notes where a text stands again.
-    pub(super) fn give(&mut self, file: &Path, now: &Path) {
+    pub(super) fn give(&mut self, root: &Path, file: &Path, now: &Path) {
+        // NOTE: our own design; without the content only the name finds it again.
+        let read = open_real_file(&root.join(now), Links::Refuse).ok();
+        let read = read.and_then(|file| Hash::reading(file, || true).ok()?);
         self.given.push(Given {
             file: written(file),
             now: written(now),
+            hash: read.map(|(hash, _)| hash),
             checkpoint: None,
         });
     }
 
     /// Notes which checkpoint has the texts that stand again. Says whether that is news.
-    pub(super) fn has_given(&mut self, id: CheckpointId, has: impl Fn(&Path) -> bool) -> bool {
+    pub(super) fn has_given(&mut self, id: CheckpointId, has: &BTreeMap<PathBuf, Entry>) -> bool {
         let mut is_news = false;
         // Somebody can change a file later, so the first checkpoint that has it counts.
         for one in self.given.iter_mut().filter(|one| one.checkpoint.is_none()) {
-            if read(&one.now).is_some_and(|now| has(&now)) {
+            let is_it = |entry: &Entry| match entry {
+                Entry::File { hash, .. } => one.hash == Some(*hash),
+                Entry::Link { .. } | Entry::Folder { .. } => false,
+            };
+            let is_there = read(&one.now).is_some_and(|now| has.contains_key(&now));
+            let moved = has.iter().find(|(_, entry)| !is_there && is_it(entry));
+            if let Some((now, _)) = moved {
+                one.now = written(now);
+            }
+            if is_there || moved.is_some() {
                 one.checkpoint = Some(id);
                 is_news = true;
             }
@@ -205,12 +231,9 @@ impl Journal {
         });
     }
 
-    /// Forgets the tries whose folders are gone.
-    pub(super) fn forget_gone(&mut self, root: &Path) {
-        self.tries.retain(|one| {
-            let mut folders = one.folders.iter();
-            folders.any(|folder| !folder.is_gone(root))
-        });
+    /// Forgets the last try, whose folders have nothing of the user.
+    pub(super) fn forget_last(&mut self) {
+        self.tries.pop();
     }
 
     /// Takes out the folders that have to wait, with what stands for them.
@@ -227,14 +250,33 @@ impl Journal {
         taken
     }
 
-    /// Lists where the disks of our folders belong in the project.
-    fn disks(&self) -> BTreeSet<PathBuf> {
-        let folders = self.tries.iter().flat_map(|one| &one.folders);
-        let disks = folders.filter_map(|folder| read(&folder.disk.as_ref()?.at));
-        disks.collect()
+    /// Says what somebody has to bring back before we can look into our folders.
+    fn missing(&self, root: &Path) -> Missing {
+        let mut missing = Missing::default();
+        for folder in self.tries.iter().flat_map(|one| &one.folders) {
+            // A disk can be back by now, and was away when we looked.
+            let was_away =
+                folder.disk(root) != DiskNow::There || ours(root, &folder.path).is_some();
+            match folder.disk.as_ref().filter(|_| was_away) {
+                Some(disk) => missing.disks.extend(read(&disk.at)),
+                None => missing.folders.extend(read(&folder.path)),
+            }
+        }
+        missing
     }
 
-    pub(super) fn open(store: &Path) -> Result<Option<Self>, StoreError> {
+    /// Lists the folders of ours that a restore still looks for.
+    pub(super) fn waits_for(&self) -> impl Iterator<Item = PathBuf> {
+        let folders = self.tries.iter().flat_map(|one| &one.folders);
+        folders.filter_map(|folder| read(&folder.path))
+    }
+
+    /// Says whether a file of the project can have changed already.
+    pub(crate) const fn has_changes(&self) -> bool {
+        self.changes
+    }
+
+    pub(crate) fn open(store: &Path) -> Result<Option<Self>, StoreError> {
         read_json(&place(store))
     }
 
@@ -257,6 +299,11 @@ impl Journal {
     /// Lists the restores that ended before we could look into one of our folders on another disk.
     pub(super) fn waiting(store: &Path) -> Result<Vec<Self>, StoreError> {
         Ok(read_json(&store.join(WAITING))?.unwrap_or_default())
+    }
+
+    /// Forgets what waits, because the user says that it does not come back.
+    pub(super) fn stop_waiting(store: &Path) -> Result<(), StoreError> {
+        remove(&store.join(WAITING))
     }
 
     /// Writes them down again as they are, with what they gave back.
@@ -289,6 +336,39 @@ impl Journal {
         places.filter_map(|path| read(path)).collect()
     }
 
+    /// Looks in the whole project for each of our folders that is not in its place any more.
+    ///
+    /// Somebody can give a folder above it another name, or connect its disk elsewhere. The name of each
+    /// one is its own, so nothing else has it.
+    pub(super) fn find_moved(&mut self, root: &Path, work: &Work<'_>) -> Result<(), StoreError> {
+        let folders = self.tries.iter().flat_map(|one| &one.folders);
+        let missing = folders.filter(|folder| ours(root, &folder.path).is_none());
+        let missing: BTreeSet<OsString> = missing
+            .filter_map(|folder| Some(read(&folder.path)?.file_name()?.to_owned()))
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let found = search(root, &missing, work)?;
+        for one in &mut self.tries {
+            for folder in std::mem::take(&mut one.folders) {
+                let name = read(&folder.path).and_then(|path| Some(path.file_name()?.to_owned()));
+                let Some(name) = name.filter(|name| missing.contains(name)) else {
+                    one.folders.push(folder);
+                    continue;
+                };
+                if let Some(places) = found.get(&name) {
+                    // Somebody can have copied it too, and then each one counts.
+                    let moved = places.iter().map(|path| folder.moved(root, path));
+                    one.folders.extend(moved);
+                } else {
+                    one.folders.push(folder);
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Lists what stands in our folders. That can be a file of the user that just made room.
     pub(super) fn left_behind(&mut self, root: &Path) -> Vec<Found> {
         let mut all = Vec::new();
@@ -299,7 +379,8 @@ impl Journal {
                 let Some(Ok(names)) = names else { continue };
                 folder.is_known = true;
                 all.extend(names.into_iter().filter_map(|at| {
-                    let number = at.file_name()?.to_str()?.split('-').next()?;
+                    let name = at.file_name()?.to_str()?;
+                    let number = name.split(|sign: char| !sign.is_ascii_digit()).next()?;
                     let place = one.places.get(number.parse::<usize>().ok()?)?;
                     Some(Found {
                         path: read(place)?,
@@ -324,15 +405,11 @@ impl Journal {
         }
     }
 
-    /// Ends a restore that is whole, and says for which disks something waits.
+    /// Ends a restore that is whole, and says what it could not look into.
     ///
     /// A folder that we did not look into can hold a file of the user, so it stays and waits, whether its
     /// disk is there or not. That is written down first, so a crash forgets no folder.
-    pub(super) fn close(
-        &mut self,
-        store: &Path,
-        root: &Path,
-    ) -> Result<BTreeSet<PathBuf>, StoreError> {
+    pub(super) fn close(&mut self, store: &Path, root: &Path) -> Result<Missing, StoreError> {
         let unknown = self.take_out_waiting(root);
         if !unknown.tries.is_empty() {
             let mut waiting = Self::waiting(store)?;
@@ -347,7 +424,7 @@ impl Journal {
             self.save(store)?;
         }
         self.clean_up(store, root)?;
-        Ok(unknown.disks())
+        Ok(unknown.missing(root))
     }
 
     /// Takes away what a restore left that changed nothing, or that is whole.
@@ -360,6 +437,43 @@ impl Journal {
         self.remove_folders(root);
         remove(&place(store))
     }
+}
+
+/// What a restore could not look into.
+#[derive(Debug, Default)]
+pub(super) struct Missing {
+    /// Where the disks belong that are not connected.
+    pub(super) disks: BTreeSet<PathBuf>,
+    /// Folders of ours that are nowhere in the project.
+    pub(super) folders: BTreeSet<PathBuf>,
+}
+
+/// Finds the folders with these names in a project, and follows no link.
+fn search(
+    root: &Path,
+    wanted: &BTreeSet<OsString>,
+    work: &Work<'_>,
+) -> Result<BTreeMap<OsString, BTreeSet<PathBuf>>, StoreError> {
+    let mut found: BTreeMap<OsString, BTreeSet<PathBuf>> = BTreeMap::new();
+    let mut waiting = vec![PathBuf::new()];
+    while let Some(folder) = waiting.pop() {
+        work.check()?;
+        // One that is closed is no reason to stop. What is in it waits for the next time.
+        let entries = root.join(&folder).read_dir().into_iter().flatten();
+        for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let name = entry.file_name();
+            let path = folder.join(&name);
+            if wanted.contains(&name) {
+                found.entry(name).or_default().insert(path);
+            } else {
+                waiting.push(path);
+            }
+        }
+    }
+    Ok(found)
 }
 
 fn names_in(folder: &Path) -> io::Result<Vec<PathBuf>> {

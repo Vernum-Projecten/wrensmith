@@ -8,6 +8,7 @@
 
 mod guard;
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
@@ -20,13 +21,13 @@ use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
 use wrensmith_checkpoint::{NewCheckpoint, RestoreError, Rule, Step, StoreError, Way};
 
-use guard::{Disk, Guard, contents, give, lock, name_of, names, read};
+use guard::{Disk, Guard, contents, give, lock, name_of, names, open_below, read};
 
 use crate::repair::damage;
 use crate::stopped::{lies_on_a_disk, restore_and_end};
 use crate::support::{Answer, World, asked, has_time, later, quiet};
 
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 13] = [
     "a",
     "A",
     "b",
@@ -36,6 +37,7 @@ const NAMES: [&str; 12] = [
     "b/c/d",
     "e",
     "f/g",
+    "g",
     ".env",
     "f/x.log",
     ".gitignore",
@@ -43,6 +45,9 @@ const NAMES: [&str; 12] = [
 
 /// A file whose turn comes after each one that is held, so that a crash can come in between.
 const AFTER_HELD: &str = "f/g";
+
+/// The other name of a folder that our folder lies in.
+const RENAMED: &str = "g";
 
 /// What somebody does to the project.
 #[derive(Clone, Copy, Debug)]
@@ -101,6 +106,8 @@ enum Phase {
         since: Since,
         /// Its folder lies on another disk, which is away when the restore goes on.
         disk: Option<Back>,
+        /// What of the project our folder lies in, and whether that has another name afterwards.
+        place: (Lies, bool),
         way: Way,
         around: Around,
     },
@@ -114,6 +121,17 @@ enum Phase {
     Damage(&'static str),
     /// A whole file of the store goes.
     LosePack,
+}
+
+/// Where our folder lies.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Lies {
+    /// In the first folder of the project, or on a disk whose mark no other one has.
+    Usual,
+    /// On a disk with FAT, whose mark says nothing.
+    OnAnUnsureDisk,
+    /// Further down, because nobody may change the first folder of the project.
+    BelowAClosedFolder,
 }
 
 /// When a disk is connected again: at a step of the restore, or after it.
@@ -192,15 +210,25 @@ fn crash_with_held_file() -> impl Strategy<Value = Phase> {
         prop_oneof![1 => 0..5_u64, 2 => Just(2)],
         since,
         prop::option::of(prop::option::weighted(0.8, (step(), 0..3_u64))),
+        select(
+            &[
+                Lies::Usual,
+                Lies::Usual,
+                Lies::OnAnUnsureDisk,
+                Lies::BelowAClosedFolder,
+            ][..],
+        )
+        .prop_flat_map(|place| (Just(place), prop::bool::weighted(0.4))),
         way(),
         around(),
     );
     held.prop_map(
-        |(name, at, since, disk, way, around)| Phase::CrashWithHeld {
+        |(name, at, since, disk, place, way, around)| Phase::CrashWithHeld {
             name,
             at,
             since,
             disk,
+            place,
             way,
             around,
         },
@@ -278,9 +306,10 @@ fn run(phases: &[Phase]) -> Answer {
                 at,
                 since,
                 disk,
+                place,
                 way,
                 around,
-            } => crash_with_held(&guard, (name, *at), *since, *disk, *way, around)?,
+            } => crash_with_held(&guard, (name, *at), *since, (*disk, *place), *way, around)?,
             Phase::Crash(step, at, held) => {
                 if let Some(held) = held {
                     guard.act(Do::Hold(held), &recorded);
@@ -311,15 +340,7 @@ fn run(phases: &[Phase]) -> Answer {
 
 /// Gives back all rights that somebody took away.
 fn open_everything(guard: &Guard<'_>) {
-    let mut waiting = vec![guard.world.game()];
-    while let Some(path) = waiting.pop() {
-        if path.is_symlink() {
-            continue;
-        }
-        let _opened = give(&path, 0o700);
-        let entries = path.read_dir().into_iter().flatten().flatten();
-        waiting.extend(entries.map(|entry| entry.path()));
-    }
+    open_below(guard.world.game());
     *lock(&guard.is_closed) = false;
 }
 
@@ -352,7 +373,7 @@ fn crash_with_held(
     guard: &Guard<'_>,
     (name, at): (&'static str, u64),
     since: Since,
-    disk: Option<Back>,
+    (disk, (place, is_renamed)): (Option<Back>, (Lies, bool)),
     way: Way,
     around: &Around,
 ) -> Answer {
@@ -365,15 +386,24 @@ fn crash_with_held(
         is_large: false,
         is_hidden: false,
     };
+    let is_closed = cfg!(unix) && place == Lies::BelowAClosedFolder && name.contains('/');
     for _ in 0..2 {
         guard.act(write(name), &recorded);
-        guard.act(write("e"), &recorded);
+        if !is_closed {
+            guard.act(write("e"), &recorded);
+        }
         guard.act(write(AFTER_HELD), &recorded);
         record(guard, true)?;
         recorded = guard.check(&(name, at))?;
     }
     guard.act(Do::Hold(name), &recorded);
+    if is_closed {
+        give(&guard.world.game(), 0o555)?;
+    }
     let _answer = restore_and_end(guard.world.around(), &format!("changing {at}"));
+    if is_closed {
+        give(&guard.world.game(), 0o755)?;
+    }
     guard.act(Do::WriteHeld, &recorded);
     recorded = guard.check(&(name, at))?;
     guard.act(Do::Save(name), &recorded);
@@ -397,13 +427,30 @@ fn crash_with_held(
     guard.act(Do::Hold(name), &recorded);
     let is_unfinished = guard.world.open()?.unfinished(&quiet())?.is_some();
     match (disk, folder) {
-        (Some(back), Some(at)) if is_unfinished => {
+        (Some(back), Some(at)) if is_unfinished && !is_closed => {
             lies_on_a_disk(guard.world, at)?;
-            guard.take_away(Disk { at, back })?;
+            if place == Lies::OnAnUnsureDisk {
+                forget_mark(guard.world)?;
+            }
+            let comes_to = if is_renamed { RENAMED } else { at };
+            guard.take_away(Disk { at, comes_to, back })?;
             finish_without_disk(guard, way, &around, &recorded)
+        }
+        (_, Some(folder)) if is_renamed => {
+            guard.act(Do::Rename(folder, RENAMED), &recorded);
+            finish(guard, way, &around, &recorded)
         }
         _ => finish(guard, way, &around, &recorded),
     }
+}
+
+/// Leaves the note without the mark of its disk, as with FAT.
+fn forget_mark(world: &World) -> Answer {
+    let note = world.store()?.join("restoring.json");
+    let mut text: serde_json::Value = serde_json::from_slice(&fs::read(&note)?)?;
+    let mark = text.pointer_mut("/tries/0/folders/0/disk/mark");
+    *mark.ok_or("no disk")? = serde_json::Value::Null;
+    Ok(fs::write(note, serde_json::to_vec(&text)?)?)
 }
 
 /// Finishes while a disk is away. It comes back in the meantime or afterwards, and the app looks there.
@@ -422,14 +469,7 @@ fn finish_without_disk(
         guard.is_allowed(done.err(), around)?;
     }
     guard.connect(recorded);
-    match checkpoints.fetch_from_disks(&quiet()) {
-        Err(_) if *lock(&guard.is_closed) => {
-            open_everything(guard);
-            checkpoints.fetch_from_disks(&quiet())?;
-        }
-        fetched => drop(fetched?),
-    }
-    Ok(())
+    fetch(guard)
 }
 
 /// Damages what the store has of the content at a name, or of another one when nothing stands there.
@@ -465,7 +505,48 @@ fn finish(guard: &Guard<'_>, way: Way, around: &Around, recorded: &BTreeSet<Stri
     let done = guard.while_acting(around, recorded, |now, work| {
         checkpoints.finish(way, now, work)
     });
-    guard.is_allowed(done.err(), around)
+    guard.is_allowed(done.err(), around)?;
+    fetch(guard)
+}
+
+/// Looks for what waits, as the app does when it opens a project.
+fn fetch(guard: &Guard<'_>) -> Answer {
+    let checkpoints = guard.world.open()?;
+    let fetched = checkpoints.fetch_from_disks(&quiet());
+    let still_waits = guard.world.store()?.join("waiting.json").exists();
+    if *lock(&guard.is_closed) && (still_waits || fetched.is_err()) {
+        open_everything(guard);
+        checkpoints.fetch_from_disks(&quiet())?;
+        return Ok(());
+    }
+    fetched?;
+    Ok(())
+}
+
+/// The folder of a disk got another name after the app stopped, and nobody finished in between.
+#[test]
+fn a_folder_with_another_name_after_a_crash_loses_nothing() -> Answer {
+    for name in ["g", "A"] {
+        for way in [Way::On, Way::Back] {
+            let stopped = Around {
+                during: Vec::new(),
+                stops_after: Some(0),
+                is_fresh: false,
+            };
+            let crash = Phase::CrashWithHeld {
+                name: "b/c",
+                at: 2,
+                since: Since::Nothing,
+                disk: Some(None),
+                place: (Lies::Usual, false),
+                way,
+                around: stopped,
+            };
+            // Only a disk that keeps upper and lower case apart has a place for `A` beside `a`.
+            run(&[crash, Phase::Act(vec![Do::Rename("b", name)])])?;
+        }
+    }
+    Ok(())
 }
 
 /// Records, and compares the checkpoint with what is there.
@@ -556,12 +637,14 @@ fn no_content_gets_lost() -> Answer {
         before.extend(after);
         before
     });
-    let start = Instant::now();
+    let (start, done) = (Instant::now(), Cell::new(0_u32));
     runner.run(&phases, |phases| {
         if !has_time(start) {
             return Ok(());
         }
+        done.set(done.get() + 1);
         run(&phases).map_err(|error| TestCaseError::fail(error.to_string()))
     })?;
+    println!("{} cases in {:?}", done.get(), start.elapsed());
     Ok(())
 }

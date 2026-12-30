@@ -158,13 +158,18 @@ impl<'a> Change<'a> {
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
                 return Ok(Taken::Kept(WhyKept::Locked));
             }
-            moved => moved?,
+            moved => {
+                if let Some(name) = moved?.as_deref().and_then(Path::file_name) {
+                    let beside = path.with_file_name(name);
+                    self.kept.insert(beside, WhyKept::ChangedMeanwhile);
+                }
+            }
         }
         if self.is_moved_whole(path, old, aside.clone())? {
             return Ok(Taken::Gone);
         }
         // Somebody wrote to it in the last moment.
-        move_to_free_place(&aside, &full)?;
+        drop(move_to_free_place(&aside, &full)?);
         Ok(Taken::Kept(WhyKept::ChangedMeanwhile))
     }
 
@@ -209,7 +214,7 @@ impl<'a> Change<'a> {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 return Ok(Taken::Kept(WhyKept::InTheWay));
             }
-            moved => moved?,
+            moved => drop(moved?),
         }
         touch.at(&full, self.clock.now());
         Ok(Taken::Gone)
@@ -229,7 +234,7 @@ impl<'a> Change<'a> {
         let full = self.root.join(path);
         let ours = match swap(at, &full, &self.stage.at(path, "-new")?) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return move_to_free_place(at, &full);
+                return move_to_free_place(at, &full).map(drop);
             }
             ours => ours?,
         };
@@ -254,7 +259,7 @@ impl<'a> Change<'a> {
                     Some(put) if put.replaces.is_some() => {
                         self.move_back(moved.path, put, &moved.at)?;
                     }
-                    _ => move_to_free_place(&moved.at, &self.root.join(moved.path))?,
+                    _ => drop(move_to_free_place(&moved.at, &self.root.join(moved.path))?),
                 }
                 Ok(false)
             };
@@ -550,29 +555,30 @@ mod tests {
     /// Somebody wrote to our file too, in the moment in which the one of the user goes back.
     #[test]
     fn going_back_loses_no_text_that_was_written_to_our_file() -> Answer {
-        let folder = tempfile::tempdir()?;
-        let root = folder.path();
-        let plan = plan(root)?;
-        let stage = Stage::new(root, &plan)?;
-        let path = Path::new("replaced");
-        let aside = stage.at(path, "-old")?;
-        fs::write(&aside, "of the user")?;
-        let change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
-        let put = plan.put.get(path).ok_or("no file to put")?;
-        assert!(change.move_back(path, put, &aside).is_err());
-        assert_eq!(fs::read_to_string(root.join(path))?, "of the user");
-        // The note finds it by its number, and the restore stays unfinished.
-        let ours = aside.parent().ok_or("no folder")?;
-        let mut texts = Vec::new();
-        for one in ours.read_dir()? {
-            texts.push(fs::read_to_string(one?.path())?);
+        for is_late in [true, false] {
+            let folder = tempfile::tempdir()?;
+            let root = folder.path();
+            let plan = plan(root)?;
+            let stage = Stage::new(root, &plan)?;
+            let path = Path::new("replaced");
+            if !is_late {
+                fs::write(root.join(path), EARLIER)?;
+            }
+            // A try goes back once for each path, so each case has a folder of its own.
+            let aside = stage.at(path, "-old")?;
+            fs::write(&aside, "of the user")?;
+            let change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
+            let put = plan.put.get(path).ok_or("no file to put")?;
+            assert_eq!(change.move_back(path, put, &aside).is_err(), is_late);
+            assert_eq!(fs::read_to_string(root.join(path))?, "of the user");
+            // The note finds it by its number, and the restore stays unfinished.
+            let ours = aside.parent().ok_or("no folder")?;
+            let mut texts = Vec::new();
+            for one in ours.read_dir()? {
+                texts.push(fs::read_to_string(one?.path())?);
+            }
+            assert_eq!(texts.iter().any(|text| text == "too late"), is_late);
         }
-        assert!(texts.iter().any(|text| text == "too late"), "{texts:?}");
-        // Without such a text it is done.
-        fs::write(root.join(path), EARLIER)?;
-        fs::write(&aside, "of the user")?;
-        change.move_back(path, put, &aside)?;
-        assert_eq!(fs::read_to_string(root.join(path))?, "of the user");
         Ok(())
     }
 }

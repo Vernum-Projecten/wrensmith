@@ -186,12 +186,12 @@ impl Stage {
         let mut name = folder.path.file_name().unwrap_or_default().to_owned();
         name.push("-probe");
         let there = root.join(above).join(name);
-        move_to_free_place(&probe, &there)?;
+        drop(move_to_free_place(&probe, &there)?);
         let back = move_to_free_place(&there, &probe);
         if back.is_err() {
             drop(fs::remove_file(&there));
         }
-        back
+        back.map(drop)
     }
 
     /// Returns a name in our folder for something about a path.
@@ -291,7 +291,7 @@ fn nearest(root: &Path, path: &Path) -> PathBuf {
 
 /// Returns the highest folder of the project that lies on the same disk without a break.
 #[cfg(unix)]
-fn same_disk(root: &Path, folder: &Path) -> PathBuf {
+pub(super) fn same_disk(root: &Path, folder: &Path) -> PathBuf {
     use std::os::unix::fs::MetadataExt as _;
     let disk = |path: &Path| root.join(path).metadata().ok().map(|found| found.dev());
     let mut highest = folder;
@@ -306,7 +306,7 @@ fn same_disk(root: &Path, folder: &Path) -> PathBuf {
 
 /// Windows connects a disk in a folder with a kind of link, and we follow none.
 #[cfg(windows)]
-fn same_disk(_root: &Path, _folder: &Path) -> PathBuf {
+pub(super) fn same_disk(_root: &Path, _folder: &Path) -> PathBuf {
     PathBuf::new()
 }
 

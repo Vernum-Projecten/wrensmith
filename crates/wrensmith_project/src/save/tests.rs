@@ -59,7 +59,7 @@ fn a_file_that_stays_held_is_an_error_after_two_seconds() {
 #[test]
 fn another_error_is_not_tried_again() {
     let mut tries = 0;
-    let result = with_patience(
+    let result: io::Result<()> = with_patience(
         |_| false,
         |_| panic!("no pause is needed"),
         || {
@@ -377,29 +377,43 @@ fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
     Ok(())
 }
 
-/// An editor saves under the old name, just after the file got its second one.
+/// An editor saves under the old name, just after the file got its second one, and perhaps once more.
 #[cfg(unix)]
 #[test]
 fn a_file_that_is_saved_under_the_old_name_stays() -> io::Result<()> {
-    let folder = tempfile::tempdir()?;
-    let path = |name: &str| folder.path().join(name);
-    let (from, to) = (path("from"), path("to"));
-    fs::write(&from, "one")?;
-    fs::hard_link(&from, &to)?;
-    fs::write(path("saved"), "two")?;
-    fs::rename(path("saved"), &from)?;
-    super::free::remove_old_name(&from, &to);
-    assert_eq!(
-        (fs::read(&to)?, fs::read(&from)?),
-        (b"one".into(), b"two".into())
-    );
-    assert_eq!(folder.path().read_dir()?.count(), 2);
-    // Without that, only the old name goes.
-    fs::remove_file(&from)?;
-    fs::hard_link(&to, &from)?;
-    super::free::remove_old_name(&from, &to);
-    assert_eq!(folder.path().read_dir()?.count(), 1);
-    assert_eq!(fs::read(&to)?, b"one");
+    use super::free::{old_name_aside, settle_old_name};
+    for saves in 0..=2 {
+        let folder = tempfile::tempdir()?;
+        let path = |name: &str| folder.path().join(name);
+        let (from, to) = (path("scene.ron"), path("to"));
+        let save = |text: &str| {
+            fs::write(path("saved"), text)?;
+            fs::rename(path("saved"), &from)
+        };
+        fs::write(&from, "one")?;
+        fs::hard_link(&from, &to)?;
+        fs::write(path("scene 1.ron"), "another")?;
+        if saves > 0 {
+            save("two")?;
+        }
+        let aside = old_name_aside(&from).ok_or(io::ErrorKind::NotFound)?;
+        assert_eq!(aside, path("scene 2.ron"), "everybody can see it");
+        if saves > 1 {
+            save("three")?;
+        }
+        let beside = settle_old_name(&from, aside, &to);
+        assert_eq!(fs::read(&to)?, b"one");
+        assert_eq!(fs::read(path("scene 1.ron"))?, b"another");
+        match saves {
+            0 => assert!(beside.is_none() && !from.exists()),
+            1 => assert!(beside.is_none() && fs::read(&from)? == b"two"),
+            _ => {
+                assert_eq!(fs::read(&from)?, b"three");
+                assert_eq!(fs::read(beside.ok_or(io::ErrorKind::NotFound)?)?, b"two");
+            }
+        }
+        assert_eq!(folder.path().read_dir()?.count(), 2 + saves.min(2));
+    }
     Ok(())
 }
 

@@ -5,8 +5,8 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{
-    Cause, CheckpointId, Checkpoints, Choice, Found, NeededBy, NewCheckpoint, OldPlace, Rule, Step,
-    StoreError, Work,
+    Cause, CheckpointId, Checkpoints, Choice, Found, HasStopped, NeededBy, NewCheckpoint, OldPlace,
+    Rule, Step, StoreError, Work,
 };
 
 use crate::support::{Answer, World, asked, later, quiet};
@@ -512,6 +512,32 @@ fn a_repaired_store_belongs_to_its_project_again() -> Answer {
         }
         assert_eq!(world.stores().list()?.len(), 2);
     }
+    Ok(())
+}
+
+/// The new store of the project knows nothing of it, so only this can tell the user.
+#[test]
+fn a_stopped_restore_in_a_store_that_cannot_be_read_is_told() -> Answer {
+    for (broken, expected) in [
+        (None, HasStopped::Yes),
+        (Some("restoring.json"), HasStopped::Unknown),
+    ] {
+        let world = crate::stopped::with_a_held_file(b"held text")?;
+        for name in ["project.json"].into_iter().chain(broken) {
+            fs::write(world.store()?.join(name), "{")?;
+        }
+        let opened = world.look_for(&world.game())?;
+        let [unread] = opened.unread.as_slice() else {
+            return Err(format!("{:?}", opened.unread).into());
+        };
+        assert_eq!(unread.has_stopped_restore, expected);
+    }
+    let world = World::new()?;
+    world.record()?;
+    fs::write(world.store()?.join("project.json"), "{")?;
+    let opened = world.look_for(&world.game())?;
+    let stopped = opened.unread.first().map(|one| one.has_stopped_restore);
+    assert_eq!(stopped, Some(HasStopped::No));
     Ok(())
 }
 

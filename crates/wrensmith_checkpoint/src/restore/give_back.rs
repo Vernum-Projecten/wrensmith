@@ -3,12 +3,13 @@
 
 //! Gives what a crash left in one of our folders a place in the project again.
 
-use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use wrensmith_project::{copy_to_new_file, create_private_folder, flush_file, move_to_free_place};
+use wrensmith_project::{
+    copy_to_new_file, create_private_folder, flush_file, move_to_free_place, numbered,
+};
 
 use super::change::is_nothing;
 use super::journal::Found;
@@ -67,7 +68,7 @@ pub(super) fn give_back(root: &Path, found: &Found) -> io::Result<Given> {
 fn bring(at: &Path, to: &Path) -> io::Result<Option<Entry>> {
     match move_to_free_place(at, to) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => copy(at, to).map(Some),
-        moved => moved.map(|()| None),
+        moved => moved.map(|_| None),
     }
 }
 
@@ -97,7 +98,7 @@ fn copy(at: &Path, to: &Path) -> io::Result<Entry> {
     let read = Hash::reading(file, || true)?;
     let (hash, size) = read.ok_or(io::ErrorKind::Interrupted)?;
     fs::set_permissions(&copy, found.permissions())?;
-    move_to_free_place(&copy, to)?;
+    drop(move_to_free_place(&copy, to)?);
     Ok(Entry::File {
         hash,
         size,
@@ -116,17 +117,6 @@ fn can_take(root: &Path, folder: &Path) -> bool {
             Err(error) => is_nothing(&error),
         }
     })
-}
-
-/// Puts a number before the end of a name, so that the file still opens in the same program.
-fn numbered(path: &Path, number: u32) -> OsString {
-    let mut name = path.file_stem().unwrap_or_default().to_owned();
-    name.push(format!(" {number}"));
-    if let Some(end) = path.extension() {
-        name.push(".");
-        name.push(end);
-    }
-    name
 }
 
 #[cfg(test)]

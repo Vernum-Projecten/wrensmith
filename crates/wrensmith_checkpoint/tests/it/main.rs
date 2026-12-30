@@ -27,6 +27,7 @@
 mod disks;
 mod git;
 mod late;
+mod moved;
 mod never_lost;
 mod odd;
 mod random;

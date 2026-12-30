@@ -83,6 +83,7 @@ pub(crate) fn take(
         ..Snapshot::default()
     };
     let mut files = Vec::new();
+    let unsure = on_unsure_disks(place.root(), &found.things);
     for (path, thing) in found.things {
         match thing {
             Thing::Folder { rights } => {
@@ -94,7 +95,9 @@ pub(crate) fn take(
                     .insert(path, Entry::Link { target, to_folder });
             }
             Thing::File { stamp, rights } => files.push(read::Wanted {
-                known: seen.hash(&path, &stamp),
+                known: seen
+                    .hash(&path, &stamp)
+                    .filter(|_| !path.ancestors().any(|above| unsure.contains(above))),
                 path,
                 stamp,
                 rights,
@@ -108,6 +111,37 @@ pub(crate) fn take(
     } else {
         Err(StoreError::ProjectMoved)
     }
+}
+
+/// Finds the folders of the project where a disk begins that looks like any other one of its kind.
+///
+/// Another disk can stand there since the last time, with a file of the same name, size and time.
+#[cfg(unix)]
+fn on_unsure_disks(root: &Path, things: &BTreeMap<PathBuf, Thing>) -> BTreeSet<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    let disk = |path: &Path| root.join(path).metadata().ok().map(|found| found.dev());
+    let mut disks = BTreeMap::from([(PathBuf::new(), disk(Path::new("")))]);
+    let mut unsure = BTreeSet::new();
+    let folders = things.iter();
+    let folders = folders.filter(|(_, thing)| matches!(thing, Thing::Folder { .. }));
+    for (path, _) in folders {
+        let own = disk(path);
+        let above = path.parent().and_then(|above| disks.get(above));
+        if above != Some(&own) {
+            let folder = ProjectRoot::open(root.join(path));
+            if !folder.is_ok_and(|folder| Marks::of(&folder).is_sure) {
+                unsure.insert(path.clone());
+            }
+        }
+        disks.insert(path.clone(), own);
+    }
+    unsure
+}
+
+/// Windows connects a disk in a folder with a kind of link, and we follow none.
+#[cfg(windows)]
+fn on_unsure_disks(_root: &Path, _things: &BTreeMap<PathBuf, Thing>) -> BTreeSet<PathBuf> {
+    BTreeSet::new()
 }
 
 /// Remembers what was read, for the next time.

@@ -25,6 +25,10 @@ pub(super) struct About {
     /// The number of that folder on its disk.
     number: Option<String>,
     id: Option<String>,
+    /// Whether no other folder can have that number. Two disks with FAT or exFAT have the same one for
+    /// their first folder. It says this about the project now, and nothing about the past.
+    #[serde(skip)]
+    is_sure: bool,
     /// The number of the last checkpoint, so that none gets the number of a deleted one.
     pub(super) last: u64,
     /// Whether the project uses another store, so that this one only counts when somebody chooses it.
@@ -64,6 +68,7 @@ impl About {
             folder: root.folder().as_os_str().into(),
             number: marks.folder,
             id: marks.id,
+            is_sure: marks.is_sure,
             last: 0,
             is_set_aside: false,
         }
@@ -95,23 +100,22 @@ impl About {
     }
 
     fn fits(&self, now: &Self) -> Option<Match> {
-        if self.number.is_some() && self.number == now.number {
+        let is_number = self.number.is_some() && self.number == now.number;
+        if is_number && now.is_sure {
             return Some(Match::Same);
         }
         // Another project took the place of this one.
-        let is_other = self.id.is_some() && now.id.is_some() && self.id != now.id;
-        if self.folder == now.folder {
-            // A disk that tells no numbers leaves only the place.
-            if !is_other && self.number.is_none() && now.number.is_none() {
-                return Some(Match::Same);
-            }
-            return (!is_other).then_some(Match::Perhaps(OldPlace::ThisFolder));
-        }
-        if self.id.is_none() || self.id != now.id {
+        if self.id.is_some() && now.id.is_some() && self.id != now.id {
             return None;
         }
-        let old = self.old_place()?;
-        Some(Match::Perhaps(old))
+        if self.folder == now.folder {
+            return Some(Match::Perhaps(OldPlace::ThisFolder));
+        }
+        let is_id = self.id.is_some() && self.id == now.id;
+        if !is_id && !is_number {
+            return None;
+        }
+        Some(Match::Perhaps(self.old_place()?))
     }
 
     /// Looks what stands in the place of this project. Nothing comes back when it is still there, so
@@ -119,9 +123,9 @@ impl About {
     fn old_place(&self) -> Option<OldPlace> {
         let folder = self.folder()?;
         if folder.symlink_metadata().is_ok() {
-            let number = ProjectRoot::open(&folder).ok()?;
-            let number = Marks::of(&number).folder;
-            return (number != self.number).then_some(OldPlace::AnotherFolder);
+            let marks = Marks::of(&ProjectRoot::open(&folder).ok()?);
+            let is_still_there = marks.is_sure && marks.folder == self.number;
+            return (!is_still_there).then_some(OldPlace::AnotherFolder);
         }
         let is_there = folder
             .parent()
@@ -170,4 +174,54 @@ pub(super) fn place(store: &Path) -> PathBuf {
 pub(super) fn remove(store: &Path) -> Result<(), StoreError> {
     let path = place(store);
     std::fs::remove_file(&path).map_err(|source| StoreError::at(&path, source))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn about(folder: &str, number: Option<&str>, id: Option<&str>, is_sure: bool) -> About {
+        About {
+            version: VERSION,
+            folder: Path::new(folder).as_os_str().into(),
+            number: number.map(ToOwned::to_owned),
+            id: id.map(ToOwned::to_owned),
+            is_sure,
+            last: 0,
+            is_set_aside: false,
+        }
+    }
+
+    /// The first folder of each disk with exFAT has the mark `5-0`.
+    #[test]
+    fn a_mark_that_many_disks_have_is_only_a_question() {
+        let one = about("/none/one", Some("5-0"), Some("1"), false);
+        let there = Some(Match::Perhaps(OldPlace::ThisFolder));
+        let elsewhere = Some(Match::Perhaps(OldPlace::NotConnected));
+        for (folder, id, expected) in [
+            ("/none/one", Some("1"), there),
+            ("/none/one", None, there),
+            ("/none/one", Some("2"), None),
+            ("/none/two", Some("1"), elsewhere),
+            ("/none/two", None, elsewhere),
+            ("/none/two", Some("2"), None),
+        ] {
+            let now = about(folder, Some("5-0"), id, false);
+            assert_eq!(one.matches(&now), expected, "{folder} {id:?}");
+        }
+    }
+
+    #[test]
+    fn a_folder_without_a_mark_is_only_a_question() {
+        let now = about("/none/one", None, None, false);
+        let expected = Some(Match::Perhaps(OldPlace::ThisFolder));
+        assert_eq!(now.matches(&now), expected);
+    }
+
+    #[test]
+    fn a_mark_that_only_one_folder_has_is_enough() {
+        let one = about("/none/one", Some("7-9"), Some("1"), true);
+        let now = about("/none/two", Some("7-9"), Some("2"), true);
+        assert_eq!(one.matches(&now), Some(Match::Same));
+    }
 }

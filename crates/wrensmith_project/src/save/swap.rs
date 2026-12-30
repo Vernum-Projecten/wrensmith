@@ -34,9 +34,10 @@ pub fn swap(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
 }
 
 pub(super) fn set_aside(new: &Path, target: &Path, aside: &Path) -> io::Result<PathBuf> {
-    move_to_free_place(target, aside)?;
+    // When an editor saved twice in this moment, the place is taken and the next step says so.
+    drop(move_to_free_place(target, aside)?);
     match move_to_free_place(new, target) {
-        Ok(()) => Ok(aside.to_owned()),
+        Ok(_) => Ok(aside.to_owned()),
         Err(error) => {
             // The caller finds it at `aside` when even this does not work.
             drop(move_to_free_place(aside, target));

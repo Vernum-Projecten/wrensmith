@@ -229,9 +229,22 @@ impl Disk {
     }
 
     fn make(world: &World, name: &str, format: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        let (image, at) = (world.path(name), world.game().join("disk"));
+        Self::make_at(world, name, format, world.game().join("disk"))
+    }
+
+    fn make_at(
+        world: &World,
+        name: &str,
+        format: &str,
+        at: PathBuf,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        let image = world.path(name).with_extension("dmg");
         let start = ["create", "-size", "20m", "-fs", format].map(AsRef::as_ref);
         Self::tool(&[&start[..], &[image.as_os_str()]].concat())?;
+        Self::connected(image, at)
+    }
+
+    fn connected(image: PathBuf, at: PathBuf) -> Result<Self, Box<dyn std::error::Error>> {
         fs::create_dir_all(&at)?;
         let disk = Self { image, at };
         disk.connect()?;
@@ -322,6 +335,57 @@ fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
             return Err(format!("{way:?}: {back:?}").into());
         };
         assert_eq!(fs::read(world.game().join(one.now.raw()))?, b"held text");
+    }
+    Ok(())
+}
+
+/// Two games, each the first folder of a disk of its own. A disk with FAT has the same mark as another one.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "it makes a disk"]
+fn disk_of_its_own_for_each_of_two_games() -> Answer {
+    use std::time::Duration;
+    use wrensmith_checkpoint::Found;
+    for format in ["ExFAT", "MS-DOS"] {
+        for has_ids in [true, false] {
+            let world = World::new()?;
+            let make = |name: &str| Disk::make_at(&world, name, format, world.path(name));
+            let (one, two) = (make("one")?, make("two")?);
+            let long_ago = SystemTime::now() - Duration::from_hours(1);
+            for (disk, text) in [(&one, "work of one"), (&two, "work of two")] {
+                fs::write(disk.at.join("scene"), text)?;
+                let file = fs::File::options()
+                    .write(true)
+                    .open(disk.at.join("scene"))?;
+                file.set_modified(long_ago)?;
+                if has_ids {
+                    let id = if text.ends_with("one") { "1" } else { "2" }.repeat(32);
+                    let text = format!("version = 1\n[project]\nid = \"{id}\"\n");
+                    fs::write(disk.at.join("wrensmith.toml"), text)?;
+                }
+            }
+            let first = world.open_at(&one.at)?;
+            first.record(asked("one"), &quiet())?;
+            let second = match world.look_for(&two.at)?.found {
+                Found::Ready(checkpoints) if has_ids => *checkpoints,
+                Found::Choose(_) if !has_ids => {
+                    world.choose(&two.at, wrensmith_checkpoint::Choice::StartNew)?
+                }
+                found => return Err(format!("{format} {has_ids}: {found:?}").into()),
+            };
+            assert_eq!(second.list()?.0, []);
+            // Even in the place of the first one nothing is taken for unchanged.
+            one.take_away()?;
+            two.take_away()?;
+            let moved = Disk::connected(two.image.clone(), one.at.clone())?;
+            let id = first
+                .record(asked("the other one"), &quiet())?
+                .checkpoint
+                .id;
+            let text = first.file(id, "scene".as_ref(), 99, &quiet())?;
+            assert_eq!(text.as_deref(), Some(&b"work of two"[..]), "{format}");
+            drop(moved);
+        }
     }
     Ok(())
 }

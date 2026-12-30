@@ -18,8 +18,8 @@ impl Checkpoints {
     /// Reads everything that the checkpoints need, and returns the ones that are not whole any more.
     ///
     /// It takes as long as reading the store, so call it when nothing else happens. Another session, or a
-    /// new checkpoint, never waits long for it. Stopping it forgets nothing that it found. What is damaged gets recorded again by the next
-    /// [`Checkpoints::record`], as long as the project still has it.
+    /// new checkpoint, never waits long for it. Stopping it forgets nothing that it found. What is damaged
+    /// gets recorded again by the next [`Checkpoints::record`], as long as the project still has it.
     ///
     /// # Errors
     ///
@@ -65,8 +65,7 @@ impl Checkpoints {
         }
         let mut open = self.hold(work)?;
         // Another session can have cleaned up or repaired something since then.
-        let (_, needed) = self.look(&open, work)?;
-        open.contents.look_again(&needed, work)?;
+        open.contents.look_again(work)?;
         Ok(self.look(&open, work)?.0)
     }
 

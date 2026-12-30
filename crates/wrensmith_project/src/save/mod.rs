@@ -22,7 +22,7 @@ use std::time::Duration;
 use tempfile::{Builder, NamedTempFile};
 
 pub(crate) use aside::{Copied, copy_aside};
-pub use free::move_to_free_place;
+pub use free::{move_to_free_place, numbered};
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
 pub use real::{Links, copy_to_new_file, open_real_file};
 pub use swap::swap;
@@ -353,11 +353,11 @@ pub fn flush_file(file: &File) -> io::Result<()> {
 }
 
 /// Tries again with growing pauses while `is_temporary` says that waiting may help.
-fn with_patience(
+fn with_patience<T>(
     is_temporary: impl Fn(&io::Error) -> bool,
     mut pause: impl FnMut(Duration),
-    mut attempt: impl FnMut() -> io::Result<()>,
-) -> io::Result<()> {
+    mut attempt: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
     for milliseconds in PAUSES {
         match attempt() {
             Err(error) if is_temporary(&error) => pause(Duration::from_millis(milliseconds)),

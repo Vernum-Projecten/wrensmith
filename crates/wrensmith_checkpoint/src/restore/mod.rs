@@ -32,7 +32,7 @@ pub use plan::WhyKept;
 
 use change::{Change, Clock};
 use give_back::Given;
-use journal::Found;
+use journal::{Found, Missing};
 use plan::{Old, Plan};
 use stage::Stage;
 
@@ -49,6 +49,9 @@ use crate::{Cause, CheckpointId, Checkpoints, NewCheckpoint, RestoreError, Store
 pub struct Restored {
     /// The checkpoint with the state before it. Restoring that one undoes this.
     pub before: CheckpointId,
+    /// The checkpoint with the state just before this call. It is a later one than `before` when an earlier
+    /// try stopped, and has what somebody did since then.
+    pub recorded: CheckpointId,
     /// Files and links that came back, or are as they were.
     pub written: Vec<Foreign<PathBuf>>,
     /// Files and links that are gone, because the checkpoint had none there. `before` has them.
@@ -59,6 +62,11 @@ pub struct Restored {
     /// looked for them. A text can lie there that somebody wrote in that moment.
     /// [`Checkpoints::fetch_from_disks`] gets it when the disk is there.
     pub not_connected: Vec<Foreign<PathBuf>>,
+    /// Folders of ours that a try before this one made and that are nowhere in the project now. Somebody
+    /// deleted them, or moved a folder with one out of the project. A text that a program wrote in the
+    /// moment of the crash can be in there. [`Checkpoints::fetch_from_disks`] gets it when the folder is
+    /// back, and [`Checkpoints::stop_waiting`] gives it up.
+    pub not_found: Vec<Foreign<PathBuf>>,
     /// Texts that a program wrote to an open file while an earlier try stopped, also those that a try
     /// gave back before this one. Tell the user where they are, because nothing else shows it.
     pub given_back: Vec<GivenBack>,
@@ -231,7 +239,8 @@ impl Checkpoints {
 
     /// Gets files of the user from a disk that was not connected when a restore was finished.
     ///
-    /// Ask when a project opens, and when a disk comes back. Without such a disk nothing happens. What no
+    /// Ask when a project opens, and when a disk comes back. Without such a disk nothing happens. A folder
+    /// that got another name in the meantime is found too. What no
     /// checkpoint has comes back into the project, under a free name when its own is taken.
     ///
     /// # Errors
@@ -259,6 +268,31 @@ impl Checkpoints {
         }
         Journal::wait_on(waiting, self.folder(), self.root().folder())?;
         Ok(back)
+    }
+
+    /// Lists the folders of ours that [`Checkpoints::fetch_from_disks`] still looks for, at the place where
+    /// they were last. The two checkpoints of their restore stay as long.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`StoreError`] when the note about them cannot be read.
+    pub fn waits_for(&self, work: &Work<'_>) -> Result<Vec<Foreign<PathBuf>>, StoreError> {
+        let _open = self.hold(work)?;
+        let waiting = Journal::waiting(self.folder())?;
+        let folders = waiting.iter().flat_map(Journal::waits_for);
+        Ok(folders.map(Foreign::from).collect())
+    }
+
+    /// Gives up what [`Checkpoints::waits_for`] lists, because it does not come back.
+    ///
+    /// Only the user may ask for this. Nothing in the project or on a disk changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`StoreError`] when the note about them cannot be removed.
+    pub fn stop_waiting(&self, work: &Work<'_>) -> Result<(), StoreError> {
+        let _open = self.hold(work)?;
+        Journal::stop_waiting(self.folder())
     }
 
     /// Returns the note of a restore that changed something. One that did not is cleaned up here.
@@ -304,15 +338,14 @@ impl Checkpoints {
             self.record_whole(open, &wanted, &also, clock, work)?;
         // Both ways of an earlier restore stay as they are, however often it stops.
         let mut journal = earlier.unwrap_or_else(|| Journal::new(present_id, to));
-        journal.forget_gone(root);
-        if journal.has_given(present_id, |now| present.entries.contains_key(now)) {
+        if journal.has_given(present_id, &present.entries) {
             journal.save(self.folder())?;
         }
         if plan.is_empty() && (wanted.damaged.is_empty() || if_damaged == IfDamaged::LeaveOut) {
             leave_damaged(&mut plan, wanted.damaged);
             let kept = self.last_look(&journal, &rest)?;
-            let waits = journal.close(self.folder(), root)?;
-            return Ok(restored(&journal, &plan, &kept, waits));
+            let missing = journal.close(self.folder(), root)?;
+            return Ok(restored(&journal, &plan, &kept, missing, present_id));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -335,8 +368,13 @@ impl Checkpoints {
             Ok(())
         });
         if let Err(error) = filled {
-            drop(stage);
-            if !journal.changes {
+            if journal.changes {
+                // The note forgets these folders first, because it would look for them.
+                journal.forget_last();
+                journal.save(self.folder())?;
+                drop(stage);
+            } else {
+                drop(stage);
                 journal.clean_up(self.folder(), root)?;
             }
             return Err(error);
@@ -353,8 +391,8 @@ impl Checkpoints {
             source: halt.source,
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
-        let waits = journal.close(self.folder(), root)?;
-        Ok(restored(&journal, &plan, &kept, waits))
+        let missing = journal.close(self.folder(), root)?;
+        Ok(restored(&journal, &plan, &kept, missing, present_id))
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.
@@ -450,6 +488,7 @@ impl Checkpoints {
         work: &Work<'_>,
     ) -> Result<Vec<Rest>, RestoreError> {
         let root = self.root().folder();
+        journal.find_moved(root, work)?;
         let mut states = BTreeMap::new();
         for id in [journal.before, journal.to] {
             // NOTE: our own design; one that cannot be read makes us keep more, and never less.
@@ -499,7 +538,7 @@ impl Checkpoints {
                 Some((_, entry)) => rest.push(Rest { found, entry }),
                 None => {
                     let given = give_back(root, journal, &found)?;
-                    journal.give(&found.path, &given.path);
+                    journal.give(root, &found.path, &given.path);
                     keep(journal)?;
                     rest.extend(given.copied.map(|entry| Rest { found, entry }));
                 }
@@ -568,7 +607,8 @@ fn restored(
     journal: &Journal,
     plan: &Plan,
     stayed: &BTreeMap<PathBuf, WhyKept>,
-    waits: BTreeSet<PathBuf>,
+    missing: Missing,
+    recorded: CheckpointId,
 ) -> Restored {
     let written = plan.put.keys().filter(|path| !stayed.contains_key(*path));
     let removed = plan.remove.keys();
@@ -582,10 +622,12 @@ fn restored(
     all.sort_by(|(one, _), (other, _)| one.raw().cmp(other.raw()));
     Restored {
         before: journal.before,
+        recorded,
         written: written.map(|path| path.clone().into()).collect(),
         removed: removed.map(|path| path.clone().into()).collect(),
         kept: all,
-        not_connected: waits.into_iter().map(Foreign::from).collect(),
+        not_connected: missing.disks.into_iter().map(Foreign::from).collect(),
+        not_found: missing.folders.into_iter().map(Foreign::from).collect(),
         given_back: journal.given(),
     }
 }
