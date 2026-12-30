@@ -340,6 +340,35 @@ fn a_name_that_is_pointed_to_stays_the_only_one() {
     );
 }
 
+/// The new name can be an earlier one of the thing itself, and still belong to another thing too.
+#[test]
+fn an_earlier_name_can_also_be_that_of_another_thing() {
+    // The last name counts, so `Door` is what the thing is called.
+    let rename = |scene: &OpenScene| Edit::Rename {
+        thing: named(scene, "Door"),
+        name: Some("Door2".to_owned()),
+    };
+    let long = "bevy_ecs::name::Name(\"Door2\")";
+    check(
+        "#Door2 #Door -- L(#Door) -- #Door2",
+        rename,
+        &format!("#Door2 #Door {long} -- L(#Door) -- #Door2"),
+    );
+    check(
+        " A [ A [ A [ #Door2  #Door ] ]  --  A [ A{\n} ] ]  A(A(A{ a: #Door\n}))  #Door2 ",
+        rename,
+        &format!(
+            " A [ A [ A [ #Door2  #Door {long} ] ]  --  A [ A{{\n}} ] ]  A(A(A{{ a: #Door\n}}))  #Door2 "
+        ),
+    );
+    // Only this thing has the name, so the values can follow.
+    check(
+        "#Door2 #Door -- L(#Door) M(#Door2)",
+        rename,
+        "#Door2 -- L(#Door2) M(#Door2)",
+    );
+}
+
 #[test]
 fn a_name_that_a_value_needs_does_not_go() {
     let without = |scene: &OpenScene| Edit::RemovePart {
@@ -352,6 +381,23 @@ fn a_name_that_a_value_needs_does_not_go() {
     }
     check("#A B", without, "B");
     check("#A #A B -- L(#A)", without, "#A B -- L(#A)");
+}
+
+/// The new line that ends a comment stays, or the comment would swallow the parts behind it.
+#[test]
+fn a_line_comment_ends_when_the_name_behind_it_goes() {
+    let first = |scene: &OpenScene| Edit::Rename {
+        thing: scene.document().all_things()[0],
+        name: None,
+    };
+    for (before, after) in [
+        ("A // why\n#B /* b */ C", "A // why\n/* b */ C"),
+        ("A // why\r\n#B /* b */ C", "A // why\r\n/* b */ C"),
+        ("A // why\n#B /* b */", "A // why\n /* b */"),
+        ("A // why\n#B C", "A // why\nC"),
+    ] {
+        check(before, first, after);
+    }
 }
 
 /// Nobody can say which of the two a value means. The reason holds the other one.
