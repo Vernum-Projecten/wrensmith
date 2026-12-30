@@ -22,6 +22,7 @@ mod read;
 mod refused;
 mod shapes;
 mod shown;
+mod source;
 mod sprites;
 #[cfg(test)]
 mod tests;
@@ -54,7 +55,7 @@ pub(crate) struct ScenePlugin;
 impl ScenePlugin {
     /// Makes the files of the project the ones that Bevy loads. Add it before [`AssetPlugin`].
     pub(crate) const fn sources(files: Files) -> impl Plugin {
-        files::SourcePlugin(files)
+        source::SourcePlugin(files)
     }
 
     pub(crate) fn assets() -> AssetPlugin {

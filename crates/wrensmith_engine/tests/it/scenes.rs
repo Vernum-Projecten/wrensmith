@@ -137,11 +137,16 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
         write_cube(&project.path("assets"), colour)?;
         project.write("assets/deep.bsn", deep_scene(1)?)?;
     }
+    // One of its lines is red too.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
     running.open(&first)?;
     running.load("assets/deep.bsn")?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     let turns: [(&Project, Fits); 2] = [(&second, is_green), (&first, is_red)];
-    for _ in 0..3 {
+    for waits in [true, false, false, true, false] {
         for (project, fits) in turns {
             // Nobody waits between these two.
             let folder = (&project.root()?).into();
@@ -158,7 +163,10 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
             let loaded = running.engine.ask(question, LONG);
             opened.wait()?;
             loaded.wait()?;
-            running.wait_for_picture(size, |picture| fits(middle(picture)))?;
+            // Without waiting the model is still read when the next project comes.
+            if waits || project.root()? == first.root()? {
+                running.wait_for_picture(size, |picture| fits(middle(picture)))?;
+            }
         }
     }
     Ok(())

@@ -32,6 +32,7 @@ use wrensmith_scene::{Changes, Document, PartView, ThingId};
 use super::Files;
 use super::files::name_of;
 use super::problems::Problems;
+use super::source::Loader;
 use super::value::file_path;
 use crate::view::{self, Stand};
 use build::Builder;
@@ -156,8 +157,8 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let loader = Loader::of(world);
+        let mut builder = Builder::new(&registry, &loader, document);
         for thing in document.all_things() {
             builder.look_at(world, &shown, thing);
         }
@@ -200,8 +201,8 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let loader = Loader::of(world);
+        let mut builder = Builder::new(&registry, &loader, document);
         shown.names.follow(document, changes);
         let new = changes.added.iter().chain(&changes.moved);
         let new: Vec<ThingId> = new.copied().collect();
