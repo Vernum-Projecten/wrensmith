@@ -40,7 +40,7 @@ not rewritten. A later record replaces it and both link to each other.
 | [0027](0027-three-systems.md) | Windows, macOS and Linux are equal | Accepted |
 | [0028](0028-domain-and-app-id.md) | wrensmith.eu, and one app id everywhere | Accepted |
 | [0029](0029-fast-checks.md) | Checks on a pull request stay under ten minutes | Accepted |
-| [0030](0030-updates.md) | Updates through GitHub Releases, checked with our own key | Proposed |
+| [0030](0030-updates.md) | Downloads and updates through GitHub Releases, checked with our own key | Proposed |
 | [0031](0031-interface-by-capability.md) | The interface is grouped by capability | Accepted |
 | [0032](0032-fixed-from-the-first-release.md) | Names, folders and formats that are fixed from the first release | Accepted |
 | [0033](0033-open-what-you-change.md) | You open the thing that you want to change | Accepted |

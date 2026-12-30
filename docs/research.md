@@ -942,22 +942,35 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 
 ## Updates
 
-Read on 2026-12-29 for ADR 0030.
+Read on 2026-12-29 and 2026-12-30 for ADR 0030.
 
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
-- `gpui-updater-core` 0.5.0 (2026-12-29, MIT or Apache-2.0) checks minisign signatures of
+- `gpui-updater-core` 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
-  signature. It forbids unsafe code. Signatures are optional until they are required in its
-  settings. <https://github.com/AprilNEA/gpui-updater>
+  signature. Signatures are optional until they are required in its settings. It has one call with
+  `unsafe`, on Windows. AprilNEA made 83 of its changes, and a second person several repairs.
+  <https://github.com/AprilNEA/gpui-updater>
 - `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
   takes the version from a JSON file without a signature.
   [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)
-- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files.
+- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files. Its MSI is
+  for all users (`ALLUSERS = 1`), and it fetches three tools for the AppImage without a hash.
   <https://github.com/crabnebula-dev/cargo-packager>
 - Velopack 1.2.161 (2026-09-29) checks the size and hash of a download.
   [Source](https://raw.githubusercontent.com/velopack/velopack/1.2.161/src/lib-rust/src/manager.rs)
+- The real programs, built on 2026-12-30 for release: the app is 33 MB on macOS and 57 MB on Linux,
+  and the engine 81 MB, 91 MB and 99 MB on macOS, Windows and Linux. Packed they are 41 to 61 MB.
+  - macOS: they use only libraries of the system.
+  - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
+  - Linux, built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
+    Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
+- `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
+  with an error. `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
+- WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7
+  [asks for a fee](https://docs.firegiant.com/wix/osmf/) from who earns money with what it makes and
+  has a revenue of $10,000 a year or more.
 - GitHub's API allows 60 requests an hour for one address without a login.
   <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.
