@@ -1,0 +1,5 @@
+# What Cargo builds
+/target
+
+# What Wrensmith keeps on this computer only
+/.wrensmith

@@ -9,12 +9,14 @@
 //! - `running`: one program, for the part of the app that started it
 //! - `terminal`: a program that the terminal panel starts
 //! - `batch`: arguments for a batch file of Windows
+//! - `git`: tells Git which repository it works in
 //! - `error`: why something did not start
 
 mod batch;
 #[cfg(unix)]
 mod courier;
 mod error;
+mod git;
 mod list;
 #[cfg(unix)]
 mod notebook;
@@ -37,7 +39,8 @@ use crate::environment::{Answer, Environment, FIRST, Origin, Store};
 use crate::find::{self, FindError, FoundProgram};
 use crate::launch::{Blueprint, EndError};
 use crate::records::Leftovers;
-use crate::request::{Program, Start};
+use crate::request::{Program, Start, is_git};
+use wrensmith_project::trust::TrustedProject;
 
 /// How long a shell that took too long may take to end.
 const ENDING_THE_SHELL: Duration = Duration::from_secs(1);
@@ -60,10 +63,13 @@ pub struct Setup {
     /// Programs wait at most a second longer for it, also when the shell does not even start.
     /// Then they get the environment of the app. An answer that comes later still counts.
     pub shell_limit: Duration,
+    /// Whether to ask the system for the present environment of the user: the login shell, or the
+    /// registry on Windows. Without it, programs get [`Setup::environment`] as it is.
+    pub asks_the_system: bool,
 }
 
 impl Setup {
-    /// Uses the usual time limit of 15 seconds for the shell.
+    /// Asks the system, with the usual time limit of 15 seconds for the shell.
     #[must_use]
     pub fn new(environment: Environment, app: PathBuf, records: PathBuf) -> Self {
         Self {
@@ -71,6 +77,7 @@ impl Setup {
             app,
             records,
             shell_limit: Duration::from_secs(15),
+            asks_the_system: true,
         }
     }
 }
@@ -121,7 +128,12 @@ impl Programs {
             setup,
             store: Arc::new(Store::asking()),
         });
-        Inner::ask_in_the_background(&inner, FIRST)?;
+        if inner.setup.asks_the_system {
+            Inner::ask_in_the_background(&inner, FIRST)?;
+        } else {
+            let environment = inner.setup.environment.clone();
+            inner.store.answered(Answer::as_it_is(environment));
+        }
         Ok(Self { inner, leftovers })
     }
 
@@ -157,6 +169,9 @@ impl Programs {
     ///
     /// Returns [`StartError::System`] when the system gives no thread for the question.
     pub fn refresh(&self) -> Result<(), StartError> {
+        if !self.inner.setup.asks_the_system {
+            return Ok(());
+        }
         if let Some(number) = self.inner.store.begin_again() {
             let last = self.inner.store.known();
             if let Err(error) = Inner::ask_in_the_background(&self.inner, number) {
@@ -224,6 +239,19 @@ impl Programs {
         started.map(Running::new).ok_or(StartError::Closing)
     }
 
+    /// Starts `git init` for a project that lies in no repository. The output is kept.
+    ///
+    /// There are no settings or hooks of Git yet, so this is the one command that needs no proof for
+    /// Git. It takes no arguments, because one could bring hooks along. Check first that no folder
+    /// above the project has a repository.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Programs::start`].
+    pub fn make_repository(&self, project: &TrustedProject) -> Result<Running, StartError> {
+        self.start(Start::new_repository(project))
+    }
+
     /// Ends every program: it asks first, and after `limit` the system ends what is left.
     ///
     /// Nothing can start any more after this.
@@ -249,6 +277,14 @@ impl Programs {
             // https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepathw
             environment.set("NoDefaultCurrentDirectoryInExePath", "1");
         }
+        // This comes after everything that can wait, because the settings of Git can change until the
+        // program starts.
+        let runs_git = start.program.is_git() || is_git(found.path());
+        git::point_to(
+            &start.folder.check_git(runs_git)?,
+            &mut environment,
+            &start.folder,
+        );
         for (name, value) in start.environment {
             match value {
                 Some(value) => environment.set(name, value.as_os_str()),

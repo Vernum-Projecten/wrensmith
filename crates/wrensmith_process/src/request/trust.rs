@@ -4,6 +4,7 @@
 use std::fmt;
 use std::path::{Component, Path};
 
+use wrensmith_project::trust::TrustedProject;
 use wrensmith_project::{PathError, ProjectRoot, readable};
 
 use super::program::Which;
@@ -81,7 +82,7 @@ impl ProjectCommand {
             return Err(NotTrusted::NotAgreed);
         }
         let which = self.which()?;
-        let folder = Folder::project(&self.project);
+        let folder = Folder::root(&self.project);
         let bad_name = |name: &str| name.is_empty() || name.contains(['=', '\0']);
         if self.environment.iter().any(|(name, _)| bad_name(name)) {
             return Err(NotTrusted::VariableName);
@@ -155,11 +156,19 @@ pub struct TrustProof {
 impl TrustProof {
     /// Records that the user agreed to these commands after the app showed them.
     ///
-    /// Call this only from the answer to the trust prompt, or with what was stored outside
-    /// the project after an earlier answer.
-    pub fn user_agreed_to(shown: impl IntoIterator<Item = ProjectCommand>) -> Self {
+    /// The commands come from the adapters that the trust prompt showed. `project` is the answer
+    /// to it, and stops to hold when one of those files changes. A command of another project is
+    /// left out, so it does not start.
+    pub fn user_agreed_to(
+        project: &TrustedProject,
+        shown: impl IntoIterator<Item = ProjectCommand>,
+    ) -> Self {
+        let folder = project.root().folder();
         Self {
-            agreed: shown.into_iter().collect(),
+            agreed: shown
+                .into_iter()
+                .filter(|command| command.project.folder() == folder)
+                .collect(),
         }
     }
 }

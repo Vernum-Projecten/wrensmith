@@ -773,6 +773,10 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   <https://learn.microsoft.com/en-us/windows/win32/procthread/environment-variables> Those of
   the user are in `HKEY_CURRENT_USER\Environment`.
   <https://learn.microsoft.com/en-us/dotnet/api/system.environment.setenvironmentvariable>
+- `link.exe` of Microsoft fails with LNK1104 when the folder in `TMP` does not exist, and does not
+  try `TEMP`. Windows keeps `TMP` as `%USERPROFILE%\AppData\Local\Temp`, so it needs that name
+  filled in. Read on 2026-12-30.
+  <https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104>
 - Rust's standard library quotes the arguments of a `.bat` or `.cmd` file, and refuses a new
   line in them. Read in its source at 1.100.1.
   <https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/sys/args/windows.rs>
@@ -977,6 +981,92 @@ names the font of the website only. No installer exists yet. <https://openfontli
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
 set them. GPUI Kit uses the same crate, so it adds nothing to the build.
+
+## Opening, making and building a project
+
+Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`semver`](https://docs.rs/semver/1.0.28/semver/) | 1.0.28 | MIT or Apache-2.0 | Versions as Cargo reads them. David Tolnay | High, and Cargo uses it too |
+| [`glob`](https://docs.rs/glob/0.3.4/glob/) | 0.3.4 | MIT or Apache-2.0 | The patterns of a workspace. The Rust project | One function |
+| [`gix-config`](https://docs.rs/gix-config/0.63.0/gix_config/) | 0.63.0 | MIT or Apache-2.0 | Reads the settings of Git without Git. The `gitoxide` project | One file |
+| [`icu_properties`](https://docs.rs/icu_properties/2.4.0/icu_properties/) | 2.4.0 | Unicode-3.0 | Tells an accent from a sign that nobody sees. The Unicode project, and other crates of ours use it already | One function |
+| [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
+| [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
+
+- Cargo reads settings in the folder where it runs and in every folder above. An `include` key brings
+  in more files. Variables count more than files.
+  <https://doc.rust-lang.org/cargo/reference/config.html>
+- `include` is a list of texts or tables, also as `[[include]]`, and an included file can include
+  others. A path is seen from the file that names it. Cargo takes the first of `config` and
+  `config.toml` in each folder. We read `src/context/mod.rs` of
+  [Cargo 1.101](https://github.com/rust-lang/cargo/tree/6b5fa4792). It reads no other file of a
+  project for its configuration. The `credentials.toml` that it reads lies in the user's folder.
+- `build.target` can name a `.json` file, and such a description of a target names the linker. Cargo
+  takes it only with an unstable option.
+- `rust-analyzer` takes `rust-project.json` or `.rust-project.json` from a folder above in place of
+  `Cargo.toml`, and the settings that start programs only from the `rust-analyzer.toml` of the
+  workspace. Read in its source of 2026-12-28.
+  <https://rust-analyzer.github.io/book/non_cargo_based_projects.html>
+- Git reads `.git/config.worktree` with `extensions.worktreeConfig`, and `.git` can be a file that
+  names a folder. An address such as `ext::sh -c ..` runs a command, and `url.<address>.insteadOf` has
+  it in the name of a setting. <https://git-scm.com/docs/gitremote-helpers> We went through the 527
+  settings in the documentation of Git 2.55.
+- A repository names its worktree back in the file `worktrees/<id>/gitdir`, and the repository of a
+  submodule does so with `core.worktree`. <https://git-scm.com/docs/gitrepository-layout> A repository made
+  with `git init --separate-git-dir` names nothing back. We tried all three with Git on macOS.
+- Git takes a folder for a repository when it has a valid `HEAD`, and `objects` and `refs` that it may
+  enter, there or where `commondir` leads. It passes over a `.git` folder without them and looks
+  further up, also for a bare repository above the project. A broken `.git` file ends the search with an
+  error. Everything after `gitdir: ` is the name, also a second space. We held this against Git 2.54 with
+  6,000 random layouts.
+- Windows takes `..` out of a path before it follows links, and leaves out a dot or a space at the end of
+  a name. macOS and Linux do neither. <https://doc.rust-lang.org/std/path/fn.absolute.html>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file> Git on Windows did the first in our
+  tests, with a link in a `.git` file. Cargo takes `..` out itself, on every system.
+- With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
+  `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
+- `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
+  over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- The number of a folder on Windows is only certain together with its disk, and a disk can give it
+  to another folder later.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+- `--message-format=json` has compiler messages, finished parts, build scripts and the end. It has no
+  number of all parts. <https://doc.rust-lang.org/cargo/reference/external-tools.html> With
+  `CARGO_TERM_PROGRESS_WHEN=always` and a width, Cargo draws `Building [==> ] 5/16: name` also when
+  nobody sees it. We tried it with 1.101.
+- Without a network, Cargo ends with 101 and a line such as `[6] Could not resolve hostname`. The
+  number is that of curl. <https://curl.se/libcurl/c/libcurl-errors.html>
+- `RUSTUP_AUTO_INSTALL=0` keeps `rustup` from downloading a toolchain.
+  <https://rust-lang.github.io/rustup/environment-variables.html>
+- `rust-analyzer.toml` in a project can replace the commands that `rust-analyzer` runs.
+  <https://rust-analyzer.github.io/book/configuration.html>
+- `vswhere.exe` has a fixed place since Visual Studio 2017 15.2. <https://github.com/microsoft/vswhere>
+- Bevy names the libraries for each Linux.
+  <https://github.com/bevyengine/bevy/blob/v0.20.1/docs/linux_dependencies.md> It advises
+  `opt-level = 1` for your own code, 3 for the rest, and `dynamic_linking` for faster builds that you
+  never give to others. <https://bevy.org/learn/quick-start/getting-started/setup/>
+- Bevy also advises another linker. It has to be installed first, and a new project has to build
+  without that, so the templates do not set one.
+
+Files that AI tools read in a project:
+
+| Tool | Can start programs | Only texts | Page |
+| --- | --- | --- | --- |
+| Claude Code | `.mcp.json`, most of `.claude/` | `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.claude/rules` | <https://code.claude.com/docs/en/claude-directory> |
+| Codex | `.codex/config.toml`, `.codex/hooks.json`, `.codex/rules` | `AGENTS.override.md`, `AGENTS.md` | <https://learn.chatgpt.com/docs/config-file/config-advanced> |
+| Antigravity | `.agents/mcp_config.json`, `.agents/hooks.json` | `AGENTS.md`, `GEMINI.md` | <https://antigravity.google/docs/hooks> |
+| Gemini CLI | `.gemini/settings.json` | `GEMINI.md` | <https://geminicli.com/docs/reference/configuration/> |
+| GitHub Copilot | `.mcp.json`, `.github/mcp.json`, `.github/hooks`, `.github/copilot` | `.github/copilot-instructions.md`, `AGENTS.md` | <https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference> |
+| OpenCode | `opencode.json`, `opencode.jsonc`, `.opencode/` | `AGENTS.md` | <https://opencode.ai/docs/plugins/> |
+| Cursor | `.cursor/mcp.json` | `.cursorrules` | <https://docs.grok.com/build/agents-window/mcp> |
+
+`.cursorrules`, `.github/agents` and `.github/skills` come from general knowledge or a list of
+others. We show them, and found no page of the maker on the day above that confirms the exact names.
+
+Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
+project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
 ## The compiler for DirectX 12
 
