@@ -305,3 +305,21 @@ proptest! {
         prop_assert!(line.len() < 9000);
     }
 }
+
+#[test]
+fn a_log_is_only_there_when_a_line_reached_it() -> Outcome {
+    let around = tempfile::tempdir()?;
+    for (name, can_be_written) in [("yes", true), ("no", false)] {
+        let folders = Folders::inside(&around.path().join(name), Build::Release);
+        if !can_be_written {
+            let around = folders.logs().parent().ok_or("no parent")?;
+            fs::create_dir_all(around)?;
+            fs::write(folders.logs(), "in the way")?;
+        }
+        let (logs, events) = Logs::open(&folders, &run(1), &about(), options());
+        assert!(!logs.is_saved(PATIENCE), "{name}");
+        tracing::subscriber::with_default(events, || tracing::info!("line"));
+        assert_eq!(logs.is_saved(PATIENCE), can_be_written, "{name}");
+    }
+    Ok(())
+}

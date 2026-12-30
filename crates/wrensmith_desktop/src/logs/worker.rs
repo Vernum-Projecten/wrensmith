@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -29,9 +29,15 @@ pub(super) enum Message {
 pub(super) struct Shared {
     lost: AtomicU64,
     problem: Mutex<Option<LogProblem>>,
+    has_lines: AtomicBool,
 }
 
 impl Shared {
+    /// Whether a line reached the file.
+    pub(super) fn has_lines(&self) -> bool {
+        self.has_lines.load(Ordering::Acquire)
+    }
+
     pub(super) fn problem(&self) -> Option<LogProblem> {
         *self.problem.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -62,7 +68,10 @@ fn write_all(mut files: LogFiles, receiver: &Receiver<Message>, shared: &Shared)
     for message in receiver {
         match message {
             Message::Line(line) => match write_one(&mut files, &line, shared) {
-                Ok(()) => shared.set_problem(None),
+                Ok(()) => {
+                    shared.has_lines.store(true, Ordering::Release);
+                    shared.set_problem(None);
+                }
                 Err(error) => {
                     shared.lose_one();
                     shared.set_problem(Some(LogProblem(error.kind())));
