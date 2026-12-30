@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Looks every week whether each requirement has an issue, so none is forgotten. It blocks nothing.
+# The run fails when one has none, and GitHub sends a mail.
+name: Requirements
+
+on:
+  schedule:
+    - cron: "47 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: requirements
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  compare:
+    name: compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          scripts/gh/uncovered.sh | tee -a "$GITHUB_STEP_SUMMARY"

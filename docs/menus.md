@@ -49,7 +49,7 @@ On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
 | Checkpoints… | | CHK-2, CHK-3 | 1 |
 | Project settings… | | PRJ-6 | 2 |
 | Move to a new Bevy version… | | PRJ-8 | 2 |
-| Build the game… | | SHP-1 | 4 |
+| Build the game… | | SHP-1 | 3 |
 | Close tab, for a scene that has the focus. Else Close window | `Mod+W` | SAV-2 | 1, in the app |
 | Close project | | SAV-2 | 1, in the app |
 
@@ -195,7 +195,7 @@ has "Start using Git…".
 | Open in Blender | BLN-1 | 2 |
 | Profiler | SCN-16 | 2 |
 | Measure | SCN-35 | Later |
-| Add-ons… | PRJ-7 | Later |
+| Add-ons… | PRJ-7 | 1 |
 | Clean the build files… | PRJ-9 | Later |
 | Open in another code editor | PRJ-5 | Later |
 

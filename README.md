@@ -58,7 +58,7 @@ It runs on Windows, macOS and Linux, all three from the first public release.
 | | |
 | --- | --- |
 | ![Design of the code editor with the running game beside it](docs/design/code.jpg)<br>**Code** beside the running game | ![Design of the review screen with pictures before and after a change](docs/design/review-pictures.jpg)<br>**Review** what an agent changed |
-| ![Design of the drawing screen with marks on a picture of the game](docs/design/draw.jpg)<br>**Draw** what you mean | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
+| ![Design of the main window with four animals selected and a message box beside them](docs/design/several-things.jpg)<br>**Select** things and say what should change | ![Design of the light and sky screen with the island at sunset](docs/design/light-and-sky.jpg)<br>**Light and sky** for any time of day |
 | ![Design of a 2D scene: tunnels under the ground with a red creature](docs/design/scene-2d.jpg)<br>**2D scenes** in the same project | ![Design of the terrain tool: a brush raises the ground of an island](docs/design/terrain.jpg)<br>**Terrain** as a tool in the 3D view |
 
 See [all the screens](docs/design/README.md), or

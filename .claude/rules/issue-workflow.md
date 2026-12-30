@@ -112,6 +112,12 @@ Labels carry what the platform has no field for. Bootstrap them once with
   recommendation), `accessibility` (something that is hard or impossible to use
   for people with a disability).
 
+## Every requirement has an issue
+
+An issue names the requirements of `docs/requirements.md` that it builds, on a line such as
+`Requirements: SCN-4, SCN-5.` `scripts/gh/uncovered.sh` names each Must and Should that no issue
+names, and a workflow runs it every week. A new requirement gets its issue on the same day.
+
 ## Milestones = releases
 
 A milestone is a delivery promise (`vX.Y.Z`, one per phase of `docs/roadmap.md`,

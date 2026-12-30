@@ -21,7 +21,12 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Going back to an earlier state of the whole project | Unity records one before each message to its own AI assistant. Unreal has automatic copies, and recovery after a crash. For Godot we found only Git | First release. Before each session of any AI tool, and when you ask, see [ADR 0007](adr/0007-git-checkpoints.md) |
 | Code beside the game | Godot has its own editor, the others open another program | First release |
 | Physics and collisions | All three | After it, library chosen |
-| Controls for keyboard and controller | All three | After it, library chosen |
+| Controls for keyboard and controller | All three | After it, library chosen, with a page where players change them |
+| A character that walks, a camera that follows | A part to build with in each | After it, library to be chosen |
+| Data of the game in files | All three | After it |
+| Paths that things follow | All three | After it |
+| Joints between bodies | All three | After it, with physics |
+| A finished game to download | All three | First release, for Windows, macOS and Linux, with the licences of its code |
 | Light, sky and fog | All three | After it. The values are in the inspector from the start |
 | Terrain | Unreal and Unity | After it |
 | Animation, effects, sound | All three | After it |
@@ -37,11 +42,12 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Profiler | All three | After it |
 | Git or other version control | All three | Getting a project, commits, branches and merging of scenes in the first release, with the history and pull requests. See [ADR 0035](adr/0035-git-in-the-app.md) |
 | Editing together live | Unreal has it built in for a local network, the others through add-ons | Not before the public release, see [ADR 0026](adr/0026-working-together.md) |
-| Add-ons | A shop in each | Crates from crates.io, no shop |
+| Add-ons | A shop in each | First release. All Bevy crates of crates.io can be found, added and used in scenes, and there is no shop |
 | Multiplayer | All three | No tools planned. Bevy libraries can be used in code |
 | Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
 | Phones, web and consoles | All three to some degree | Windows, macOS and Linux only. The game is a Bevy project, so other targets can be built outside Wrensmith |
 | Visual scripting | Unreal and Unity | Left out |
+| Drawing on a picture for the AI tool | None | Left out. A selected thing says exactly what you mean, and a drawing has to be guessed |
 
 ## What Wrensmith does differently
 

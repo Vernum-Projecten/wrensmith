@@ -495,12 +495,6 @@ The editor with no AI tool installed. Requirements: AI-3, AI-6.
 
 ![Without an AI tool screen: the editor with no AI tool installed](without-ai.jpg)
 
-### Draw
-
-Marks on a picture of the game. Requirements: CTL-5.
-
-![Draw screen: marks on a picture of the game](draw.jpg)
-
 ### Versions
 
 Three results of one idea beside each other. Requirements: TSK-11, AI-8.

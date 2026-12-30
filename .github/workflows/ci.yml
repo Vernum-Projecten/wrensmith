@@ -156,6 +156,7 @@ jobs:
           bash scripts/gh/fields.sh --self-test
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
+          bash scripts/gh/uncovered.sh --self-test
 
   # A pull request that cannot break the Rust code skips the Rust jobs. Every other
   # run does everything (ADR 0029).

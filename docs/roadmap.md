@@ -38,7 +38,8 @@ The workspace with its lints and CI on three systems comes first. Then, in this 
 2. The view with its camera and handles, for 3D scenes and for 2D scenes with pictures, scene tree, inspector, asset browser and
    console. Commands with undo, saving and recovery come with the first edit.
 3. Play, and changed values and assets going into the running game.
-4. The add menu, right-click menus, working on several things at once, and the small code
+4. Add-ons from the community of Bevy, with their parts in the editor. A spike decides first how
+   the code of a game reaches the editor. The add menu, right-click menus, working on several things at once, and the small code
    editor.
 5. The agent terminal with adapters that a user can add, the MCP server with its button,
    checkpoints, the message box on a selection, and tasks with proof.
@@ -56,27 +57,30 @@ characters. Part of it is made by hand and part by an agent.
 
 Blender export on save, model preview, a material editor, templates, collision shapes,
 controls, light and sky, the undo list, a profiler, the history of Git, and moving a project to
-a new Bevy version. For 2D games: tiles, animation with pictures
-and collision shapes.
+a new Bevy version. A character that walks with a camera that follows, settings for the player,
+data of a game in files, and paths that things follow. For 2D games: tiles, animation with
+pictures and collision shapes.
 
 **Proof:** two people outside the project each start a small game of their own, with
 their own models, and say what they missed.
 
 ## Phase 3: public release
 
+Finished games for Windows, macOS and Linux, with their licences, that others can download.
 Signed Windows installer, signed and notarized macOS app, Linux packages, updater,
 merging of scenes and code, pull requests, a user guide, and a template gallery with one good template. Signing
 for Windows is arranged in this phase, with a test on a clean computer (S7).
 
 **Proof:** someone outside the project goes from download to a changed, running
-game in under 30 minutes, excluding the first Bevy compile.
+game in under 30 minutes, excluding the first Bevy compile. Someone without Rust starts a game
+that was made with Wrensmith.
 
 ## Phase 4: wider
 
 AI-driven modelling in Blender, comparing versions of an idea, parallel AI sessions in
 worktrees, the tools for terrain, animation, effects, sound
-and game menus, and release builds of games. Then path finding, behaviour, cutscenes,
-languages, saved games and add-ons. The people who use Wrensmith decide
+and game menus. Then path finding, behaviour, cutscenes,
+languages and saved games. The people who use Wrensmith decide
 the order.
 
 ## Largest risks
