@@ -118,6 +118,10 @@ impl Projects {
     }
 
     /// Returns how many projects have a window.
+    pub(crate) fn is_one_busy(&self, cx: &App) -> bool {
+        self.open.iter().any(|open| open.project.read(cx).is_busy())
+    }
+
     pub(crate) fn open_count(&self) -> usize {
         self.open.len()
     }

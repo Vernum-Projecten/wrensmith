@@ -4,9 +4,16 @@
 //! The window "Editor settings": what a person chooses for the whole app. There is one of it.
 
 mod general;
+mod key_field;
+mod programs;
 mod row;
+mod shortcuts;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_of_keys;
+#[cfg(test)]
+mod tests_of_programs;
 
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::label::Label;
@@ -20,11 +27,14 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
-use crate::preferences::{self, Preferences};
+use crate::preferences::{self, Name, Preferences};
 use crate::theme::{self, Contrast, TextSizes, scaled};
+use crate::window::places::{self, Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{messages, window};
+use key_field::KeyField;
+use programs::Programs;
 
 actions!(
     wrensmith,
@@ -57,7 +67,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
 }
 
 fn open(cx: &mut App) {
-    let options = options(cx);
+    let options = places::restore(&Which::Settings, options(cx), cx);
     let failed = Text::new("editor_settings.failed");
     single::open(Single::Settings, options, failed, SettingsWindow::new, cx);
 }
@@ -78,8 +88,12 @@ fn options(cx: &App) -> WindowOptions {
 struct SettingsWindow {
     /// The page in front, and the search.
     state: Entity<SettingsState>,
+    /// Finds a command by its keys.
+    find: Entity<KeyField>,
+    programs: Entity<Programs>,
     focus: FocusHandle,
-    _subscriptions: [Subscription; 6],
+    _place: Option<Entity<Remembered>>,
+    _subscriptions: [Subscription; 9],
 }
 
 impl SettingsWindow {
@@ -87,7 +101,11 @@ impl SettingsWindow {
         let focus = cx.focus_handle();
         let state = cx.new(|cx| SettingsState::new(window, cx));
         state.focus_handle(cx).focus(window, cx);
-        cx.defer(preferences::are_seen);
+        let find = cx.new(|cx| KeyField::new(Text::new("editor_settings.find_by_keys"), cx));
+        let programs = cx.new(Programs::new);
+        let seen = cx.weak_entity();
+        // The window is still being made.
+        cx.defer(move |cx| drop(seen.update(cx, |this, cx| this.are_seen(cx))));
         Self {
             _subscriptions: [
                 theme::follow_system(window, cx),
@@ -96,16 +114,40 @@ impl SettingsWindow {
                 // The button that puts a value back goes away with its own click.
                 window::keep_focus(&focus, window, cx),
                 messages::show_in(&focus, window, cx),
-                cx.observe_global::<Preferences>(|_, cx| {
-                    preferences::are_seen(cx);
+                cx.observe_global::<Preferences>(|this, cx| {
+                    this.are_seen(cx);
                     cx.notify();
                 }),
+                cx.observe(&state, |this, _, cx| {
+                    this.are_seen(cx);
+                    cx.notify();
+                }),
+                cx.observe(&find, |_, _, cx| cx.notify()),
+                cx.observe(&programs, |_, _, cx| cx.notify()),
             ],
+            _place: Remembered::new(Which::Settings, window, cx),
             state,
+            find,
+            programs,
             focus,
         }
     }
+
+    /// Takes away the message about problems that the page in front shows itself.
+    fn are_seen(&self, cx: &mut Context<Self>) {
+        let page = self.state.read(cx).selected_index().page_ix;
+        if let Some(settings) = PAGES.get(page) {
+            preferences::are_seen(settings, cx);
+        }
+    }
 }
+
+/// The settings of each page, in the order of the pages.
+const PAGES: [&[Name]; 3] = [
+    &[Name::Theme, Name::Contrast, Name::Size, Name::Language],
+    &[Name::Shortcuts],
+    &[Name::Git, Name::Cargo],
+];
 
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -127,7 +169,9 @@ impl Render for SettingsWindow {
             .state(&self.state)
             .sidebar_width(list)
             .sidebar_size_range(scaled(120., cx).min(list)..most.max(list))
-            .page(general::page(card).header_style(&heading));
+            .page(general::page(card).header_style(&heading))
+            .page(shortcuts::page(card, &self.find, cx).header_style(&heading))
+            .page(programs::page(card, &self.programs).header_style(&heading));
         closes_window(v_flex())
             .key_context(CONTEXTS)
             .track_focus(&self.focus)

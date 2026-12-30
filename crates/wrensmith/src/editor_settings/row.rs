@@ -5,6 +5,7 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::setting::SettingItem;
 use gpui_kit::component::{ActiveTheme, AxisExt, Icon, Sizable, StyledExt, h_flex, v_flex};
@@ -15,7 +16,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::pieces::{button, button_with_icon};
-use crate::preferences::{self, Edit, Name};
+use crate::preferences::{self, Edit, Name, NotUsed};
 use crate::theme::TextSizes;
 
 /// What stands around the part that changes a setting.
@@ -33,11 +34,28 @@ pub(super) struct Row {
 impl Row {
     /// Makes the row, which the search finds by its name and by what it says about itself.
     pub(super) fn item(self, part: impl Fn(&App) -> AnyElement + 'static) -> SettingItem {
+        self.draw_with(part, |_| None)
+    }
+
+    /// Makes the same row with something below it, which says more about the value.
+    pub(super) fn item_with(
+        self,
+        part: impl Fn(&App) -> AnyElement + 'static,
+        more: impl Fn(&mut App) -> AnyElement + 'static,
+    ) -> SettingItem {
+        self.draw_with(part, move |cx| Some(more(cx)))
+    }
+
+    fn draw_with(
+        self,
+        part: impl Fn(&App) -> AnyElement + 'static,
+        more: impl Fn(&mut App) -> Option<AnyElement> + 'static,
+    ) -> SettingItem {
         let words = [Some(self.name), self.what].into_iter().flatten();
         SettingItem::render(move |options, _, cx| {
             let is_narrow = options.layout().is_vertical();
             let is_first = options.item_ix() == 0;
-            let row = self.draw(part(cx), is_narrow, cx);
+            let row = self.draw(part(cx), more(cx), is_narrow, cx);
             v_flex()
                 .w_full()
                 .when(!is_first, |this| divided(this, cx))
@@ -47,7 +65,13 @@ impl Row {
         .id(self.id)
     }
 
-    fn draw(self, part: AnyElement, is_narrow: bool, cx: &App) -> impl IntoElement + use<> {
+    fn draw(
+        self,
+        part: AnyElement,
+        more: Option<AnyElement>,
+        is_narrow: bool,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
         let is_chosen = preferences::current(cx).is_chosen(self.setting);
         let muted = cx.theme().muted_foreground;
         let name = h_flex()
@@ -96,13 +120,14 @@ impl Row {
                     .children(put_back)
                     .children(beside),
             )
+            .children(more)
             .children(below)
             .children(problem(self.setting, cx))
     }
 }
 
 /// Puts a line between a row and the one above it.
-fn divided(row: Div, cx: &App) -> Div {
+pub(super) fn divided(row: Div, cx: &App) -> Div {
     row.pt_4().border_t_1().border_color(cx.theme().border)
 }
 
@@ -110,6 +135,8 @@ fn divided(row: Div, cx: &App) -> Div {
 fn usual(setting: Name) -> SharedString {
     let text = match setting {
         Name::Theme | Name::Language => Text::new("editor_settings.follow_system"),
+        // The shortcuts have a table, where each command has a value of its own.
+        Name::Git | Name::Cargo | Name::Shortcuts => Text::new("editor_settings.found_by_system"),
         Name::Contrast => Text::new("editor_settings.off"),
         Name::Size => Text::new("editor_settings.normal"),
     };
@@ -119,34 +146,52 @@ fn usual(setting: Name) -> SharedString {
 /// Shows that the file has something for this setting that does not count, and two ways out.
 fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
     let problem = preferences::problem(setting, cx)?;
-    let warning = cx.theme().warning;
     let usual = usual(setting);
     let value = [("value", usual.as_str())];
-    let used = Text::new("editor_settings.not_used").with(&value);
+    let title = if problem.says_what_is_used {
+        problem.words.clone()
+    } else {
+        Text::new("editor_settings.not_used").with(&value)
+    };
     let use_usual = Text::new("editor_settings.use_usual").with(&value);
+    let use_usual = button("use-usual", use_usual).on_click(move |_, _, cx| {
+        preferences::change(Edit::PutBack(setting), cx);
+    });
+    Some(warning(title, &problem, use_usual, cx))
+}
+
+/// Makes the box around such a problem, with what stands in the file.
+pub(super) fn warning(
+    title: SharedString,
+    problem: &NotUsed,
+    repair: Button,
+    cx: &App,
+) -> AnyElement {
+    let warning = cx.theme().warning;
+    let file = problem.file.clone();
     let show_file = button("show-file", Text::new("message.show_file"));
-    let use_usual = button("use-usual", use_usual);
     let ways_out = h_flex()
         .flex_row_dir(cx)
         .flex_wrap()
         .gap_2()
-        .child(show_file.on_click(move |_, _, cx| {
-            crate::messages::show_file(problem.file.clone(), cx);
-        }))
-        .child(use_usual.on_click(move |_, _, cx| {
-            preferences::change(Edit::PutBack(setting), cx);
-        }));
+        .child(show_file.on_click(move |_, _, cx| crate::messages::show_file(file.clone(), cx)))
+        .child(repair);
     let icon = Icon::new(IconName::TriangleAlert)
         .small()
         .flex_shrink_0()
         .text_color(warning);
+    let text = problem.text.clone().map(|text| {
+        Label::new(text)
+            .id("in-the-file")
+            .font_family(cx.theme().mono_font_family.clone())
+            .text_small()
+            .min_w_0()
+    });
     let words = v_flex()
         .flex_1()
         .min_w(rems(14.))
-        .when(!problem.says_what_is_used, |this| {
-            this.child(Label::new(used).id("not-used"))
-        })
-        .child(Label::new(problem.words).id("needs").text_small());
+        .child(Label::new(title).id("not-used"))
+        .children(text);
     let place = h_flex()
         .id("problem")
         .test_support()
@@ -162,7 +207,7 @@ fn problem(setting: Name, cx: &App) -> Option<AnyElement> {
         .border_color(warning)
         .rounded(cx.theme().radius);
     let place = place.child(icon).child(words).child(ways_out);
-    Some(place.into_any_element())
+    place.into_any_element()
 }
 
 /// Makes a row that says something and changes nothing.

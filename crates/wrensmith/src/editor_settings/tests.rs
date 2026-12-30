@@ -9,7 +9,8 @@ use std::path::Path;
 use gpui_kit::component::{ActiveTheme, Theme};
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, TestAppContext, Window,
+    AnyWindowHandle, App, AppContext, MouseButton, Pixels, Point, TestAppContext,
+    VisualTestContext, Window,
 };
 
 use super::EditorSettings;
@@ -20,21 +21,21 @@ use crate::process::tests::start_app;
 use crate::theme::{Brightness, Contrast, Look, look};
 use crate::window::CloseWindow;
 
-fn write(around: &Path, text: &str) {
+pub(super) fn write(around: &Path, text: &str) {
     fs::create_dir_all(around.join("settings")).unwrap();
     fs::write(around.join("settings/settings.toml"), text).unwrap();
 }
 
-fn read(around: &Path) -> String {
+pub(super) fn read(around: &Path) -> String {
     fs::read_to_string(around.join("settings/settings.toml")).unwrap_or_default()
 }
 
-fn look_now(cx: &mut TestAppContext) -> Look {
+pub(super) fn look_now(cx: &mut TestAppContext) -> Look {
     cx.update(|cx| look(cx))
 }
 
 /// Chooses the item of the menu, and returns the window that is new.
-fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
+pub(super) fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
     let before = cx.windows();
     cx.update(|cx| cx.dispatch_action(&EditorSettings));
     cx.run_until_parked();
@@ -42,7 +43,7 @@ fn open(cx: &mut TestAppContext) -> AnyWindowHandle {
     windows.find(|window| !before.contains(window)).unwrap()
 }
 
-fn see<R>(
+pub(super) fn see<R>(
     window: AnyWindowHandle,
     cx: &mut TestAppContext,
     look: impl FnOnce(&mut Window, &mut App) -> R,
@@ -57,10 +58,17 @@ fn see<R>(
     seen.unwrap()
 }
 
-fn press(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn press(keys: &[&str], window: AnyWindowHandle, cx: &mut TestAppContext) {
     for key in keys {
         see(window, cx, |window, cx| window.press(key, cx));
     }
+}
+
+/// Returns whether a screen reader finds these words, or words around them.
+pub(super) fn says(words: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
+    let tree = see(window, cx, |window, _| window.debug_a11y_tree_json());
+    tree.unwrap().to_string().contains(words)
 }
 
 fn click_at(place: Point<Pixels>, window: &mut Window, cx: &mut App) {
@@ -68,7 +76,7 @@ fn click_at(place: Point<Pixels>, window: &mut Window, cx: &mut App) {
     window.pointer_up(place, MouseButton::Left, cx);
 }
 
-fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(super) fn click_name(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     see(window, cx, |window, cx| {
         let place = window.find_by_label(name).bounds().center();
         click_at(place, window, cx);

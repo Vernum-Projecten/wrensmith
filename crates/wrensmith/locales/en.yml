@@ -235,6 +235,9 @@ settings:
     whole_number: "%{setting} needs a whole number."
     text: "%{setting} needs a text between quotes."
     table: "%{setting} stands in something that is no table."
+    program: "%{setting} needs system, or the full path of a program."
+    # %{command} is the name of a command in the file, such as wrensmith::Quit.
+    keys: "The keys of %{command} do not exist, or only type something."
     something_else: "%{setting} has a value that does not work."
   set_aside:
     title: "%{file} is new"
@@ -282,6 +285,53 @@ editor_settings:
   privacy: "Privacy"
   usage_data: "Usage data"
   usage_data_what: "Wrensmith does not collect any"
+  shortcuts: "Shortcuts"
+  # A field that finds a command by the keys that you press in it.
+  find_by_keys: "Find by keys"
+  # Stands in a field until somebody presses keys, such as Ctrl and P together.
+  press_keys: "Press the keys"
+  nothing_with_keys: "No command has these keys."
+  put_all_back: "Put all back"
+  all_back_title: "Put all shortcuts back?"
+  all_back_text: "Every command gets the keys again that Wrensmith comes with. The ones that you chose are gone."
+  # The command has no keys.
+  no_keys: "None"
+  change: "Change…"
+  change_name: "Change the shortcut: %{name}"
+  # %{other} is the name of another command.
+  also_run_by: "“%{other}” has these keys too, so only one of them works."
+  wrong_keys: "These keys in your settings file do not work, so the usual ones are used."
+  use_ours: "Use the usual keys"
+  keys_for: "Shortcut for “%{name}”"
+  keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
+  keys_refused: "This key types something. Press it together with Ctrl, Alt or Command."
+  keys_taken: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” then has no shortcut."
+  keys_taken_one_of_more: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” keeps its other keys."
+  keys_taken_by_more: "These have the keys already: %{other}. Press other keys, or take them away from all of these."
+  use_keys: "Use these keys"
+  take_keys: "Take the keys"
+  remove_keys: "No shortcut"
+  programs: "Programs"
+  programs_what: "Wrensmith starts these programs for you. A project can never change them."
+  git: "Git"
+  git_what: "Keeps the versions of your project"
+  cargo: "Cargo"
+  cargo_what: "Builds your game with Rust"
+  # The program is the one that a terminal finds.
+  found_by_system: "The one of the system"
+  choose: "Choose…"
+  choose_name: "Choose another file: %{name}"
+  # The button in the dialog of the system that chooses a file.
+  choose_file: "Choose"
+  not_as_text: "The settings file cannot hold the name of this file. Choose one with a usual name."
+  no_dialog: "The system shows no dialog to choose a file."
+  looking: "Looking…"
+  version: "Version %{version}"
+  rust_version: "With Rust %{version}"
+  cargo_gone: "This file is not there any more, or does not start. Nothing is built until you choose another one."
+  git_gone: "This file is not there any more, or does not start. Nothing uses Git until you choose another one."
+  not_found: "Not found on this computer."
+  runs_on: "What runs now goes on with the Cargo that it started with."
 
 start:
   # Stands there when the person hid or moved every panel of the middle.
@@ -870,6 +920,8 @@ computer:
     missing_sdk: "The Windows SDK is missing"
     missing_msvc_and_sdk: "The C++ tools (MSVC) and the Windows SDK are missing"
   unknown:
+    # %{file} is the full path of a program that the person chose.
+    chosen_does_not_start: "%{file} is not there any more, or does not start. Choose another one in the editor settings, under Programs."
     did_not_start: "It did not start, so Wrensmith does not know whether it works"
     took_too_long: "It gave no answer in time"
     # The error is what the tool says itself.

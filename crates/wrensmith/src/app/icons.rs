@@ -19,6 +19,7 @@ icon_assets!(
         GitBranch,
         House,
         SlidersHorizontal,
+        SquareTerminal,
         Wrench,
     ]
 );

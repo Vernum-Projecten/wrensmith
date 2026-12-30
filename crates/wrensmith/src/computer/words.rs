@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::path::PathBuf;
+
 use gpui_kit::SharedString;
 use wrensmith_build::computer::{Checked, Part, State, WhyUnknown};
 use wrensmith_project::Foreign;
@@ -67,6 +69,10 @@ fn visual_studio(names: &[String]) -> SharedString {
 fn unknown(why: &WhyUnknown) -> SharedString {
     match why {
         WhyUnknown::DidNotStart => Text::new("computer.unknown.did_not_start").into(),
+        WhyUnknown::ChosenDoesNotStart(file) => {
+            let file = Foreign::<PathBuf>::from(file.as_path()).to_string();
+            Text::new("computer.unknown.chosen_does_not_start").with(&[("file", &file)])
+        }
         WhyUnknown::TookTooLong => Text::new("computer.unknown.took_too_long").into(),
         WhyUnknown::GaveAnError(error) => {
             Text::new("computer.unknown.gave_an_error").with(&[("error", &shown(error))])

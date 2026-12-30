@@ -17,13 +17,14 @@ use std::{fs, io};
 
 use async_channel::{Receiver, Sender};
 use gpui_kit::{App, AppContext, Global, Task};
-use wrensmith_build::computer::Places;
+use wrensmith_build::computer::{Places, use_places as use_programs};
 use wrensmith_build::{FilesUnknown, files_of_git};
 use wrensmith_process::{Leftovers, Programs, StartError};
 use wrensmith_project::Folders;
+use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::trust::OwnFolders;
 
-use crate::tasks;
+use crate::{computer, tasks};
 
 pub use outside::Outside;
 
@@ -109,6 +110,13 @@ pub(crate) fn open(cx: &mut App) {
             }
             Err(error) => (Err(error), Leftovers::default()),
         };
+        // The first program that starts is already the one that the person chose.
+        if let Ok(programs) = &programs {
+            cx.update(|cx| {
+                let Chosen { git, cargo } = cx.default_global::<Chosen>();
+                use_programs(programs, git, cargo);
+            });
+        }
         // Nothing else fills it, because only one call gets here.
         drop(opened.set(programs.as_ref().ok().cloned()));
         drop(opens);
@@ -121,6 +129,45 @@ pub(crate) fn open(cx: &mut App) {
         });
     });
     tasks::keep(task, cx);
+}
+
+/// The programs that the person chose, which can come before anything can start.
+struct Chosen {
+    git: ProgramPlace,
+    cargo: ProgramPlace,
+}
+
+impl Default for Chosen {
+    fn default() -> Self {
+        Self {
+            git: ProgramPlace::System,
+            cargo: ProgramPlace::System,
+        }
+    }
+}
+
+impl Global for Chosen {}
+
+/// Lets these programs count from their next start on, and asks them again what they can do.
+pub(crate) fn use_places(git: &ProgramPlace, cargo: &ProgramPlace, cx: &mut App) {
+    let chosen = cx.default_global::<Chosen>();
+    if (&chosen.git, &chosen.cargo) == (git, cargo) {
+        return;
+    }
+    *chosen = Chosen {
+        git: git.clone(),
+        cargo: cargo.clone(),
+    };
+    if !cx.has_global::<Tools>() {
+        return;
+    }
+    let tools = cx.global_mut::<Tools>();
+    // Another Git can have its settings somewhere else.
+    tools.git = Arc::default();
+    if let Some(Some(programs)) = tools.opened.get() {
+        use_programs(programs, git, cargo);
+        computer::the(cx).update(cx, computer::Computer::check_anew);
+    }
 }
 
 /// Returns what starts programs, as soon as it is there. Nothing means that the app cannot start

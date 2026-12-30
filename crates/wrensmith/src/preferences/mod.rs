@@ -30,17 +30,18 @@ use std::sync::Arc;
 use gpui_kit::{
     App, AppContext, BorrowAppContext, Context, Global, SharedString, Subscription, Task, Window,
 };
-use wrensmith_project::Folders;
-use wrensmith_project::settings::{Settings, SettingsFiles};
+use wrensmith_project::settings::{Settings, SettingsFiles, Shortcut, ValueText};
+use wrensmith_project::{Folders, Foreign};
 
 use crate::tasks::EVERY;
 use crate::theme::{self, Look};
+use crate::{menus, tools};
 use job::{Files, Round};
 use seen::Follows;
 use trouble::{Found, Reading, Trouble};
 use values::Values;
 
-pub(crate) use values::{Edit, Name};
+pub(crate) use values::{Edit, Name, NewKeys};
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {
@@ -100,6 +101,8 @@ impl Global for Preferences {}
 impl Preferences {
     /// Notes a choice, which counts from now on.
     fn note(&mut self, edit: Edit) {
+        let earlier = self.choices.get(&edit.name()).map(|(edit, _)| edit);
+        let edit = edit.after(earlier);
         let choice = (edit.clone(), Saving::Waiting);
         self.choices.insert(edit.name(), choice);
         self.files.wanted.add(edit);
@@ -117,7 +120,7 @@ impl Preferences {
 
 /// Shows what the files said, before the first window opens, and follows them from now on.
 pub(crate) fn connect(before: Before, cx: &mut App) {
-    let (values, found) = trouble::sort(&before.settings);
+    let (values, found) = trouble::sort(&before.settings, &before.files.file());
     let reading = Reading::of(&found, &before.files.file());
     let follows = Follows::begin(&before.files, cx);
     cx.set_global(Preferences {
@@ -140,7 +143,7 @@ pub(crate) fn connect(before: Before, cx: &mut App) {
 /// Shows the look and the language of the files, and changes nothing. For a process that
 /// only has something to say and ends.
 pub(crate) fn show(before: &Before, cx: &mut App) {
-    let (values, _) = trouble::sort(&before.settings);
+    let (values, _) = trouble::sort(&before.settings, &before.files.file());
     show_values(&values, cx);
 }
 
@@ -182,10 +185,13 @@ pub(crate) fn current(cx: &App) -> Values {
 }
 
 /// Something in the file for one setting that does not count.
+#[derive(Clone)]
 pub(crate) struct NotUsed {
     pub(crate) file: PathBuf,
     /// Says what the setting needs.
     pub(crate) words: SharedString,
+    /// What stands there. Never log it.
+    pub(crate) text: Option<SharedString>,
     /// The words also say what the app does instead.
     pub(crate) says_what_is_used: bool,
 }
@@ -197,7 +203,28 @@ pub(crate) fn problem(setting: Name, cx: &App) -> Option<NotUsed> {
     Some(NotUsed {
         file: found.file.clone(),
         words: messages::say(&found.trouble),
+        text: found.text.as_ref().map(|text| text.to_show().into()),
         says_what_is_used: matches!(found.trouble, Trouble::NoTexts(_)),
+    })
+}
+
+/// Returns the keys in the file that do not count for a command, when there are any.
+pub(crate) fn wrong_keys(command: &str, cx: &App) -> Option<NotUsed> {
+    let this = cx.try_global::<Preferences>()?;
+    let found = this
+        .found
+        .iter()
+        .find(|found| matches!(&found.trouble, Trouble::Keys(name) if name == command))?;
+    let text = found.text.as_ref().map(ValueText::to_show);
+    let text = text.or_else(|| match this.values.shortcuts.get(command)? {
+        Shortcut::Keys(keys) => Some(Foreign::<String>::from(keys.join(", ").as_str()).to_string()),
+        _ => None,
+    });
+    Some(NotUsed {
+        file: found.file.clone(),
+        words: messages::say(&found.trouble),
+        text: text.map(Into::into),
+        says_what_is_used: false,
     })
 }
 
@@ -336,13 +363,16 @@ fn apply(cx: &mut App) {
     show_values(&values, cx);
 }
 
-/// Changes only what is different, because every change draws all windows.
+/// Lets the values count. It changes only what is different, because every change of the look or
+/// the keys draws all windows.
 fn show_values(values: &Values, cx: &mut App) {
     let look = values.look();
     if theme::look(cx) != look {
         theme::set_look(look, cx);
     }
     language::show(&values.language, cx);
+    menus::keys::choose(&values.shortcuts, cx);
+    tools::use_places(&values.git, &values.cargo, cx);
 }
 
 /// Tells about problems that the person did not close yet, and withdraws a message without any.
@@ -377,13 +407,13 @@ fn tell_open(cx: &mut App) {
     }
 }
 
-/// Notes that a window shows each wrong value at its setting. A message would only repeat it, and
+/// Notes that a window shows a wrong value of these at its setting. A message would only repeat it, and
 /// lie over the buttons that help.
-pub(crate) fn are_seen(cx: &mut App) {
+pub(crate) fn are_seen(settings: &[Name], cx: &mut App) {
     let Some(this) = cx.try_global::<Preferences>() else {
         return;
     };
-    let is_at_a_setting = |found: &&Found| Name::ALL.iter().any(|name| found.is_about(*name));
+    let is_at_a_setting = |found: &&Found| settings.iter().any(|name| found.is_about(*name));
     let is_new = |found: &&Found| !this.closed.contains(found);
     let new = this.found.iter().filter(is_at_a_setting).filter(is_new);
     let new: Vec<_> = new.cloned().collect();
