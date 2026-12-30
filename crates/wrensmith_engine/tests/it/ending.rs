@@ -10,18 +10,19 @@
 
 use std::env;
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use bevy::app::{App, Update};
+use bevy::app::{App, Startup, Update};
 use bevy::ecs::change_detection::Res;
 use bevy::ecs::error::BevyError;
 use bevy::input::ButtonInput;
 use bevy::input::keyboard::KeyCode;
 use bevy::render::renderer::RenderDevice;
 use bevy::tasks::block_on;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System};
 use wrensmith_link::app::{Gone, News};
 use wrensmith_link::message::{End, Event, Input, Key, Leaving};
 
@@ -42,6 +43,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
     let ended = wrensmith_engine::run(move |app: &mut App| {
         match part.as_str() {
             "panics" => app.add_systems(Update, panic_on_a_key),
+            "tells its folder" => app.add_systems(Startup, tell_folder),
             "hangs" => app.add_systems(Update, hang_on_a_key),
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
             _ => app.add_systems(Update, fail_on_a_key),
@@ -58,13 +60,18 @@ fn panic_on_a_key(keys: Res<ButtonInput<KeyCode>>) {
     assert!(!keys.just_pressed(KeyCode::KeyX), "a secret of the project");
 }
 
+fn tell_folder() {
+    let folder = env::current_dir().expect("a folder");
+    writeln!(std::io::stderr(), "it works in {}", folder.display()).expect("the test reads this");
+}
+
 /// A round that never ends, as a file that makes ever more things would cause.
 fn hang_on_a_key(keys: Res<ButtonInput<KeyCode>>) {
     if keys.just_pressed(KeyCode::KeyX) {
         writeln!(std::io::stderr(), "it hangs").expect("the test reads this");
     }
     while keys.just_pressed(KeyCode::KeyX) {
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -81,25 +88,11 @@ fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {
     Ok(())
 }
 
-/// Gives this process the compiler for DirectX 12 that lies beside the engine, if there is one. It
-/// lies in another folder and would need a minute more without it.
 #[expect(clippy::disallowed_types, reason = "a test starts a process")]
-fn use_compiler_beside_the_engine(process: &mut std::process::Command) {
-    let folder = Path::new(ENGINE).parent().unwrap_or(Path::new(""));
-    if !folder.join("dxcompiler.dll").is_file() {
-        return;
-    }
-    let mut folders = vec![folder.to_owned()];
-    folders.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
-    if let Ok(path) = env::join_paths(folders) {
-        process.env("PATH", path).env("WGPU_DX12_COMPILER", "Dxc");
-    }
-}
-
-fn start_with(part: &str) -> Outcome<Running> {
+fn start_part(part: &str, prepare: impl FnOnce(&mut std::process::Command)) -> Outcome<Process> {
     let program = env::current_exe()?;
     let program = program.to_str().ok_or("the path of the test")?;
-    let process = Process::start(program, |engine| {
+    Ok(Process::start(program, |engine| {
         engine
             .args([
                 "ending::plays_an_engine_with_a_mistake",
@@ -108,9 +101,12 @@ fn start_with(part: &str) -> Outcome<Running> {
             ])
             .arg("--nocapture")
             .env(PART, part);
-        use_compiler_beside_the_engine(engine);
-    })?;
-    let running = let_in(process)?;
+        prepare(engine);
+    })?)
+}
+
+fn start_with(part: &str) -> Outcome<Running> {
+    let running = let_in(start_part(part, |_| {})?)?;
     let first = running.engine.input(view(64, 64, 1.0));
     running.wait_for_picture(first, |_| true)?;
     Ok(running)
@@ -248,10 +244,7 @@ fn a_busy_engine_ends_soon_after_its_app() -> Outcome {
     let (status, _) = running.process.finish()?;
     assert!(!status.success(), "it did not end by itself");
     let took = left.elapsed();
-    assert!(
-        took < std::time::Duration::from_secs(10),
-        "it took {took:?}"
-    );
+    assert!(took < Duration::from_secs(10), "it took {took:?}");
     Ok(())
 }
 
@@ -271,40 +264,71 @@ fn it_ends_when_the_app_is_killed() -> Outcome {
             .env(PART, &file);
     })?;
     let start = Instant::now();
-    let log = loop {
-        if let Ok(log) = std::fs::read_to_string(&file)
-            && log.contains("joined Wrensmith")
-        {
-            break log;
-        }
+    let wait = || std::thread::sleep(Duration::from_millis(5));
+    // The file gets its name when the number in it is whole.
+    while !file.is_file() {
         assert!(
             start.elapsed() < LONG,
-            "the app that is played starts no engine"
+            "the app that is played has no engine"
         );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    };
-    assert!(!log.contains("the engine ends"));
+        wait();
+    }
+    let engine = Pid::from_u32(std::fs::read_to_string(&file)?.parse()?);
+    assert!(is_running(engine));
     app.kill()?;
-    while !std::fs::read_to_string(&file)?.contains("the engine ends: Gone") {
-        assert!(start.elapsed() < LONG, "the engine stays without its app");
-        std::thread::sleep(std::time::Duration::from_millis(5));
+    // Its log can lack the last line, because an engine that still starts ends in the middle.
+    let killed = Instant::now();
+    while is_running(engine) {
+        assert!(killed.elapsed() < LONG, "the engine stays without its app");
+        wait();
     }
     Ok(())
 }
 
-/// Starts an engine that writes its log to a file, and waits to be killed.
+/// Whether a process works. One that ended and that nobody asked about yet does not.
+fn is_running(number: Pid) -> bool {
+    let mut system = System::new().expect("the system tells about processes");
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[number]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    let ended = [ProcessStatus::Zombie, ProcessStatus::Dead];
+    let process = system.process(number);
+    process.is_some_and(|process| !ended.contains(&process.status()))
+}
+
+/// Starts an engine, writes its number to a file, and waits to be killed.
 #[test]
 #[ignore = "another test starts it"]
 fn plays_an_app() -> Outcome {
-    let Some(file) = env::var_os(PART) else {
+    let Some(file) = env::var_os(PART).map(PathBuf::from) else {
         return Ok(());
     };
-    let log = std::fs::File::create(file)?;
-    let running = let_in(Process::start(ENGINE, |engine| {
-        engine.stderr(log);
-    })?)?;
+    let running = let_in(Process::start(ENGINE, |_| {})?)?;
+    let half = file.with_extension("half");
+    std::fs::write(&half, running.process.child.id().to_string())?;
+    std::fs::rename(half, file)?;
     loop {
         drop(running.engine.news());
-        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// Windows looks for the libraries of the graphics card in the current folder too, and that can be
+/// a project from somebody else.
+#[test]
+fn it_works_in_its_own_folder() -> Outcome {
+    let project = tempfile::tempdir()?;
+    let process = start_part("tells its folder", |engine| {
+        engine.current_dir(project.path());
+    })?;
+    // It starts to work when the app lets it in.
+    let running = let_in(process)?;
+    let line = running.process.wait_for_line("it works in ")?;
+    let (_, folder) = line.split_once("it works in ").ok_or("a folder")?;
+    let own = env::current_exe()?;
+    let own = own.parent().ok_or("a folder")?;
+    assert_eq!(Path::new(folder).canonicalize()?, own.canonicalize()?);
+    Ok(())
 }

@@ -8,6 +8,7 @@ mod graphics;
 mod log;
 pub(crate) mod plugins;
 
+use std::env;
 use std::io::{self, IsTerminal as _, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 use std::process::{self, ExitCode};
@@ -59,6 +60,10 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
         return ExitCode::FAILURE;
     }
     crash::describe_panics();
+    if let Err(error) = go_home() {
+        error!("the engine cannot work in its own folder: {error}");
+        return ExitCode::FAILURE;
+    }
     let input = io::stdin();
     if input.is_terminal() {
         error!("this program is the engine of Wrensmith. Start Wrensmith, which starts it");
@@ -99,6 +104,15 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
         Ended::Gone(_) => ExitCode::FAILURE,
         Ended::Broken(why) => crash(&link, why),
     }
+}
+
+/// Makes the folder of this program the current one.
+///
+/// The app may start the engine in the folder of a project. Windows also looks there for libraries
+/// that a program asks for by their name, such as `vulkan-1.dll`, so a project could bring its own.
+fn go_home() -> io::Result<()> {
+    let program = env::current_exe()?;
+    env::set_current_dir(program.parent().unwrap_or(&program))
 }
 
 /// Ends the process some time after the app is gone, also when Bevy is in a round that takes long

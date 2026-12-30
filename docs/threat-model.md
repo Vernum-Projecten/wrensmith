@@ -47,6 +47,7 @@ cannot make untrusted code safe.
 | T-27 | A link in a downloaded project leads to a server, and Windows signs the user in there. | On Windows the app reads a link before it follows it, and never follows one to another computer. |
 | T-28 | Git starts a program in a trusted project that nobody saw: a new hook, a file that its settings include, or a submodule. | Git needs a proof of its own. Shortly before each command the app compares the settings that start programs, the names of the hooks and the files that the settings include. It runs no Git when one cannot be read or when another repository lies in the folder, and tells Git which repository was checked. A file that changes between that look and the start is not noticed, and neither is another text in a known hook. |
 | T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
+| T-30 | A project holds a library with the name of one that the engine loads, such as `vulkan-1.dll` or `dxcompiler.dll`. Windows also looks for these in the current folder. | The engine goes to the folder of its own program before it loads any, and takes the compiler for DirectX 12 only by its whole path ([ADR 0040](adr/0040-directx-compiler.md)). |
 
 ## Accepted risk
 

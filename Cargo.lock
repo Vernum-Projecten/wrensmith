@@ -11968,6 +11968,7 @@ dependencies = [
  "jackdaw_bsn",
  "serde",
  "serde_json",
+ "sysinfo 0.40.5",
  "tempfile",
  "tracing",
  "tracing-subscriber",

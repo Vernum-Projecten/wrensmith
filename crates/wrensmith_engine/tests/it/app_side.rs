@@ -83,10 +83,14 @@ impl Process {
         self.child.wait().map(|_| ())
     }
 
-    /// Waits until the process writes this.
-    pub(crate) fn wait_for_line(&self, part: &str) -> Outcome {
-        while !self.log.recv_timeout(LONG)?.contains(part) {}
-        Ok(())
+    /// Waits until the process writes a line with this, and returns it.
+    pub(crate) fn wait_for_line(&self, part: &str) -> Outcome<String> {
+        loop {
+            let line = self.log.recv_timeout(LONG)?;
+            if line.contains(part) {
+                return Ok(line);
+            }
+        }
     }
 
     /// Waits until the process ended by itself, and returns what it logged.
