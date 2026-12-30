@@ -10,13 +10,23 @@
 //! ```
 //!
 //! The second one times the frames of the main window and makes no pictures. With `projects`
-//! behind the folder, only the screens around opening a project are drawn.
+//! behind the folder, only the screens around opening a project are drawn, and with `scenes` only
+//! those with the 3D view. These need the engine: `cargo build -p wrensmith_engine`.
 
 mod desk;
 mod frame;
 mod gallery;
 mod messages;
 mod projects;
+#[path = "../../../wrensmith_engine/tests/it/project.rs"]
+#[expect(
+    dead_code,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    reason = "the tests of the engine own it, and the pictures need a part"
+)]
+mod sample;
+mod scenes;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -59,11 +69,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let folder = PathBuf::from(wanted);
     std::fs::create_dir_all(&folder)?;
-    if std::env::args()
-        .nth(2)
-        .is_some_and(|only| only == "projects")
-    {
-        return projects::draw_all(&folder);
+    match std::env::args().nth(2).as_deref() {
+        Some("projects") => return projects::draw_all(&folder),
+        Some("scenes") => return scenes::draw_all(&folder),
+        _ => {}
     }
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(

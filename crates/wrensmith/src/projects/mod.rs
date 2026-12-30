@@ -18,12 +18,13 @@ pub(crate) mod words;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use gpui_kit::{App, AppContext, Entity, Global, SharedString};
+use gpui_kit::{App, AppContext, Entity, Global, SharedString, Window};
 use wrensmith_project::Folders;
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::trust::TrustFile;
 
 use crate::menus::Menus;
+use crate::project::Project;
 use open::Opened;
 
 pub(crate) use lists::{ForgetRecent, OpenRecent, ShowRecentFolder, is_missing, last_place};
@@ -89,6 +90,15 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
     });
     cx.set_global(TheProjects(projects.clone()));
     projects
+}
+
+/// Returns the project of a window. The start screen has none.
+pub(crate) fn of_window(window: &Window, cx: &mut App) -> Option<Entity<Project>> {
+    let projects = the(cx);
+    projects
+        .read(cx)
+        .project_of(window.window_handle())
+        .cloned()
 }
 
 /// Lets the commands for projects work in every window. The app calls it once.

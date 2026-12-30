@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What the bars of the window say about the project: its game, its build and its problems.
+
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::{Disableable, Sizable};
+use gpui_kit::{
+    App, Context, Entity, IntoElement, Render, SharedString, Subscription, Window, div,
+};
+
+use super::{Project, RunGame, Stage, StopGame, problems, words};
+use crate::bars::{self, Spot, StatusWords};
+use crate::language::Text;
+use crate::projects;
+use crate::theme::TextSizes;
+
+/// One part of a bar.
+#[derive(Clone, Copy)]
+enum Part {
+    Game,
+    Build,
+    Errors,
+    Warnings,
+}
+
+struct Status {
+    part: Part,
+    /// Nothing in the start screen.
+    project: Option<Entity<Project>>,
+    _changes: Option<Subscription>,
+}
+
+pub(super) fn add(cx: &mut App) {
+    for (spot, part) in [
+        (Spot::Game, Part::Game),
+        (Spot::Work, Part::Build),
+        (Spot::Errors, Part::Errors),
+        (Spot::Warnings, Part::Warnings),
+    ] {
+        bars::add(
+            spot,
+            move |window, cx: &mut Context<Status>| {
+                let project = projects::of_window(window, cx);
+                let changes = project
+                    .as_ref()
+                    .map(|project| cx.observe(project, |_, _, cx| cx.notify()));
+                Status {
+                    part,
+                    project,
+                    _changes: changes,
+                }
+            },
+            cx,
+        );
+    }
+}
+
+impl Render for Status {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let Some(project) = &self.project else {
+            return div().into_any_element();
+        };
+        let project = project.read(cx);
+        match self.part {
+            Part::Game => game(project).into_any_element(),
+            Part::Build => match build(project) {
+                Some(words) => StatusWords::new("build-status", words).into_any_element(),
+                None => div().into_any_element(),
+            },
+            Part::Errors => count(
+                "errors-count",
+                IconName::CircleX,
+                Text::new("problems.errors").count(project.build.errors, &[]),
+            )
+            .into_any_element(),
+            Part::Warnings => count(
+                "warnings-count",
+                IconName::TriangleAlert,
+                Text::new("problems.warnings").count(project.build.warnings, &[]),
+            )
+            .into_any_element(),
+        }
+    }
+}
+
+/// Runs the game, or stops the one that runs.
+fn game(project: &Project) -> Button {
+    let look = |button: Button, name: Text| {
+        button
+            .ghost()
+            .small()
+            .accessibility_label(name)
+            .tooltip(name)
+    };
+    if project.is_playing() {
+        return look(
+            Button::new("bar-stop").icon(IconName::Square),
+            Text::new("game.stop"),
+        )
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
+    }
+    let can_run = project.agreed.is_some() && !project.is_busy();
+    look(
+        Button::new("bar-run").icon(IconName::Play),
+        Text::new("game.run"),
+    )
+    .disabled(!can_run)
+    .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
+}
+
+fn build(project: &Project) -> Option<SharedString> {
+    Some(match project.stage() {
+        Stage::Checking => Text::new("build.title.checking").into(),
+        Stage::Building(running) => words::progress(&running.progress),
+        Stage::Playing(_) => Text::new("game.title.runs").into(),
+        Stage::Crashed(_) => Text::new("game.title.crashed").into(),
+        Stage::Failed(_) => Text::new("build.title.failed").into(),
+        Stage::PartsMissing => Text::new("build.title.parts_missing").into(),
+        Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
+        Stage::NotTrusted => Text::new("build.title.not_trusted").into(),
+        Stage::Stopped => Text::new("build.title.stopped").into(),
+        Stage::Built | Stage::GameNotStarted(_) => return None,
+    })
+}
+
+/// Shows a number of problems. A click goes to them.
+fn count(id: &'static str, icon: IconName, words: SharedString) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .text_small()
+        .icon(icon)
+        .label(words.clone())
+        .accessibility_label(words)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(problems::open()), cx))
+}

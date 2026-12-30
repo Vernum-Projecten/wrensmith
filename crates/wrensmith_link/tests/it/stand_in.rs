@@ -13,7 +13,8 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Leaving, PathInProject, PixelSize, Refusal, Text,
+    Asked, Done, Event, Input, InputNumber, Leaving, Loaded, PathInProject, PixelSize, Refusal,
+    Text,
 };
 use wrensmith_project::{Build, Folders, ProjectRoot};
 
@@ -98,7 +99,7 @@ fn play() -> Outcome {
                 match question.scene.as_str() {
                     "crash.bsn" => crash()?,
                     "later.bsn" => {
-                        reply.give(Done::new());
+                        reply.give(Loaded::new(false));
                         crashes_later = true;
                     }
                     "hang.bsn" => {
@@ -121,7 +122,7 @@ fn play() -> Outcome {
                     _ => {
                         scenes.retain(|scene| *scene != question.scene);
                         scenes.push(question.scene);
-                        reply.give(Done::new());
+                        reply.give(Loaded::new(false));
                     }
                 }
             }

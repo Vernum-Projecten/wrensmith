@@ -138,6 +138,15 @@ impl LastState {
             .map(|scene| &scene.path)
     }
 
+    /// Returns the scene that the engine named as the reason for its end, when it could still do so.
+    ///
+    /// The other [`suspects`](Self::suspects) were only being opened at that moment, and the engine
+    /// can also end for another reason.
+    #[must_use]
+    pub const fn blamed(&self) -> Option<&PathInProject> {
+        self.blamed.as_ref()
+    }
+
     /// Returns the size of the view.
     #[must_use]
     pub const fn view(&self) -> Option<ViewSize> {

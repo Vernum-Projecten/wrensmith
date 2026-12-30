@@ -17,7 +17,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
-    AnswerFileChange, Asked, Done, LoadScene, OpenProject, Question, Refusal, SceneFile,
+    AnswerFileChange, Asked, Done, LoadScene, Loaded, OpenProject, Question, Refusal, SceneFile,
 };
 use wrensmith_project::{ProjectPath, ProjectRoot};
 use wrensmith_scene::OpenScene;
@@ -25,7 +25,7 @@ use wrensmith_scene::file::{Look, look};
 
 use crate::disk::{self, Came, Disk};
 use crate::pace::Redraw;
-use crate::scene::{self, Files, Opened, Scenes};
+use crate::scene::{self, Files, Opened, Scenes, ShownScene};
 use crate::trouble::Trouble;
 use reading::Reading;
 
@@ -54,12 +54,12 @@ pub(crate) struct Questions {
 /// A question with work on another thread, so that a slow disk does not stop the engine.
 enum Answering {
     OpenProject(Reading<OpenProject, ProjectRoot>),
-    LoadScene(Reading<LoadScene, Loaded>),
+    LoadScene(Reading<LoadScene, ReadScene>),
     AnswerFileChange(Reading<AnswerFileChange, Look>),
 }
 
 /// A scene that was read.
-struct Loaded {
+struct ReadScene {
     place: ProjectPath,
     scene: OpenScene,
     came: Came,
@@ -195,6 +195,10 @@ fn answer<Q: Question>(reply: Reply<Q>, work: impl FnOnce() -> Result<Q::Answer,
     }
 }
 
+fn loaded(world: &World) -> Loaded {
+    Loaded::new(world.resource::<ShownScene>().is_empty())
+}
+
 /// Refuses a question that was taken back while it waited behind another one. The app then knows
 /// that nothing changed.
 fn wanted<Q: Question>(reply: Reply<Q>) -> Option<Reply<Q>> {
@@ -216,7 +220,7 @@ fn load_scene(
         return None;
     };
     if scene::show_open(world, &question.scene) {
-        reply.give(Done::new());
+        reply.give(loaded(world));
         return None;
     }
     let mut disk = world.resource_mut::<Disk>();
@@ -231,7 +235,7 @@ fn load_scene(
             let work = folder.map(|folder| disk::look_for_work(&folder, &place));
             let (back, came, trouble) = work.unwrap_or_default();
             let scene = back.map_or_else(|| scene::read(&place), Ok)?;
-            Ok(Loaded {
+            Ok(ReadScene {
                 place,
                 scene,
                 came,
@@ -289,22 +293,22 @@ fn finish(world: &mut World, answering: Answering) -> Option<Answering> {
             Err(waiting) => waiting.map(Answering::OpenProject),
         },
         Answering::LoadScene(reading) => match reading.look() {
-            Ok((question, reply, loaded)) => {
+            Ok((question, reply, read)) => {
                 let path = question.scene;
-                world.resource_mut::<Disk>().opened(&path, loaded.came);
+                world.resource_mut::<Disk>().opened(&path, read.came);
                 let opened = Opened {
                     path: path.clone(),
-                    place: loaded.place,
-                    came_back: loaded.came == Came::Back && loaded.scene.has_unsaved_edits(),
-                    scene: loaded.scene,
+                    place: read.place,
+                    came_back: read.came == Came::Back && read.scene.has_unsaved_edits(),
+                    scene: read.scene,
                     file: SceneFile::Known,
                 };
                 scene::add(world, opened);
-                if let Some(trouble) = loaded.trouble {
+                if let Some(trouble) = read.trouble {
                     scene::tell_problem(world, &path, trouble);
                 }
                 world.resource_mut::<Redraw>().ask();
-                reply.give(Done::new());
+                reply.give(loaded(world));
                 None
             }
             Err(waiting) => waiting.map(Answering::LoadScene),
