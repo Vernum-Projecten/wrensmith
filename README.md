@@ -51,7 +51,9 @@ work beside you in the same project, with your own subscription.
 - **Blender beside it.** Save a model in Blender and see it in the scene.
 - **Private.** No account, no usage data, and no access to your AI password or keys.
 
-It runs on Windows, macOS and Linux, all three from the first release.
+It runs on Windows, macOS and Linux, all three from the first release. Do you have a Windows or Linux
+computer with a graphics card? [Your help with trying it](https://github.com/Vernum-Projecten/wrensmith/labels/help%20wanted)
+is very welcome.
 
 ## A look at the design
 
