@@ -18,7 +18,7 @@ use std::rc::Rc;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Context, FocusHandle, Global, SharedString, Subscription,
+    AnyWindowHandle, App, Context, FocusHandle, Global, SharedString, Subscription,
     WeakFocusHandle, Window, WindowId,
 };
 
@@ -287,11 +287,11 @@ impl Global for FileManager {}
 
 /// Shows a file in the file manager, or its folder when it is gone.
 pub(crate) fn show_file(file: PathBuf, cx: &mut App) {
-    let found = cx.background_spawn(async move {
-        file.ancestors()
-            .find(|place| place.exists())
-            .map(Path::to_owned)
-    });
+    let find = move || {
+        let mut above = file.ancestors();
+        above.find(|place| place.exists()).map(Path::to_owned)
+    };
+    let found = tasks::on_own_thread("file", find, cx);
     let task = cx.spawn(async move |cx| {
         if let Some(place) = found.await {
             cx.update(|cx| {

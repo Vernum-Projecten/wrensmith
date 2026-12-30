@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 
-use wrensmith_build::{GameEnd, NotStarted, RunningGame};
+use wrensmith_build::{Failure, GameEnd, NotStarted, RunningGame};
 use wrensmith_project::trust::TrustEnded;
 
 use crate::support::{Answer, App, LONG, the_game};
@@ -108,5 +108,28 @@ fn a_game_does_not_run_after_the_trust_ended() -> Answer {
         matches!(end, Some(GameEnd::NotStarted(NotStarted::FolderGone))),
         "{end:?}"
     );
+    Ok(())
+}
+
+/// Cargo builds once more before the game, and a mistake then is none of the game.
+#[test]
+fn a_mistake_of_the_build_is_no_crash() -> Answer {
+    for (name, text, failure) in [
+        ("src/main.rs", "fn main() { nothing() }", Failure::Code),
+        ("src/bin/tool.rs", "fn main() {}", Failure::SeveralPrograms),
+    ] {
+        let app = App::new()?;
+        let folder = app.game("fn main() { println!(\"played\") }")?;
+        let project = app.trust(&folder)?;
+        app.write(&format!("game/{name}"), text)?;
+        let game = RunningGame::start(&app.open()?, &project, &the_game(&folder)?)?;
+        let end = game.wait(LONG);
+        let words = game.details().raw().clone();
+        let Some(GameEnd::NotBuilt(why)) = end else {
+            return Err(format!("{end:?}: {words}").into());
+        };
+        assert_eq!(why, failure);
+        assert!(words.contains("error"), "{words}");
+    }
     Ok(())
 }

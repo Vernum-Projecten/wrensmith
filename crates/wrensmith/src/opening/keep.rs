@@ -32,7 +32,7 @@ impl Opening {
         now.is_keeping = true;
         let granting = {
             let question = Arc::clone(&question);
-            cx.background_spawn(async move { file.user_trusts(&question) })
+            tasks::on_own_thread("trust", move || file.user_trusts(&question), cx)
         };
         now.work = cx.spawn(async move |this, cx| {
             let granted = granting.await;
@@ -101,7 +101,11 @@ impl Opening {
         now.is_keeping = true;
         let granting = {
             let (project, question) = (project.clone(), Arc::clone(&question));
-            cx.background_spawn(async move { file.user_trusts_git(&project, &question) })
+            tasks::on_own_thread(
+                "trust",
+                move || file.user_trusts_git(&project, &question),
+                cx,
+            )
         };
         now.work = cx.spawn(async move |this, cx| {
             let granted = granting.await;

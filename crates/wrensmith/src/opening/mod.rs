@@ -22,6 +22,8 @@ mod keep;
 mod look;
 mod question;
 mod refusal;
+#[cfg(test)]
+mod tests;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -273,8 +275,13 @@ struct Now {
     _shows: Task<()>,
 }
 
+type Look =
+    dyn Fn(&Path, Option<&str>, &AtomicBool) -> Option<Result<Looked, Refusal>> + Send + Sync;
+
 /// Opens one folder after the other.
 struct Opening {
+    /// How it looks at a folder. A test has a disk that never answers.
+    looks: Arc<Look>,
     waiting: VecDeque<Request>,
     now: Option<Now>,
     number: u64,
@@ -299,6 +306,7 @@ fn the(cx: &mut App) -> Entity<Opening> {
         return opening.clone();
     }
     let opening = cx.new(|cx| Opening {
+        looks: Arc::new(look::look),
         waiting: VecDeque::new(),
         now: None,
         number: 0,
@@ -356,7 +364,7 @@ impl Opening {
                     this.show(number, Stage::Refused(refusal), cx);
                 }));
             }),
-            None => Self::look(number, &request, &stop, cx),
+            None => self.look(number, &request, &stop, cx),
         };
         let shows = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SHOWS_AFTER).await;
@@ -383,6 +391,7 @@ impl Opening {
     }
 
     fn look(
+        &self,
         number: u64,
         request: &Request,
         stop: &Arc<AtomicBool>,
@@ -390,8 +399,9 @@ impl Opening {
     ) -> Task<()> {
         let (folder, game) = (request.folder.clone(), request.game.clone());
         let stop = Arc::clone(stop);
-        let looking =
-            cx.background_spawn(async move { look::look(&folder, game.as_deref(), &stop) });
+        let look = Arc::clone(&self.looks);
+        let work = move || look(&folder, game.as_deref(), &stop);
+        let looking = tasks::on_own_thread("look", work, cx);
         cx.spawn(async move |this, cx| {
             // Nothing comes back when the person stopped it.
             if let Some(looked) = looking.await {
@@ -466,9 +476,8 @@ impl Opening {
                     return;
                 }
             };
-            let asking = cx.background_spawn(async move {
-                look::ask(looked, chosen, &own, &file, created.as_ref(), &stop)
-            });
+            let work = move || look::ask(looked, chosen, &own, &file, created.as_ref(), &stop);
+            let asking = cx.update(|cx| tasks::on_own_thread("question", work, cx));
             // Nothing comes back when the person stopped it.
             let Some(answer) = asking.await else {
                 return;

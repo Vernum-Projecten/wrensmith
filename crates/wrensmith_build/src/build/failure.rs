@@ -15,6 +15,8 @@ pub enum Failure {
     NoNetwork,
     /// The disk is full, or the user has used all that they may.
     DiskFull,
+    /// The project has several programs, and does not say which one is the game.
+    SeveralPrograms,
     /// Cargo may not write in the folder of the project.
     ReadOnly,
     /// The project asks for a toolchain that is not installed, such as `1.95.0`.
@@ -35,13 +37,17 @@ pub enum Failure {
 ///
 /// A project can write any of these words, for example in a build script. The answer decides
 /// what the app advises, and nothing more.
-pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure {
+pub(crate) fn find(words: &str, general: &[String], has_errors: bool) -> Failure {
     let lines = words
         .lines()
         .chain(general.iter().flat_map(|message| message.lines()));
     let has = |test: &dyn Fn(&str) -> bool| lines.clone().any(test);
     if has(&is_disk_full) {
         return Failure::DiskFull;
+    }
+    // NOTE: Cargo 1.101 `src/ops/cargo_run.rs`.
+    if has(&|line| line.contains("`cargo run` could not determine which binary to run")) {
+        return Failure::SeveralPrograms;
     }
     if is_read_only(lines.clone()) {
         return Failure::ReadOnly;

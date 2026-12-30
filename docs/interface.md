@@ -262,13 +262,14 @@ Cancel stops it.
 agrees to nothing. The buttons that agree take no click in the first second, because a double click on a
 row of the list would agree unread. Firefox waits as long. What can start a program stands first, long
 lists come in pages, and a Bevy that is not the released one is named. When a file cannot be read, "Trust and build" is off and the question names the
-file. "Open without trust" opens the window and runs nothing, also no Git. When the settings of Git
+file. An adapter of more than 1 MB counts as one, because nobody could look at all of it. "Open without trust" opens the window and runs nothing, also no Git. When the settings of Git
 change later, the build goes on and the app uses no Git until you agree. When what Cargo starts changes, the
 next build asks first.
 
 **Running the game** is the main button once it is built. The app builds what changed, starts the game
 as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the
-details. After a crash its last words stand on the page. The game ends with the window of its project
+details. After a crash its last words stand on the page. When Cargo itself fails, the page tells that as a
+failed build, and a project with several programs hears about `default-run`. The game ends with the window of its project
 and with the app. This is apart from Play, which will run the game inside the editor.
 
 **The build** shows its step, the number of parts and the part of now. It never shows a time that is

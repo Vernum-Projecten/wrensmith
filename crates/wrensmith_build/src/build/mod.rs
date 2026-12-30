@@ -15,7 +15,7 @@
 //! - `messages`: the JSON
 //! - `failure`: why a build failed
 
-mod failure;
+pub(crate) mod failure;
 pub(crate) mod lines;
 mod messages;
 mod progress;

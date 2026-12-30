@@ -26,7 +26,7 @@ use crate::tools::Own;
 /// How long each of the two looks may take. What they did not reach then counts as unknown.
 const LIMIT: Duration = Duration::from_secs(10);
 
-/// The question takes no adapter that is longer, and is then about a file that cannot be read.
+/// An adapter that is longer counts as one that cannot be read, so the project is not trusted.
 const ADAPTER: u64 = 1024 * 1024;
 
 /// A folder with one game or more.
@@ -234,8 +234,9 @@ fn adapters(root: &ProjectRoot, question: &TrustQuestion) -> Vec<Adapter> {
             .and_then(|path| {
                 let mut text = Vec::new();
                 let file = File::open(path.absolute()).ok()?;
-                file.take(ADAPTER).read_to_end(&mut text).ok()?;
-                Some(String::from_utf8_lossy(&text).into_owned())
+                let size = file.take(ADAPTER.saturating_add(1)).read_to_end(&mut text);
+                let fits = u64::try_from(size.ok()?).is_ok_and(|size| size <= ADAPTER);
+                fits.then(|| String::from_utf8_lossy(&text).into_owned())
             });
         Adapter {
             file: file.clone(),

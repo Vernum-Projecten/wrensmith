@@ -12,11 +12,17 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-use gpui_kit::{AppContext, Context};
+#[cfg(target_os = "linux")]
+use gpui_kit::AppContext;
+use gpui_kit::{App, Context, Task};
+#[cfg(target_os = "macos")]
+use wrensmith_build::disks_of_macos;
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
 
 use super::{Projects, Recent};
 use crate::tasks;
+#[cfg(target_os = "macos")]
+use crate::tools;
 
 /// So many disks are asked at once.
 const THREADS: usize = 4;
@@ -47,9 +53,9 @@ impl Projects {
             return;
         };
         let projects: Vec<_> = entries.iter().map(|entry| entry.project.clone()).collect();
-        let sorting = cx.background_spawn(async move { by_disk(projects, &disks()) });
+        let disks = disks(cx);
         let task = cx.spawn(async move |this, cx| {
-            let sorted = sorting.await;
+            let sorted = by_disk(projects, &disks.await);
             // Fails when the app ends.
             drop(this.update(cx, |this, cx| {
                 // A disk that is asked now gets the new questions afterwards.
@@ -133,18 +139,36 @@ fn disk_of(path: &Path, disks: &[PathBuf]) -> PathBuf {
 ///
 /// <https://man7.org/linux/man-pages/man5/proc_pid_mounts.5.html>
 #[cfg(target_os = "linux")]
-fn disks() -> Vec<PathBuf> {
-    let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
-    in_mounts(&mounts)
+fn disks(cx: &App) -> Task<Vec<PathBuf>> {
+    cx.background_spawn(async {
+        let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+        in_mounts(&mounts)
+    })
 }
 
-/// Returns the folders where disks appear. macOS has them in one place, and Windows says it in
-/// the path.
-#[cfg(not(target_os = "linux"))]
-fn disks() -> Vec<PathBuf> {
-    let volumes = Path::new("/Volumes").read_dir();
-    let names = volumes.into_iter().flatten().flatten();
-    names.map(|volume| volume.path()).collect()
+/// Returns the folders where disks appear. Without an answer of macOS, those in its usual place
+/// count.
+#[cfg(target_os = "macos")]
+fn disks(cx: &App) -> Task<Vec<PathBuf>> {
+    let (programs, places) = (tools::programs(cx), tools::places(cx));
+    cx.spawn(async move |cx| {
+        let known = programs.await.zip(places);
+        let ask = move || {
+            let listed = known.and_then(|(programs, places)| disks_of_macos(&programs, &places));
+            listed.unwrap_or_else(|| {
+                let volumes = Path::new("/Volumes").read_dir();
+                let names = volumes.into_iter().flatten().flatten();
+                names.map(|volume| volume.path()).collect()
+            })
+        };
+        cx.update(|cx| tasks::on_own_thread("disks", ask, cx)).await
+    })
+}
+
+/// Windows says the disk in the path itself.
+#[cfg(windows)]
+fn disks(_: &App) -> Task<Vec<PathBuf>> {
+    Task::ready(Vec::new())
 }
 
 #[cfg(any(target_os = "linux", test))]

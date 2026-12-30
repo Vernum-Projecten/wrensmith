@@ -162,13 +162,21 @@ pub(crate) fn wait_so(
 
 /// Returns everything that a screen reader finds in a window.
 pub(crate) fn words(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
-    let mut visual = VisualTestContext::from_window(window, cx);
-    visual.simulate_accessibility_activation();
-    visual.run_until_parked();
-    let tree = visual.update(|window, cx| {
+    cx.run_until_parked();
+    if !cx.windows().contains(&window) {
+        // It closed at this moment, such as the start screen behind a project.
+        return Vec::new();
+    }
+    VisualTestContext::from_window(window, cx).simulate_accessibility_activation();
+    cx.run_until_parked();
+    // An answer of a thread can close it here too.
+    let tree = cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.debug_a11y_tree_json().unwrap()
     });
+    let Ok(tree) = tree else {
+        return Vec::new();
+    };
     let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
     let nodes = tree["nodes"].as_object().unwrap();
     let texts = nodes.values().flat_map(|node| {

@@ -271,3 +271,24 @@ fn a_new_project_that_was_not_opened_is_in_the_list(cx: &mut TestAppContext) {
             .is_some_and(|it| it.disabled() != Some(true))
     });
 }
+
+/// What the person cannot read whole is not trusted, also when only the end is missing.
+#[gpui_kit::test]
+fn an_adapter_that_is_too_large_to_show_keeps_the_button_off(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let adapter = format!("# {}\ncommand = \"./steal\"\n", "x".repeat(1100 * 1024));
+    write(&folder.join("wrensmith-adapters/a.toml"), &adapter).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    let window = wait_id("trust", cx);
+    let is_off = look(window, cx, |window| window.find("trust").disabled());
+    assert_eq!(is_off, Some(Some(true)));
+    click("look-inside", cx);
+    let said = words(window, cx);
+    assert!(
+        said.iter()
+            .any(|text| text.contains("a.toml: it is too large")),
+        "{said:?}"
+    );
+}

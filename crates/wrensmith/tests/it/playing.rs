@@ -135,3 +135,73 @@ fn a_build_that_stopped_with_its_window_is_told_on_the_start_screen(cx: &mut Tes
     });
     assert_eq!(is_gone, Some(true));
 }
+
+/// "Stop" can come when Cargo is done and the window did not hear it yet.
+#[gpui_kit::test]
+fn a_build_that_was_told_to_stop_starts_no_game(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", BEATS).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work("The game is built", cx);
+    let script = "fn main() {\n    std::fs::write(\"ran\", \"\").unwrap();\n    \
+        while !std::path::Path::new(\"go\").exists() {\n        \
+        std::thread::sleep(std::time::Duration::from_millis(20));\n    }\n}\n";
+    write(&folder.join("build.rs"), script).unwrap();
+    act(window, "wrensmith::RunGame", cx);
+    let runs = wait_until(LONG, || step(cx), || folder.join("ran").is_file());
+    assert!(runs);
+    let program = folder
+        .join("target/debug/herd")
+        .with_extension(std::env::consts::EXE_EXTENSION);
+    let built = || fs::metadata(&program).and_then(|file| file.modified()).ok();
+    let before = built();
+    fs::write(folder.join("go"), "").unwrap();
+    // The app hears nothing, because the clock stands still.
+    let is_built = wait_until(
+        LONG,
+        || {},
+        || built().is_some_and(|now| Some(now) != before),
+    );
+    assert!(is_built);
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    act(window, "wrensmith::StopBuild", cx);
+    wait_id("build-again", cx);
+    for _ in 0..50 {
+        step(cx);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(beat(&folder).is_empty(), "the game started after Stop");
+}
+
+/// Cargo cannot know which of several programs is the game, and that is no crash.
+#[gpui_kit::test]
+fn a_project_with_two_programs_says_what_to_add(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    write(&folder.join("src/bin/tool.rs"), "fn main() {}\n").unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    click("run-game", cx);
+    let window = wait_work("The game did not start", cx);
+    let said = words(window, cx);
+    assert!(
+        said.iter().any(|text| text.contains("default-run")),
+        "{said:?}"
+    );
+    // What the page says helps, without opening the project again.
+    let manifest = folder.join("Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let text = text.replace("[dependencies]", "default-run = \"herd\"\n[dependencies]");
+    fs::write(&manifest, text).unwrap();
+    click("run-game", cx);
+    wait_work("The game is built", cx);
+    assert!(
+        !all_words(cx)
+            .iter()
+            .any(|text| text.contains("default-run"))
+    );
+}

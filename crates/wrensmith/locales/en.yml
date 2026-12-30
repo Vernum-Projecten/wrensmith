@@ -454,7 +454,7 @@ trust:
     title:
       one: "%{count} file cannot be read"
       other: "%{count} files cannot be read"
-    text: "What a build starts can stand in it. Repair it first, and look again."
+    text: "What the project starts can stand in it. Repair it first, and look again."
   problems:
     title:
       one: "%{count} other file cannot be read"
@@ -651,6 +651,7 @@ build:
     code: "The code of the game has a mistake. The first message below says where."
     no_network: "The packages could not be downloaded. Check your connection, and build again. The finished parts are kept."
     disk_full: "The disk is full. A game with Bevy needs several gigabytes. Free some room, and build again."
+    several_programs: "The project has several programs, and does not say which one is the game. Add default-run with the name of the game under [package] in its Cargo.toml, and run it again."
     read_only: "Wrensmith may not write in the folder of the project, and a build puts its parts there. Check who may write in it and whether its disk is read-only, and build again."
     toolchain: "The project wants Rust %{name}, and that version is not here. Install it with rustup, and build again."
     linker: "The program that puts the parts together is missing. Setup shows how to get it."

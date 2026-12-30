@@ -17,7 +17,7 @@ use wrensmith_project::Foreign;
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
 
-use crate::build::{NotStarted, lines, may_start};
+use crate::build::{Failure, NotStarted, failure, lines, may_start};
 use crate::words::Words;
 
 /// How often to look whether the game ended. A request to stop is heard at once.
@@ -52,6 +52,9 @@ pub enum GameEnd {
         /// The last lines that it wrote, from a panic on when there was one.
         last_words: Foreign<String>,
     },
+    /// Cargo builds what changed since the last build, and could not. Or it does not know which
+    /// program is the game.
+    NotBuilt(Failure),
     /// It did not start at all.
     NotStarted(NotStarted),
 }
@@ -65,10 +68,28 @@ struct Shared {
 #[derive(Debug, Default)]
 struct State {
     words: Words,
+    /// What Cargo itself wrote before the game began.
+    build: Words,
+    has_begun: bool,
     /// How many of the two outputs have ended.
     ended_outputs: u8,
     must_stop: bool,
     end: Option<GameEnd>,
+}
+
+impl State {
+    /// Takes a line of the errors. The words of Cargo come first there, and the last one of them
+    /// names the program that it starts.
+    fn hear(&mut self, line: &str) {
+        if self.has_begun {
+            self.words.keep(line);
+        } else if line.trim_start().starts_with("Running `") {
+            // NOTE: Cargo 1.101 `src/ops/cargo_run.rs` writes this just before the start.
+            self.has_begun = true;
+        } else {
+            self.build.keep(line);
+        }
+    }
 }
 
 impl Shared {
@@ -134,12 +155,17 @@ impl RunningGame {
         self.shared.wait_until(limit, |state| state.end.take())
     }
 
-    /// Returns the last part of what the game wrote. It never waits.
+    /// Returns the last part of what the game wrote, or Cargo while the game did not begin. It never waits.
     ///
     /// Never log it. Show it with [`Foreign::with_its_lines`].
     #[must_use]
     pub fn details(&self) -> Foreign<String> {
-        self.shared.lock().words.text().into()
+        let state = self.shared.lock();
+        if state.has_begun {
+            state.words.text().into()
+        } else {
+            state.build.text().into()
+        }
     }
 
     /// Asks the game to end. It never waits, and [`GameEnd::Stopped`] says that it is done.
@@ -162,17 +188,22 @@ fn run(
 ) -> Result<GameEnd, NotStarted> {
     may_start(project, game)?;
     let start = Start::new(Program::named("cargo"), Folder::project(project))
-        .arguments(["run", "--quiet", "--manifest-path"].map(Word::fixed))
+        .arguments(["run", "--manifest-path"].map(Word::fixed))
         .argument(Word::in_project(&game.manifest))
         .set("CARGO_TERM_COLOR", Word::fixed("never"))
+        .set("CARGO_TERM_QUIET", Word::fixed("false"))
+        .set("CARGO_TERM_VERBOSE", Word::fixed("false"))
+        .set("CARGO_TERM_PROGRESS_WHEN", Word::fixed("never"))
         .set("RUSTUP_AUTO_INSTALL", Word::fixed("0"))
         .output(Output::Direct)
         .errors(Output::Direct);
     let mut running = programs.start(start)?;
     let output = running.take_output();
     let errors = running.take_errors();
-    listen("output of the game", output, shared)?;
-    listen("errors of the game", errors, shared)?;
+    listen("output of the game", output, shared, |state, line| {
+        state.words.keep(line);
+    })?;
+    listen("errors of the game", errors, shared, State::hear)?;
     let ended = wait(&mut running, shared);
     let both = |state: &mut State| (state.ended_outputs >= 2).then_some(());
     if shared.wait_until(REST, both).is_none() {
@@ -183,6 +214,10 @@ fn run(
         GameEnd::Stopped
     } else if ended.is_some_and(wrensmith_process::Ended::went_well) {
         GameEnd::Closed
+    } else if !state.has_begun {
+        let words = state.build.text();
+        let has_errors = words.contains("error: could not compile");
+        GameEnd::NotBuilt(failure::find(&words, &[], has_errors))
     } else {
         GameEnd::Crashed {
             last_words: last_words(&state.words.text()).into(),
@@ -194,13 +229,14 @@ fn listen(
     name: &str,
     pipe: Option<impl Read + Send + 'static>,
     shared: &Arc<Shared>,
+    take: fn(&mut State, &str),
 ) -> Result<(), NotStarted> {
     let shared = Arc::clone(shared);
     thread::Builder::new()
         .name(name.into())
         .spawn(move || {
             if let Some(pipe) = pipe {
-                lines::each(pipe, |line| shared.change(|state| state.words.keep(line)));
+                lines::each(pipe, |line| shared.change(|state| take(state, line)));
             }
             shared.change(|state| state.ended_outputs = state.ended_outputs.saturating_add(1));
         })

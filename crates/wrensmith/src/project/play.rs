@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use gpui_kit::{App, Context, SystemNotification};
-use wrensmith_build::{GameEnd, RunningGame};
+use wrensmith_build::{Failure, GameEnd, RunningGame};
 use wrensmith_project::Foreign;
 
 use super::Project;
@@ -80,6 +80,12 @@ impl Project {
         };
         self.stage = match end {
             GameEnd::Crashed { last_words } => Stage::Crashed(last_words),
+            // The build tells a mistake in the code with its place.
+            GameEnd::NotBuilt(Failure::Code) => {
+                self.start_build(cx);
+                return false;
+            }
+            GameEnd::NotBuilt(why) => Stage::GameNotStarted(Why::Build(why)),
             GameEnd::NotStarted(why) => Stage::GameNotStarted(why_not(why, cx)),
             // The player closed it, or stopped it here.
             _ => Stage::Built,

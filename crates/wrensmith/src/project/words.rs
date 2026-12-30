@@ -14,6 +14,7 @@ use crate::language::Text;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Way {
     BuildAgain,
+    RunAgain,
     AskAgain,
     ShowComputer,
 }
@@ -24,6 +25,10 @@ pub(super) fn failure(failure: &Failure) -> (SharedString, Way) {
         Failure::Code => (Text::new("build.failed.code").into(), Way::BuildAgain),
         Failure::NoNetwork => (Text::new("build.failed.no_network").into(), Way::BuildAgain),
         Failure::DiskFull => (Text::new("build.failed.disk_full").into(), Way::BuildAgain),
+        Failure::SeveralPrograms => (
+            Text::new("build.failed.several_programs").into(),
+            Way::RunAgain,
+        ),
         Failure::ReadOnly => (Text::new("build.failed.read_only").into(), Way::BuildAgain),
         Failure::ToolchainMissing(name) => (
             Text::new("build.failed.toolchain").with(&[("name", &name.to_string())]),
@@ -47,6 +52,7 @@ pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
             Text::new("build.not_started.folder_gone").into(),
             Way::BuildAgain,
         ),
+        Why::Build(why) => failure(why),
         Why::NoCargo => (
             Text::new("build.not_started.no_cargo").into(),
             Way::ShowComputer,

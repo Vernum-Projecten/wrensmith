@@ -54,6 +54,10 @@ impl Page {
             Stage::Crashed(last_words) => crashed(last_words, cx),
             Stage::GameNotStarted(why) => {
                 let (what, way) = words::not_started(why);
+                let way = match way {
+                    Way::BuildAgain => Way::RunAgain,
+                    way => way,
+                };
                 self.failed(Text::new("game.title.not_started"), what, way, cx)
             }
             Stage::Stopped => stopped(cx),
@@ -131,6 +135,10 @@ impl Page {
         middle.extend(messages(project, cx));
         let mut buttons = match way {
             Way::BuildAgain => vec![build_again().primary()],
+            Way::RunAgain => vec![
+                run_game(Text::new("game.run_again")).primary(),
+                build_again(),
+            ],
             Way::AskAgain => {
                 vec![Self::ask_again("look-again", Text::new("build.look_again"), cx).primary()]
             }

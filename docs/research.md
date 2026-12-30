@@ -1066,6 +1066,12 @@ Read on 2026-12-30.
 - `cargo run` builds what changed and starts the program in the folder where Cargo was started. It sets
   `CARGO_MANIFEST_DIR` for the program too, which our own test shows.
   <https://doc.rust-lang.org/cargo/commands/cargo-run.html>
+- Cargo writes "Running" with the program to its errors just before it starts it, and "could not
+  determine which binary to run" when a project has several (`src/ops/cargo_run.rs`, Cargo 1.101,
+  tried here).
+- `mount` of macOS lists every disk with `getmntinfo` and `MNT_NOWAIT`, so it waits for none of them.
+  `sysinfo` 0.40.5 asks each disk and leaves out those of a network.
+  <https://github.com/apple-oss-distributions/diskdev_cmds/blob/main/mount.tproj/mount.c>
 - An area with a scroll bar of GPUI Kit 1.2.0 scrolls to what gets the focus with the keyboard, and a
   plain `overflow_y_scroll` does not (`gpui-base`, `src/reveal_tab_focus.rs`).
 

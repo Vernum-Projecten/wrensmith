@@ -565,3 +565,16 @@ fn an_app_that_was_moved_says_so(cx: &mut TestAppContext) {
     click("trust", cx);
     wait_words("The build did not start", cx);
 }
+
+/// A disk of a network can appear in any folder, and only the system knows in which.
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn macos_is_asked_where_its_disks_are(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let list = "touch \"$HOME/listed\"\necho \"nas:/games on $HOME/games (nfs, nodev)\"";
+    desk.script("tools/mount", list).unwrap();
+    remember(&desk, &[desk.game("herd", MAIN).unwrap()]);
+    start(&desk, cx);
+    wait_id("projects", cx);
+    wait_so("the question", cx, |_| desk.home().join("listed").is_file());
+}

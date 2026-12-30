@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui_kit::{App, AppContext, Context, SharedString, SystemNotification};
+use gpui_kit::{App, Context, SharedString, SystemNotification};
 use wrensmith_build::{
     Build, BuildEvent, BuildMessage, Failure, NotStarted, Outcome, Progress, Weight,
 };
@@ -19,7 +19,7 @@ use wrensmith_project::trust::TrustEnded;
 use super::Project;
 use super::play::Playing;
 use crate::language::Text;
-use crate::tools;
+use crate::{tasks, tools};
 
 /// How often to look what the build has to tell.
 pub(super) const LOOK: Duration = Duration::from_millis(100);
@@ -71,6 +71,8 @@ pub(crate) enum Why {
     /// The folder of the project was moved, renamed or deleted.
     FolderGone,
     NoCargo,
+    /// `cargo run` could not build it, or does not know which program is the game.
+    Build(Failure),
     /// The app can start nothing. A message says why.
     NoPrograms,
     /// Something else, in the words of the system.
@@ -133,7 +135,7 @@ impl Project {
         let folder = self.root.folder().join("target");
         // NOTE: no specification governs this: our own design. Cargo can be told to build
         // elsewhere, and then the window only calls a later build the first one.
-        let was_built = cx.background_spawn(async move { folder.is_dir() });
+        let was_built = tasks::on_own_thread("look", move || folder.is_dir(), cx);
         self.work = Some(cx.spawn(async move |this, cx| {
             let was_built = was_built.await;
             let programs = programs.await;
@@ -198,10 +200,12 @@ impl Project {
         self.build.errors = running.progress.errors;
         self.build.warnings = running.progress.warnings;
         self.build.details = running.build.details();
+        // Cargo can be done before it hears that it has to stop.
+        let is_stopping = running.is_stopping;
         self.stage = end(outcome, cx);
         // The task ends after this, so other work may take its place.
         self.work = None;
-        if self.build.runs_after && matches!(self.stage, Stage::Built) {
+        if self.build.runs_after && !is_stopping && matches!(self.stage, Stage::Built) {
             self.stage = Stage::Checking;
             self.play(cx);
         } else {

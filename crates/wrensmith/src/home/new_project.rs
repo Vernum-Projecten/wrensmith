@@ -31,6 +31,7 @@ use crate::menus::Menus;
 use crate::opening;
 use crate::pieces::{button, button_with_icon, card, heading, muted, text};
 use crate::projects::{self, last_place, words};
+use crate::tasks;
 use crate::theme::TextSizes;
 use crate::window::reading;
 
@@ -112,7 +113,7 @@ impl NewProjectPage {
         let folder =
             cx.new(|cx| InputState::new(window, cx).default_value(place.unwrap_or_default()));
         // Nobody chose this name, so the page takes one that is free.
-        let free = cx.background_spawn(async move {
+        let free = move || {
             let parent = parent?;
             let template = templates().ok()?.into_iter().next()?;
             let numbered = (2..TRIES).map(|number| format!("{NAME}-{number}"));
@@ -121,7 +122,8 @@ impl NewProjectPage {
                 let name = ProjectName::new(name);
                 name.is_ok_and(|name| project(name, &parent, &template, true).check().is_ok())
             })
-        });
+        };
+        let free = tasks::on_own_thread("name", free, cx);
         let checks = cx.spawn_in(window, async move |this, cx| {
             let free = free.await;
             // Fails when the person left the page.
@@ -203,10 +205,11 @@ impl NewProjectPage {
             self.problem = None;
         }
         let (parent, template) = (self.parent(cx), self.templates.get(self.chosen).cloned());
-        let checked = cx.background_spawn(async move {
+        let check = move || {
             let template = template?;
             project(name, &parent, &template, true).check().err()
-        });
+        };
+        let checked = tasks::on_own_thread("place", check, cx);
         self.checks = cx.spawn(async move |this, cx| {
             let problem = checked.await;
             // Fails when the person left the page.
@@ -232,9 +235,8 @@ impl NewProjectPage {
         let (title, wants_git) = (name.to_string(), self.wants_git);
         self.is_making = true;
         cx.notify();
-        let making = cx.background_spawn(async move {
-            project(name, &parent, &template, with_instructions).create()
-        });
+        let create = move || project(name, &parent, &template, with_instructions).create();
+        let making = tasks::on_own_thread("new project", create, cx);
         // It is finished also when the person leaves the page, so it always opens.
         let task = cx.spawn(async move |this, cx| {
             let made: Result<Created, CreateError> = making.await;
@@ -253,7 +255,7 @@ impl NewProjectPage {
                 }
             });
         });
-        crate::tasks::keep(task, cx);
+        tasks::keep(task, cx);
     }
 
     /// Asks the system for the folder.
