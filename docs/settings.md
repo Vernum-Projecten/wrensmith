@@ -119,6 +119,9 @@ Cargo, `rustup` and `rust-analyzer`, and one for the settings and hooks of Git. 
 of each, so going back to another branch asks nothing. When such a file is new to you, or another
 folder stands in the place, the app asks again. That also happens after a restore from a backup.
 
+A disk with FAT or exFAT, such as most USB sticks, says too little about itself on macOS and Linux. Your
+answer about a project there is in no file. It counts until you close the app or remove the disk.
+
 ## What the app does with your files
 
 - It changes only the setting that you change. Your comments, the order and settings that it

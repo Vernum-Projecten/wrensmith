@@ -1651,6 +1651,24 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
   A list of the kinds that can do it would work too, but it would say nothing about a network disk.
 - The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
 
+## Telling a disk apart from another one
+
+Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The rest is from the pages named.
+
+- On FAT and exFAT the first folder of a disk always has the same number, and no real moment when it was made.
+  The next folder had the number 2 on both disks with FAT and 6 on both with exFAT, and only the moment
+  differed. On HFS+ and APFS the same project on another disk had another mark, and the same disk had the
+  same mark when it came back.
+- macOS gives such a disk a UUID, and two disks had two:
+  [`NSURLVolumeUUIDStringKey`](https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey).
+  `objc2-foundation` has a safe call for it.
+- macOS can give the number of a disk (`st_dev`) to the next one after the first is gone.
+- Linux makes up the numbers on [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) each time that it connects the disk.
+- Linux 6.8 has `STATX_MNT_ID_UNIQUE`, a number for each time that a disk is connected, which it never uses
+  twice while the computer runs. An older one can give the number of `STATX_MNT_ID` to another disk later.
+  <https://man7.org/linux/man-pages/man2/statx.2.html>
+
 ## Pictures and reports with a pull request
 
 Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),

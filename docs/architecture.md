@@ -419,7 +419,10 @@ has the reasons.
   `TrustedGit`, and `TrustQuestion::git_refuses` says whose it is and which command allows it. Before the
   first question the app gives `OwnFolders` the files from `files_of_git` and the variable `SUDO_UID`. When
   that fails with `FilesUnknown::NoAnswer`, the app asks again before it uses Git. Both
-  proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
+  proofs hold for the last ten answers about the folder. `TrustedProject::is_the_folder` is a quick look
+  whether the folder is still the trusted one, is away, or is another one. A `FolderMark` lets another
+  process compare an open folder in the same way. The app and the engine do not ask them yet.
+  `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by

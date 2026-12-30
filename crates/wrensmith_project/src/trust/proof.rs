@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use super::file::{Entry, kept_answers};
+use super::book::Book;
+use super::file::Entry;
 use super::git::{GitPlace, GitRefuses, lies_between, refuses_new};
-use super::identity;
+use super::mark::{FolderMark, FolderNow};
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
-use crate::path::ProjectRoot;
+use crate::path::{ProjectPath, ProjectRoot};
 
 /// The proof that the user trusts a project.
 ///
@@ -25,14 +26,14 @@ pub struct TrustedProject {
     root: ProjectRoot,
     own: OwnFolders,
     answers: Answers,
-    folder: Option<String>,
+    folder: Option<FolderMark>,
 }
 
 /// Where the answers are that a proof rests on.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) enum Answers {
-    /// In this file. The user can take them back there, in any window.
-    In(PathBuf),
+    /// Here. The user can take them back there, in any window.
+    In(Book),
     /// Nowhere, because they could not be kept. These hold until the app ends.
     OnlyNow(Vec<String>),
 }
@@ -45,11 +46,14 @@ impl Answers {
         list: impl FnOnce(Entry) -> Vec<String>,
     ) -> Result<Vec<String>, TrustEnded> {
         match self {
-            Self::In(file) => kept_answers(file, &project.root)
-                .map_err(|_reason| TrustEnded::NoAnswers)?
-                .filter(|entry| entry.folder == project.folder)
-                .map(list)
-                .ok_or(TrustEnded::TakenBack),
+            Self::In(book) => {
+                let entry = book.answers(&project.root);
+                let entry = entry.map_err(|_reason| TrustEnded::NoAnswers)?;
+                match entry {
+                    Some(entry) if entry.folder == project.folder => Ok(list(entry)),
+                    _ => Err(TrustEnded::TakenBack),
+                }
+            }
             Self::OnlyNow(agreed) => Ok(agreed.clone()),
         }
     }
@@ -104,6 +108,14 @@ pub enum TrustEnded {
     /// Another folder stands in the place of the one that the user trusted.
     #[error("another folder stands in this place now")]
     AnotherFolder,
+    /// The folder is not there now, for example because its disk is away for a moment. Ask nothing, and look
+    /// again when something is there. The answer holds again when the same folder comes back.
+    #[error("the folder is not there")]
+    Away,
+    /// The disk was away, and it says too little about itself, as those with FAT or exFAT do. Nobody can
+    /// tell it apart from another one like it, so ask again.
+    #[error("the disk was away, and it cannot be told apart from another one")]
+    DiskWasAway,
 }
 
 impl TrustedProject {
@@ -154,12 +166,62 @@ impl TrustedProject {
         self.root.folder() == question.root.folder() && self.folder == question.folder
     }
 
-    fn is_the_folder(&self) -> Result<(), TrustEnded> {
-        if identity::of(self.root.folder()) == self.folder {
-            Ok(())
-        } else {
-            Err(TrustEnded::AnotherFolder)
+    /// Looks only whether the folder that the user trusted is still in its place.
+    ///
+    /// It asks the disk and reads no file, so it can be called often: when a window comes to the front, and
+    /// before something reads or writes in the project. Call it in the background, because a disk of a
+    /// network can take long.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TrustEnded::Away`], [`TrustEnded::AnotherFolder`] or [`TrustEnded::DiskWasAway`].
+    pub fn is_the_folder(&self) -> Result<(), TrustEnded> {
+        let folder = self.root.folder();
+        let Some(mark) = &self.folder else {
+            // The system said nothing about it, so nobody knows which one was meant.
+            return Err(if folder.exists() {
+                TrustEnded::AnotherFolder
+            } else {
+                TrustEnded::Away
+            });
+        };
+        match mark.now(folder) {
+            // Somebody saw that the disk was away. It can be another one like it since then.
+            FolderNow::Same if matches!(&self.answers, Answers::In(book) if book.was_away(&self.root)) => {
+                Err(TrustEnded::DiskWasAway)
+            }
+            FolderNow::Same => Ok(()),
+            FolderNow::Another if mark.lasts() || mark.is_on_the_same_disk(folder) => {
+                Err(TrustEnded::AnotherFolder)
+            }
+            FolderNow::Another => Err(TrustEnded::DiskWasAway),
+            FolderNow::Away => {
+                if let Answers::In(book) = &self.answers
+                    && !mark.lasts()
+                {
+                    book.note_that_it_was_away(&self.root);
+                }
+                Err(TrustEnded::Away)
+            }
         }
+    }
+
+    /// Marks a folder of the project, such as the one with the `Cargo.toml`, for a process that gets only a
+    /// path. It has to compare it each time before it opens or writes something there.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`TrustEnded`] when the folder of the project is not the one that the user trusted.
+    pub fn mark_of(&self, folder: &ProjectPath) -> Result<FolderMark, TrustEnded> {
+        let is_doubted = self.folder.as_ref().is_some_and(|mark| !mark.lasts());
+        let mark = FolderMark::of(folder.absolute(), is_doubted).ok_or(TrustEnded::Away)?;
+        // The other one could have come just before this.
+        self.is_the_folder()?;
+        Ok(mark)
+    }
+
+    pub(super) const fn folder_mark(&self) -> Option<&FolderMark> {
+        self.folder.as_ref()
     }
 }
 

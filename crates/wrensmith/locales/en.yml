@@ -452,6 +452,7 @@ trust:
     another: "Another project is in this folder now, so Wrensmith asks again."
     changed: "The programs that this project can start have changed since you trusted it."
     unreadable: "A file that you trusted cannot be read any more, so Wrensmith asks again."
+    disk: "Wrensmith cannot tell this disk apart from another one like it, as with most disks that use FAT or exFAT. So your answer counts until you close Wrensmith or remove the disk."
     no_answers: "Your earlier answers cannot be read, so Wrensmith asks again."
   unreadable:
     title:
@@ -550,6 +551,8 @@ trust:
     git_refuses: "Git does not work in this repository any more. Look again to see why."
     unreadable: "A file that says which programs start cannot be read any more. Repair it, and look again."
     another_folder: "Another folder is in the place of this project now. Look at it, and decide again."
+    away: "The folder of this project is not there now. Is its disk connected? Nothing starts until it is back."
+    disk_was_away: "The disk of this project was away, and Wrensmith cannot tell it apart from another one like it. Look at it, and decide again."
     changed: "Your answer does not count any more, because the project changed. Look at it, and decide again."
   not_kept:
     title: "Wrensmith asks about this project again next time"

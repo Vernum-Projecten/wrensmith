@@ -35,7 +35,9 @@
 //! - **Which programs start** without being code of the game: every settings file that Cargo,
 //!   `rustup` or `rust-analyzer` reads, and adapters for AI tools. A change in one asks again. When
 //!   we cannot read one of them, there is no proof and nothing starts.
-//! - **The folder itself.** Another folder in the same place asks again, also with the same id.
+//! - **The folder itself.** Another folder in the same place asks again, also with the same id. A folder
+//!   that is away asks nothing, and nothing starts until it is back. On a disk with FAT or exFAT the answer
+//!   counts until the app ends or the disk goes away, because its marks say too little.
 //! - **The code** of the project, with its build scripts and macros. It changes all the time, and
 //!   a build script can do nothing that the game itself cannot do. A change asks nothing.
 //! - **Files for AI tools.** Those tools write them while they work and ask themselves. A new
@@ -54,16 +56,18 @@
 //! - `git`: finds the Git folder and reads its settings and hooks, without Git
 //! - `programs`: settings that name programs
 //! - `ai_files`: files for AI tools
-//! - `identity`: tells the folder apart from another one in its place
+//! - `mark`: tells the folder apart from another one in its place
 //! - `id`: the id of a project in `wrensmith.toml`
 //! - `file`: the remembered answers
+//! - `book`: where they stand, in a file or until the app ends
 //! - `proof`: the proof of an answer
 
 mod ai_files;
+mod book;
 mod file;
 mod git;
 pub(crate) mod id;
-mod identity;
+mod mark;
 mod origin;
 mod programs;
 mod proof;
@@ -77,6 +81,7 @@ pub use file::{
     TrustFile, Trusted,
 };
 pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger, both_sides};
+pub use mark::{FolderMark, FolderNow, NotAMark};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};
@@ -105,20 +110,18 @@ pub struct Marks {
 /// then the last folder above it that is there counts.
 #[must_use]
 pub fn is_on_the_disk_of(place: &Path, folder: &ProjectRoot) -> bool {
-    let there = place.ancestors().find_map(identity::disk);
-    there.is_some() && there == identity::disk(folder.folder())
+    let there = place.ancestors().find_map(mark::number_of_disk);
+    there.is_some() && there == mark::number_of_disk(folder.folder())
 }
 
 impl Marks {
     /// Reads the marks of a project.
     #[must_use]
     pub fn of(root: &ProjectRoot) -> Self {
-        let folder = identity::of(root.folder());
+        let found = mark::identity(root.folder());
         Self {
-            is_sure: folder
-                .as_deref()
-                .is_some_and(|mark| identity::is_sure(root.folder(), mark)),
-            folder,
+            is_sure: found.as_ref().is_some_and(|(_, is_sure)| *is_sure),
+            folder: found.map(|(folder, _)| folder),
             id: match id::read(root) {
                 id::FoundId::Known(id) => Some(id.as_str().to_owned()),
                 id::FoundId::None | id::FoundId::Unreadable => None,
