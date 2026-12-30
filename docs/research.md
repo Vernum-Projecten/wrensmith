@@ -1121,10 +1121,11 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
 - On Ubuntu 22.04 with the software driver of Mesa 23.2.1 the window of the real app opens and stays black,
   from the AppImage and from the `.deb`. `vkcube` draws there, and the app draws on the newest Ubuntu of
-  GitHub. The log of the app names no error. The same app on the same computer draws on Wayland (sway
-  1.7), and on X11 when the server offers no transparent windows (`Xvfb -extension Composite`). So it is
-  what the open pull request for GPUI says: the software driver of Mesa before 24.0 draws nothing in a
-  window that can be transparent, and GPUI 0.3.0 always asks for one on X11. Its author tried a real card
+  GitHub. The log of the app names no error. An empty window of GPUI 0.3.0 is black too. The same app on the
+  same system draws on Wayland (sway), on X11 when the server offers no transparent windows
+  (`Xvfb -extension Composite`), and with Mesa 24.0.9 that we built there. So it is what the open pull
+  request for GPUI says: the software driver of Mesa before 24.0 draws nothing in a window that can be
+  transparent, and GPUI always asks for one on X11. Its author tried a real card
   only on another system. Tried on 2026-12-30. <https://github.com/zed-industries/gpui/pull/848>
 - `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
   with an error.
