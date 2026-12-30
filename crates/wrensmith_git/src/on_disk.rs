@@ -18,7 +18,7 @@ pub(crate) enum OnDisk {
 impl OnDisk {
     /// Looks at the place of a file, and lists at most so many files of a folder.
     pub(crate) fn at(path: &RepoPath, top: &Path, most: usize) -> Self {
-        let whole = path.foreign().raw();
+        let whole = &true_name(path.foreign().raw(), top);
         let mut above = PathBuf::new();
         for part in whole.components() {
             above.push(part);
@@ -64,4 +64,41 @@ impl OnDisk {
             Self::Folder(files) => files,
         }
     }
+}
+
+/// Returns the name that a file has on the disk.
+///
+/// macOS and Windows take `rock.glb` for `Rock.glb`, and Git can know the file by another case.
+#[cfg(any(target_os = "macos", windows))]
+pub(crate) fn true_name(path: &Path, top: &Path) -> PathBuf {
+    let find = || {
+        let place = top.join(path);
+        let whole = if place.symlink_metadata().ok()?.is_symlink() {
+            place
+                .parent()?
+                .canonicalize()
+                .ok()?
+                .join(place.file_name()?)
+        } else {
+            place.canonicalize().ok()?
+        };
+        let found = whole.strip_prefix(top.canonicalize().ok()?).ok()?;
+        let parts: Vec<_> = found.iter().collect();
+        // Git writes `/` on every system.
+        let found = PathBuf::from(parts.join(std::ffi::OsStr::new("/")));
+        is_same_name(&found, path).then_some(found)
+    };
+    find().unwrap_or_else(|| path.to_owned())
+}
+
+/// Returns the name that a file has on the disk. Another case is another file here.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) fn true_name(path: &Path, _top: &Path) -> PathBuf {
+    path.to_owned()
+}
+
+/// Says whether two names differ at most in upper and lower case.
+pub(crate) fn is_same_name(one: &Path, other: &Path) -> bool {
+    let small = |path: &Path| path.to_string_lossy().replace('\\', "/").to_lowercase();
+    one == other || cfg!(any(target_os = "macos", windows)) && small(one) == small(other)
 }

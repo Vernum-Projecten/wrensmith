@@ -464,3 +464,61 @@ fn only_the_commit_that_the_person_saw_is_replaced() -> Answer {
     assert_eq!(game.git(&["log", "--format=%s"])?, "Agent\nThe start");
     Ok(())
 }
+
+/// Some projects write a version or a list of changes into the commit that was just made.
+#[test]
+fn a_hook_that_changes_our_commit_is_a_part_of_it() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("version", "1")?;
+    game.save("A version")?;
+    game.hook(
+        "post-commit",
+        "[ -n \"$AGAIN\" ] && exit 0\nexport AGAIN=1\necho 2 > version\ngit add version\n\
+         git commit --quiet --amend --no-verify --no-edit",
+    )?;
+    game.write("mine", "x")?;
+    let repository = game.open()?;
+    let new = new_commit("Mine", whole(&repository.state(&quiet())?, &["mine"])?);
+    let committed = repository
+        .commit(&new, &quiet())
+        .map_err(|error| told(&error))?;
+    assert!(committed.left.is_none(), "{committed:?}");
+    assert_eq!(game.git(&["rev-parse", "HEAD"])?, committed.commit.as_str());
+    assert_eq!(game.committed("version")?, "2");
+    // The index knows what the hook added, so the next commit does not undo it.
+    assert_eq!(game.git(&["diff", "--cached", "--name-only"])?, "");
+    Ok(())
+}
+
+/// Somebody opens another branch in the moment in which our commit is taken back.
+#[cfg(unix)]
+#[test]
+fn a_commit_is_taken_back_from_its_own_branch() -> Answer {
+    let mut app = App::new()?;
+    let folder = app.game()?.folder;
+    let once = app.path("once").display().to_string();
+    app.between(&format!(
+        "case \"$*\" in *'commit --quiet --file'*) if mkdir '{once}' 2>/dev/null; then {AGENT}; fi;;\n\
+         *update-ref*) (unset GIT_REFLOG_ACTION; \"$git\" switch --quiet --create agents);; esac"
+    ))?;
+    let game = crate::support::Game { app: &app, folder };
+    game.write("mine", "mine\n")?;
+    let repository = game.open()?;
+    let new = new_commit("Mine", whole(&repository.state(&quiet())?, &["mine"])?);
+    let committed = repository.commit(&new, &quiet());
+    assert_eq!(
+        game.git(&["log", "--format=%s", "main"])?,
+        "Agent\nThe start"
+    );
+    // The new branch began at our commit, and stays as somebody made it.
+    assert_eq!(game.git(&["log", "-1", "--format=%s", "agents"])?, "Mine");
+    let left = committed.map_err(|error| told(&error))?.left;
+    let left = left.ok_or("nobody told about the other commit")?;
+    assert!(
+        matches!(left.problem(), Problem::Crossed(_)),
+        "{}",
+        told(&left)
+    );
+    Ok(())
+}

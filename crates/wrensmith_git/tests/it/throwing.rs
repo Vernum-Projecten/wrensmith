@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use wrensmith_git::{Choice, ChosenLines, GoingOn, InCheckpoint, Problem};
 
 use crate::changes::changes_of;
-use crate::support::{Answer, App, listed, problem, quiet, told, whole};
+use crate::support::{Answer, App, listed, problem, quiet, throw, told, whole};
 
 /// A checkpoint that has all files.
 pub(crate) struct Everything;
@@ -58,9 +58,7 @@ fn the_files_are_as_in_the_last_commit_again() -> Answer {
         "taken out",
     ];
     let what = whole(&repository.state(&quiet())?, &names)?;
-    repository
-        .throw_away(&what, false, &Everything, &quiet())
-        .map_err(|error| told(&error))?;
+    throw(&repository, &what, false, &Everything).map_err(|error| told(&error))?;
     let state = repository.state(&quiet())?;
     assert_eq!(listed(&state), ["stays Changed"]);
     assert_eq!(game.read("stays")?, "other");
@@ -84,12 +82,10 @@ fn single_lines_go_and_the_file_keeps_its_ends() -> Answer {
     lines.choose_line(0, 1, true);
     lines.choose_line(0, 2, true);
     let what = [Choice::Lines(lines)];
-    repository
-        .throw_away(&what, false, &Everything, &quiet())
-        .map_err(|error| told(&error))?;
+    throw(&repository, &what, false, &Everything).map_err(|error| told(&error))?;
     assert_eq!(game.read("file")?, "a\r\nb\r\nc\r\nd\r\n");
     // The file is another one now than the person saw.
-    let again = repository.throw_away(&what, false, &Everything, &quiet());
+    let again = throw(&repository, &what, false, &Everything);
     assert!(matches!(problem(again)?, Problem::ChangedMeanwhile(_)));
     assert_eq!(game.read("file")?, "a\r\nb\r\nc\r\nd\r\n");
     Ok(())
@@ -104,7 +100,7 @@ fn what_the_checkpoint_does_not_have_stays() -> Answer {
     let repository = game.open()?;
     let what = whole(&repository.state(&quiet())?, &["src/main.rs", "large.bin"])?;
     let checkpoint = AllBut("large.bin".into(), RefCell::default());
-    let thrown = repository.throw_away(&what, false, &checkpoint, &quiet());
+    let thrown = throw(&repository, &what, false, &checkpoint);
     let Problem::NotInCheckpoint(missing) = problem(thrown)? else {
         return Err("it is not in the checkpoint".into());
     };
@@ -122,7 +118,7 @@ fn what_the_checkpoint_does_not_have_stays() -> Answer {
     game.git(&["add", "src/main.rs"])?;
     game.write("src/main.rs", "again")?;
     let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
-    let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+    let thrown = throw(&repository, &what, false, &Everything);
     assert!(matches!(problem(thrown)?, Problem::IndexHasMore(_)));
     Ok(())
 }
@@ -139,7 +135,7 @@ fn nothing_outside_the_project_is_deleted_through_a_link() -> Answer {
     let what = whole(&repository.state(&quiet())?, &["new/file"])?;
     fs::remove_dir_all(game.folder.join("new"))?;
     std::os::unix::fs::symlink(app.path("elsewhere"), game.folder.join("new"))?;
-    let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+    let thrown = throw(&repository, &what, false, &Everything);
     assert!(matches!(problem(thrown)?, Problem::ChangedMeanwhile(_)));
     assert_eq!(fs::read_to_string(app.path("elsewhere/file"))?, "not mine");
     Ok(())
@@ -212,7 +208,7 @@ fn a_merge_is_left_with_a_checkpoint_only() -> Answer {
         let left = repository.leave(&checkpoint, &quiet());
         assert!(matches!(problem(left)?, Problem::NotInCheckpoint(_)));
         let what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
-        let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+        let thrown = throw(&repository, &what, false, &Everything);
         assert!(matches!(problem(thrown)?, Problem::Conflicts(_)));
         repository
             .leave(&Everything, &quiet())
@@ -257,7 +253,7 @@ fn what_stands_in_the_place_of_a_file_needs_the_checkpoint() -> Answer {
         let repository = game.open()?;
         let what = whole(&repository.state(&quiet())?, &[chosen])?;
         let checkpoint = AllBut(now.into(), RefCell::default());
-        let thrown = repository.throw_away(&what, true, &checkpoint, &quiet());
+        let thrown = throw(&repository, &what, true, &checkpoint);
         let Problem::NotInCheckpoint(missing) = problem(thrown)? else {
             return Err(format!("{now} is in no checkpoint").into());
         };
@@ -266,9 +262,7 @@ fn what_stands_in_the_place_of_a_file_needs_the_checkpoint() -> Answer {
             [now]
         );
         assert_eq!(game.read(now)?, "hours of work, and quite another text\n");
-        repository
-            .throw_away(&what, true, &Everything, &quiet())
-            .map_err(|error| told(&error))?;
+        throw(&repository, &what, true, &Everything).map_err(|error| told(&error))?;
         assert_eq!(game.read(old)?, text, "{old} {now} {chosen}");
     }
     Ok(())
@@ -330,8 +324,201 @@ fn what_is_saved_while_throwing_away_stays() -> Answer {
     lines.choose_part(0, true);
     let mut what = whole(&repository.state(&quiet())?, &["src/main.rs"])?;
     what.push(Choice::Lines(lines));
-    let thrown = repository.throw_away(&what, false, &Everything, &quiet());
+    let thrown = throw(&repository, &what, false, &Everything);
     assert!(matches!(problem(thrown)?, Problem::ChangedMeanwhile(files) if files.len() == 1));
     assert_eq!(game.read("lines")?, "A\nb\nc\nsaved\n");
+    Ok(())
+}
+
+/// macOS and Windows take both names for the same file.
+#[test]
+fn a_name_that_changed_only_in_its_case_comes_back() -> Answer {
+    for (old, new) in [("Rock.txt", "rock.txt"), ("Rocks/one", "rocks/one")] {
+        let app = App::new()?;
+        let game = app.game()?;
+        game.write(old, "stone\n".repeat(9))?;
+        game.save("A rock")?;
+        game.git(&["mv", old, "between"])?;
+        if old.contains('/') {
+            fs::remove_dir(game.folder.join("Rocks"))?;
+            fs::create_dir_all(game.folder.join("rocks"))?;
+        }
+        game.git(&["mv", "between", new])?;
+        let repository = game.open()?;
+        let what = whole(&repository.state(&quiet())?, &[new])?;
+        let checkpoint = ByName(repository.top().join(new));
+        throw(&repository, &what, false, &checkpoint).map_err(|error| told(&error))?;
+        let first = old.split('/').next().ok_or("a name")?;
+        let names = repository
+            .top()
+            .read_dir()?
+            .flatten()
+            .map(|entry| entry.file_name());
+        let names: Vec<String> = names
+            .map(|name| name.to_string_lossy().into_owned())
+            .collect();
+        assert!(names.iter().any(|name| name == first), "{names:?}");
+        assert_eq!(listed(&repository.state(&quiet())?), [""; 0]);
+    }
+    Ok(())
+}
+
+/// Has a single file, by the name that it has on the disk.
+struct ByName(PathBuf);
+
+impl InCheckpoint for ByName {
+    fn holds(&self, file: &Path, _now: &Path) -> bool {
+        file == self.0
+    }
+}
+
+/// Everything that goes has a name before the person says yes.
+#[test]
+fn the_question_names_every_file_that_goes() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("level", "old\n")?;
+    game.save("A level")?;
+    fs::remove_file(game.folder.join("level"))?;
+    game.write("level/one", "hours of work\n")?;
+    game.write("level/deep/two", "more\n")?;
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &["level"])?;
+    let question = repository.to_throw_away(what, false, &quiet())?;
+    let names = |paths: &[wrensmith_git::RepoPath]| -> Vec<String> {
+        paths.iter().map(ToString::to_string).collect()
+    };
+    assert_eq!(names(question.goes()), ["level/deep/two", "level/one"]);
+    assert_eq!(names(question.comes_back()), ["level"]);
+    // One more comes while the person reads the question.
+    game.write("level/three", "and more\n")?;
+    let thrown = repository.throw_away(&question, &Everything, &quiet());
+    let Problem::ChangedMeanwhile(unseen) = problem(thrown)? else {
+        return Err("nobody asked about that file".into());
+    };
+    assert_eq!(names(&unseen), ["level/three"]);
+    assert_eq!(game.read("level/one")?, "hours of work\n");
+    Ok(())
+}
+
+/// Ends the work in the middle, as a crash does.
+struct EndsAt {
+    answer: usize,
+    asked: std::cell::Cell<usize>,
+    /// Whether another program had `known` open and writes into it after it was compared.
+    writes: bool,
+}
+
+impl InCheckpoint for EndsAt {
+    fn holds(&self, file: &Path, now: &Path) -> bool {
+        self.asked.set(self.asked.get() + 1);
+        assert!(self.asked.get() != self.answer, "the app ends here");
+        if self.writes && file != now && file.ends_with("known") {
+            let content = fs::read_to_string(now).unwrap_or_default();
+            assert!(fs::write(now, content + "late\n").is_ok());
+        }
+        true
+    }
+}
+
+#[test]
+fn files_come_back_after_the_app_ended_in_the_middle() -> Answer {
+    let mut ended = 0;
+    for (writes, answers) in [(false, 1..9), (true, 7..8)] {
+        for answer in answers {
+            let app = App::new()?;
+            let game = app.game()?;
+            game.write("known", "old\n")?;
+            game.write("lines", "a\nb\nc\n")?;
+            game.save("Before")?;
+            game.write("known", "work\n")?;
+            game.write("lines", "A\nb\nc\n")?;
+            game.write("new/file", "more work\n")?;
+            let repository = game.open()?;
+            let changes = changes_of(&repository, "lines")?;
+            let mut lines = ChosenLines::none_of(changes).ok_or("no lines")?;
+            lines.choose_part(0, true);
+            let mut what = whole(&repository.state(&quiet())?, &["known", "new/file"])?;
+            what.push(Choice::Lines(lines));
+            let what = repository.to_throw_away(what, false, &quiet())?;
+            let checkpoint = EndsAt {
+                answer,
+                asked: std::cell::Cell::default(),
+                writes,
+            };
+            let thrown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                repository.throw_away(&what, &checkpoint, &quiet())
+            }));
+            if thrown.is_ok() {
+                continue;
+            }
+            let state = repository.state(&quiet())?;
+            let all = game.git(&["status", "--porcelain", "--untracked-files=all"])?;
+            assert!(!all.contains("wrensmith"), "{all}");
+            assert!(!listed(&state).iter().any(|file| file.contains("wrensmith")));
+            let commits = state
+                .files
+                .iter()
+                .map(|file| Choice::Whole(file.path.clone()));
+            let commits: Vec<Choice> = commits.collect();
+            // The first three answers come before any file moves.
+            if answer > 3 {
+                let [left] = state.left_behind.as_slice() else {
+                    return Err(format!("{answer}: {:?}", state.left_behind).into());
+                };
+                ended += 1;
+                assert_eq!(left.files.len(), 3);
+                assert_eq!(repository.put_back(left, &quiet())?, []);
+                assert!(!left.folder.exists());
+            } else {
+                assert_eq!(state.left_behind, []);
+                assert_eq!(commits.len(), 3);
+            }
+            let late = if writes { "late\n" } else { "" };
+            assert_eq!(game.read("known")?, format!("work\n{late}"));
+            assert_eq!(game.read("lines")?, "A\nb\nc\n");
+            assert_eq!(game.read("new/file")?, "more work\n");
+            assert_eq!(repository.state(&quiet())?.left_behind, []);
+        }
+    }
+    assert_eq!(ended, 4);
+    Ok(())
+}
+
+/// Somebody wrote the file again before the older one could come back.
+#[test]
+fn a_file_that_was_written_again_stays_beside_the_older_one() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("new", "older\n")?;
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &["new"])?;
+    let what = repository.to_throw_away(what, false, &quiet())?;
+    let checkpoint = EndsAt {
+        answer: 2,
+        asked: std::cell::Cell::default(),
+        writes: false,
+    };
+    let thrown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        repository.throw_away(&what, &checkpoint, &quiet())
+    }));
+    assert!(thrown.is_err());
+    game.write("new", "newer\n")?;
+    let left = repository.state(&quiet())?.left_behind.remove(0);
+    let taken = repository.put_back(&left, &quiet())?;
+    assert_eq!(
+        taken.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["new"]
+    );
+    assert_eq!(game.read("new")?, "newer\n");
+    assert_eq!(
+        fs::read_to_string(left.folder.join("files/new"))?,
+        "older\n"
+    );
+    let gone = AllBut("new".into(), RefCell::default());
+    let refused = repository.throw_away_the_rest(&left, &gone);
+    assert!(matches!(problem(refused)?, Problem::NotInCheckpoint(_)));
+    repository.throw_away_the_rest(&left, &Everything)?;
+    assert_eq!(repository.state(&quiet())?.left_behind, []);
     Ok(())
 }

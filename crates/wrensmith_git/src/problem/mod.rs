@@ -12,6 +12,7 @@ mod reader;
 use std::io;
 
 use wrensmith_process::{NotForGit, RequestError, StartError};
+use wrensmith_project::SaveError;
 use wrensmith_project::trust::TrustEnded;
 
 pub use kinds::{NextStep, Problem};
@@ -72,8 +73,31 @@ impl From<Problem> for GitError {
 
 impl From<io::Error> for GitError {
     fn from(error: io::Error) -> Self {
-        Problem::Files(error).into()
+        if is_no_room(&error) {
+            Problem::DiskFull.into()
+        } else {
+            Problem::Files(error).into()
+        }
     }
+}
+
+impl From<SaveError> for GitError {
+    fn from(error: SaveError) -> Self {
+        let cause = std::error::Error::source(&error);
+        let cause = cause.and_then(|cause| cause.downcast_ref::<io::Error>());
+        if cause.is_some_and(is_no_room) {
+            Problem::DiskFull.into()
+        } else {
+            Problem::NotSaved(error).into()
+        }
+    }
+}
+
+fn is_no_room(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
 }
 
 impl From<RequestError> for GitError {

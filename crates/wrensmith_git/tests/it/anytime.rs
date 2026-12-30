@@ -18,7 +18,7 @@ use proptest::prelude::*;
 use wrensmith_git::{Choice, ChosenLines, GitError, InCheckpoint, Problem, Repository};
 
 use crate::changes::changes_of;
-use crate::support::{Answer, App, Game, new_commit, quiet, told, whole};
+use crate::support::{Answer, App, Game, new_commit, quiet, throw, told, whole};
 
 /// The files as they were in one moment, with a comparison as the real checkpoints have to do it.
 struct Recorded {
@@ -214,7 +214,7 @@ fn throw_away_while_somebody_writes(writes: &[Write]) -> Answer {
     let checkpoint = Recorded::now(&FILES.map(|name| top.join(name)));
     let (thrown, last) = thread::scope(|scope| {
         let editor = scope.spawn(|| write_on(top, writes));
-        let thrown = repository.throw_away(&what, false, &checkpoint, &quiet());
+        let thrown = throw(&repository, &what, false, &checkpoint);
         (thrown, editor.join())
     });
     let last = last.map_err(|_panic| "the writer failed")?;
@@ -240,7 +240,7 @@ fn a_file_that_is_written_right_after_a_look_is_not_lost() -> Answer {
             let what = chosen(&repository, &game)?;
             let mut checkpoint = Recorded::now(&FILES.map(|name| top.join(name)));
             checkpoint.then = Some((at, late));
-            let thrown = repository.throw_away(&what, false, &checkpoint, &quiet());
+            let thrown = throw(&repository, &what, false, &checkpoint);
             let Some((place, mark)) = checkpoint.late.take() else {
                 assert!(thrown.is_ok(), "{thrown:?}");
                 assert!(at > 6, "only {at} answers");

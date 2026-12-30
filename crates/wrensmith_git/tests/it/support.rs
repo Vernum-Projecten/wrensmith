@@ -14,8 +14,8 @@ use std::sync::Arc;
 use wrensmith_build::computer::Places;
 use wrensmith_git::ask::{Begin, Question, Ready, answer_for_git};
 use wrensmith_git::{
-    Change, ChangedFile, Choice, GitError, GitProgram, NewCommit, News, Problem, Progress,
-    Repository, Setup, State, Watch,
+    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, NewCommit, News, Problem,
+    Progress, Repository, Setup, State, Watch,
 };
 use wrensmith_process::{Environment, Programs};
 use wrensmith_project::look::look_at;
@@ -370,4 +370,15 @@ impl<'a> Ears<'a> {
             other => self.questions.borrow_mut().push(format!("{other:?}")),
         }
     }
+}
+
+/// Throws changes away after a yes to everything that goes.
+pub(crate) fn throw(
+    repository: &Repository,
+    what: &[Choice],
+    index_can_go: bool,
+    checkpoint: &impl InCheckpoint,
+) -> Result<(), GitError> {
+    let what = repository.to_throw_away(what.to_vec(), index_can_go, &quiet())?;
+    repository.throw_away(&what, checkpoint, &quiet())
 }

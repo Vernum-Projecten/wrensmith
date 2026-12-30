@@ -10,7 +10,9 @@ use wrensmith_git::{
     BranchName, Change, Choice, Gone, Join, Place, Problem, Pulled, Repository, WithoutBranch,
 };
 
-use crate::support::{Answer, App, Game, file, listed, new_commit, problem, quiet, told, whole};
+use crate::support::{
+    Answer, App, Game, file, listed, new_commit, problem, quiet, throw, told, whole,
+};
 use crate::throwing::Everything;
 
 /// Makes a repository whose settings name a program for everything that Git starts by itself.
@@ -241,9 +243,7 @@ fn branches_and_servers_start_no_program_of_a_nested_repository() -> Answer {
     game.write("src/main.rs", "bad\n")?;
     game.write("bad", "bad\n")?;
     let what = whole(&repository.state(&quiet())?, &["src/main.rs", "bad"])?;
-    repository
-        .throw_away(&what, false, &Everything, &quiet())
-        .map_err(|error| told(&error))?;
+    throw(&repository, &what, false, &Everything).map_err(|error| told(&error))?;
     is_silent(&app, "throwing away")?;
     repository.tidy(&quiet()).map_err(|error| told(&error))?;
     is_silent(&app, "tidying")?;

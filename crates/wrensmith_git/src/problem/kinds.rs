@@ -98,6 +98,10 @@ pub enum Problem {
     /// project now, and in no other place.
     #[error("files changed while they were thrown away, and lie in {} now", .0.display())]
     KeptElsewhere(PathBuf),
+    /// These files lie on another disk than the first folder of the repository, and cannot be exchanged in
+    /// one step there. Nothing changed. Throw them away in the program that they belong to.
+    #[error("files of the project lie on another disk")]
+    OnAnotherDisk(Vec<RepoPath>),
     /// Another program made this commit in the same moment, and one of the two commits takes the other
     /// back. Both are in the history, and the files on the disk are as they were.
     #[error(
@@ -333,6 +337,7 @@ impl Problem {
             | Self::OnlyWhole(_)
             | Self::NotInCheckpoint(_)
             | Self::KeptElsewhere(_)
+            | Self::OnAnotherDisk(_)
             | Self::NotMerged { .. }
             | Self::BranchInUse(_)
             | Self::Unrelated => NextStep::Nothing,

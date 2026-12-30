@@ -1,0 +1,214 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::collections::BTreeSet;
+use std::fs;
+
+use crate::changes::{Choice, ChosenLines, HowMuch};
+use crate::commit::check;
+use crate::names::RepoPath;
+use crate::on_disk::{OnDisk, is_same_name};
+use crate::problem::{GitError, Problem};
+use crate::repository::Repository;
+use crate::run::Watch;
+use crate::state::{Change, ChangedFile, FileKind, InIndex};
+
+/// Changes to throw away, with everything that goes. Show it to the person, and give it to
+/// [`Repository::throw_away`] after a yes.
+#[derive(Clone, Debug)]
+pub struct ToThrowAway {
+    choices: Vec<Choice>,
+    index_can_go: bool,
+    goes: Vec<RepoPath>,
+    comes_back: Vec<RepoPath>,
+}
+
+impl ToThrowAway {
+    /// Returns every file that is deleted or gets other content, also ones that nobody chose. When `level`
+    /// comes back as a file and is a folder now, all files in it go.
+    #[must_use]
+    pub fn goes(&self) -> &[RepoPath] {
+        &self.goes
+    }
+
+    /// Returns the files that come back whole from the last commit.
+    #[must_use]
+    pub fn comes_back(&self) -> &[RepoPath] {
+        &self.comes_back
+    }
+
+    pub(super) fn choices(&self) -> &[Choice] {
+        &self.choices
+    }
+
+    pub(super) const fn index_can_go(&self) -> bool {
+        self.index_can_go
+    }
+
+    pub(super) fn names(&self, path: &RepoPath) -> bool {
+        self.goes.contains(path)
+    }
+}
+
+/// What goes and what comes when changes are thrown away.
+#[derive(Debug)]
+pub(super) struct Plan {
+    /// What stands where something changes, by its name on the disk.
+    pub(super) leaving: BTreeSet<RepoPath>,
+    /// Files that only the index has to forget.
+    pub(super) known: Vec<RepoPath>,
+    /// Files that come back from the last commit.
+    pub(super) back: Vec<RepoPath>,
+    /// Their contents in the last commit.
+    before: Vec<crate::names::CommitId>,
+    pub(super) contents: Vec<NewLines>,
+}
+
+/// A file with some of its lines thrown away.
+#[derive(Debug)]
+pub(super) struct NewLines {
+    pub(super) path: RepoPath,
+    pub(super) old: Vec<u8>,
+    pub(super) new: Vec<u8>,
+}
+
+impl Plan {
+    /// Returns every file that is not the same afterwards.
+    pub(super) fn goes(&self) -> impl Iterator<Item = &RepoPath> {
+        self.leaving.iter()
+    }
+
+    pub(super) fn all(&self) -> impl Iterator<Item = &RepoPath> {
+        self.leaving.iter().chain(&self.back)
+    }
+
+    /// Returns the numbers of the contents that come back, one in each line.
+    pub(super) fn contents_of_git(&self) -> Vec<u8> {
+        self.before
+            .iter()
+            .flat_map(|id| format!("{id}\n").into_bytes())
+            .collect()
+    }
+}
+
+impl Repository {
+    /// Finds out what goes when changes are thrown away. It changes nothing.
+    ///
+    /// `index_can_go` says that a version may go that only the index has.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Problem::IndexHasMore`] when the index has such a version, [`Problem::Conflicts`],
+    /// [`Problem::AnotherRepository`], [`Problem::ChangedMeanwhile`] or another problem.
+    pub fn to_throw_away(
+        &self,
+        what: Vec<Choice>,
+        index_can_go: bool,
+        watch: &Watch<'_>,
+    ) -> Result<ToThrowAway, GitError> {
+        let plan = self.plan(&what, index_can_go, watch)?;
+        Ok(ToThrowAway {
+            goes: plan.goes().cloned().collect(),
+            comes_back: plan.back,
+            choices: what,
+            index_can_go,
+        })
+    }
+
+    pub(super) fn plan(
+        &self,
+        what: &[Choice],
+        index_can_go: bool,
+        watch: &Watch<'_>,
+    ) -> Result<Plan, GitError> {
+        let state = self.state(watch)?;
+        let chosen = check(&state, what, index_can_go)?;
+        let of = |is: &dyn Fn(&ChangedFile) -> bool| -> Vec<RepoPath> {
+            let files = chosen.iter().map(|(file, _)| *file);
+            files
+                .filter(|file| is(file))
+                .map(|file| file.path.clone())
+                .collect()
+        };
+        let conflicts = of(&|file| matches!(file.change, Change::Conflict(_)));
+        if !conflicts.is_empty() {
+            return Err(Problem::Conflicts(conflicts).into());
+        }
+        let others = of(&|file| file.kind == FileKind::Repository);
+        if !others.is_empty() {
+            return Err(Problem::AnotherRepository(others).into());
+        }
+        let mut plan = Plan {
+            leaving: BTreeSet::new(),
+            known: Vec::new(),
+            back: Vec::new(),
+            before: Vec::new(),
+            contents: Vec::new(),
+        };
+        let mut gone = Vec::new();
+        for (file, choice) in &chosen {
+            if let Choice::Lines(lines) = choice {
+                let lines = self.without_lines(file, lines)?;
+                gone.push(lines.path.clone());
+                plan.contents.push(lines);
+                continue;
+            }
+            let is_new = match &file.change {
+                Change::New | Change::OnlyInIndex => true,
+                Change::Moved { from } => {
+                    plan.back.push(from.clone());
+                    true
+                }
+                _ => {
+                    plan.back.push(file.path.clone());
+                    false
+                }
+            };
+            if is_new && file.change != Change::OnlyInIndex {
+                gone.push(file.path.clone());
+            }
+            if is_new && file.index != InIndex::Nothing {
+                plan.known.push(file.path.clone());
+            }
+            plan.before.extend(file.before.clone());
+        }
+        // What stands there goes. That can be another file than the one that comes back.
+        for path in &gone {
+            match OnDisk::at(path, self.top(), 1) {
+                OnDisk::Nothing => {}
+                OnDisk::File(file) if is_same_name(file.foreign().raw(), path.foreign().raw()) => {
+                    plan.leaving.insert(file);
+                }
+                // A folder came there, or one on the way is a link now and leads somewhere else.
+                _ => return Err(Problem::ChangedMeanwhile(vec![path.clone()]).into()),
+            }
+        }
+        for path in &plan.back {
+            plan.leaving
+                .extend(OnDisk::at(path, self.top(), usize::MAX).files());
+        }
+        Ok(plan)
+    }
+
+    /// Returns what a file is without the chosen lines.
+    fn without_lines(&self, file: &ChangedFile, lines: &ChosenLines) -> Result<NewLines, GitError> {
+        let path = file.path.clone();
+        if lines.all() == HowMuch::Nothing {
+            return Err(Problem::NothingChosen.into());
+        }
+        if lines.changes().new.is_none() {
+            return Err(Problem::OnlyWhole(vec![path]).into());
+        }
+        let place = path.below(self.top());
+        let place = place.filter(|place| place.symlink_metadata().is_ok_and(|file| file.is_file()));
+        let changed = || Problem::ChangedMeanwhile(vec![path.clone()]);
+        let old = fs::read(place.ok_or_else(changed)?)?;
+        let new = lines.taken_from(&old).ok_or_else(changed)?;
+        // The disk can have the name in another case.
+        let path = match OnDisk::at(&path, self.top(), 1) {
+            OnDisk::File(file) => file,
+            _ => path,
+        };
+        Ok(NewLines { path, old, new })
+    }
+}

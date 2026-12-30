@@ -69,6 +69,11 @@ to sign in to GitHub and GitLab.
       the app is killed.
     - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
       it, and what is written in that short moment can be lost.
+    - Everything that comes back is written into that folder first. A full disk and a filter that fails show
+      before a file moves. The folder has a `.gitignore` of its own that covers all of it, and a lock that
+      ends with the app. After a crash the app finds it and offers the files.
+    - The person sees each file that goes, also ones that nobody chose, as in a folder that has the place of a
+      file. A file on another disk inside the project is not thrown away, because moving it is not one step.
 
 The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
 and lists of projects in phase 2. Merging and pull requests in phase 3.

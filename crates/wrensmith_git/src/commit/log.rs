@@ -6,6 +6,9 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::SystemTime;
 
+use wrensmith_process::Word;
+use wrensmith_project::Foreign;
+
 use crate::names::CommitId;
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
@@ -17,6 +20,8 @@ pub(super) struct Made {
     pub(super) commit: CommitId,
     /// Where `HEAD` was in the moment when it moved to this commit. Git compares that under a lock.
     pub(super) before: Option<CommitId>,
+    /// The name of our entries in the logs.
+    name: String,
     pub(super) words: Words,
 }
 
@@ -40,10 +45,11 @@ impl Repository {
             }
         });
         let watch = watch.without_stop();
-        match (self.entry(&name, &watch), done) {
+        match (self.entry("HEAD", &name, &watch), done) {
             (Ok(Some((before, commit))), Ok(words)) => Ok(Made {
                 commit,
                 before,
+                name,
                 words,
             }),
             // Git writes the log first and moves the branch after that, so it can have ended between.
@@ -51,6 +57,7 @@ impl Repository {
                 Ok(Made {
                     commit,
                     before,
+                    name,
                     words: error.words().clone(),
                 })
             }
@@ -59,32 +66,42 @@ impl Repository {
         }
     }
 
-    /// Returns where `HEAD` was before and after the entry with this name.
+    /// Returns where a branch or `HEAD` was before our first entry in its log, and after our last one.
+    ///
+    /// A hook that runs after a commit can change that commit again, and its Git takes over our name.
     fn entry(
         &self,
+        of: &str,
         name: &str,
         watch: &Watch<'_>,
     ) -> Result<Option<(Option<CommitId>, CommitId)>, GitError> {
         if !self.shared().join("reftable").exists() {
+            let around = if of == "HEAD" {
+                self.inside()
+            } else {
+                self.shared()
+            };
             let mut text = Vec::new();
-            let mut file = File::open(self.inside().join("logs").join("HEAD"))?;
+            let mut file = File::open(around.join("logs").join(of))?;
             let start = file.metadata()?.len().saturating_sub(MOST);
             file.seek(SeekFrom::Start(start))?;
             // Others can write on while this reads.
             file.take(2 * MOST).read_to_end(&mut text)?;
             return Ok(find(&String::from_utf8_lossy(&text), name));
         }
-        // With tables there is no such file. The next line is the entry before.
+        // With tables there is no such file. The newest entry comes first here.
         let order = Order::look(&["log", "--walk-reflogs", "--max-count=500"]);
-        let order = order.fixed("--format=%H %gs").fixed("HEAD").fixed("--");
-        let answer = self.ask(order, watch)?;
+        let order = order.fixed("--format=%H %gs");
+        let of = Word::name(&Foreign::<String>::from(of))?;
+        let answer = self.ask(order.word(of).fixed("--"), watch)?;
         let answer = String::from_utf8_lossy(&answer);
         let lines: Vec<(&str, &str)> = answer.lines().filter_map(|l| l.split_once(' ')).collect();
-        let place = lines.iter().rposition(|(_, title)| title.starts_with(name));
-        let mut from = lines.into_iter().skip(place.unwrap_or(usize::MAX));
-        let commit = from.next().and_then(|(commit, _)| CommitId::read(commit));
-        let before = from.next().and_then(|(commit, _)| CommitId::read(commit));
-        Ok(commit.map(|commit| (before, commit)))
+        let is_ours = |(_, title): &(&str, &str)| title.starts_with(name);
+        let last = lines.iter().find(|line| is_ours(line));
+        let before = lines.iter().rposition(is_ours);
+        let before = before.and_then(|first| lines.get(first.checked_add(1)?));
+        let read = |line: Option<&(&str, &str)>| line.and_then(|(id, _)| CommitId::read(id));
+        Ok(read(last).map(|commit| (read(before), commit)))
     }
 
     fn leads_to(&self, commit: &CommitId, watch: &Watch<'_>) -> Result<bool, GitError> {
@@ -96,37 +113,61 @@ impl Repository {
     /// Takes our commit away again, when nothing came after it. Then this is an error, and otherwise it
     /// returns what to tell beside the commit.
     pub(super) fn take_back(&self, made: &Made, watch: &Watch<'_>) -> Result<GitError, GitError> {
+        let crossed = |commit: &CommitId| Ok(Problem::Crossed(commit.clone()).into());
         let Some(before) = &made.before else {
-            return Ok(Problem::Crossed(made.commit.clone()).into());
+            return crossed(&made.commit);
+        };
+        let Some(went_to) = self.went_to(made, watch)? else {
+            return crossed(before);
         };
         // Git compares the last word with the present commit under its lock.
         // https://git-scm.com/docs/git-update-ref
-        let order = Order::work(&[
-            "update-ref",
-            "-m",
-            "reset: another commit came first",
-            "HEAD",
-        ]);
+        let order = Order::work(&["update-ref", "--no-deref", "-m"])
+            .fixed("reset: another commit came first")
+            .word(Word::name(&Foreign::<String>::from(went_to))?);
         let order = order.word(before.word()).word(made.commit.word());
-        if self.run(order, watch)?.ended.went_well() {
+        let is_back = self.run(order, watch)?.ended.went_well();
+        // Somebody can have made another branch from our commit, and work there now.
+        if is_back && !self.leads_to(&made.commit, watch)? {
             Err(Problem::ChangedMeanwhile(Vec::new()).into())
         } else {
-            Ok(Problem::Crossed(before.clone()).into())
+            crossed(before)
         }
+    }
+
+    /// Returns the full name of the branch that our commit went to, as long as it is the last one there.
+    ///
+    /// `HEAD` can stand for another branch by now. Only the right one has our name in its log.
+    fn went_to(&self, made: &Made, watch: &Watch<'_>) -> Result<Option<String>, GitError> {
+        let order = Order::look(&["for-each-ref", "--format=%(refname)", "--points-at"]);
+        let order = order.word(made.commit.word()).fixed("refs/heads/");
+        let names = self.ask(order, watch)?;
+        for name in String::from_utf8_lossy(&names).lines() {
+            if let Ok(Some(_)) = self.entry(name, &made.name, watch) {
+                return Ok(Some(name.to_owned()));
+            }
+        }
+        // Without a branch the commit went to `HEAD` itself.
+        let order = Order::look(&["symbolic-ref", "--quiet", "HEAD"]);
+        let has_branch = self.run(order, watch)?.ended.went_well();
+        Ok((!has_branch).then(|| "HEAD".to_owned()))
     }
 }
 
-/// Finds the first entry with this name.
+/// Finds what was before the first entry with this name, and after the last one.
 ///
 /// <https://git-scm.com/docs/git-update-ref#_logging_updates>
 fn find(log: &str, name: &str) -> Option<(Option<CommitId>, CommitId)> {
-    log.lines().find_map(|line| {
+    let mut ours = log.lines().filter_map(|line| {
         let (numbers, message) = line.split_once('\t')?;
         let mut numbers = message.starts_with(name).then(|| numbers.split(' '))?;
         let before = CommitId::read(numbers.next()?)?;
         let commit = CommitId::read(numbers.next()?)?;
         Some(((!before.is_nothing()).then_some(before), commit))
-    })
+    });
+    let (before, commit) = ours.next()?;
+    let commit = ours.next_back().map_or(commit, |(_, last)| last);
+    Some((before, commit))
 }
 
 /// Makes a name that no other entry has. The person sees it in `git reflog`.
@@ -151,12 +192,15 @@ mod tests {
         let log = format!(
             "{zero} {one} Ann <a@b> 1 +0000\tcommit (Wrensmith a): One\n\
              {one} {two} Ann <a@b> 2 +0000\tcommit (Wrensmith b): Two\n\
-             {two} {one} Ann <a@b> 3 +0000\treset: moving to HEAD~1\n"
+             {two} {one} Ann <a@b> 3 +0000\treset: moving to HEAD~1\n\
+             {one} {two} Ann <a@b> 4 +0000\tcommit (Wrensmith d): Four\n\
+             {two} {zero} Ann <a@b> 4 +0000\tcommit (Wrensmith d): Four, by a hook\n"
         );
         let id = |text: &str| CommitId::read(text);
         let found = |name| find(&log, name).map(|(before, commit)| (before, Some(commit)));
         assert_eq!(found("commit (Wrensmith a)"), Some((None, id(&one))));
         assert_eq!(found("commit (Wrensmith b)"), Some((id(&one), id(&two))));
+        assert_eq!(found("commit (Wrensmith d)"), Some((id(&one), id(&zero))));
         assert_eq!(found("commit (Wrensmith c)"), None);
     }
 

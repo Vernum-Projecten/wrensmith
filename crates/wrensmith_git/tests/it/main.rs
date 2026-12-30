@@ -15,6 +15,8 @@ mod branches;
 mod changes;
 mod commit;
 mod copy;
+#[cfg(target_os = "macos")]
+mod disks;
 mod names;
 mod nested;
 mod servers;
