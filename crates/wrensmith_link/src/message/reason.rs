@@ -162,6 +162,47 @@ pub enum ReasonCode {
     GraphicsFailed,
     /// The system does not give the engine what it needs. Its value is what the system said.
     SystemRefused,
+    /// The view shows these relationships as if they were `Children`. Its values are their names.
+    ShownAsChildren,
+    /// The text of an edit is no scene, part or value. Its value is the sign that is wrong.
+    TextRefused,
+    /// The scene has no such thing. Its value is its number.
+    ThingGone,
+    /// The thing has no such part. Its value is the number of the thing.
+    PartGone,
+    /// The thing has this part already. Its value is the number of the thing.
+    PartIsThere,
+    /// The text is no component, no template and no other scene.
+    NotAPart,
+    /// The text is no type for a list of things.
+    NotARelationship,
+    /// Another thing has the same name, and something points to it. Its value is the number of that
+    /// other thing.
+    NameIsTaken,
+    /// Something points to the thing by its name. Its value is the number of the thing.
+    NameIsNeeded,
+    /// The part has no values, because it is a name or another scene.
+    NoValues,
+    /// The way to a value leads to nothing. Its value is how many steps of it are right.
+    NoSuchValue,
+    /// The file leaves out the values around this one, and the engine does not know them, because it
+    /// does not know the type. Its value is how many steps are there.
+    ValuesAroundUnknown,
+    /// Only the last value without a name can be left out.
+    NotTheLast,
+    /// A thing cannot move into itself.
+    IntoItself,
+    /// The command names nothing to change.
+    NothingNamed,
+    /// The list of undo did not fit the scene and is empty now. The scene is whole.
+    UndoLost,
+    /// The unsaved edits that a crash left are damaged, so the scene comes from its file.
+    WorkDamaged,
+    /// A newer version kept the unsaved edits of this scene. They stay where they are, and this
+    /// version keeps none for it.
+    WorkFromNewer,
+    /// The unsaved edits of this scene cannot be kept for a crash. Its value is what the system said.
+    WorkNotKept,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,

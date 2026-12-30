@@ -56,6 +56,38 @@ pub enum Refusal {
     /// The scene is not open.
     #[error("the scene is not open")]
     SceneNotOpen,
+    /// The scene has no such thing.
+    #[error("the thing is not in the scene")]
+    NoSuchThing,
+    /// An edit did not work, so nothing of the command counts.
+    #[error("the scene was not changed")]
+    EditRefused {
+        /// Which edit it was, counted from 0.
+        edit: u32,
+        /// Why, in English.
+        problem: Text,
+        /// The line in the text that was given, when that text is wrong.
+        #[serde(default)]
+        line: Option<u32>,
+        /// Why, for an app that speaks another language and for an agent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
+    },
+    /// Another program changed the file of the scene, so it was not saved.
+    #[error("another program changed the file")]
+    FileChanged,
+    /// The scene could not be saved. The old file is whole.
+    #[error("the scene cannot be saved")]
+    NotSaved {
+        /// Why, in English.
+        problem: Text,
+        /// The same for an app that speaks another language.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<Reason>,
+    },
+    /// The file of the scene waits for no answer.
+    #[error("nobody asked this")]
+    NothingAsked,
     /// A reason that this version does not know.
     #[serde(skip)]
     #[error("the engine refused for a reason that this version does not know")]

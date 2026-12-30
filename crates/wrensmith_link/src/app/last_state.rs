@@ -5,13 +5,14 @@ use std::collections::VecDeque;
 
 use crate::message::{
     AnyQuestion, CloseScene, InputNumber, LoadScene, PathInProject, ProjectFolder, Refusal,
-    ViewSize,
+    ViewSize, WorkFolder,
 };
 
 /// What is open in the engine, as far as the app knows.
 ///
 /// The app keeps it by itself while it asks things, so it is still there after a crash. The
-/// changes in a scene are not in it.
+/// unsaved edits of a scene are not in it. The engine keeps them in the folder of
+/// [`KeepWork`](crate::message::KeepWork), and they come back when the scene opens again.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LastState {
     /// What was open before the first of `steps`.
@@ -22,6 +23,7 @@ pub struct LastState {
     /// What is open after all of them.
     after: Open,
     view: Option<ViewSize>,
+    work: Option<WorkFolder>,
     /// The scenes that were loaded a moment ago.
     fresh: Vec<Fresh>,
     /// The scene that the engine named as the reason for its end.
@@ -142,6 +144,12 @@ impl LastState {
         self.view
     }
 
+    /// Returns the folder where the engine keeps unsaved edits.
+    #[must_use]
+    pub const fn work(&self) -> Option<&WorkFolder> {
+        self.work.as_ref()
+    }
+
     /// Notes that the engine ends because of this scene.
     pub(super) fn blame(&mut self, scene: PathInProject) {
         self.blamed = Some(scene);
@@ -153,12 +161,18 @@ impl LastState {
 
     /// Notes a question that goes to the engine. The numbers come in their order.
     pub(super) fn asks(&mut self, number: u64, question: &AnyQuestion) {
-        if !matches!(question, AnyQuestion::End(_)) {
-            self.add(Step::Asked {
+        match question {
+            AnyQuestion::KeepWork(question) => self.work = Some(question.folder.clone()),
+            AnyQuestion::OpenProject(_)
+            | AnyQuestion::CloseProject(_)
+            | AnyQuestion::LoadScene(_)
+            | AnyQuestion::CloseScene(_) => self.add(Step::Asked {
                 number,
                 question: question.clone(),
                 ended: None,
-            });
+            }),
+            // These change nothing about what is open.
+            _ => {}
         }
     }
 
@@ -287,10 +301,9 @@ impl Open {
             }
             // Taking it back changes nothing, so what was planned or open stays that.
             (AnyQuestion::LoadScene(_), Some(Ended::TakenBack))
-            | (
-                AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_) | AnyQuestion::End(_),
-                _,
-            ) => {}
+            | (AnyQuestion::CloseProject(_) | AnyQuestion::CloseScene(_), _) => {}
+            // `asks` keeps no other question.
+            _ => {}
         }
     }
 

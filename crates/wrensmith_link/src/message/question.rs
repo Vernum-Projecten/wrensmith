@@ -6,6 +6,11 @@ use std::fmt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::scene::{
+    AnswerFileChange, CopiedThings, CopyThings, EditScene, ForgetWork, GoToStep, KeepWork,
+    ListSteps, ListThings, LookAtScene, ReadThing, Redo, SaveScene, SceneEdited, SceneState, Steps,
+    ThingContent, Things, Undo,
+};
 use super::{PathInProject, ProjectFolder};
 use crate::engine::{Reply, ReplySlip};
 
@@ -78,6 +83,19 @@ questions! {
     LoadScene => Done, "load_scene";
     CloseScene => Done, "close_scene";
     End => Done, "end";
+    EditScene => SceneEdited, "edit_scene";
+    Undo => SceneEdited, "undo";
+    Redo => SceneEdited, "redo";
+    GoToStep => SceneEdited, "go_to_step";
+    LookAtScene => SceneState, "look_at_scene";
+    SaveScene => SceneState, "save_scene";
+    AnswerFileChange => SceneEdited, "answer_file_change";
+    ListThings => Things, "list_things";
+    ReadThing => ThingContent, "read_thing";
+    CopyThings => CopiedThings, "copy_things";
+    ListSteps => Steps, "list_steps";
+    KeepWork => Done, "keep_work";
+    ForgetWork => Done, "forget_work";
 }
 
 /// It worked, and there is nothing more to say.

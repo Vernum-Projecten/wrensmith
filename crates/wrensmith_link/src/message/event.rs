@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{PathInProject, Reason, Text};
+use super::{PathInProject, Reason, SceneChanges, SceneState, Text};
 
 /// What the engine tells by itself.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -30,6 +30,16 @@ pub enum Event {
     Preparing {
         /// Whether that goes on. When it is over, the next picture is complete.
         goes_on: bool,
+    },
+    /// A scene that is open is different, or stands differently. It comes for every edit, undo, save
+    /// and change of the file, whoever made it, and when a scene comes into the engine.
+    SceneChanged {
+        /// The file of the scene.
+        scene: PathInProject,
+        /// What is different in it.
+        changes: SceneChanges,
+        /// How it stands now.
+        state: SceneState,
     },
 }
 

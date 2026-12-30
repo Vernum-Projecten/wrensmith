@@ -35,7 +35,11 @@ pub(super) struct Sample {
     renew: fn(&[u8]) -> Option<Vec<u8>>,
 }
 
-fn sample<T: Serialize + DeserializeOwned>(name: &'static str, kind: Kind, value: &T) -> Sample {
+pub(super) fn sample<T: Serialize + DeserializeOwned>(
+    name: &'static str,
+    kind: Kind,
+    value: &T,
+) -> Sample {
     Sample {
         name,
         kind,
@@ -45,11 +49,11 @@ fn sample<T: Serialize + DeserializeOwned>(name: &'static str, kind: Kind, value
     }
 }
 
-fn question<Q: Question>(question: Q) -> Sample {
+pub(super) fn question<Q: Question>(question: Q) -> Sample {
     sample(Q::NAME, Kind::Question, &question.into_any())
 }
 
-fn path(text: &str) -> PathInProject {
+pub(super) fn path(text: &str) -> PathInProject {
     text.to_owned().try_into().expect("a path")
 }
 
@@ -61,15 +65,22 @@ fn point(x: f32, y: f32) -> Point {
     Point::new(x, y).expect("a place")
 }
 
-fn text(text: &str) -> Text {
+pub(super) fn text(text: &str) -> Text {
     Text::new(text).expect("a short text")
 }
 
 pub(super) fn samples() -> Vec<Sample> {
-    [greetings(), questions(), inputs(), from_the_engine()]
-        .into_iter()
-        .flatten()
-        .collect()
+    let scenes = super::recorded_scenes::samples();
+    [
+        greetings(),
+        questions(),
+        inputs(),
+        from_the_engine(),
+        scenes,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn greetings() -> Vec<Sample> {
@@ -209,7 +220,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 43] = [
+const REASONS: [ReasonCode; 62] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -253,6 +264,25 @@ const REASONS: [ReasonCode; 43] = [
     ReasonCode::GraphicsMemoryFull,
     ReasonCode::GraphicsFailed,
     ReasonCode::SystemRefused,
+    ReasonCode::ShownAsChildren,
+    ReasonCode::TextRefused,
+    ReasonCode::ThingGone,
+    ReasonCode::PartGone,
+    ReasonCode::PartIsThere,
+    ReasonCode::NotAPart,
+    ReasonCode::NotARelationship,
+    ReasonCode::NameIsTaken,
+    ReasonCode::NameIsNeeded,
+    ReasonCode::NoValues,
+    ReasonCode::NoSuchValue,
+    ReasonCode::ValuesAroundUnknown,
+    ReasonCode::NotTheLast,
+    ReasonCode::IntoItself,
+    ReasonCode::NothingNamed,
+    ReasonCode::UndoLost,
+    ReasonCode::WorkDamaged,
+    ReasonCode::WorkFromNewer,
+    ReasonCode::WorkNotKept,
 ];
 
 fn from_the_engine() -> Vec<Sample> {
@@ -363,7 +393,7 @@ fn frame(sample: &Sample) -> Vec<u8> {
 
 /// The message that holds a path of the system.
 fn is_only_for_unix(name: &str) -> bool {
-    name == "open_project"
+    matches!(name, "open_project" | "keep_work")
 }
 
 #[test]

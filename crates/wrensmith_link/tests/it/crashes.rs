@@ -9,7 +9,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
-use wrensmith_link::message::{CloseScene, Done, Input, PixelSize, Refusal, ViewSize};
+use wrensmith_link::message::{
+    CloseScene, Done, Input, KeepWork, PixelSize, Refusal, ViewSize, WorkFolder,
+};
 use wrensmith_project::{Build, Folders};
 
 use crate::questions::Game;
@@ -23,6 +25,9 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     let size = ViewSize::new(pixels, 2.0).ok_or("a scale")?;
     let (engine, process) = meet(Pulse::default())?;
     engine.input(Input::View { size });
+    let folder = WorkFolder::new(std::env::temp_dir().canonicalize()?.join("recovery"))?;
+    engine.ask(KeepWork { folder }, LONG).wait()?;
+    assert_eq!(process.hear()?, "keeps work");
     game.open(&engine).wait()?;
     game.load(&engine, "one.bsn", LONG).wait()?;
     game.load(&engine, "two.bsn", LONG).wait()?;
@@ -48,6 +53,7 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     assert_eq!(suspects, [game.path("crash.bsn")]);
     let (again, process) = meet(Pulse::default())?;
     let opened = within(LONG, again.open_again(&state, &suspects, LONG)).ok_or("in time")?;
+    assert_eq!(process.hear()?, "keeps work");
     let worked = Ok(Done::new());
     assert_eq!(opened.project.as_ref(), Some(&worked));
     assert_eq!(opened.not_tried, []);

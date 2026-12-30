@@ -266,7 +266,7 @@ impl Model {
                 self.scenes.retain(|other| other != scene);
                 return self.scenes.len() < before;
             }
-            AnyQuestion::End(_) => {}
+            _ => {}
         }
         true
     }
