@@ -35,7 +35,7 @@ pub enum StartError {
         #[source]
         error: io::Error,
     },
-    /// The file of the app was moved, deleted or replaced while the app runs, on macOS.
+    /// The file of the app was moved, deleted or replaced while the app runs, on macOS and Linux.
     ///
     /// Nothing can start any more. Tell the user to start the app again.
     #[error("the app was moved or replaced while it runs, so it has to be started again")]
@@ -44,25 +44,16 @@ pub enum StartError {
     /// [`stand_when_asked`](crate::guard::stand_when_asked).
     #[error("the app was started to help another one, and did not ask for that")]
     NotAsked,
+    /// The terminal of Windows only takes text, and a path or an argument is something else.
+    #[error("a path or an argument is not valid text, so the terminal cannot pass it on")]
+    NotText,
+    /// The system gave no terminal, or the program in it could not be followed.
+    #[error("the system gave no terminal")]
+    NoTerminal(#[source] io::Error),
     /// The app is closing, so nothing starts any more.
     #[error("the app is closing")]
     Closing,
     /// The system has no thread left.
     #[error("the system cannot do more work in the background")]
     System(#[source] io::Error),
-}
-
-/// Says why a program cannot run in the terminal.
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum TerminalError {
-    /// It could not be started without a terminal either.
-    #[error(transparent)]
-    Start(#[from] StartError),
-    /// The terminal only takes text, and a path or an argument is something else.
-    #[error("a path or an argument is not valid text, so the terminal cannot pass it on")]
-    NotText,
-    /// The program that the terminal started could not be followed.
-    #[error("the program in the terminal could not be followed")]
-    Follow(#[source] io::Error),
 }

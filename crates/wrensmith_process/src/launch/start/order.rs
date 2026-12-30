@@ -12,6 +12,11 @@ use std::path::{Path, PathBuf};
 /// newer one. So version 1 is never changed: another form gets another number, and the app
 /// answers [`UNKNOWN`] to a number that it does not know.
 pub(super) const VERSION: &str = "1";
+/// The version for a program in a terminal. The order has the form of version 1.
+///
+/// The error output of the new process is the terminal. The program gets it as its input and output
+/// too, and as the one terminal of its session, which passes on Ctrl+C.
+pub(super) const IN_TERMINAL: &str = "2";
 
 /// The new process is about to become the program. After it comes the number of the error of the
 /// system, or nothing when all went well.
@@ -144,6 +149,7 @@ mod tests {
         assert_eq!(Order::read(&written[..]).expect("an order"), example());
         assert_eq!((READY, UNKNOWN), (b'R', b'V'));
         assert_eq!(crate::guard::BECOMES, "--wrensmith-becomes-program");
+        #[cfg(target_os = "macos")]
         assert_eq!(
             (super::super::starter::ORDER, super::super::starter::ANSWER),
             (3, 4)

@@ -1,33 +1,71 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A program in a real pseudo-terminal, started by `alacritty_terminal`.
+//! A program in a real terminal.
 
-use alacritty_terminal::event::WindowSize;
-use alacritty_terminal::tty::{self, Options, Pty, Shell};
-use wrensmith_process::{ForTerminal, Word};
+use std::error::Error;
+use std::io::{Read as _, Write as _};
+use std::sync::mpsc::{Receiver, channel};
+use std::thread;
+use std::time::Duration;
 
-use crate::support::{Answer, App, Bell, HELPER, is_freed};
-#[cfg(unix)]
-use crate::support::{in_time, named_pipe};
+use wrensmith_process::{Ended, InTerminal, Program, TerminalSize, Word};
 
-#[expect(clippy::disallowed_methods, reason = "this plays the terminal")]
-fn open(ready: ForTerminal) -> std::io::Result<Pty> {
-    let options = Options {
-        shell: Some(Shell::new(ready.program, ready.arguments)),
-        working_directory: Some(ready.folder),
-        env: ready.environment.into_iter().collect(),
-        #[cfg(windows)]
-        escape_args: ready.escape_arguments,
-        ..Options::default()
-    };
-    let size = WindowSize {
-        num_lines: 24,
-        num_cols: 80,
-        cell_width: 8,
-        cell_height: 16,
-    };
-    tty::new(&options, size, 0)
+use crate::support::{Answer, App, Bell, HELPER, LONG, in_time, is_freed};
+
+const SIZE: TerminalSize = TerminalSize {
+    columns: 80,
+    lines: 24,
+    width: 640,
+    height: 384,
+};
+
+/// Is what a program wrote so far.
+struct Said {
+    parts: Receiver<Vec<u8>>,
+    text: String,
+}
+
+impl Said {
+    fn by(terminal: &mut InTerminal) -> Result<Self, Box<dyn Error>> {
+        let mut output = terminal.take_output().ok_or("an output")?;
+        let (send, parts) = channel();
+        thread::spawn(move || {
+            let mut part = [0; 1024];
+            while let Ok(read @ 1..) = output.read(&mut part) {
+                let read = part.get(..read).unwrap_or_default().to_vec();
+                if send.send(read).is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(Self {
+            parts,
+            text: String::new(),
+        })
+    }
+
+    /// Waits until the program has written these words, and tells what it wrote when it does not.
+    fn has(&mut self, words: &str) -> Result<(), String> {
+        while !self.text.contains(words) {
+            let Ok(part) = self.parts.recv_timeout(LONG) else {
+                return Err(format!("{words:?} is not in {:?}", self.text));
+            };
+            self.text.push_str(&String::from_utf8_lossy(&part));
+        }
+        Ok(())
+    }
+
+    /// Waits until nothing can write any more.
+    fn ends(&mut self) -> Result<(), String> {
+        loop {
+            match self.parts.recv_timeout(LONG) {
+                Ok(part) => self.text.push_str(&String::from_utf8_lossy(&part)),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(error) => return Err(format!("{error} after {:?}", self.text)),
+            }
+        }
+    }
 }
 
 #[test]
@@ -41,53 +79,248 @@ fn a_program_in_the_terminal_ends_with_the_app() -> Answer {
         .argument(Word::path(&app.path("mine"))?)
         .argument(Word::path(&app.path("child"))?)
         .argument(bell.port()?);
-    let pty = open(programs.for_terminal(start)?)?;
-    #[cfg(unix)]
-    let adopted = programs.adopt("helper", pty.child().id())?;
-    #[cfg(windows)]
-    let adopted = programs.adopt(pty.child_watcher().raw_handle())?;
+    let terminal = programs.start_in_terminal(start, SIZE)?;
     assert!(bell.rings());
-    programs.end_all(std::time::Duration::ZERO)?;
+    programs.end_all(Duration::ZERO)?;
     assert!(is_freed(&app.path("mine"))? && is_freed(&app.path("child"))?);
-    drop((adopted, pty));
+    drop(terminal);
     Ok(())
 }
 
-/// The terminal can only add to the environment of the app, so the start takes things out.
+#[test]
+fn a_program_ends_when_nobody_has_its_terminal() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let bell = Bell::new()?;
+    let start = app
+        .start(HELPER)?
+        .argument(Word::fixed("hold"))
+        .argument(Word::path(&app.path("mine"))?)
+        .argument(bell.port()?);
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    assert!(bell.rings());
+    drop(terminal);
+    assert!(is_freed(&app.path("mine"))?);
+    said.ends()?;
+    Ok(())
+}
+
+#[test]
+fn a_program_knows_its_terminal_and_its_size() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("terminal"));
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    let mut input = terminal.take_input().ok_or("an input")?;
+    said.has("terminal true true true xterm-256color")?;
+    // Unix tells the size without a library of our own only there.
+    #[cfg(unix)]
+    said.has("size 80 24")?;
+    terminal.resize(TerminalSize {
+        columns: 100,
+        lines: 30,
+        ..SIZE
+    })?;
+    input.write_all(b"one\r")?;
+    said.has("heard one")?;
+    #[cfg(unix)]
+    said.has("size 100 30")?;
+    input.write_all(b"end\r")?;
+    assert_eq!(terminal.wait(LONG), Some(Ended::Code(7)), "{:?}", said.text);
+    said.has("last words")?;
+    Ok(())
+}
+
+/// This is how a person stops a program that does not listen.
+#[test]
+fn control_c_ends_a_program_that_writes_without_a_pause() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("flood"));
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    said.has("xxxx")?;
+    let mut input = terminal.take_input().ok_or("an input")?;
+    input.write_all(b"\x03")?;
+    let ended = terminal.wait(LONG);
+    assert!(ended.is_some_and(|ended| !ended.went_well()), "{ended:?}");
+    Ok(())
+}
+
+/// The computer can be so busy that nobody reads for a while. macOS would drop the words.
+#[test]
+fn the_last_words_wait_for_whoever_reads_them() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("environment"));
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    thread::sleep(Duration::from_secs(3));
+    let mut said = Said::by(&mut terminal)?;
+    said.ends()?;
+    assert!(said.text.contains("COLORTERM=truecolor"), "{:?}", said.text);
+    assert_eq!(terminal.wait(LONG), Some(Ended::Code(0)));
+    Ok(())
+}
+
+/// The system does not end a program whose words wait.
+#[test]
+fn a_program_that_ended_unheard_does_not_hold_up_the_app() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("environment"));
+    let terminal = programs.start_in_terminal(start, SIZE)?;
+    thread::sleep(Duration::from_secs(1));
+    programs.end_all(Duration::ZERO)?;
+    assert!(terminal.ended().is_some());
+    Ok(())
+}
+
+/// A script that starts the app with `&` makes it ignore Ctrl+C, and programs get that from the app.
 #[cfg(unix)]
 #[test]
-fn a_program_in_the_terminal_gets_the_same_environment() -> Answer {
-    // `alacritty_terminal` hands on the environment of this test, so the app has that one.
-    let mut app = App::new()?;
-    let missing = ["SHELL", "HOME", "PATH"];
-    let own: Vec<_> = std::env::vars_os()
-        .filter(|(name, _)| !missing.iter().any(|known| name == known))
-        .collect();
-    app.variables.extend(own);
-    let name = "CARGO_PKG_NAME";
+fn control_c_also_works_in_an_app_that_ignores_it() -> Answer {
+    let app = App::new()?;
     let programs = app.open()?;
-    let file = named_pipe(&app, &programs, "answer")?;
-    let print = app.program("print", "/usr/bin/env > \"$1\"; exec sleep 1000")?;
     let start = app
-        .start(print)?
-        .argument(Word::path(&file)?)
-        .set("ADDED", Word::fixed("a b"))
-        .unset(name);
-    let ready = programs.for_terminal(start)?;
-    assert_eq!(ready.program, "/usr/bin/env");
-    let pty = open(ready)?;
-    let adopted = programs.adopt("print", pty.child().id())?;
-    let answer = in_time(move || std::fs::read_to_string(file)).ok_or("no answer")??;
-    let lines: Vec<&str> = answer.lines().collect();
-    assert!(lines.contains(&"ADDED=a b"));
+        .start("/bin/sh")?
+        .argument(Word::fixed("-c"))
+        .argument(Word::fixed(
+            "trap '' INT; exec \"$0\" --exact --ignored --nocapture \\
+            terminal::control_c_ends_a_program_that_writes_without_a_pause_again",
+        ))
+        .argument(Word::path(&std::env::current_exe()?)?);
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    said.has("1 passed")?;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "the test above starts it"]
+fn control_c_ends_a_program_that_writes_without_a_pause_again() -> Answer {
+    control_c_ends_a_program_that_writes_without_a_pause()
+}
+
+/// Nobody reads, so the program has to wait, and the app does not.
+#[test]
+fn a_program_that_nobody_reads_can_be_ended() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("flood"));
+    let terminal = programs.start_in_terminal(start, SIZE)?;
+    assert_eq!(terminal.wait(Duration::from_millis(300)), None);
+    terminal.end(Duration::ZERO)?;
+    assert!(terminal.ended().is_some());
+    Ok(())
+}
+
+#[test]
+fn a_program_that_is_not_there_says_so() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(app.path("nothing"))?;
+    let error = programs.start_in_terminal(start, SIZE).err();
     assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("PATH=/from/the/shell:"))
+        matches!(error, Some(wrensmith_process::StartError::Find(_))),
+        "{error:?}"
     );
-    assert!(!lines.iter().any(|line| line.starts_with("CARGO_PKG_NAME=")));
-    adopted.end(std::time::Duration::ZERO)?;
-    drop(pty);
+    Ok(())
+}
+
+/// The system refuses this one, after the terminal is there.
+#[cfg(unix)]
+#[test]
+fn a_file_that_the_system_cannot_run_says_why() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let file = app.program("broken", "")?;
+    std::fs::write(&file, "#!/no/such/interpreter\n")?;
+    let error = programs.start_in_terminal(app.start(&file)?, SIZE).err();
+    let Some(wrensmith_process::StartError::DidNotStart { program, error }) = error else {
+        return Err(format!("{error:?}").into());
+    };
+    assert_eq!(program, file);
+    assert!(error.raw_os_error().is_some(), "{error:?}");
+    Ok(())
+}
+
+/// A shell ignores the polite signal, so it has to hear that its terminal is gone.
+#[cfg(unix)]
+#[test]
+fn a_shell_ends_by_itself_when_its_terminal_goes_away() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start("/bin/sh")?.argument(Word::fixed("-i"));
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    let mut input = terminal.take_input().ok_or("an input")?;
+    input.write_all(b"echo rea''dy\r")?;
+    said.has("ready")?;
+    let ended = terminal.end(LONG)?;
+    assert_ne!(ended, Ended::Signal(9), "{:?}", said.text);
+    Ok(())
+}
+
+#[test]
+fn a_program_in_the_terminal_gets_the_environment_of_the_user() -> Answer {
+    let mut app = App::new()?;
+    app.set("KITTY_WINDOW_ID", "1");
+    app.set("LANG", "");
+    let programs = app.open()?;
+    let start = app
+        .start(HELPER)?
+        .argument(Word::fixed("environment"))
+        .set("ADDED", Word::fixed("a b"))
+        .set("TERM", Word::fixed("chosen"))
+        .unset("HOME");
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    said.ends()?;
+    let lines: Vec<&str> = said.text.split('\0').collect();
+    assert!(said.text.contains("ADDED=a b"), "{:?}", said.text);
+    assert!(said.text.contains("TERM=chosen"), "{:?}", said.text);
+    assert!(said.text.contains("COLORTERM=truecolor"));
+    #[cfg(unix)]
+    {
+        assert!(said.text.contains("PATH=/from/the/shell:"));
+        assert!(said.text.contains("LC_CTYPE="));
+        assert!(!lines.iter().any(|line| line.starts_with("HOME=")));
+        assert!(
+            !lines
+                .iter()
+                .any(|line| line.starts_with("KITTY_WINDOW_ID="))
+        );
+    }
+    #[cfg(windows)]
+    assert!(!said.text.contains("KITTY_WINDOW_ID=1"), "{lines:?}");
+    Ok(())
+}
+
+#[test]
+fn the_shell_of_the_user_opens() -> Answer {
+    let mut app = App::new()?;
+    #[cfg(unix)]
+    app.shell(&format!("{}\necho a shell", crate::support::ANSWERS))?;
+    #[cfg(windows)]
+    app.set("HOME", "");
+    let programs = app.open()?;
+    let start = wrensmith_process::Start::new(
+        Program::shell_of_the_user(),
+        wrensmith_process::Folder::elsewhere(app.folder.path())?,
+    );
+    let mut terminal = programs.start_in_terminal(start, SIZE)?;
+    let mut said = Said::by(&mut terminal)?;
+    #[cfg(unix)]
+    said.has("a shell")?;
+    #[cfg(windows)]
+    {
+        let mut input = terminal.take_input().ok_or("an input")?;
+        input.write_all(b"echo ('a sh' + 'ell')\r")?;
+        said.has("a shell")?;
+    }
     Ok(())
 }
 
@@ -105,11 +338,28 @@ fn a_batch_file_runs_in_the_terminal() -> Answer {
         .start(&file)?
         .argument(Word::path(&held)?)
         .argument(bell.port()?);
-    let pty = open(programs.for_terminal(start)?)?;
-    let adopted = programs.adopt(pty.child_watcher().raw_handle())?;
+    let terminal = programs.start_in_terminal(start, SIZE)?;
     assert!(bell.rings());
-    adopted.end();
+    terminal.end(Duration::ZERO)?;
     assert!(is_freed(&held)?);
-    drop(pty);
+    Ok(())
+}
+
+/// The end of a terminal waits for the program, and the interface never does.
+#[test]
+fn dropping_a_terminal_does_not_wait() -> Answer {
+    let app = App::new()?;
+    let programs = app.open()?;
+    let start = app.start(HELPER)?.argument(Word::fixed("flood"));
+    let terminal = programs.start_in_terminal(start, SIZE)?;
+    let dropped = in_time(move || {
+        let begun = std::time::Instant::now();
+        drop(terminal);
+        begun.elapsed()
+    });
+    assert!(
+        dropped.is_some_and(|took| took < Duration::from_secs(1)),
+        "{dropped:?}"
+    );
     Ok(())
 }

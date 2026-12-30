@@ -24,6 +24,8 @@ mod shell;
 mod store;
 mod variables;
 
+#[cfg(unix)]
+pub(crate) use shell::shell_of_the_user;
 pub(crate) use store::{Answer, FIRST, Store, ask, too_late};
 pub use store::{EnvironmentProblem, Origin, ShellError, Source};
 pub use variables::Environment;

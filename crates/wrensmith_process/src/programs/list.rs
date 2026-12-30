@@ -13,6 +13,8 @@ use std::time::Instant;
 use super::Setup;
 #[cfg(unix)]
 use super::notebook::{Guard, Notebook};
+#[cfg(unix)]
+use crate::launch::spawn_in_terminal;
 use crate::launch::{App, Blueprint, EndError, Life, Stage, Started, spawn};
 #[cfg(unix)]
 use crate::records::Recorded;
@@ -171,6 +173,19 @@ impl List {
         self.launch_with(name, |on_change| spawn(blueprint, &self.app, on_change))
     }
 
+    /// Does the same for a program whose input and output is a terminal.
+    #[cfg(unix)]
+    pub(super) fn launch_in_terminal(
+        self: &Arc<Self>,
+        name: &str,
+        blueprint: &Blueprint,
+        terminal: &std::os::fd::OwnedFd,
+    ) -> io::Result<Option<Started>> {
+        self.launch_with(name, |on_change| {
+            spawn_in_terminal(blueprint, &self.app, terminal, on_change)
+        })
+    }
+
     fn starting(&self, state: &mut State) -> Starting<'_> {
         state.starting = state.starting.saturating_add(1);
         state.next = state.next.saturating_add(1);
@@ -205,19 +220,6 @@ impl List {
         drop(starting);
         self.wait_until_written();
         Ok(Some(started))
-    }
-
-    /// Keeps a program that the terminal started.
-    #[cfg(unix)]
-    pub(super) fn adopt(self: &Arc<Self>, name: &str, id: u32) -> io::Result<Arc<Life>> {
-        let starting = self.starting(&mut self.lock());
-        let life = crate::launch::adopt(id, self.tells(starting.number))?;
-        if self.keep(starting.number, name, &life) {
-            life.end(Duration::ZERO).map_err(io::Error::other)?;
-        }
-        drop(starting);
-        self.wait_until_written();
-        Ok(life)
     }
 
     /// Keeps a program that the terminal started.

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::io;
+#[cfg(target_os = "macos")]
+use std::os::fd::OwnedFd;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -65,6 +67,11 @@ pub(crate) struct Life {
     on_change: OnChange,
     #[cfg(unix)]
     kin: Mutex<Kin>,
+    /// A shell in a terminal ends when the terminal goes away, and ignores the other question.
+    #[cfg(unix)]
+    in_terminal: bool,
+    #[cfg(target_os = "macos")]
+    terminal: Mutex<Option<OwnedFd>>,
     #[cfg(windows)]
     group: crate::ending::Group,
 }
@@ -82,6 +89,7 @@ impl Life {
     pub(super) fn new(
         id: u32,
         #[cfg(unix)] kin: Kin,
+        #[cfg(unix)] in_terminal: bool,
         #[cfg(windows)] group: crate::ending::Group,
         on_change: OnChange,
     ) -> Self {
@@ -95,6 +103,10 @@ impl Life {
             on_change,
             #[cfg(unix)]
             kin: Mutex::new(kin),
+            #[cfg(unix)]
+            in_terminal,
+            #[cfg(target_os = "macos")]
+            terminal: Mutex::default(),
             #[cfg(windows)]
             group,
         }
@@ -135,6 +147,8 @@ impl Life {
         ask: impl FnOnce() -> io::Result<()>,
         force: impl Fn() -> io::Result<()>,
     ) -> Result<Ended, EndError> {
+        #[cfg(target_os = "macos")]
+        self.let_go_of_the_terminal();
         self.lock().hurry = true;
         self.changed.notify_all();
         let waits = |stage| !matches!(stage, Stage::Gone(_));
@@ -174,6 +188,32 @@ impl Life {
     fn reached(&self, stage: Stage) {
         self.lock().stage = stage;
         self.changed.notify_all();
+        #[cfg(target_os = "macos")]
+        self.let_go_of_the_terminal();
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Life {
+    /// Keeps the program's end of a terminal open until the program ended.
+    ///
+    /// Without it, macOS drops the last words of a program when nobody read them a second after it
+    /// ended. With it, the program ends when its words are read.
+    pub(crate) fn keep(&self, terminal: OwnedFd) {
+        *self.terminal() = Some(terminal);
+        if self.ended().is_some() {
+            self.let_go_of_the_terminal();
+        }
+    }
+
+    /// The system does not end a program whose words wait, so this comes before ending it.
+    fn let_go_of_the_terminal(&self) {
+        let terminal = self.terminal().take();
+        drop(terminal);
+    }
+
+    fn terminal(&self) -> MutexGuard<'_, Option<OwnedFd>> {
+        self.terminal.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -184,7 +224,11 @@ impl Life {
     }
 
     fn ask(&self) -> io::Result<()> {
-        self.kin().signal(Force::Ask)
+        self.kin().signal(if self.in_terminal {
+            Force::HangUp
+        } else {
+            Force::Ask
+        })
     }
 
     fn force(&self) -> io::Result<()> {
@@ -196,10 +240,7 @@ impl Life {
     /// The program is only collected after everything in its session is gone. Until then its
     /// number belongs to nobody else, so a process that starts another one and ends right
     /// away is still found. The system shows it as a program that ended, with no memory.
-    ///
-    /// Without `collects`, someone else collects the program. Then its session is known by its
-    /// processes only, and it is lost when all of them are replaced between two looks.
-    pub(super) fn follow(&self, collects: bool) {
+    pub(super) fn follow(&self) {
         let mut ended = wait_for_the_end(self.id);
         self.reached(Stage::ChildrenLeft(ended));
         let mut told = false;
@@ -211,9 +252,6 @@ impl Life {
                 let mut kin = self.kin();
                 let before: Vec<_> = kin.known().collect();
                 let left = kin.look_since(moment);
-                if !collects {
-                    kin.let_go();
-                }
                 (left, !kin.known().eq(before))
             };
             match left {
@@ -238,11 +276,9 @@ impl Life {
         {
             // The lock keeps `signal` away until the number of the program is out of `kin`.
             let mut kin = self.kin();
-            if collects {
-                let status = collect(self.id);
-                if ended == Ended::Unknown {
-                    ended = status;
-                }
+            let status = collect(self.id);
+            if ended == Ended::Unknown {
+                ended = status;
             }
             kin.let_go();
         }

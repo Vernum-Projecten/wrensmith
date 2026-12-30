@@ -35,6 +35,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         }
         ("pieces", _) => print_in_pieces()?,
         ("flood", _) => flood()?,
+        ("terminal", _) => return in_terminal(),
         ("hold", [file]) => hold(file, None)?,
         ("hold", [file, port]) => hold(file, Some(port))?,
         ("family", [mine, childs]) => family(mine, childs, None)?,
@@ -88,6 +89,38 @@ fn flood() -> Answer {
     loop {
         out.write_all(&part)?;
     }
+}
+
+/// Says what it knows of its terminal, again after each line, and ends after the line `end`.
+fn in_terminal() -> Result<ExitCode, Box<dyn Error>> {
+    use std::io::IsTerminal as _;
+    let name = env::var("TERM")?;
+    let (input, output, errors) = (io::stdin(), io::stdout(), io::stderr());
+    say(&format!(
+        "terminal {} {} {} {name}",
+        input.is_terminal(),
+        output.is_terminal(),
+        errors.is_terminal()
+    ))?;
+    #[cfg(unix)]
+    say_size()?;
+    for line in input.lines() {
+        let line = line?;
+        if line == "end" {
+            say("last words")?;
+            return Ok(ExitCode::from(7));
+        }
+        say(&format!("heard {line}"))?;
+        #[cfg(unix)]
+        say_size()?;
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[cfg(unix)]
+fn say_size() -> io::Result<()> {
+    let size = rustix::termios::tcgetwinsize(io::stdout())?;
+    say(&format!("size {} {}", size.ws_col, size.ws_row))
 }
 
 /// Locks a file for as long as this process lives, says so, and never ends by itself.
