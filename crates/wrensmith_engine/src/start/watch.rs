@@ -125,10 +125,23 @@ impl Memory {
             .inspect_err(|error| warn!(%error, "the memory cannot be watched"))
             .ok()?;
         system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
-        // A container can have less than its computer.
-        let group = system.cgroup_limits().map(|group| group.total_memory);
-        let group = group.filter(|group| *group > 0).unwrap_or(u64::MAX);
-        let total = system.total_memory().min(group);
+        let engine = Pid::from_u32(process::id());
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[engine]),
+            false,
+            ProcessRefreshKind::nothing(),
+        );
+        // A container can have less than its computer. So can a part of the desktop, or a service,
+        // which systemd limits by the group of the process.
+        let container = system.cgroup_limits();
+        let group = system
+            .process(engine)
+            .and_then(sysinfo::Process::cgroup_limits);
+        let groups = [container, group].into_iter().flatten();
+        let total = smallest(
+            system.total_memory(),
+            groups.map(|group| group.total_memory),
+        );
         if total == 0 {
             warn!("the system does not say how much memory it has");
             return None;
@@ -138,7 +151,7 @@ impl Memory {
         info!(mebibytes = limits.most >> 20_u32, "the most memory");
         Some(Self {
             system,
-            engine: Pid::from_u32(process::id()),
+            engine,
             limits,
         })
     }
@@ -159,6 +172,11 @@ impl Memory {
             left: total.saturating_sub(self.system.used_memory()),
         }
     }
+}
+
+/// Returns the smallest memory of these. A system that does not know one says 0.
+fn smallest(computer: u64, groups: impl Iterator<Item = u64>) -> u64 {
+    groups.filter(|group| *group > 0).fold(computer, u64::min)
 }
 
 /// Returns the memory of this process with the part that is packed or on the disk.
@@ -250,7 +268,7 @@ impl Limits {
 mod tests {
     use std::time::Instant;
 
-    use super::{Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use, resident_and_swapped};
+    use super::{Limits, MEBIBYTE, Memory, OFTEN, SELDOM, Use, resident_and_swapped, smallest};
 
     const GIBIBYTE: u64 = 1024 * MEBIBYTE;
 
@@ -284,6 +302,13 @@ mod tests {
         assert_eq!(limits.pause(uses(9 * GIBIBYTE, GIBIBYTE)), OFTEN);
         let between = limits.pause(uses(12 * GIBIBYTE, free));
         assert!(between > OFTEN && between < SELDOM, "{between:?}");
+    }
+
+    #[test]
+    fn the_smallest_group_around_the_engine_counts() {
+        assert_eq!(smallest(16, [].into_iter()), 16);
+        assert_eq!(smallest(16, [0, 32].into_iter()), 16);
+        assert_eq!(smallest(16, [8, 4].into_iter()), 4);
     }
 
     #[test]
