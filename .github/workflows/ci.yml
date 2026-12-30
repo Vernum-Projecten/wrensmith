@@ -25,6 +25,10 @@ concurrency:
 # No permissions by default: each job grants its own.
 permissions: {}
 
+env:
+  # Raise the number when the saved libraries grow (ADR 0029). Old builds of a library stay in them.
+  CACHE: v1-rust
+
 jobs:
   # zizmor (https://docs.zizmor.sh/) is the static security analysis for GitHub
   # Actions: every `uses:` pinned to a commit SHA (unpinned-uses), no checkout
@@ -218,6 +222,7 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --all --check
@@ -264,6 +269,7 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
@@ -324,6 +330,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/bevy-values
+          prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --check
