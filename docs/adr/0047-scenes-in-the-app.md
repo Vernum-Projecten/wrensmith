@@ -1,0 +1,105 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0047: The app holds the open scenes, and the engine follows
+
+Status: proposed, 2026-12-30. Nothing of it is built. Changes point 2 of
+[ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
+
+## Context
+
+The engine holds the open scenes and their undo lists today. Soon it also runs code of the game (ADR 0046). A
+crash of that code would take the scene along, up to five seconds of edits, and two engines would have to hand
+the list to each other. `wrensmith_scene` has no Bevy, so it can work in the app.
+
+A drag is the hard part. In a scene of 5,000 things, dragging all of them takes about 50 ms for each picture
+today ([#230](https://github.com/Vernum-Projecten/wrensmith/issues/230)): 29 in the command, 13 in the view that
+follows it, 3.5 in making the edits. A way to the app and back for each picture would come on top.
+
+## Decision
+
+1. **A new crate, `wrensmith_desk`, holds the open scenes in the app.** It has no GPUI and no Bevy. It takes
+   over opening, commands, undo, saving, the watch of the files, the recovery data and the refusal to close.
+   It works on a thread of its own, so a large scene never holds up the window. The interface and the MCP server call the
+   same functions, and nothing else changes a scene.
+2. **The engine holds a copy without a list of undo.** Its view goes on reading a `Document`, as now.
+
+   | From the app | What is in it |
+   | --- | --- |
+   | The whole scene | The text and the number of each thing, in pieces of 1 MiB, because a scene of 16 MiB does not fit one message. For the start, another scene in front, and a new engine |
+   | A change | The pieces of the document that differ, from version 7 to 8. It is the form in which a step of undo is kept, so a command, undo, redo and a file that changed all go the same way |
+
+   | From the engine | What is in it |
+   | --- | --- |
+   | It shows version 8 | The app knows what the picture shows |
+   | It does not have version 7 | The app sends the whole scene. A copy never guesses |
+   | Problems, and what was clicked | As now |
+   | The state of a drag, or a wish such as "copy these" | See points 3 and 5 |
+
+3. **While you drag, the engine moves the things in its view only.** No command runs then. After each picture
+   it may send the state of the drag: the numbers of the things with their place, turn and size. It sends
+   the next one when the app has taken the last, so nothing piles up. For 5,000 things that is about 275 kB by
+   calculation. The app only keeps the newest one, and the inspector shows its values.
+4. **When you let go, the app makes one command of the last state.** That is one step of undo. Escape sends
+   nothing and the things go back. The engine keeps its preview until the change from the app is there, so
+   nothing jumps. When an agent or a file changes the scene during a drag, that change goes into both at once, and
+   the drag goes on with the things that are left.
+5. **The app decides about every wish.** A drag counts only between a press and a release that the app itself passed
+   on. It can set `translation`, `rotation` and `scale` of things in the scene in front, and nothing else. The
+   engine has no message for "save this" or "change this file". So a system of a game cannot reach the file
+   through the world. Hostile code in the engine can at most move things during your own drag, and undo
+   takes that back.
+6. **When the engine ends in the middle of a drag, the app makes the command of the newest state it has.** The new
+   engine gets the scene with it. You see the things where they were a picture or two before, the drag is over,
+   and one undo takes it back. We do not go on with the drag, because the new view may stand elsewhere and the
+   things would jump.
+7. **A value inside a value that the file leaves out needs the engine.** For `translation.x` in a
+   file without `translation`, somebody has to know the other two, and only Bevy's types do. The desk finds out before
+   it runs the command, asks the engine for these values, and keeps later commands of that scene waiting.
+   Without an engine it refuses with that reason, and the scene stays as it is. A drag sets whole
+   values, so it never asks.
+
+## When something ends
+
+| What ends | What is lost |
+| --- | --- |
+| The engine, at any time | Nothing of the scene and its undo list. In a drag, the movement since the last state |
+| The app | At most the edits of the last five seconds, as now, and a drag that goes on |
+| The connection, or a change that does not fit | Nothing. The engine gets the whole scene again |
+
+## What it costs, and how we know
+
+- The first step is the measurement of today, in a release build: 1, 1,000 and 5,000 things dragged. The same
+  after the change, for Q-6 (60 pictures a second) and Q-10 (100 ms). It becomes a test at night.
+- A drag no longer pays the 29 ms and most of the 13 ms for each picture. The command runs once, at the end. That we
+  reach 60 with 5,000 things is an expectation until it is measured.
+- The scene is in memory twice.
+- A single edit gets one way over the socket more, for an agent and for the inspector alike.
+
+## What happens to the code of today
+
+- `wrensmith_scene` stays, and gets a way to hand on a change and to follow one.
+- `disk` of the engine moves to `wrensmith_desk` with its tests: saving, watching, recovery, waiting for saves,
+  and the refusal to close.
+- `EditScene`, `Undo`, `Redo`, `SaveScene`, `KeepWork`, `ListThings` and the others about the document leave the
+  protocol and become functions of the desk. The two messages of point 2 take their place.
+- The tools in the view (#93) keep their arithmetic and stop running commands.
+
+## Tests that decide
+
+- The engine is ended before, during and right after a drag, in the middle of a save and while a scene is sent.
+  Each time the text, the steps and the numbers in the app are the same as without the crash, apart from the end of the
+  drag.
+- For random edits, undo and files that change, the copy in the engine equals the document after each version.
+- A system in the engine moves and removes things while a scene is saved. The file has none of it.
+- An agent and a person edit in turn, and one list has both.
+
+## Reasons not to take other ways
+
+- **A command for each picture of a drag:** it is what we have, and it is too slow with 5,000 things.
+- **Only the end of a drag goes to the app:** simpler, but a crash then loses the whole drag.
+- **The app works out the movement:** it would need the place of each thing in the world, with parents and the camera,
+  and that is Bevy's work.
+- **The engine makes the document from its world:** then a system of the game could write to the file.
+- **Descriptions of all types in the app, for point 7:** the app would have to fill in values as Bevy does, a second
+  time. ADR 0046 keeps descriptions for the inspector. When they are there, we look at this again.
