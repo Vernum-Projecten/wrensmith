@@ -942,7 +942,7 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 
 ## Updates
 
-Read on 2026-12-29 and 2026-12-30 for ADR 0030.
+Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
 
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
@@ -968,6 +968,12 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
 - `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
   with an error. `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
+- Apple: an app that was signed while its Developer ID certificate was valid can be downloaded and
+  started after the certificate ends. <https://developer.apple.com/support/developer-id/>
+- `notarytool` takes a Team API key of App Store Connect. Individual keys do not work with it.
+  <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
+- `dmgbuild` 2.0.0 (2026-11-16, MIT) writes the window of a `.dmg` without Finder.
+  <https://github.com/dmgbuild/dmgbuild>
 - WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7
   [asks for a fee](https://docs.firegiant.com/wix/osmf/) from who earns money with what it makes and
   has a revenue of $10,000 a year or more.

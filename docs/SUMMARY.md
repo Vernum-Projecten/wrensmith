@@ -56,7 +56,7 @@
   - [0027: Windows, macOS and Linux are equal](adr/0027-three-systems.md)
   - [0028: wrensmith.eu, and one app id everywhere](adr/0028-domain-and-app-id.md)
   - [0029: Checks on a pull request stay under ten minutes](adr/0029-fast-checks.md)
-  - [0030: Downloads and updates through GitHub Releases, checked with our own key](adr/0030-updates.md)
+  - [0030: Updates through GitHub Releases, checked with our own key](adr/0030-updates.md)
   - [0031: The interface is grouped by capability](adr/0031-interface-by-capability.md)
   - [0032: Names, folders and formats that are fixed from the first release](adr/0032-fixed-from-the-first-release.md)
   - [0033: You open the thing that you want to change](adr/0033-open-what-you-change.md)
@@ -70,3 +70,4 @@
   - [0041: No parts of another editor in our engine](adr/0041-no-jackdaw.md)
   - [0042: A scene is a document that keeps every byte](adr/0042-scene-document.md)
   - [0045: Many small releases up to a stable 1.0.0](adr/0045-many-small-releases.md)
+  - [0047: How downloads are made, and how an update takes their place](adr/0047-downloads-and-updates.md)
