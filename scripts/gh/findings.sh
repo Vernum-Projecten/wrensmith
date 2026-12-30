@@ -33,6 +33,9 @@ checks="$(gh api --paginate "repos/$repository/commits/$head/check-runs?per_page
 for scan in "SonarCloud Code Analysis" "CodeQL"; do
   grep -qxF "$scan|completed" <<< "$checks" || die "$scan has not looked at ${head:0:8} yet"
 done
+# CodeQL can say that it is done while it still looks at one of the languages.
+! grep -E '^Analyze \(.*\|' <<< "$checks" | grep -qv '|completed$' ||
+  die "CodeQL has not looked at every language in ${head:0:8} yet"
 
 found="$(
   ask_sonar "issues/search?componentKeys=$project&pullRequest=$number&resolved=false&ps=500" |
