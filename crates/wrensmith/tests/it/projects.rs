@@ -606,3 +606,112 @@ fn nothing_leaves_the_smallest_window(cx: &mut TestAppContext) {
     });
     check("the project", window, cx);
 }
+
+/// A pull or an agent can change what Git starts, and that stops no build.
+#[gpui_kit::test]
+fn git_that_would_start_something_new_waits_for_an_answer(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let config = folder.join(".git/config");
+    write(&config, "[core]\n\trepositoryformatversion = 0\n").unwrap();
+    write(&folder.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    for name in ["objects", "refs"] {
+        fs::create_dir_all(folder.join(".git").join(name)).unwrap();
+    }
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_words("The game is built", cx);
+    let has_note = |cx: &mut TestAppContext| !words(window, cx).join(" ").contains("Git");
+    assert!(has_note(cx), "Git starts nothing here");
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    let text = "[core]\n\trepositoryformatversion = 0\n\tfsmonitor = \"touch git-ran\"\n";
+    fs::write(&config, text).unwrap();
+    open_folder(&folder, cx);
+    // The project is still trusted, so it builds without a question.
+    wait_words("The game is built", cx);
+    for answer in ["enter", "allow"] {
+        let window = click("look-at-git", cx);
+        wait_id("allow-git", cx);
+        let said = words(window, cx).join(" ");
+        assert!(said.contains("core.fsmonitor = touch git-ran"), "{said}");
+        if answer == "enter" {
+            press(window, "enter", cx);
+        } else {
+            click("allow-git", cx);
+        }
+        for _ in 0..20 {
+            step(cx);
+        }
+        let is_there = look(window, cx, |window| {
+            assert!(window.find_all("allow-git").is_empty());
+            !window.find_all("note-git").is_empty()
+        });
+        assert_eq!(is_there, Some(answer == "enter"), "Enter agrees to nothing");
+    }
+    assert!(!folder.join("git-ran").exists());
+}
+
+/// Nothing of a project goes on without its window.
+#[gpui_kit::test]
+fn a_build_ends_with_its_window(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let beats = r#"fn main() {
+        for beat in 0..600 {
+            std::fs::write("beat", beat.to_string()).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    }"#;
+    write(&folder.join("build.rs"), beats).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let beat = || fs::read_to_string(folder.join("beat")).unwrap_or_default();
+    assert!(wait_until(|| step(cx), || !beat().is_empty()));
+    let window = wait_id("stop", cx);
+    act(window, "wrensmith::CloseProject", cx);
+    let mut last = (beat(), std::time::Instant::now());
+    // It stands still for many times as long as one beat.
+    let stands_still = wait_until(
+        || step(cx),
+        || {
+            if beat() != last.0 {
+                last = (beat(), std::time::Instant::now());
+            }
+            last.1.elapsed() > Duration::from_secs(2)
+        },
+    );
+    assert!(stands_still && beat() != "599", "the build goes on");
+}
+
+/// The shell of the person can be broken, and then a tool can be missing without a reason.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_shell_that_does_not_answer_is_told(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    desk.asks_the_system = true;
+    desk.script("shell", "exit 1").unwrap();
+    start(&desk, cx);
+    wait_words("Your terminal settings are not complete here", cx);
+    desk.script("shell", "for command; do :; done\neval \"$command\"")
+        .unwrap();
+    let window = wait_id("message", cx);
+    click("look-again", cx);
+    for _ in 0..50 {
+        step(cx);
+    }
+    let said = words(window, cx).join(" ");
+    assert!(!said.contains("Your terminal settings"), "{said}");
+}
+
+#[gpui_kit::test]
+fn an_app_that_can_start_nothing_says_so(cx: &mut TestAppContext) {
+    let desk = Desk::new("not/there".into()).unwrap();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_words("The build did not start", cx);
+}

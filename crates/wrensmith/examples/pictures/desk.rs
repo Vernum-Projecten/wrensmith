@@ -25,6 +25,8 @@ pub(crate) struct Desk {
     helper: PathBuf,
     variables: Vec<(OsString, OsString)>,
     pub(crate) system: System,
+    /// Whether the shell or the registry says what programs get.
+    pub(crate) asks_the_system: bool,
 }
 
 impl Desk {
@@ -38,6 +40,8 @@ impl Desk {
             helper,
             variables: Vec::new(),
             system: System::current(),
+            // On Windows the tools of the real computer are only in the registry.
+            asks_the_system: cfg!(windows),
         };
         // The folder of this Cargo also has its compiler, so no other one is used.
         let cargo = std::env::var_os("CARGO").map(PathBuf::from);
@@ -116,8 +120,7 @@ impl Desk {
         let environment: Environment = self.variables.iter().cloned().collect();
         let mut setup = Setup::new(environment, self.helper.clone(), self.path("records"));
         setup.shell_limit = LONG;
-        // On Windows the registry has the tools of the real computer.
-        setup.asks_the_system = cfg!(windows);
+        setup.asks_the_system = self.asks_the_system;
         let is_real = self.system == System::current();
         let mut places = Places::usual(self.path("neutral"));
         if !is_real {

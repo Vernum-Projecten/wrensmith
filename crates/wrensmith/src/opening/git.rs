@@ -6,12 +6,15 @@
 //! A pull or an agent can change what Git starts, and that is no reason to stop a build. The app
 //! uses no Git in the project until the person agreed.
 
+use std::path::PathBuf;
+
 use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, v_flex};
 use gpui_kit::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
 };
-use wrensmith_project::trust::{GitRefuses, GitTrust, Owner, SettingKind, Stranger};
+use wrensmith_project::Foreign;
+use wrensmith_project::trust::{GitRefuses, GitTrust, Owner, SettingKind};
 
 use super::look::Asked;
 use super::question::setting_words;
@@ -101,14 +104,14 @@ fn refuses(why: &GitRefuses, cx: &App) -> Vec<AnyElement> {
 pub(super) fn refuses_words(why: &GitRefuses) -> SharedString {
     match why {
         GitRefuses::BareRepository => Text::new("trust.git.bare").into(),
-        GitRefuses::AnotherOwner(stranger) => owner_words(stranger),
+        GitRefuses::AnotherOwner(stranger) => owner_words(&stranger.path, &stranger.owner),
     }
 }
 
-fn owner_words(stranger: &Stranger) -> SharedString {
-    let folder = words::folder(stranger.path.raw(), None);
+fn owner_words(path: &Foreign<PathBuf>, owner: &Owner) -> SharedString {
+    let folder = words::folder(path.raw(), None);
     let folder = ("folder", folder.as_ref());
-    match &stranger.owner {
+    match owner {
         Owner::Named(name) => {
             Text::new("trust.git.owner_named").with(&[folder, ("name", &name.to_string())])
         }
@@ -118,5 +121,34 @@ fn owner_words(stranger: &Stranger) -> SharedString {
         Owner::NotKept => Text::new("trust.git.owner_not_kept").with(&[folder]),
         Owner::Elsewhere => Text::new("trust.git.owner_elsewhere").with(&[folder]),
         Owner::NotTold => Text::new("trust.git.owner_not_told").with(&[folder]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+
+    use wrensmith_project::Foreign;
+    use wrensmith_project::trust::Owner;
+
+    use super::owner_words;
+
+    #[test]
+    fn each_owner_of_a_repository_has_words_of_its_own() {
+        let owners = [
+            Owner::Named("bob".to_owned().into()),
+            Owner::Number(501),
+            Owner::NotKept,
+            Owner::Elsewhere,
+            Owner::NotTold,
+        ];
+        let words: BTreeSet<_> = owners
+            .iter()
+            .map(|owner| owner_words(&Foreign::from(PathBuf::from("/srv/game")), owner))
+            .collect();
+        assert_eq!(words.len(), owners.len());
+        assert!(words.iter().all(|words| words.contains("/srv/game")));
+        assert!(words.iter().any(|words| words.contains("bob")));
     }
 }

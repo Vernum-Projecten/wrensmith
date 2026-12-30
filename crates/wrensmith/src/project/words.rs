@@ -98,3 +98,52 @@ pub(super) fn percent(progress: &Progress) -> Option<f32> {
     let total = progress.total.filter(|total| *total > 0)?;
     (progress.phase == Phase::Building).then_some(progress.done as f32 / total as f32 * 100.)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use gpui_kit::SharedString;
+    use wrensmith_build::{Phase, Progress};
+    use wrensmith_project::trust::TrustEnded;
+
+    use super::{percent, progress, trust_ended};
+
+    #[test]
+    fn each_end_of_trust_has_words_of_its_own() {
+        let ends = [
+            TrustEnded::ProgramsChanged,
+            TrustEnded::GitChanged,
+            TrustEnded::NoAnswers,
+            TrustEnded::TakenBack,
+            TrustEnded::AnotherRepository,
+            TrustEnded::GitRefuses,
+            TrustEnded::Unreadable,
+            TrustEnded::AnotherFolder,
+        ];
+        let words: BTreeSet<_> = ends.map(|end| SharedString::from(trust_ended(end))).into();
+        assert_eq!(words.len(), ends.len());
+    }
+
+    /// Cargo knows the number of parts only once it builds, and it never knows the time.
+    #[test]
+    fn a_build_says_only_what_cargo_knows() {
+        let at = |phase, done, total| Progress {
+            phase,
+            done,
+            total,
+            ..Progress::default()
+        };
+        let building = at(Phase::Building, 214, Some(391));
+        assert_eq!(progress(&building), "214 of 391 parts");
+        assert!(percent(&building).is_some_and(|part| (54. ..55.).contains(&part)));
+        for early in [
+            at(Phase::Preparing, 0, None),
+            at(Phase::Downloading, 0, None),
+            at(Phase::Building, 3, None),
+            at(Phase::Building, 0, Some(0)),
+        ] {
+            assert_eq!(percent(&early), None, "{early:?}");
+        }
+    }
+}
