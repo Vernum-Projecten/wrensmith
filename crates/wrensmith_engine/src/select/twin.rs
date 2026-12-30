@@ -294,7 +294,43 @@ mod tests {
     use bevy::material::AlphaMode;
     use bevy::pbr::StandardMaterial;
 
-    use super::like;
+    use bevy::asset::Assets;
+    use bevy::ecs::query::With;
+    use bevy::pbr::MeshMaterial3d;
+
+    use super::{Numbered, Twin, like};
+    use crate::tools::table::{Table, camera, thing};
+
+    #[test]
+    fn an_edited_material_has_other_holes() {
+        let things = [camera(), thing("Box", [0.0; 3], "")];
+        let mut table = Table::with(&things, &["Box"]);
+        let looks = table
+            .app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>();
+        let look = looks.into_inner().add(StandardMaterial::default());
+        let part = table.entity(table.thing("Box"));
+        let mut part = table.app.world_mut().entity_mut(part);
+        part.insert(MeshMaterial3d(look.clone()));
+        table.select(&["Box"]);
+        table.rest();
+        let least = |table: &mut Table| {
+            let world = table.app.world_mut();
+            let mut twins = world.query_filtered::<&MeshMaterial3d<Numbered>, With<Twin>>();
+            let twin = twins.single(world).expect("a twin").0.clone();
+            let numbered = world.resource::<Assets<Numbered>>();
+            numbered.get(&twin).expect("a material").holes.least
+        };
+        assert_eq!(least(&mut table), 0.0);
+        let mut looks = table
+            .app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>();
+        looks.get_mut(&look).expect("a material").alpha_mode = AlphaMode::Mask(0.5);
+        table.rest();
+        assert_eq!(least(&mut table), 0.5);
+    }
 
     #[test]
     fn what_can_be_seen_has_a_line() {

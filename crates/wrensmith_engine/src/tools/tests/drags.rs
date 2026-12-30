@@ -99,16 +99,20 @@ fn another_scene_in_the_view_ends_a_drag() {
 /// The things of a scene that is opened again get the same numbers as others had before.
 #[test]
 fn a_scene_that_is_opened_again_ends_a_drag() {
-    for closes in [true, false] {
+    for closes in ["the scene", "the project", "nothing"] {
         let mut table = table();
         table.select(&["One"]);
         let start = grab(&mut table, Vec3::ZERO);
         drag_on(&mut table, start, 40.0);
         let path = table.path.clone();
         let world = table.app.world_mut();
-        if closes {
-            scene::close(world, &path).expect("it was open");
-            assert_eq!(*world.resource::<Hand>(), Hand::Idle);
+        match closes {
+            "the scene" => drop(scene::close(world, &path).expect("it was open")),
+            "the project" => drop(scene::close_all(world)),
+            _ => {}
+        }
+        if closes != "nothing" {
+            assert_eq!(*world.resource::<Hand>(), Hand::Idle, "{closes}");
         }
         let things = [camera(), thing("Three", [0.0, 3.0, 0.0], "")].join(" -- ");
         let text = format!("bevy_ecs::hierarchy::Children [ {things} ]");
@@ -479,6 +483,36 @@ fn a_thing_inside_a_mirror_turns_the_right_way() {
             assert!(after.abs_diff_eq(by * before, 1e-3), "{scale} {turn}");
         }
     }
+}
+
+/// Inside something as flat as paper no place leads up, and the others still move.
+#[test]
+fn a_thing_that_has_nowhere_to_go_does_not_hold_up_the_others() {
+    let flat = "#Flat bevy_transform::components::transform::Transform { \
+                scale: glam::Vec3 { x: 1.0, y: 0.0, z: 1.0 } } \
+                bevy_ecs::hierarchy::Children [ #In ";
+    let inner = thing("In", [0.0; 3], "").replace("#In ", "");
+    let things = [
+        camera(),
+        format!("{flat}{inner} ]"),
+        thing("Other", [2.0, 0.0, 0.0], ""),
+    ];
+    let mut table = Table::with(&things, &["In", "Other"]);
+    let numbers = ["In", "Other"].map(|name| ThingNumber(table.thing(name).number()));
+    let question = MoveThings {
+        scene: table.path.clone(),
+        things: numbers.to_vec(),
+        by: ThingMove::Move(Position::new(0.0, 1.0, 0.0).expect("a way")),
+        space: HandleSpace::World,
+        author: SceneAuthor::Person,
+    };
+    move_things(table.app.world_mut(), &question).expect("one can move");
+    table.rounds(2);
+    assert_eq!(table.inner_place("In").translation, Vec3::ZERO);
+    let other = table.inner_place("Other").translation;
+    assert_eq!(other, Vec3::new(2.0, 1.0, 0.0));
+    let text = table.text();
+    assert!(!text.contains("NaN") && !text.contains("inf"), "{text}");
 }
 
 #[test]

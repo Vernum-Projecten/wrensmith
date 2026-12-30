@@ -152,6 +152,17 @@ fn a_click_draws_a_line_around_a_model() -> Outcome {
     running.click(320.0, 20.0);
     assert_eq!(count(&running.settle()?, is_line), 0);
     assert_eq!(running.selection()?, []);
+    // Nearly from the side, one cube covers a part of the other. The line goes between them too.
+    running.select(SelectWhat::All, SelectHow::Only)?;
+    let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
+    running.look(CameraMove::Stand(CameraStand {
+        at: place(8.0, 0.0, 2.5)?,
+        target: place(0.0, 0.0, 0.0)?,
+    }))?;
+    let picture = running.settle()?;
+    let row: Vec<bool> = (0..640).map(|x| is_line(pixel(&picture, x, 190))).collect();
+    let lines = row.windows(2).filter(|pair| *pair == [false, true]).count();
+    assert_eq!(lines, 3, "left, between and right");
     Ok(())
 }
 

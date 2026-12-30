@@ -5,7 +5,8 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 use bevy::asset::{Asset, AssetServer, Assets, Handle};
-use bevy::camera::visibility::{RenderLayers, Visibility};
+use bevy::camera::Projection;
+use bevy::camera::visibility::{DynamicSkinnedMeshBounds, RenderLayers, Visibility};
 use bevy::color::{Color, Luminance as _};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -21,14 +22,16 @@ use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use wrensmith_link::message::{
-    Button, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat, ViewChange,
+    Button, CameraMove, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat,
+    ViewChange, ViewSide,
 };
 
 use super::{Bodies, COLOUR, EDGE, Marks, Twin};
 use crate::pace::tests::round;
-use crate::questions::{change_view, select_things};
+use crate::questions::{change_view, move_camera, select_things};
 use crate::scene::{self, KnownTypes, split_done};
 use crate::tools::table::{SIZE, Table, button, camera, key, shift, thing, to};
+use crate::view::ViewCamera;
 
 const LAMP: &str = "bevy_light::point_light::PointLight";
 
@@ -456,13 +459,14 @@ fn a_twin_follows_its_part() {
         ..SkinnedMesh::default()
     };
     let mut entity = table.app.world_mut().entity_mut(part);
-    entity.insert((mesh.clone(), skeleton));
+    entity.insert((mesh.clone(), skeleton, DynamicSkinnedMeshBounds));
     table.rounds(4);
     let twin = twin_of(&mut table, part);
     let world = table.app.world();
     assert_eq!(world.get::<Mesh3d>(twin), Some(&mesh));
     let skeleton = world.get::<SkinnedMesh>(twin).expect("the skeleton");
     assert_eq!(skeleton.joints, [part]);
+    assert!(world.entity(twin).contains::<DynamicSkinnedMeshBounds>());
 
     // A part of the model that is there later.
     let mesh = add_mesh(&mut table);
@@ -473,6 +477,31 @@ fn a_twin_follows_its_part() {
     table.rounds(4);
     twin_of(&mut table, late);
     assert_eq!(numbers(&mut table).len(), 2);
+}
+
+/// The camera of the selection sees as the view does, also when the view has another lens.
+#[test]
+fn the_line_follows_the_lens() {
+    let mut table = table();
+    table.select(&["Front"]);
+    table.rest();
+    let lenses = |table: &mut Table| {
+        let world = table.app.world_mut();
+        let mut views = world.query_filtered::<&Projection, With<ViewCamera>>();
+        let view = views.single(world).expect("the view").get_clip_from_view();
+        let mut others = world.query::<(&Projection, &RenderLayers)>();
+        let layer = RenderLayers::layer(30);
+        let other = others.iter(world).find(|(_, layers)| **layers == layer);
+        [view, other.expect("a camera").0.get_clip_from_view()]
+    };
+    let [deep, same] = lenses(&mut table);
+    assert_eq!(deep, same);
+    let side = CameraMove::Side(ViewSide::Top);
+    move_camera(table.app.world_mut(), &side).expect("it moves");
+    table.rest();
+    let [straight, same] = lenses(&mut table);
+    assert_ne!(deep, straight);
+    assert_eq!(straight, same);
 }
 
 /// A selected thing keeps its picture only as long as the scene does.
