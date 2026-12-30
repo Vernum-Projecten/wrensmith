@@ -27,7 +27,7 @@ pub(crate) use document::parse;
 pub(crate) use document::{Document, explain_path, read};
 pub(crate) use files::Files;
 pub(crate) use open::{Scenes, add, close, close_all, show_open};
-pub(crate) use problems::{Problems, listen_to_the_reader};
+pub(crate) use problems::{Problems, ReaderWords};
 pub(crate) use shown::ShownScene;
 
 pub(crate) struct ScenePlugin;

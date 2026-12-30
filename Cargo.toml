@@ -29,7 +29,6 @@ interprocess = "2.4.11"
 jackdaw_bsn = "=0.20.2"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 nix = { version = "0.32", default-features = false, features = ["user"] }
-log = { version = "0.4.35", features = ["std"] }
 notify = "9.0.1"
 objc2 = { version = "0.6.5", default-features = false }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSResponder"] }
@@ -51,7 +50,8 @@ tempfile = "3.27"
 thiserror = "2.0.27"
 toml_edit = "0.25.22"
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std"] }
+# `tracing-log` brings what the reader of scenes writes with the crate `log`.
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "std", "tracing-log"] }
 widestring = "1.2"
 win32job = "2.1"
 windows-registry = "0.101"

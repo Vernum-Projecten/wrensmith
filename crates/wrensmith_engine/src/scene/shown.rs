@@ -7,11 +7,11 @@ use std::collections::BTreeSet;
 
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
-use bevy::ecs::reflect::AppTypeRegistry;
-use bevy::ecs::resource::Resource;
+use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
+use bevy::ecs::resource::{IsResource, Resource};
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
-use bevy::reflect::TypeRegistry;
+use bevy::reflect::{TypeRegistration, TypeRegistry};
 use jackdaw_bsn::{
     BsnSceneAssets, DocumentOnlyTypes, SceneBsnAst, UnresolvedTypes, load_bsn_document,
 };
@@ -50,6 +50,7 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
     ));
     problems::forget_words_of_the_reader();
     let loaded = load_bsn_document(world, document.syntax);
+    remove_resources(world, &loaded.entities);
     let roots = loaded
         .entities
         .into_iter()
@@ -62,6 +63,14 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
         problems.add(Some(path.clone()), trouble);
     }
     for words in problems::words_of_the_reader() {
+        // It says this for some of them too.
+        if left_out
+            .no_components
+            .iter()
+            .any(|name| words.contains(name))
+        {
+            continue;
+        }
         let trouble = Trouble::new(ReasonCode::ValueRefused, words.clone()).with(&words);
         problems.add(Some(path.clone()), trouble);
     }
@@ -93,6 +102,7 @@ pub(super) fn take(world: &mut World) -> Document {
 #[derive(Default)]
 struct LeftOut {
     unknown: BTreeSet<String>,
+    no_components: BTreeSet<String>,
     templates: BTreeSet<String>,
     scenes: BTreeSet<String>,
 }
@@ -103,8 +113,11 @@ impl LeftOut {
         let mut left_out = Self::default();
         for part in document.parts() {
             let _ = match part {
-                Part::Component(name) if is_known(&registry, &name) => false,
-                Part::Component(name) => left_out.unknown.insert(name),
+                Part::Component(name) => match find_type(&registry, &name) {
+                    Some(kind) if is_component(kind) => false,
+                    Some(_) => left_out.no_components.insert(name),
+                    None => left_out.unknown.insert(name),
+                },
                 Part::Template(name) => left_out.templates.insert(name),
                 Part::OtherScene(name) => left_out.scenes.insert(name),
             };
@@ -119,6 +132,12 @@ impl LeftOut {
                  They stay in the file."
             )
         });
+        let no_components = tell_names(ReasonCode::NotComponents, &self.no_components, |names| {
+            format!(
+                "The view leaves these parts out, because they are no components of a thing: \
+                 {names}. They stay in the file."
+            )
+        });
         let templates = tell_names(ReasonCode::Templates, &self.templates, |names| {
             format!(
                 "The view leaves out what these templates make: {names}. They stay in the file."
@@ -130,17 +149,34 @@ impl LeftOut {
                  file."
             )
         });
-        [unknown, templates, scenes].into_iter().flatten().collect()
+        [unknown, no_components, templates, scenes]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }
 
-/// Whether the engine has this type, or the type that this is a choice of.
-fn is_known(registry: &TypeRegistry, name: &str) -> bool {
-    let is_type = |name| registry.get_with_type_path(name).is_some();
-    is_type(name)
-        || name
-            .rsplit_once("::")
-            .is_some_and(|(owner, _)| is_type(owner))
+/// Finds a type, or the type that this is a choice of.
+fn find_type<'a>(registry: &'a TypeRegistry, name: &str) -> Option<&'a TypeRegistration> {
+    let find = |name| registry.get_with_type_path(name);
+    find(name).or_else(|| name.rsplit_once("::").and_then(|(owner, _)| find(owner)))
+}
+
+/// Whether a thing can have it. Bevy keeps a resource as a component of a thing of its own, and
+/// there is only one for the whole game.
+fn is_component(kind: &TypeRegistration) -> bool {
+    kind.data::<ReflectComponent>().is_some() && kind.data::<ReflectResource>().is_none()
+}
+
+/// Takes away the resources that the reader put on things of the scene. Bevy does that only when
+/// there is one already, and the engine would go on with the others.
+fn remove_resources(world: &mut World, things: &[Entity]) {
+    for thing in things {
+        if let Ok(mut thing) = world.get_entity_mut(*thing) {
+            // This takes the resource with it.
+            thing.remove::<IsResource>();
+        }
+    }
 }
 
 fn tell_names(

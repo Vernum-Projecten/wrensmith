@@ -11540,7 +11540,6 @@ version = "0.0.0"
 dependencies = [
  "bevy",
  "jackdaw_bsn",
- "log",
  "serde",
  "serde_json",
  "tempfile",

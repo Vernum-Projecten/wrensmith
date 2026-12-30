@@ -4,6 +4,7 @@
 //! What is wrong with a scene and its files, for the user. None of it goes to the log.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::fmt;
 use std::io;
 use std::sync::Mutex;
 
@@ -13,8 +14,12 @@ use bevy::asset::{AssetLoadError, AssetPath, UntypedAssetLoadFailedEvent};
 use bevy::ecs::change_detection::ResMut;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
-use log::{Level, LevelFilter, Log, Metadata, Record};
-use tracing::warn;
+use tracing::field::{Field, Visit};
+use tracing::{Level, Subscriber, warn};
+use tracing_subscriber::Layer;
+use tracing_subscriber::filter::FilterFn;
+use tracing_subscriber::layer::Context;
+use tracing_subscriber::registry::LookupSpan;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, PathInProject, ReasonCode};
 use wrensmith_project::PathError;
@@ -151,29 +156,43 @@ static WORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Catches the warnings of the reader of scenes, which has no other way to tell what it left out.
 ///
-/// It uses the crate `log`, as do other libraries. All of theirs stay out, like in our own log.
-struct ReaderWords;
+/// It writes them with the crate `log`, and `tracing-subscriber` hands those on. All that other
+/// libraries write stays out, like in our own log.
+#[derive(Debug)]
+pub(crate) struct ReaderWords;
 
-impl Log for ReaderWords {
-    fn enabled(&self, about: &Metadata<'_>) -> bool {
-        about.level() <= Level::Warn && about.target().starts_with("jackdaw_bsn")
+impl ReaderWords {
+    pub(crate) fn listen<S>() -> impl Layer<S>
+    where
+        S: Subscriber + for<'a> LookupSpan<'a>,
+    {
+        Self.with_filter(FilterFn::new(|about| {
+            *about.level() <= Level::WARN && about.target().starts_with("jackdaw_bsn")
+        }))
     }
-
-    fn log(&self, record: &Record<'_>) {
-        if self.enabled(record.metadata())
-            && let Ok(mut words) = WORDS.lock()
-            && words.len() < MOST
-        {
-            words.push(record.args().to_string());
-        }
-    }
-
-    fn flush(&self) {}
 }
 
-pub(crate) fn listen_to_the_reader() {
-    if log::set_logger(&ReaderWords).is_ok() {
-        log::set_max_level(LevelFilter::Warn);
+impl<S: Subscriber> Layer<S> for ReaderWords {
+    fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+        let mut message = Message::default();
+        event.record(&mut message);
+        if let Ok(mut words) = WORDS.lock()
+            && words.len() < MOST
+        {
+            words.push(message.0);
+        }
+    }
+}
+
+/// The text of a warning.
+#[derive(Default)]
+struct Message(String);
+
+impl Visit for Message {
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        if field.name() == "message" {
+            self.0 = format!("{value:?}");
+        }
     }
 }
 

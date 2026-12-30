@@ -14,17 +14,23 @@ use bevy::camera::{Camera, Camera2d, Camera3d, Projection};
 use bevy::ecs::name::Name;
 use bevy::ecs::query::With;
 use bevy::ecs::query::Without;
+use bevy::ecs::reflect::ReflectResource;
+use bevy::ecs::resource::Resource;
 use bevy::image::Image;
 use bevy::math::Vec3;
+use bevy::reflect::std_traits::ReflectDefault;
+use bevy::reflect::{Reflect, TypePath as _};
 use bevy::tasks::block_on;
 use bevy::transform::TransformPlugin;
 use bevy::transform::components::Transform;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
 use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode, Refusal, Text};
 use wrensmith_project::ProjectRoot;
 
 use super::document::{Document, parse};
 use super::files::Files;
-use super::{Problems, ScenePlugin, Scenes, add, close, close_all, read, show_open};
+use super::{Problems, ReaderWords, ScenePlugin, Scenes, add, close, close_all, read, show_open};
 use crate::pace::Redraw;
 use crate::view::{ViewCamera, ViewPlugin};
 
@@ -228,7 +234,8 @@ fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() {
 
 #[test]
 fn a_value_that_does_not_fit_is_told() {
-    super::listen_to_the_reader();
+    let log = tracing_subscriber::registry().with(ReaderWords::listen());
+    log.try_init().expect("no other test has a log");
     let mut app = app();
     let text = format!("#Bent {TRANSFORM} {{ size: 3 }}");
     add(app.world_mut(), &path("assets/a.bsn"), document(&text));
@@ -382,4 +389,30 @@ fn a_problem_has_a_code_and_the_names_that_belong_to_it() {
     let names: Vec<&str> = reason.values.iter().map(Text::as_str).collect();
     assert_eq!(names, parts.get(..10).expect("ten"));
     assert_eq!(reason.more, 2);
+}
+
+/// Bevy 0.20 keeps a resource as a component, so a scene could give the engine new ones.
+#[test]
+fn a_scene_brings_no_resource_into_the_engine() {
+    #[derive(Default, Reflect, Resource)]
+    #[reflect(Default, Resource)]
+    struct Weather {
+        rain: f32,
+    }
+    let mut app = app();
+    app.register_type::<Weather>();
+    let name = Weather::type_path();
+    let text = format!("#A {TRANSFORM} {name} {{ rain: 1.0 }} bevy_ecs::resource::IsResource(5)");
+    add(app.world_mut(), &path("assets/a.bsn"), document(&text));
+    app.update();
+    assert!(!app.world().contains_resource::<Weather>());
+    assert_eq!(names(&mut app), ["A"]);
+    let told = problems(&app);
+    assert!(told.iter().any(|text| text.contains(name)), "{told:?}");
+    // The engine can still have its own, and it stays when the scene is closed.
+    app.insert_resource(Weather { rain: 2.0 });
+    close_all(app.world_mut());
+    app.update();
+    let rain = app.world().get_resource::<Weather>().map(|own| own.rain);
+    assert_eq!(rain, Some(2.0));
 }

@@ -8,9 +8,9 @@ use tracing::{Level, Metadata};
 use tracing_subscriber::Layer as _;
 use tracing_subscriber::filter::FilterFn;
 use tracing_subscriber::layer::SubscriberExt as _;
-use tracing_subscriber::util::SubscriberInitExt as _;
+use tracing_subscriber::util::{SubscriberInitExt as _, TryInitError};
 
-use crate::scene::listen_to_the_reader;
+use crate::scene::ReaderWords;
 
 /// Set to `all`, it adds the warnings of Bevy and the libraries under it. Only a development build
 /// looks at it, because they hold content of the project.
@@ -21,7 +21,12 @@ const SWITCH: &str = "WRENSMITH_ENGINE_LOG";
 /// Bevy and the libraries under it write names and values of the project in their messages, so
 /// theirs stay out. That is why this is not Bevy's `LogPlugin`: it also follows `RUST_LOG`, and
 /// a person who makes games has often set that. The app puts the time in front of each line.
-pub(super) fn start() {
+///
+/// # Errors
+///
+/// Returns an error when another log is there already. The user would then never hear what the
+/// reader of scenes left out.
+pub(super) fn start() -> Result<(), TryInitError> {
     let level = if cfg!(debug_assertions) {
         LevelFilter::DEBUG
     } else {
@@ -40,10 +45,8 @@ pub(super) fn start() {
         .with_writer(io::stderr)
         .with_filter(ours)
         .with_filter(level);
-    let started = tracing_subscriber::registry().with(lines).try_init();
-    if started.is_err() {
-        // NOTE: our own design; an engine without a log still works, and nobody could read it.
-        return;
-    }
-    listen_to_the_reader();
+    tracing_subscriber::registry()
+        .with(lines)
+        .with(ReaderWords::listen())
+        .try_init()
 }

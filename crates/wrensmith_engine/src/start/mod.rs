@@ -8,7 +8,7 @@ mod graphics;
 mod log;
 mod plugins;
 
-use std::io::{self, IsTerminal as _};
+use std::io::{self, IsTerminal as _, Write as _};
 use std::panic::{self, AssertUnwindSafe};
 use std::process::{self, ExitCode};
 use std::sync::mpsc::channel;
@@ -53,7 +53,11 @@ const CRASHED: i32 = 101;
 /// After a crash this ends the process itself, without a goodbye. The app knows by that that it
 /// can start the engine again.
 pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
-    log::start();
+    if let Err(error) = log::start() {
+        // There is no log to write to. Without one the user misses problems, so this ends here.
+        drop(writeln!(io::stderr(), "the engine has no log: {error}"));
+        return ExitCode::FAILURE;
+    }
     crash::describe_panics();
     let input = io::stdin();
     if input.is_terminal() {

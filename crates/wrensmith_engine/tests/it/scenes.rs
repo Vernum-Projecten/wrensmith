@@ -6,13 +6,15 @@
 use std::fs;
 
 use wrensmith_link::app::AskError;
-use wrensmith_link::message::{CloseProject, CloseScene, Event, LoadScene, OpenProject, Refusal};
+use wrensmith_link::message::{
+    CloseProject, CloseScene, Event, LoadScene, OpenProject, Reason, ReasonCode, Refusal,
+};
 
 use crate::ENGINE;
 use crate::app_side::{
     LONG, Outcome, Process, Running, is_green, is_red, let_in, middle, start, view,
 };
-use crate::project::{Project, deep_scene, flat_scene, scene, write_cube};
+use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
 
 /// Whether a pixel has the colour of a project.
 type Fits = fn([u8; 3]) -> bool;
@@ -229,5 +231,50 @@ fn a_question_that_is_taken_back_while_it_waits_changes_nothing() -> Outcome {
     drop(running.engine.ask(CloseProject {}, LONG));
     large.wait()?;
     running.load("assets/green.bsn")?;
+    Ok(())
+}
+
+/// The reader of scenes says this only in the log of its library, which has to reach the user.
+#[test]
+fn what_the_reader_of_scenes_warns_of_reaches_the_user() -> Outcome {
+    let project = Project::new()?;
+    project.write("assets/a.bsn", format!("#Bent {TRANSFORM} {{ size: 3 }}"))?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { reason, .. } = running.hear_problem("size")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(
+        reason.map(|reason| reason.code),
+        Some(ReasonCode::ValueRefused)
+    );
+    Ok(())
+}
+
+#[test]
+fn what_is_no_component_is_told_and_changes_nothing() -> Outcome {
+    let project = Project::new()?;
+    let scene = format!(
+        "#A {TRANSFORM} glam::Vec3 {{ x: 1.0 }}
+        bevy_camera::clear_color::ClearColor(bevy_color::color::Color::Srgba(
+            bevy_color::srgba::Srgba {{ red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0 }}))"
+    );
+    project.write("assets/a.bsn", scene)?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { reason, .. } = running.hear_problem("no components")? else {
+        return Err("no problem".into());
+    };
+    let expected = Reason::new(ReasonCode::NotComponents)
+        .with("bevy_camera::clear_color::ClearColor")
+        .with("glam::Vec3");
+    assert_eq!(reason, Some(expected));
+    let input = running.engine.input(view(64, 64, 1.0));
+    let picture = running.wait_for_picture(input, |_| true)?;
+    assert!(!is_red(middle(&picture)), "it changed the background");
+    running.settle();
+    assert!(running.news().is_none(), "it is told once");
     Ok(())
 }
