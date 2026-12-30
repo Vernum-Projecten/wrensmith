@@ -25,8 +25,8 @@ use std::time::SystemTime;
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::{IgnoreRules, Marks};
 
-pub(crate) use left_out::RESTORING;
 pub use left_out::{LeftOut, Why};
+pub(crate) use left_out::{RESTORING, is_cache};
 pub(crate) use seen::Seen;
 pub(crate) use stamp::Stamp;
 

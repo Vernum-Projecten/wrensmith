@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -14,8 +14,9 @@ use wrensmith_project::{Links, ProjectRoot, open_real_file};
 use super::stage::same_disk;
 use crate::contents::Hash;
 use crate::listing::Entry;
-use crate::scan::{RESTORING, has_real_parents};
+use crate::scan::{RESTORING, has_real_parents, is_cache};
 use crate::store::{read_json, write_json};
+use crate::work::Step;
 use crate::written::Written;
 use crate::{CheckpointId, GivenBack, StoreError, Work};
 
@@ -72,6 +73,10 @@ struct OurFolder {
     /// moment, so a folder that is there now can be one that nobody looked into.
     #[serde(skip)]
     is_known: bool,
+    /// Whether everything in it has a place again, and only its end is missing. The note says so before it
+    /// goes, so that nobody waits for it after a crash.
+    #[serde(default)]
+    is_done: bool,
 }
 
 /// A disk that is connected at a folder of the project.
@@ -92,6 +97,7 @@ impl OurFolder {
             }),
             // It is new, so it holds only what this program puts there.
             is_known: true,
+            is_done: false,
         }
     }
 
@@ -268,7 +274,8 @@ impl Journal {
     /// Lists the folders of ours that a restore still looks for.
     pub(super) fn waits_for(&self) -> impl Iterator<Item = PathBuf> {
         let folders = self.tries.iter().flat_map(|one| &one.folders);
-        folders.filter_map(|folder| read(&folder.path))
+        let waits = folders.filter(|folder| !folder.is_done);
+        waits.filter_map(|folder| read(&folder.path))
     }
 
     /// Says whether a file of the project can have changed already.
@@ -301,9 +308,30 @@ impl Journal {
         Ok(read_json(&store.join(WAITING))?.unwrap_or_default())
     }
 
-    /// Forgets what waits, because the user says that it does not come back.
-    pub(super) fn stop_waiting(store: &Path) -> Result<(), StoreError> {
-        remove(&store.join(WAITING))
+    /// Forgets the folders that the user gives up. Those that nobody asked about go on waiting.
+    pub(super) fn stop_waiting(store: &Path, given_up: &BTreeSet<&Path>) -> Result<(), StoreError> {
+        let mut waiting = Self::waiting(store)?;
+        for one in waiting.iter_mut().flat_map(|journal| &mut journal.tries) {
+            one.folders.retain(|folder| {
+                !read(&folder.path).is_some_and(|path| given_up.contains(path.as_path()))
+            });
+        }
+        Self::keep_rest(waiting, store)
+    }
+
+    /// Writes down what still waits, without the folders that nobody waits for.
+    fn keep_rest(mut waiting: Vec<Self>, store: &Path) -> Result<(), StoreError> {
+        for journal in &mut waiting {
+            for one in &mut journal.tries {
+                one.folders.retain(|folder| !folder.is_done);
+            }
+            journal.tries.retain(|one| !one.folders.is_empty());
+        }
+        waiting.retain(|journal| !journal.tries.is_empty());
+        if waiting.is_empty() {
+            return remove(&store.join(WAITING));
+        }
+        write_json(&store.join(WAITING), &waiting)
     }
 
     /// Writes them down again as they are, with what they gave back.
@@ -312,22 +340,26 @@ impl Journal {
     }
 
     /// Cleans up the folders that we looked into, and keeps the rest waiting.
+    ///
+    /// The note says first which ones only have to go. After a crash nobody waits for those any more, and
+    /// this removes what is left of them.
     pub(super) fn wait_on(
         mut waiting: Vec<Self>,
         store: &Path,
         root: &Path,
     ) -> Result<(), StoreError> {
-        let unknown = waiting.iter_mut().map(|journal| {
-            journal.remove_folders(root);
-            journal.take_out_waiting(root)
-        });
-        let unknown: Vec<Self> = unknown
-            .filter(|journal| !journal.tries.is_empty())
-            .collect();
-        if unknown.is_empty() {
-            return remove(&store.join(WAITING));
+        for journal in &mut waiting {
+            for folder in journal.tries.iter_mut().flat_map(|one| &mut one.folders) {
+                folder.is_done |= !folder.has_to_wait(root);
+            }
         }
-        write_json(&store.join(WAITING), &unknown)
+        Self::keep_waiting(&waiting, store)?;
+        for journal in &mut waiting {
+            journal.remove_folders(root, |folder| folder.is_done);
+            // This time tells it.
+            journal.given.clear();
+        }
+        Self::keep_rest(waiting, store)
     }
 
     /// Lists the paths of the project that the restore was about.
@@ -336,20 +368,22 @@ impl Journal {
         places.filter_map(|path| read(path)).collect()
     }
 
-    /// Looks in the whole project for each of our folders that is not in its place any more.
+    /// Lists the names of our folders that are not in their place any more.
+    pub(super) fn lost(&self, root: &Path) -> BTreeSet<OsString> {
+        let folders = self.tries.iter().flat_map(|one| &one.folders);
+        let missing =
+            folders.filter(|folder| !folder.is_done && ours(root, &folder.path).is_none());
+        missing
+            .filter_map(|folder| Some(read(&folder.path)?.file_name()?.to_owned()))
+            .collect()
+    }
+
+    /// Takes over where our folders stand now.
     ///
     /// Somebody can give a folder above it another name, or connect its disk elsewhere. The name of each
     /// one is its own, so nothing else has it.
-    pub(super) fn find_moved(&mut self, root: &Path, work: &Work<'_>) -> Result<(), StoreError> {
-        let folders = self.tries.iter().flat_map(|one| &one.folders);
-        let missing = folders.filter(|folder| ours(root, &folder.path).is_none());
-        let missing: BTreeSet<OsString> = missing
-            .filter_map(|folder| Some(read(&folder.path)?.file_name()?.to_owned()))
-            .collect();
-        if missing.is_empty() {
-            return Ok(());
-        }
-        let found = search(root, &missing, work)?;
+    pub(super) fn take_moved(&mut self, root: &Path, found: &Places) {
+        let missing = self.lost(root);
         for one in &mut self.tries {
             for folder in std::mem::take(&mut one.folders) {
                 let name = read(&folder.path).and_then(|path| Some(path.file_name()?.to_owned()));
@@ -366,7 +400,6 @@ impl Journal {
                 }
             }
         }
-        Ok(())
     }
 
     /// Lists what stands in our folders. That can be a file of the user that just made room.
@@ -374,14 +407,16 @@ impl Journal {
         let mut all = Vec::new();
         for one in &mut self.tries {
             for folder in &mut one.folders {
+                if folder.is_done {
+                    continue;
+                }
                 let names = ours(root, &folder.path).map(|full| names_in(&full));
                 // One that we cannot read as a whole stays.
                 let Some(Ok(names)) = names else { continue };
                 folder.is_known = true;
                 all.extend(names.into_iter().filter_map(|at| {
                     let name = at.file_name()?.to_str()?;
-                    let number = name.split(|sign: char| !sign.is_ascii_digit()).next()?;
-                    let place = one.places.get(number.parse::<usize>().ok()?)?;
+                    let place = one.places.get(number_of(name)?)?;
                     Some(Found {
                         path: read(place)?,
                         at,
@@ -393,14 +428,25 @@ impl Journal {
         all
     }
 
-    /// Removes our folders in the project that we looked into.
-    fn remove_folders(&self, root: &Path) {
-        let folders = self.tries.iter().flat_map(|one| &one.folders);
-        let known = folders.filter(|folder| folder.is_known);
-        for folder in known.filter_map(|folder| ours(root, &folder.path)) {
-            // NOTE: our own design; what stays takes room, is never recorded and does no harm.
-            if fs::remove_dir_all(&folder).is_err() {
-                tracing::warn!("the folder of a restore stays in the project");
+    /// Removes our folders in the project, and in them only what we put there.
+    ///
+    /// Somebody can have put a file of their own in one, and then it stays with its folder.
+    fn remove_folders(&self, root: &Path, is_over: impl Fn(&OurFolder) -> bool) {
+        for one in &self.tries {
+            for folder in one.folders.iter().filter(|folder| is_over(folder)) {
+                let Some(full) = ours(root, &folder.path) else {
+                    continue;
+                };
+                for at in names_in(&full).into_iter().flatten() {
+                    let name = at.file_name().and_then(OsStr::to_str);
+                    if name.is_some_and(|name| is_ours(name, one.places.len())) {
+                        drop(fs::remove_file(at));
+                    }
+                }
+                // NOTE: our own design; what stays takes room, is never recorded and does no harm.
+                if fs::remove_dir(&full).is_err() {
+                    tracing::warn!("the folder of a restore stays in the project");
+                }
             }
         }
     }
@@ -434,7 +480,7 @@ impl Journal {
         for folder in self.tries.iter_mut().flat_map(|one| &mut one.folders) {
             folder.is_known = true;
         }
-        self.remove_folders(root);
+        self.remove_folders(root, |folder| folder.is_known);
         remove(&place(store))
     }
 }
@@ -448,16 +494,30 @@ pub(super) struct Missing {
     pub(super) folders: BTreeSet<PathBuf>,
 }
 
+/// Where folders of ours stand now. Somebody can have copied one, and then it has two places.
+pub(super) type Places = BTreeMap<OsString, BTreeSet<PathBuf>>;
+
 /// Finds the folders with these names in a project, and follows no link.
-fn search(
+///
+/// It looks into no cache, such as the `target` of Cargo, because nothing there is ever recorded.
+pub(super) fn search(
     root: &Path,
     wanted: &BTreeSet<OsString>,
     work: &Work<'_>,
-) -> Result<BTreeMap<OsString, BTreeSet<PathBuf>>, StoreError> {
-    let mut found: BTreeMap<OsString, BTreeSet<PathBuf>> = BTreeMap::new();
+) -> Result<Places, StoreError> {
+    let mut found = Places::new();
+    if wanted.is_empty() {
+        return Ok(found);
+    }
+    let mut looked = 0_u64;
     let mut waiting = vec![PathBuf::new()];
     while let Some(folder) = waiting.pop() {
         work.check()?;
+        work.tell(Step::Looking, looked, None);
+        looked = looked.saturating_add(1);
+        if is_cache(&root.join(&folder)) {
+            continue;
+        }
         // One that is closed is no reason to stop. What is in it waits for the next time.
         let entries = root.join(&folder).read_dir().into_iter().flatten();
         for entry in entries.flatten() {
@@ -476,6 +536,34 @@ fn search(
     Ok(found)
 }
 
+/// Reads the number of a path of the project from a name in one of our folders, such as `7-old`.
+///
+/// A disk that moves nothing in one step leaves names such as `7 1` in a crash.
+fn number_of(name: &str) -> Option<usize> {
+    let name = match name.split_once(' ') {
+        Some((name, more)) if is_number(more) => name,
+        Some(_) => return None,
+        None => name,
+    };
+    let mut ends = ["-old", "-new"].iter();
+    let number = ends.find_map(|end| name.strip_suffix(end)).unwrap_or(name);
+    is_number(number).then(|| number.parse().ok()).flatten()
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|sign| sign.is_ascii_digit())
+}
+
+/// Says whether we gave something in our folder its name, when the folder is for so many paths.
+fn is_ours(name: &str, places: usize) -> bool {
+    // macOS keeps attributes in a file beside the first one, on a disk that has no place for them.
+    let name = name.strip_prefix("._").unwrap_or(name);
+    let probe = name.strip_prefix("probe").map(str::trim_start);
+    name == ".gitignore"
+        || probe.is_some_and(|more| more.is_empty() || is_number(more))
+        || number_of(name).is_some_and(|number| number < places)
+}
+
 fn names_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let names = folder.read_dir()?;
     names.map(|entry| entry.map(|entry| entry.path())).collect()
@@ -491,11 +579,11 @@ fn remove(path: &Path) -> Result<(), StoreError> {
 /// Returns a folder of ours that is there, and nothing else.
 fn ours(root: &Path, path: &[Written]) -> Option<PathBuf> {
     let path = read(path)?;
-    let is_ours = path.file_name()?.to_str()?.starts_with(RESTORING);
+    let has_our_name = path.file_name()?.to_str()?.starts_with(RESTORING);
     let full = root.join(&path);
     let is_real =
         has_real_parents(root, &path) && full.symlink_metadata().is_ok_and(|found| found.is_dir());
-    (is_ours && is_real).then_some(full)
+    (has_our_name && is_real).then_some(full)
 }
 
 fn written(path: &Path) -> Vec<Written> {
@@ -513,4 +601,38 @@ fn read(path: &[Written]) -> Option<PathBuf> {
 
 fn place(store: &Path) -> PathBuf {
     store.join("restoring.json")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_ours, number_of};
+
+    #[test]
+    fn only_a_name_that_we_gave_is_ours() {
+        for (name, number, expected) in [
+            ("0", Some(0), true),
+            ("1-old", Some(1), true),
+            ("1-new", Some(1), true),
+            // A disk that moves nothing in one step leaves these.
+            ("0 1", Some(0), true),
+            ("1-old 12", Some(1), true),
+            ("probe", None, true),
+            ("probe 1", None, true),
+            (".gitignore", None, true),
+            ("._0", None, true),
+            // There are two paths, and no third one.
+            ("2", Some(2), false),
+            ("notes.txt", None, false),
+            ("0.txt", None, false),
+            ("0-copy", None, false),
+            ("0 copy", None, false),
+            ("1 ", None, false),
+            ("-old", None, false),
+            ("probes", None, false),
+            ("", None, false),
+        ] {
+            assert_eq!(number_of(name), number, "{name}");
+            assert_eq!(is_ours(name, 2), expected, "{name}");
+        }
+    }
 }

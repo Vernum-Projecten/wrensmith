@@ -32,7 +32,7 @@ pub use plan::WhyKept;
 
 use change::{Change, Clock};
 use give_back::Given;
-use journal::{Found, Missing};
+use journal::{Found, Missing, search};
 use plan::{Old, Plan};
 use stage::Stage;
 
@@ -247,16 +247,28 @@ impl Checkpoints {
     ///
     /// Returns a [`RestoreError`] when a file cannot get a place. It waits until the next time then.
     pub fn fetch_from_disks(&self, work: &Work<'_>) -> Result<Vec<GivenBack>, RestoreError> {
+        let root = self.root().folder();
+        let lost = {
+            let _open = self.hold(work)?;
+            let waiting = Journal::waiting(self.folder())?;
+            if waiting.is_empty() {
+                return Ok(Vec::new());
+            }
+            waiting
+                .iter()
+                .flat_map(|journal| journal.lost(root))
+                .collect()
+        };
+        // It can take long in a large project, and other sessions go on in the meantime.
+        let places = search(root, &lost, work)?;
         let open = self.hold(work)?;
         let mut waiting = Journal::waiting(self.folder())?;
-        if waiting.is_empty() {
-            return Ok(Vec::new());
-        }
         let mut back = Vec::new();
         for place in 0..waiting.len() {
             let Some(journal) = waiting.get_mut(place) else {
                 break;
             };
+            journal.take_moved(root, &places);
             // A checkpoint has the rest, and nobody writes to a file whose disk was away.
             let given = self.give_back(&open, journal, &|_| Ok(()), work);
             back.extend(journal.given());
@@ -266,7 +278,7 @@ impl Checkpoints {
                 return Err(error);
             }
         }
-        Journal::wait_on(waiting, self.folder(), self.root().folder())?;
+        Journal::wait_on(waiting, self.folder(), root)?;
         Ok(back)
     }
 
@@ -283,16 +295,26 @@ impl Checkpoints {
         Ok(folders.map(Foreign::from).collect())
     }
 
-    /// Gives up what [`Checkpoints::waits_for`] lists, because it does not come back.
+    /// Gives up these folders of [`Checkpoints::waits_for`], because they do not come back.
     ///
-    /// Only the user may ask for this. Nothing in the project or on a disk changes.
+    /// Only the user may ask for this, and only for the folders that they saw. The question has to say that
+    /// a text can be in there that somebody wrote just before the crash, and that nothing looks for it any
+    /// more. Nothing in the project or on a disk changes. One that is not in `folders` goes on waiting.
     ///
     /// # Errors
     ///
     /// Returns a [`StoreError`] when the note about them cannot be removed.
-    pub fn stop_waiting(&self, work: &Work<'_>) -> Result<(), StoreError> {
+    pub fn stop_waiting(
+        &self,
+        folders: &[Foreign<PathBuf>],
+        work: &Work<'_>,
+    ) -> Result<(), StoreError> {
         let _open = self.hold(work)?;
-        Journal::stop_waiting(self.folder())
+        let given_up = folders
+            .iter()
+            .map(|folder| folder.raw().as_path())
+            .collect();
+        Journal::stop_waiting(self.folder(), &given_up)
     }
 
     /// Returns the note of a restore that changed something. One that did not is cleaned up here.
@@ -319,7 +341,11 @@ impl Checkpoints {
         let root = self.root().folder();
         let keep = |journal: &Journal| journal.save(self.folder());
         let rest = match &mut earlier {
-            Some(journal) => self.give_back(open, journal, &keep, work)?,
+            Some(journal) => {
+                let places = search(root, &journal.lost(root), work)?;
+                journal.take_moved(root, &places);
+                self.give_back(open, journal, &keep, work)?
+            }
             None => Vec::new(),
         };
         let wanted = Kept::open(self.folder(), to).and_then(|kept| self.state(open, &kept));
@@ -488,7 +514,6 @@ impl Checkpoints {
         work: &Work<'_>,
     ) -> Result<Vec<Rest>, RestoreError> {
         let root = self.root().folder();
-        journal.find_moved(root, work)?;
         let mut states = BTreeMap::new();
         for id in [journal.before, journal.to] {
             // NOTE: our own design; one that cannot be read makes us keep more, and never less.

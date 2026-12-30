@@ -491,7 +491,14 @@ fn a_text_on_a_disk_that_comes_back_while_finishing_is_not_lost() -> Answer {
         if let Ok(finished) = finished {
             let finished = finished.ok_or("nothing to finish")?;
             let places = finished.not_connected.iter().map(ToString::to_string);
-            assert_eq!(places.collect::<Vec<_>>(), ["folder"], "{step:?} {way:?}");
+            // The search looks everywhere before anything else does, so it finds the disk at once.
+            let (away, given) = if step == Step::Looking {
+                (vec![], 1)
+            } else {
+                (vec!["folder".to_owned()], 0)
+            };
+            assert_eq!(places.collect::<Vec<_>>(), away, "{step:?} {way:?}");
+            assert_eq!(finished.given_back.len(), given, "{step:?} {way:?}");
         }
         assert_eq!(checkpoints.unfinished(&quiet())?, None);
     }
@@ -502,7 +509,7 @@ fn a_text_on_a_disk_that_comes_back_while_finishing_is_not_lost() -> Answer {
 #[test]
 fn a_disk_that_comes_back_while_fetching_is_looked_at_the_next_time() -> Answer {
     // So often it asks whether to go on, and one of these is between the look and the cleaning.
-    for moment in 0..6 {
+    for moment in 0..20 {
         let held = b"held text";
         let world = with_a_held_file(held)?;
         lies_on_a_disk(&world, "folder")?;
@@ -519,7 +526,7 @@ fn a_disk_that_comes_back_while_fetching_is_looked_at_the_next_time() -> Answer 
         let ours = format!("{OURS}second");
         folders.push(serde_json::json!({ "path": [ours], "disk": null }));
         std::fs::write(&waiting, serde_json::to_vec(&text)?)?;
-        world.write(&format!("{ours}/0-x"), "text of its own")?;
+        world.write(&format!("{ours}/0-old"), "text of its own")?;
         let asked = AtomicU64::new(0);
         let goes_on = || {
             if asked.fetch_add(1, Ordering::Relaxed) == moment {
