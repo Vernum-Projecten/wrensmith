@@ -363,9 +363,26 @@ app measured. Tasks are stored under `.wrensmith/`.
 
 ### Checkpoints
 
-A checkpoint is a commit in a separate Git store that Wrensmith keeps outside the
-project ([ADR 0007](adr/0007-git-checkpoints.md)). The project's own repository is
-never written to.
+The part without a window is built, in `wrensmith_checkpoint`. The screens and the call before an AI
+session are not. [ADR 0007](adr/0007-git-checkpoints.md) has the reasons.
+
+A checkpoint is the state of every file of a project that belongs in it. It lies in
+`checkpoints` in the data folder of the app. No program starts for it, neither Git nor one that the
+project names, and the repository of the project is never written to.
+
+- **`Stores::open`** finds the checkpoints of a project, also after its folder moved.
+- **`Checkpoints::record`** keeps the present state. `left_out` says what is not in it and why, and
+  `would_leave_out` says that before the first one.
+- **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
+  both sides.
+- **`restore`** records the present state and then brings the earlier one back. `Restored` names what
+  stayed as it is.
+- **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
+  middle goes on or back with `finish`.
+- **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
+
+Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except
+while the files of a restore get their names.
 
 ## The main loop
 
@@ -409,7 +426,7 @@ sequenceDiagram
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |
-| `wrensmith_checkpoint` | Checkpoints in Git | No |
+| `wrensmith_checkpoint` | Recording a project, comparing it and bringing it back | No |
 | `wrensmith_blender` | Finding, starting and exporting from Blender | No |
 | `wrensmith_mcp` | The MCP server and its tools | No |
 

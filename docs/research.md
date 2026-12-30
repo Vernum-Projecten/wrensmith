@@ -1029,6 +1029,72 @@ others. We show them, and found no page of the maker on the day above that confi
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
+## Checkpoints
+
+Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
+on the computer, so the times are rough.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`ignore`](https://docs.rs/ignore/0.4.35/ignore/) | 0.4.35 | Unlicense or MIT | The rules of `.gitignore`. Andrew Gallant, for ripgrep, and it was in `Cargo.lock` | One file |
+
+**What Git offers,** in the manual of Git 2.54 and the source of
+[2.98.0](https://github.com/git/git/tree/v2.98.0):
+
+- With `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`, `git add` records a folder in a store elsewhere. It
+  still reads `.gitattributes` and goes into repositories inside the folder.
+  <https://git-scm.com/docs/git#_the_git_repository>
+- `git fast-import` takes contents from a program and reads no file of the project itself. It ran in a
+  store of its own. <https://git-scm.com/docs/git-fast-import>
+- A repository can use SHA-256 with `--object-format`, and cannot share objects with one that uses SHA-1.
+  <https://git-scm.com/docs/git-init>
+- Git has no empty folders. `git repack -a -d` writes a store again to free its room.
+  <https://git-scm.com/docs/git-repack>
+- A file that changes twice in one moment has the same size and time, so Git reads it again.
+  <https://git-scm.com/docs/racy-git>
+- The rules for ignored files: <https://git-scm.com/docs/gitignore>
+
+**20,000 files and 13 models of 210 MB,** 3,056 MB together for ours. Git and `cp` got another project of
+the same form, with 2.9 GB:
+
+| Work | Time | The store after it |
+| --- | --- | --- |
+| `git add -A` with a store elsewhere | 63 s | 2.9 GB |
+| `git fast-import`, SHA-256, without compression | 112 s | 2.8 GB |
+| `git fast-import`, SHA-256, with compression 1 | 90 s | 2.8 GB |
+| `git fast-import`, SHA-1, with compression 1 | 104 s | 2.8 GB |
+| Copying all files with `cp -c`, which shares their room | 75 s | |
+| Ours, the first checkpoint | 8 to 44 s | 3,063 MB |
+| Ours, when nothing changed | 0.3 to 0.5 s | 3,063 MB |
+| Ours, after ten small files and one model changed | 0.3 s | 3,273 MB |
+| Ours, bringing those 11 back | 0.5 to 0.7 s | 3,273 MB |
+| Ours, bringing all 20,013 back | 50 s | 3,271 MB |
+
+The size of the store is that of its files. On APFS the models share their room with the project until one
+of them changes. We did not measure how much that saves.
+`cargo nextest run --release -p wrensmith_checkpoint --run-ignored only --no-capture size` measures again.
+
+**What others do:**
+
+- [Cline](https://docs.cline.bot/features/checkpoints) commits to a Git repository of its own after each
+  step, and warns that this is slow and large in a large project.
+- [bunshn](https://github.com/Bunshn/bunshn) does the same before and after each turn, with a limit of 60
+  seconds for each Git command.
+- [Claude Code](https://code.claude.com/docs/en/checkpointing) keeps the files that its own tools change,
+  for 30 days. A file that only a command changed is not in it.
+
+**From the systems:**
+
+- `std::fs::copy` shares the room of a copy on APFS when the new name does not exist yet, and on Linux where
+  the disk can. <https://doc.rust-lang.org/std/fs/fn.copy.html>, and `sys/fs/unix.rs` of Rust 1.101
+- `CACHEDIR.TAG` marks a folder that a program can make again. Cargo writes one into `target`.
+  <https://bford.info/cachedir/>
+- Cargo builds a file again when it is newer than the last build, so a file that comes back gets the present
+  time. We read it in
+  [its source](https://github.com/rust-lang/cargo/blob/6b5fa4792/src/compiler/fingerprint/mod.rs).
+- Windows makes a symbolic link only with a right that most users get through its developer mode.
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
+
 ## Still to verify
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0

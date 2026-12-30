@@ -1,0 +1,261 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
+
+use wrensmith_checkpoint::{Progress, RestoreError, Rule, Step, StoreError, Way, Work};
+
+use crate::support::{Answer, There, World, differences, later, link, quiet};
+
+const FOLDER: &str = "WRENSMITH_TEST_FOLDER";
+const AT: &str = "WRENSMITH_TEST_AT";
+
+/// The code of a program that restored to the end.
+const WHOLE: i32 = 41;
+
+/// Restores the first checkpoint, and ends this program at once at a step, as a crash does. The other
+/// tests start it, and otherwise it does nothing.
+#[test]
+fn a_program_that_ends_in_the_middle() -> Answer {
+    let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(AT)) else {
+        return Ok(());
+    };
+    let (step, at) = at.split_once(' ').ok_or("no step")?;
+    let step = if step == "changing" {
+        Step::Changing
+    } else {
+        Step::Preparing
+    };
+    let at: u64 = at.parse()?;
+    let world = World::of(folder.into());
+    let first = world.open()?.list()?.0.pop().ok_or("no checkpoint")?;
+    let count = AtomicU64::new(0);
+    let progress = |progress: Progress| {
+        if progress.step == step && count.fetch_add(1, Ordering::Relaxed) == at {
+            std::process::abort();
+        }
+    };
+    let checkpoints = world.open()?;
+    checkpoints.restore(first.id, SystemTime::now(), &Work::new(&progress, &|| true))?;
+    #[expect(clippy::exit, reason = "the test that started this waits for the code")]
+    std::process::exit(WHOLE);
+}
+
+/// Restores in a program that ends at this step. Says whether it came to the end after all.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test ends a program of its own"
+)]
+pub(crate) fn restore_and_end(around: &Path, at: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let output = std::process::Command::new(std::env::current_exe()?)
+        .args([
+            "--exact",
+            "stopped::a_program_that_ends_in_the_middle",
+            "--nocapture",
+        ])
+        .env(FOLDER, around)
+        .env(AT, at)
+        .output()?;
+    match output.status.code() {
+        Some(WHOLE) => Ok(true),
+        Some(0 | 101) => Err(format!("{output:?}").into()),
+        _ => Ok(false),
+    }
+}
+
+/// A project with everything that can change: files that go, come and differ, links and folders.
+fn world() -> Result<World, Box<dyn std::error::Error>> {
+    let world = World::new()?;
+    world.write("changed", "1")?;
+    world.write("folder/gone", "1")?;
+    world.write("large", vec![1; 400_000])?;
+    world.write("becomes a folder", "1")?;
+    link("changed".as_ref(), &world.game().join("link"))?;
+    world.record()?;
+    std::fs::remove_dir_all(world.game().join("folder"))?;
+    std::fs::remove_file(world.game().join("link"))?;
+    std::fs::remove_file(world.game().join("becomes a folder"))?;
+    world.write("changed", "2")?;
+    world.write("large", vec![2; 400_000])?;
+    world.write("becomes a folder/new", "2")?;
+    world.write("new folder/new", "2")?;
+    world.write(".env", "KEY=1")?;
+    Ok(world)
+}
+
+fn without_checkpoint()
+-> Result<std::collections::BTreeMap<String, There>, Box<dyn std::error::Error>> {
+    world()?.there()
+}
+
+/// A crash at every single step, and then both ways.
+#[test]
+fn a_restore_that_ends_in_the_middle_goes_on_or_back() -> Answer {
+    let mut then = world()?;
+    let first = then.open()?.list()?.0.pop().ok_or("no checkpoint")?;
+    then.restore(first.id)?;
+    let old = then.there()?;
+    then = world()?;
+    let present = then.there()?;
+    assert_eq!(
+        differences(&present, &without_checkpoint()?),
+        Vec::<String>::new()
+    );
+    let mut unfinished = 0;
+    for step in ["preparing", "changing"] {
+        for at in 0_u32.. {
+            let mut came_to_the_end = false;
+            for (way, expected) in [(Way::On, &old), (Way::Back, &present)] {
+                let world = world()?;
+                came_to_the_end = restore_and_end(world.around(), &format!("{step} {at}"))?;
+                if came_to_the_end {
+                    break;
+                }
+                let checkpoints = world.open()?;
+                let found = checkpoints.unfinished(&quiet())?;
+                let place = format!("{step} {at} {way:?}");
+                if step == "preparing" {
+                    assert_eq!(found, None, "{place}");
+                    assert_eq!(differences(&present, &world.there()?), Vec::<String>::new());
+                    continue;
+                }
+                let found = found.ok_or("it says nothing")?;
+                assert_eq!(found.to, first.id);
+                unfinished += 1;
+                // Nothing else may start from the mixed state.
+                let other = checkpoints.restore(first.id, SystemTime::now(), &quiet());
+                assert!(matches!(other, Err(RestoreError::Unfinished)), "{place}");
+                let needed = checkpoints.delete(found.before, &quiet());
+                assert!(matches!(needed, Err(StoreError::StillNeeded(_))), "{place}");
+                let nothing = Rule { days: 0, newest: 0 };
+                checkpoints.clean_up(nothing, later(), &quiet())?;
+                assert_eq!(checkpoints.list()?.0.len(), 2, "{place}");
+                // Somebody can work on it before the answer, and that is recorded too.
+                world.write("written since then", "3")?;
+                let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+                let finished = finished.ok_or("nothing to finish")?;
+                assert_eq!(finished.kept, [], "{place}");
+                assert_eq!(finished.before, found.before, "{place}");
+                let differ = differences(expected, &world.there()?);
+                assert_eq!(differ, Vec::<String>::new(), "{place}");
+                assert_eq!(checkpoints.unfinished(&quiet())?, None, "{place}");
+                let (list, _) = checkpoints.list()?;
+                let newest = list.first().ok_or("no checkpoint")?;
+                let written =
+                    checkpoints.file(newest.id, "written since then".as_ref(), 9, &quiet())?;
+                assert_eq!(written.as_deref(), Some(&b"3"[..]), "{place}");
+            }
+            if came_to_the_end {
+                break;
+            }
+        }
+    }
+    assert!(unfinished > 10, "{unfinished}");
+    Ok(())
+}
+
+/// The program can also end while it finishes. The way back still leads to the first state.
+#[test]
+fn finishing_can_be_interrupted_too() -> Answer {
+    let world = world()?;
+    let present = world.there()?;
+    assert!(!restore_and_end(world.around(), "changing 3")?);
+    let checkpoints = world.open()?;
+    let found = checkpoints.unfinished(&quiet())?.ok_or("it says nothing")?;
+    let count = AtomicU64::new(0);
+    let goes_on = || count.fetch_add(1, Ordering::Relaxed) < 20;
+    let work = Work::new(&|_| {}, &goes_on);
+    let stopped = checkpoints.finish(Way::On, SystemTime::now(), &work);
+    let is_stopped = matches!(stopped, Err(RestoreError::Before(StoreError::Stopped)));
+    assert!(is_stopped, "{stopped:?}");
+    assert_eq!(checkpoints.unfinished(&quiet())?, Some(found));
+    checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
+    assert_eq!(differences(&present, &world.there()?), Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn stopping_before_the_change_leaves_the_project_as_it_is() -> Answer {
+    let world = world()?;
+    let present = world.there()?;
+    let checkpoints = world.open()?;
+    let first = checkpoints.list()?.0.pop().ok_or("no checkpoint")?;
+    let is_preparing = std::sync::atomic::AtomicBool::new(false);
+    let progress = |progress: Progress| {
+        if progress.step == Step::Preparing && progress.done == 2 {
+            is_preparing.store(true, Ordering::Relaxed);
+        }
+    };
+    let goes_on = || !is_preparing.load(Ordering::Relaxed);
+    let stopped = checkpoints.restore(first.id, SystemTime::now(), &Work::new(&progress, &goes_on));
+    let is_stopped = matches!(stopped, Err(RestoreError::Before(StoreError::Stopped)));
+    assert!(is_stopped, "{stopped:?}");
+    assert_eq!(differences(&present, &world.there()?), Vec::<String>::new());
+    assert_eq!(checkpoints.unfinished(&quiet())?, None);
+    Ok(())
+}
+
+/// Something that changes after the present state was recorded would be lost.
+#[test]
+fn what_changes_while_a_restore_runs_stays() -> Answer {
+    use wrensmith_checkpoint::WhyKept;
+    let world = world()?;
+    let checkpoints = world.open()?;
+    let first = checkpoints.list()?.0.pop().ok_or("no checkpoint")?;
+    let game = world.game();
+    let progress = |progress: Progress| {
+        if progress.step == Step::Preparing && progress.done == 1 {
+            for name in ["changed", "new folder/new"] {
+                let _written = std::fs::write(game.join(name), "written by an agent");
+            }
+        }
+    };
+    let work = Work::new(&progress, &|| true);
+    let restored = checkpoints.restore(first.id, SystemTime::now(), &work)?;
+    for name in ["changed", "new folder/new"] {
+        assert_eq!(std::fs::read(game.join(name))?, b"written by an agent");
+    }
+    assert_eq!(restored.kept.len(), 2, "{restored:?}");
+    assert!(
+        restored
+            .kept
+            .iter()
+            .all(|(_, why)| *why == WhyKept::ChangedMeanwhile)
+    );
+    Ok(())
+}
+
+/// When the system refuses a step, the project is mixed and says so. The user can go back.
+#[cfg(unix)]
+#[test]
+fn a_step_that_fails_can_be_undone() -> Answer {
+    use std::fs::{Permissions, set_permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new()?;
+    world.write("a", "1")?;
+    world.write("closed/b", "1")?;
+    let made = world.record()?;
+    world.write("a", "2")?;
+    world.write("closed/b", "2")?;
+    let present = world.there()?;
+    let closed = world.game().join("closed");
+    set_permissions(&closed, Permissions::from_mode(0o500))?;
+    if std::fs::write(closed.join("probe"), "").is_ok() {
+        // The administrator writes everywhere.
+        set_permissions(&closed, Permissions::from_mode(0o700))?;
+        return Ok(());
+    }
+    let checkpoints = world.open()?;
+    let halted = checkpoints.restore(made.id, SystemTime::now(), &quiet());
+    let Err(RestoreError::Halted { path, .. }) = &halted else {
+        return Err(format!("{halted:?}").into());
+    };
+    assert_eq!(path.to_string(), "closed/b");
+    assert_eq!(std::fs::read(world.game().join("a"))?, b"1");
+    set_permissions(&closed, Permissions::from_mode(0o700))?;
+    checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
+    assert_eq!(differences(&present, &world.there()?), Vec::<String>::new());
+    Ok(())
+}

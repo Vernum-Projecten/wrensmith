@@ -3,11 +3,13 @@
 
 //! What Git would start in a project, read without starting Git.
 //!
+//! - `ignored`: finds the rules for files that Git ignores
 //! - `owner`: says why Git itself would not work in a repository
 //! - `place`: tells whether Git takes a folder for a repository, and which parts it has
 //! - `reader`: finds every settings file and hook of a repository, with its submodules
 //! - `kind`: says what a setting does
 
+mod ignored;
 mod kind;
 mod owner;
 mod place;
@@ -16,6 +18,7 @@ mod reader;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+pub use ignored::IgnoreRules;
 pub use owner::{GitRefuses, Owner, Stranger};
 pub(super) use owner::{User, refuses_new};
 pub use place::{GitPlace, GitTree};

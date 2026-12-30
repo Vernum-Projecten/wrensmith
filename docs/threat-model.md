@@ -23,7 +23,7 @@ cannot make untrusted code safe.
 | T-3 | Text in an asset, log or web page steers the AI. | Tool results are marked as data. Risky actions keep the vendor's approval step. |
 | T-4 | A web page or other local program calls the control endpoint. | Wrensmith's endpoint is a socket or named pipe that only the user can open. |
 | T-5 | Copied code brings a flaw or a licence problem. | Its origin and commit are recorded, it gets tests and review (ADR 0014). |
-| T-6 | The AI deletes or breaks work. | Checkpoint before each session. Restoring first records the current state. |
+| T-6 | The AI deletes or breaks work. | Checkpoint before each session. Restoring first records the current state, and leaves alone what no checkpoint has (ADR 0007). |
 | T-7 | A `.blend` file runs embedded Python. | Background exports start with automatic scripts disabled. |
 | T-8 | Wrensmith leaks a vendor credential. | No code reads vendor credential files or keychain items. Terminal contents are never logged. |
 | T-9 | A tampered update is installed. | Signed releases, verified before installation. The key stays out of the repository. |
@@ -46,8 +46,11 @@ cannot make untrusted code safe.
 | T-26 | A folder with the public id of a trusted project takes its place. | The app keeps the number of the folder on its disk, and asks again. |
 | T-27 | A link in a downloaded project leads to a server, and Windows signs the user in there. | On Windows the app reads a link before it follows it, and never follows one to another computer. |
 | T-28 | Git starts a program in a trusted project that nobody saw: a new hook, a file that its settings include, or a submodule. | Git needs a proof of its own. Shortly before each command the app compares the settings that start programs, the names of the hooks and the files that the settings include. It runs no Git when one cannot be read or when another repository lies in the folder, and tells Git which repository was checked. A file that changes between that look and the start is not noticed, and neither is another text in a known hook. |
-| T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
+| T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | A checkpoint starts no Git and leaves such folders out. Planned: every Git command over the files of a project leaves them out by their path (ADR 0038). |
 | T-30 | A repository belongs to another user of the computer, who changes its settings so that Git starts a program as you. | The app compares the owner as Git does, before each command, and gives no proof for Git in such a folder. Only your own `safe.directory` allows it, and the app never writes there. |
+| T-31 | A checkpoint keeps a password or a key in a second place. | Files that usually hold one are left out by their name, and ignored files as well. The store lies in a folder that only the user can open. A secret in another file is recorded. |
+| T-32 | A link in a project makes a checkpoint read a file elsewhere, or a restore write there. | A link is recorded as a link and never followed. Before each change the app looks whether a folder above it is a link. A program that puts one there in that moment has the rights of the user already. |
+| T-33 | A restore that stops in the middle leaves half a project. | Every file is ready and checked before the first one changes, and a note says how to go on or back. |
 
 ## Accepted risk
 

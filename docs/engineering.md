@@ -69,7 +69,6 @@ flowchart TB
   AG --> PROC
   LSP --> PROC
   BL --> PROC
-  CHK --> PROC
   TASK --> PROC
   ENG --> PROC
 ```
@@ -82,6 +81,8 @@ flowchart TB
 - `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
   and the build of a game. A function that runs something in a project takes a
   `TrustedProject`, which only an answer of the user gives.
+- `wrensmith_checkpoint` reads and writes the files of a project by itself and starts no program, so it
+  does not use `wrensmith_process`.
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
