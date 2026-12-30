@@ -15,6 +15,8 @@ pub enum Failure {
     NoNetwork,
     /// The disk is full, or the user has used all that they may.
     DiskFull,
+    /// Cargo may not write in the folder of the project.
+    ReadOnly,
     /// The project asks for a toolchain that is not installed, such as `1.95.0`.
     ///
     /// The app installs nothing. `rustup toolchain install` in the folder of the project does.
@@ -40,6 +42,9 @@ pub(super) fn find(words: &str, general: &[String], has_errors: bool) -> Failure
     let has = |test: &dyn Fn(&str) -> bool| lines.clone().any(test);
     if has(&is_disk_full) {
         return Failure::DiskFull;
+    }
+    if is_read_only(lines.clone()) {
+        return Failure::ReadOnly;
     }
     if let Some(name) = lines.clone().find_map(missing_toolchain) {
         return Failure::ToolchainMissing(name.into());
@@ -87,6 +92,37 @@ fn is_disk_full(line: &str) -> bool {
     numbers.iter().any(|number| line.contains(number))
         || line.contains("No space left on device")
         || line.contains("LNK1180")
+}
+
+/// Knows the errors of Cargo and the compiler about a file that they may not write.
+///
+/// The number can stand some lines below, under "Caused by". A build script can lack rights for
+/// reasons of its own, so its words do not count.
+fn is_read_only<'a>(lines: impl Iterator<Item = &'a str>) -> bool {
+    let numbers: &[&str] = if cfg!(windows) {
+        &["(os error 5)", "(os error 19)"]
+    } else {
+        &["(os error 1)", "(os error 13)", "(os error 30)"]
+    };
+    let writes = [
+        "failed to write",
+        "failed to open",
+        "failed to create",
+        "failed to remove",
+        "couldn't create",
+        "could not write",
+    ];
+    let mut is_about_writing = false;
+    for line in lines {
+        let has_number = numbers.iter().any(|number| line.contains(number));
+        if let Some(error) = line.strip_prefix("error: ") {
+            is_about_writing = has_number || writes.iter().any(|words| error.contains(words));
+        }
+        if is_about_writing && has_number {
+            return true;
+        }
+    }
+    false
 }
 
 fn missing_toolchain(line: &str) -> Option<String> {
@@ -156,6 +192,18 @@ mod tests {
         };
         for (words, failure) in [
             (full, Failure::DiskFull),
+            (
+                if cfg!(windows) {
+                    "error: failed to create directory `C:\\game\\target\\debug`\n\nCaused by:\n  Access is denied. (os error 5)"
+                } else {
+                    "error: failed to create directory `/game/target/debug`\n\nCaused by:\n  Permission denied (os error 13)"
+                },
+                Failure::ReadOnly,
+            ),
+            (
+                "error: failed to run custom build command\n  thread 'main' panicked at build.rs: Permission denied (os error 13) (os error 5)",
+                Failure::Other,
+            ),
             (
                 "Caused by:\n  [6] Could not resolve hostname (Could not resolve host: index.crates.io)",
                 Failure::NoNetwork,

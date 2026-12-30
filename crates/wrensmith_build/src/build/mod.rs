@@ -16,7 +16,7 @@
 //! - `failure`: why a build failed
 
 mod failure;
-mod lines;
+pub(crate) mod lines;
 mod messages;
 mod progress;
 mod run;
@@ -31,6 +31,8 @@ use wrensmith_process::{Programs, StartError};
 use wrensmith_project::Foreign;
 use wrensmith_project::look::Game;
 use wrensmith_project::trust::{TrustEnded, TrustedProject};
+
+pub(crate) use run::may_start;
 
 pub use failure::Failure;
 pub use messages::{BuildMessage, Place, Weight};
@@ -102,6 +104,9 @@ pub enum NotStarted {
     /// The answer of the user does not hold any more, so ask again.
     #[error(transparent)]
     TrustEnded(#[from] TrustEnded),
+    /// The folder of the project is not there any more, or cannot be reached.
+    #[error("the folder of the project is gone")]
+    FolderGone,
     /// The game lies in another project than the trusted one.
     #[error("the game does not belong to the trusted project")]
     OtherProject,

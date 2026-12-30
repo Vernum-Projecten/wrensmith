@@ -9,7 +9,7 @@ const LONGEST: usize = 4 * 1024 * 1024;
 /// Reads until the end and hands over each line, without the sign that ended it.
 ///
 /// Cargo draws over its last line with a carriage return, so that ends a line too.
-pub(super) fn each(mut from: impl Read, mut take: impl FnMut(&str)) {
+pub(crate) fn each(mut from: impl Read, mut take: impl FnMut(&str)) {
     let mut line = Vec::new();
     let mut is_too_long = false;
     let mut part = vec![0; 64 * 1024];

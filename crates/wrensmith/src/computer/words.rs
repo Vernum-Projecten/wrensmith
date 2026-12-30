@@ -68,6 +68,9 @@ fn unknown(why: &WhyUnknown) -> SharedString {
     match why {
         WhyUnknown::DidNotStart => Text::new("computer.unknown.did_not_start").into(),
         WhyUnknown::TookTooLong => Text::new("computer.unknown.took_too_long").into(),
+        WhyUnknown::GaveAnError(error) => {
+            Text::new("computer.unknown.gave_an_error").with(&[("error", &shown(error))])
+        }
         WhyUnknown::LicenceOfXcode => Text::new("computer.unknown.licence_of_xcode").into(),
         WhyUnknown::NoToolchain => Text::new("computer.unknown.no_toolchain").into(),
         WhyUnknown::Libraries(names) => {

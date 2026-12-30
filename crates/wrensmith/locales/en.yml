@@ -689,6 +689,8 @@ computer:
   unknown:
     did_not_start: "It did not start, so Wrensmith does not know whether it works"
     took_too_long: "It gave no answer in time"
+    # The error is what the tool says itself.
+    gave_an_error: "It is here, and it ends with an error: %{error}"
     strange_answer: "Wrensmith does not understand its answer"
     licence_of_xcode: "It is here, and it waits for you to accept the licence of Xcode"
     no_toolchain: "It is here, without a version of Rust to use"

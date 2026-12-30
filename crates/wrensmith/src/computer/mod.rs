@@ -214,7 +214,11 @@ impl Row {
                 State::Missing(_)
                     | State::TooOld { .. }
                     // The tool is there, and does nothing until the person did something.
-                    | State::Unknown(WhyUnknown::LicenceOfXcode | WhyUnknown::NoToolchain)
+                    | State::Unknown(
+                        WhyUnknown::LicenceOfXcode
+                            | WhyUnknown::NoToolchain
+                            | WhyUnknown::GaveAnError(_)
+                    )
             )
         )
     }
