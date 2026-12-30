@@ -141,6 +141,11 @@ pub(crate) fn places(cx: &App) -> Option<Places> {
     Some(cx.try_global::<Tools>()?.outside.places.clone())
 }
 
+/// Returns the folders of the app itself.
+pub(crate) fn folders(cx: &App) -> Option<Folders> {
+    Some(cx.try_global::<Tools>()?.folders.clone())
+}
+
 /// Asks where the settings of the person are, so that a project can be told apart from them.
 ///
 /// Git runs in a folder of the app, where no project has a say. When it gave no answer, the next

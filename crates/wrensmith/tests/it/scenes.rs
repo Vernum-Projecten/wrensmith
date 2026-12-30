@@ -1,0 +1,378 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The scenes of a project in the main window, with an engine in a process of its own that draws
+//! one colour (Q-12, Q-19).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
+use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, Window};
+use sysinfo::{Pid, ProcessesToUpdate, System};
+
+use crate::desk::{Desk, write};
+use crate::person::*;
+
+/// Makes a computer with this engine and a game with these scenes.
+fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
+    let mut desk = new_desk();
+    let stand_in = Path::new(env!("CARGO_BIN_EXE_wrensmith_stand_in"));
+    desk.has_engine(stand_in, stand_in).unwrap();
+    let folder = desk.game("herd", MAIN).unwrap();
+    for scene in scenes {
+        write(&folder.join("assets").join(scene), "").unwrap();
+    }
+    (desk, folder)
+}
+
+fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
+    open_folder(folder, cx);
+    click("trust", cx);
+    wait_id("project", cx)
+}
+
+/// Returns the numbers of the processes that were the engine.
+fn starts(desk: &Desk) -> Vec<u32> {
+    let text = fs::read_to_string(desk.path("programs/starts")).unwrap_or_default();
+    text.lines().map(|line| line.parse().unwrap()).collect()
+}
+
+fn is_running(number: u32) -> bool {
+    let pid = Pid::from_u32(number);
+    let mut system = System::new().unwrap();
+    system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+    system
+        .process(pid)
+        .is_some_and(|it| it.status() != sysinfo::ProcessStatus::Zombie)
+}
+
+/// Opens a scene of the list with the keyboard.
+fn choose(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    wait_words(name, cx);
+    let row = look(window, cx, |window| {
+        let rows = window.find_all_by_role(Role::ListItem);
+        let found = rows.iter().find(|row| row.label() == Some(name));
+        found.map(|row| row.bounds().center())
+    });
+    let row = row.flatten().unwrap_or_else(|| panic!("{name}"));
+    click_at(window, row, cx);
+}
+
+/// Whether a picture of this scene is in the window, with nothing over it.
+fn draws(name: &str) -> impl Fn(&Window) -> bool {
+    let label = format!("3D view of {name}");
+    move |window| {
+        let views = window.find_all("view");
+        views.iter().any(|it| it.label() == Some(&label))
+            && window.find_all("scene-card").is_empty()
+    }
+}
+
+fn act_with(window: AnyWindowHandle, name: &str, data: serde_json::Value, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let action = cx.build_action(name, Some(data)).unwrap();
+        window.dispatch_action(action, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_scene_opens_from_the_list_while_the_game_is_not_built(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "caves/deep.bsn"]);
+    // The build waits for this, and the scene does not.
+    write(&folder.join("build.rs"), TRAP).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("deep.bsn, caves", cx);
+    assert_eq!(starts(&desk).len(), 0, "nobody looks at a scene yet");
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert!(!folder.join("go").exists());
+    // The second one is drawn by the same engine.
+    choose("deep.bsn, caves", window, cx);
+    wait_for("the other picture", cx, draws("deep.bsn"));
+    assert_eq!(starts(&desk).len(), 1);
+    fs::write(folder.join("go"), "").unwrap();
+}
+
+#[gpui_kit::test]
+fn an_engine_that_is_gone_comes_back_with_the_scene(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    for times in 1..=2 {
+        let last = starts(&desk).pop().unwrap();
+        let mut system = System::new().unwrap();
+        let pid = Pid::from_u32(last);
+        system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+        assert!(system.process(pid).unwrap().kill());
+        wait_so("the next engine", cx, |_| starts(&desk).len() == times + 1);
+        wait_for("the picture", cx, draws("island.bsn"));
+    }
+    assert!(cx.windows().contains(&window), "the app stays");
+}
+
+#[gpui_kit::test]
+fn a_scene_that_ends_the_engine_stays_closed_until_a_person_wants_it(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "crash.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("crash.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 2, "the first end can be chance");
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    choose("crash.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3);
+    click("open-again", cx);
+    let island = starts(&desk)[2];
+    wait_so("one more try", cx, |_| !is_running(island));
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 3, "one more try is enough");
+}
+
+#[gpui_kit::test]
+fn a_good_scene_is_not_blamed_when_the_engine_ends_by_chance(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island-once.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    // The engine ends in the middle of opening it, and only this time.
+    choose("island-once.bsn", window, cx);
+    wait_for("the picture", cx, draws("island-once.bsn"));
+    assert_eq!(starts(&desk).len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_scene_that_the_engine_names_as_the_reason_is_not_tried_twice(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["guilty.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("guilty.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    assert_eq!(starts(&desk).len(), 1);
+}
+
+#[gpui_kit::test]
+fn an_engine_that_never_comes_is_given_up_and_told(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/dies"), "").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 5, "the first start and four more");
+    fs::remove_file(desk.path("programs/dies")).unwrap();
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
+#[gpui_kit::test]
+fn a_mistake_in_a_scene_is_told_with_its_line(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["mistake.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("mistake.bsn", window, cx);
+    wait_words("in line 3 of its file: a bracket is missing", cx);
+}
+
+#[gpui_kit::test]
+fn the_engine_runs_only_for_a_project_that_is_trusted_and_open(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("project", cx);
+    choose("island.bsn", window, cx);
+    wait_words("draws its scenes when you trust it", cx);
+    for _ in 0..20 {
+        step(cx);
+    }
+    assert!(starts(&desk).is_empty(), "nobody trusts it");
+    click("decide", cx);
+    click("trust", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let first = starts(&desk)[0];
+    act(window, "wrensmith::StopTrusting", cx);
+    wait_so("the end of the engine", cx, |_| !is_running(first));
+    click("decide", cx);
+    click("trust", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let second = starts(&desk)[1];
+    act(window, "wrensmith::CloseProject", cx);
+    wait_so("the end of the engine", cx, |_| !is_running(second));
+}
+
+#[gpui_kit::test]
+fn the_last_scenes_open_again_with_the_project_and_a_closed_one_does_not(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "beach.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("beach.bsn", window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    // The keys of the window close only the tab here.
+    press(window, "tab", cx);
+    act_with(
+        window,
+        "panel::Open",
+        serde_json::json!({ "tab": "scene:assets/beach.bsn" }),
+        cx,
+    );
+    wait_for("the picture", cx, draws("beach.bsn"));
+    let keys = if cfg!(target_os = "macos") {
+        "cmd-w"
+    } else {
+        "ctrl-w"
+    };
+    press(window, keys, cx);
+    assert!(cx.windows().contains(&window));
+    wait_for("the other tab", cx, draws("island.bsn"));
+    // Another layout keeps the open scene in front.
+    act(window, "layout::Reset", cx);
+    wait_for("the same scene", cx, draws("island.bsn"));
+    act(window, "wrensmith::CloseProject", cx);
+    wait_id("projects", cx);
+    open_folder(&folder, cx);
+    let window = wait_for("the picture", cx, draws("island.bsn"));
+    let said = words(window, cx);
+    assert!(!said.iter().any(|it| it == "3D view of beach.bsn"));
+}
+
+/// Returns the last size of the view that the engine heard of, and how many there were.
+fn sizes(desk: &Desk) -> (Option<(f32, f32)>, usize) {
+    let text = fs::read_to_string(desk.path("programs/sizes")).unwrap_or_default();
+    let last = text.lines().last().and_then(|line| {
+        let (width, height) = line.split_once(' ')?;
+        Some((width.parse().ok()?, height.parse().ok()?))
+    });
+    (last, text.lines().count())
+}
+
+fn activate(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+}
+
+fn go_to(scene: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let tab = format!("scene:assets/{scene}");
+    act_with(window, "panel::Open", serde_json::json!({ "tab": tab }), cx);
+}
+
+#[gpui_kit::test]
+fn of_two_scenes_beside_each_other_the_one_in_use_gives_the_size(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn", "beach.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    for scene in ["island.bsn", "beach.bsn"] {
+        choose(scene, window, cx);
+        wait_for("the picture", cx, draws(scene));
+    }
+    act(window, "panel::MoveRight", cx);
+    wait_for("both", cx, |window| window.find_all("view").len() == 2);
+    // GPUI tells about the focus only in the window that a person works in.
+    activate(window, cx);
+    for scene in ["beach.bsn", "island.bsn", "beach.bsn"] {
+        go_to(scene, window, cx);
+        let label = format!("3D view of {scene}");
+        wait_for("its size", cx, |window| {
+            let views = window.find_all("view");
+            let view = views.iter().find(|it| it.label() == Some(&label));
+            view.is_some_and(|view| {
+                let size = view.bounds().size.scale(window.scale_factor());
+                let is_near = |told: f32, side: gpui_kit::ScaledPixels| (told - side.0).abs() <= 1.;
+                sizes(&desk).0.is_some_and(|(width, height)| {
+                    is_near(width, size.width) && is_near(height, size.height)
+                })
+            })
+        });
+        // Only the other one has a card then.
+        wait_for("its picture", cx, |window| {
+            window.find_all("scene-card").len() == 1
+        });
+        let before = sizes(&desk).1;
+        for _ in 0..30 {
+            step(cx);
+        }
+        assert_eq!(sizes(&desk).1, before, "nothing changes at rest");
+    }
+}
+
+#[gpui_kit::test]
+fn an_engine_that_hangs_can_be_started_again(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["hangs.bsn", "island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("hangs.bsn", window, cx);
+    wait_words("The 3D view is busy", cx);
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view is busy", cx);
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let all = starts(&desk);
+    assert_eq!(all.len(), 2);
+    wait_so("the end of the first one", cx, |_| !is_running(all[0]));
+}
+
+/// The signs turn the end of a name around, or show nothing (T-25).
+#[gpui_kit::test]
+fn a_name_with_hidden_signs_shows_them(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["harmless\u{202e}nsb.bsn", "a\u{200b}b/c\u{200b}d.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_id("scenes", cx);
+    for scene in ["harmless\u{202e}nsb.bsn", "a\u{200b}b/c\u{200b}d.bsn"] {
+        go_to(scene, window, cx);
+    }
+    wait_words("3D view of c\\u{200b}d.bsn", cx);
+    let said = words(window, cx);
+    assert!(
+        said.iter()
+            .any(|it| it.contains("harmless\\u{202e}nsb.bsn"))
+    );
+    let hidden = ['\u{202e}', '\u{200b}'];
+    let raw: Vec<_> = said.iter().filter(|it| it.contains(hidden)).collect();
+    assert!(raw.is_empty(), "{raw:?}");
+}
+
+#[gpui_kit::test]
+fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["m.bsn", "z.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("m.bsn", window, cx);
+    wait_for("the picture", cx, draws("m.bsn"));
+    go_to("z.bsn", window, cx);
+    wait_for("the picture", cx, draws("z.bsn"));
+    write(&folder.join("assets/a.bsn"), "").unwrap();
+    // The person makes it in another program and comes back.
+    gpui_kit::VisualTestContext::from_window(window, cx).deactivate_window();
+    activate(window, cx);
+    wait_words("a.bsn", cx);
+    let search = look(window, cx, |window| {
+        let fields = window.find_all_by_role(Role::TextInput);
+        fields.first().map(|field| field.bounds().center())
+    });
+    click_at(window, search.flatten().unwrap(), cx);
+    press(window, "enter", cx);
+    wait_for("the scene that was chosen", cx, draws("m.bsn"));
+}
+
+#[gpui_kit::test]
+fn an_empty_scene_says_so_and_opens_again_after_a_change(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["empty.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("empty.bsn", window, cx);
+    wait_words("This scene is empty", cx);
+    // The person writes something into the file, and here it breaks.
+    fs::remove_file(folder.join("assets/empty.bsn")).unwrap();
+    click("open-again", cx);
+    wait_words("Its file is gone", cx);
+}

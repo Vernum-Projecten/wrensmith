@@ -88,6 +88,20 @@ impl Desk {
         Ok(desk)
     }
 
+    /// Puts an engine beside the app. This computer may have one there already, or none.
+    ///
+    /// `app` begins as the app does, and a small program is copied faster than the real one.
+    pub(crate) fn has_engine(&mut self, app: &Path, engine: &Path) -> io::Result<()> {
+        let folder = self.path("programs");
+        fs::create_dir_all(&folder)?;
+        let put = |program: &Path, name: &str| {
+            let to = folder.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+            fs::copy(program, &to).map(|_| to)
+        };
+        self.helper = put(app, "wrensmith")?;
+        put(engine, "wrensmith_engine").map(drop)
+    }
+
     pub(crate) fn set(&mut self, name: &str, value: impl Into<OsString>) {
         self.variables.retain(|(known, _)| known != name);
         self.variables.push((name.into(), value.into()));

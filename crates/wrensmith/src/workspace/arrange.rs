@@ -5,7 +5,7 @@
 
 use gpui_kit::component::dock::{DockArea, NodeId, PaneRef, PanelId};
 use gpui_kit::component::window_paddings;
-use gpui_kit::{App, Context, Edges, Focusable, Pixels, Size, Window};
+use gpui_kit::{App, Context, Edges, Focusable, Pixels, SharedString, Size, Window};
 
 use super::Workspace;
 use crate::bars;
@@ -26,12 +26,12 @@ impl Workspace {
     pub(super) fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.learn(cx);
         let moved = self.moved(cx);
-        if let Some(name) = moved {
+        if let Some(name) = &moved {
             self.make_room(name, window, cx);
         }
         self.arrange(window, cx);
         self.save_soon(cx);
-        if let Some(slot) = moved.and_then(|name| self.slots.get(name)) {
+        if let Some(slot) = moved.and_then(|name| self.slots.get(&name)) {
             slot.focus_handle(cx).focus(window, cx);
         }
     }
@@ -52,7 +52,7 @@ impl Workspace {
     }
 
     /// Returns the panel that a person dropped in other tabs since the last time.
-    fn moved(&self, cx: &App) -> Option<&'static str> {
+    fn moved(&self, cx: &App) -> Option<SharedString> {
         let now = self.find_homes(cx);
         let moved = now.into_iter().find(|home| !self.homes.contains(home));
         let slot = self.slots.find(moved?.0)?;
@@ -149,9 +149,15 @@ impl Workspace {
         self.fit_splits(window, cx);
         self.homes = self.find_homes(cx);
         self.is_filled = self.is_filling(cx);
+        self.slots.forget_closed(self.area.read(cx), cx);
+        let groups = self.groups(cx);
         for slot in self.slots.all() {
-            let abilities = self.abilities(slot.read(cx).name(), cx);
-            slot.update(cx, |slot, cx| slot.set_abilities(abilities, cx));
+            let abilities = self.abilities(&slot.read(cx).name(), cx);
+            let is_seen = groups.iter().any(|group| group.front == slot);
+            slot.update(cx, |slot, cx| {
+                slot.set_abilities(abilities, cx);
+                slot.set_seen(is_seen, window, cx);
+            });
         }
         self.keep_focus(window, cx);
         self.mark(window, cx);
@@ -164,7 +170,7 @@ impl Workspace {
         let had = slots
             .into_iter()
             .find(|slot| slot.read(cx).has_focus(window, cx));
-        if had.is_none_or(|slot| self.is_on_screen(slot.read(cx).name(), cx)) {
+        if had.is_none_or(|slot| self.is_on_screen(&slot.read(cx).name(), cx)) {
             return;
         }
         let next = self.groups(cx).into_iter().next();
