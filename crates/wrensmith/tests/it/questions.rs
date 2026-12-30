@@ -241,11 +241,14 @@ fn a_new_project_goes_into_the_folder_that_was_chosen(cx: &mut TestAppContext) {
     click("choose", cx);
     let answer = chosen.clone();
     cx.simulate_path_prompt_response(move |_| Some(vec![answer]));
-    wait_so("the project", cx, |cx| {
-        let window = cx.windows()[0];
-        if look(window, cx, |window| window.try_find("create").is_some()) == Some(true) {
-            click("create", cx);
-        }
+    wait_words("بازی", cx);
+    wait_for("the button", cx, |window| {
+        window
+            .try_find("create")
+            .is_some_and(|it| it.disabled() != Some(true))
+    });
+    click("create", cx);
+    wait_so("the project", cx, |_| {
         chosen.join("my-game/Cargo.toml").is_file()
     });
 }

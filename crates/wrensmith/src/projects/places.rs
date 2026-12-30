@@ -260,7 +260,13 @@ mod tests {
                     .collect(),
                 _ => Vec::new(),
             });
-            if known == ["/a/x", "/b/y"].map(PathBuf::from) {
+            // The thread for the dead disk can begin later than the others end.
+            let is_stuck = asked
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|it| it.starts_with("/dead"));
+            if is_stuck && known == ["/a/x", "/b/y"].map(PathBuf::from) {
                 break;
             }
             assert!(Instant::now() < end, "only {known:?}");

@@ -45,7 +45,8 @@ fn a_game_runs_as_cargo_run_starts_it() -> Answer {
 #[test]
 fn a_crash_comes_with_its_last_words() -> Answer {
     let app = App::new()?;
-    let folder = app.game("fn main() { println!(\"before\"); panic!(\"no map\"); }")?;
+    // Both lines go to one output, because two of them have no order.
+    let folder = app.game("fn main() { eprintln!(\"before\"); panic!(\"no map\"); }")?;
     let game = RunningGame::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
     let end = game.wait(LONG);
     let Some(GameEnd::Crashed { last_words }) = &end else {
