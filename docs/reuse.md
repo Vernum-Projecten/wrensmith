@@ -80,6 +80,18 @@ Read on 2026-12-30. No code was copied.
 | Templates in the app | `include_bytes!` and a build script of 50 lines | `include_dir` 0.7.4 had its last release in June 2024, and does not notice a new file on the stable compiler |
 | The start of a game | The examples of Bevy 0.20.1, for the form of the code | `bevy_new_2d` and `bevy_new_3d` are whole games with menus and sounds, and need `cargo generate` |
 
+## Looked at for Git in the app
+
+Read on 2026-12-30. No code was copied.
+
+| Part | Used | Not used, and why |
+| --- | --- | --- |
+| Everything in a repository | The installed Git, 2.34 or newer | `gix` 0.91.0 cannot push. `git2` 0.22.0 holds libgit2, which is GPL-2.0 with a linking exception, runs no hooks by itself and has no Git LFS |
+| The state and the changes | The formats that Git promises to keep: `status --porcelain=v2 -z`, `diff-index` with patches, `for-each-ref --format` | `gix-status` would be a second opinion about filters, ends of lines and ignored files |
+| Questions for a password | `GIT_ASKPASS`, `SSH_ASKPASS` and `SSH_ASKPASS_REQUIRE` | A terminal of our own around Git. It would have to guess questions from text |
+| A hook that failed | `GIT_TRACE2_EVENT`, which names it with its code | The words of Git, which do not say it |
+| Rules for the name of a branch | The list of `git check-ref-format`, written again | Starting Git for each letter that somebody types. A random test holds ours against the real one |
+
 ## What this changes
 
 - **Terminal:** condr uses Ghostty's terminal core, which needs the Zig compiler to
