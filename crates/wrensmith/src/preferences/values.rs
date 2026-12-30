@@ -5,8 +5,8 @@
 
 use wrensmith_project::Changed;
 use wrensmith_project::settings::{
-    CONTRAST, Contrast, LANGUAGE, Language, Place, SetError, Settings, SettingsFiles, TEXT_SIZE,
-    THEME, TextSize, Theme,
+    CONTRAST, Contrast, LANGUAGE, Language, Level, Place, SetError, Setting, Settings,
+    SettingsFiles, TEXT_SIZE, THEME, TextSize, Theme,
 };
 
 use crate::theme::{self, Brightness, InterfaceSize, Look};
@@ -53,14 +53,29 @@ impl Edit {
         }
     }
 
-    /// Writes the value in the file of the person.
-    pub(super) fn save(self, files: &SettingsFiles) -> Result<Changed, SetError> {
+    /// Writes the value in the file of a place.
+    pub(super) fn save(self, files: &SettingsFiles, place: Place<'_>) -> Result<Changed, SetError> {
         match self {
-            Self::Theme(theme) => files.set(Place::User, &THEME, &theme),
-            Self::Contrast(contrast) => files.set(Place::User, &CONTRAST, &contrast),
-            Self::Size(size) => files.set(Place::User, &TEXT_SIZE, &size),
+            Self::Theme(theme) => files.set(place, &THEME, &theme),
+            Self::Contrast(contrast) => files.set(place, &CONTRAST, &contrast),
+            Self::Size(size) => files.set(place, &TEXT_SIZE, &size),
         }
     }
+}
+
+/// Returns what a project sets for its own window. The rest is as the person has it everywhere.
+pub(super) fn of_project(settings: &Settings) -> Vec<Edit> {
+    fn set<T>(settings: &Settings, setting: &Setting<T>) -> Option<T> {
+        (settings.level(setting) > Level::User).then(|| settings.get(setting))
+    }
+    [
+        set(settings, &THEME).map(Edit::Theme),
+        set(settings, &CONTRAST).map(Edit::Contrast),
+        set(settings, &TEXT_SIZE).map(Edit::Size),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 impl Values {

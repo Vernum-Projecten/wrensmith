@@ -93,7 +93,10 @@ impl SettingsFiles {
                 },
                 Err(error) => problems.push(Problem {
                     // Only the shared file can be a link that leads away.
-                    file: PathBuf::from(SHARED),
+                    file: project.map_or_else(
+                        || PathBuf::from(SHARED),
+                        |project| project.folder().join(SHARED),
+                    ),
                     level,
                     kind: ProblemKind::Path(error),
                 }),
@@ -138,6 +141,15 @@ impl SettingsFiles {
     /// is no error.
     pub fn reset<T>(&self, place: Place<'_>, setting: &Setting<T>) -> Result<Changed, SetError> {
         self.change(place, setting, None)
+    }
+
+    /// Returns the file of a place, to watch or to show it. It does not have to be there.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the shared file of a project is a link that leads out of it.
+    pub fn file(&self, place: Place<'_>) -> Result<PathBuf, PathError> {
+        Ok(self.target(place)?.file)
     }
 
     /// Lists the settings files of projects on this computer, with the folder of each.

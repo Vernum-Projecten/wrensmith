@@ -6,27 +6,40 @@
 //! The files are read once before the first window, so that its first frame is right. After
 //! that every read and every save is a job in the background. A choice counts at once. It
 //! stays until the file has it, also when saving fails, and then a message says so.
+//!
+//! - `projects`: what a trusted project sets for its own window
+//! - `job`: the reading and the saving
+//!
+//! While a window is in front, the app looks every two seconds whether another program changed a file.
 
 mod job;
 mod language;
 mod messages;
+mod projects;
 #[cfg(test)]
 mod tests;
 mod trouble;
 mod values;
-mod watch;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::{App, AppContext, BorrowAppContext, Context, Global, Subscription, Task, Window};
-use wrensmith_project::Folders;
 use wrensmith_project::settings::{Settings, SettingsFiles};
+use wrensmith_project::{Folders, ProjectRoot, Stamp};
 
+use crate::tasks::{self, EVERY};
 use crate::theme::{self, Look};
-use job::{Files, Round};
+use job::{Choice, Files, Round, Which};
+use projects::Projects;
 use trouble::{Found, Reading};
-use values::{Edit, Name, Values};
+use values::Values;
+
+pub(crate) use projects::follow_front;
+
+/// How long to wait after the first sign of a change, so that a program can finish it.
+const QUIET: Duration = Duration::from_millis(100);
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {
@@ -38,7 +51,7 @@ impl Before {
     /// Reads the files. Only the start may call it, because it waits for the disk.
     pub(crate) fn read(folders: &Folders) -> Self {
         let files = SettingsFiles::new(folders);
-        // TODO(#88): read the levels of the project in the window too.
+        // No project is open yet.
         let settings = files.read(None);
         Self {
             files: Arc::new(Files::new(files, folders.settings().to_owned())),
@@ -64,7 +77,9 @@ struct Preferences {
     /// by someone.
     usable: Option<Values>,
     /// What the person chose and the file does not have yet.
-    choices: BTreeMap<Name, (Edit, Saving)>,
+    choices: BTreeMap<Which, (Choice, Saving)>,
+    /// What the open projects set.
+    projects: Projects,
     /// What was wrong at the last look.
     found: Vec<Found>,
     /// The part of it that the person has read, because they closed the message.
@@ -73,41 +88,68 @@ struct Preferences {
     job: Option<Task<()>>,
     /// Something changed after that job began.
     again: bool,
-    /// Follows changes by other programs, until the app is gone.
-    _follows: Task<()>,
+    /// Follows changes of the file of the person by other programs.
+    follows: Follows,
+    /// Asks for a look again and again, until the app is gone.
+    _repeats: Task<()>,
 }
 
 impl Global for Preferences {}
 
 impl Preferences {
-    /// Returns what counts now: the files, and on top the choices that they do not have yet.
+    /// Returns what counts now: the file of the person, over it what the project in front sets,
+    /// and at each step the choices that the files do not have yet.
     fn current(&self) -> Values {
         let mut values = self.values.clone();
-        for (edit, _) in self.choices.values() {
-            edit.apply(&mut values);
+        self.apply_choices(None, &mut values);
+        if let Some(root) = self.projects.apply(&mut values) {
+            self.apply_choices(Some(root), &mut values);
         }
         values
+    }
+
+    fn has_open_problem(&self) -> bool {
+        let mut found = self.found.iter();
+        found.any(|problem| !self.closed.contains(problem))
+    }
+
+    fn apply_choices(&self, project: Option<&ProjectRoot>, values: &mut Values) {
+        for (choice, _) in self.choices.values() {
+            if choice.project.as_ref() == project {
+                choice.edit.apply(values);
+            }
+        }
     }
 }
 
 /// Shows what the files said, before the first window opens, and follows them from now on.
 pub(crate) fn connect(before: Before, cx: &mut App) {
-    let (values, found) = trouble::sort(&before.settings);
-    let reading = Reading::of(&found, &before.files.file());
-    let follows = follow(Arc::clone(&before.files), cx);
+    let (values, mut found) = trouble::sort(&before.settings);
+    let file = before.files.file();
+    let reading = Reading::of(&found, &file);
+    found.extend(language::trouble(&values.language, &file));
+    let follows = Follows::begin(&before.files, None, cx);
     cx.set_global(Preferences {
         files: before.files,
         usable: (reading == Reading::Whole).then(|| values.clone()),
         values,
         choices: BTreeMap::new(),
+        projects: Projects::default(),
         found: Vec::new(),
         closed: Vec::new(),
         job: None,
         again: false,
-        _follows: follows,
+        follows,
+        _repeats: cx.spawn(async move |cx| {
+            loop {
+                cx.background_executor().timer(EVERY).await;
+                cx.update(|cx| look_for_changes(tasks::Look::again, cx));
+            }
+        }),
     });
     apply(cx);
     tell(found, cx);
+    projects::connect(cx);
 }
 
 /// Shows the look and the language of the files, and changes nothing. For a process that
@@ -131,8 +173,10 @@ pub(crate) fn choose(look: Look, cx: &mut App) {
     }
     cx.update_global(|this: &mut Preferences, _| {
         for edit in edits {
-            this.choices.insert(edit.name(), (edit, Saving::Waiting));
-            this.files.wanted.add(edit);
+            let choice = projects::choice(edit, &this.projects);
+            this.files.wanted.add(choice.clone());
+            let saving = (choice.clone(), Saving::Waiting);
+            this.choices.insert(choice.which(), saving);
         }
     });
     start_job(cx);
@@ -141,10 +185,10 @@ pub(crate) fn choose(look: Look, cx: &mut App) {
 /// Tries to save every choice again that could not be saved.
 fn try_again(cx: &mut App) {
     cx.update_global(|this: &mut Preferences, _| {
-        for (edit, saving) in this.choices.values_mut() {
+        for (choice, saving) in this.choices.values_mut() {
             if *saving == Saving::Failed {
                 *saving = Saving::Waiting;
-                this.files.wanted.add(*edit);
+                this.files.wanted.add(choice.clone());
             }
         }
     });
@@ -154,7 +198,7 @@ fn try_again(cx: &mut App) {
 
 /// Reads the files again when a person comes back to a window.
 ///
-/// This finds what no message of the system tells, such as a change on a network drive.
+/// Nothing looks for changes while no window is in front.
 pub(crate) fn look_again_with<V: 'static>(
     window: &mut Window,
     cx: &mut Context<V>,
@@ -164,6 +208,7 @@ pub(crate) fn look_again_with<V: 'static>(
         let active = window.is_window_active();
         if active && !was_active {
             look_again(cx);
+            look_for_changes(tasks::Look::at_once, cx);
         }
         was_active = active;
     })
@@ -183,9 +228,19 @@ fn start_job(cx: &mut App) {
         return;
     }
     let files = Arc::clone(&this.files);
-    let round = cx.background_spawn(async move { files.work() });
+    let projects = this.projects.roots();
+    let own = {
+        let files = Arc::clone(&files);
+        cx.background_spawn(async move { files.work() })
+    };
     let job = cx.spawn(async move |cx| {
-        let round = round.await;
+        let mut round = own.await;
+        if !projects.is_empty() {
+            // The disk of a project can be away for minutes. The choices are saved by then.
+            let read = move || files.read_projects(&projects);
+            let read = cx.update(|cx| tasks::on_own_thread("project settings", read, cx));
+            round.projects = read.await;
+        }
         cx.update(|cx| finish(round, cx));
     });
     cx.global_mut::<Preferences>().job = Some(job);
@@ -195,8 +250,9 @@ fn start_job(cx: &mut App) {
 fn finish(round: Round, cx: &mut App) {
     let Round {
         values,
-        found,
+        mut found,
         reading,
+        projects,
         saved,
         failed,
         set_aside,
@@ -210,23 +266,36 @@ fn finish(round: Round, cx: &mut App) {
         && let Some(old) = this.usable.replace(values.clone())
     {
         // Someone changed the setting in the file after our choice failed, so that is newer.
-        this.choices.retain(|name, (_, saving)| {
-            *saving == Saving::Waiting || values.edit(*name) == old.edit(*name)
+        this.choices.retain(|(folder, name), (_, saving)| {
+            *saving == Saving::Waiting || folder.is_some() || values.edit(*name) == old.edit(*name)
         });
     }
-    for edit in saved {
+    let mut of_projects = Vec::new();
+    for mut read in projects {
+        of_projects.append(&mut read.found);
+        let folder = Some(read.root.folder().to_owned());
+        for name in this.projects.take(read) {
+            let which = (folder.clone(), name);
+            // The same as above, for a file of the project.
+            if this.choices.get(&which).map(|(_, saving)| *saving) == Some(Saving::Failed) {
+                this.choices.remove(&which);
+            }
+        }
+    }
+    for choice in saved {
         // A choice from a moment ago is still on its way.
-        if this.choices.get(&edit.name()).map(|(edit, _)| *edit) == Some(edit) {
-            this.choices.remove(&edit.name());
+        let which = choice.which();
+        if this.choices.get(&which).map(|(choice, _)| choice) == Some(&choice) {
+            this.choices.remove(&which);
         }
     }
     let mut not_saved = None;
-    for (edit, failure) in failed {
-        if let Some((current, saving)) = this.choices.get_mut(&edit.name())
-            && *current == edit
+    for (choice, failure) in failed {
+        if let Some((current, saving)) = this.choices.get_mut(&choice.which())
+            && *current == choice
         {
             *saving = Saving::Failed;
-            not_saved = Some(failure);
+            not_saved = Some((this.files.file_of(&choice), failure));
         }
     }
     this.values = match (reading, &this.usable) {
@@ -241,13 +310,19 @@ fn finish(round: Round, cx: &mut App) {
     let again = std::mem::take(&mut this.again);
     let file = this.files.file();
     apply(cx);
-    if let Some(failure) = not_saved {
-        crate::messages::show(messages::not_saved(file.clone(), failure), cx);
+    if let Some((file, failure)) = not_saved {
+        crate::messages::show(messages::not_saved(file, failure), cx);
     } else if !anything_failed {
         crate::messages::withdraw(crate::messages::Topic::NotSaved, cx);
     }
+    found.extend(language::trouble(
+        &cx.global::<Preferences>().values.language,
+        &file,
+    ));
+    // The file of the person comes first.
+    found.append(&mut of_projects);
     tell(found, cx);
-    if let Some(copy) = set_aside {
+    if let Some((file, copy)) = set_aside {
         crate::messages::show(messages::set_aside(&file, copy), cx);
     }
     if again {
@@ -271,16 +346,13 @@ fn show_values(values: &Values, cx: &mut App) {
 }
 
 /// Tells about problems that the person did not close yet, and withdraws a message without any.
-fn tell(mut found: Vec<Found>, cx: &mut App) {
+fn tell(found: Vec<Found>, cx: &mut App) {
     let this = cx.global_mut::<Preferences>();
-    found.extend(language::trouble(&this.values.language, &this.files.file()));
     if this.found == found {
         return;
     }
     // One that comes back after a repair is new.
     this.closed.retain(|closed| found.contains(closed));
-    let is_open = |problem: &&Found| !this.closed.contains(problem);
-    let open: Vec<_> = found.iter().filter(is_open).cloned().collect();
     for problem in found.iter().filter(|problem| !this.found.contains(problem)) {
         // The kind only: a file can hold anything.
         tracing::warn!(
@@ -289,40 +361,70 @@ fn tell(mut found: Vec<Found>, cx: &mut App) {
         );
     }
     this.found = found;
-    if open.is_empty() {
-        crate::messages::withdraw(crate::messages::Topic::Settings, cx);
-    } else {
+    tell_open(cx);
+}
+
+/// Tells what is still open in the first file that has a problem. The next one comes after it.
+fn tell_open(cx: &mut App) {
+    let this = cx.global::<Preferences>();
+    let open = this.found.iter();
+    let mut open: Vec<_> = open
+        .filter(|problem| !this.closed.contains(problem))
+        .cloned()
+        .collect();
+    if let Some(file) = open.first().map(|problem| problem.file.clone()) {
+        open.retain(|problem| problem.file == file);
         crate::messages::show(messages::problems(open), cx);
+    } else {
+        crate::messages::withdraw(crate::messages::Topic::Settings, cx);
     }
 }
 
 /// Notes which problems the person knows now.
 fn close(problems: &[Found], cx: &mut App) {
     cx.update_global(|this: &mut Preferences, _| this.closed.extend_from_slice(problems));
+    // Another file can have a problem too.
+    if cx.global::<Preferences>().has_open_problem() {
+        tell_open(cx);
+    }
 }
 
-/// Reads the files again whenever another program changes them.
-fn follow(files: Arc<Files>, cx: &App) -> Task<()> {
-    let (sender, changes) = async_channel::bounded(1);
-    let watch = cx.background_spawn(async move { files.watch(sender) });
-    cx.spawn(async move |cx| {
-        let _watch = match watch.await {
-            Ok(watch) => watch,
-            Err(error) => {
-                // Coming back to a window still reads the files.
-                tracing::warn!(%error, "changes of the settings by others are not noticed at once");
-                return;
+/// Notices changes of some files by other programs, until it is dropped.
+struct Follows {
+    look: tasks::Look,
+    _listens: Task<()>,
+}
+
+impl Follows {
+    /// Follows the files of a project, or that of the person.
+    fn begin(files: &Arc<Files>, project: Option<ProjectRoot>, cx: &App) -> Self {
+        let files = Arc::clone(files);
+        let find = move |_: Option<&Vec<Option<Stamp>>>| files.stamps(project.as_ref());
+        let (look, changes) = tasks::Look::begin("settings", find, cx);
+        let listens = cx.spawn(async move |cx| {
+            // The first answer comes too, because a file can change while the app starts.
+            while changes.recv().await.is_ok() {
+                // Many programs save a file in several steps, which belong to one change.
+                cx.background_executor().timer(QUIET).await;
+                cx.update(look_again);
             }
-        };
-        // The file may have changed between the start and this moment.
-        cx.update(look_again);
-        while changes.recv().await.is_ok() {
-            // Many programs save a file in several steps, which belong to one change.
-            cx.background_executor().timer(watch::QUIET).await;
-            while changes.try_recv().is_ok() {}
-            cx.update(look_again);
+        });
+        Self {
+            look,
+            _listens: listens,
         }
-    })
+    }
+}
+
+/// Asks whether another program changed a file, while a person can see the answer.
+fn look_for_changes(ask: fn(&tasks::Look), cx: &App) {
+    if cx.active_window().is_none() {
+        return;
+    }
+    if let Some(this) = cx.try_global::<Preferences>() {
+        ask(&this.follows.look);
+        this.projects.looks().for_each(ask);
+    }
 }
 
 /// Saves what is not in the file yet. The end of the app waits for the task.
@@ -331,8 +433,8 @@ pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
     if this.choices.is_empty() {
         return None;
     }
-    for (edit, _) in this.choices.values() {
-        this.files.wanted.add(*edit);
+    for (choice, _) in this.choices.values() {
+        this.files.wanted.add(choice.clone());
     }
     let files = Arc::clone(&this.files);
     Some(cx.background_spawn(async move {

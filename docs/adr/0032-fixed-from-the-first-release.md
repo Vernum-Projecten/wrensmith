@@ -43,6 +43,11 @@ deleted at any time.
    exception is an adapter for an AI tool, which counts only after the trust prompt has shown
    its command (threat T-16).
 
+The levels of a project count for its own window, once the person trusts it. GPUI Kit 1.2.0 has one
+theme for the whole app, so the app has the look of the window in front (added on 2026-12-30). A
+choice of the person goes to their own file, or to the project on this computer when the project
+decides that value.
+
 The settings of a project on this computer stand in the settings folder of the user, as
 `projects/<name of the folder>-<hash of the full path>.toml`, with the path inside. They do not
 stand in `.wrensmith/`. A person wrote them, and that folder can be deleted without a loss
@@ -89,6 +94,7 @@ Read on 2026-12-29:
 [Bevy's type reader](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_reflect/src/serde/de/registrations.rs),
 [Bevy asset metadata](https://docs.rs/bevy_asset/0.20.1/bevy_asset/meta/struct.AssetMeta.html),
 [Godot's MissingNode](https://docs.godotengine.org/en/stable/classes/class_missingnode.html),
+[the theme of GPUI Kit](https://docs.rs/gpui-component/1.2.0/gpui_component/theme/struct.Theme.html),
 [levels of settings in VS Code](https://code.visualstudio.com/docs/configure/settings),
 [shutdown on Windows](https://learn.microsoft.com/en-us/windows/win32/shutdown/shutdown-changes-for-windows-vista),
 [folders on Linux](https://specifications.freedesktop.org/basedir/latest/).

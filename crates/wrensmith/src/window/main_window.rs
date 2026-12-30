@@ -197,6 +197,8 @@ impl MainWindow {
         let bars = Bars::new(workspace, project.is_some(), window, cx);
         // What a command can do depends on the panels.
         let follows = workspace.map(|workspace| cx.observe(workspace, |_, _, cx| cx.notify()));
+        let shown = project.as_ref().map(|shown| &shown.project);
+        let settings = preferences::follow_front(shown, window, cx);
         put_window_buttons(window, cx);
         let keeps_focus = window::keep_focus(&focus, window, cx);
         let messages = messages::show_in(&focus, window, cx);
@@ -228,6 +230,7 @@ impl MainWindow {
             ]
             .into_iter()
             .chain(follows)
+            .chain([settings])
             .collect(),
         }
     }

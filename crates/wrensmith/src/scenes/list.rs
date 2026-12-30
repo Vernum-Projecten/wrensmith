@@ -17,12 +17,13 @@ use gpui_kit::{
 use wrensmith_link::message::PathInProject;
 use wrensmith_project::{Foreign, scenes};
 
-use super::look::{EVERY, Found, Look};
+use super::look::{self, Found};
 use super::{SCENE, name};
 use crate::language::Text;
 use crate::panels::documents::{self, Open};
 use crate::pieces::{mark, muted, text};
 use crate::project::Project;
+use crate::tasks::{EVERY, Look};
 use crate::theme::TextSizes;
 
 /// The panel with every scene of the game. A click or Enter opens one.
@@ -92,7 +93,7 @@ impl SceneList {
         let Some(folder) = self.folder.clone() else {
             return;
         };
-        let (look, found) = Look::begin(folder, cx);
+        let (look, found) = look::begin(folder, cx);
         self.look = Some(look);
         self.listens = Some(cx.spawn_in(window, async move |this, cx| {
             while let Ok(found) = found.recv().await {

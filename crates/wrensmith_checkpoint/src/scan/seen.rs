@@ -7,9 +7,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
-use wrensmith_project::{Access, save};
+use wrensmith_project::{Access, Stamp, save};
 
-use super::Stamp;
 use crate::contents::Hash;
 
 /// The form of the file. Another one is read as nothing.

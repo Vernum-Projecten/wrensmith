@@ -8,7 +8,7 @@ You can change settings in the app or in a text file. The files are
 says where they are and what you can write in them.
 
 > The app reads and writes your own settings and the places of its windows and panels. The settings window
-> is still being built, and the two levels of a project do not count yet.
+> is still being built.
 
 ## Where the files are
 
@@ -36,6 +36,14 @@ A setting can stand in more than one place. The last one in this list that has i
    through Git.
 4. **The project, on this computer:** a file for the project in `projects` in your settings
    folder, such as `projects/my-game-d6e09fab3644c562.toml`.
+
+The two levels of a project count when you trust it, and only for its own window. The whole app has
+one look at a time, which is that of the window in front. When you go to the window of another
+project, the app takes the look of that project. The start screen has your own look.
+
+A choice in the View menu goes to your own file. When the project sets that value, your choice goes
+to the file of the project on this computer. It then has an effect, and it changes nothing for the
+others.
 
 Some settings count only in your own file. A project can never choose a program to start, its
 arguments or its environment, because a project that you download could then run anything. A
@@ -133,9 +141,9 @@ folder stands in the place, the app asks again. That also happens after a restor
   file or the new one, whole.
 - If `settings.toml` is a symbolic link, it stays one.
 - A read-only file is not changed.
-- When you save the file in a text editor, the app shows the change soon after your system
-  reports it. On a busy computer that report can take some seconds, or not come at all. The app
-  always looks again when you return to its window.
+- When you save one of the files in a text editor, the app shows the change within about two seconds
+  while one of its windows is in front, and otherwise when you return to a window. While the computer
+  is very busy it takes longer.
 
 **A choice cannot be saved.** The app says why and what you can do, and offers to try again. What
 you chose counts until you quit, or until the file gets another value for that setting.

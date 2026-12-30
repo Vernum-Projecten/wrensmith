@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use wrensmith_project::settings::{
-    Problem, ProblemKind, SetError, Settings, ValueMark, ValueProblem,
+    Level, Problem, ProblemKind, SetError, Settings, ValueMark, ValueProblem,
 };
 use wrensmith_project::{BrokenReason, ChangeError, SaveError};
 
@@ -59,10 +59,10 @@ impl Trouble {
     }
 }
 
-/// How far the file of the person could be used.
+/// How far the settings files could be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Reading {
-    /// Its values count.
+    /// The values in it count.
     Whole,
     /// It has a mistake, or a newer app made it.
     Unusable,
@@ -72,19 +72,36 @@ pub(super) enum Reading {
 
 impl Reading {
     pub(super) fn of(found: &[Found], file: &Path) -> Self {
-        let own = found.iter().filter(|found| found.file == file);
-        let mut whole = own.filter(|found| found.trouble.is_whole_file());
-        match whole.next().map(|found| &found.trouble) {
-            None => Self::Whole,
-            Some(Trouble::Unreadable(_)) => Self::Refused,
-            Some(_) => Self::Unusable,
+        Self::of_all(found.iter().filter(|found| found.file == file))
+    }
+
+    /// Returns how far several files together could be used.
+    pub(super) fn of_all<'a>(found: impl IntoIterator<Item = &'a Found>) -> Self {
+        let found = found.into_iter().map(|found| &found.trouble);
+        let mut reading = Self::Whole;
+        for trouble in found.filter(|trouble| trouble.is_whole_file()) {
+            if matches!(trouble, Trouble::Unreadable(_)) {
+                return Self::Refused;
+            }
+            reading = Self::Unusable;
         }
+        reading
     }
 }
 
 /// Separates what counts from what does not.
 pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
-    let found = settings.problems().iter().map(|problem| Found {
+    sort_where(settings, |_| true)
+}
+
+/// The same, with the problems of some levels only.
+pub(super) fn sort_where(
+    settings: &Settings,
+    wanted: impl Fn(Level) -> bool,
+) -> (Values, Vec<Found>) {
+    let problems = settings.problems().iter();
+    let problems = problems.filter(|problem| wanted(problem.level));
+    let found = problems.map(|problem| Found {
         file: problem.file.clone(),
         trouble: trouble(problem),
     });
