@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Makes the AppImage and the .deb from the two programs (ADR 0047), and prints their names.
+#   package.sh <folder of the programs> <new folder for the result>
+# It reads two files that tools.sh fetches, and never lets a tool fetch one itself:
+#   APPIMAGETOOL      the program that makes an AppImage
+#   APPIMAGE_RUNTIME  the first part of every AppImage, which opens it
+# SOURCE_DATE_EPOCH is the time of the release, in seconds.
+# https://docs.appimage.org/packaging-guide/manual.html
+# https://www.debian.org/doc/debian-policy/ch-controlfields.html
+set -euo pipefail
+
+fail() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+[[ $# = 2 ]] || fail "usage: package.sh <folder of the programs> <new folder>"
+: "${APPIMAGETOOL:?}" "${APPIMAGE_RUNTIME:?}" "${SOURCE_DATE_EPOCH:?}"
+here="$(cd "$(dirname "$0")" && pwd)"
+programs="$(cd "$1" && pwd)"
+version="$("$here/../version.sh")"
+id=eu.wrensmith.Wrensmith
+for name in wrensmith wrensmith_engine; do
+  [[ "$(objdump -f "$programs/$name" 2> /dev/null)" = *elf64-x86-64* ]] || fail "$name is no program for x86-64"
+done
+mkdir "$2"
+out="$(cd "$2" && pwd)"
+work="$out/work"
+
+# Puts the files that both packages have below a folder.
+common() {
+  local share="$1/usr/share"
+  install -D -m 644 "$here/$id.desktop" "$share/applications/$id.desktop"
+  install -D -m 644 "$here/../../docs/design/brand/icon.svg" "$share/icons/hicolor/scalable/apps/$id.svg"
+  mkdir -p "$share/metainfo"
+  sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$(date -u -d "@$SOURCE_DATE_EPOCH" +%F)/" \
+    "$here/$id.metainfo.xml" > "$share/metainfo/$id.metainfo.xml"
+  chmod 644 "$share/metainfo/$id.metainfo.xml"
+}
+
+dir="$work/Wrensmith.AppDir"
+common "$dir"
+install -D -m 755 -t "$dir/usr/bin" "$programs/wrensmith" "$programs/wrensmith_engine"
+# A desktop does not always have these. Everything else that the programs need stands on the list of what
+# every desktop has: https://github.com/AppImageCommunity/pkg2appimage/blob/master/excludelist
+mkdir -p "$dir/usr/lib"
+for library in libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1; do
+  found="$(ldd "$programs/wrensmith" | awk -v name="$library" '$1 == name { print $3 }')"
+  [[ -f "$found" ]] || fail "$library is not on this computer"
+  install -m 644 "$found" "$dir/usr/lib/$library"
+  patchelf --set-rpath "\$ORIGIN" "$dir/usr/lib/$library"
+done
+# In the program itself, so that no variable changes where other programs look for their libraries.
+patchelf --set-rpath "\$ORIGIN/../lib" "$dir/usr/bin/wrensmith" "$dir/usr/bin/wrensmith_engine"
+ln -s usr/bin/wrensmith "$dir/AppRun"
+ln -s "usr/share/applications/$id.desktop" "$dir/$id.desktop"
+ln -s "usr/share/icons/hicolor/scalable/apps/$id.svg" "$dir/$id.svg"
+ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run --no-appstream \
+  --runtime-file "$APPIMAGE_RUNTIME" "$dir" "$work/app" >&2
+
+deb="$work/deb"
+common "$deb"
+install -D -m 755 -t "$deb/usr/lib/wrensmith" "$programs/wrensmith" "$programs/wrensmith_engine"
+mkdir -p "$deb/usr/bin" "$deb/DEBIAN" "$work/debian"
+ln -s ../lib/wrensmith/wrensmith "$deb/usr/bin/wrensmith"
+# The tool of Debian finds the libraries that the programs name. They load Vulkan while they run.
+touch "$work/debian/control"
+needs="$(cd "$work" && dpkg-shlibdeps -O "$deb/usr/lib/wrensmith/wrensmith" "$deb/usr/lib/wrensmith/wrensmith_engine")"
+cat > "$deb/DEBIAN/control" <<CONTROL
+Package: wrensmith
+Version: $version
+Section: devel
+Priority: optional
+Architecture: amd64
+Maintainer: Wrensmith contributors <info@vernumprojecten.nl>
+Homepage: https://wrensmith.eu
+Installed-Size: $(du -k -s --apparent-size "$deb/usr" | cut -f1)
+Depends: ${needs#shlibs:Depends=}, libvulkan1
+Recommends: mesa-vulkan-drivers | vulkan-icd
+Description: game editor for Rust and Bevy
+ You build scenes by hand, or let the AI tool that you already use work inside
+ the editor. Both use the same commands, and every step can be undone.
+CONTROL
+dpkg-deb --root-owner-group --build "$deb" "$work/deb.deb" >&2
+
+mv "$work/app" "$out/Wrensmith-$version-linux-x86_64.AppImage"
+mv "$work/deb.deb" "$out/wrensmith_${version}_amd64.deb"
+printf '%s\n' "$out/Wrensmith-$version-linux-x86_64.AppImage" "$out/wrensmith_${version}_amd64.deb"
