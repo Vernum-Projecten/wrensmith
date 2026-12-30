@@ -81,6 +81,26 @@ fn a_question_that_waits_for_its_window_comes_once(cx: &mut TestAppContext) {
     assert_eq!(dialogs(cx.windows()[0], cx), 1);
 }
 
+/// The start screen only came to say that the app looks, so it goes again. That can be while its
+/// window still opens.
+#[gpui_kit::test]
+fn a_look_that_ends_before_its_window_came_leaves_no_window(cx: &mut TestAppContext) {
+    start(cx);
+    let opening = cx.update(the);
+    opening.update(cx, |opening, cx| {
+        opening.add(Request::new(PathBuf::from("/far/game")), cx);
+        dialog::open(cx.entity(), 1, cx);
+    });
+    assert!(cx.windows().is_empty(), "the window did not come yet");
+    opening.update(cx, |opening, cx| {
+        // As it is while a project has a window.
+        opening.closes_home = true;
+        opening.finish(cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty(), "the start screen stayed");
+}
+
 /// A dialog fades out while the next one is there already.
 #[gpui_kit::test]
 fn the_focus_is_in_the_next_question_while_the_last_one_leaves(cx: &mut TestAppContext) {
