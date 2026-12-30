@@ -5,7 +5,8 @@
 
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{ExtendedColorType, GrayImage, ImageEncoder as _, ImageFormat};
-use wrensmith_link::message::{Event, PathInProject, ReasonCode};
+use wrensmith_link::app::News;
+use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode};
 
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, is_green, is_red, middle, start, view};
@@ -34,7 +35,7 @@ fn refuses(file: &str, content: &[u8], thing: &str, expected: ReasonCode) -> Out
     let (_project, running) = show(file, content, thing)?;
     let Event::Problem {
         file: told, reason, ..
-    } = running.hear_problem("leaves this file out")?
+    } = running.hear_problem("The view leaves this")?
     else {
         return Err("no problem".into());
     };
@@ -112,5 +113,55 @@ fn a_large_picture_still_loads() -> Outcome {
     running.load("assets/a.bsn")?;
     running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
     assert!(running.news().is_none(), "it is no problem");
+    Ok(())
+}
+
+const LIGHT: &str = "bevy_light::probe::LightProbe";
+
+/// The graphics card refused to draw with these, and the engine ended.
+#[test]
+fn a_flat_picture_is_no_light_from_all_sides() -> Outcome {
+    let mut png = Vec::new();
+    GrayImage::new(4, 4).write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)?;
+    let map = "bevy_light::probe::EnvironmentMapLight {
+        diffuse_map: \"a.png\", specular_map: \"a.png\", intensity: 1.0 }";
+    let volume = "bevy_light::probe::IrradianceVolume { voxels: \"a.png\", intensity: 1.0 }";
+    let made = "bevy_light::probe::GeneratedEnvironmentMapLight {
+        environment_map: \"a.png\", intensity: 1.0 }";
+    for thing in [map, volume, made] {
+        let expected = ReasonCode::PictureOfWrongShape;
+        refuses("a.png", &png, &format!("{LIGHT} {thing}"), expected)?;
+    }
+    Ok(())
+}
+
+#[test]
+fn letters_have_a_largest_size() -> Outcome {
+    let size = "bevy_text::text::FontSize";
+    for size in [
+        format!("{size}::Px(30000.0)"),
+        format!("{size}::Vw(90000.0)"),
+    ] {
+        let text = format!(
+            "bevy_sprite::text2d::Text2d(\"Hello\")
+            bevy_text::text::TextFont {{ font_size: {size} }}"
+        );
+        let (_project, running) = show("a.txt", b"", &text)?;
+        let problem = running.hear_problem("letters of a text")?;
+        let Event::Problem { file, reason, .. } = problem else {
+            return Err("no problem".into());
+        };
+        assert_eq!(
+            file,
+            Some(PathInProject::try_from("assets/a.bsn".to_owned())?)
+        );
+        let reason = reason.ok_or("a reason")?;
+        assert_eq!(reason, Reason::new(ReasonCode::TextTooLarge).with("1024"));
+        // Two screens in one: the same letters have twice the points.
+        let input = running.engine.input(view(128, 128, 16.0));
+        running.wait_for_picture(input, |_| true)?;
+        running.settle();
+        assert!(!matches!(running.news(), Some(News::Gone { .. })));
+    }
     Ok(())
 }

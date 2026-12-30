@@ -118,7 +118,7 @@ fn every_component_that_changes_is_drawn() {
         TypeId::of::<PrimaryWindow>(),
         TypeId::of::<DynamicWorldRoot>(),
     ];
-    let (mut wrong, mut tried) = (Vec::new(), 0);
+    let (mut wrong, mut taken_away, mut tried) = (Vec::new(), Vec::new(), 0);
     for kind in registry.iter() {
         let (Some(component), Some(value)) = (
             kind.data::<ReflectComponent>(),
@@ -148,6 +148,11 @@ fn every_component_that_changes_is_drawn() {
         put(&mut app);
         check(round(&mut app), "is not drawn when it is new");
         check(rests(&mut app), "never rests");
+        if component.reflect(app.world().entity(thing)).is_none() {
+            taken_away.push(name);
+            clear(&mut app, thing);
+            continue;
+        }
         put(&mut app);
         check(round(&mut app), "is not drawn when it changes");
         check(rests(&mut app), "never rests after a change");
@@ -157,6 +162,14 @@ fn every_component_that_changes_is_drawn() {
     }
     assert!(tried > 100, "only {tried} components");
     assert!(wrong.is_empty(), "{wrong:#?}");
+    // Their usual picture is a flat one, and `scene/shapes` lets only the right shape in.
+    taken_away.sort_unstable();
+    let shaped = [
+        "bevy_light::probe::EnvironmentMapLight",
+        "bevy_light::probe::GeneratedEnvironmentMapLight",
+        "bevy_light::probe::IrradianceVolume",
+    ];
+    assert_eq!(taken_away, shaped);
 }
 
 fn clear(app: &mut App, thing: Entity) {

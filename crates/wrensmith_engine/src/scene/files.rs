@@ -3,7 +3,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 use bevy::app::{App, Plugin};
 use bevy::asset::io::{
@@ -13,6 +13,7 @@ use bevy::asset::{AssetApp as _, AssetPath};
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
+use wrensmith_link::message::PathInProject;
 use wrensmith_project::{PathError, ProjectRoot};
 
 use super::limits::{LARGEST_FILE, read_at_most};
@@ -32,6 +33,8 @@ struct Shared {
     /// Lets the main loop come round when something was read.
     main_loop: OnceLock<Handle>,
     longest_side: OnceLock<u32>,
+    /// The scene in the view.
+    scene: Mutex<Option<PathInProject>>,
 }
 
 /// The files that a model names, which stand beside it.
@@ -81,6 +84,17 @@ impl Files {
     /// Takes the way to the main loop. The first one counts.
     pub(crate) fn tell_main_loop(&self, main_loop: Handle) {
         drop(self.0.main_loop.set(main_loop));
+    }
+
+    /// Notes which scene is in the view.
+    pub(super) fn set_scene(&self, scene: Option<PathInProject>) {
+        *self.0.scene.lock().unwrap_or_else(PoisonError::into_inner) = scene;
+    }
+
+    /// Returns the scene in the view, also for another thread while the main loop is busy.
+    pub(crate) fn scene(&self) -> Option<PathInProject> {
+        let scene = self.0.scene.lock();
+        scene.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Says that something was read. The main loop rests between two rounds and would find it

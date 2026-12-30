@@ -55,6 +55,11 @@ still to come. `jackdaw_bsn` 0.20.2 follows the same reader for Bevy 0.20.
    `image` off, so the engine reads these bytes itself, for PNG, JPEG, HDR and KTX2, and inside a
    model too. For a model it uses the parser that Bevy brings along (`bevy::gltf::gltf`).
 
+   After reading, a picture stays out of the view when the graphics card cannot draw it, or when its
+   place needs another shape, such as the six sides of a cube for light from all around. The card
+   refuses to draw anything then. Letters have at most a size of 1024, and 2048 points of the
+   screen: the widest signs are eight times as wide as high, and 16384 is the longest side of a
+   picture.
 6. **The engine shows no worlds of Bevy** (`.scn`, `.scn.ron`, `DynamicWorldRoot`). That part is
    left out of the view, stays in the document, and the user hears which file it is. We ran three
    faults: a world that names itself grows for ever, a resource in it stays after the scene and
