@@ -8,26 +8,30 @@ use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
     AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement,
-    IntoElement, ParentElement, Render, Styled, Subscription, Task, Window, WindowBounds,
-    WindowOptions, div, img, px, rems, size,
+    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window,
+    WindowBounds, WindowOptions, div, img, px, rems, size,
 };
 
+use wrensmith_project::ProjectRoot;
 use wrensmith_project::layout::LayoutOwner;
 
 use crate::app::logo;
 use crate::bars::Bars;
+use crate::home::{self, Home};
 use crate::layouts::{self, Known};
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
 use crate::palette::{self, OpenPalette};
 use crate::panels::{self, PanelKind};
+use crate::project::{self, Project};
+use crate::projects::{self, Projects};
 use crate::theme::{self, TextSizes, top_bar_height};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
-use crate::workspace::start::{Reason, Start};
+use crate::workspace::start::Start;
 use crate::workspace::{self, Workspace};
-use crate::{APP_NAME, StartError, messages, preferences, window};
+use crate::{APP_NAME, StartError, computer, messages, preferences, tools, window};
 
-/// The window that holds one project: the bars, and between them the panels.
+/// The window that holds one project, or the start screen: the bars, and what is between them.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct MainWindow {
@@ -35,6 +39,8 @@ pub struct MainWindow {
     menu_bar: Option<MenuBar>,
     bars: Bars,
     body: Body,
+    /// Nothing in the start screen.
+    project: Option<Shown>,
     /// The menus act on what has the focus, so something always has it.
     focus: FocusHandle,
     /// Follows where the window goes, when the app keeps that.
@@ -46,8 +52,59 @@ pub struct MainWindow {
 #[derive(Debug)]
 enum Body {
     Panels(Entity<Workspace>),
-    /// The app has no panels, so there is nothing to arrange.
-    Start(AnyView),
+    /// The start screen, or a project while there are no panels.
+    Page(AnyView),
+}
+
+/// The project of a window. It lives as long as the window.
+#[derive(Debug)]
+struct Shown {
+    project: Entity<Project>,
+    title: SharedString,
+    _changes: [Subscription; 3],
+}
+
+impl Shown {
+    fn new(project: Entity<Project>, window: &mut Window, cx: &mut Context<MainWindow>) -> Self {
+        let root = project.read(cx).root().clone();
+        let handle = window.window_handle();
+        projects::the(cx).update(cx, |projects, _| projects.has_window(&root, handle));
+        let mut this = Self {
+            _changes: [
+                cx.observe_in(&project, window, |this, _, window, cx| {
+                    if let Some(shown) = &mut this.project {
+                        shown.show_title(window, cx);
+                    }
+                    // What a command can do depends on the project.
+                    cx.notify();
+                }),
+                cx.on_release(move |_, cx| {
+                    projects::the(cx).update(cx, |projects, cx| projects.closed(&root, cx));
+                }),
+                computer::look_again_with(window, cx),
+            ],
+            project,
+            title: SharedString::default(),
+        };
+        this.show_title(window, cx);
+        // The close button of the system does what the command does.
+        window.on_window_should_close(cx, |window, cx| !project::closes(window, cx));
+        this
+    }
+
+    fn show_title(&mut self, window: &mut Window, cx: &App) {
+        let title = SharedString::from(format!("{} - {APP_NAME}", self.project.read(cx).name()));
+        if self.title != title {
+            window.set_window_title(&title);
+            self.title = title;
+        }
+    }
+}
+
+/// Returns the open project of a folder, or remembers a new one.
+fn of(root: &ProjectRoot, cx: &mut App) -> Entity<Project> {
+    let make = |cx: &mut Context<Projects>| cx.new(|cx| Project::new(root.clone(), cx));
+    projects::the(cx).update(cx, |projects, cx| projects.project(root, make, cx))
 }
 
 struct MenuBar {
@@ -65,13 +122,32 @@ impl MainWindow {
     /// Opens a main window where it was the last time, or else in the middle of the screen.
     #[must_use = "the window opens later, and only the task knows whether it did"]
     pub fn open(cx: &mut App) -> Task<Result<(), StartError>> {
-        // TODO(#88): a window with a project has the layout of that project.
-        Self::open_for(LayoutOwner::App, cx)
+        home::begins(cx);
+        let opening = Self::open_for(LayoutOwner::App, cx);
+        cx.spawn(async move |cx| {
+            let opened = opening.await;
+            cx.update(|cx| {
+                home::is_there(opened.is_ok(), cx);
+                // Nothing of this holds up the window.
+                tools::open(cx);
+            });
+            opened
+        })
     }
 
-    /// Opens a window with the panels of an owner where they were the last time.
-    fn open_for(owner: LayoutOwner, cx: &mut App) -> Task<Result<(), StartError>> {
-        let kinds = panels::kinds(cx);
+    /// Opens the start screen, or the window of a project with its panels where they were the
+    /// last time.
+    #[must_use = "the window opens later, and only the task knows whether it did"]
+    pub fn open_for(owner: LayoutOwner, cx: &mut App) -> Task<Result<(), StartError>> {
+        // The start screen belongs to no project, and every panel does.
+        let (project, kinds) = match &owner {
+            LayoutOwner::Project(root) => (Some(of(root, cx)), panels::kinds(cx)),
+            LayoutOwner::App => (None, Vec::new()),
+        };
+        let which = match &owner {
+            LayoutOwner::Project(root) => Which::Project(root.clone()),
+            LayoutOwner::App => Which::Main,
+        };
         let reading = if kinds.is_empty() {
             Task::ready(None)
         } else {
@@ -81,9 +157,12 @@ impl MainWindow {
             // The first frame then has every panel in its place.
             let known = reading.await;
             let opening = cx.update(|cx| {
-                let options = places::restore(Which::Main, Self::options(cx), cx);
+                let options = places::restore(&which, Self::options(cx), cx);
                 gpui_kit::open_window(options, cx, |window, cx| {
-                    cx.new(|cx| Self::new(kinds, owner, known, window, cx))
+                    cx.new(|cx| {
+                        let place = Remembered::new(which, window, cx);
+                        Self::new(kinds, owner, known, (project, place), window, cx)
+                    })
                 })
             });
             match opening.await {
@@ -97,24 +176,32 @@ impl MainWindow {
         kinds: Vec<PanelKind>,
         owner: LayoutOwner,
         known: Known,
+        (project, place): (Option<Entity<Project>>, Option<Entity<Remembered>>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let body = if kinds.is_empty() {
-            Body::Start(Start::build(Reason::NoProject, cx).view)
-        } else {
-            let start = Start::build(Reason::NoPanel, cx);
-            Body::Panels(cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx)))
+        let body = match &project {
+            None => Body::Page(Home::build(window, cx).view),
+            Some(project) if kinds.is_empty() => {
+                let page = project::Page::build(project.clone(), cx);
+                page.focus.focus(window, cx);
+                Body::Page(page.view)
+            }
+            Some(_) => {
+                let start = Start::build(cx);
+                Body::Panels(cx.new(|cx| Workspace::new(kinds, owner, known, start, window, cx)))
+            }
         };
         let workspace = match &body {
             Body::Panels(workspace) => Some(workspace),
-            Body::Start(_) => None,
+            Body::Page(_) => None,
         };
-        let bars = Bars::new(workspace, window, cx);
+        let bars = Bars::new(workspace, project.is_some(), window, cx);
         // What a command can do depends on the panels.
         let follows = workspace.map(|workspace| cx.observe(workspace, |_, _, cx| cx.notify()));
+        let project = project.map(|project| Shown::new(project, window, cx));
         put_window_buttons(window, cx);
         let keeps_focus = window::keep_focus(&focus, window, cx);
         let messages = messages::show_in(&focus, window, cx);
@@ -125,8 +212,9 @@ impl MainWindow {
             }),
             bars,
             body,
+            project,
             focus,
-            _place: Remembered::new(Which::Main, window, cx),
+            _place: place,
             _subscriptions: [
                 cx.observe_global_in::<Theme>(window, |_, window, cx| {
                     put_window_buttons(window, cx);
@@ -223,7 +311,8 @@ impl Render for MainWindow {
             None => window.child(
                 window::title_bar(cx)
                     .h(top_bar_height(cx))
-                    .pe(rems(0.5), cx)
+                    // The window buttons stay at the left in every direction of reading.
+                    .pr(rems(0.5))
                     .child(top),
             ),
         };
@@ -232,7 +321,11 @@ impl Render for MainWindow {
                 let window = workspace::handle(workspace, window, cx);
                 (window, AnyView::from(workspace.clone()))
             }
-            Body::Start(start) => (window, start.clone()),
+            Body::Page(page) => (window, page.clone()),
+        };
+        let window = match &self.project {
+            Some(shown) => project::handle(window, &shown.project, cx),
+            None => window,
         };
         window
             .child(div().flex_1().min_h_0().child(body))

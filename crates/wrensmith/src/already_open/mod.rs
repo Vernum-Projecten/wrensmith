@@ -156,7 +156,7 @@ impl Render for AlreadyOpenWindow {
                         h_flex()
                             .flex_row_dir(cx)
                             .flex_shrink_0()
-                            .justify_end()
+                            .justify_flex_end()
                             .child(
                                 button("close-window", Text::new("message.close"))
                                     .primary()

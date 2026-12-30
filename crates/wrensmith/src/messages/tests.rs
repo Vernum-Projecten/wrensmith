@@ -17,7 +17,7 @@ use gpui_kit::component::notification::NotificationType;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext, px, size};
 
-use super::{Board, FileManager, Message, Offer, Topic, show, withdraw, words};
+use super::{Board, FileManager, Message, Offer, Topic, card_in, show, withdraw, words};
 use crate::MainWindow;
 use crate::language::Text;
 use crate::theme::{InterfaceSize, Look, look, set_look};
@@ -180,7 +180,7 @@ fn a_message_that_is_no_longer_true_goes_without_being_closed(cx: &mut TestAppCo
 /// Whether the list of GPUI Kit has the focus, which shows nothing.
 fn is_around_the_card(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     cx.update_window(window, |_, window, cx| {
-        let card = cx.global::<Board>().card.clone().unwrap();
+        let card = card_in(window, cx).unwrap();
         let focused = window.focused(cx);
         focused.is_some_and(|focused| focused != card && focused.contains(&card, window))
     })

@@ -6,11 +6,12 @@
 //! Run them with `cargo nextest run -p wrensmith_build --run-ignored only`. They are for the
 //! run at night. They share one folder for what Cargo builds, in `target/tmp/templates`.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use wrensmith_build::{Build, Outcome};
-use wrensmith_process::{Folder, Output, Program, Programs, Start, UserChoice, Word};
+use wrensmith_build::{Build, GameEnd, Outcome, RunningGame};
+use wrensmith_process::{Folder, Output, Program, Programs, Start, Word};
 use wrensmith_project::create::{NewProject, ProjectName, Template, templates};
 use wrensmith_project::trust::{NewTrust, OwnFolders, TrustFile, TrustedProject};
 use wrensmith_project::{Build as AppBuild, Folders};
@@ -102,15 +103,12 @@ fn every_template_builds_and_runs() -> Answer {
         let begun = Instant::now();
         let build = Build::start(&programs, &project, &the_game(folder)?)?;
         let told = listen(&build, HOUR)?;
-        let Outcome::Succeeded {
-            program: Some(program),
-        } = &told.outcome
-        else {
+        if !matches!(told.outcome, Outcome::Succeeded { program: Some(_) }) {
             return Err(format!("{:?}: {}", told.outcome, build.details()).into());
-        };
+        }
         assert_eq!(told.messages, [], "a new project has no warnings");
         report(&template, begun, told.progress.len());
-        plays(&app, &programs, folder, program)?;
+        plays(&programs, &project)?;
     }
     Ok(())
 }
@@ -121,32 +119,23 @@ fn report(template: &Template, begun: Instant, steps: usize) {
     eprintln!("{}: {seconds} seconds, {steps} steps", template.id());
 }
 
-/// Starts the game and sees that it goes on without a mistake.
-fn plays(app: &App, programs: &Programs, folder: &Path, program: &Path) -> Answer {
-    let program = program.to_string_lossy().into_owned();
-    let start = Start::new(
-        Program::chosen(UserChoice::made_by_the_user(program)),
-        Folder::elsewhere(folder)?,
-    )
-    .output(Output::Keep { bytes: 100_000 })
-    .errors(Output::Keep { bytes: 100_000 });
-    let mut running = programs.start(start)?;
-    let ended = running.wait(PLAYED);
-    let said = |kept: Option<&wrensmith_process::Kept>| kept.map(|kept| kept.take().text);
-    let words = (said(running.output()), said(running.errors()));
-    assert_eq!(ended, None, "{words:?} in {}", app.path("").display());
+/// Starts the game as the app does, and sees that it goes on without a mistake.
+fn plays(programs: &Arc<Programs>, project: &TrustedProject) -> Answer {
+    let game = RunningGame::start(programs, project, &the_game(project.root().folder())?)?;
+    let ended = game.wait(PLAYED);
+    let words = game.details().raw().clone();
+    if let Some(end) = ended {
+        return Err(format!("{end:?}: {words}").into());
+    }
     // `wgpu` looks for Vulkan first. Without a driver for it that is an error in the log, and the
     // game uses another way to draw.
     let is_bad = |line: &str| {
         line.contains("panicked")
             || line.contains("ERROR") && !line.contains("wgpu_hal::vulkan::instance")
     };
-    let bad = |words: &Option<String>| {
-        words
-            .as_ref()
-            .is_some_and(|words| words.lines().any(is_bad))
-    };
-    assert!(!bad(&words.0) && !bad(&words.1), "{words:?}");
-    running.end(Duration::from_secs(5))?;
+    assert!(!words.lines().any(is_bad), "{words}");
+    game.stop();
+    let ended = game.wait(PLAYED);
+    assert!(matches!(ended, Some(GameEnd::Stopped)), "{ended:?}");
     Ok(())
 }

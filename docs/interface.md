@@ -68,8 +68,8 @@ without such a font shows boxes, so our Linux packages will ask for the Noto fon
 
 ## Messages of the app
 
-What the app itself has to say stands in one card at the top right of the main window. It never
-takes the focus and never goes away by itself.
+What the app itself has to say stands in one card at the bottom end of the main window. At the
+top it would cover the buttons of a page. It never takes the focus and never goes away by itself.
 
 - **One at a time.** The most important one comes first: a choice that was not saved, then a
   part that stopped, then the settings file, then the start, then an earlier crash. The card says how many follow.
@@ -113,8 +113,8 @@ game maker finds things where they expect them. The
 ```
 
 **What works today.** The frame has its bars, its panels, layouts and the command palette. The
-app has no panels of its own yet, so its window says that no project is open and offers to find
-a command or read the guide. A bar shows only what works, so the one at the bottom is not there yet.
+app has no panels of its own yet, so the window of a project shows its [build](#from-the-first-start-to-a-built-game).
+A bar shows only what works, so the one at the bottom is not there yet.
 
 **Panels**
 
@@ -215,6 +215,76 @@ bottom.
   that changed while playing.
 - The top bar and the status bar always stay in the window.
 
+## From the first start to a built game
+
+The app opens with the start screen, without an account or a network. "New project" and "Create
+project" are the two decisions up to a build. Another project takes two as well: which
+folder, and trust. A folder with several games asks for one of them, which makes three.
+
+**The start screen** has two pages, Projects and Setup. When there is no room for their names, only the icons
+stand there, with a tooltip.
+
+- The list has the project that you opened last on top, and it is chosen, so Enter opens it. The
+  search field has the focus. A project that is open says so, or shows how far its build is.
+- A missing project stays in the list and says whether its folder is gone or its disk is not
+  connected. "…" has "Remove from the list", which touches no file of the project.
+- File > Open recent, the menu of the Dock and the jump list of Windows have the same projects. The
+  jump list cannot mark a missing one. It still stands there, and opening it says what is wrong. When
+  you remove one from the jump list, it also leaves the list of the app, because Windows refuses a
+  list that brings it back at once.
+- Opening a project closes the start screen. Closing the last project window brings it back, with
+  the button of the system, "Close window" or "Close project" alike. Closing the start screen ends the
+  app, on all three systems. Apple leaves that choice to an app.
+- When a window closed during a build, the start screen says that the build stopped and that its
+  finished parts are kept.
+- The house at the start of the top bar of a project shows all projects. The project stays open.
+- A question about a project stands in its own window or in the start screen, and never in the window
+  of another project.
+
+A folder inside your home folder is written with `~` on macOS and Linux. On Windows the
+whole path stands there, as in VS Code. You can type `~` on each system.
+
+**A new project** finds a free name by itself, so Enter is enough. What is wrong with a name or folder
+stands below its own field while you type. The name is selected, so typing replaces it, and Escape
+leaves the page. You trust what you just made, so no question follows.
+
+**Opening** looks at the folder first, without running anything. After 0.4 seconds a dialog says so, and
+Cancel stops it.
+
+| The folder | What the app offers |
+| --- | --- |
+| Is a member of a workspace | To open the whole workspace |
+| Has several games | A choice of one |
+| Has another version of Bevy | The guide of Bevy, or an update of the app |
+| Is gone, cannot be read, or has a mistake in its `Cargo.toml` | To look again, or to choose another folder |
+
+**Trust** shows what the project can start, as rows that open. The focus starts on Cancel, so Enter
+agrees to nothing. The buttons that agree take no click in the first second, because a double click on a
+row of the list would agree unread. Firefox waits as long. What can start a program stands first, long
+lists come in pages, and a Bevy that is not the released one is named. When a file cannot be read, "Trust and build" is off and the question names the
+file. An adapter of more than 1 MB counts as one, because nobody could look at all of it. "Open without trust" opens the window and runs nothing, also no Git. When the settings of Git
+change later, the build goes on and the app uses no Git until you agree. When what Cargo starts changes, the
+next build asks first.
+
+**Running the game** is the main button once it is built. The app builds what changed, starts the game
+as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the
+details. After a crash its last words stand on the page. When Cargo itself fails, the page tells that as a
+failed build, and a project with several programs hears about `default-run`. The game ends with the window of its project
+and with the app. This is apart from Play, which will run the game inside the editor.
+
+**The build** shows its step, the number of parts and the part of now. It never shows a time that is
+left, because Cargo tells none. "Stop the build" is always there, and "Go on building" uses the
+finished parts. Closing the window stops the build as well, without a question, because nothing gets
+lost. When it ends while you work in another app, a notice of the system says so.
+
+A page scrolls to what gets the focus with the keyboard, with the bar of GPUI Kit that does it.
+
+**Setup** names each tool, what it is for, and a command to copy or a page to read. It looks again
+when you come back to the window. When a tool is missing for a build, the project says so in its own
+window, and the build starts when the tool is there. When your shell did not tell its variables, both say
+that an installed tool can count as missing, and to look at the start files first. A shell that takes
+longer than 3 seconds is named in a message.
+
 ## Values in the inspector
 
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
@@ -295,8 +365,9 @@ look different.
 | --- | --- | --- |
 | Start | Get into a project | Open or create |
 | New project | Choose a name, place and template | Create |
-| Trust | Decide about someone else's project | Trust, or open as files only |
+| Trust | Decide about someone else's project | Trust and build, or open without trust |
 | Setup | See what is missing on this computer | Install guide per item |
+| First build | Wait for the build of the game, or do something else | Stop, or go on |
 | Main window | Build and play the game | Play |
 | Code | Change code beside the running game | Save |
 | Check the changes | Check what the agent did | Accept or go back |

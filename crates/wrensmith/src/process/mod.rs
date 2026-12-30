@@ -32,7 +32,7 @@ use wrensmith_desktop::{About, Clock};
 use wrensmith_project::Folders;
 
 use crate::window::places;
-use crate::{layouts, preferences, recovery};
+use crate::{layouts, preferences, projects, recovery};
 pub(crate) use end::{fail, quit, quit_with};
 use parts::Panics;
 use troubles::Trouble;
@@ -63,6 +63,7 @@ pub(crate) enum AlreadyOpen {
 
 /// Everything that lives as long as the app.
 pub(crate) struct Begun {
+    folders: Option<Folders>,
     first: Option<First>,
     run: Option<Arc<Run>>,
     logs: Option<Logs>,
@@ -90,6 +91,7 @@ pub(crate) fn begin(
     let (sender, later) = async_channel::bounded(LATER_STARTS);
     let (panics, heard) = Panics::new();
     let mut begun = Begun {
+        folders: folders.cloned(),
         first: None,
         run: None,
         logs: None,
@@ -187,6 +189,7 @@ impl Begun {
     /// [`crate::start`].
     pub(crate) fn connect(self, cx: &mut App) {
         let Self {
+            folders,
             first,
             run,
             logs,
@@ -209,7 +212,10 @@ impl Begun {
         if let Some(before) = layouts {
             layouts::connect(before, cx);
         }
-        asked::keep(&request, cx);
+        if let Some(folders) = folders {
+            projects::connect(&folders, cx);
+        }
+        asked::open(&request, cx);
         later::listen(later, cx);
         parts::listen(panics, heard, cx);
         troubles::tell(troubles, logs.as_ref().map(Logs::flusher), cx);

@@ -1,0 +1,284 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! One open project: whether it is trusted, and its build.
+//!
+//! Its window owns it. When the window closes, the game ends and the build stops, and what is finished stays on
+//! the disk for the next time.
+//!
+//! - `build`: the build from the first check to its end
+//! - `play`: the game in its own window
+//! - `page`: what the window shows about it
+//! - `card`: the build itself on that page
+//! - `notes`: what else a person has to know, such as a question about Git
+//! - `words`: what went wrong, and what helps
+
+mod build;
+mod card;
+mod notes;
+mod page;
+mod play;
+mod words;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gpui_kit::{App, AppContext, Context, Entity, SharedString, Subscription, Task, actions};
+use wrensmith_build::{RepositoryError, start_repository};
+use wrensmith_project::look::{Game, Support};
+use wrensmith_project::trust::{GitTrust, TrustQuestion, TrustedProject};
+use wrensmith_project::{Foreign, ProjectRoot};
+
+use crate::computer::{self, Computer};
+use crate::language::Text;
+use crate::menus::{MenuName, Menus, Place};
+use crate::{home, opening, projects, tools};
+
+pub(crate) use build::Stage;
+pub(crate) use notes::support as about_bevy;
+pub(crate) use page::{Page, handle};
+
+actions!(
+    wrensmith,
+    [
+        /// Builds what changed, and starts the game of this window.
+        RunGame,
+        /// Ends the game of this window.
+        StopGame,
+        /// Builds the game of this window.
+        BuildGame,
+        /// Stops the build of this window.
+        StopBuild,
+        /// Shows the folder of the project in the file manager.
+        ShowProjectFolder,
+        /// Takes back that the project is trusted.
+        StopTrusting,
+        /// Closes the window of the project, and shows the start screen after the last one.
+        CloseProject,
+    ]
+);
+
+pub(crate) fn add_items(menus: &mut Menus) {
+    menus.item(
+        Place(MenuName::Game, 20, 10),
+        Text::new("game.run"),
+        RunGame,
+    );
+    menus.item(
+        Place(MenuName::Game, 20, 20),
+        Text::new("game.stop"),
+        StopGame,
+    );
+    menus.item(
+        Place(MenuName::Game, 30, 10),
+        Text::new("menu.game.build"),
+        BuildGame,
+    );
+    menus.item(
+        Place(MenuName::Game, 30, 20),
+        Text::new("menu.game.stop_build"),
+        StopBuild,
+    );
+    let place = |order| Place(MenuName::File, 70, order);
+    menus.item(
+        place(10),
+        Text::new("project.show_folder"),
+        ShowProjectFolder,
+    );
+    menus.item(place(20), Text::new("project.stop_trusting"), StopTrusting);
+    menus.item(
+        Place(MenuName::File, 80, 20),
+        Text::new("menu.file.close_project"),
+        CloseProject,
+    );
+}
+
+/// What a person agreed to, and what they saw then.
+pub(crate) struct Agreed {
+    pub(crate) project: TrustedProject,
+    pub(crate) git: Git,
+    pub(crate) question: Arc<TrustQuestion>,
+    /// Files for AI tools that can start programs and are new since the last answer.
+    pub(crate) new_ai_files: Vec<Foreign<PathBuf>>,
+}
+
+/// Whether the app may use Git in the project.
+#[derive(Clone, Debug)]
+pub(crate) enum Git {
+    Known(GitTrust),
+    /// Git did not say where its settings are, so a program that it starts can be missed.
+    NoAnswer,
+}
+
+/// What opening a project found out.
+pub(crate) struct Found {
+    pub(crate) root: ProjectRoot,
+    pub(crate) game: Game,
+    /// Nothing when the person opened it without trust.
+    pub(crate) agreed: Option<Agreed>,
+}
+
+/// A project with a window.
+pub(crate) struct Project {
+    root: ProjectRoot,
+    game: Option<Game>,
+    agreed: Option<Agreed>,
+    stage: Stage,
+    build: build::Told,
+    /// Why a new project got no repository.
+    no_repository: Option<RepositoryError>,
+    /// Waits for tools, or listens to the build. Another one takes its place.
+    work: Option<Task<()>>,
+    computer: Entity<Computer>,
+    _follows: Subscription,
+}
+
+impl Project {
+    /// Makes a project of which only the folder is known.
+    pub(crate) fn new(root: ProjectRoot, cx: &mut Context<Self>) -> Self {
+        let computer = computer::the(cx);
+        Self {
+            root,
+            game: None,
+            agreed: None,
+            stage: Stage::NotTrusted,
+            build: build::Told::default(),
+            no_repository: None,
+            work: None,
+            _follows: cx.observe(&computer, |this, _, cx| this.the_computer_changed(cx)),
+            computer,
+        }
+    }
+
+    /// Takes over what a look and the person said, and builds when that is allowed.
+    pub(crate) fn take(&mut self, found: Found, cx: &mut Context<Self>) {
+        self.game = Some(found.game);
+        self.agreed = found.agreed;
+        if self.agreed.is_some() {
+            self.start_build(cx);
+        } else {
+            self.let_go_of_the_build();
+            self.stage = Stage::NotTrusted;
+        }
+        cx.notify();
+    }
+
+    /// Takes over another answer about Git. The build goes on.
+    pub(crate) fn take_answer_about_git(&mut self, found: Found, cx: &mut Context<Self>) {
+        if found.agreed.is_some() {
+            self.agreed = found.agreed;
+            cx.notify();
+        } else {
+            // The look at Git found more, and the person did not agree to that.
+            self.take(found, cx);
+        }
+    }
+
+    pub(crate) const fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
+    pub(crate) fn root(&self) -> &ProjectRoot {
+        &self.root
+    }
+
+    /// Returns the proof that the person trusts the project.
+    pub(crate) fn trusted(&self) -> Option<&TrustedProject> {
+        self.agreed.as_ref().map(|agreed| &agreed.project)
+    }
+
+    /// Returns the name of the game, or else of the folder.
+    pub(crate) fn name(&self) -> SharedString {
+        match &self.game {
+            Some(game) => game.name.to_string().into(),
+            None => folder_name(&self.root),
+        }
+    }
+
+    /// Says in a few words how far the project is, for a list of projects.
+    pub(crate) fn status(&self) -> SharedString {
+        match &self.stage {
+            Stage::Building(running) => words::progress(&running.progress),
+            Stage::Playing(_) => Text::new("game.title.runs").into(),
+            _ => Text::new("projects.state.open").into(),
+        }
+    }
+
+    fn support(&self) -> Option<Support> {
+        self.game.as_ref().map(|game| game.bevy.support)
+    }
+
+    /// Starts a Git repository for a new project. The project works without one too.
+    pub(crate) fn start_repository(&mut self, cx: &mut Context<Self>) {
+        let (Some(project), Some(places)) = (self.trusted().cloned(), tools::places(cx)) else {
+            return;
+        };
+        let programs = tools::programs(cx);
+        let work = cx.background_spawn(async move {
+            let programs = programs.await.ok_or(RepositoryError::NoAnswer)?;
+            start_repository(&programs, &project, &places)
+        });
+        cx.spawn(async move |this, cx| {
+            let started = work.await;
+            // Fails when the window closed in the meantime.
+            drop(this.update(cx, |this, cx| {
+                this.no_repository = started.err();
+                cx.notify();
+            }));
+        })
+        .detach();
+    }
+
+    fn stop_trusting(&mut self, cx: &mut Context<Self>) {
+        self.let_go_of_the_build();
+        self.agreed = None;
+        self.stage = Stage::NotTrusted;
+        cx.notify();
+        opening::forget(self.root.clone(), cx);
+    }
+
+    /// Looks at the folder again, and asks what has to be asked.
+    fn ask_again(&self, cx: &mut Context<Self>) {
+        let folder = self.root.folder().to_owned();
+        let game = self.game.as_ref().map(|game| game.name.raw().clone());
+        let project = cx.entity();
+        cx.defer(move |cx| opening::ask_again(folder, game, &project, cx));
+    }
+}
+
+fn folder_name(root: &ProjectRoot) -> SharedString {
+    let name = root.folder().file_name().unwrap_or_default();
+    Foreign::from(name.to_string_lossy().into_owned())
+        .to_string()
+        .into()
+}
+
+/// Closes a window as the button of the system or a command asks. When it has a project, that
+/// goes as [`close`] does it, and this says so.
+pub(crate) fn closes(window: &mut gpui_kit::Window, cx: &mut App) -> bool {
+    let projects = projects::the(cx);
+    let has_project = projects.read(cx).has_project(window.window_handle());
+    if has_project {
+        close(window, cx);
+    }
+    has_project
+}
+
+/// Closes the project of a window. After the last one comes the start screen, and the app stays.
+///
+/// It is so on all three systems. `AppKit` leaves the choice to the app, with
+/// `applicationShouldTerminateAfterLastWindowClosed`.
+pub(crate) fn close(window: &mut gpui_kit::Window, cx: &mut App) {
+    let is_last = projects::the(cx).read(cx).open_count() < 2;
+    let window = window.window_handle();
+    if !is_last {
+        cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));
+        return;
+    }
+    // The app ends with its last window, so the other one comes first.
+    home::show_then(
+        home::Page::Projects,
+        move |cx| drop(window.update(cx, |_, window, _| window.remove_window())),
+        cx,
+    );
+}

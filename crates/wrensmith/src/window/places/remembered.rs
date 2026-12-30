@@ -41,7 +41,7 @@ impl Remembered {
         if !cx.has_global::<Places>() {
             return None;
         }
-        let known = known(which, gpui_kit::Size::default(), cx);
+        let known = known(&which, gpui_kit::Size::default(), cx);
         let this = cx.new(|cx| {
             cx.on_release(Self::save_now).detach();
             let mut this = Self {
@@ -113,7 +113,7 @@ impl Remembered {
             }
             self.opened.clear();
             self.saved = Some(place.clone());
-            if let Some(saving) = save(self.which, place, cx) {
+            if let Some(saving) = save(self.which.clone(), place, cx) {
                 saving.detach();
             }
         }

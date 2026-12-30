@@ -10,12 +10,10 @@ use super::failure::{self, Failure};
 use super::messages::{BuildMessage, Program, Said, Weight};
 use super::progress::{Line, Phase, Progress};
 use super::{BuildEvent, Outcome};
+use crate::words::Words;
 
 /// The most messages that wait for the app. A broken file can give thousands.
 const MOST_MESSAGES: usize = 1_000;
-
-/// The bytes of the words of Cargo that are kept, from the end.
-const MOST_WORDS: usize = 64 * 1024;
 
 /// Errors without a place in the code that are kept to find out why a build failed.
 const MOST_GENERAL: usize = 20;
@@ -40,8 +38,7 @@ struct State {
     has_bar: bool,
     messages: VecDeque<BuildMessage>,
     lost: u64,
-    words: VecDeque<String>,
-    size_of_words: usize,
+    words: Words,
     general: Vec<String>,
     programs: Vec<Program>,
     outcome: Option<Outcome>,
@@ -101,8 +98,7 @@ impl Shared {
     }
 
     pub(super) fn details(&self) -> String {
-        let state = self.lock();
-        state.words.iter().map(String::as_str).collect()
+        self.lock().words.text()
     }
 
     pub(super) fn lost_messages(&self) -> u64 {
@@ -152,9 +148,9 @@ impl Shared {
                 }
                 Line::Phase(phase) => {
                     state.progress.phase = phase;
-                    state.keep(line);
+                    state.words.keep(line);
                 }
-                Line::Words => state.keep(line),
+                Line::Words => state.words.keep(line),
             }
             state.has_new_progress |= state.progress != before;
         });
@@ -230,20 +226,6 @@ impl State {
             self.messages.push_back(message);
         }
     }
-
-    /// Keeps the words of Cargo, and forgets the oldest when there are too many.
-    fn keep(&mut self, line: &str) {
-        let mut line: String = line.trim_end().chars().take(4_000).collect();
-        line.push('\n');
-        self.size_of_words = self.size_of_words.saturating_add(line.len());
-        self.words.push_back(line);
-        while self.size_of_words > MOST_WORDS {
-            let Some(oldest) = self.words.pop_front() else {
-                break;
-            };
-            self.size_of_words = self.size_of_words.saturating_sub(oldest.len());
-        }
-    }
 }
 
 #[cfg(test)]
@@ -273,7 +255,7 @@ mod tests {
             hear(&shared, &"word ".repeat(100));
         }
         shared.take(message(Weight::Error, 0));
-        assert!(shared.details().len() <= MOST_WORDS);
+        assert!(shared.details().len() <= crate::words::MOST);
         assert_eq!(shared.lost_messages(), 2_001);
         assert_eq!(shared.progress().warnings, 3_000);
         let mut errors = 0;

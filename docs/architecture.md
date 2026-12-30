@@ -303,7 +303,7 @@ What it does not do:
 
 ### Opening, making and building a project
 
-The part without a window is built. The screens are not. [ADR 0038](adr/0038-open-trust-and-create.md)
+The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)
 has the reasons.
 
 - **Looking.** `look_at` in `wrensmith_project` says whether a folder holds a game, which package it
@@ -337,6 +337,13 @@ has the reasons.
   last 64 KiB of Cargo's words, so nobody has to listen for it to go on. It ends as built, stopped,
   failed or not started. A failure says whether it was the code, the linker, the network, a full disk, a
   missing toolchain, linker or library, or something else.
+
+In the app, `tools` has the one `Programs` and the files of Git, `computer` the check, `home` the
+start screen, `opening` the way from a folder to a window, and `project` one open project with its
+build. `projects` holds what they share: the list, and which project has which window. Reading,
+looking and building run in the background. An `opening` is one at a time, and a second one waits.
+A `Project` belongs to its window, so its build ends with it. `project::Project` keeps the proof of
+trust, and a build asks for a new one each time.
 
 What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
 milliseconds to minutes. It does not tell where a project without Git was downloaded from.
@@ -403,7 +410,7 @@ sequenceDiagram
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
-| `wrensmith_build` | The check of the computer, a new Git repository and the build of a game | No |
+| `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |

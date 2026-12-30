@@ -23,6 +23,7 @@ gpui-kit.workspace = true
 icu_locale_core.workspace = true
 icu_plurals.workspace = true
 image.workspace = true
+jiff.workspace = true
 notify.workspace = true
 rust-i18n.workspace = true
 schemars.workspace = true
@@ -32,7 +33,9 @@ sys-locale.workspace = true
 sysinfo.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+wrensmith_build.workspace = true
 wrensmith_desktop.workspace = true
+wrensmith_process.workspace = true
 wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]

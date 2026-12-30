@@ -17,6 +17,7 @@ use crate::APP_ID;
 use crate::app::logo;
 use crate::language::{LanguageChanged, Text};
 use crate::menus::{MenuName, Menus, Place};
+use crate::project;
 use crate::theme::title_bar_height;
 
 pub use main_window::MainWindow;
@@ -73,7 +74,11 @@ pub(crate) fn add_items(menus: &mut Menus) {
 
 /// Lets an element that has the focus close its window.
 pub(crate) fn closes_window<E: InteractiveElement>(element: E) -> E {
-    element.on_action(|_: &CloseWindow, window, _| window.remove_window())
+    element.on_action(|_: &CloseWindow, window, cx| {
+        if !project::closes(window, cx) {
+            window.remove_window();
+        }
+    })
 }
 
 /// Lets an element that has the focus change the size of its window.

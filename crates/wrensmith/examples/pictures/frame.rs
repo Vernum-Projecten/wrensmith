@@ -16,13 +16,15 @@ use gpui_kit::component::{ActiveTheme, IconName, v_flex};
 use gpui_kit::{
     AnyWindowHandle, App, Context, FocusHandle, Focusable, HeadlessAppContext, InteractiveElement,
     IntoElement, ParentElement, Pixels, Point, Render, Role, StatefulInteractiveElement, Styled,
-    Window, assets::Assets, div, platform, point, px, size,
+    Window, div, platform, point, px, size,
 };
 use serde_json::{Value, json};
 use wrensmith::bars::{self, Spot, StatusWords};
 use wrensmith::panels::{self, PanelKind, Side};
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, TextSizes, set_look};
 use wrensmith::{MainWindow, Text};
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::layout::LayoutOwner;
 
 use super::{LOOKS, newest, picture, resize};
 
@@ -176,14 +178,16 @@ fn open(prepare: fn(&mut App)) -> Result<(HeadlessAppContext, AnyWindowHandle), 
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text,
-        Arc::new(Assets),
+        Arc::new(wrensmith::Icons),
         platform::current_headless_renderer,
     );
+    // The panels belong to a project, and this one is only its name.
+    let root = ProjectRoot::open(env!("CARGO_MANIFEST_DIR"))?;
     cx.update(wrensmith::start);
     cx.update(|cx| {
         cx.set_reduce_motion(true);
         prepare(cx);
-        MainWindow::open(cx).detach();
+        MainWindow::open_for(LayoutOwner::Project(root), cx).detach();
     });
     let window = newest(&mut cx, 1)?;
     Ok((cx, window))

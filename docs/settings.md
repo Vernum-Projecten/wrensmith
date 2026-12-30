@@ -8,7 +8,7 @@ You can change settings in the app or in a text file. The files are
 says where they are and what you can write in them.
 
 > The app reads and writes your own settings and the places of its windows and panels. The settings window
-> and opening a project are still being built, so the two levels of a project do not count yet.
+> is still being built, and the two levels of a project do not count yet.
 
 ## Where the files are
 

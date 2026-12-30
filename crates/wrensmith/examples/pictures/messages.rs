@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use gpui_kit::{AnyWindowHandle, HeadlessAppContext, assets::Assets, platform, px, size};
+use gpui_kit::{AnyWindowHandle, HeadlessAppContext, platform, px, size};
 use wrensmith::theme::{InterfaceSize, Look, set_look};
 use wrensmith_desktop::run::{Run, RunId};
 use wrensmith_desktop::start::{self, Request};
@@ -71,7 +71,7 @@ fn open(around: &Path) -> HeadlessAppContext {
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text,
-        Arc::new(Assets),
+        Arc::new(wrensmith::Icons),
         platform::current_headless_renderer,
     );
     cx.update(wrensmith::start);

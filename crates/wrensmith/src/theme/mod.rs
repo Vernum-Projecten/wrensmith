@@ -21,7 +21,8 @@ mod tests;
 
 use gpui_kit::component::{ActiveTheme, Edges, TITLE_BAR_HEIGHT, Theme, ThemeMode};
 use gpui_kit::{
-    App, Global, Hsla, Pixels, Rems, Styled, Subscription, Window, WindowAppearance, px, rems,
+    Anchor, App, Global, Hsla, Pixels, Rems, Styled, Subscription, Window, WindowAppearance, px,
+    rems,
 };
 
 use crate::menus::{self, SYSTEM};
@@ -83,6 +84,8 @@ pub(crate) fn connect(cx: &mut App) {
     // NOTE: no specification governs this: our own design. A system that refuses the fonts
     // still draws every text, in a font of its own.
     let _added = fonts::add(cx);
+    // At the top it would cover the buttons that a page has there.
+    Theme::global_mut(cx).notification.placement = Anchor::BottomRight;
     commands::connect(cx);
     cx.on_text_scale_factor_change(apply).detach();
     apply(cx);

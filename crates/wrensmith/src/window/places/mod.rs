@@ -12,16 +12,16 @@ mod screens;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui_kit::{
     App, AppContext, Global, Pixels, Size, Task, WeakEntity, WindowBounds, WindowOptions,
 };
-use wrensmith_project::Folders;
 use wrensmith_project::window_place::{
     WindowFile, WindowFileError, WindowLimits, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
 };
+use wrensmith_project::{Folders, ProjectRoot};
 
 use crate::saving::Inbox;
 use crate::theme::title_bar_height;
@@ -29,20 +29,29 @@ use crate::theme::title_bar_height;
 pub(crate) use remembered::Remembered;
 
 /// Which window of the app it is.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum Which {
-    // TODO(#88): a window with a project has the place of that project.
+    /// The start screen.
     Main,
     About,
+    Project(ProjectRoot),
 }
 
 impl Which {
-    const ALL: [Self; 2] = [Self::Main, Self::About];
-
-    fn owner(self) -> WindowOwner<'static> {
+    fn owner(&self) -> WindowOwner<'_> {
         match self {
             Self::Main => WindowOwner::App,
             Self::About => WindowOwner::About,
+            Self::Project(root) => WindowOwner::Project(root),
+        }
+    }
+
+    /// Says for the log which one it is, without the name of a project.
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Main => "start screen",
+            Self::About => "about",
+            Self::Project(_) => "project",
         }
     }
 }
@@ -84,12 +93,16 @@ impl File {
     /// Saves the places that wait.
     fn work(&self) {
         self.wanted.empty(|wanted| {
-            let newest: BTreeMap<_, _> = wanted.into_iter().collect();
+            let mut newest: Vec<(Which, WindowPlace)> = Vec::new();
+            for (which, place) in wanted {
+                newest.retain(|(earlier, _)| *earlier != which);
+                newest.push((which, place));
+            }
             for (which, place) in newest {
                 // NOTE: no specification governs this: our own design. A window that opens
                 // somewhere else next time is no reason to disturb a person.
                 if self.file.save(which.owner(), &place).is_err() {
-                    tracing::warn!(?which, "the place of a window was not saved");
+                    tracing::warn!(which = which.kind(), "the place of a window was not saved");
                 }
             }
         });
@@ -98,7 +111,10 @@ impl File {
 
 struct Places {
     file: Arc<File>,
-    known: BTreeMap<Which, WindowPlace>,
+    /// What the file said at the start.
+    before: WindowPlaces,
+    /// What changed since then.
+    known: HashMap<Which, WindowPlace>,
     open: Vec<WeakEntity<Remembered>>,
 }
 
@@ -106,23 +122,31 @@ impl Global for Places {}
 
 /// Lets windows open where they were. Call it before the first window opens.
 pub(crate) fn connect(before: Before, cx: &mut App) {
-    let known = if let Ok(places) = &before.read {
-        let owned = |which: Which| Some((which, places.get(which.owner())?.clone()));
-        Which::ALL.into_iter().filter_map(owned).collect()
-    } else {
+    let known = before.read.unwrap_or_else(|_| {
         tracing::warn!("the places of the windows cannot be used");
-        BTreeMap::new()
-    };
+        WindowPlaces::default()
+    });
     cx.set_global(Places {
         file: before.file,
-        known,
+        before: known,
+        known: HashMap::new(),
         open: Vec::new(),
     });
 }
 
 /// Returns the last place of a window on the screens that are there now.
-fn known(which: Which, smallest: Size<Pixels>, cx: &App) -> Option<WindowPlace> {
-    let place = cx.try_global::<Places>()?.known.get(&which)?;
+///
+/// A project that never had a window gets the place of the start screen.
+fn known(which: &Which, smallest: Size<Pixels>, cx: &App) -> Option<WindowPlace> {
+    let places = cx.try_global::<Places>()?;
+    let of = |which: &Which| {
+        let now = places.known.get(which);
+        now.or_else(|| places.before.get(which.owner()))
+    };
+    let place = match which {
+        Which::Project(_) => of(which).or_else(|| of(&Which::Main)),
+        Which::Main | Which::About => of(which),
+    }?;
     let limits = WindowLimits {
         title_bar_height: title_bar_height(cx).into(),
         smallest_width: smallest.width.into(),
@@ -132,7 +156,7 @@ fn known(which: Which, smallest: Size<Pixels>, cx: &App) -> Option<WindowPlace> 
 }
 
 /// Opens the window where it was, or as the options say when that is not known.
-pub(crate) fn restore(which: Which, options: WindowOptions, cx: &App) -> WindowOptions {
+pub(crate) fn restore(which: &Which, options: WindowOptions, cx: &App) -> WindowOptions {
     let smallest = options.window_min_size.unwrap_or_default();
     let Some(place) = known(which, smallest, cx) else {
         return options;
@@ -155,7 +179,7 @@ fn save(which: Which, place: WindowPlace, cx: &mut App) -> Option<Task<()>> {
         return None;
     }
     let this = cx.global_mut::<Places>();
-    this.known.insert(which, place.clone());
+    this.known.insert(which.clone(), place.clone());
     this.file.wanted.add((which, place));
     let file = Arc::clone(&this.file);
     Some(cx.background_spawn(async move { file.work() }))

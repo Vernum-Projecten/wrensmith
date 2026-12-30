@@ -1,0 +1,90 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::path::PathBuf;
+use std::{env, io};
+
+use wrensmith_build::computer::Places;
+use wrensmith_process::{Environment, Setup};
+use wrensmith_project::Folders;
+use wrensmith_project::trust::OwnFolders;
+
+/// What the app finds outside itself: how it starts programs, and where it looks for tools.
+///
+/// The app takes [`Outside::usual`]. A check of the app can give it another computer.
+#[derive(Clone, Debug)]
+pub struct Outside {
+    /// How programs start.
+    pub setup: Setup,
+    /// Where the check of the computer looks.
+    pub places: Places,
+    /// The value of `CARGO_HOME`.
+    pub cargo_home: Option<PathBuf>,
+    /// The number of the user behind `sudo`, from `SUDO_UID`.
+    pub user_behind_sudo: Option<u32>,
+}
+
+impl Outside {
+    /// Returns what is outside the app on this computer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the system does not say where the program file of the app is.
+    pub fn usual(folders: &Folders) -> io::Result<Self> {
+        let records = folders.data().join("programs");
+        Ok(Self {
+            setup: Setup::new(Environment::of_the_app(), env::current_exe()?, records),
+            places: Places::usual(folders.data().join("tools")),
+            cargo_home: env::var_os("CARGO_HOME").map(PathBuf::from),
+            user_behind_sudo: user(env::var("SUDO_UID").ok()),
+        })
+    }
+
+    /// Returns the folders of the person, with the usual places for the settings of Git.
+    pub(super) fn own_folders(&self, folders: &Folders) -> OwnFolders {
+        let own = OwnFolders::of(folders, self.cargo_home.as_deref());
+        match self.user_behind_sudo {
+            Some(user) => own.started_with_sudo_by(user),
+            None => own,
+        }
+    }
+}
+
+/// Reads the number of a user. Anything else counts as nobody.
+fn user(number: Option<String>) -> Option<u32> {
+    number?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use wrensmith_build::computer::Places;
+    use wrensmith_process::{Environment, Setup};
+    use wrensmith_project::{Build, Folders};
+
+    use super::{Outside, user};
+
+    /// Git works for the user behind an administrator too, so the look at a repository has to know
+    /// who that is.
+    #[test]
+    fn the_user_behind_an_administrator_is_known() {
+        assert_eq!(user(Some("501".to_owned())), Some(501));
+        for nobody in [None, Some(String::new()), Some("ann".to_owned())] {
+            assert_eq!(user(nobody), None);
+        }
+        let around = tempfile::tempdir().unwrap();
+        let folders = Folders::inside(around.path(), Build::Release);
+        let own = |user_behind_sudo| {
+            let outside = Outside {
+                setup: Setup::new(Environment::default(), PathBuf::new(), PathBuf::new()),
+                places: Places::usual(PathBuf::new()),
+                cargo_home: None,
+                user_behind_sudo,
+            };
+            format!("{:?}", outside.own_folders(&folders))
+        };
+        assert_ne!(own(None), own(Some(501)));
+        assert!(own(Some(501)).contains("501"));
+    }
+}

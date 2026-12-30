@@ -17,6 +17,8 @@ use crate::language::Text;
 #[derive(Debug)]
 pub struct Item {
     pub(super) place: Place,
+    /// The menu inside the menu that holds it.
+    pub(super) under: Option<Text>,
     pub(super) name: Name,
     pub(super) does: Does,
     pub(super) state: State,
@@ -30,6 +32,20 @@ pub enum Name {
     Text(Text),
     /// Words of the app around a name that a person typed. The text has `%{name}` for it.
     Named(Text, SharedString),
+    /// A name that is no text of the app, such as that of a project, as the screen may show it.
+    Foreign(SharedString),
+}
+
+impl Name {
+    /// Returns the words in the current language.
+    #[must_use]
+    pub fn words(&self) -> SharedString {
+        match self {
+            Self::Text(text) => (*text).into(),
+            Self::Named(text, name) => text.with(&[("name", name)]),
+            Self::Foreign(name) => name.clone(),
+        }
+    }
 }
 
 impl From<Text> for Name {
@@ -90,10 +106,14 @@ impl Item {
     /// Returns the text of the item in the current language.
     #[must_use]
     pub fn name(&self) -> SharedString {
-        match &self.name {
-            Name::Text(text) => (*text).into(),
-            Name::Named(text, name) => text.with(&[("name", name)]),
-        }
+        self.name.words()
+    }
+
+    /// Returns the name of the menu that holds it, or of the menu inside that one.
+    #[must_use]
+    pub fn menu(&self) -> SharedString {
+        let Place(menu, ..) = self.place;
+        self.under.map_or_else(|| menu.text(), Into::into)
     }
 
     /// Returns whether a menu shows it. The command palette shows every item.

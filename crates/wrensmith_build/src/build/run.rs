@@ -48,14 +48,11 @@ fn run(
     game: &Game,
     shared: &Arc<Shared>,
 ) -> Result<Outcome, NotStarted> {
-    let manifest = game.manifest.absolute();
-    if !manifest.starts_with(project.root().folder()) {
-        return Err(NotStarted::OtherProject);
-    }
     if shared.must_stop() {
         return Ok(Outcome::Stopped);
     }
-    project.still_holds()?;
+    may_start(project, game)?;
+    let manifest = game.manifest.absolute();
     let mut running = programs.start(cargo(project, game))?;
     let output = running.take_output();
     let errors = running.take_errors();
@@ -68,6 +65,19 @@ fn run(
         shared.hear(line, progress::read(line));
     })?;
     Ok(wait(&mut running, manifest, game, shared))
+}
+
+/// Looks again whether a game may start, shortly before it does.
+pub(crate) fn may_start(project: &TrustedProject, game: &Game) -> Result<(), NotStarted> {
+    let folder = project.root().folder();
+    if !game.manifest.absolute().starts_with(folder) {
+        return Err(NotStarted::OtherProject);
+    }
+    // Without it the answer about trust would only say that something else is in its place.
+    if !folder.is_dir() {
+        return Err(NotStarted::FolderGone);
+    }
+    Ok(project.still_holds()?)
 }
 
 /// Describes the start of Cargo. A variable counts more than a settings file of the project.

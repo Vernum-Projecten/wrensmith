@@ -7,24 +7,32 @@ mod about;
 mod already_open;
 mod app;
 pub mod bars;
+mod computer;
+mod home;
 mod language;
 mod layouts;
 pub mod menus;
 mod messages;
+mod opening;
 mod palette;
 pub mod panels;
+mod pieces;
 mod preferences;
 mod process;
+mod project;
+mod projects;
 mod recovery;
 mod saving;
 mod tasks;
 pub mod theme;
+mod tools;
 mod window;
 mod workspace;
 
 pub use about::About;
-pub use app::{StartError, add_items, open_in, run, start};
+pub use app::{Icons, StartError, add_items, open_in, open_with, run, start};
 pub use language::{Text, UnknownLanguage, set_language};
+pub use tools::Outside;
 pub use window::{CloseWindow, MainWindow};
 
 /// The permanent id of the app on every system (ADR 0028). A development build has its own.
