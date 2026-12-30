@@ -10,6 +10,7 @@ path = [
     "crates/**/proptest-regressions/**",
     "crates/wrensmith_scene/tests/recovery/*.recovery",
     ".claude/settings.json",
+    ".mcp.json",
     "Cargo.lock",
     "LICENSE-APACHE",
     "LICENSE-MIT",
