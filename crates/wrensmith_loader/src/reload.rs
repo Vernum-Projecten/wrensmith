@@ -70,7 +70,7 @@ pub(crate) fn follow_files(
     }
 }
 
-fn flat_of(scene: &ResolvedScene) -> Option<&Arc<Flat>> {
+pub(crate) fn flat_of(scene: &ResolvedScene) -> Option<&Arc<Flat>> {
     let template = scene.get_direct_erased_template(std::any::TypeId::of::<FromFile>())?;
     let template: &dyn std::any::Any = template;
     Some(&template.downcast_ref::<FromFile>()?.flat)
@@ -126,7 +126,7 @@ impl Old {
                 change(world, &registry, entity, old, thing);
             }
         }
-        point(world, &registry, new, &entities);
+        point(world, &registry, new, 0..new.things.len(), &entities);
         sort_children(world, new, &entities);
         if let Some(place) = entities.first_mut() {
             *place = Some(first);

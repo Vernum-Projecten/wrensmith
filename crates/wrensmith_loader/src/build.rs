@@ -21,7 +21,7 @@ use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::template::{Template, TemplateContext};
 use bevy::ecs::world::World;
-use bevy::reflect::{PartialReflect, TypeRegistry};
+use bevy::reflect::{PartialReflect, TypeInfo, TypeRegistration, TypeRegistry};
 use bevy::scene::{
     EmptySceneEffect, Ready, ResolveContext, ResolveSceneError, ResolvedScene, Scene,
 };
@@ -243,12 +243,29 @@ fn put(
     component: &FlatComponent,
     value: &dyn PartialReflect,
 ) {
+    let Some(kind) = registry.get_type_data::<ReflectComponent>(component.kind) else {
+        return;
+    };
+    // A file could make a circle with it, and Bevy follows a circle for ever.
+    if is_relationship(world, kind) {
+        let name = registry
+            .get(component.kind)
+            .map(TypeRegistration::type_info);
+        let name = name.map_or("a part", TypeInfo::type_path);
+        error!("`{name}` is left out: things belong to each other by a list, such as `Children`");
+        return;
+    }
     // A hook of the game can remove an entity at any moment.
-    if let Some(kind) = registry.get_type_data::<ReflectComponent>(component.kind)
-        && let Ok(mut entity) = world.get_entity_mut(entity)
-    {
+    if let Ok(mut entity) = world.get_entity_mut(entity) {
         kind.insert(&mut entity, value, registry);
     }
+}
+
+/// Whether a component says which thing belongs to which.
+pub fn is_relationship(world: &mut World, kind: &ReflectComponent) -> bool {
+    let id = kind.register_component(world);
+    let about = world.components().get_info(id);
+    about.is_some_and(|about| about.relationship_accessor().is_some())
 }
 
 /// Makes the components that point to other things.
@@ -256,12 +273,14 @@ pub(crate) fn point(
     world: &mut World,
     registry: &TypeRegistry,
     flat: &Flat,
+    things: Range<usize>,
     entities: &[Option<Entity>],
 ) {
     let server = world.resource::<AssetServer>().clone();
     let find = |at: usize| entities.get(at).copied().flatten();
-    for (at, thing) in flat.things.iter().enumerate() {
-        for component in &thing.components {
+    for at in things {
+        let thing = flat.things.get(at).into_iter();
+        for component in thing.flat_map(|thing| &thing.components) {
             if let FlatValue::Points = &component.value
                 && let Some(entity) = find(at)
                 && let Some(value) = flat.make(registry, &server, component, &find, &mut Vec::new())
@@ -274,7 +293,13 @@ pub(crate) fn point(
 
 fn finish(world: &mut World, flat: &Arc<Flat>, entities: &[Option<Entity>]) {
     let registry = world.resource::<AppTypeRegistry>().clone();
-    point(world, &registry.read(), flat, entities);
+    point(
+        world,
+        &registry.read(),
+        flat,
+        0..flat.things.len(),
+        entities,
+    );
     if world.resource::<AssetServer>().watching_for_changes() {
         mark(world, flat, entities);
     }

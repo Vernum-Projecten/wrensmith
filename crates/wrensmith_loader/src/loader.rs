@@ -18,8 +18,9 @@ use tracing::error;
 use wrensmith_bsn::Mistake;
 
 use crate::build::FileScene;
-use crate::compile::Source;
+use crate::compile::{Base, Source};
 use crate::flat::{Flat, TooLarge};
+use crate::left_out::{LeftOut, Why};
 
 /// Files stand at most so deep inside each other.
 const DEEPEST: usize = 64;
@@ -86,6 +87,9 @@ impl AssetLoader for BsnLoader {
             let registry = self.registry.read();
             Flat::of(&path, &sources, &registry, &self.server)?
         };
+        for left_out in &flat.left_out {
+            error!("{left_out}");
+        }
         Ok(ScenePatch {
             scene: Some(Box::new(FileScene(Arc::new(flat)))),
             // A picture that is missing would keep the whole scene away.
@@ -113,18 +117,29 @@ impl BsnLoader {
         context: &mut LoadContext<'_>,
     ) -> Result<Sources, BsnLoaderError> {
         let first = self.read(path, &bytes)?;
-        let mut waiting: Vec<_> = first.bases().cloned().collect();
+        let mut parts = first.size();
+        let mut waiting = first.uses(path);
         let mut sources = Sources::from([(path.clone(), first)]);
-        while let Some(base) = waiting.pop() {
+        while let Some((file, Base { path: base, line })) = waiting.pop() {
             if sources.contains_key(&base) {
                 continue;
             }
             let read = self.read_other(&base, context).await;
             let source = read.unwrap_or_else(|problem| {
-                error!("{path}: the scene {base} in it is left out: {problem}");
-                Source::default()
+                let left_out = LeftOut {
+                    file,
+                    line,
+                    what: base.to_string(),
+                    why: Why::Scene(problem),
+                };
+                Source {
+                    left_out: vec![left_out],
+                    ..Source::default()
+                }
             });
-            waiting.extend(source.bases().cloned());
+            parts = parts.saturating_add(source.size());
+            TooLarge::check(parts)?;
+            waiting.extend(source.uses(&base));
             sources.insert(base, source);
         }
         check_circles(path, &sources)?;

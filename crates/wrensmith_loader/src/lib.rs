@@ -43,6 +43,8 @@
 mod build;
 mod compile;
 mod flat;
+pub mod host;
+mod left_out;
 mod loader;
 mod relation;
 mod reload;

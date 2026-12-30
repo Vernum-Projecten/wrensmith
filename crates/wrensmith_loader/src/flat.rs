@@ -11,10 +11,10 @@ use std::sync::Arc;
 use bevy::asset::{AssetPath, AssetServer};
 use bevy::ecs::entity::Entity;
 use bevy::reflect::{PartialReflect, TypeRegistry};
-use tracing::error;
 use wrensmith_bsn::{Limits, PartKind, read_part};
 
 use crate::compile::{SourceThing, Text};
+use crate::left_out::{LeftOut, Why};
 use crate::loader::Sources;
 use crate::relation::Relation;
 use crate::values::Maker;
@@ -28,6 +28,7 @@ pub(crate) struct Flat {
     marks: HashMap<(usize, Arc<str>), usize>,
     /// The files that were put together here, which is one for each use of a scene.
     files: usize,
+    pub(crate) left_out: Vec<LeftOut>,
 }
 
 #[derive(Default)]
@@ -75,6 +76,16 @@ impl FlatComponent {
 #[error("with the scenes in it, the scene has more than {0} parts")]
 pub struct TooLarge(usize);
 
+impl TooLarge {
+    pub(crate) fn check(parts: usize) -> Result<(), Self> {
+        let most = Limits::default().parts;
+        if parts > most {
+            return Err(Self(most));
+        }
+        Ok(())
+    }
+}
+
 impl fmt::Debug for Flat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let things = self.things.len();
@@ -94,6 +105,7 @@ impl Flat {
             things: vec![FlatThing::default()],
             marks: HashMap::new(),
             files: 0,
+            left_out: Vec::new(),
         };
         let mut flattener = Flattener {
             sources,
@@ -101,21 +113,21 @@ impl Flat {
             parts: 0,
         };
         flattener.add(&mut flat, path, 0)?;
+        let left_out = sources.values().flat_map(|source| &source.left_out);
+        flat.left_out.extend(left_out.cloned());
         flat.make_values(registry, server);
         Ok(flat)
     }
 
-    /// Makes what can be made before the scene is spawned, and tells in the log what does not fit.
+    /// Makes what can be made before the scene is spawned, and notes what does not fit.
     fn make_values(&mut self, registry: &TypeRegistry, server: &AssetServer) {
         let mut things = std::mem::take(&mut self.things);
         // The things have no entities yet, and any one shows whether the rest fits.
         let nobody = |_: usize| Some(Entity::PLACEHOLDER);
         for component in things.iter_mut().flat_map(|thing| &mut thing.components) {
-            let mut misfits = Vec::new();
-            let made = self.make(registry, server, component, &nobody, &mut misfits);
-            for misfit in misfits {
-                error!("{misfit}");
-            }
+            let mut left_out = Vec::new();
+            let made = self.make(registry, server, component, &nobody, &mut left_out);
+            self.left_out.append(&mut left_out);
             let mut parts = component.layers.iter().flat_map(|layer| &layer.parts);
             // A `#` in a text only costs a little time.
             if let Some(made) = made
@@ -134,7 +146,7 @@ impl Flat {
         server: &AssetServer,
         component: &FlatComponent,
         find: &dyn Fn(usize) -> Option<Entity>,
-        misfits: &mut Vec<String>,
+        left_out: &mut Vec<LeftOut>,
     ) -> Option<Box<dyn PartialReflect>> {
         let kind = registry.get(component.kind)?;
         let mut made = None;
@@ -147,11 +159,14 @@ impl Flat {
                 let PartKind::Component { path, fields } = part.kind else {
                     continue;
                 };
+                let what = path.type_path().into_owned();
                 let mut maker = Maker::new(registry, server, &find);
                 made = maker.component(kind, &[(path, fields)], made);
-                let found = maker.misfits.iter();
-                misfits.extend(found.map(|misfit| {
-                    format!("{}, line {line}: a value is left out: {misfit}", layer.path)
+                left_out.extend(maker.misfits.into_iter().map(|misfit| LeftOut {
+                    file: layer.path.clone(),
+                    line: *line,
+                    what: what.clone(),
+                    why: Why::Value(misfit),
                 }));
             }
         }
@@ -210,7 +225,7 @@ impl Flattener<'_> {
                 flat.marks.entry((file, Arc::clone(mark))).or_insert(at);
             }
             if let Some(base) = &thing.base {
-                self.add(flat, base, at)?;
+                self.add(flat, &base.path, at)?;
             }
             put(flat, path, file, thing, at);
         }
@@ -218,17 +233,8 @@ impl Flattener<'_> {
     }
 
     fn count(&mut self, thing: &SourceThing) -> Result<(), TooLarge> {
-        let most = Limits::default().parts;
-        let parts = thing
-            .components
-            .iter()
-            .map(|component| component.parts.len());
-        let parts = parts.sum::<usize>().saturating_add(1);
-        self.parts = self.parts.saturating_add(parts);
-        if self.parts > most {
-            return Err(TooLarge(most));
-        }
-        Ok(())
+        self.parts = self.parts.saturating_add(thing.size());
+        TooLarge::check(self.parts)
     }
 
     /// Several things at the top of a file stand where they say, and can be seen, only when what they

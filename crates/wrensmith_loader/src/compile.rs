@@ -10,9 +10,9 @@ use bevy::asset::AssetPath;
 use bevy::ecs::name::Name;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::reflect::{TypeRegistration, TypeRegistry};
-use tracing::error;
 use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 
+use crate::left_out::{LeftOut, Why};
 use crate::relation::Relation;
 use crate::values::find_type;
 
@@ -20,6 +20,7 @@ use crate::values::find_type;
 #[derive(Debug, Default)]
 pub(crate) struct Source {
     pub(crate) things: Vec<SourceThing>,
+    pub(crate) left_out: Vec<LeftOut>,
 }
 
 #[derive(Debug, Default)]
@@ -30,8 +31,24 @@ pub(crate) struct SourceThing {
     pub(crate) mark: Option<Arc<str>>,
     /// The name that the game sees.
     pub(crate) name: Option<Arc<str>>,
-    pub(crate) base: Option<AssetPath<'static>>,
+    pub(crate) base: Option<Base>,
     pub(crate) components: Vec<SourceComponent>,
+}
+
+impl SourceThing {
+    /// Counts itself and its parts.
+    pub(crate) fn size(&self) -> usize {
+        let parts = self.components.iter();
+        let parts = parts.map(|component| component.parts.len());
+        parts.sum::<usize>().saturating_add(1)
+    }
+}
+
+/// The scene that a thing starts from.
+#[derive(Clone, Debug)]
+pub(crate) struct Base {
+    pub(crate) path: AssetPath<'static>,
+    pub(crate) line: usize,
 }
 
 /// A component, and the parts that make it, in their order.
@@ -49,7 +66,7 @@ pub(crate) struct Text {
 }
 
 impl Source {
-    /// Reads a file, and tells in the log what is left out.
+    /// Reads a file, and notes what is left out.
     pub(crate) fn read(
         path: &AssetPath<'static>,
         text: &str,
@@ -79,16 +96,31 @@ impl Source {
                         let owner = Some((at, relation));
                         waiting.extend(things.iter().rev().map(|thing| (thing, owner)));
                     }
-                    Err(problem) => reader.tell(related.start, &name, problem),
+                    Err(problem) => {
+                        let why = Why::Relationship(problem);
+                        reader.leave_out(related.start, &name, why);
+                    }
                 }
             }
         }
         Ok(reader.source)
     }
 
+    /// Counts the things and their parts.
+    pub(crate) fn size(&self) -> usize {
+        self.things.iter().map(SourceThing::size).sum()
+    }
+
+    /// Returns the other scenes that this one uses, with its own path and the line.
+    pub(crate) fn uses(&self, path: &AssetPath<'static>) -> Vec<(AssetPath<'static>, Base)> {
+        let bases = self.things.iter().filter_map(|thing| thing.base.as_ref());
+        bases.map(|base| (path.clone(), base.clone())).collect()
+    }
+
     /// Returns the other scenes that this one needs.
     pub(crate) fn bases(&self) -> impl Iterator<Item = &AssetPath<'static>> {
-        self.things.iter().filter_map(|thing| thing.base.as_ref())
+        let bases = self.things.iter().filter_map(|thing| thing.base.as_ref());
+        bases.map(|base| &base.path)
     }
 }
 
@@ -113,10 +145,15 @@ impl Reader<'_> {
                 }
                 PartKind::Scene { file, .. } => match AssetPath::try_parse(file) {
                     Ok(_) if made.base.is_some() => {
-                        self.tell(part.start, file, "a thing can start from one scene only");
+                        self.leave_out(part.start, file, Why::SecondScene);
                     }
-                    Ok(base) => made.base = Some(base.into_owned()),
-                    Err(_) => self.tell(part.start, file, "this is no path of a file"),
+                    Ok(base) => {
+                        made.base = Some(Base {
+                            path: base.into_owned(),
+                            line: self.lines.at(part.start),
+                        });
+                    }
+                    Err(_) => self.leave_out(part.start, file, Why::NoPath),
                 },
                 PartKind::Component { path, fields } => {
                     let text = Text {
@@ -126,29 +163,34 @@ impl Reader<'_> {
                     self.component(&mut made, path, fields, text);
                 }
                 PartKind::Template { path, .. } | PartKind::TemplateValue { path, .. } => {
-                    self.tell(part.start, path.text, "a file cannot use a template");
+                    self.leave_out(part.start, path.text, Why::Template);
                 }
-                _ => self.tell(part.start, part.text, "it is of an unknown kind"),
+                _ => self.leave_out(part.start, part.text, Why::UnknownKind),
             }
         }
         self.source.things.push(made);
     }
 
-    fn component(&self, thing: &mut SourceThing, path: &Path<'_>, fields: &Fields<'_>, text: Text) {
+    fn component(
+        &mut self,
+        thing: &mut SourceThing,
+        path: &Path<'_>,
+        fields: &Fields<'_>,
+        text: Text,
+    ) {
         let name = path.type_path();
         let Some((kind, _)) = find_type(self.registry, &name) else {
-            let problem = "the game has no such type, or it lacks `#[derive(Reflect)]`";
-            return self.tell(path.start, &name, problem);
+            return self.leave_out(path.start, &name, Why::UnknownType);
         };
         if kind.type_id() == TypeId::of::<Name>() {
             // Bevy keeps more in a name than its text.
             return match name_in(fields) {
                 Some(name) => thing.name = Some(name),
-                None => self.tell(path.start, &name, "the name of a thing is one text"),
+                None => self.leave_out(path.start, &name, Why::Name),
             };
         }
-        if let Err(problem) = is_component(kind) {
-            return self.tell(path.start, &name, problem);
+        if let Err(why) = is_component(kind) {
+            return self.leave_out(path.start, &name, why);
         }
         let kind = kind.type_id();
         let known = thing.components.iter_mut();
@@ -161,9 +203,13 @@ impl Reader<'_> {
         }
     }
 
-    fn tell(&self, at: usize, what: &str, problem: &str) {
-        let (path, line) = (self.path, self.lines.at(at));
-        error!("{path}, line {line}: `{what}` is left out: {problem}");
+    fn leave_out(&mut self, at: usize, what: &str, why: Why) {
+        self.source.left_out.push(LeftOut {
+            file: self.path.clone(),
+            line: self.lines.at(at),
+            what: what.to_owned(),
+            why,
+        });
     }
 }
 
@@ -181,13 +227,13 @@ fn name_in(fields: &Fields<'_>) -> Option<Arc<str>> {
 }
 
 /// Whether a thing can have it.
-fn is_component(kind: &TypeRegistration) -> Result<(), &'static str> {
+fn is_component(kind: &TypeRegistration) -> Result<(), Why> {
     if kind.data::<ReflectComponent>().is_none() {
-        return Err("it is no component, or it lacks `#[reflect(Component)]`");
+        return Err(Why::NoComponent);
     }
     crate::values::is_part_of_a_thing(kind)
         .then_some(())
-        .ok_or("it belongs to the whole game, and to no thing")
+        .ok_or(Why::OfTheGame)
 }
 
 /// Finds the line of a place in a text.
