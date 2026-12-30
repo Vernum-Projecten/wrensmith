@@ -27,5 +27,5 @@ pub(super) fn open(request: &Request, cx: &mut App) {
     }
     // The number only: a path can hold the name of a project or a person.
     tracing::info!(count = paths.len(), "a start asked to open something");
-    opening::open_all(paths, cx);
+    opening::open_known(paths, cx);
 }

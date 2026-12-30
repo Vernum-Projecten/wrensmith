@@ -151,6 +151,9 @@ impl Project {
         if found.agreed.is_some() {
             self.agreed = found.agreed;
             cx.notify();
+        } else {
+            // The look at Git found more, and the person did not agree to that.
+            self.take(found, cx);
         }
     }
 

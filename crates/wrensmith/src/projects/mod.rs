@@ -4,12 +4,14 @@
 //! The projects of the person: those that were opened before, and those that are open now.
 //!
 //! - `recent`: the list from the file, and whether each project is still there
+//! - `places`: whether the projects of the list are still there
 //! - `open`: the projects that have a window
 //! - `lists`: the same projects in the File menu, the Dock menu and the jump list
 //! - `words`: how the app writes a folder and a moment
 
 mod lists;
 mod open;
+mod places;
 mod recent;
 pub(crate) mod words;
 
@@ -34,6 +36,7 @@ pub(crate) struct Projects {
     recent: Recent,
     /// The number of the change after which that list was read.
     read_after: u64,
+    places: places::Places,
     open: Vec<Opened>,
     /// What the menus show now, so that they only change when that does.
     listed: Vec<lists::Listed>,
@@ -77,6 +80,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
         files: None,
         recent: Recent::NoHome,
         read_after: 0,
+        places: places::Places::default(),
         open: Vec::new(),
         listed: Vec::new(),
         home: None,

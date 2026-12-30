@@ -4,7 +4,7 @@
 //! The page that makes a new project. Everything on it has an answer already, so one button is
 //! enough.
 
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::actions::Cancel;
@@ -67,6 +67,9 @@ pub(super) struct NewProjectPage {
     wants_git: bool,
     wants_instructions: bool,
     home: Option<PathBuf>,
+    /// The folder that the app or the system named, with its words in the field. The words leave
+    /// out signs that nobody sees, so they are not always its path.
+    named: Option<(SharedString, PathBuf)>,
     problem: Option<Problem>,
     is_making: bool,
     /// Looks at the place that the person typed. Another one takes its place.
@@ -86,6 +89,7 @@ impl NewProjectPage {
         let place = parent
             .as_deref()
             .map(|parent| words::folder(parent, home.as_deref()));
+        let named = place.clone().zip(parent.clone());
         let name = cx.new(|cx| InputState::new(window, cx).default_value(NAME));
         let folder =
             cx.new(|cx| InputState::new(window, cx).default_value(place.unwrap_or_default()));
@@ -94,8 +98,8 @@ impl NewProjectPage {
             let parent = parent?;
             let template = templates().ok()?.into_iter().next()?;
             let numbered = (2..TRIES).map(|number| format!("{NAME}-{number}"));
-            let mut names = std::iter::once(NAME.to_owned()).chain(numbered);
-            names.find(|name| {
+            let mut tried = std::iter::once(NAME.to_owned()).chain(numbered);
+            tried.find(|name| {
                 let name = ProjectName::new(name);
                 name.is_ok_and(|name| project(name, &parent, &template, true).check().is_ok())
             })
@@ -126,6 +130,7 @@ impl NewProjectPage {
             wants_git: true,
             wants_instructions: true,
             home,
+            named,
             problem: None,
             is_making: false,
             checks,
@@ -148,7 +153,17 @@ impl NewProjectPage {
     }
 
     fn parent(&self, cx: &App) -> PathBuf {
-        words::typed(&self.folder.read(cx).value(), self.home.as_deref())
+        let text = self.folder.read(cx).value();
+        let named = self.named.as_ref().and_then(|(words, folder)| {
+            let rest = text.trim().strip_prefix(words.as_ref())?;
+            let inside = rest.strip_prefix(['/', MAIN_SEPARATOR]);
+            // A person can write a folder behind it.
+            (rest.is_empty() || inside.is_some()).then(|| match inside.unwrap_or_default() {
+                "" => folder.clone(),
+                inside => folder.join(inside),
+            })
+        });
+        named.unwrap_or_else(|| words::typed(&text, self.home.as_deref()))
     }
 
     /// Finds out what is in the way of what the person typed.
@@ -192,6 +207,7 @@ impl NewProjectPage {
             return;
         };
         let (parent, with_instructions) = (self.parent(cx), self.wants_instructions);
+        let (title, wants_git) = (name.to_string(), self.wants_git);
         self.is_making = true;
         cx.notify();
         let making = cx.background_spawn(async move {
@@ -202,8 +218,7 @@ impl NewProjectPage {
             let made: Result<Created, CreateError> = making.await;
             cx.update(|cx| match made {
                 Ok(created) => {
-                    let wants_git = this.read_with(cx, |this, _| this.wants_git);
-                    opening::open_new(&created, wants_git.unwrap_or(false), cx);
+                    opening::open_new(&created, title, wants_git, cx);
                 }
                 Err(error) => {
                     tracing::warn!("a project was not made");
@@ -237,9 +252,10 @@ impl NewProjectPage {
             };
             // Fails when the person left the page.
             drop(this.update_in(cx, |this, window, cx| {
-                let folder = words::folder(&folder, this.home.as_deref());
+                let shown = words::folder(&folder, this.home.as_deref());
+                this.named = Some((shown.clone(), folder));
                 this.folder
-                    .update(cx, |input, cx| input.set_value(folder, window, cx));
+                    .update(cx, |input, cx| input.set_value(shown, window, cx));
                 this.check(cx);
             }));
         }));

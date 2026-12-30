@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::{AppContext, Context, Task};
+use gpui_kit::{AppContext, Context};
 use jiff::Timestamp;
 use wrensmith_project::recent::{ProjectPlace, RecentFile, RecentProject};
 use wrensmith_project::{ChangeError, Changed, ListError, ProjectRoot};
@@ -29,8 +29,6 @@ pub(crate) struct Entry {
     pub(crate) project: RecentProject,
     /// Whether it is there, or nothing while nobody knows. A disk can take long to answer.
     pub(crate) place: Option<ProjectPlace>,
-    /// Asks for the place. It ends with the entry.
-    _asks: Task<()>,
 }
 
 /// Why the list cannot be shown.
@@ -102,49 +100,41 @@ impl Projects {
                     Ok(_) => messages::withdraw(Topic::RecentNotKept, cx),
                     Err(error) => messages::show(not_kept(&error), cx),
                 }
-                // A later change can arrive first, and its list has this one too.
-                if turn > this.read_after {
-                    this.read_after = turn;
-                    this.take(read, cx);
-                }
+                this.take(turn, read, cx);
             }));
         });
         tasks::keep(task, cx);
     }
 
-    fn take(&mut self, read: Read, cx: &mut Context<Self>) {
-        self.recent = match read {
+    /// Takes a list, unless a later one came first. That one has this change too.
+    fn take(&mut self, turn: u64, read: Read, cx: &mut Context<Self>) {
+        if turn <= self.read_after {
+            return;
+        }
+        self.read_after = turn;
+        match read {
             Ok(list) => {
-                let entries = list.into_iter().map(|project| self.entry(project, cx));
-                Recent::Known(entries.collect())
+                self.show(list, cx);
+                self.ask_for_places(cx);
             }
             Err(error) => {
                 tracing::warn!("the list of projects cannot be used");
-                Recent::Unread(error.into())
+                self.recent = Recent::Unread(error.into());
+                self.show_lists(cx);
+                cx.notify();
             }
-        };
-        self.show_lists(cx);
-        cx.notify();
+        }
     }
 
-    /// Asks where a project is, in a task of its own. What was known stays until the answer.
-    fn entry(&self, project: RecentProject, cx: &Context<Self>) -> Entry {
-        let place = self.place_of(project.folder.raw());
-        let look = {
-            let project = project.clone();
-            cx.background_spawn(async move { project.place() })
-        };
-        let folder = project.folder.raw().clone();
-        let asks = cx.spawn(async move |this, cx| {
-            let place = look.await;
-            // Fails when the app ends.
-            drop(this.update(cx, |this, cx| this.set_place(&folder, place, cx)));
-        });
-        Entry {
+    /// Shows these projects. What was known about their place stays until the next answer.
+    pub(super) fn show(&mut self, list: Vec<RecentProject>, cx: &mut Context<Self>) {
+        let entries = list.into_iter().map(|project| Entry {
+            place: self.place_of(project.folder.raw()),
             project,
-            place,
-            _asks: asks,
-        }
+        });
+        self.recent = Recent::Known(entries.collect());
+        self.show_lists(cx);
+        cx.notify();
     }
 
     fn place_of(&self, folder: &Path) -> Option<ProjectPlace> {
@@ -157,7 +147,7 @@ impl Projects {
             .place
     }
 
-    fn set_place(&mut self, folder: &Path, place: ProjectPlace, cx: &mut Context<Self>) {
+    pub(super) fn set_place(&mut self, folder: &Path, place: ProjectPlace, cx: &mut Context<Self>) {
         let Recent::Known(entries) = &mut self.recent else {
             return;
         };
@@ -184,5 +174,40 @@ fn not_kept(error: &ChangeError) -> Message {
         lines: vec![words(reason)],
         offers: Vec::new(),
         on_close: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use gpui_kit::TestAppContext;
+    use wrensmith_project::Foreign;
+    use wrensmith_project::recent::RecentProject;
+
+    use super::Recent;
+    use crate::projects;
+
+    #[gpui_kit::test]
+    fn an_older_list_that_comes_late_changes_nothing(cx: &mut TestAppContext) {
+        let list = |name: &str| {
+            Ok(vec![RecentProject {
+                folder: Foreign::from(PathBuf::from("/srv/game")),
+                name: Foreign::from(name),
+                opened: None,
+            }])
+        };
+        // The threads for the places are real ones.
+        cx.executor().allow_parking();
+        cx.update(crate::start);
+        let projects = cx.update(projects::the);
+        projects.update(cx, |projects, cx| {
+            projects.take(2, list("new"), cx);
+            projects.take(1, list("old"), cx);
+            let Recent::Known(entries) = projects.recent() else {
+                panic!("no list");
+            };
+            assert_eq!(entries[0].project.name.raw(), "new");
+        });
     }
 }

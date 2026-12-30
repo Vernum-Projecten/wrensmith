@@ -193,6 +193,7 @@ pub fn start(cx: &mut App) {
             process::quit(cx);
         } else {
             messages::look_for_a_window(cx);
+            opening::look_for_a_window(cx);
         }
     })
     .detach();

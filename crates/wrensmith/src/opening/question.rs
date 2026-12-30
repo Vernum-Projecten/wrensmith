@@ -7,20 +7,19 @@
 //! is never called harmless. Every name comes from the project, so it only goes through
 //! [`Foreign`](wrensmith_project::Foreign) to the screen.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
-use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
-    div,
 };
 use wrensmith_project::look::{FileProblem, LocalCode, RunsCode};
 use wrensmith_project::trust::{AskBecause, Origin, ProgramSetting, SettingKind, TrustQuestion};
 
+use super::details::{self, Detail};
 use super::look::{Asked, Because};
 use super::refusal::file_with_problem;
 use super::{Opening, git};
@@ -29,8 +28,8 @@ use crate::pieces::{button, card, heading, mark, muted, text};
 use crate::projects::{self, words};
 use crate::theme::TextSizes;
 
-/// So many names stand under one row. The rest is a number.
-const MOST_SHOWN: usize = 50;
+/// So many addresses stand in the row itself. The others are behind it.
+const MOST_PLACES: usize = 3;
 
 /// One thing that the question says.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -44,6 +43,8 @@ pub(super) enum Row {
     AiFiles,
     Toolchain,
     Problems,
+    /// The question about Git alone.
+    GitAlone,
 }
 
 impl Row {
@@ -58,6 +59,7 @@ impl Row {
             Self::AiFiles => "row-ai-files",
             Self::Toolchain => "row-toolchain",
             Self::Problems => "row-problems",
+            Self::GitAlone => "row-git-alone",
         }
     }
 }
@@ -83,32 +85,17 @@ struct Told {
     details: Vec<Detail>,
 }
 
-/// One name behind a row, and what it says.
-struct Detail {
-    name: SharedString,
-    text: Option<SharedString>,
-}
-
-impl Detail {
-    fn name(name: impl Into<SharedString>) -> Self {
-        Self {
-            name: name.into(),
-            text: None,
-        }
-    }
-}
-
 pub(super) fn parts(
     asked: &Asked,
-    open: &BTreeSet<Row>,
+    open: &BTreeMap<Row, usize>,
     opening: &Entity<Opening>,
     cx: &App,
 ) -> Vec<AnyElement> {
     let question = &*asked.question;
     let told = rows(asked).into_iter().enumerate();
     let rows = told.map(|(place, told)| {
-        let is_open = open.contains(&told.row);
-        draw(told, place > 0, is_open, opening, cx)
+        let pages = open.get(&told.row).copied();
+        draw(told, place > 0, pages, opening, cx)
     });
     let mut parts = vec![text("what", Text::new("trust.what")).into_any_element()];
     if let Some(words) = because(asked.because) {
@@ -214,11 +201,18 @@ fn problems(files: &[FileProblem]) -> Option<Told> {
 }
 
 fn origin(origin: &Origin) -> Told {
+    let details = match origin {
+        Origin::Git(remotes) if remotes.len() > MOST_PLACES => remotes
+            .iter()
+            .map(|remote| Detail::name(remote.address.to_string()))
+            .collect(),
+        _ => Vec::new(),
+    };
     let (title, text) = match origin {
         Origin::Git(remotes) if !remotes.is_empty() => {
             let places: Vec<_> = remotes
                 .iter()
-                .take(3)
+                .take(MOST_PLACES)
                 .map(|remote| remote.address.to_string())
                 .collect();
             (
@@ -245,7 +239,7 @@ fn origin(origin: &Origin) -> Told {
         weight: Weight::Plain,
         title,
         text,
-        details: Vec::new(),
+        details,
     }
 }
 
@@ -306,12 +300,25 @@ fn programs(question: &TrustQuestion) -> Option<Told> {
         weight: Weight::Care,
         title: Text::new("trust.programs.title").count(count(settings.len()), &[]),
         text: Text::new("trust.programs.text").into(),
-        details: settings.into_iter().map(setting).collect(),
+        details: sorted(settings).into_iter().map(setting).collect(),
     })
 }
 
+/// Puts what starts a program first, and what is only unknown last.
+pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting> {
+    settings.sort_by_key(|setting| match setting.kind {
+        SettingKind::Program => 0,
+        SettingKind::Arguments => 1,
+        SettingKind::Downloads => 2,
+        SettingKind::Environment => 3,
+        SettingKind::Other => 4,
+        SettingKind::Unreadable => 5,
+    });
+    settings
+}
+
 /// Writes one setting: what it does, its name and value, and the file that has it.
-fn setting(setting: &ProgramSetting) -> Detail {
+pub(super) fn setting(setting: &ProgramSetting) -> Detail {
     let (name, text) = setting_words(setting);
     Detail {
         name,
@@ -320,7 +327,7 @@ fn setting(setting: &ProgramSetting) -> Detail {
 }
 
 /// Returns the name of a setting with its value, and what it does with the file that has it.
-pub(super) fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
+fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
     let kind = match setting.kind {
         SettingKind::Program => Text::new("trust.setting.program"),
         SettingKind::Arguments => Text::new("trust.setting.arguments"),
@@ -353,7 +360,7 @@ fn adapters(asked: &Asked) -> Option<Told> {
             .map(|adapter| Detail {
                 name: words::folder(adapter.file.raw(), None),
                 text: Some(match &adapter.text {
-                    Some(text) => text.with_its_lines().into(),
+                    Some(text) => text.clone(),
                     None => Text::new("trust.adapters.unreadable").into(),
                 }),
             })
@@ -387,7 +394,10 @@ fn git_row(asked: &Asked) -> Option<Told> {
         weight: Weight::Care,
         title,
         text,
-        details: settings.iter().map(setting).collect(),
+        details: sorted(settings.iter().collect())
+            .into_iter()
+            .map(setting)
+            .collect(),
     })
 }
 
@@ -435,7 +445,7 @@ fn ai_files(question: &TrustQuestion) -> Option<Told> {
 fn draw(
     told: Told,
     has_line: bool,
-    is_open: bool,
+    pages: Option<usize>,
     opening: &Entity<Opening>,
     cx: &App,
 ) -> AnyElement {
@@ -453,7 +463,7 @@ fn draw(
         Weight::Stops => cx.theme().danger,
     };
     let toggle = (!names.is_empty()).then(|| {
-        let name = if is_open {
+        let name = if pages.is_some() {
             Text::new("trust.hide")
         } else {
             Text::new("trust.look_inside")
@@ -467,8 +477,8 @@ fn draw(
             .on_click(move |_, _, cx| {
                 opening.update(cx, |opening, cx| {
                     if let Some(now) = &mut opening.now {
-                        if !now.open_rows.remove(&row) {
-                            now.open_rows.insert(row);
+                        if now.open_rows.remove(&row).is_none() {
+                            now.open_rows.insert(row, 1);
                         }
                         cx.notify();
                     }
@@ -503,44 +513,6 @@ fn draw(
                 )
                 .children(toggle),
         )
-        .when(is_open, |this| this.child(details(names, cx)))
-        .into_any_element()
-}
-
-fn details(names: Vec<Detail>, cx: &App) -> AnyElement {
-    let hidden = names.len().saturating_sub(MOST_SHOWN);
-    let more = (hidden > 0).then(|| {
-        muted(
-            "more",
-            Text::new("trust.more").count(count(hidden), &[]),
-            cx,
-        )
-        .text_small()
-    });
-    let rows = names.into_iter().take(MOST_SHOWN).enumerate();
-    v_flex()
-        .id("details")
-        .test_support()
-        .w_full()
-        .gap_2()
-        .children(rows.map(|(place, detail)| {
-            div()
-                .id(("detail", place))
-                .w_full()
-                .min_w_0()
-                .child(
-                    Label::new(detail.name)
-                        .id("name")
-                        .w_full()
-                        .text_small()
-                        .font_family(cx.theme().mono_font_family.clone()),
-                )
-                .children(
-                    detail
-                        .text
-                        .map(|words| muted("text", words, cx).text_small()),
-                )
-        }))
-        .children(more)
+        .children(pages.map(|pages| details::draw(names, row, pages, opening, cx)))
         .into_any_element()
 }

@@ -12,8 +12,10 @@
 //! - `dialog`: the one dialog that shows how far it is, and what it asks
 //! - `question`: what a person has to know before they trust a project
 //! - `git`: the same for Git alone
+//! - `details`: the names behind it, in pages
 //! - `keep`: the answers
 
+mod details;
 mod dialog;
 mod git;
 mod keep;
@@ -21,21 +23,21 @@ mod look;
 mod question;
 mod refusal;
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext, Context, Entity, FocusHandle, Global, PathPromptOptions,
-    ScrollHandle, SharedString, Task, WeakEntity, actions,
+    AnyWindowHandle, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Global,
+    PathPromptOptions, ScrollHandle, SharedString, Task, WeakEntity, actions,
 };
-use wrensmith_project::ProjectRoot;
 use wrensmith_project::create::Created;
 use wrensmith_project::layout::LayoutOwner;
 use wrensmith_project::look::Game;
+use wrensmith_project::{ProjectRoot, readable};
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -56,6 +58,13 @@ actions!(
 
 /// A look at a folder that takes longer than this shows itself.
 const SHOWS_AFTER: Duration = Duration::from_millis(400);
+
+/// How long a question is on the screen before its buttons take a click. A double click on
+/// something before it would agree to a question that nobody read.
+///
+/// Firefox waits as long, with `security.dialog_enable_delay`.
+/// <https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js>
+const READABLE: Duration = Duration::from_secs(1);
 
 pub(crate) fn add_items(menus: &mut Menus) {
     menus.item_with_keys(
@@ -105,6 +114,21 @@ pub(crate) fn open_all(folders: Vec<PathBuf>, cx: &mut App) {
     });
 }
 
+/// Goes on after a window closed, because it can have taken a question along.
+pub(crate) fn look_for_a_window(cx: &mut App) {
+    if let Some(TheOpening(opening)) = cx.try_global::<TheOpening>() {
+        opening.clone().update(cx, Opening::next);
+    }
+}
+
+/// Opens folders that a start of the app asks for. The jump list of Windows does that too, so a
+/// project of the list keeps its game.
+pub(crate) fn open_known(folders: Vec<PathBuf>, cx: &mut App) {
+    for folder in folders {
+        open_again(folder, cx);
+    }
+}
+
 /// Opens a project of the list, with the game that it had the last time.
 pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
     let projects = projects::the(cx);
@@ -112,7 +136,7 @@ pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
     let game = match projects.recent() {
         projects::Recent::Known(entries) => entries
             .iter()
-            .find(|entry| *entry.project.folder.raw() == folder)
+            .find(|entry| readable(entry.project.folder.raw()) == readable(&folder))
             .map(|entry| entry.project.name.raw().clone()),
         _ => None,
     };
@@ -125,7 +149,10 @@ pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
 
 /// Opens a project that the app has just made. It asks only when something above it starts
 /// programs.
-pub(crate) fn open_new(created: &Created, wants_git: bool, cx: &mut App) {
+pub(crate) fn open_new(created: &Created, name: String, wants_git: bool, cx: &mut App) {
+    // It is there from now on, whatever the person answers.
+    let root = created.root().clone();
+    projects::the(cx).update(cx, |projects, cx| projects.opened(root, name, cx));
     let request = Request {
         created: Some(created.clone()),
         wants_git,
@@ -220,8 +247,8 @@ struct Now {
     stage: Stage,
     /// The answer is being kept, so the buttons do nothing.
     is_keeping: bool,
-    /// The rows of the question whose details are open.
-    open_rows: BTreeSet<question::Row>,
+    /// The rows of the question whose details are open, with how many pages of them.
+    open_rows: BTreeMap<question::Row, usize>,
     stop: Arc<AtomicBool>,
     dialog: Option<(AnyWindowHandle, DialogId)>,
     work: Task<()>,
@@ -237,6 +264,12 @@ struct Opening {
     safe: FocusHandle,
     needs_focus: bool,
     scroll: ScrollHandle,
+    /// Since when the present stage is on the screen.
+    seen: Option<Instant>,
+    /// When the last press on the buttons began.
+    pressed: Option<Instant>,
+    /// A project got its window, so the start screen goes when nothing asks in it any more.
+    closes_home: bool,
 }
 
 struct TheOpening(Entity<Opening>);
@@ -254,6 +287,9 @@ fn the(cx: &mut App) -> Entity<Opening> {
         safe: cx.focus_handle(),
         needs_focus: false,
         scroll: ScrollHandle::new(),
+        seen: None,
+        pressed: None,
+        closes_home: false,
     });
     cx.set_global(TheOpening(opening.clone()));
     opening
@@ -283,6 +319,9 @@ impl Opening {
             return;
         }
         let Some(request) = self.waiting.pop_front() else {
+            if std::mem::take(&mut self.closes_home) {
+                home::close(cx);
+            }
             return;
         };
         self.begin(request, cx);
@@ -315,7 +354,7 @@ impl Opening {
             request,
             stage: Stage::Looking,
             is_keeping: false,
-            open_rows: BTreeSet::new(),
+            open_rows: BTreeMap::new(),
             stop,
             dialog: None,
             work,
@@ -449,6 +488,7 @@ impl Opening {
         now.stage = stage;
         now.is_keeping = false;
         let dialog = now.dialog;
+        self.seen = None;
         self.needs_focus = true;
         self.scroll = ScrollHandle::new();
         cx.notify();
@@ -489,9 +529,53 @@ impl Opening {
 
     /// Leaves without a change, as the person asked. An open project stays as it is.
     fn cancel(&mut self, number: u64, cx: &mut Context<Self>) {
-        if self.at(number).is_some() {
-            self.finish(cx);
+        let Some(now) = self.at(number) else {
+            return;
+        };
+        // The files of a new project are there, so it is in the list, where it can be opened.
+        if now.request.created.is_some() {
+            home::show(home::Page::Projects, cx);
         }
+        self.finish(cx);
+    }
+
+    /// Notes that the present stage is on the screen.
+    fn is_seen(&mut self, now: Instant) {
+        self.seen.get_or_insert(now);
+    }
+
+    /// Notes that a press on a button begins.
+    const fn is_pressed(&mut self, now: Instant) {
+        self.pressed = Some(now);
+    }
+
+    /// Whether a click is about what the person could read. A press counts from its start.
+    fn takes(&mut self, click: &ClickEvent, now: Instant) -> bool {
+        let began = match click {
+            ClickEvent::Mouse(_) => self.pressed.take().unwrap_or(now),
+            _ => now,
+        };
+        let seen = self.seen;
+        seen.is_some_and(|seen| {
+            began
+                .checked_duration_since(seen)
+                .is_some_and(|readable| readable >= READABLE)
+        })
+    }
+
+    /// Shows more names behind a row.
+    fn next_page(&mut self, row: question::Row, cx: &mut Context<Self>) {
+        if let Some(now) = &mut self.now {
+            let pages = now.open_rows.entry(row).or_insert(1);
+            *pages = pages.saturating_add(1);
+            cx.notify();
+        }
+    }
+
+    /// Lets the start screen go after the window of a project came.
+    fn has_window(&mut self, cx: &mut Context<Self>) {
+        self.closes_home = true;
+        self.next(cx);
     }
 
     /// Closes the dialog and goes on with the next folder.
@@ -532,7 +616,7 @@ fn open_window(found: Found, wants_git: bool, cx: &mut App) {
     let task = cx.spawn(async move |cx| {
         let opened = opening.await;
         cx.update(|cx| match opened {
-            Ok(()) => home::close(cx),
+            Ok(()) => the(cx).update(cx, Opening::has_window),
             Err(error) => {
                 tracing::error!(%error, "the window of a project did not open");
                 projects::the(cx).update(cx, |projects, cx| projects.closed(&root, cx));

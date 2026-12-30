@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use gpui_kit::SharedString;
 use wrensmith_project::create::Created;
 use wrensmith_project::look::{Game, Look, Support, look_while};
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
@@ -25,8 +26,8 @@ use crate::tools::Own;
 /// How long each of the two looks may take. What they did not reach then counts as unknown.
 const LIMIT: Duration = Duration::from_secs(10);
 
-/// An adapter for an AI tool is a few lines. More than this is cut off.
-const ADAPTER: u64 = 8 * 1024;
+/// The question takes no adapter that is longer, and is then about a file that cannot be read.
+const ADAPTER: u64 = 1024 * 1024;
 
 /// A folder with one game or more.
 #[derive(Debug)]
@@ -60,8 +61,8 @@ pub(super) enum Because {
 #[derive(Clone, Debug)]
 pub(super) struct Adapter {
     pub(super) file: Foreign<PathBuf>,
-    /// Nothing when it cannot be read.
-    pub(super) text: Option<Foreign<String>>,
+    /// The whole text as the screen may show it, or nothing when it cannot be read.
+    pub(super) text: Option<SharedString>,
 }
 
 /// Whether the person has to be asked.
@@ -227,7 +228,7 @@ fn adapters(root: &ProjectRoot, question: &TrustQuestion) -> Vec<Adapter> {
             });
         Adapter {
             file: file.clone(),
-            text: text.map(Foreign::from),
+            text: text.map(|text| Foreign::from(text).with_its_lines().into()),
         }
     });
     adapters.collect()

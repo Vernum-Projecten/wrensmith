@@ -10,6 +10,7 @@ use gpui_kit::{Action, App, Context, MenuItem, OperatingSystem, SharedString};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use wrensmith_project::recent::ProjectPlace;
+use wrensmith_project::{Foreign, readable};
 
 use super::{Projects, Recent, words};
 use crate::language::Text;
@@ -161,8 +162,9 @@ impl Projects {
             match SYSTEM {
                 OperatingSystem::Mac => show_in_dock(&listed, cx),
                 OperatingSystem::Windows => {
-                    let folders = listed.iter().map(|one| [one.folder.clone()]);
-                    let entries = folders.map(|one| one.into_iter().collect()).collect();
+                    let entries = for_the_jump_list(&listed);
+                    let entries = entries.into_iter().map(|one| [one].into_iter().collect());
+                    let entries = entries.collect();
                     // Windows says which ones the person took out of its list, and refuses a
                     // list that has them again.
                     let removed = cx.update_jump_list(Vec::new(), entries);
@@ -208,11 +210,26 @@ fn show_in_menu(listed: &[Listed], cx: &mut App) {
 }
 
 fn show_in_dock(listed: &[Listed], cx: &App) {
+    cx.set_dock_menu(for_the_dock(listed));
+}
+
+fn for_the_dock(listed: &[Listed]) -> Vec<MenuItem> {
     let items = listed.iter().filter_map(|one| {
         let words = one.text().words();
         Some(MenuItem::action(words, one.action()?))
     });
-    cx.set_dock_menu(items.collect());
+    items.collect()
+}
+
+/// Returns the folders for the jump list. Windows writes their names itself, so one with a sign
+/// that misleads, such as one that turns the direction, stays out. The app shows it.
+fn for_the_jump_list(listed: &[Listed]) -> Vec<PathBuf> {
+    let folders = listed.iter().map(|one| &one.folder);
+    let honest = folders.filter(|folder| {
+        let folder = readable(folder);
+        folder.to_str() == Some(&Foreign::<PathBuf>::from(&*folder).to_string())
+    });
+    honest.cloned().collect()
 }
 
 /// Returns the folder that holds the project that was opened last, for the next new one.
@@ -224,4 +241,54 @@ pub(crate) fn last_place(recent: &Recent) -> Option<&Path> {
         .iter()
         .filter(|entry| entry.place == Some(ProjectPlace::Present));
     there.next()?.project.folder.raw().parent()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use gpui_kit::{MenuItem, TestAppContext};
+
+    use super::{Listed, OpenRecent, for_the_dock, for_the_jump_list};
+
+    fn listed(folder: &str, name: &'static str, is_missing: bool) -> Listed {
+        Listed {
+            folder: PathBuf::from(folder),
+            name: name.into(),
+            is_missing,
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_dock_has_the_projects_and_says_which_one_is_missing(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let listed = [
+            listed("/srv/herd", "herd", false),
+            listed("/srv/old", "old", true),
+        ];
+        let items = cx.update(|_| for_the_dock(&listed)).into_iter();
+        let items: Vec<_> = items
+            .map(|item| match item {
+                MenuItem::Action { name, action, .. } => {
+                    let action: &OpenRecent = action.as_any().downcast_ref().unwrap();
+                    (name.to_string(), action.folder.to_string())
+                }
+                _ => panic!("only projects belong there"),
+            })
+            .collect();
+        let expected = [("herd", "/srv/herd"), ("old (missing)", "/srv/old")];
+        assert_eq!(
+            items,
+            expected.map(|(name, folder)| (name.into(), folder.into()))
+        );
+    }
+
+    #[test]
+    fn a_name_that_turns_the_direction_stays_out_of_the_jump_list() {
+        let listed = [
+            listed("/srv/herd", "herd", false),
+            listed("/srv/game\u{202e}exe", "game", false),
+        ];
+        assert_eq!(for_the_jump_list(&listed), [PathBuf::from("/srv/herd")]);
+    }
 }

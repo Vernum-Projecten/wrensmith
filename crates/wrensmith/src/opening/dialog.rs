@@ -12,7 +12,7 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{Disableable, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, InteractiveElement, IntoElement,
-    ParentElement, Render, SharedString, Styled, Subscription, Window, div,
+    ParentElement, Render, SharedString, Styled, Subscription, Window, canvas, div,
 };
 use wrensmith_project::Foreign;
 
@@ -215,7 +215,10 @@ fn parts(now: &Now, opening: &Entity<Opening>, cx: &App) -> Vec<AnyElement> {
             ]
         }
         Stage::Ask(asked) => question::parts(asked, &now.open_rows, opening, cx),
-        Stage::AskGit(asked) => git::parts(asked, cx),
+        Stage::AskGit(asked) => {
+            let pages = now.open_rows.get(&question::Row::GitAlone).copied();
+            git::parts(asked, pages.unwrap_or(1), opening, cx)
+        }
     }
 }
 
@@ -225,13 +228,21 @@ struct Buttons {
 }
 
 impl Buttons {
+    /// Lets a button do something, once the person could read what it is about.
     fn act(
         &self,
         button: Button,
         act: impl Fn(&mut Opening, &mut Context<Opening>) + 'static,
     ) -> Button {
         let opening = self.opening.clone();
-        button.on_click(move |_, _, cx| opening.update(cx, |opening, cx| act(opening, cx)))
+        button.on_click(move |click, _, cx| {
+            let now = cx.background_executor().now();
+            opening.update(cx, |opening, cx| {
+                if opening.takes(click, now) {
+                    act(opening, cx);
+                }
+            });
+        })
     }
 
     /// Returns the buttons from the start to the end. The first one changes nothing.
@@ -241,10 +252,13 @@ impl Buttons {
             Stage::Refused(_) => Text::new("message.close"),
             _ => Text::new("opening.cancel"),
         };
-        let safe = self.act(
-            button("cancel", leaves).track_focus(&self.opening.read(cx).safe),
-            move |opening, cx| opening.cancel(number, cx),
-        );
+        let opening = self.opening.clone();
+        // This one changes nothing, so it never waits.
+        let safe = button("cancel", leaves)
+            .track_focus(&self.opening.read(cx).safe)
+            .on_click(move |_, _, cx| {
+                opening.update(cx, |opening, cx| opening.cancel(number, cx));
+            });
         let mut buttons = vec![safe];
         match &now.stage {
             Stage::Looking => {}
@@ -336,6 +350,15 @@ impl Render for Buttons {
             .now
             .as_ref()
             .map_or_else(Vec::new, |now| self.all(now, cx));
+        let (pressed, seen) = (self.opening.clone(), self.opening.clone());
+        // Only what was painted can be read, so a window that hangs does not count.
+        let seen = canvas(
+            |_, _, _| {},
+            move |_, (), _, cx| {
+                let now = cx.background_executor().now();
+                seen.update(cx, |opening, _| opening.is_seen(now));
+            },
+        );
         // The focus starts on a button, and the arrow keys still scroll the text above it.
         reading::scrolls_with_keys(div(), &scroll).child(
             h_flex()
@@ -345,7 +368,12 @@ impl Render for Buttons {
                 .flex_wrap()
                 .justify_end()
                 .gap_2()
-                .children(buttons),
+                .capture_any_mouse_down(move |_, _, cx| {
+                    let now = cx.background_executor().now();
+                    pressed.update(cx, |opening, _| opening.is_pressed(now));
+                })
+                .children(buttons)
+                .child(seen.absolute().size_0()),
         )
     }
 }

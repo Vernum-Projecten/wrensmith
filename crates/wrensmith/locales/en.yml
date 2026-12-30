@@ -438,6 +438,7 @@ trust:
   open_without: "Open without trust"
   look_inside: "Show"
   hide: "Hide"
+  show_more: "Show more"
   more:
     one: "And %{count} more"
     other: "And %{count} more"
@@ -480,7 +481,7 @@ trust:
     title:
       one: "%{count} setting decides what a build starts"
       other: "%{count} settings decide what a build starts"
-    text: "Cargo reads these from the project."
+    text: "Cargo and Rust read them in the project, or in a folder above it."
   adapters:
     title:
       one: "%{count} file names a program for an AI tool"
@@ -500,7 +501,7 @@ trust:
     only_texts: "Only instructions"
   toolchain:
     title: "It wants Rust %{name}"
-    text: "When this version is not there, it is downloaded for the build."
+    text: "When this version is not there, the build does not start, and Wrensmith says how to install it."
   # What one setting does, and the file that has it.
   setting:
     program: "Names a program, in %{file}"

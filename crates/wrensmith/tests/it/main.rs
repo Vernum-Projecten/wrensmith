@@ -22,7 +22,10 @@ mod painted;
     clippy::indexing_slicing,
     reason = "a helper of a test may fail the test"
 )]
+mod person;
 mod projects;
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+mod questions;
 mod theme;
 #[expect(
     clippy::unwrap_used,
