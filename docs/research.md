@@ -1025,6 +1025,7 @@ Files that AI tools read in a project:
 
 `.cursorrules`, `.github/agents` and `.github/skills` come from general knowledge or a list of
 others. We show them, and found no page of the maker on the day above that confirms the exact names.
+The page about Cursor stands at an address of Grok, because the address of Cursor itself leads there.
 
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>

@@ -174,6 +174,8 @@ The project is large, so everyone has to find their way without a search.
 - Run the tests with `cargo nextest run`. It gives each test its own process. With `cargo test`
   the tests share one, and the language is one value for a whole process in `rust-i18n`, so
   tests that change it disturb the others and some fail. `cargo test -- --test-threads=1` works.
+- A test that hangs is ended after five minutes and shows what it wrote. The limit is in
+  `.config/nextest.toml`, and a test that waits for something has a shorter one of its own.
 - A bug fix starts with a test that fails.
 - Tests use no network, real account, real home folder or wall clock.
 - A failing test is fixed or left failing. It is never weakened to pass.
