@@ -109,7 +109,8 @@ impl About {
         let is_place = self.folder == now.folder;
         // A disk without sure numbers says nothing, so then only a person knows.
         let is_id = self.id.is_some() && self.id == now.id;
-        if !is_place && !is_id && (self.number.is_none() || self.number != now.number) {
+        let has_mark = self.number.is_some() && self.number == now.number;
+        if !is_place && !is_id && !has_mark && !self.is_gone_with_this_name(now) {
             return None;
         }
         let old_place = if is_place {
@@ -122,6 +123,18 @@ impl About {
             return Some(Match::Same);
         }
         Some(Match::Perhaps(old_place))
+    }
+
+    /// Says whether nothing stands in the place of this project any more, and the one now has its name.
+    ///
+    /// Only a disk without sure numbers needs this. Linux makes up new ones each time, so a stick that is
+    /// connected somewhere else would otherwise look like a new project.
+    fn is_gone_with_this_name(&self, now: &Self) -> bool {
+        let folders = self.folder().zip(now.folder());
+        !now.is_sure
+            && folders.is_some_and(|(before, now)| {
+                before.file_name() == now.file_name() && before.symlink_metadata().is_err()
+            })
     }
 
     fn was_on_the_disk_of(&self, now: &Self) -> bool {
@@ -237,6 +250,26 @@ mod tests {
             let now = about(folder, Some("5-0"), id, false);
             assert_eq!(one.matches(&now), expected, "{folder} {id:?}");
         }
+    }
+
+    /// Linux gives such a disk new numbers each time.
+    #[test]
+    fn a_disk_with_new_numbers_that_moved_is_a_question() {
+        let one = about("/none/one/game", Some("5-9"), None, false);
+        for (folder, is_sure, expected) in [
+            ("/none/two/game", false, true),
+            ("/none/two/other", false, false),
+            // This disk would have kept its numbers.
+            ("/none/two/game", true, false),
+        ] {
+            let now = about(folder, Some("6-9"), None, is_sure);
+            let question = Some(Match::Perhaps(OldPlace::NotConnected));
+            let expected = question.filter(|_| expected);
+            assert_eq!(one.matches(&now), expected, "{folder} {is_sure}");
+        }
+        let one = about("/none/one/game", Some("5-9"), Some("1"), false);
+        let now = about("/none/two/game", Some("6-9"), Some("2"), false);
+        assert_eq!(one.matches(&now), None);
     }
 
     #[test]

@@ -19,6 +19,6 @@ slow-timeout = { period = "5m", terminate-after = 16 }
 disks = { max-threads = 1 }
 
 [[profile.default.overrides]]
-filter = "package(wrensmith_checkpoint) and test(/^disks::/)"
+filter = "test(/^disks::/)"
 test-group = "disks"
 slow-timeout = { period = "2m", terminate-after = 5 }

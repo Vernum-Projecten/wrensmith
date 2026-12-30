@@ -126,12 +126,14 @@ fn run(program: &str, arguments: &[&OsStr]) -> Answer {
 }
 
 impl Disk {
-    /// Makes a disk of 40 MB in the file `image`, and connects it at `at`.
+    /// Makes a disk of 40 MB in the file `image`, and connects it at `at`. The end of the name tells
+    /// macOS and Windows what is in the file, so it gets the one that they know.
     pub(super) fn make(
         kind: Kind,
-        image: PathBuf,
+        image: &Path,
         at: PathBuf,
     ) -> Result<Self, Box<dyn std::error::Error>> {
+        let image = image.with_extension(if cfg!(windows) { "vhd" } else { "dmg" });
         #[cfg(target_os = "macos")]
         run(
             "/usr/bin/hdiutil",

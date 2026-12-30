@@ -87,6 +87,20 @@ fn everything_comes_back_as_it_was() -> Answer {
     Ok(())
 }
 
+/// Windows removes a link to a folder in another way than one to a file.
+#[test]
+fn a_link_to_a_folder_that_goes_leaves_nothing_of_ours() -> Answer {
+    let world = World::new()?;
+    world.write("folder/file", "1")?;
+    let made = world.record()?;
+    let then = world.there()?;
+    link("folder".as_ref(), &world.game().join("link"))?;
+    let restored = world.restore(made.id)?;
+    assert_eq!(restored.kept, []);
+    assert_eq!(differences(&then, &world.there()?), Vec::<String>::new());
+    Ok(())
+}
+
 /// The disk of macOS and Windows takes both names for one, and the other disks do not.
 #[test]
 fn a_name_comes_back_in_the_same_letters() -> Answer {

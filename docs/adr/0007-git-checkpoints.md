@@ -89,8 +89,10 @@ starts no program.
      checkpoint. One that differs moves back, and the answer names it. No time or size is trusted for this.
    - All of them are read once more at the end, because a program can keep a file open and write to it after
      it moved. Finishing after a crash does so at its begin and at its end.
-   - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On a disk
-     that cannot do so, such as FAT, nothing stands in the place for a moment.
+   - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On macOS the
+     app asks the disk first whether it can, because FAT writes over the old file on versions before 27.2.
+     On a disk that cannot do so nothing stands in the place for a moment. After a crash there, going on
+     and going back both work, because the note has every place.
    - Some disks know no move that refuses a taken place, such as those of a network. When an editor saves
      twice in that moment, the first of both versions stands beside the last one, as `scene 1.ron`, and the
      answer names it.
@@ -109,6 +111,7 @@ starts no program.
       asks and that no answer loses anything. Until you answer, no store changes hands.
     - The first folder of a disk with FAT or exFAT has the same number on each of them. Linux makes up all
       numbers there anew each time that it connects the disk. So for a project there the app asks each time.
+      When the disk gets another place, it finds the checkpoints by the name of the folder, and asks too.
       It also reads every file on such a disk again for each checkpoint, because another disk can stand
       there.
     - A copy of a whole disk has the same numbers as the first one. When both are connected, each project

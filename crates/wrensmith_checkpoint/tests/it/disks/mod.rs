@@ -26,7 +26,7 @@ struct OnADisk {
 fn on_a_disk(kind: Kind) -> Result<OnADisk, Box<dyn std::error::Error>> {
     let around = tempfile::tempdir()?;
     let at = around.path().join("disk");
-    let disk = Disk::make(kind, around.path().join("disk.dmg"), at.clone())?;
+    let disk = Disk::make(kind, &around.path().join("disk.dmg"), at.clone())?;
     let world = World::of(at.join("world"));
     fs::create_dir_all(world.game())?;
     Ok(OnADisk {
@@ -115,6 +115,41 @@ fn a_write_to_an_open_file_in_the_same_moment_is_not_lost() -> Answer {
     Ok(())
 }
 
+/// Everything that we write goes through these two. A disk that forgets the flag of the system would let
+/// a file replace another one, and nobody would know.
+#[test]
+#[ignore = "it makes a disk"]
+fn a_move_never_replaces_a_file_on_any_disk() -> Answer {
+    use wrensmith_project::{move_to_free_place, swap};
+    for kind in Kind::COARSE.iter().chain(&[Kind::Usual]) {
+        let on = on_a_disk(*kind)?;
+        let world = &on.world;
+        let game = world.game();
+        let there = || -> Result<Vec<String>, Box<dyn std::error::Error>> {
+            let all = world.there()?;
+            let texts = all.iter().filter(|(name, _)| !name.contains("._"));
+            Ok(texts.map(|one| format!("{one:?}")).collect())
+        };
+        world.write("new", "the new one")?;
+        world.write("old", "the old one")?;
+        let swapped = swap(&game.join("new"), &game.join("old"), &game.join("aside"));
+        let after = there()?;
+        let at = swapped.map_err(|error| format!("{kind:?}: {error:?} {after:?}"))?;
+        assert_eq!(fs::read(game.join("old"))?, b"the new one", "{kind:?}");
+        let old = fs::read(&at).map_err(|error| format!("{kind:?}: {error:?} {after:?}"))?;
+        assert_eq!(old, b"the old one", "{kind:?}");
+
+        world.write("taken", "somebody else's")?;
+        let moved = move_to_free_place(&game.join("old"), &game.join("taken"));
+        let error = moved.err().map(|error| error.kind());
+        let exists = Some(std::io::ErrorKind::AlreadyExists);
+        assert_eq!(error, exists, "{kind:?}: {:?}", there()?);
+        let taken = fs::read(game.join("taken"))?;
+        assert_eq!(taken, b"somebody else's", "{kind:?}");
+    }
+    Ok(())
+}
+
 /// Such a disk cannot exchange two files in one step, so everything goes the longer way.
 #[test]
 #[ignore = "it makes a disk"]
@@ -125,7 +160,9 @@ fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
         world.write("folder/a", "1")?;
         world.write("large", vec![1; 400_000])?;
         world.write("gone", "1")?;
-        let made = world.open()?.record(asked("one"), &quiet())?.checkpoint;
+        // Linux makes up the numbers on such a disk, so each opening there asks. Here one is enough.
+        let checkpoints = world.open()?;
+        let made = checkpoints.record(asked("one"), &quiet())?.checkpoint;
         let mut then = world.there()?;
         then.retain(|name, _| !name.contains("._"));
         world.write("folder/a", "2")?;
@@ -134,7 +171,7 @@ fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
         fs::remove_file(world.game().join("gone"))?;
         let mut now = world.there()?;
         now.retain(|name, _| !name.contains("._"));
-        let restored = world.restore(made.id)?;
+        let restored = checkpoints.restore(made.id, SystemTime::now(), &quiet())?;
         // macOS keeps attributes in files of its own there, and makes them whenever it likes.
         let there = || -> Result<_, Box<dyn std::error::Error>> {
             let mut there = world.there()?;
@@ -146,7 +183,7 @@ fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
             Vec::<String>::new(),
             "{kind:?}"
         );
-        world.restore(restored.before)?;
+        checkpoints.restore(restored.before, SystemTime::now(), &quiet())?;
         assert_eq!(
             differences(&now, &there()?),
             Vec::<String>::new(),
@@ -221,7 +258,7 @@ fn a_full_disk_does_not_stay_full() -> Answer {
 #[cfg(unix)]
 fn in_project(world: &World, name: &str, kind: Kind) -> Result<Disk, Box<dyn std::error::Error>> {
     let image = world.path(name).with_extension("dmg");
-    Disk::make(kind, image, world.game().join("disk"))
+    Disk::make(kind, &image, world.game().join("disk"))
 }
 
 /// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
@@ -303,7 +340,7 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
             let make = |name: &str| {
                 Disk::make(
                     *kind,
-                    world.path(name).with_extension("dmg"),
+                    &world.path(name).with_extension("dmg"),
                     world.path(name),
                 )
             };
@@ -324,7 +361,8 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
             let first = world.open_at(&one.at)?;
             first.record(asked("one"), &quiet())?;
             let second = match world.look_for(&two.at)?.found {
-                Found::Ready(checkpoints) if has_ids => *checkpoints,
+                // Linux takes the moment of connecting for the mark on exFAT, so the two never look alike.
+                Found::Ready(checkpoints) if has_ids || cfg!(target_os = "linux") => *checkpoints,
                 Found::Choose(_) if !has_ids => {
                     world.choose(&two.at, wrensmith_checkpoint::Choice::StartNew)?
                 }
@@ -408,7 +446,7 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
             let make = |name: &str| {
                 Disk::make(
                     *kind,
-                    world.path(name).with_extension("dmg"),
+                    &world.path(name).with_extension("dmg"),
                     world.path(name),
                 )
             };
@@ -431,7 +469,7 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
 fn a_copy_of_a_whole_disk_gets_a_store_of_its_own() -> Answer {
     for kind in Kind::COARSE {
         let world = World::new()?;
-        let one = Disk::make(*kind, world.path("one.dmg"), world.path("one"))?;
+        let one = Disk::make(*kind, &world.path("one.dmg"), world.path("one"))?;
         fill(&one.at.join("game"), "work of one")?;
         one.take_away()?;
         let two = one.duplicate(&world.path("two.dmg"), world.path("two"))?;

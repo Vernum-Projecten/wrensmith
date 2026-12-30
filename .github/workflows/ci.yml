@@ -289,6 +289,10 @@ jobs:
           fi
           cargo nextest run --locked -p wrensmith_checkpoint --run-ignored only --no-fail-fast \
             -E 'test(/^disks::/)'
+      # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep.
+      - name: Files on disks of other kinds
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: cargo nextest run --locked -p wrensmith_project --run-ignored only --no-fail-fast disks
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes

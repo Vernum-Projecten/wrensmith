@@ -440,7 +440,8 @@ impl Journal {
                 for at in names_in(&full).into_iter().flatten() {
                     let name = at.file_name().and_then(OsStr::to_str);
                     if name.is_some_and(|name| is_ours(name, one.places.len())) {
-                        drop(fs::remove_file(at));
+                        // Windows removes a link to a folder only as a folder.
+                        drop(fs::remove_file(&at).or_else(|_| fs::remove_dir(&at)));
                     }
                 }
                 // NOTE: our own design; what stays takes room, is never recorded and does no harm.

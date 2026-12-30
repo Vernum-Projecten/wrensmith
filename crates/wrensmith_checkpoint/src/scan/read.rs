@@ -211,3 +211,69 @@ fn read_once(
         got: Got::Copied(copy),
     })
 }
+
+#[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test may fail with an assertion or with an error"
+)]
+mod tests {
+    use std::fs;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Instant;
+
+    use wrensmith_project::ProjectRoot;
+    use wrensmith_project::trust::OwnFolders;
+
+    use super::*;
+
+    /// Many programs empty a file before they write it, and both looks can fall in between.
+    #[test]
+    fn a_file_that_is_empty_while_it_is_saved_is_read_again()
+    -> Result<(), Box<dyn std::error::Error>> {
+        const TEXT: &[u8] = b"the whole text";
+        let around = tempfile::tempdir()?;
+        let project = ProjectRoot::open(around.path())?;
+        let rules = OwnFolders::default().ignore_rules(&project);
+        let full = project.folder().join("scene");
+        // A busy computer can need longer than the moment that a save may take, and then it says nothing.
+        for _ in 0..100 {
+            let emptied = Mutex::new(Instant::now());
+            File::create(&full)?;
+            let looks = AtomicU32::new(0);
+            let goes_on = || match looks.fetch_add(1, Ordering::Relaxed) {
+                0 => {
+                    let _empty = File::create(&full);
+                    emptied.lock().is_ok_and(|mut at| {
+                        *at = Instant::now();
+                        true
+                    })
+                }
+                1 => fs::write(&full, TEXT).is_ok(),
+                _ => true,
+            };
+            let place = Place {
+                project: &project,
+                all: around.path(),
+                store: around.path(),
+                rules: &rules,
+                now: Some(SystemTime::now()),
+            };
+            let file = Wanted {
+                path: "scene".into(),
+                stamp: Stamp::of(&full.metadata()?),
+                rights: None,
+                known: None,
+            };
+            let done = read_file(&place, &file, false, &Work::new(&|_| {}, &goes_on));
+            let took = emptied.lock().map_err(|_poisoned| "poisoned")?.elapsed();
+            match done {
+                Ok(done) if done.hash == Hash::of(TEXT) => return Ok(()),
+                Ok(_) => assert!(took > Duration::from_millis(15), "empty after {took:?}"),
+                Err(_) => return Err("it was not read".into()),
+            }
+        }
+        Err("the computer is too slow for this".into())
+    }
+}
