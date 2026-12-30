@@ -13,8 +13,8 @@ use std::time::Duration;
 
 use super::flush::flush_with;
 use super::{
-    Access, ChangeLock, LEFT_BEHIND, PAUSES, SaveError, Saving, copy_aside, look_and_try, save,
-    save_if, with_patience,
+    Access, ChangeLock, LEFT_BEHIND, PAUSES, SaveError, Saving, copy_aside, look_and_try,
+    move_to_free_place, save, save_if, with_patience,
 };
 use crate::folders::{Build, Folders};
 
@@ -229,5 +229,70 @@ fn the_time_limit_counts_for_everyone_who_waits_here() -> Outcome {
         waits.map(|wait| wait.join().is_ok_and(|gave_up| gave_up))
     });
     assert_eq!(waits, [true; 3]);
+    Ok(())
+}
+
+#[test]
+fn a_file_moves_to_a_free_place_only() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let (from, to) = (folder.path().join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    assert!(move_to_free_place(&from, &to)?);
+    assert!(!from.exists());
+    fs::write(&from, "two")?;
+    assert!(!move_to_free_place(&from, &to)?);
+    assert_eq!(
+        (fs::read(&to)?, fs::read(&from)?),
+        (b"one".into(), b"two".into())
+    );
+    assert!(move_to_free_place(&from, &folder.path().join("none/to")).is_err());
+    assert!(from.exists());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_moves_itself_and_counts_as_something() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let (link, to) = (folder.path().join("link"), folder.path().join("to"));
+    std::os::unix::fs::symlink("nowhere", &link)?;
+    assert!(move_to_free_place(&link, &to)?);
+    assert_eq!(fs::read_link(&to)?, std::path::Path::new("nowhere"));
+    fs::write(&link, "a file")?;
+    assert!(!move_to_free_place(&link, &to)?);
+    Ok(())
+}
+
+/// The file is in its new place then, and its old name stays too.
+#[cfg(unix)]
+#[test]
+fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let folder = tempfile::tempdir()?;
+    let closed = folder.path().join("closed");
+    fs::create_dir_all(&closed)?;
+    let (from, to) = (closed.join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o500))?;
+    let moved = super::free::without_the_flag(&from, &to);
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700))?;
+    moved?;
+    assert_eq!(fs::read(&to)?, b"one");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_disk_without_that_move_loses_nothing_either() -> io::Result<()> {
+    let folder = tempfile::tempdir()?;
+    let (from, to) = (folder.path().join("from"), folder.path().join("to"));
+    fs::write(&from, "one")?;
+    super::free::without_the_flag(&from, &to)?;
+    fs::write(&from, "two")?;
+    assert!(super::free::without_the_flag(&from, &to).is_err());
+    assert_eq!(
+        (fs::read(&to)?, fs::read(&from)?),
+        (b"one".into(), b"two".into())
+    );
     Ok(())
 }

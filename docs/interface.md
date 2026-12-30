@@ -341,8 +341,9 @@ Text from right to left stands in the order of the cells, and Arabic letters do 
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
 found 271 components and 45 resources, with these kinds of values in them. The field follows
 from the type, so the components of a game work the same way. The design has
-[every kind of value](design/README.md#every-kind-of-value) on one screen, and the
-[rare kinds](design/README.md#rare-kinds-of-value) on another. Our names and groups are in
+[every kind of value](design/README.md#every-kind-of-value) on one screen, the
+[rare kinds](design/README.md#rare-kinds-of-value) on another, and
+[what opens](design/README.md#fields-that-open) when you click a field on a third. Our names and groups are in
 [`data/bevy/parts.toml`](https://github.com/Vernum-Projecten/wrensmith/blob/main/data/bevy/parts.toml).
 
 | Kind of value | How the inspector shows it |
@@ -353,8 +354,8 @@ from the type, so the components of a game work the same way. The design has
 | Numbers | A field you can type in or drag, with the unit and limits when they are known. Whole numbers stay whole, and very large ids keep every digit |
 | Light | With its unit: lumen for a lamp, lux for the sun, and EV for the brightness of a camera |
 | Loudness | Decibels, or 0 to 1 after a click on the unit |
-| Colour | A picker with transparency. Values above 1 are allowed, because glow uses them |
-| Curve | A line with points that you drag, and the numbers of the chosen point |
+| Colour | A picker with a colour field, sliders and ready colours. It has opacity, the code of the colour, a pipette for the 3D view, the colours of the project and those used last. For glow, a switch allows values brighter than white |
+| Curve | A line with points that you drag, the numbers of the chosen point, and ready curves to begin with |
 | Columns and rows of a grid | Rows you can add and move, each with a size: fixed, a share, or as needed |
 | Yes or no per direction | A check box for each direction |
 | Table of numbers that moves a picture | Moved, repeat and turned |
@@ -372,8 +373,8 @@ from the type, so the components of a game work the same way. The design has
 | Link to a file that is gone | The old name in red, to choose another |
 | Time | Seconds |
 | Sizes of game menus | A number with its unit, such as pixels or percent |
-| Layers | A list of names with check marks |
-| File | A field that takes only the right kind, with a preview |
+| Layers | A list of names with check marks, and a way to name them |
+| File | A field that takes only the right kind, with a preview. It opens a list with a search, and can make a new one |
 | Link to another thing | Its name. Click to go there, or pick one in the 3D view |
 | Component without values | Only its name. Being there is what it does |
 | Worked out by Bevy | Shown, and locked |

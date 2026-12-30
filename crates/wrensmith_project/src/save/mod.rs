@@ -5,6 +5,7 @@
 
 mod aside;
 mod flush;
+mod free;
 mod lock;
 mod target;
 #[cfg(test)]
@@ -301,8 +302,13 @@ fn look_and_try<E>(
 
 /// Gives a finished folder its name. An empty folder of that name makes room for it.
 ///
-/// A folder with something in it stays, also when it got that in the last moment.
-pub(crate) fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
+/// A folder with something in it stays, also when it got that in the last moment. Both have to lie on the
+/// same disk.
+///
+/// # Errors
+///
+/// Returns what the system answered. The finished folder is still where it was.
+pub fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
     with_patience(is_held, thread::sleep, || {
         if cfg!(windows) && target.is_dir() {
             // Windows moves no folder to a name that is taken. This fails when it is not empty.
@@ -315,6 +321,23 @@ pub(crate) fn move_folder(folder: &Path, target: &Path) -> io::Result<()> {
         flush_folder(parent);
     }
     Ok(())
+}
+
+/// Moves a file or a link in one step to a place where nothing is, and says `false` when something is there.
+///
+/// The folder has to exist, on the same disk. [`std::fs::rename`] would write over a file. Some disks know
+/// no such move. There the old name can stay beside the new one, when the system does not let it go.
+///
+/// # Errors
+///
+/// Returns what the system answered. The file is still where it was.
+pub fn move_to_free_place(from: &Path, to: &Path) -> io::Result<bool> {
+    let moved = with_patience(is_held, thread::sleep, || free::rename(from, to));
+    match moved {
+        Ok(()) => Ok(true),
+        Err(_) if to.symlink_metadata().is_ok() => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Tries again with growing pauses while `is_temporary` says that waiting may help.

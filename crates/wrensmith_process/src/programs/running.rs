@@ -67,6 +67,15 @@ impl Running {
         self.started.life.ended()
     }
 
+    /// Says whether the program ended and left nothing behind that still runs.
+    ///
+    /// Keep this value while it says no and that rest may go on, as with a helper of Git that
+    /// remembers a password for some minutes.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        matches!(self.started.life.stage(), Stage::Gone(_))
+    }
+
     /// Waits until the program ends, and returns `None` when it still runs after `limit`.
     #[must_use]
     pub fn wait(&self, limit: Duration) -> Option<Ended> {

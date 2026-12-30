@@ -41,8 +41,10 @@ fn a_child_that_outlives_its_program_ends_with_the_app() -> Answer {
     let running = programs.start(start)?;
     assert_eq!(running.wait(LONG), Some(Ended::Code(0)));
     assert!(is_held(&child)?);
+    assert!(!running.is_gone());
     programs.end_all(Duration::ZERO)?;
     assert!(is_gone(&child)?);
+    assert!(running.is_gone());
     Ok(())
 }
 

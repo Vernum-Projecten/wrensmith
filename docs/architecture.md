@@ -433,6 +433,44 @@ trust, and a build asks for a new one each time.
 What it does not do: it gives no time that is left, because Cargo tells none and the parts take from
 milliseconds to minutes. It does not tell where a project without Git was downloaded from.
 
+### Git
+
+The part without a window is built, in `wrensmith_git`. The screens are not.
+[ADR 0035](adr/0035-git-in-the-app.md) has the reasons.
+
+- **`GitProgram::open`** finds the Git of the computer, once for the app. `NoGit` says what is missing and
+  how to get it. `look_at` and `copy` get a project from an `Address`. The new folder is a stranger, so
+  the app asks for trust as for any other one.
+- **`GitProgram::repository`** takes a `TrustedGit` and gives a `Repository`, which does everything else:
+  `state`, `changes`, `commit`, `branches`, `switch`, `fetch`, `pull`, `push`, `throw_away`.
+- **`Watch`** hears the progress and the questions of a command, and stops it. A step that writes files goes
+  to its end, because stopping it would leave half of each side.
+- **Questions.** Git and SSH start the app again to ask for a password, a passphrase or a new server
+  (`GIT_ASKPASS`, `SSH_ASKPASS`). The second program sends the question through a private channel and
+  prints the answer. So `main` calls `ask::answer_for_git` right after `guard::stand_when_asked`, before
+  anything else. `GitProgram::open` wants the `Ready` that it gives back. The screen gets a `Question` and
+  answers it. Dropping it says no. No answer is stored.
+- **`GitError`** holds a `Problem`, what helps (`NextStep`) and the full words of Git without a sign-in in
+  them.
+- **Choosing lines.** `ChosenLines` has the ticks for the parts and lines of one file. A commit is made
+  in a private copy of the index, so what somebody put into the index with another tool stays there.
+- **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
+  `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
+  `what_leaving_changes` and `leave`.
+- **After a crash** `State::left_behind` names a folder in the project with files that were on their way
+  out. Tell the person, show the folder, and offer `put_back`. It moves files to free places only. What does
+  not fit stays in the folder, and the state names it until the person deletes it. Git, a commit and the
+  checkpoints pass over the folder. The app remembers its folders in `thrown-away` in its data. With
+  `LeftState::NotKnown` it has no such note. Show the folder then, without the offer.
+- **The proof** for both is an `InCheckpoint`. Implement it for a type that only the function
+  that records a checkpoint makes. It has to say no for each file in `Checkpoints::left_out`, and to compare
+  the content with `Checkpoints::file`.
+- **`tidy`** belongs in the background after a fetch or a commit. Git does not clean up by itself in our
+  commands.
+
+Reading never writes to the index. Everything waits for Git, so it runs in the background, and two commands
+that change a repository must not run at the same time.
+
 ### Game process
 
 The game is the project's own Cargo binary, started as a child process. A
@@ -495,6 +533,7 @@ sequenceDiagram
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
