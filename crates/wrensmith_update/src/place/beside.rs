@@ -26,6 +26,10 @@ use crate::{Next, Problem, Setup};
 /// stands at its place.
 const ASIDE: &str = "old";
 
+/// The library makes an empty file with this name beside the app, to see whether it can write there. It
+/// removes the file at once and forgets it when the app ends in between.
+const PROBE: &[u8] = b".gpui-updater-probe-";
+
 /// A whole new version beside the app. Dropping it removes it.
 #[derive(Debug)]
 pub(crate) struct Prepared {
@@ -42,7 +46,7 @@ pub(crate) fn check(app: &Path) -> Result<(), Problem> {
 
 /// Removes what a run left that ended in the middle.
 pub(crate) fn clean(app: &Path) {
-    if let Err(error) = bring_back(app).and_then(|()| remove_folders(app)) {
+    if let Err(error) = bring_back(app).and_then(|()| remove_old(app)) {
         tracing::warn!(%error, "an old update beside the app stays");
     }
 }
@@ -144,8 +148,20 @@ fn folders(app: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 /// Removes our folders beside the app. One user runs one app at a time, so nobody needs them.
-fn remove_folders(app: &Path) -> io::Result<()> {
-    folders(app)?.iter().try_for_each(fs::remove_dir_all)
+fn remove_old(app: &Path) -> io::Result<()> {
+    folders(app)?.iter().try_for_each(fs::remove_dir_all)?;
+    for entry in fs::read_dir(app.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
+        let entry = entry?;
+        let is_probe = entry.file_name().as_bytes().starts_with(PROBE);
+        if is_probe
+            && entry
+                .metadata()
+                .is_ok_and(|file| file.is_file() && file.len() == 0)
+        {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Copies the program and brings it to the disk.

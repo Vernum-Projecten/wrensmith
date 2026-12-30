@@ -199,6 +199,21 @@ fn an_app_that_had_moved_away_comes_back() -> Answer {
     Ok(())
 }
 
+/// Another app can use the same library, and a file with something in it is no probe.
+#[cfg(unix)]
+#[test]
+fn the_probe_of_a_killed_app_goes_away() -> Answer {
+    let world = World::new()?;
+    let probe = world.app.with_file_name(".gpui-updater-probe-1-2");
+    let other = world.app.with_file_name(".gpui-updater-probe-of-somebody");
+    std::fs::write(&probe, "")?;
+    std::fs::write(&other, "text")?;
+    drop(world.start(OLD)?);
+    assert!(!probe.exists());
+    assert!(other.exists());
+    Ok(())
+}
+
 /// The installer of Windows works after the app has ended, so only the next start can see a failure.
 #[test]
 fn the_next_start_says_that_a_version_did_not_take_its_place() -> Answer {

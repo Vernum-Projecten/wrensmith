@@ -228,6 +228,8 @@ The table of tests at the end of that page:
   inside does not run either. People then need a new download. So a certificate is only withdrawn when
   somebody else has it, and a stolen one is a serious loss.
 - When the version file is not signed again in time, each check fails until it is. The app works on.
+- Before a download the library makes an empty file beside the app, and leaves it there when the app is
+  killed in that instant. Our next start removes it.
 - `gpui-updater-core` is young. Its repository began on 2026-05-31, one person wrote most of it, and
   it had four releases in two days. We read what changed before each upgrade. Its licence lets us go on
   with it ourselves.

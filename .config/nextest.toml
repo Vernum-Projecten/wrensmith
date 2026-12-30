@@ -17,12 +17,3 @@ slow-timeout = { period = "5m", terminate-after = 8 }
 [[profile.default.overrides]]
 filter = "package(wrensmith_build) and test(/^slow::/)"
 slow-timeout = { period = "5m", terminate-after = 16 }
-
-# Two tests that make a disk image at the same moment make `hdiutil` fail at times.
-# https://nexte.st/docs/configuration/test-groups/
-[test-groups]
-disks = { max-threads = 1 }
-
-[[profile.default.overrides]]
-filter = "package(wrensmith_update) and test(/disk/)"
-test-group = "disks"
