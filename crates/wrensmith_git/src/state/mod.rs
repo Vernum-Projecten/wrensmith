@@ -11,6 +11,7 @@
 
 mod file;
 mod going_on;
+mod lists;
 mod moved;
 mod plan;
 pub(crate) mod reader;
@@ -22,8 +23,9 @@ use wrensmith_project::Foreign;
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
-pub use plan::OpenStep;
+pub(crate) use lists::without_a_copy;
 pub(crate) use plan::{Began, Step, began, rebase_list_with, still_to_come};
+pub use plan::{OpenStep, StepDoes};
 
 use crate::names::{BranchName, CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
@@ -170,10 +172,17 @@ impl Repository {
             }
             _ => return Err(Problem::StrangeAnswer.into()),
         };
+        let mut going_on = what_goes_on(self, watch)?;
+        if let Some(GoingOn::Rebase { unsure, .. }) = &mut going_on {
+            let has_changes = answer.files.iter().any(|file| file.change != Change::New);
+            if let Began::Unsure(_, step) = began(self, has_changes, watch)? {
+                *unsure = Some(step);
+            }
+        }
         Ok(State {
             head,
             upstream: answer.upstream,
-            going_on: what_goes_on(self, watch)?,
+            going_on,
             files: answer.files,
             left_behind: self.left_behind(watch)?,
             repositories: answer.repositories,

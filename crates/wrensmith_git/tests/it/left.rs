@@ -10,8 +10,8 @@ use std::thread;
 
 use wrensmith_git::{LeftState, Problem};
 
-use crate::support::{Answer, App, Game, listed, problem, quiet, told};
-use crate::throwing::left_with;
+use crate::support::{Answer, App, Game, listed, problem, quiet, throw, told, whole};
+use crate::throwing::{Everything, left_with};
 
 fn note_of(app: &App, folder: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let name = folder.file_name().ok_or("a name")?;
@@ -221,5 +221,31 @@ fn a_second_file_of_macos_is_no_work_of_the_person() -> Answer {
     assert_eq!(repository.put_back(&left, &quiet())?, []);
     assert_eq!(fs::read(game.folder.join("._new"))?, second);
     assert!(!left.folder.exists());
+    Ok(())
+}
+
+/// What stays of such a folder must never look like new files of the person.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_nobody_may_write_in_goes_too() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("new/a", "1\n")?;
+    game.write("new/closed/a", "1\n")?;
+    let closed = game.folder.join("new/closed");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o555))?;
+    let repository = game.open()?;
+    let what = whole(&repository.state(&quiet())?, &["new/a", "new/closed/a"])?;
+    let thrown = throw(&repository, &what, false, &Everything);
+    thrown.map_err(|error| told(&error))?;
+    let state = repository.state(&quiet())?;
+    assert_eq!(
+        (listed(&state), state.left_behind),
+        (Vec::new(), Vec::new())
+    );
+    let ours = fs::read_dir(&game.folder)?.flatten();
+    let ours = ours.filter(|entry| entry.file_name().to_string_lossy().contains("thrown"));
+    assert_eq!(ours.count(), 0);
     Ok(())
 }

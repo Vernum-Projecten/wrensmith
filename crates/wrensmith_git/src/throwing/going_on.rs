@@ -7,15 +7,15 @@ use std::fs;
 use wrensmith_process::Word;
 
 use super::InCheckpoint;
-use super::leave::only_in_index;
+use super::leave::{NamedCommit, only_in_index};
 use super::picking::picking;
-use crate::names::RepoPath;
+use crate::names::{CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
 use crate::state::{
-    Began, Change, ChangedFile, GoingOn, OpenStep, State, Step, began, rebase_list_with,
-    still_to_come,
+    Began, Change, ChangedFile, GoingOn, InIndex, OpenStep, State, Step, began, rebase_list_with,
+    still_to_come, without_a_copy,
 };
 
 /// How far Git came.
@@ -23,7 +23,11 @@ use crate::state::{
 #[non_exhaustive]
 pub enum WentOn {
     /// Everything is done.
-    ToTheEnd,
+    ///
+    /// These commits have no copy, and no branch, tag or server has them. Something was in the way, nothing
+    /// was left of them, or the person passed over them. Show them, so that the person can make a branch
+    /// for one that is missed.
+    ToTheEnd(Vec<NamedCommit>),
     /// The next commit has a conflict in these files.
     Conflicts(Vec<RepoPath>),
 }
@@ -77,23 +81,47 @@ impl Repository {
         let state = self.plain_state(false, watch)?;
         let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
         let what = command_of(&going_on).ok_or(Problem::GoingOn(going_on))?;
-        let stands_in_files = state.files.iter().any(|file| file.change != Change::New);
-        let open = match state.going_on {
-            Some(GoingOn::MoreToCome { .. }) => began(self, watch)?,
-            // With changed files the person is in the middle of the step.
-            Some(GoingOn::Rebase { .. }) if !stands_in_files => began(self, watch)?,
-            _ => Began::Done,
-        };
-        let open = match open {
+        let began = self.began(&state, watch)?;
+        self.put_solved(&state, solved, marks_can_stay, watch)?;
+        let open = match began {
             Began::Done => None,
             Began::Open(step) => Some(step),
-            Began::Unsure(_, about) => return Err(Problem::IsItDone(about).into()),
+            Began::Unsure(_, about) => {
+                // The person can answer when Git can go on after that, and it does not with these.
+                self.nothing_waits_for_a_commit(&state, watch)?;
+                return Err(Problem::IsItDone(about).into());
+            }
         };
-        self.put_solved(&state, solved, marks_can_stay, watch)?;
-        self.go_on_with(&state, what, open.as_ref(), watch)
+        self.go_on_with(&state, what, open.as_ref(), None, watch)
     }
 
-    /// Goes on after the person said whether the step of [`Problem::IsItDone`] is done.
+    /// Says that a commit has to come first, such as of a file that had a conflict from a stash.
+    fn nothing_waits_for_a_commit(&self, state: &State, watch: &Watch<'_>) -> Result<(), GitError> {
+        if !matches!(state.going_on, Some(GoingOn::MoreToCome { .. })) {
+            return Ok(());
+        }
+        let now = self.plain_state(false, watch)?.files.into_iter();
+        let waits: Vec<RepoPath> = now
+            .filter(|file| file.index != InIndex::Nothing)
+            .map(|file| file.path)
+            .collect();
+        if waits.is_empty() {
+            return Ok(());
+        }
+        Err(Problem::HasChanges(waits).into())
+    }
+
+    fn began(&self, state: &State, watch: &Watch<'_>) -> Result<Began, GitError> {
+        let has_changes = state.files.iter().any(|file| file.change != Change::New);
+        match state.going_on {
+            Some(GoingOn::MoreToCome { .. }) => began(self, false, watch),
+            Some(GoingOn::Rebase { .. }) => began(self, has_changes, watch),
+            _ => Ok(Began::Done),
+        }
+    }
+
+    /// Goes on after the person said whether the step of [`Problem::IsItDone`] is done. When the answer was
+    /// wrong, [`WentOn::ToTheEnd`] names the commit.
     ///
     /// # Errors
     ///
@@ -108,14 +136,18 @@ impl Repository {
         let state = self.plain_state(false, watch)?;
         let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
         let what = command_of(&going_on).ok_or(Problem::GoingOn(going_on))?;
-        let Began::Unsure(line, now) = began(self, watch)? else {
+        let Began::Unsure(line, now) = self.began(&state, watch)? else {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         };
         if now != *step {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
-        let again = (answer == StepIs::Missing).then_some(&line);
-        self.go_on_with(&state, what, again, watch)
+        self.put_solved(&state, &[], false, watch)?;
+        let (again, done) = match answer {
+            StepIs::Missing => (Some(&line), None),
+            StepIs::Done => (None, now.commit),
+        };
+        self.go_on_with(&state, what, again, done, watch)
     }
 
     fn go_on_with(
@@ -123,6 +155,7 @@ impl Repository {
         state: &State,
         what: &'static str,
         again: Option<&Step>,
+        said_to_be_done: Option<CommitId>,
         watch: &Watch<'_>,
     ) -> Result<WentOn, GitError> {
         self.person(watch)?;
@@ -134,7 +167,7 @@ impl Repository {
                 return Ok(stopped);
             }
         }
-        self.move_on(&[what, "--continue"], watch)
+        self.move_on(&[what, "--continue"], said_to_be_done, false, watch)
     }
 
     /// Makes a step that Git began and did not end, because Git itself passes over it.
@@ -172,7 +205,7 @@ impl Repository {
     ///
     /// Its changes go, also those of the person since then, so this needs a checkpoint of the files that
     /// [`Repository::what_skipping_changes`] names. `index_can_go` says that a version may go that only the
-    /// index has.
+    /// index has. When a commit is undone or copied already, this passes over it too.
     ///
     /// # Errors
     ///
@@ -186,22 +219,47 @@ impl Repository {
     ) -> Result<WentOn, GitError> {
         let state = self.plain_state(false, watch)?;
         let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
-        let can_skip = !matches!(going_on, GoingOn::Merge | GoingOn::MoreToCome { .. });
+        let can_skip = match going_on {
+            GoingOn::Merge => false,
+            // Git stops there without saying more when nothing is left of a commit.
+            GoingOn::MoreToCome { .. } => match self.began(&state, watch)? {
+                Began::Open(_) => true,
+                Began::Done => false,
+                Began::Unsure(_, about) => return Err(Problem::IsItDone(about).into()),
+            },
+            _ => true,
+        };
         let what = command_of(&going_on).filter(|_| can_skip);
         let what = what.ok_or(Problem::GoingOn(going_on))?;
         only_in_index(&state, index_can_go)?;
         self.all_kept(&self.changed_on_disk(&state), checkpoint)?;
         self.let_the_index_go(&state, watch)?;
-        self.move_on(&[what, "--skip"], watch)
+        self.move_on(&[what, "--skip"], None, true, watch)
     }
 
-    fn move_on(&self, words: &[&'static str], watch: &Watch<'_>) -> Result<WentOn, GitError> {
+    /// Lets Git go on. Nobody knows a copy of the commit `said_to_be_done`.
+    fn move_on(
+        &self,
+        words: &[&'static str],
+        said_to_be_done: Option<CommitId>,
+        passes_over: bool,
+        watch: &Watch<'_>,
+    ) -> Result<WentOn, GitError> {
         self.nothing_in_the_way_of(&still_to_come(self), watch)?;
+        let mut without = without_a_copy(self, passes_over, watch)?;
+        without.extend(said_to_be_done);
         let done = self.run_on_files(Order::work(words), None, &watch.without_stop())?;
-        if done.ended.went_well() {
-            return Ok(WentOn::ToTheEnd);
+        if !done.ended.went_well() {
+            return self.why_it_stopped(done, watch);
         }
-        self.why_it_stopped(done, watch)
+        let watch = watch.without_stop();
+        let Some(last) = self.last(&watch)?.filter(|_| !without.is_empty()) else {
+            return Ok(WentOn::ToTheEnd(Vec::new()));
+        };
+        let from = without.iter().map(CommitId::word).collect();
+        let mut missed = self.lost(from, &last, None, &watch)?;
+        missed.retain(|missed| without.contains(&missed.commit));
+        Ok(WentOn::ToTheEnd(missed))
     }
 
     fn why_it_stopped(&self, done: Done, watch: &Watch<'_>) -> Result<WentOn, GitError> {

@@ -25,6 +25,9 @@ pub enum GoingOn {
         branch: Option<BranchName>,
         /// Which commit it is at, and how many there are.
         at: Option<(u64, u64)>,
+        /// A step, when nothing tells whether it is done. See
+        /// [`Problem::IsItDone`](crate::Problem::IsItDone).
+        unsure: Option<OpenStep>,
     },
     /// Patches from an e-mail are added, with `git am` in a terminal.
     Patches,
@@ -78,6 +81,8 @@ pub(crate) fn look(
         GoingOn::Rebase {
             branch,
             at: number(at).zip(number(all)),
+            // The files tell whether the person is in the middle of it, so this comes after them.
+            unsure: None,
         }
     };
     if has("rebase-merge") {
@@ -106,7 +111,7 @@ pub(crate) fn look(
     }
     if let Some(steps) = picks(repository) {
         let undoes = steps.first().is_some_and(Step::undoes);
-        let (is_open, unsure) = match began(repository, watch)? {
+        let (is_open, unsure) = match began(repository, false, watch)? {
             Began::Done => (false, None),
             Began::Open(_) => (true, None),
             Began::Unsure(_, step) => (false, Some(step)),

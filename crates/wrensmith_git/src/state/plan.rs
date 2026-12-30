@@ -7,26 +7,57 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
+use super::lists::lost_between;
 use crate::commit::commits_of_the_app;
-use crate::names::CommitId;
+use crate::names::{CommitId, RepoPath};
 use crate::problem::GitError;
 use crate::repository::Repository;
 use crate::run::{Order, Watch};
+use crate::throwing::NamedCommit;
 
 /// The list of commits that are copied or undone, with the present one first.
 const PICKS: &str = "sequencer/todo";
 /// The list of a rebase, without the present one.
-const REBASE: &str = "rebase-merge/git-rebase-todo";
+pub(super) const REBASE: &str = "rebase-merge/git-rebase-todo";
 /// What a rebase began with, the present one last.
-const BEGUN: &str = "rebase-merge/done";
+pub(super) const BEGUN: &str = "rebase-merge/done";
 /// Each commit that a rebase is done with, and the one that it made of it.
-const MADE: &str = "rebase-merge/rewritten-list";
+pub(super) const MADE: &str = "rebase-merge/rewritten-list";
 /// It is there when a rebase stopped in a commit by itself.
 const STOPPED: &str = "rebase-merge/stopped-sha";
 /// It is there when the commit was made, and the rebase stopped for the person to change it.
 const TO_CHANGE: &str = "rebase-merge/amend";
 /// Linux gives a file the time of its last tick, which is some milliseconds old.
 const TICK: Duration = Duration::from_millis(20);
+/// Every command of these lists. <https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE>
+const COMMANDS: [&str; 26] = [
+    "pick",
+    "p",
+    "revert",
+    "edit",
+    "e",
+    "reword",
+    "r",
+    "fixup",
+    "f",
+    "squash",
+    "s",
+    "exec",
+    "x",
+    "break",
+    "b",
+    "label",
+    "l",
+    "reset",
+    "t",
+    "merge",
+    "m",
+    "update-ref",
+    "u",
+    "noop",
+    "drop",
+    "d",
+];
 /// Nobody makes more commits than this between two steps.
 const MOST: &str = "--max-count=1000";
 
@@ -46,7 +77,8 @@ impl Step {
     fn read(line: &str) -> Option<Self> {
         let words: Vec<&str> = line.split(' ').collect();
         let (what, behind) = words.split_first()?;
-        if what.is_empty() || what.starts_with('#') {
+        // A setting can give a comment another sign than `#`.
+        if !COMMANDS.contains(what) {
             return None;
         }
         // What stands behind `merge` or `label` without a number of its own is a name.
@@ -65,6 +97,44 @@ impl Step {
         })
     }
 
+    pub(super) fn copy_of(commit: &CommitId) -> Self {
+        Self {
+            line: format!("pick {commit}"),
+            what: "pick".to_owned(),
+            commit: Some(commit.clone()),
+        }
+    }
+
+    /// Says whether two lists mean the same step. One can have the short number and the title of a commit.
+    pub(super) fn is_same(&self, other: &Self) -> bool {
+        match (&self.commit, &other.commit) {
+            (Some(one), Some(other)) => {
+                one.as_str().starts_with(other.as_str()) || other.as_str().starts_with(one.as_str())
+            }
+            (None, None) => self.line == other.line,
+            _ => false,
+        }
+    }
+
+    /// Says whether the commit becomes one with the one before it.
+    pub(super) fn joins(&self) -> bool {
+        matches!(self.what.as_str(), "fixup" | "f" | "squash" | "s")
+    }
+
+    /// Says whether the person left the commit out.
+    pub(super) fn drops(&self) -> bool {
+        matches!(self.what.as_str(), "drop" | "d")
+    }
+
+    fn does(&self) -> StepDoes {
+        match self.what.as_str() {
+            "revert" => StepDoes::Undoes,
+            "merge" | "m" => StepDoes::JoinsBranches,
+            _ if self.joins() => StepDoes::JoinsCommits,
+            _ => StepDoes::Copies,
+        }
+    }
+
     /// Says whether the commit is undone. Otherwise it is copied.
     pub(crate) fn undoes(&self) -> bool {
         self.what == "revert"
@@ -78,10 +148,31 @@ impl Step {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct OpenStep {
+    /// What the step does with the commit.
+    pub does: StepDoes,
     /// The commit that is copied, undone or moved. Joining two branches in a rebase can have none.
     pub commit: Option<CommitId>,
     /// The first line of its message, or the line in the list of Git.
     pub title: Foreign<String>,
+    /// The files that the commit changed.
+    pub files: Vec<RepoPath>,
+    /// The commits since Git was certainly not there yet, the newest one first. When the step is done, it is
+    /// one of these.
+    pub since: Vec<NamedCommit>,
+}
+
+/// What a step does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum StepDoes {
+    /// It makes a commit once more, in another place. A rebase moves commits so.
+    Copies,
+    /// It makes a commit that takes another one back.
+    Undoes,
+    /// It puts the changes of a commit into the one before it.
+    JoinsCommits,
+    /// It joins two branches.
+    JoinsBranches,
 }
 
 /// How far the step came that Git began last.
@@ -95,18 +186,18 @@ pub(crate) enum Began {
     Unsure(Step, OpenStep),
 }
 
-fn steps_in(list: &str) -> Vec<Step> {
+pub(super) fn steps_in(list: &str) -> Vec<Step> {
     list.lines().filter_map(Step::read).collect()
 }
 
 /// Reads a file of Git, or nothing when it is not there.
-fn text(repository: &Repository, name: &str) -> Option<String> {
+pub(super) fn text(repository: &Repository, name: &str) -> Option<String> {
     let text = fs::read(repository.inside().join(name)).ok()?;
     Some(String::from_utf8_lossy(&text).into_owned())
 }
 
 /// Reads a file of Git with one number in it.
-fn number(repository: &Repository, name: &str) -> Option<CommitId> {
+pub(super) fn number(repository: &Repository, name: &str) -> Option<CommitId> {
     let number = text(repository, name).and_then(|text| CommitId::read(text.trim()));
     number.filter(|number| !number.is_nothing())
 }
@@ -140,15 +231,28 @@ pub(crate) fn rebase_list_with(repository: &Repository, step: &Step) -> String {
 /// `git reset --hard`. Then a commit would be missing. Making one a second time is as wrong, because it can
 /// undo what the person decided. So only what is certain counts, and for the rest the person is asked.
 /// <https://github.com/git/git/blob/v2.98.0/sequencer.c>
-pub(crate) fn began(repository: &Repository, watch: &Watch<'_>) -> Result<Began, GitError> {
+///
+/// With `has_changes` the person is in the middle of the step of a rebase.
+pub(crate) fn began(
+    repository: &Repository,
+    has_changes: bool,
+    watch: &Watch<'_>,
+) -> Result<Began, GitError> {
     if let Some(steps) = picks(repository) {
         return steps.into_iter().next().map_or(Ok(Began::Done), |step| {
             let how = pick(repository, &step, watch)?;
             how.with(repository, step, watch)
         });
     }
-    let begun = text(repository, BEGUN).unwrap_or_default();
-    let Some(step) = begun.lines().last().and_then(Step::read) else {
+    let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
+    if let Some(lost) = lost_between(repository, watch)? {
+        let is_open =
+            lost.is_certain && repository.last(watch)? == last_of_the_rebase(repository, watch)?;
+        let how = if is_open { How::Open } else { How::Unsure };
+        return how.with(repository, lost.step, watch);
+    }
+    let step = begun.into_iter().last().filter(|_| !has_changes);
+    let Some(step) = step else {
         return Ok(Began::Done);
     };
     let how = in_a_rebase(repository, &step, watch)?;
@@ -180,9 +284,17 @@ impl How {
                     None => None,
                 };
                 let title = about.and_then(|about| about.message.lines().next().map(str::to_owned));
-                let title = title.unwrap_or_else(|| step.line.clone()).into();
-                let commit = whole.or_else(|| step.commit.clone());
-                Began::Unsure(step, OpenStep { commit, title })
+                let open = OpenStep {
+                    does: step.does(),
+                    title: title.unwrap_or_else(|| step.line.clone()).into(),
+                    files: match &whole {
+                        Some(whole) => files_of(repository, whole, watch)?,
+                        None => Vec::new(),
+                    },
+                    since: since(repository, watch)?,
+                    commit: whole.or_else(|| step.commit.clone()),
+                };
+                Began::Unsure(step, open)
             }
         })
     }
@@ -248,22 +360,19 @@ fn is_newer_than_the_list(repository: &Repository, commit: &About, is_only_one: 
 fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Result<How, GitError> {
     let has = |name: &str| repository.inside().join(name).exists();
     let rest = text(repository, REBASE).unwrap_or_default();
-    let is_back = |next: &Step| match (&next.commit, &step.commit) {
-        (Some(next), Some(step)) => {
-            next.as_str().starts_with(step.as_str()) || step.as_str().starts_with(next.as_str())
-        }
-        _ => next.line == step.line,
-    };
     // Git puts a step that it could not begin back into the list.
-    if has(TO_CHANGE) || steps_in(&rest).first().is_some_and(is_back) {
+    if has(TO_CHANGE)
+        || steps_in(&rest)
+            .first()
+            .is_some_and(|next| next.is_same(step))
+    {
         return Ok(How::Done);
     }
     let is_fixup = match step.what.as_str() {
         // These change no file, and twice is the same as once.
         "label" | "l" | "reset" | "t" | "update-ref" | "u" => return Ok(How::Open),
         "exec" | "x" | "break" | "b" | "noop" | "drop" | "d" => return Ok(How::Done),
-        "fixup" | "f" | "squash" | "s" => true,
-        _ => false,
+        _ => step.joins(),
     };
     let made_of = text(repository, MADE).unwrap_or_default();
     let pairs: Vec<(&str, &str)> = made_of
@@ -296,6 +405,65 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
     let is_copy = about_one(repository, &last, watch)?
         .is_some_and(|last| !is_fixup && last.author == wanted.author);
     Ok(if is_copy { How::Done } else { How::Unsure })
+}
+
+/// Returns the last commit that Git knows of in this rebase.
+fn last_of_the_rebase(
+    repository: &Repository,
+    watch: &Watch<'_>,
+) -> Result<Option<CommitId>, GitError> {
+    let made = text(repository, MADE).unwrap_or_default();
+    let last = made.lines().last().and_then(|line| line.split_once(' '));
+    if let Some(last) = last.and_then(|(_, new)| CommitId::read(new)) {
+        return Ok(Some(last));
+    }
+    // Git leaves commits alone that stand in their place already. Then it began behind them.
+    let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
+    if let Some(step) = begun.last() {
+        let commit = whole(repository, step, watch)?;
+        if commit.is_some() && commit == repository.last(watch)? {
+            return Ok(commit);
+        }
+    }
+    Ok(number(repository, "rebase-merge/onto"))
+}
+
+/// Lists the commits since the last one that Git knows of.
+fn since(repository: &Repository, watch: &Watch<'_>) -> Result<Vec<NamedCommit>, GitError> {
+    let from = match number(repository, "sequencer/abort-safety") {
+        Some(from) => Some(from),
+        None => last_of_the_rebase(repository, watch)?,
+    };
+    let Some(from) = from else {
+        return Ok(Vec::new());
+    };
+    let range = Word::name(&Foreign::<String>::from(format!("{from}..HEAD")))?;
+    let found = about(repository, looking().fixed(MOST).word(range), watch)?;
+    let named = found.into_iter().map(|about| NamedCommit {
+        commit: about.commit,
+        title: about.message.lines().next().unwrap_or_default().into(),
+    });
+    Ok(named.collect())
+}
+
+/// Lists the files that a commit changed.
+fn files_of(
+    repository: &Repository,
+    commit: &CommitId,
+    watch: &Watch<'_>,
+) -> Result<Vec<RepoPath>, GitError> {
+    let order = looking()
+        .fixed("--no-walk")
+        .fixed("--format=")
+        .word(commit.word());
+    let order = order
+        .fixed("--first-parent")
+        .fixed("--name-only")
+        .fixed("--");
+    let answer = repository.ask(order, watch)?;
+    let names = answer.split(|byte| *byte == 0);
+    let names = names.filter(|name| !name.is_empty());
+    Ok(names.map(RepoPath::from_git).collect())
 }
 
 /// What tells whether a commit is the copy of another one.
@@ -341,7 +509,7 @@ fn about_one(
 }
 
 /// Returns the whole number of the commit of a step.
-fn whole(
+pub(super) fn whole(
     repository: &Repository,
     step: &Step,
     watch: &Watch<'_>,

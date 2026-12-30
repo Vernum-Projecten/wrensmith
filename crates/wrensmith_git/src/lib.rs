@@ -93,8 +93,8 @@ pub use repository::Repository;
 pub use run::{News, Progress, Step, Watch, Words};
 pub use state::{
     Apart, Change, ChangedFile, Conflict, FileKind, GoingOn, Head, InIndex, OpenStep, State,
-    Upstream,
+    StepDoes, Upstream,
 };
 pub use throwing::{
-    InCheckpoint, Leaving, LeftBehind, LeftState, LostCommit, StepIs, ToLeave, ToThrowAway, WentOn,
+    InCheckpoint, Leaving, LeftBehind, LeftState, NamedCommit, StepIs, ToLeave, ToThrowAway, WentOn,
 };

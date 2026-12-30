@@ -33,13 +33,13 @@ pub struct ToLeave {
     how: Leaving,
     index_can_go: bool,
     goes: BTreeSet<RepoPath>,
-    commits: Vec<LostCommit>,
+    commits: Vec<NamedCommit>,
 }
 
 /// A commit that no branch, no tag and no server has afterwards. Git deletes it after some weeks.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
-pub struct LostCommit {
+pub struct NamedCommit {
     /// Its number, which still leads to it for some weeks.
     pub commit: CommitId,
     /// The first line of its message.
@@ -55,7 +55,7 @@ impl ToLeave {
     /// Returns the commits that go, the newest one first. Git made some of them on the way, and others can be
     /// the own work of the person.
     #[must_use]
-    pub fn commits(&self) -> &[LostCommit] {
+    pub fn commits(&self) -> &[NamedCommit] {
         &self.commits
     }
 }
@@ -189,7 +189,7 @@ impl Repository {
         state: &State,
         to: Option<&CommitId>,
         watch: &Watch<'_>,
-    ) -> Result<Vec<LostCommit>, GitError> {
+    ) -> Result<Vec<NamedCommit>, GitError> {
         let (Some(to), Some(_)) = (to, state.head.last()) else {
             return Ok(Vec::new());
         };
@@ -203,13 +203,13 @@ impl Repository {
     }
 
     /// Lists the commits before these that neither this one nor a branch, a tag or a server has.
-    fn lost(
+    pub(super) fn lost(
         &self,
         from: Vec<Word>,
         to: &CommitId,
         goes_back: Option<&BranchName>,
         watch: &Watch<'_>,
-    ) -> Result<Vec<LostCommit>, GitError> {
+    ) -> Result<Vec<NamedCommit>, GitError> {
         let order = Order::look(&["log", "-z", "--no-show-signature", "--format=%H %s"]);
         let mut order = order.words(from).fixed("--not").word(to.word());
         if let Some(branch) = goes_back {
@@ -220,7 +220,7 @@ impl Repository {
         let answer = String::from_utf8_lossy(&answer);
         let commits = answer.split('\0').filter_map(|line| {
             let (commit, title) = line.split_once(' ')?;
-            Some(LostCommit {
+            Some(NamedCommit {
                 commit: CommitId::read(commit)?,
                 title: title.into(),
             })
@@ -248,7 +248,7 @@ impl Repository {
         what: &ToLeave,
         checkpoint: &impl InCheckpoint,
         watch: &Watch<'_>,
-    ) -> Result<Vec<LostCommit>, GitError> {
+    ) -> Result<Vec<NamedCommit>, GitError> {
         let Look {
             state,
             going_on,
@@ -256,7 +256,7 @@ impl Repository {
             what: now,
         } = self.look_at_leaving(what.how, what.index_can_go, watch)?;
         let unseen: Vec<RepoPath> = now.goes.difference(&what.goes).cloned().collect();
-        let is_unseen = |commit: &LostCommit| !what.commits.contains(commit);
+        let is_unseen = |commit: &NamedCommit| !what.commits.contains(commit);
         if !unseen.is_empty() || now.commits.iter().any(is_unseen) {
             return Err(Problem::ChangedMeanwhile(unseen).into());
         }

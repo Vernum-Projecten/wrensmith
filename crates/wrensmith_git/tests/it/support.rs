@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use wrensmith_build::computer::Places;
 use wrensmith_git::ask::{Begin, Question, Ready, answer_for_git};
 use wrensmith_git::{
-    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, Leaving, LostCommit,
+    Change, ChangedFile, Choice, GitError, GitProgram, InCheckpoint, Leaving, NamedCommit,
     NewCommit, News, Problem, Progress, Repository, Setup, State, Watch,
 };
 use wrensmith_process::{Environment, Programs};
@@ -425,7 +425,7 @@ pub(crate) fn leave(
     repository: &Repository,
     index_can_go: bool,
     checkpoint: &impl InCheckpoint,
-) -> Result<Vec<LostCommit>, GitError> {
+) -> Result<Vec<NamedCommit>, GitError> {
     let what = repository.to_leave(Leaving::GoBack, index_can_go, &quiet())?;
     repository.leave(&what, checkpoint, &quiet())
 }

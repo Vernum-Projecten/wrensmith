@@ -251,7 +251,7 @@ fn a_rebase_that_was_ended_anywhere_can_be_left() -> Answer {
         let went_on = repository.go_on(&conflicts(&repository)?, false, &quiet());
         drop(fs::remove_file(app.path("count")));
         unlock(&game.folder.join(".git"))?;
-        assert!(!matches!(went_on, Ok(WentOn::ToTheEnd)), "{number}");
+        assert!(!matches!(went_on, Ok(WentOn::ToTheEnd(_))), "{number}");
         let state = repository.state(&quiet())?;
         assert!(matches!(state.going_on, Some(GoingOn::Rebase { .. })));
         leave(&repository, true, &Everything).map_err(|error| told(&error))?;

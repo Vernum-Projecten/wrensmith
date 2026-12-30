@@ -53,7 +53,10 @@ fn several_picked_commits_are_not_done_after_the_first() -> Answer {
     );
     assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "One");
     let went_on = repository.go_on(&[], false, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(
+        went_on.map_err(|error| told(&error))?,
+        WentOn::ToTheEnd(vec![])
+    );
     assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "Three\nTwo\nOne");
     assert_eq!(repository.state(&quiet())?.going_on, None);
     Ok(())
@@ -90,7 +93,10 @@ fn a_picked_commit_without_anything_is_passed_over() -> Answer {
     let empty = problem(repository.go_on(&solved, false, &quiet()))?;
     assert!(matches!(empty, Problem::NothingToCommit), "{empty:?}");
     let went_on = repository.skip(false, &Everything, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(
+        went_on.map_err(|error| told(&error))?,
+        WentOn::ToTheEnd(vec![])
+    );
     assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "Three\nTwo\nOurs");
     Ok(())
 }
@@ -112,25 +118,25 @@ fn going_on_writes_over_no_file() -> Answer {
     fs::remove_file(game.folder.join("three"))?;
     assert_eq!(
         repository.go_on(&solved, false, &quiet())?,
-        WentOn::ToTheEnd
+        WentOn::ToTheEnd(vec![])
     );
     Ok(())
 }
 
 /// Commits the files as the app does it.
-fn commit(repository: &Repository, title: &str, names: &[&str]) -> Answer {
+pub(crate) fn commit(repository: &Repository, title: &str, names: &[&str]) -> Answer {
     let what = whole(&repository.state(&quiet())?, names)?;
     let made = repository.commit(&new_commit(title, what), &quiet());
     made.map_err(|error| told(&error))?;
     Ok(())
 }
 
-fn titles(commits: &[wrensmith_git::LostCommit]) -> Vec<&str> {
+fn titles(commits: &[wrensmith_git::NamedCommit]) -> Vec<&str> {
     let titles = commits.iter().map(|commit| commit.title.raw().as_str());
     titles.collect()
 }
 
-fn go_on(repository: &Repository) -> Result<WentOn, Box<dyn std::error::Error>> {
+pub(crate) fn go_on(repository: &Repository) -> Result<WentOn, Box<dyn std::error::Error>> {
     let went_on = repository.go_on(&[], false, &quiet());
     Ok(went_on.map_err(|error| told(&error))?)
 }
@@ -308,7 +314,10 @@ fn a_commit_that_a_reset_took_away_is_made_again() -> Answer {
     game.write("src/main.rs", "both\n")?;
     let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
     let went_on = repository.go_on(&solved, false, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(
+        went_on.map_err(|error| told(&error))?,
+        WentOn::ToTheEnd(vec![])
+    );
     assert_eq!(
         game.git(&["log", "-4", "--format=%s"])?,
         "Three\nTwo\nOne\nOurs"
@@ -327,7 +336,7 @@ fn a_commit_that_is_there_is_not_made_again() -> Answer {
     let repository = game.open()?;
     game.write("src/main.rs", "both\n")?;
     commit(&repository, "Another title", &["src/main.rs"])?;
-    assert_eq!(go_on(&repository)?, WentOn::ToTheEnd);
+    assert_eq!(go_on(&repository)?, WentOn::ToTheEnd(vec![]));
     let titles = game.git(&["log", "-4", "--format=%s"])?;
     assert_eq!(titles, "Three\nTwo\nAnother title\nOurs");
 
@@ -344,7 +353,7 @@ fn a_commit_that_is_there_is_not_made_again() -> Answer {
         unsure: None,
     };
     assert_eq!(repository.state(&quiet())?.going_on, Some(one));
-    assert_eq!(go_on(&repository)?, WentOn::ToTheEnd);
+    assert_eq!(go_on(&repository)?, WentOn::ToTheEnd(vec![]));
     assert_eq!(game.read("three")?, "solved\n");
     assert!(!game.folder.join("two").exists());
     Ok(())
@@ -443,11 +452,10 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
             }
             went_on => went_on,
         };
-        assert_eq!(
-            went_on.map_err(|error| told(&error))?,
-            WentOn::ToTheEnd,
-            "{rebases} {skips}"
-        );
+        let went_on = went_on.map_err(|error| told(&error))?;
+        // A rebase leaves nothing of the branch as it was, so the end names what was passed over.
+        let expected: &[&str] = if rebases && skips { &["One"] } else { &[] };
+        assert_eq!(missed(&went_on)?, expected, "{rebases} {skips}");
         let made = if skips {
             "Three\nTwo\nOurs"
         } else {
@@ -459,8 +467,16 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
     Ok(())
 }
 
+/// Returns the titles of the commits that the end names.
+pub(crate) fn missed(went_on: &WentOn) -> Result<Vec<&str>, Box<dyn std::error::Error>> {
+    match went_on {
+        WentOn::ToTheEnd(commits) => Ok(titles(commits)),
+        other => Err(format!("{other:?}").into()),
+    }
+}
+
 /// Returns the question whether a step is done.
-fn question(repository: &Repository) -> Result<OpenStep, Box<dyn std::error::Error>> {
+pub(crate) fn question(repository: &Repository) -> Result<OpenStep, Box<dyn std::error::Error>> {
     match problem(repository.go_on(&[], false, &quiet()))? {
         Problem::IsItDone(step) => Ok(step),
         other => Err(format!("{other:?}").into()),
@@ -506,7 +522,10 @@ fn what_the_person_kept_is_not_undone_a_second_time() -> Answer {
             assert_eq!(repository.state(&quiet())?.going_on, Some(one));
             repository.go_on_after(&step, StepIs::Done, &quiet())
         };
-        assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+        assert_eq!(
+            went_on.map_err(|error| told(&error))?,
+            WentOn::ToTheEnd(vec![])
+        );
         assert_eq!(game.read("keep")?, "1\n");
         assert_eq!(game.read("b")?, "0\n");
         assert_eq!(game.git(&["rev-list", "--count", "HEAD~2..HEAD"])?, "2");
@@ -540,7 +559,10 @@ fn a_twin_of_a_commit_does_not_stand_for_it() -> Answer {
     let repository = game.open()?;
     let step = question(&repository)?;
     let went_on = repository.go_on_after(&step, StepIs::Missing, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(
+        went_on.map_err(|error| told(&error))?,
+        WentOn::ToTheEnd(vec![])
+    );
     assert_eq!(game.read("two")?, "theirs\n");
     assert_eq!(game.read("three")?, "theirs\n");
     Ok(())
@@ -563,14 +585,18 @@ fn a_reset_in_a_rebase_is_asked_about() -> Answer {
         let went_on = repository.go_on_after(&step, answer, &quiet());
         let went_on = went_on.map_err(|error| told(&error))?;
         if answer == StepIs::Done {
-            assert_eq!(went_on, WentOn::ToTheEnd);
+            // The answer was wrong, so the end names the commit.
+            assert_eq!(missed(&went_on)?, ["One"]);
             continue;
         }
         assert!(matches!(went_on, WentOn::Conflicts(files) if files.len() == 1));
         game.write("src/main.rs", "both\n")?;
         let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
         let went_on = repository.go_on(&solved, false, &quiet());
-        assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+        assert_eq!(
+            went_on.map_err(|error| told(&error))?,
+            WentOn::ToTheEnd(vec![])
+        );
         let titles = game.git(&["log", "-4", "--format=%s"])?;
         assert_eq!(titles, "Three\nTwo\nOne\nOurs");
     }
@@ -654,7 +680,10 @@ fn undoing_a_commit_again_leaves_nothing() -> Answer {
     let stopped = problem(repository.go_on(&solved, false, &quiet()))?;
     assert!(matches!(stopped, Problem::NothingToCommit), "{stopped:?}");
     let went_on = repository.skip(false, &Everything, &quiet());
-    assert_eq!(went_on.map_err(|error| told(&error))?, WentOn::ToTheEnd);
+    assert_eq!(
+        went_on.map_err(|error| told(&error))?,
+        WentOn::ToTheEnd(vec![])
+    );
     assert!(!game.folder.join("b").exists());
     Ok(())
 }

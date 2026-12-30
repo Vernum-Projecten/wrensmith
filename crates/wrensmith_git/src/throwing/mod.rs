@@ -25,7 +25,7 @@ use std::path::Path;
 
 use self::aside::Aside;
 pub use self::going_on::{StepIs, WentOn};
-pub use self::leave::{Leaving, LostCommit, ToLeave};
+pub use self::leave::{Leaving, NamedCommit, ToLeave};
 pub use self::left::{LeftBehind, LeftState};
 use self::plan::Plan;
 pub use self::plan::ToThrowAway;
