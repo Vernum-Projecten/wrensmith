@@ -120,6 +120,11 @@ pub struct OpenScene {
     pub(crate) saved: Option<usize>,
     /// What the file had when it was last read or written. Nothing when there is no file.
     pub(crate) disk: Option<Fingerprint>,
+    /// The saves that were taken and of which nobody told yet whether they worked.
+    pub(crate) saving: Vec<(u64, Fingerprint)>,
+    pub(crate) next_save: u64,
+    /// The first save that can still tell something new.
+    pub(crate) first_save: u64,
     pub(crate) forgot_unsaved: bool,
     /// The newest step that left the list because it was full.
     pub(crate) forgotten: StepId,
@@ -153,6 +158,9 @@ impl OpenScene {
             next_step: 1,
             saved: None,
             disk: None,
+            saving: Vec::new(),
+            next_save: 0,
+            first_save: 0,
             forgot_unsaved: false,
             forgotten: StepId(0),
             limits: LIMITS,
@@ -374,7 +382,7 @@ impl OpenScene {
     /// Takes a new text of the file when nothing is unsaved, as one step that can be undone.
     ///
     /// A thing that is the same in both keeps its identity, also when it moved or changed a
-    /// little.
+    /// little. When the file has what the scene has, the unsaved edits are in it already.
     ///
     /// # Errors
     ///
@@ -382,7 +390,7 @@ impl OpenScene {
     pub fn read_again(&mut self, text: &str) -> Result<Done, ReadAgainError> {
         // A broken file stands in the way of nothing.
         let other = Document::read(text)?;
-        if self.has_unsaved_edits() {
+        if self.has_unsaved_edits() && self.document.write() != text {
             return Err(self.unsaved_edits().into());
         }
         self.take_other(text, &other)
@@ -418,6 +426,7 @@ impl OpenScene {
     pub(crate) fn is_saved_as(&mut self, disk: Fingerprint) {
         self.saved = Some(self.done.len());
         self.disk = Some(disk);
+        self.forget_saves();
         self.forgot_unsaved = false;
         self.count_revision();
     }
@@ -443,7 +452,14 @@ impl OpenScene {
     /// Notes that no file has any state of this scene.
     pub(crate) fn is_nowhere(&mut self) {
         (self.saved, self.disk) = (None, None);
+        self.forget_saves();
         self.count_revision();
+    }
+
+    /// Notes that something else is known about the file than what the saves on their way tell.
+    fn forget_saves(&mut self) {
+        self.saving.clear();
+        self.first_save = self.next_save;
     }
 
     /// Makes the next command a step of its own.

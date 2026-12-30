@@ -193,14 +193,33 @@ impl Work<'_> {
         self.close_thing(thing)
     }
 
-    /// Removes a part. The comments that belong to nobody stay.
+    /// Removes a part with its comments. Those that belong to nobody stay.
     pub(crate) fn remove_part(&mut self, thing: ThingId, at: usize) -> Result<(), EditError> {
-        let newline = self.tree.newline;
+        let stays = self.part(thing, at)?.gap.as_str().to_owned();
+        self.cut_part(thing, at, &stays)
+    }
+
+    /// Removes a part, and leaves all comments where it stood.
+    pub(super) fn remove_but_comments(
+        &mut self,
+        thing: ThingId,
+        at: usize,
+    ) -> Result<(), EditError> {
         let part = self.part(thing, at)?;
-        let gap = part.gap.clone();
+        let gap = part.gap.as_str();
+        let needs_gap = has_comment(gap) || !part.lead().is_empty();
+        let gap = if needs_gap { gap } else { "" };
+        let stays = format!("{gap}{}{}", part.lead(), part.trail());
+        self.cut_part(thing, at, &stays)
+    }
+
+    /// Removes a part. When there are comments in `stays`, they take its place.
+    fn cut_part(&mut self, thing: ThingId, at: usize, stays: &str) -> Result<(), EditError> {
+        let newline = self.tree.newline;
+        let gap = self.part(thing, at)?.gap.clone();
         let next = self.thing(thing)?.parts.get(at.saturating_add(1)).cloned();
-        let loose = if has_comment(gap.as_str()) {
-            gap.as_str().trim_end_matches(SPACE).to_owned()
+        let loose = if has_comment(stays) {
+            stays.trim_end_matches(SPACE).to_owned()
         } else {
             String::new()
         };
@@ -211,6 +230,13 @@ impl Work<'_> {
             }
             return self.close_thing(thing);
         };
+        if at == 0 && !loose.is_empty() {
+            let mut frame = self.frame(thing)?;
+            let indent = self.tree.indent_of(thing);
+            let (lead, loose) = (frame.lead.as_str(), loose.trim_start_matches(SPACE));
+            frame.lead = Text::from(format!("{lead}{loose}{newline}{indent}"));
+            self.set_frame(thing, frame)?;
+        }
         next.gap = if at == 0 {
             Text::from(next.gap.as_str().trim_start_matches(SPACE))
         } else if !loose.is_empty() || has_comment(next.gap.as_str()) {

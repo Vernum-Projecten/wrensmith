@@ -49,6 +49,7 @@ impl Work<'_> {
             }
             Edit::RemovePart { things, part } => self.each(things, |work, thing| {
                 let at = work.find_part(thing, part)?;
+                work.check_part_goes(thing, at)?;
                 work.remove_part(thing, at)
             }),
             Edit::ReplacePart { things, part, new } => {

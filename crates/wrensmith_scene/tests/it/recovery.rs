@@ -58,7 +58,7 @@ fn a_scene_comes_back_with_its_list_of_undo() -> Outcome {
     // It still knows what the file had, so a change outside is noticed.
     let path = folder.path().join("a.bsn");
     fs::write(&path, "#A Size(1) // one\n--\n#B\n")?;
-    assert_eq!(look(&path, back.scene.fingerprint())?, Look::Same);
+    assert_eq!(look(&path, &back.scene.known())?, Look::Same);
     Recovery::forget(&folders, FILE)?;
     Recovery::forget(&folders, FILE)?;
     assert_eq!(Recovery::left_behind(&folders)?.len(), 0);
