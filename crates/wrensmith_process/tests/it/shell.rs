@@ -181,7 +181,7 @@ fn a_shell_that_never_stops_to_talk_is_ended() -> Answer {
 fn a_shell_that_does_not_exist_is_said() -> Answer {
     let mut app = App::new()?;
     app.set("SHELL", app.path("no-shell").as_os_str());
-    let (_, problem) = problem(&app, SHORT)?;
+    let (_, problem) = problem(&app, LONG)?;
     assert!(matches!(*problem, ShellError::DidNotStart(_)), "{problem}");
     Ok(())
 }

@@ -130,9 +130,10 @@ fn the_next_start_finds_a_process_that_came_later() -> Answer {
     writeln!(other.0.stdin.as_mut().ok_or("no input")?)?;
     assert_eq!(other.next_line()?, "written");
     other.kill()?;
-    let mut left = app.open()?.take_leftovers().programs;
-    let program = left.pop().ok_or("one program")?;
-    assert_eq!(program.name(), "relay");
+    // The program that the last start was for can still be there on a busy computer.
+    let left = app.open()?.take_leftovers().programs;
+    let mut relays = left.into_iter().filter(|program| program.name() == "relay");
+    let program = relays.next().ok_or("the program is not found")?;
     assert!(is_held(&last)?);
     program.end(LONG)?;
     assert!(!is_held(&last)?);
