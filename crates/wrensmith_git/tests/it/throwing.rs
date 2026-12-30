@@ -686,3 +686,45 @@ fn files_come_back_with_the_filter_that_counts_afterwards() -> Answer {
     }
     Ok(())
 }
+
+/// It has every file when it is asked first, and none later, as when somebody writes in between.
+struct OnlyAtFirst;
+
+impl InCheckpoint for OnlyAtFirst {
+    fn holds(&self, file: &Path, now: &Path) -> bool {
+        file == now
+    }
+}
+
+#[test]
+fn a_new_folder_goes_as_a_whole_or_comes_back_as_it_was() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    for file in ["new/a", "new/in/b", "assets/new"] {
+        game.write(file, file)?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(
+            game.folder.join("new"),
+            std::fs::Permissions::from_mode(0o700),
+        )?;
+    }
+    let before = game.folder.join("new").metadata()?.permissions();
+    let repository = game.open()?;
+    let what = whole(
+        &repository.state(&quiet())?,
+        &["new/a", "new/in/b", "assets/new"],
+    )?;
+    let stopped = problem(throw(&repository, &what, false, &OnlyAtFirst))?;
+    assert!(matches!(stopped, Problem::ChangedMeanwhile(files) if files.len() == 3));
+    assert_eq!(game.read("new/in/b")?, "new/in/b");
+    assert_eq!(game.folder.join("new").metadata()?.permissions(), before);
+
+    throw(&repository, &what, false, &Everything).map_err(|error| told(&error))?;
+    assert!(!game.folder.join("new").exists());
+    assert!(game.folder.join("assets/rock.glb").exists());
+    assert_eq!(repository.state(&quiet())?.files, []);
+    Ok(())
+}

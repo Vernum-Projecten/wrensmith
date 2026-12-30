@@ -12,6 +12,7 @@
 //! - `picking`: the command that makes a commit again after Git was ended
 
 mod aside;
+mod at_once;
 mod going_on;
 mod leave;
 mod left;
@@ -198,9 +199,10 @@ impl Repository {
         checkpoint: &impl InCheckpoint,
         watch: &Watch<'_>,
     ) -> Result<(), GitError> {
-        for path in &plan.leaving {
-            aside.take(path)?;
-        }
+        let lines = plan.contents.iter().map(|lines| &lines.path);
+        let coming = plan.back.iter().chain(lines);
+        let coming = coming.map(|path| path.foreign().raw().as_path()).collect();
+        aside.take_all(&plan.leaving, &coming)?;
         let mut changed = aside.not_in(checkpoint);
         for lines in &plan.contents {
             if aside.content_of(&lines.path)? != lines.old {
@@ -213,14 +215,9 @@ impl Repository {
         aside.remove_empty_folders(&plan.back);
         let paths: Vec<RepoPath> = plan.known.iter().chain(&plan.back).cloned().collect();
         self.reset_in_index(&paths, None, watch)?;
-        let mut taken = Vec::new();
         let whole = plan.back.iter().map(|path| (path, false));
         let lines = plan.contents.iter().map(|lines| (&lines.path, true));
-        for (path, old_rights) in whole.chain(lines) {
-            if !aside.put_in_place(path, old_rights)? {
-                taken.push(path.clone());
-            }
-        }
+        let taken = aside.put_all(&whole.chain(lines).collect::<Vec<_>>())?;
         if !plan.back.is_empty() {
             self.refresh_index(watch)?;
         }
