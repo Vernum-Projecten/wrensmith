@@ -22,7 +22,7 @@ only after that.
 | --- | --- |
 | Handles to move, rotate and scale | `TransformGizmoPlugin`, with world and local space |
 | Camera of the 3D view | The orbit and free cameras of `bevy_camera_controller` |
-| Grid, lights and shapes drawn over the scene | The infinite grid, gizmos and wireframe |
+| Grid, lights and shapes drawn over the scene | Gizmos, wireframe, and the shader of the infinite grid |
 | Selecting in the 3D view | Mesh picking |
 | Values in the inspector | Reflection, with the documentation comments and custom attributes of a type |
 | Reading and changing a running game | The Bevy Remote Protocol |
@@ -54,7 +54,20 @@ needed help:
 - The handles draw with a second camera, so "every 3D camera" also finds that one. Only
   the camera of the game may be marked for the handles.
 
-The rotate and scale handles, the orbit camera and the world grid were not tested yet.
+## What the tools of the view found
+
+Built and looked at on macOS on 30 December 2026, with Bevy 0.20.1 (#93).
+
+- The orbit and free cameras, the handles and the wireframe work. The cameras write their place in
+  each round, so they run only while they move something. Otherwise the view would never rest.
+- The handles move one thing in the world of Bevy. They hold a helper in the middle of the selection
+  here, and what it does becomes a command with undo.
+- `InfiniteGridPlugin` is in `bevy_dev_tools`, which brings sound and Bevy UI into the engine. On Linux
+  the engine would need the sound library of the system. We adapted its shader instead.
+- Bevy has no line around a selected thing. A second camera sees only the selection, and Bevy's
+  `FullscreenMaterial` turns that into a line.
+- Cameras with one target share a texture, and only the first one clears it. A camera that draws over
+  another one needs `CameraMainTextureUsages` of its own.
 
 ## Consequences
 

@@ -67,7 +67,9 @@ impl Group {
                            places: bevy::ecs::system::Query<&Transform>,
                            helper: TransformHelper| {
             let outer = found.iter().filter(|(_, entity)| {
-                let mut around = parents.iter_ancestors(*entity);
+                // What has no place of its own, such as the list of a whole scene, moves nothing.
+                let around = parents.iter_ancestors(*entity);
+                let mut around = around.take_while(|parent| places.contains(*parent));
                 !around.any(|parent| entities.contains(&parent))
             });
             let starts = outer.filter_map(|(thing, entity)| {
@@ -230,7 +232,12 @@ pub(crate) fn duplicate(
 ) -> Vec<ThingId> {
     let things = things.to_vec();
     let command = Command::new(Author::Person, vec![Edit::Duplicate { things }]);
-    let done = run(world, scene, command.named(CommandName::Duplicate), Some(during));
+    let done = run(
+        world,
+        scene,
+        command.named(CommandName::Duplicate),
+        Some(during),
+    );
     let Some(Ok(done)) = done else {
         return Vec::new();
     };

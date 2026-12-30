@@ -139,6 +139,29 @@ there is no picture, a card in the tab says why:
 | The project is not trusted | "Look and decide" |
 | Another scene is in the 3D view | "Show this one" |
 
+The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
+that a key, a menu or an agent can do the same.
+
+| Mouse | What it does |
+| --- | --- |
+| Click | Selects what is in front. The next click at the same place takes what stands behind it |
+| `Shift` and click | Adds a thing to the selection, or takes it out |
+| Drag | Draws a box. Everything in it is selected, also what stands behind something |
+| Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
+| `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
+| `Alt` and drag | Turns the camera around what is under the pointer |
+| Middle button | Slides the camera. In a flat scene the right button does too |
+| Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
+| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed |
+| `Escape` | Takes a box or the drag of a handle back |
+
+- The selection has an orange line with a dark edge around it, also where something stands before it.
+  A light, a camera, and a thing without a body have a mark of the same size at every distance.
+- The camera belongs to the view. Moving it never changes the scene and is no step of undo.
+- Top, Front and the other straight sides show no depth. Turning the camera brings the depth back.
+- Several things turn and scale around their middle. What is inside another selected thing moves
+  with that one. "Local" takes the axes of the thing that was selected last.
+
 **Panels**
 
 - They stand at the left, at the right, at the bottom, and in the middle. The left and right

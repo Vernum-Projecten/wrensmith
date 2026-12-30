@@ -48,11 +48,7 @@ pub(super) fn add_to(app: &mut App) {
         .init_resource::<Speed>()
         .add_systems(
             RunFixedMainLoop,
-            (
-                take_off,
-                run_freecamera_controller,
-                keep_speed,
-            )
+            (take_off, run_freecamera_controller, keep_speed)
                 .chain()
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                 .run_if(resource_equals(Flight(true))),

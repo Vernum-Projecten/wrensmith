@@ -15,7 +15,10 @@ use crate::view::ViewCamera;
 
 fn table() -> Table {
     let far = thing("Far", [20.0, 0.0, -5.0], "");
-    Table::with(&[camera(), thing("Box", [0.0; 3], ""), far], &["Box", "Far"])
+    Table::with(
+        &[camera(), thing("Box", [0.0; 3], ""), far],
+        &["Box", "Far"],
+    )
 }
 
 fn go(table: &mut Table, to: &CameraMove) {
@@ -57,7 +60,10 @@ fn it_goes_to_what_is_selected_and_to_everything() {
     table.select(&["Far"]);
     go(&mut table, &CameraMove::Selection);
     let look = table.look();
-    assert!(look.target.abs_diff_eq(Vec3::new(20.0, 0.0, -5.0), 1e-3), "{look:?}");
+    assert!(
+        look.target.abs_diff_eq(Vec3::new(20.0, 0.0, -5.0), 1e-3),
+        "{look:?}"
+    );
     // The whole cube is in the view, and it fills a good part of it.
     let top = table.in_view(Vec3::new(20.0, 0.5, -4.5)).y;
     let bottom = table.in_view(Vec3::new(20.0, -0.5, -4.5)).y;
@@ -66,7 +72,10 @@ fn it_goes_to_what_is_selected_and_to_everything() {
     go(&mut table, &CameraMove::Everything);
     for place in [Vec3::new(-0.5, 0.5, 0.5), Vec3::new(20.5, -0.5, -5.5)] {
         let place = table.in_view(place);
-        assert!(place.min_element() > 0.0 && place.x < SIZE.x && place.y < SIZE.y, "{place}");
+        assert!(
+            place.min_element() > 0.0 && place.x < SIZE.x && place.y < SIZE.y,
+            "{place}"
+        );
     }
 }
 
@@ -85,16 +94,28 @@ fn a_straight_side_has_no_depth_and_comes_back() {
     for (side, direction) in sides {
         go(&mut table, &CameraMove::Side(side));
         let forward = table.eye().forward();
-        assert!(forward.abs_diff_eq(direction, 1e-3), "{side:?} looks along {forward}");
+        assert!(
+            forward.abs_diff_eq(direction, 1e-3),
+            "{side:?} looks along {forward}"
+        );
         assert!(!has_depth(&mut table), "{side:?}");
         let look = table.look();
-        assert!(look.target.abs_diff_eq(before.target, 1e-2), "{side:?} {look:?}");
-        assert!((look.height / before.height - 1.0).abs() < 1e-2, "{side:?} {look:?}");
+        assert!(
+            look.target.abs_diff_eq(before.target, 1e-2),
+            "{side:?} {look:?}"
+        );
+        assert!(
+            (look.height / before.height - 1.0).abs() < 1e-2,
+            "{side:?} {look:?}"
+        );
     }
     go(&mut table, &CameraMove::Side(ViewSide::Free));
     assert!(has_depth(&mut table));
     let after = table.look();
-    assert!((after.height / before.height - 1.0).abs() < 1e-2, "{after:?}");
+    assert!(
+        (after.height / before.height - 1.0).abs() < 1e-2,
+        "{after:?}"
+    );
 }
 
 #[test]
@@ -104,11 +125,21 @@ fn a_drag_turns_around_what_is_under_the_pointer() {
     let start = table.in_view(corner);
     table.hear(&[alt(true)]);
     let before = table.eye();
-    table.drag(Button::Left, &[start, start + Vec2::new(60.0, 0.0), start + Vec2::new(120.0, 0.0)]);
+    table.drag(
+        Button::Left,
+        &[
+            start,
+            start + Vec2::new(60.0, 0.0),
+            start + Vec2::new(120.0, 0.0),
+        ],
+    );
     table.hear(&[alt(false)]);
     table.rest();
     let after = table.eye();
-    assert!(before.rotation.angle_between(after.rotation) > 0.2, "{after:?}");
+    assert!(
+        before.rotation.angle_between(after.rotation) > 0.2,
+        "{after:?}"
+    );
     let distance = |eye: Vec3| eye.distance(corner);
     let (before, after) = (distance(before.translation), distance(after.translation));
     assert!((before - after).abs() < 1e-2, "{before} {after}");
@@ -164,7 +195,10 @@ fn the_wheel_comes_nearer_to_what_is_under_the_pointer() {
         let after = table.look().height;
         assert!(after < before * 0.8, "{side:?}: {before} {after}");
         let there = table.in_view(corner - Vec3::new(0.05, 0.05, 0.0));
-        assert!(there.distance(place) < 1.0, "{side:?}: {there} is not at {place}");
+        assert!(
+            there.distance(place) < 1.0,
+            "{side:?}: {there} is not at {place}"
+        );
     }
 }
 
@@ -175,7 +209,11 @@ fn it_flies_while_the_right_button_is_down() {
     table.hear(&[letter('w', true)]);
     table.rounds(5);
     assert_eq!(table.eye().translation, start, "the button is up");
-    table.hear(&[letter('w', false), to(SIZE / 2.0), button(Button::Right, true)]);
+    table.hear(&[
+        letter('w', false),
+        to(SIZE / 2.0),
+        button(Button::Right, true),
+    ]);
     table.rounds(3);
     // The first round after a long rest must not jump.
     std::thread::sleep(std::time::Duration::from_millis(300));

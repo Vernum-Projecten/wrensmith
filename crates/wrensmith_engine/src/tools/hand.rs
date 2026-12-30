@@ -233,7 +233,10 @@ fn release(world: &mut World, button: MouseButton, at: Vec2) {
 
 fn roll(world: &mut World, wheel: &MouseWheel, at: Vec2) {
     // The flight takes its speed from the wheel by itself.
-    if matches!(world.resource::<Hand>(), Hand::Flies | Hand::Drags(_) | Hand::Handles) {
+    if matches!(
+        world.resource::<Hand>(),
+        Hand::Flies | Hand::Drags(_) | Hand::Handles
+    ) {
         return;
     }
     let lines = Vec2::new(wheel.x, wheel.y);
@@ -279,7 +282,8 @@ pub(crate) fn zoom(world: &mut World, place: Vec3, factor: f32) {
 /// as far away as what the camera looks at.
 fn place_at(world: &mut World, at: Vec2) -> Vec3 {
     let found = world.run_system_cached_with(find_place, at).ok().flatten();
-    found.or_else(|| now(world).map(|(look, _)| look.target))
+    found
+        .or_else(|| now(world).map(|(look, _)| look.target))
         .unwrap_or_default()
 }
 

@@ -7,7 +7,7 @@
 //! middle of the selection. What it does becomes an edit of the scene, so a whole drag is one step
 //! of undo, and things inside others move right too.
 
-use bevy::app::{App, PostUpdate, Startup, PostStartup};
+use bevy::app::{App, PostStartup, PostUpdate, Startup};
 use bevy::camera::visibility::{RenderLayers, VisibilitySystems};
 use bevy::camera::{
     Camera, CameraMainTextureUsages, CameraOutputMode, ClearColorConfig, Projection, RenderTarget,
@@ -85,6 +85,8 @@ struct Drag {
     scene: PathInProject,
     group: Group,
     gesture: Gesture,
+    /// Whether a copy has to be made before the first move.
+    copies: bool,
     done: Option<Shift>,
     /// The step of undo that it made, once it made one.
     step: Option<StepId>,
@@ -193,7 +195,9 @@ fn place_pivot(world: &mut World, mut seen: Local<Option<(Vec3, Quat)>>) {
         let selected = world.resource::<Selected>();
         let scene = world.resource::<Scenes>().shown();
         let things = scene.map_or_else(Vec::new, |scene| selected.of(scene).to_vec());
-        (!things.is_empty()).then(|| Group::of(world, &things)).flatten()
+        (!things.is_empty())
+            .then(|| Group::of(world, &things))
+            .flatten()
     } else {
         None
     };
@@ -291,28 +295,30 @@ fn move_things(world: &mut World) {
 
 fn begin(world: &mut World) -> Option<Drag> {
     let scene = world.resource::<Scenes>().shown()?.clone();
-    let mut things = world.resource::<Selected>().of(&scene).to_vec();
+    let things = world.resource::<Selected>().of(&scene).to_vec();
     let mut dragging = world.resource_mut::<Dragging>();
     dragging.count = dragging.count.saturating_add(1);
     let gesture = Gesture(OURS | dragging.count);
-    let mut step = None;
-    if super::hand::has_shift(world) {
-        // The copies move, and the things stay where they are.
-        let copies = duplicate(world, &scene, &things, gesture);
-        if !copies.is_empty() {
-            select::select(world, &scene, copies.clone(), SelectHow::Only);
-            things = copies;
-            step = last_step(world, &scene);
-        }
-    }
     let group = Group::of(world, &things)?;
     Some(Drag {
         scene,
         group,
         gesture,
+        copies: super::hand::has_shift(world),
         done: None,
-        step,
+        step: None,
     })
+}
+
+/// Lets copies of the things move from here on. The things stay where they are.
+fn move_copies(world: &mut World, drag: &mut Drag) {
+    let things = world.resource::<Selected>().of(&drag.scene).to_vec();
+    let copies = duplicate(world, &drag.scene, &things, drag.gesture);
+    if let Some(group) = Group::of(world, &copies) {
+        select::select(world, &drag.scene, copies, SelectHow::Only);
+        drag.group = group;
+        drag.step = last_step(world, &drag.scene);
+    }
 }
 
 fn last_step(world: &World, scene: &PathInProject) -> Option<StepId> {
@@ -339,6 +345,9 @@ fn go_on(world: &mut World, mut drag: Drag) -> Drag {
     };
     if drag.done == Some(by) || (drag.done.is_none() && nothing) {
         return drag;
+    }
+    if std::mem::take(&mut drag.copies) {
+        move_copies(world, &mut drag);
     }
     let done = shift(
         world,

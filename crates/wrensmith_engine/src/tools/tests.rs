@@ -10,7 +10,7 @@ use wrensmith_scene::OpenScene;
 
 use super::table::{Table, button, camera, key, shift, thing, to};
 use crate::questions::{change_view, move_things};
-use crate::scene::{self, split_done};
+use crate::scene::{self, Scenes, split_done};
 
 /// Two cubes, and one inside a thing that is turned and moved.
 fn table() -> Table {
@@ -123,6 +123,9 @@ fn shift_moves_a_copy() {
     table.select(&["One"]);
     let before = table.text();
     table.hear(&[shift(true)]);
+    let handle = table.in_view(Vec3::ZERO) + Vec2::new(50.0, 0.0);
+    table.drag(Button::Left, &[handle]);
+    assert_eq!(table.text(), before, "nobody sees a copy at the same place");
     pull(&mut table, Vec3::ZERO, Vec3::X, -1.0);
     table.hear(&[shift(false)]);
     assert!(near(table.place("One").translation(), Vec3::ZERO, 1e-6));
@@ -197,6 +200,33 @@ fn what_is_inside_another_selected_thing_moves_once() {
     table.rounds(2);
     let after = table.place("Inner").translation();
     assert!(near(after, before + Vec3::X, 1e-4), "{before} {after}");
+}
+
+#[test]
+fn everything_at_once_moves() {
+    let mut table = table();
+    let path = table.path.clone();
+    let document = table.app.world().resource::<Scenes>().get(&path);
+    let all = document.expect("a scene").scene.document().all_things();
+    // One of them is the list of the scene, which has no place.
+    assert!(all.len() > 5, "{all:?}");
+    let before = ["One", "Inner"].map(|name| table.place(name).translation());
+    let question = MoveThings {
+        scene: path,
+        things: all
+            .iter()
+            .map(|thing| ThingNumber(thing.number()))
+            .collect(),
+        by: ThingMove::Move(Position::new(0.0, 1.0, 0.0).expect("a way")),
+        space: HandleSpace::World,
+        author: SceneAuthor::Person,
+    };
+    move_things(table.app.world_mut(), &question).expect("they move");
+    table.rounds(2);
+    let after = ["One", "Inner"].map(|name| table.place(name).translation());
+    for (before, after) in before.into_iter().zip(after) {
+        assert!(near(after, before + Vec3::Y, 1e-4), "{before} {after}");
+    }
 }
 
 #[test]

@@ -9,7 +9,7 @@
 
 use bevy::app::{App, PostUpdate};
 use bevy::camera::{Camera, Projection};
-use bevy::color::{Color, Alpha as _};
+use bevy::color::{Alpha as _, Color};
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::query::With;
@@ -18,9 +18,7 @@ use bevy::ecs::system::{Commands, Query, SystemParam};
 use bevy::gizmos::AppGizmoBuilder as _;
 use bevy::gizmos::config::{GizmoConfig, GizmoConfigGroup, GizmoLineConfig};
 use bevy::gizmos::gizmos::Gizmos;
-use bevy::light::gizmos::{
-    LightGizmoColor, LightGizmoConfigGroup, ShowLightGizmo,
-};
+use bevy::light::gizmos::{LightGizmoColor, LightGizmoConfigGroup, ShowLightGizmo};
 use bevy::math::{Isometry3d, Vec3};
 use bevy::reflect::Reflect;
 use bevy::transform::TransformSystems;
@@ -180,7 +178,9 @@ pub(crate) fn unit_at(view: &Camera, eye: &GlobalTransform, place: Vec3) -> Opti
     let here = view.world_to_viewport(eye, place).ok()?;
     let distance = eye.translation().distance(place).max(1e-6);
     let step = distance * 0.01;
-    let there = view.world_to_viewport(eye, place + eye.right() * step).ok()?;
+    let there = view
+        .world_to_viewport(eye, place + eye.right() * step)
+        .ok()?;
     let unit = step / here.distance(there);
     unit.is_finite().then_some(unit)
 }

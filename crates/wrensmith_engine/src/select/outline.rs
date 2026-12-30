@@ -15,8 +15,8 @@ use bevy::asset::embedded_asset;
 use bevy::camera::primitives::Aabb;
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera::{
-    Camera, Camera2d, Camera3d, CameraMainTextureUsages, CameraOutputMode, CameraUpdateSystems, ClearColorConfig,
-    Projection, RenderTarget,
+    Camera, Camera2d, Camera3d, CameraMainTextureUsages, CameraOutputMode, CameraUpdateSystems,
+    ClearColorConfig, Projection, RenderTarget,
 };
 use bevy::color::{Alpha as _, Color, ColorToComponents as _};
 use bevy::core_pipeline::fullscreen_material::{FullscreenMaterial, FullscreenMaterialPlugin};
@@ -36,8 +36,8 @@ use bevy::render::render_resource::{BlendState, ShaderType, TextureUsages};
 use bevy::shader::ShaderRef;
 use bevy::transform::components::Transform;
 
-use super::body::Bodies;
 use super::Selected;
+use super::body::Bodies;
 use crate::scene::{Scenes, ShownScene};
 use crate::view::ViewCamera;
 
@@ -128,7 +128,9 @@ impl FullscreenMaterial for FlatOutline {
     }
 
     fn schedule_configs(system: ScheduleConfigs<BoxedSystem>) -> ScheduleConfigs<BoxedSystem> {
-        system.in_set(Core2dSystems::PostProcess).before(tonemapping)
+        system
+            .in_set(Core2dSystems::PostProcess)
+            .before(tonemapping)
     }
 }
 

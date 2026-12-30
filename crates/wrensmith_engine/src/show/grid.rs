@@ -9,8 +9,8 @@
 
 use bevy::app::{App, Startup, Update};
 use bevy::asset::{Asset, Assets, RenderAssetUsages, embedded_asset};
-use bevy::camera::visibility::{NoFrustumCulling, Visibility};
 use bevy::camera::Camera3d;
+use bevy::camera::visibility::{NoFrustumCulling, Visibility};
 use bevy::color::{Color, LinearRgba};
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::component::Component;
@@ -105,7 +105,10 @@ fn lay(
         Vec3::new(3.0, -1.0, 0.0),
         Vec3::new(-1.0, 3.0, 0.0),
     ];
-    let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD);
+    let mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    );
     let mesh = mesh.with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, triangle);
     let grey = |light, strength| Color::srgba(light, light, light, strength).to_linear();
     let look = GridLook {

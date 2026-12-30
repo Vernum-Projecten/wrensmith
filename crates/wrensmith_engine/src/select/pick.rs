@@ -18,12 +18,12 @@ use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::query::{Or, With, Without};
 use bevy::ecs::system::{In, Query, SystemParam};
 use bevy::light::{DirectionalLight, PointLight, RectLight, SpotLight};
-use bevy::shape::{Aabb3d, RayCast3d};
 use bevy::math::{Rect, Vec2, Vec3};
 use bevy::mesh::skinning::SkinnedMesh;
 use bevy::mesh::{Mesh2d, Mesh3d};
 use bevy::picking::mesh_picking::ray_cast::{MeshRayCast, MeshRayCastSettings, RayCastVisibility};
 use bevy::shape::Ray3d;
+use bevy::shape::{Aabb3d, RayCast3d};
 use bevy::transform::components::GlobalTransform;
 use wrensmith_scene::ThingId;
 
@@ -206,9 +206,8 @@ pub(super) fn things_between(In((one, other)): In<(Vec2, Vec2)>, picker: Picker)
         place.is_ok_and(|place| around.contains(place))
     };
     let bodies = picker.bodies.iter().filter(|(.., visible)| visible.get());
-    let bodies = bodies.map(|(entity, size, place, _)| {
-        (entity, place.transform_point(Vec3::from(size.center)))
-    });
+    let bodies = bodies
+        .map(|(entity, size, place, _)| (entity, place.transform_point(Vec3::from(size.center))));
     let marks = picker.marks.iter();
     let marks = marks.map(|(entity, place, _)| (entity, place.translation()));
     // Looking up the thing of a part takes longer than its place.

@@ -61,7 +61,11 @@ fn shift_selects_one_after_the_other() {
     click(&mut table, side);
     assert_eq!(table.selected(), ["Front"]);
     click(&mut table, Vec2::new(5.0, 5.0));
-    assert_eq!(table.selected(), ["Front"], "a click beside changes nothing");
+    assert_eq!(
+        table.selected(),
+        ["Front"],
+        "a click beside changes nothing"
+    );
 }
 
 #[test]
@@ -76,11 +80,19 @@ fn a_box_finds_what_stands_behind_too() {
     let everything = [SIZE - 2.0, Vec2::splat(2.0)];
     table.hear(&[to(everything[0]), button(Button::Left, true)]);
     table.hear(&[to(everything[1])]);
-    table.hear(&[key(wrensmith_link::message::Key::Named(NamedKey::Escape), true)]);
+    table.hear(&[key(
+        wrensmith_link::message::Key::Named(NamedKey::Escape),
+        true,
+    )]);
     table.hear(&[button(Button::Left, false)]);
     assert_eq!(table.selected().len(), 2, "Escape takes it back");
     table.drag(Button::Left, &everything);
-    assert_eq!(table.selected().len(), 4, "the lamp too: {:?}", table.selected());
+    assert_eq!(
+        table.selected().len(),
+        4,
+        "the lamp too: {:?}",
+        table.selected()
+    );
     table.rest();
 }
 
@@ -92,7 +104,11 @@ fn a_part_of_a_model_selects_its_thing() {
     let mesh = world.resource_mut::<Assets<Mesh>>();
     let mesh = mesh.into_inner().add(Cuboid::from_length(0.5));
     let part = world
-        .spawn((Mesh3d(mesh), Transform::from_xyz(0.0, 2.0, 0.0), ChildOf(side)))
+        .spawn((
+            Mesh3d(mesh),
+            Transform::from_xyz(0.0, 2.0, 0.0),
+            ChildOf(side),
+        ))
         .id();
     table.rounds(3);
     let at = table.in_view(Vec3::new(3.0, 2.0, 0.25));
@@ -107,7 +123,10 @@ fn a_part_of_a_model_selects_its_thing() {
     click(&mut table, Vec2::new(5.0, 5.0));
     table.rounds(1);
     assert!(!is_outlined(&table));
-    assert!(table.app.world().get::<RenderLayers>(part).is_none(), "as it was");
+    assert!(
+        table.app.world().get::<RenderLayers>(part).is_none(),
+        "as it was"
+    );
 }
 
 #[test]

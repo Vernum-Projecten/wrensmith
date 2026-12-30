@@ -176,9 +176,7 @@ fn stand_at(world: &mut World, look: Look, stand: CameraStand) -> Result<(), Ref
         return Ok(());
     }
     let direction = Dir3::new(target - at).map_err(|_same| Refusal::NotUnderstood)?;
-    let turn = Transform::default()
-        .looking_to(direction, Vec3::Y)
-        .rotation;
+    let turn = Transform::default().looking_to(direction, Vec3::Y).rotation;
     let mut cameras = world.query_filtered::<Eye, With<ViewCamera>>();
     let height = cameras
         .single_mut(world)
@@ -205,7 +203,9 @@ fn show_things(world: &mut World, things: &[ThingId]) -> Result<(), Refusal> {
     }
     let body = move |bodies: Bodies| {
         // A sun can stand far away from everything that it shines on.
-        let seen = entities.iter().filter(|entity| bodies.parts(**entity).next().is_some());
+        let seen = entities
+            .iter()
+            .filter(|entity| bodies.parts(**entity).next().is_some());
         let seen: Vec<_> = seen.collect();
         let all: Vec<_> = if seen.is_empty() || !is_whole {
             entities.iter().collect()
@@ -231,7 +231,15 @@ fn show_things(world: &mut World, things: &[ThingId]) -> Result<(), Refusal> {
         };
         let height = camera.height_for(radius);
         let target = body.middle();
-        go(world, Look { target, height, ..look }, side);
+        go(
+            world,
+            Look {
+                target,
+                height,
+                ..look
+            },
+            side,
+        );
     }
     Ok(())
 }
@@ -287,7 +295,11 @@ pub(crate) fn move_things(
 ) -> Result<SceneEdited, Refusal> {
     let scene = &question.scene;
     let scenes = world.resource::<Scenes>();
-    let document = scenes.get(scene).ok_or(Refusal::SceneNotOpen)?.scene.document();
+    let document = scenes
+        .get(scene)
+        .ok_or(Refusal::SceneNotOpen)?
+        .scene
+        .document();
     let things = words::things(&question.things);
     if things.is_empty() || things.iter().any(|thing| document.thing(*thing).is_none()) {
         return Err(Refusal::NoSuchThing);

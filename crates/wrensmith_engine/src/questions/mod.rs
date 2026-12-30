@@ -31,7 +31,9 @@ use crate::trouble::Trouble;
 use reading::Reading;
 pub(crate) use viewing::tell as tell_view;
 #[cfg(test)]
-pub(crate) use viewing::{change as change_view, move_camera, move_things, select as select_things};
+pub(crate) use viewing::{
+    change as change_view, move_camera, move_things, select as select_things,
+};
 
 /// The rounds in which Bevy forgets the files of a project that was closed. It drops them in the
 /// round after the last thing that uses them is gone, and a file with the same name in the next

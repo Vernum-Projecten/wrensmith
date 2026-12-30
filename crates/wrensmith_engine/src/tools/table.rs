@@ -57,10 +57,7 @@ impl Table {
     pub(crate) fn with(things: &[String], cubes: &[&str]) -> Self {
         let mut app = engine();
         let path = PathInProject::try_from("assets/a.bsn".to_owned()).expect("a path");
-        let text = format!(
-            "bevy_ecs::hierarchy::Children [ {} ]",
-            things.join(" -- ")
-        );
+        let text = format!("bevy_ecs::hierarchy::Children [ {} ]", things.join(" -- "));
         let pixels = PixelSize::new(1600, 1200).expect("a size");
         let size = ViewSize::new(pixels, 2.0).expect("a scale");
         input::give(app.world_mut(), &Input::View { size });
@@ -71,7 +68,11 @@ impl Table {
             let mesh = table.app.world_mut().resource_mut::<Assets<Mesh>>();
             let mesh = mesh.into_inner().add(cube);
             let entity = table.entity(table.thing(name));
-            table.app.world_mut().entity_mut(entity).insert(Mesh3d(mesh));
+            table
+                .app
+                .world_mut()
+                .entity_mut(entity)
+                .insert(Mesh3d(mesh));
         }
         table.rounds(4);
         table
@@ -132,7 +133,12 @@ impl Table {
 
     pub(crate) fn text(&self) -> String {
         let scenes = self.app.world().resource::<Scenes>();
-        scenes.get(&self.path).expect("a scene").scene.document().write()
+        scenes
+            .get(&self.path)
+            .expect("a scene")
+            .scene
+            .document()
+            .write()
     }
 
     /// Returns how many steps can be taken back.

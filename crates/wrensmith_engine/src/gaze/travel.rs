@@ -5,12 +5,12 @@
 
 use std::time::Duration;
 
+use bevy::curve::{Curve as _, EaseFunction, EasingCurve};
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
-use bevy::curve::{Curve as _, EaseFunction, EasingCurve};
 use bevy::time::{Real, Time};
 use wrensmith_link::message::ViewSide;
 
@@ -58,7 +58,8 @@ pub(crate) fn go(world: &mut World, to: Look, side: ViewSide) {
     };
     camera.control.current_motion = Default::default();
     let from = camera.look();
-    let keeps = camera.is_without_depth_from(camera.gaze.side) && camera.is_without_depth_from(side);
+    let keeps =
+        camera.is_without_depth_from(camera.gaze.side) && camera.is_without_depth_from(side);
     if !keeps {
         // The way goes through every direction, and only a view with depth looks right then.
         camera.set_look(from, true);

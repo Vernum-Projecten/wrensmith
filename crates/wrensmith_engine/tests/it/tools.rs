@@ -7,16 +7,17 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
-    Amount, Button, CameraMove, CameraStand, ChangeView, HandleSpace, HandleTool, HelperKind, End, Input, Key,
-    Modifiers, MoveCamera, Point, Position, ReadSelection, ReadView, Scroll, Select, SelectHow, SelectWhat,
-    Shading, ThingNumber, ViewChange, ViewSide,
+    Button, CameraMove, CameraStand, ChangeView, End, Event, HandleTool, Input, MoveCamera, Point,
+    Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ThingNumber, Undo,
+    ViewChange, ViewSide,
 };
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, pointer, start, view};
+use crate::app_side::{Outcome, Running, pixel, pointer, start, view};
 use crate::measure::save;
-use crate::project::{Project, deep_scene, flat_scene, place, scene, write_cube};
+use crate::project::{Project, deep_scene, place, scene, write_cube};
 
 const SCENE: &str = "assets/a.bsn";
 
@@ -45,23 +46,33 @@ fn furnished() -> Outcome<String> {
 }
 
 impl Running {
-    fn change(&self, changes: Vec<ViewChange>) -> Outcome {
+    pub(crate) fn change(&self, changes: Vec<ViewChange>) -> Outcome {
         self.ask(ChangeView { changes })?;
         Ok(())
     }
 
-    fn look(&self, to: CameraMove) -> Outcome {
+    pub(crate) fn look(&self, to: CameraMove) -> Outcome {
         self.ask(MoveCamera { to })?;
         Ok(())
     }
 
     fn selection(&self) -> Outcome<Vec<ThingNumber>> {
-        Ok(self.ask(ReadSelection { scene: scene(SCENE) })?.things)
+        Ok(self
+            .ask(ReadSelection {
+                scene: scene(SCENE),
+            })?
+            .things)
     }
 
-    fn select(&self, what: SelectWhat, how: SelectHow) -> Outcome<Vec<ThingNumber>> {
+    pub(crate) fn select(&self, what: SelectWhat, how: SelectHow) -> Outcome<Vec<ThingNumber>> {
         let scene = scene(SCENE);
         Ok(self.ask(Select { scene, what, how })?.things)
+    }
+
+    fn click(&self, x: f32, y: f32) {
+        self.engine.input(pointer(x, y));
+        self.engine.input(button(Button::Left, true));
+        self.engine.input(button(Button::Left, false));
     }
 }
 
@@ -70,6 +81,158 @@ fn button(button: Button, down: bool) -> Input {
 }
 
 /// Saves how each way to look at a scene looks, for a person to judge.
+/// The colour of the line around the selection, as it comes out of the view.
+fn is_line([red, green, blue]: [u8; 3]) -> bool {
+    red > 220 && (120..190).contains(&green) && blue < 90
+}
+
+fn count(picture: &Picture, is_it: fn([u8; 3]) -> bool) -> usize {
+    let pixels = picture.pixels().chunks_exact(4);
+    let colours = pixels.map(|pixel| [pixel[2], pixel[1], pixel[0]]);
+    colours.filter(|colour| is_it(*colour)).count()
+}
+
+/// Two cubes on the ground, seen from the front.
+fn two_cubes(project: &Project) -> Outcome<Running> {
+    write_cube(&project.path("assets"), [0.1, 0.1, 0.6])?;
+    let cube = "bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")";
+    let (left, right) = (place(-1.5, 0.0, 0.0), place(1.5, 0.0, 0.0));
+    let sun = "#Sun bevy_light::directional_light::DirectionalLight";
+    let text = format!(
+        "bevy_ecs::hierarchy::Children [ #Left {cube} {left} -- #Right {cube} {right} -- {sun} {} ]",
+        place(0.0, 5.0, 0.0)
+    );
+    project.write(SCENE, text)?;
+    let running = start(ENGINE)?;
+    running.engine.input(view(640, 400, 1.0));
+    running.open(project)?;
+    running.load(SCENE)?;
+    let place = |x, y, z| Position::new(x, y, z).ok_or("a place");
+    running.look(CameraMove::Stand(CameraStand {
+        at: place(0.0, 0.0, 8.0)?,
+        target: place(0.0, 0.0, 0.0)?,
+    }))?;
+    // Nobody can click a model that is still loading.
+    running.settle()?;
+    Ok(running)
+}
+
+#[test]
+fn a_click_draws_a_line_around_a_model() -> Outcome {
+    let project = Project::new()?;
+    let running = two_cubes(&project)?;
+    assert_eq!(count(&running.settle()?, is_line), 0);
+    // 400 pixels are 6.63 units at this distance, so a unit is 60 pixels.
+    running.click(320.0 + 90.0, 200.0);
+    let picture = running.settle()?;
+    assert_eq!(running.selection()?.len(), 1);
+    let line = count(&picture, is_line);
+    assert!(line > 150, "only {line} pixels");
+    // The cube itself keeps its colour, and the other one has no line.
+    assert!(!is_line(pixel(&picture, 410, 200)));
+    let left = (0..320).flat_map(|x| (0..400).map(move |y| (x, y)));
+    let left = left
+        .filter(|(x, y)| is_line(pixel(&picture, *x, *y)))
+        .count();
+    assert_eq!(left, 0, "at the other cube");
+    running.click(320.0, 20.0);
+    assert_eq!(count(&running.settle()?, is_line), 0);
+    assert!(running.selection()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_handle_moves_a_model_and_one_undo_brings_it_back() -> Outcome {
+    let project = Project::new()?;
+    let running = two_cubes(&project)?;
+    running.change(vec![ViewChange::Tool(HandleTool::Move)])?;
+    running.click(410.0, 200.0);
+    let before = running.settle()?;
+    // The arrow to the right, away from the middle.
+    running.engine.input(pointer(470.0, 200.0));
+    running.settle()?;
+    let pressed = running.engine.input(button(Button::Left, true));
+    // Bevy begins where the pointer is in the round of the press.
+    running.wait_for_picture(pressed, |_| true)?;
+    for step in 1..=12_u8 {
+        let moved = running
+            .engine
+            .input(pointer(470.0 + 5.0 * f32::from(step), 200.0));
+        running.wait_for_picture(moved, |_| true)?;
+    }
+    running.engine.input(button(Button::Left, false));
+    let after = running.settle()?;
+    // A unit further. Its left side was at 380 pixels and is at 440 now.
+    let is_blue = |[red, _, blue]: [u8; 3]| blue > red.saturating_add(20);
+    assert!(
+        is_blue(pixel(&before, 392, 185)),
+        "{:?}",
+        pixel(&before, 392, 185)
+    );
+    assert!(
+        !is_blue(pixel(&after, 392, 185)),
+        "{:?}",
+        pixel(&after, 392, 185)
+    );
+    assert_eq!(running.selection()?.len(), 1);
+    let undone = running.ask(Undo {
+        scene: scene(SCENE),
+    })?;
+    assert!(undone.step.is_some());
+    let back = running.settle()?;
+    assert!(
+        is_blue(pixel(&back, 392, 185)),
+        "{:?}",
+        pixel(&back, 392, 185)
+    );
+    let nothing = running.ask(Undo {
+        scene: scene(SCENE),
+    })?;
+    assert!(
+        nothing.step.is_none(),
+        "the whole drag is one step: {nothing:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_app_hears_what_the_mouse_did() -> Outcome {
+    let project = Project::new()?;
+    let running = two_cubes(&project)?;
+    while running.news().is_some() {}
+    running.click(410.0, 200.0);
+    running.settle()?;
+    let mut heard = Vec::new();
+    while let Some(news) = running.news() {
+        if let News::Event(Event::SelectionChanged { selection, .. }) = news {
+            heard.push(selection.things.len());
+        }
+    }
+    assert_eq!(heard, [1]);
+    Ok(())
+}
+
+/// Every way to look at a scene comes to rest again, so that it costs nothing afterwards.
+#[test]
+fn the_view_rests_with_every_tool() -> Outcome {
+    let project = Project::new()?;
+    let running = two_cubes(&project)?;
+    running.select(SelectWhat::All, SelectHow::Only)?;
+    for tool in [HandleTool::Move, HandleTool::Turn, HandleTool::Scale] {
+        running.change(vec![ViewChange::Tool(tool)])?;
+        running.settle()?;
+    }
+    running.change(vec![ViewChange::Shading(Shading::Unlit)])?;
+    running.settle()?;
+    if running.ask(ReadView {})?.has_wireframe {
+        running.change(vec![ViewChange::Shading(Shading::Wireframe)])?;
+        running.settle()?;
+    }
+    running.look(CameraMove::Side(ViewSide::Top))?;
+    running.settle()?;
+    Ok(())
+}
+
 #[test]
 #[ignore = "it has nothing to fail for"]
 fn pictures_of_the_tools() -> Outcome {

@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Picture, Pulse};
 use wrensmith_link::message::{
-    Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point, ViewSize,
+    Event, Input, InputNumber, Key, LoadScene, Loaded, NamedKey, OpenProject, PixelSize, Point,
+    ViewSize,
 };
 use wrensmith_project::{Build, Folders};
 

@@ -24,7 +24,7 @@ use wrensmith_scene::ThingId;
 
 use crate::pace::Redraw;
 use crate::scene::Scenes;
-pub(crate) use body::{Body, Bodies};
+pub(crate) use body::{Bodies, Body};
 pub(crate) use outline::COLOUR;
 pub(crate) use pick::{Mark, Marks, Picker};
 
@@ -142,7 +142,12 @@ fn once_each(things: Vec<ThingId>) -> Vec<ThingId> {
 }
 
 /// Selects things of a scene that is open.
-pub(crate) fn select(world: &mut World, scene: &PathInProject, things: Vec<ThingId>, how: SelectHow) {
+pub(crate) fn select(
+    world: &mut World,
+    scene: &PathInProject,
+    things: Vec<ThingId>,
+    how: SelectHow,
+) {
     let mut selected = world.resource_mut::<Selected>();
     if selected.change(scene, things, how) {
         world.resource_mut::<Redraw>().ask();
@@ -162,9 +167,7 @@ pub(crate) fn select_at(world: &mut World, at: Vec2, how: SelectHow) {
     let last = selected.clicked.replace(at);
     let is_same = last.is_some_and(|last| last.distance(at) <= SAME_PLACE);
     let before = match selected.of(&scene) {
-        [only] if is_same && how == SelectHow::Only => {
-            found.iter().position(|thing| thing == only)
-        }
+        [only] if is_same && how == SelectHow::Only => found.iter().position(|thing| thing == only),
         _ => None,
     };
     let next = before.map_or(0, |before| before.saturating_add(1));

@@ -24,7 +24,10 @@ fn unlit(table: &Table, of: &bevy::asset::Handle<StandardMaterial>) -> bool {
 fn a_view_without_light_gives_each_material_its_light_back() {
     let mut table = table();
     let add = |table: &mut Table, unlit| {
-        let materials = table.app.world_mut().resource_mut::<Assets<StandardMaterial>>();
+        let materials = table
+            .app
+            .world_mut()
+            .resource_mut::<Assets<StandardMaterial>>();
         materials.into_inner().add(StandardMaterial {
             unlit,
             ..StandardMaterial::default()
