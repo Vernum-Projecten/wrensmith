@@ -130,6 +130,8 @@ The project is large, so everyone has to find their way without a search.
 
 - The interface thread never reads files, waits for a process or runs Git. That
   work runs as a background task whose result comes back as a message.
+- Begin and end a watch on files in the background too. macOS asks its own service for it, and
+  waits for the answer (`docs/research.md`).
 - A task belongs to the view or service that started it, and stops with its
   owner. Work that must finish, such as a save, belongs to a service.
 - Every queue has a limit. Frames use a single slot where a newer frame replaces

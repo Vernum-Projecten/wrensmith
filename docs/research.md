@@ -617,6 +617,10 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   in each new process while `notify` 9.0.1 began to watch a folder: in 18 of 40 processes one
   start died. After the call that begins the watch had returned, 0 of 100 processes lost one.
   With `posix_spawn` none did.
+- To begin or end a watch on files waits for the service of macOS behind `FSEvents`. We measured
+  it on macOS 27.2 on 2026-12-30: 48 processes began four watches each while other builds ran,
+  and 18 of them were not done after 60 seconds. A sample of one showed `FSEventStreamStart`,
+  `FSEventStreamStop` and `FSEventsGetCurrentEventId` waiting for an answer.
 - The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
   `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
   session, and on macOS for its own `setsid`, which is not stable either.
