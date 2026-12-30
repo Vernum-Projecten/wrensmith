@@ -155,10 +155,14 @@ about:
   # The version and the day on which it was made, such as "0.1.0, 2027-01-12".
   version_of: "%{version}, %{day}"
   commit: "Commit"
+  # The app was made from this commit and from changes that are in no commit.
+  changed: "%{commit}, with later changes"
   system: "System"
   graphics_card: "Graphics card"
   # Stands in place of a fact that the app cannot find out.
   not_known: "Not known"
+  # The name of a system, such as Windows.
+  version_not_known: "%{name} (version not known)"
   website: "Website"
   source_code: "Source code"
   licence: "Licence"

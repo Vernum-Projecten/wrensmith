@@ -1193,6 +1193,25 @@ installers have to carry `Inter-LICENSE.txt` and `JetBrainsMono-LICENSE.txt` fro
 Inter and of 2020 for JetBrains Mono, the same as inside the fonts. `LICENSES/OFL-1.1.txt`
 names the font of the website only. No installer exists yet. <https://openfontlicense.org>
 
+### Work of others inside our libraries (2026-12-30)
+
+`cargo-about` reads the licence that a package names, and misses what stands inside it. `clarify` in
+`about.toml` adds a text from the package or from its repository, with a checksum
+(<https://embarkstudios.github.io/cargo-about/cli/generate/config.html>). It only warns when the
+checksum differs, so `scripts/site/build.sh` fails on that warning.
+
+- `gpui-kit-assets` 1.2.0 holds the icons of Lucide (ISC, `LICENSE-LUCIDE`).
+- `bevy_text` 0.20.1 holds a part of Fira Mono (OFL-1.1) with `default_font`. The engine needs it: a text
+  in a scene that names no font is drawn with it, as in the game.
+  <https://github.com/bevyengine/bevy/blob/v0.20.1/CREDITS.md>
+- `bevy_core_pipeline` 0.20.1 holds tables of Tony McMapface (MIT or Apache-2.0), AgX and Blender's
+  Filmic, with `tonemapping_luts`. Its `luts/info.txt` says where they come from. AgX has no licence:
+  <https://github.com/sobotka/AgX/issues/20>, <https://github.com/MrLixm/AgXc/issues/29>.
+- `bevy_anti_alias` 0.20.1 holds the tables of SMAA with `smaa_luts`. The features for the tables of blue
+  noise, of area lights and of `F_AB` (`stbn`, `ltc`, `dfg`) are off, so those are not in the engine.
+- 96 libraries had a licence without the name of a holder. Apache-2.0 asks for no such name, and 74 of them offer
+  it. Thirteen others have the real text in their repository or package. Nine name nobody there either.
+
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
 set them. GPUI Kit uses the same crate, so it adds nothing to the build.

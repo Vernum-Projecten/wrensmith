@@ -4,6 +4,7 @@
 use gpui_kit::SharedString;
 use jiff::Timestamp;
 
+use super::computer::Computer;
 use crate::APP_NAME;
 use crate::language::Text;
 
@@ -18,12 +19,14 @@ const GPUI_KIT: &str = "GPUI Kit";
 pub(super) struct Facts {
     version: SharedString,
     commit: Option<SharedString>,
+    /// Whether the source had changes that are in no commit.
+    is_changed: bool,
     /// The day on which the app was made.
     day: Option<SharedString>,
     bevy: Option<SharedString>,
     gpui_kit: Option<SharedString>,
     /// Nothing until it was read.
-    pub(super) system: Option<SharedString>,
+    system: Option<SharedString>,
     pub(super) graphics_card: Option<SharedString>,
 }
 
@@ -33,11 +36,20 @@ impl Facts {
         Self {
             version: env!("CARGO_PKG_VERSION").into(),
             commit: option_env!("WRENSMITH_COMMIT").map(Into::into),
+            is_changed: option_env!("WRENSMITH_CHANGED").is_some(),
             day: option_env!("WRENSMITH_BUILD_TIME").and_then(day),
             bevy: option_env!("WRENSMITH_BEVY").map(Into::into),
             gpui_kit: option_env!("WRENSMITH_GPUI_KIT").map(Into::into),
             system: None,
             graphics_card: None,
+        }
+    }
+
+    /// Takes over what the system told. Without a card, the one of the window stays.
+    pub(super) fn take(&mut self, computer: Computer) {
+        self.system = Some(computer.system);
+        if computer.graphics_card.is_some() {
+            self.graphics_card = computer.graphics_card;
         }
     }
 
@@ -55,9 +67,13 @@ impl Facts {
             }
             None => self.version.clone(),
         };
+        let mut commit = known(&self.commit);
+        if self.is_changed {
+            commit = Text::new("about.changed").with(&[("commit", commit.as_str())]);
+        }
         [
             (Text::new("about.version").into(), version),
-            (Text::new("about.commit").into(), known(&self.commit)),
+            (Text::new("about.commit").into(), commit),
             (BEVY.into(), known(&self.bevy)),
             (GPUI_KIT.into(), known(&self.gpui_kit)),
             (Text::new("about.system").into(), known(&self.system)),
@@ -89,7 +105,7 @@ fn day(seconds: &str) -> Option<SharedString> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Facts, day};
+    use super::{Computer, Facts, day};
 
     #[test]
     fn a_day_is_read_from_the_seconds() {
@@ -109,6 +125,7 @@ mod tests {
         let facts = Facts {
             version: "1.2.3".into(),
             commit: Some("0123456".into()),
+            is_changed: false,
             day: Some("2026-12-29".into()),
             bevy: Some("0.20.1".into()),
             gpui_kit: Some("1.2.0".into()),
@@ -121,6 +138,40 @@ mod tests {
              GPUI Kit: 1.2.0\nSystem: Ubuntu 26.04, X11, x86-64\n\
              Graphics card: Example Card 9, Vulkan"
         );
+    }
+
+    #[test]
+    fn changes_that_are_in_no_commit_are_said() {
+        let facts = Facts {
+            commit: Some("0123456".into()),
+            is_changed: true,
+            ..Facts::default()
+        };
+        let text = facts.text();
+        assert!(
+            text.contains("Commit: 0123456, with later changes\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn what_the_system_tells_is_shown() {
+        let mut facts = Facts {
+            graphics_card: Some("The card of the window".into()),
+            ..Facts::default()
+        };
+        let mut computer = Computer {
+            system: "macOS 27.2".into(),
+            graphics_card: None,
+        };
+        facts.take(computer.clone());
+        let text = facts.text();
+        assert!(text.contains("System: macOS 27.2\n"), "{text}");
+        assert!(text.ends_with("card: The card of the window"), "{text}");
+
+        computer.graphics_card = Some("Another card".into());
+        facts.take(computer);
+        assert!(facts.text().ends_with("card: Another card"));
     }
 
     #[test]

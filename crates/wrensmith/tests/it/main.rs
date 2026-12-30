@@ -4,6 +4,7 @@
 //! Tests of the app through its windows.
 
 mod about;
+mod commit;
 #[path = "../../examples/pictures/desk.rs"]
 mod desk;
 mod direction;

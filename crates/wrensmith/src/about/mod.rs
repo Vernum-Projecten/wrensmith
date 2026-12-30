@@ -33,6 +33,7 @@ use crate::theme::{self, TextSizes, scaled};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, preferences, window};
+use computer::Computer;
 use facts::Facts;
 
 actions!(
@@ -192,10 +193,7 @@ impl AboutWindow {
                 let read = read.await;
                 // Fails when the window closed in the meantime.
                 drop(this.update(cx, |this, cx| {
-                    this.facts.system = Some(read.system);
-                    if read.graphics_card.is_some() {
-                        this.facts.graphics_card = read.graphics_card;
-                    }
+                    this.facts.take(read);
                     this.reading = None;
                     cx.notify();
                 }));
@@ -310,25 +308,6 @@ impl AboutWindow {
                     .label(Text::new("about.close"))
                     .on_click(close),
             )
-    }
-}
-
-/// What the app asks the system, away from the interface.
-struct Computer {
-    system: SharedString,
-    /// Nothing where GPUI tells it.
-    graphics_card: Option<SharedString>,
-}
-
-impl Computer {
-    fn read(compositor: &str) -> Self {
-        Self {
-            system: computer::system(compositor),
-            #[cfg(target_os = "macos")]
-            graphics_card: computer::graphics_card_of_a_mac(),
-            #[cfg(not(target_os = "macos"))]
-            graphics_card: None,
-        }
     }
 }
 

@@ -84,6 +84,8 @@ async fn the_copied_text_names_no_person_and_no_folder(cx: &mut TestAppContext) 
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     let text = copied.unwrap();
     assert!(text.starts_with("Wrensmith\nVersion: "), "{text}");
+    // The system tells its name after the window is there.
+    assert!(!text.contains("System: Not known"), "{text}");
     assert!(!text.contains(['/', '\\']), "{text}");
     for variable in ["USER", "USERNAME", "HOME", "USERPROFILE"] {
         if let Ok(value) = env::var(variable) {

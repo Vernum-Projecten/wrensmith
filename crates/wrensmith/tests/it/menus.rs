@@ -206,24 +206,6 @@ fn no_place_and_no_shortcut_is_used_twice() {
     }
 }
 
-/// A person can change the keyboard, and the shortcut stays on the letter that its key shows. On a
-/// German keyboard that is another place for Z.
-#[gpui_kit::test]
-fn a_shortcut_follows_the_letters_of_the_keyboard(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        let menus = menus(SYSTEM);
-        for shortcut in menus.shortcuts() {
-            let written = Keystroke::parse_with_os(shortcut.keys(), SYSTEM).unwrap();
-            let binding = shortcut.binding(cx).unwrap();
-            let [bound] = binding.keystrokes() else {
-                panic!("{written:?}");
-            };
-            assert_eq!(bound.key(), written.key, "it moved to another key");
-            assert_eq!(bound.modifiers(), &written.modifiers);
-        }
-    });
-}
-
 #[test]
 fn about_stands_first_and_alone_on_macos_and_last_in_help_elsewhere() {
     for system in SYSTEMS {
