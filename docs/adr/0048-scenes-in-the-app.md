@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# 0047: The app holds the open scenes, and the engine follows
+# 0048: The app holds the open scenes, and the engine follows
 
 Status: proposed, 2026-12-30. Nothing of it is built. Changes point 2 of
 [ADR 0020](0020-commands-and-undo.md), and fills in point 10 of ADR 0046.
@@ -40,6 +40,9 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
    it may send the state of the drag: the numbers of the things with their place, turn and size. It sends
    the next one when the app has taken the last, so nothing piles up. For 5,000 things that is about 275 kB by
    calculation. The app only keeps the newest one, and the inspector shows its values.
+   The state holds what the tool worked out, and never what the world holds afterwards. Time stands still in
+   the edit view (ADR 0046, point 9), so a system that moves things by the clock does nothing there. One that moves
+   them anyway changes only the picture.
 4. **When you let go, the app makes one command of the last state.** That is one step of undo. Escape sends
    nothing and the things go back. The engine keeps its preview until the change from the app is there, so
    nothing jumps. When an agent or a file changes the scene during a drag, that change goes into both at once, and
@@ -56,7 +59,9 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
 7. **A value inside a value that the file leaves out needs the engine.** For `translation.x` in a
    file without `translation`, somebody has to know the other two, and only Bevy's types do. The desk finds out before
    it runs the command, asks the engine for these values, and keeps later commands of that scene waiting.
-   Without an engine it refuses with that reason, and the scene stays as it is. A drag sets whole
+   The question has a time limit, so an engine that hangs does not hold up the scene. Without an engine, or after
+   that time, the command is refused with a code of its own, and the scene stays as it is. The app can then say "The 3D
+   view has to run for this", and an agent can try again. A drag sets whole
    values, so it never asks.
 
 ## When something ends
@@ -91,7 +96,8 @@ follows it, 3.5 in making the edits. A way to the app and back for each picture 
   Each time the text, the steps and the numbers in the app are the same as without the crash, apart from the end of the
   drag.
 - For random edits, undo and files that change, the copy in the engine equals the document after each version.
-- A system in the engine moves and removes things while a scene is saved. The file has none of it.
+- A system in the engine moves and removes things while a scene is saved and during a drag. The file has none of it.
+- An engine that hangs gets the question of point 7. The command is refused in time, and the next one runs.
 - An agent and a person edit in turn, and one list has both.
 
 ## Reasons not to take other ways

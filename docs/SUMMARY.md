@@ -72,4 +72,4 @@
   - [0043: What the terminal lets a program do](adr/0043-terminal.md)
   - [0044: One small crate calls Windows for Ctrl+C](adr/0044-one-crate-with-unsafe.md)
   - [0045: Many small releases up to a stable 1.0.0](adr/0045-many-small-releases.md)
-  - [0047: The app holds the open scenes, and the engine follows](adr/0047-scenes-in-the-app.md)
+  - [0048: The app holds the open scenes, and the engine follows](adr/0048-scenes-in-the-app.md)
