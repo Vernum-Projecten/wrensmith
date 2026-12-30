@@ -11,7 +11,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: night
+  # Trying it on a branch does not stop the run of `main`.
+  group: night-${{ github.ref }}
   cancel-in-progress: true
 
 permissions: {}
