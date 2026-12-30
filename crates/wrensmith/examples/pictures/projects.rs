@@ -16,7 +16,7 @@ use wrensmith::theme::{Brightness, InterfaceSize, Look, set_look};
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, System};
 
-use super::desk::{self, Desk, wait_until};
+use super::desk::{self, Desk, LONG, wait_until};
 use super::{picture, resize};
 
 type Made = Result<(), Box<dyn Error>>;
@@ -60,7 +60,7 @@ impl Scene {
         let (folders, outside) = (desk.folders()?, desk.outside());
         cx.update(|cx| {
             cx.set_reduce_motion(true);
-            wrensmith::open_with(&folders, outside, cx);
+            wrensmith::open_with(&folders, Ok(outside), cx);
         });
         Ok(Self {
             cx,
@@ -84,6 +84,7 @@ impl Scene {
         let mut seen_in = None;
         let cx = std::cell::RefCell::new(&mut self.cx);
         let found = wait_until(
+            LONG,
             || {
                 let cx = cx.borrow_mut();
                 cx.run_until_parked();
@@ -244,7 +245,7 @@ fn computers(to: &Path) -> Made {
         let mut desk = new_desk()?;
         desk.system = system;
         desk.set("PATH", desk.path("tools"));
-        desk.write("os-release", "ID=ubuntu\n")?;
+        desk::write(&desk.path("os-release"), "ID=ubuntu\n")?;
         let mut scene = Scene::open(desk)?;
         scene.wait_for("computer-warning")?;
         if system == System::Linux {
@@ -470,7 +471,7 @@ fn git(to: &Path) -> Made {
 fn missing_part() -> Result<Scene, Box<dyn Error>> {
     let mut desk = new_desk()?;
     desk.system = System::Linux;
-    desk.write("os-release", "ID=ubuntu\n")?;
+    desk::write(&desk.path("os-release"), "ID=ubuntu\n")?;
     #[cfg(unix)]
     desk.script("tools/pkg-config", "[ \"$2\" = alsa ] && exit 1; exit 0")?;
     let folder = desk.game("evolution", "fn main() {}\n")?;

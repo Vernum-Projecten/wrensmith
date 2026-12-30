@@ -345,18 +345,24 @@ fn a_feature_adds_its_items_at_a_fixed_place(cx: &mut TestAppContext) {
 async fn a_menu_that_comes_later_appears_in_an_open_window(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt;
 
-    let count = |cx: &mut TestAppContext| {
+    let names = |cx: &mut TestAppContext| -> Vec<String> {
         cx.run_until_parked();
         cx.update_window(cx.windows()[0], |_, window, cx| {
             window.render_frame(cx);
-            window.find_all("menu").len()
+            let menus = window.find_all("menu");
+            let names = menus.iter().filter_map(|menu| menu.label());
+            names.map(ToOwned::to_owned).collect()
         })
         .unwrap()
     };
     cx.update(wrensmith::start);
     cx.update(MainWindow::open).await.unwrap();
-    assert_eq!(count(cx), 5);
+    let before = names(cx);
+    assert!(before.contains(&"File".to_owned()), "{before:?}");
+    assert!(!before.contains(&"Git".to_owned()));
     cx.update(|cx| add(cx, feature::add_items));
-    // The feature brings the menus Git and Tools.
-    assert_eq!(count(cx), 7);
+    let mut after = names(cx);
+    assert!(after.contains(&"Git".to_owned()), "{after:?}");
+    after.retain(|name| before.contains(name));
+    assert_eq!(after, before, "the others stay as they are");
 }

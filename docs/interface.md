@@ -234,6 +234,9 @@ stand there, with a tooltip.
   list that brings it back at once.
 - Opening a project closes the start screen, and closing the last project brings it back.
 
+A folder inside your home folder is written with `~` on macOS and Linux. On Windows the
+whole path stands there, as in VS Code. You can type `~` on each system.
+
 **A new project** finds a free name by itself, so Enter is enough. What is wrong with a name or folder
 stands below the field while you type. You trust what you just made, so no question follows.
 

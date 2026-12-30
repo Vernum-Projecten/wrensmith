@@ -376,7 +376,8 @@ fn the_layout_button_offers_the_panels_too(cx: &mut TestAppContext) {
     let panels = cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let items = window.find_all_by_role(Role::MenuItem);
-        let console = items.iter().find(|item| item.label() == Some("Tools"));
+        // The row of menus in the window has a "Tools" too, and the open menu comes after it.
+        let console = items.iter().rfind(|item| item.label() == Some("Tools"));
         let at = console.unwrap().bounds().center();
         window.pointer_down(at, MouseButton::Left, cx);
         window.pointer_up(at, MouseButton::Left, cx);

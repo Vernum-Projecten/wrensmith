@@ -11,7 +11,9 @@ use wrensmith_project::Foreign;
 
 use crate::language::Text;
 
-/// Writes a folder for the screen, with `~` for the home folder where shells do that too.
+/// Writes a folder for the screen, with `~` for the home folder on macOS and Linux.
+///
+/// On Windows it is the whole path, as other editors show it there.
 pub(crate) fn folder(path: &Path, home: Option<&Path>) -> SharedString {
     if cfg!(unix)
         && let Some(inside) = home.and_then(|home| path.strip_prefix(home).ok())
@@ -68,11 +70,11 @@ pub(crate) fn ago(then: Timestamp, now: Timestamp) -> SharedString {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
     use jiff::Timestamp;
 
-    use super::{ago, folder, typed};
+    use super::{ago, folder};
 
     #[test]
     fn a_moment_is_written_as_a_person_says_it() {
@@ -94,6 +96,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn the_home_folder_is_short_and_can_be_typed() {
+        use std::path::PathBuf;
+
+        use super::typed;
+
         let home = Path::new("/home/ann");
         for (path, words) in [
             ("/home/ann/games", "~/games"),
@@ -106,6 +112,15 @@ mod tests {
         }
         // The home folder of another user is no folder of this one.
         assert_eq!(typed("~bob/x", Some(home)), PathBuf::from("~bob/x"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_on_windows_shows_its_whole_path() {
+        let home = Path::new(r"C:\Users\Ann");
+        for path in [r"C:\Users\Ann\games", r"\\?\C:\Users\Ann\games"] {
+            assert_eq!(folder(Path::new(path), Some(home)), r"C:\Users\Ann\games");
+        }
     }
 
     #[test]

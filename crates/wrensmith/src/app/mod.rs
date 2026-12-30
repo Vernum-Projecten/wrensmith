@@ -77,19 +77,20 @@ pub fn open_in(folders: &Folders, cx: &mut App) {
 /// Does the same as [`open_in`] on a computer of the caller: which programs there are, and
 /// where the app looks for them.
 ///
-/// The program file in it has to begin with
+/// An error stands for a system that does not say where the app is. The program file in it has
+/// to begin with
 /// [`stand_when_asked`](wrensmith_process::guard::stand_when_asked), as the app does.
-pub fn open_with(folders: &Folders, outside: Outside, cx: &mut App) {
+pub fn open_with(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) {
     begin_in(folders, Some(outside), cx);
 }
 
-fn begin_in(folders: &Folders, outside: Option<Outside>, cx: &mut App) {
+fn begin_in(folders: &Folders, outside: Option<io::Result<Outside>>, cx: &mut App) {
     match process::begin(Some(folders), []) {
         Beginning::HandedOver => {}
         Beginning::AlreadyOpen(why) => already_open::open(why, cx).detach(),
         Beginning::First(begun) => {
             if let Some(outside) = outside {
-                connect_tools(folders, Ok(outside), cx);
+                connect_tools(folders, outside, cx);
             }
             begun.connect(cx);
             MainWindow::open(cx).detach();

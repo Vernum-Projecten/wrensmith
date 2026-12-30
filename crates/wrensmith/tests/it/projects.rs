@@ -4,20 +4,24 @@
 //! From the first start to a built game, with real files, real Cargo and real Git on a computer of
 //! the test (FST-1, FST-2, FST-3, PRJ-2, PRJ-3, PRJ-4, GIT-6, DSK-5, DSK-9).
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use std::{fs, io};
 
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, ElementId, MouseButton, OwnedMenu, OwnedMenuItem, Role,
     TestAppContext, VisualTestContext, Window, px, size,
 };
+use wrensmith::Outside;
 use wrensmith::theme::{InterfaceSize, Look, set_look};
-use wrensmith_project::ProjectRoot;
 use wrensmith_project::recent::RecentFile;
+use wrensmith_project::{ProjectRoot, readable};
 
-use crate::desk::{Desk, wait_until, write};
+use crate::desk::{Desk, LONG, wait_until, write};
+
+/// Enough for the disk and the window of a busy computer, where no program has to end.
+const SOON: Duration = Duration::from_secs(40);
 
 const MAIN: &str = "fn main() { bevy::run() }\n";
 
@@ -37,9 +41,13 @@ fn new_desk() -> Desk {
 }
 
 fn start(desk: &Desk, cx: &mut TestAppContext) {
+    start_with(desk, Ok(desk.outside()), cx);
+}
+
+fn start_with(desk: &Desk, outside: io::Result<Outside>, cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     cx.update(wrensmith::start);
-    let (folders, outside) = (desk.folders().unwrap(), desk.outside());
+    let folders = desk.folders().unwrap();
     cx.update(|cx| {
         cx.set_reduce_motion(true);
         wrensmith::open_with(&folders, outside, cx);
@@ -74,6 +82,7 @@ fn wait_for(
     let cx = std::cell::RefCell::new(cx);
     let mut found = None;
     wait_until(
+        SOON,
         || step(&cx.borrow_mut()),
         || {
             let windows = cx.borrow_mut().windows();
@@ -100,9 +109,19 @@ fn wait_id(id: impl Into<ElementId>, cx: &mut TestAppContext) -> AnyWindowHandle
 
 /// Waits until a screen reader finds a text in a window.
 fn wait_words(text: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
+    wait_words_for(SOON, text, cx)
+}
+
+/// Waits for a text that comes when another program did its work, such as Cargo.
+fn wait_work(text: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
+    wait_words_for(LONG, text, cx)
+}
+
+fn wait_words_for(limit: Duration, text: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
     let mut found = None;
     let cell = std::cell::RefCell::new(&mut *cx);
     wait_until(
+        limit,
         || step(&cell.borrow_mut()),
         || {
             let cx = &mut cell.borrow_mut();
@@ -116,10 +135,19 @@ fn wait_words(text: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
     found.unwrap_or_else(|| panic!("{text} never came: {:?}", all_words(cx)))
 }
 
+/// Writes a folder as the app shows it: with `~` where the system has that.
+fn shown(desk: &Desk, folder: &Path) -> String {
+    match folder.strip_prefix(desk.home()) {
+        Ok(inside) if cfg!(unix) => format!("~/{}", inside.display()),
+        _ => readable(folder).display().to_string(),
+    }
+}
+
 /// Goes on until this is so.
 fn wait_so(what: &str, cx: &mut TestAppContext, is_so: impl Fn(&mut TestAppContext) -> bool) {
     let cell = std::cell::RefCell::new(&mut *cx);
     let came = wait_until(
+        SOON,
         || step(&cell.borrow_mut()),
         || is_so(&mut cell.borrow_mut()),
     );
@@ -232,13 +260,13 @@ fn a_new_project_is_built_after_two_decisions(cx: &mut TestAppContext) {
     let desk = new_desk();
     start(&desk, cx);
     click("new-project", cx);
-    wait_words("~", cx);
+    wait_words(&shown(&desk, &desk.games()), cx);
     click("create", cx);
     let window = wait_id("project", cx);
     let folder = desk.games().join("my-game");
     assert!(folder.join("Cargo.toml").is_file() && folder.join("AGENTS.md").is_file());
     // There is no network here, so the build cannot get Bevy, and says what to do.
-    wait_id("build-again", cx);
+    wait_work("The build failed", cx);
     let said = words(window, cx);
     assert!(
         said.iter().any(|text| text == "The build failed"),
@@ -246,13 +274,13 @@ fn a_new_project_is_built_after_two_decisions(cx: &mut TestAppContext) {
     );
     assert!(!said.iter().any(|text| text.contains("not trusted")));
     assert_eq!(cx.windows().len(), 1, "the start screen went away");
-    let has_repository = wait_until(|| step(cx), || folder.join(".git").is_dir());
+    let has_repository = wait_until(LONG, || step(cx), || folder.join(".git").is_dir());
     assert!(has_repository);
     // The app agrees to the repository that it made itself.
     act(window, "wrensmith::CloseProject", cx);
-    wait_words("my-game, ~", cx);
+    wait_words(&format!("my-game, {}", shown(&desk, &folder)), cx);
     open_folder(&folder, cx);
-    let window = wait_id("build-again", cx);
+    let window = wait_work("The build failed", cx);
     let has_note = look(window, cx, |window| !window.find_all("note-git").is_empty());
     assert_eq!(has_note, Some(false));
     assert!(file_menu(cx).contains(&"my-game".to_owned()));
@@ -299,7 +327,7 @@ fn nothing_of_a_project_runs_before_it_is_trusted(cx: &mut TestAppContext) {
     // The trap works, so what is above says something.
     click("ask-about-trust", cx);
     click("trust", cx);
-    assert!(wait_until(|| step(cx), ran));
+    assert!(wait_until(LONG, || step(cx), ran));
     assert!(!folder.join("git-ran").exists());
     fs::write(folder.join("go"), "").unwrap();
     cx.quit();
@@ -330,7 +358,7 @@ fn a_file_that_cannot_be_read_keeps_the_button_off(cx: &mut TestAppContext) {
             .is_some_and(|it| it.disabled() != Some(true))
     });
     click("trust", cx);
-    wait_words("The game is built", cx);
+    wait_work("The game is built", cx);
 }
 
 /// The build has a real part that is not finished, so nothing here depends on the speed.
@@ -343,12 +371,12 @@ fn a_build_can_be_stopped_and_goes_on_while_the_app_is_used(cx: &mut TestAppCont
     open_folder(&folder, cx);
     click("trust", cx);
     let window = wait_words("Building the game for the first time", cx);
-    wait_words("of 4 parts", cx);
+    wait_work("of 4 parts", cx);
     // The start screen comes back, and shows how far the build is.
     act(window, "wrensmith::ShowProjects", cx);
     let home = wait_id("home", cx);
     assert_ne!(home, window);
-    wait_words("herd, ~", cx);
+    wait_words(&format!("herd, {}", shown(&desk, &folder)), cx);
     assert!(words(home, cx).iter().any(|text| text.contains("parts")));
     // Opening it again brings its window to the front.
     press(home, "enter", cx);
@@ -357,10 +385,10 @@ fn a_build_can_be_stopped_and_goes_on_while_the_app_is_used(cx: &mut TestAppCont
     });
     assert_eq!(cx.windows().len(), 2);
     click("stop", cx);
-    wait_words("The build is stopped", cx);
+    wait_work("The build is stopped", cx);
     fs::write(folder.join("go"), "").unwrap();
     click("build-again", cx);
-    wait_words("The game is built", cx);
+    wait_work("The game is built", cx);
 }
 
 #[gpui_kit::test]
@@ -375,7 +403,7 @@ fn each_project_has_a_window_and_after_the_last_comes_the_start_screen(cx: &mut 
         }
         open_folder(&folder, cx);
         click("open-without-trust", cx);
-        windows.push(wait_words(&format!("~/games/{name}"), cx));
+        windows.push(wait_words(&shown(&desk, &folder), cx));
         // Each has its own, and the start screen goes.
         let count = windows.len();
         wait_so("one window for each", cx, |cx| cx.windows().len() == count);
@@ -480,14 +508,14 @@ fn a_project_that_changed_what_it_starts_asks_again(cx: &mut TestAppContext) {
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);
-    wait_words("The game is built", cx);
+    wait_work("The game is built", cx);
     write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
     click("build-again", cx);
-    wait_words("have changed since you trusted it. Look at them", cx);
+    wait_work("have changed since you trusted it. Look at them", cx);
     click("look-again", cx);
     wait_words("The programs that this project can start have changed", cx);
     click("trust", cx);
-    wait_words("The game is built", cx);
+    wait_work("The game is built", cx);
     // The person takes it back, and it does not build any more.
     let window = wait_id("project", cx);
     act(window, "wrensmith::StopTrusting", cx);
@@ -511,14 +539,14 @@ fn a_missing_tool_is_named_and_the_build_starts_when_it_is_there(cx: &mut TestAp
     wait_id("computer-warning", cx);
     open_folder(&folder, cx);
     click("trust", cx);
-    wait_words("Not found: alsa", cx);
+    wait_work("Not found: alsa", cx);
     assert!(!folder.join("target").exists());
     // The person installs it, and comes back to the window.
     desk.script("tools/pkg-config", "exit 0").unwrap();
     let window = wait_id("project", cx);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
-    wait_words("The game is built", cx);
+    wait_work("The game is built", cx);
 }
 
 #[gpui_kit::test]
@@ -648,16 +676,16 @@ fn git_that_would_start_something_new_waits_for_an_answer(cx: &mut TestAppContex
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);
-    let window = wait_words("The game is built", cx);
-    let has_note = |cx: &mut TestAppContext| !words(window, cx).join(" ").contains("Git");
-    assert!(has_note(cx), "Git starts nothing here");
+    let window = wait_work("The game is built", cx);
+    let said = words(window, cx).join("\n");
+    assert!(!said.contains("Git"), "Git starts nothing here: {said}");
     act(window, "wrensmith::CloseProject", cx);
     wait_id("projects", cx);
     let text = "[core]\n\trepositoryformatversion = 0\n\tfsmonitor = \"touch git-ran\"\n";
     fs::write(&config, text).unwrap();
     open_folder(&folder, cx);
     // The project is still trusted, so it builds without a question.
-    wait_words("The game is built", cx);
+    wait_work("The game is built", cx);
     for answer in ["enter", "allow"] {
         let window = click("look-at-git", cx);
         wait_id("allow-git", cx);
@@ -702,12 +730,13 @@ fn a_build_ends_with_its_window(cx: &mut TestAppContext) {
     open_folder(&folder, cx);
     click("trust", cx);
     let beat = || fs::read_to_string(folder.join("beat")).unwrap_or_default();
-    assert!(wait_until(|| step(cx), || !beat().is_empty()));
+    assert!(wait_until(LONG, || step(cx), || !beat().is_empty()));
     let window = wait_id("stop", cx);
     act(window, "wrensmith::CloseProject", cx);
     let mut last = (beat(), std::time::Instant::now());
     // It stands still for many times as long as one beat.
     let stands_still = wait_until(
+        LONG,
         || step(cx),
         || {
             if beat() != last.0 {
@@ -727,7 +756,7 @@ fn a_shell_that_does_not_answer_is_told(cx: &mut TestAppContext) {
     desk.asks_the_system = true;
     desk.script("shell", "exit 1").unwrap();
     start(&desk, cx);
-    wait_words("Your terminal settings are not complete here", cx);
+    wait_work("Your terminal settings are not complete here", cx);
     desk.script("shell", "for command; do :; done\neval \"$command\"")
         .unwrap();
     let window = wait_id("message", cx);
@@ -739,8 +768,23 @@ fn a_shell_that_does_not_answer_is_told(cx: &mut TestAppContext) {
     });
 }
 
+/// This happens on each system, for example on a Linux without `/proc`.
 #[gpui_kit::test]
 fn an_app_that_can_start_nothing_says_so(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start_with(&desk, Err(io::ErrorKind::NotFound.into()), cx);
+    wait_words("Wrensmith cannot start other programs", cx);
+    let folder = desk.game("herd", MAIN).unwrap();
+    open_folder(&folder, cx);
+    // Git cannot say where the settings of the person are, so nobody can judge the project.
+    wait_words("The project cannot be opened", cx);
+    assert!(!folder.join("target").exists());
+}
+
+/// Only macOS needs the file of the app for every program.
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn an_app_that_was_moved_says_so(cx: &mut TestAppContext) {
     let desk = Desk::new("not/there".into()).unwrap();
     let folder = desk.game("herd", MAIN).unwrap();
     start(&desk, cx);

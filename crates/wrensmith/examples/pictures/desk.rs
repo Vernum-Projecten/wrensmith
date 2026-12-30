@@ -13,10 +13,10 @@ use std::time::Duration;
 use wrensmith::Outside;
 use wrensmith_build::computer::Places;
 use wrensmith_process::{Environment, Setup};
-use wrensmith_project::{Build, Folders, Surroundings, System};
+use wrensmith_project::{Build, Folders, Surroundings, System, readable};
 
 /// Longer than the shell of this computer needs. It only runs out when something is wrong.
-const LONG: Duration = Duration::from_secs(180);
+pub(crate) const LONG: Duration = Duration::from_secs(180);
 
 pub(crate) struct Desk {
     real: PathBuf,
@@ -34,8 +34,9 @@ impl Desk {
     pub(crate) fn new(helper: PathBuf) -> io::Result<Self> {
         let folder = tempfile::tempdir()?;
         let mut desk = Self {
-            // The system names the folder of a project in this way, and macOS has a link here.
-            real: fs::canonicalize(folder.path())?,
+            // The system names a folder in this way, and macOS has a link here. No variable of
+            // Windows has the sign that it puts before it.
+            real: readable(&fs::canonicalize(folder.path())?).into_owned(),
             _folder: folder,
             helper,
             variables: Vec::new(),
@@ -137,6 +138,7 @@ impl Desk {
         }
     }
 
+    #[cfg(unix)]
     pub(crate) fn write(&self, name: &str, text: &str) -> io::Result<()> {
         write(&self.path(name), text)
     }
@@ -189,9 +191,13 @@ pub(crate) fn write(file: &Path, text: &str) -> io::Result<()> {
 }
 
 /// Asks `is_there` until it is so, while threads and programs of the computer do their work.
-/// `step` lets the app go on.
-pub(crate) fn wait_until(mut step: impl FnMut(), mut is_there: impl FnMut() -> bool) -> bool {
-    let end = std::time::Instant::now() + LONG;
+/// `step` lets the app go on, and `limit` is for when something is wrong.
+pub(crate) fn wait_until(
+    limit: Duration,
+    mut step: impl FnMut(),
+    mut is_there: impl FnMut() -> bool,
+) -> bool {
+    let end = std::time::Instant::now() + limit;
     loop {
         step();
         if is_there() {

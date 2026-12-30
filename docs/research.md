@@ -1030,6 +1030,11 @@ The page about Cursor stands at an address of Grok, because the address of Curso
 Claude Code reads `AGENTS.md` by itself when there is no `CLAUDE.md`, since version 2.1.277. So a new
 project gets one file for all tools. <https://code.claude.com/docs/en/memory>
 
+### How a folder is written
+
+VS Code writes the home folder as `~` on macOS and Linux, and never on Windows. Read on 2026-12-30 in
+[`labels.ts`](https://github.com/microsoft/vscode/blob/main/src/vs/base/common/labels.ts). We do the same.
+
 ### Recent projects in the systems
 
 Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
