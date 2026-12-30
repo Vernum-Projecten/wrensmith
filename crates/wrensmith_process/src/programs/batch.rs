@@ -31,7 +31,7 @@ pub(super) fn check(file: &Path, arguments: &[OsString]) -> Result<(), StartErro
 /// `cmd.exe`. Those two are refused.
 /// <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd>
 #[cfg(any(windows, test))]
-pub(super) fn line(file: &str, arguments: &[String]) -> Result<String, StartError> {
+pub(crate) fn batch_line(file: &str, arguments: &[String]) -> Result<String, StartError> {
     use std::fmt::Write as _;
     let refused = || StartError::Batch(file.into());
     let mut line = format!("\"\"{file}\"");
@@ -79,7 +79,7 @@ mod tests {
     #[test]
     fn every_argument_stands_between_quotes_in_the_terminal() -> Result<(), StartError> {
         assert_eq!(
-            line(
+            batch_line(
                 r"C:\Program Files\claude.cmd",
                 &strings(&["a & calc", "", r"C:\my game\", "^|<>"])
             )?,
@@ -91,7 +91,7 @@ mod tests {
     proptest! {
         #[test]
         fn nothing_can_leave_its_quotes(argument in ".{0,30}") {
-            if let Ok(line) = line("a.cmd", std::slice::from_ref(&argument)) {
+            if let Ok(line) = batch_line("a.cmd", std::slice::from_ref(&argument)) {
                 prop_assert_eq!(line.matches('"').count(), 6);
                 prop_assert!(!line.contains(['%', '\n', '\r']));
             } else {

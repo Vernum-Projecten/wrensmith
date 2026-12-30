@@ -181,7 +181,7 @@ Source: <https://github.com/jbuehler23/jackdaw>, read at commit `dd278df`.
 | `bevy_skein` | 0.7.0 | Bevy components set in Blender, supports 0.20 |
 | `rmcp` | 3.17.1 | Rust MCP SDK |
 | `alacritty_terminal` | 0.26.0 | Terminal state |
-| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025, so check its upkeep |
+| `portable-pty` | 0.9.0 | Pseudo-terminals. Last release February 2025. Not used, because it starts the program by itself |
 
 ### Libraries for files, logs and a second start
 
@@ -852,9 +852,9 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `windows-registry` 0.101.0 (2026-11-30, MIT or Apache-2.0, by Microsoft) reads the present
   environment. GPUI Kit already brings it.
   <https://docs.rs/windows-registry/0.101.0/windows_registry/>
-- `alacritty_terminal` 0.26.0 (Apache-2.0) is only used by the tests here. It adds variables
-  to the environment of the app and cannot remove one, and on Windows it starts one line of
-  text without quoting the program.
+- `alacritty_terminal` 0.26.0 (Apache-2.0) opens ConPTY for us on Windows. It adds variables
+  to the environment of the app and cannot remove one, and it starts one line of text without
+  quoting the program, so we quote that line.
 - Nushell runs `a; b` and shows only the result of the last one, unless `print` writes it.
   <https://www.nushell.sh/book/thinking_in_nu.html> We ran Nushell 0.118.0 and fish 4.10.0
   on macOS: with `echo` the first mark was missing in Nushell, and with `print` its answer was
@@ -887,6 +887,101 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - A process in a job starts its children in the same job, unless it uses WMI. When the last
   handle to the job closes, the system ends them all.
   <https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects>
+
+## The terminal
+
+Read on 2026-12-30.
+
+What other terminals let a program do, by their own documentation:
+
+| Terminal | Writing to the clipboard (OSC 52) | Reading it | Telling the title back (CSI 21 t) | Page |
+| --- | --- | --- | --- | --- |
+| xterm | Off | Off | Off | <https://invisible-island.net/xterm/manpage/xterm.html> |
+| Alacritty | On | Off | Not in its core | <https://alacritty.org/config-alacritty.html> |
+| kitty | On | Asks | Not read | <https://sw.kovidgoyal.net/kitty/conf/> |
+| Ghostty | On | Asks | Off | <https://ghostty.org/docs/config/reference> |
+| WezTerm | On | Off | Not read | <https://wezterm.org/escape-sequences.html> |
+| iTerm2 | A setting | Asks each time | Not read | <https://iterm2.com/documentation-preferences-general.html> |
+
+- xterm lets a program change the title. kitty can ask before a link opens (`allow_hyperlinks ask`),
+  and does not by default. Both are on the pages above.
+- Ghostty asks before a paste with the end of a line, unless the program knows pasted text. We do the
+  same. Windows Terminal has a question for more than 5 KiB.
+  <https://learn.microsoft.com/en-us/windows/terminal/customize-settings/interaction>
+- The sequences themselves: <https://invisible-island.net/xterm/ctlseqs/ctlseqs.html>, and the
+  keyboard of kitty: <https://sw.kovidgoyal.net/kitty/keyboard-protocol/>. We use its first level,
+  which tells keys apart that were the same, such as `Escape` and `Alt`.
+- macOS drops what a program wrote to a terminal when it ended and nobody read it for about a second.
+  We measured it on macOS 27.2: after 0.3 seconds all 1000 bytes were there, after 3 seconds none. While
+  someone else has the terminal open the words stay, and the program is not gone until they are read.
+- A program inherits which signals are ignored, and a shell without job control ignores `SIGINT` for
+  what it starts with `&`. A signal with a handler gets its usual answer back at `exec`.
+  <https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html>
+- The speed of our terminal, measured on 2026-12-30 with `--release --example speed` on an Apple M5 Pro
+  with macOS 27.2, while other builds kept the computer busy. The window had 190 columns and 50 lines,
+  and no screen:
+
+  | What | Result |
+  | --- | --- |
+  | A program that writes 200 MB without a pause | 39 to 70 MB in a second |
+  | Frames meanwhile | 500 to 700 in a second, so more than any screen shows |
+  | Drawing one frame | 0.9 ms in the middle, 1.3 ms at the 95th of 100. The graphics card is not in it |
+  | Memory with the full history | 70 to 80 MB more than an app without a terminal |
+  | From Ctrl+C to the end of the program | 8 to 11 ms |
+  | At rest | No frame. 15 to 36 ms of the processor in 10 seconds, most of it the look at all processes every 5 seconds |
+- A sign can have any number of marks above it. Unicode calls 30 enough for every language, so more are
+  left out. <https://www.unicode.org/reports/tr15/#Stream_Safe_Text_Format>
+- GPUI gives text to a screen reader with `TextRun`. It says new lines through a live region.
+  <https://gpui.rs/docs/app/accessibility/>
+- GPUI Kit's `TestInput` ends the composing of an input method "while retaining its text". So a click
+  in the terminal sends the unfinished word. <https://gpui-kit.com/docs/test/>
+- `vte` 0.15 writes a sequence that it does not know to the log at the level `debug`. The logs of the
+  app only take events of our own crates, so that text stays out of them.
+- `ClosePseudoConsole` waits before Windows 11 24H2 (build 26100) until the output is read, and
+  Microsoft says to read on in another thread. Since then it returns at once, and the
+  program may still write and save its work.
+  <https://learn.microsoft.com/en-us/windows/console/closepseudoconsole>
+- `alacritty_terminal` 0.26 puts its reader and that call into one value, so we take the reader out
+  before it is dropped. It panics when Windows refuses a size, cannot start a program stopped, and does
+  not close its copies of the two pipes.
+- `portable-pty` 0.9.0 would drain and resize better. It cannot pass the line of a batch file as it
+  is, switches on two flags of ConPTY that Microsoft does not document, and writes the command line
+  to the log when a start fails. Its last release is from February 2025.
+- An empty screen that is cleared leaves an empty line above it in `alacritty_terminal`. Windows clears
+  the screen before the first word of each program, so we skip that.
+- `alacritty_terminal` 0.26 asks Windows for a `conpty.dll` before it uses the one of the system.
+  Windows looks in the folder of the app, its own folders, the current folder and `PATH`.
+  <https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order>
+- `alacritty_terminal` 0.26.0 moves the view when lines go up in a part of the screen that begins below
+  the first line, even past the oldest line. Drawing then ends the thread in a debug build, and reads a
+  wrong line in a release build. Alacritty repaired it on 20 December 2026, and no release has it yet.
+  We put the view back until then.
+  <https://github.com/alacritty/alacritty/commit/32edde84f56b3706ae7f3734e4cc7b0824462b0b>
+- A program can delete half of a wide sign, and four parts of `alacritty_terminal` 0.26.0 trust that both
+  halves are there. Drawing the cursor, moving in the text and copying look before the first column and
+  end the thread ([9140](https://github.com/alacritty/alacritty/issues/9140)). The search goes round
+  without an end, which
+  [a commit of 20 December](https://github.com/alacritty/alacritty/commit/407c3980a89f5e938d0bc3facfa2222fe0af2a79)
+  repairs in part. We found another endless search in ordinary use: a wide sign that starts below the lowest
+  line that you see. Copying a line can also add a sign of the line before it
+  ([9052](https://github.com/alacritty/alacritty/issues/9052)). Both reports are closed, and the code was the
+  same on 30 December 2026. Our guard keeps the halves together.
+- Alacritty takes no text or code that an AI made, and that includes reports of a fault.
+  <https://github.com/alacritty/alacritty/blob/master/CONTRIBUTING.md>
+- On Windows a program inherits that Ctrl+C is ignored, and a program in a process group of its own
+  begins that way. `SetConsoleCtrlHandler(NULL, FALSE)` ends it for a process and what it starts after.
+  <https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler>
+  Microsoft calls it when
+  [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/WindowsTerminal/main.cpp)
+  starts, and in [`node-pty`](https://github.com/microsoft/node-pty/blob/main/src/win/conpty.cc) for each
+  terminal. A
+  [test of VS Code](https://github.com/microsoft/vscode/blob/main/copilot_shim/tests/conpty.rs) says that a
+  test runner needs it too. `portable-pty` 0.9.0 and `alacritty_terminal` do not call it.
+- We found no library on crates.io with a safe function for that call on 30 December 2026. `ctrlc` 3.5.4
+  only adds a handler, which programs do not inherit. `winsafe` 0.0.29 does not have the call. So
+  `wrensmith_console` makes it with [`windows-sys`](https://docs.rs/windows-sys/0.101.0/windows_sys/) 0.101.0 (MIT
+  or Apache-2.0, by Microsoft), which `polling` and `rustix` use already
+  ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 
 ## AI models on the user's own computer
 
@@ -1441,6 +1536,17 @@ in with their own account.
   <https://developers.figma.com/docs/figma-mcp-server/rate-limits-access/>
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
+
+## Pictures and reports with a pull request
+
+Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
+[how to add one](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request)
+and [the reference](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts).
+
+- A pull request has an Artifacts tab with reports in Markdown or HTML, each for one commit. It is a
+  public preview and can change. Each person turns it on under Feature preview.
+- `github/gh-pr-artifact` 0.5.1 is GitHub's own extension (MIT), and works with `gh` 2.0 and later.
+- An artifact has nothing to do with the artifacts of GitHub Actions, which are files of a run.
 
 ## Still to verify
 

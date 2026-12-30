@@ -81,16 +81,16 @@ mod launch;
 mod programs;
 mod records;
 mod request;
+mod terminal;
 
 pub use ending::Ended;
 pub use environment::{Environment, EnvironmentProblem, Origin, ShellError, Source};
 pub use find::{FindError, FoundProgram, running_programs};
 pub use launch::{EndError, Input, Kept, KeptText, Output, Pipe, PipeWriter};
-pub use programs::{
-    Adopted, ForTerminal, Programs, Protection, Running, Setup, StartError, TerminalError,
-};
+pub use programs::{Programs, Protection, Running, Setup, StartError};
 pub use records::{Leftover, Leftovers};
 pub use request::{
     DecidedBy, Folder, NotForGit, NotTrusted, Program, ProjectCommand, RequestError, Start,
     TrustProof, UserChoice, Word,
 };
+pub use terminal::{InTerminal, TerminalInput, TerminalOutput, TerminalSize};

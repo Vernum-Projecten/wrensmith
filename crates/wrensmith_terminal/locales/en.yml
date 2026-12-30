@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# The English texts of the terminal. "Add a language" in CONTRIBUTING.md explains the format.
+
+terminal:
+  menu:
+    copy: "Copy"
+    paste: "Paste"
+    select_all: "Select all"
+    # Selecting text with the arrow keys instead of the mouse.
+    mark: "Select with the keyboard"
+    find: "Find…"
+    open_link: "Open a link…"
+    # Forgets the lines above the part that is shown.
+    forget: "Forget the lines above"
+  state:
+    # %{name} is what runs in the terminal, such as a shell.
+    starting: "%{name} starts…"
+    # A program tells with a number how it ended. Zero means that all went well.
+    ended: "%{name} ended"
+    ended_with: "%{name} ended with code %{code}"
+    stopped: "%{name} was stopped"
+    could_not_start: "%{name} could not start"
+    start_again: "Start again"
+    try_again: "Try again"
+    # Shown when a program takes no text for so long that new text is thrown away.
+    deaf: "The program does not read. What you type now is lost."
+    # Shown while the arrow keys select text.
+    marking: "Arrow keys move, Shift selects, Enter copies, Escape ends"
+  why:
+    # %{program} is the name or the path of a program.
+    not_found: "%{program} is not installed, or it is not in a folder of PATH."
+    in_the_project: "The only %{program} lies in the project, so it is not used."
+    not_a_program: "%{program} is not a program."
+    no_folder: "The folder %{folder} does not exist."
+    app_moved: "Wrensmith was moved or updated. Close it and start it again."
+    refused: "The system did not start it: %{reason}"
+    other: "%{reason}"
+  find:
+    label: "Find in the terminal"
+    next: "Next, further down"
+    previous: "Previous, further up"
+    close: "Close the search"
+    none: "Nothing found"
+    # Such as "3 of 12".
+    count: "%{current} of %{count}"
+    # Shown while none of them is selected.
+    found: "%{count} found"
+    # There are more than could be counted.
+    many: "%{current} of more than %{count}"
+  paste:
+    title: "Paste text that runs at once?"
+    text: "This text has the end of a line in it, so what stands before it runs without a further key."
+    paste: "Paste and run"
+    cancel: "Cancel"
+    too_long_title: "This text is too long to paste"
+    too_long: "A terminal takes 16 MB at most. Give the program a file instead."
+    close: "Close"
+  link:
+    title: "Open this address?"
+    which: "Which address do you want to open?"
+    text: "A program wrote it in the terminal. It goes to %{host}."
+    open: "Open in the browser"
+    copy: "Copy the address"
+    cancel: "Cancel"
+    none_title: "There is no address to open"
+    none: "No web address or mail address is on the screen now."
+  reader:
+    # Said by a screen reader about the terminal itself.
+    help: "Terminal. Shift+F6 leaves it."

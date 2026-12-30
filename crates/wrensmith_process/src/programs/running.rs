@@ -103,7 +103,7 @@ impl Drop for Running {
 }
 
 /// Ends a program at once, without waiting for it.
-pub(super) fn end_in_the_background(life: &Arc<Life>) {
+pub(crate) fn end_in_the_background(life: &Arc<Life>) {
     if matches!(life.stage(), Stage::Gone(_)) {
         return;
     }

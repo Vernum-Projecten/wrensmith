@@ -93,7 +93,13 @@ fn nothing_of_a_program_shows_in_a_debug_text() -> Answer {
         .argument(Word::fixed("arguments"))
         .argument(secret())
         .set("OTHER_KEY", secret());
-    let ready = programs.for_terminal(start.clone())?;
+    let size = wrensmith_process::TerminalSize {
+        columns: 80,
+        lines: 24,
+        width: 0,
+        height: 0,
+    };
+    let ready = programs.start_in_terminal(start.clone(), size)?;
     let running = programs.start(start)?;
     let output = running.output().ok_or("no output")?;
     assert!(output.wait_for_the_end(LONG));

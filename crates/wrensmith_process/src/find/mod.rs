@@ -72,7 +72,33 @@ pub(crate) fn find(
             let path = app.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
             at(&path, &endings)
         }
+        Which::Shell => shell(environment, &endings, project),
     }
+}
+
+#[cfg(unix)]
+fn shell(
+    environment: &Environment,
+    endings: &[String],
+    _project: Option<&Path>,
+) -> Result<FoundProgram, FindError> {
+    let shell = crate::environment::shell_of_the_user(environment);
+    // POSIX has a shell at this place on every system.
+    at(shell.as_deref().unwrap_or(Path::new("/bin/sh")), endings)
+}
+
+/// <https://learn.microsoft.com/en-us/powershell/scripting/whats-new/migrating-from-windows-powershell-51-to-powershell-7>
+#[cfg(windows)]
+fn shell(
+    environment: &Environment,
+    endings: &[String],
+    project: Option<&Path>,
+) -> Result<FoundProgram, FindError> {
+    let part_of_windows = r"System32\WindowsPowerShell\v1.0\powershell.exe";
+    in_path("pwsh", endings, environment, project).or_else(|_not_installed| {
+        let folder = crate::environment::folder_of_windows(environment);
+        at(&folder.join(part_of_windows), endings)
+    })
 }
 
 fn at(path: &Path, endings: &[String]) -> Result<FoundProgram, FindError> {

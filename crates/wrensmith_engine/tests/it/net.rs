@@ -169,12 +169,13 @@ fn starts_again(running: &Running) -> Outcome {
     let next = start(ENGINE)?;
     let size = next.engine.input(view(64, 64, 1.0));
     let opened = block_on(next.engine.open_again(&state, &suspects, LONG));
-    opened.project.ok_or("no project")??;
+    let project = opened.project.ok_or("no project")?;
+    next.explain("open the project again", project)?;
     let [(good, answer)] = opened.scenes.as_slice() else {
         return Err("only the other scene".into());
     };
     assert_eq!(*good, scene("assets/good.bsn"));
-    answer.clone()?;
+    next.explain("load the good scene again", answer.clone())?;
     next.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     Ok(())
 }

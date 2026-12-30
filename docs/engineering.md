@@ -45,6 +45,7 @@ flowchart TB
   DESK["wrensmith_desktop"]
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
+  CON["wrensmith_console"]
   BUILD["wrensmith_build"]
   GIT["wrensmith_git"]
   SCENE["wrensmith_scene"]
@@ -71,6 +72,7 @@ flowchart TB
   CHK --> PRJ
   BL --> PRJ
   PROC --> PRJ
+  PROC --> CON
   APP --> PRJ
   APP --> PROC
   APP --> BUILD
@@ -112,6 +114,8 @@ flowchart TB
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
   workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
   the app.
+- `wrensmith_console` holds one call to Windows, and is the only crate with `unsafe` code. Only
+  `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,
   which `wrensmith_desktop` uses too.

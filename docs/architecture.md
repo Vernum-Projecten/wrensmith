@@ -171,10 +171,30 @@ panel covers. While a panel changes size, the last picture fills it until the ne
 
 ### Agent terminal
 
-A terminal panel runs the vendor's CLI in a pseudo-terminal with the project as
-its working directory. The starting point is the terminal of condr, listed
-in the [reuse map](reuse.md), on the core of Alacritty
-([ADR 0003](adr/0003-run-vendor-clis.md)).
+The crate `wrensmith_terminal` is built, and the main window does not show it yet. Its panel runs any
+program in a pseudo-terminal, unchanged, and knows no tool by name
+([ADR 0003](adr/0003-run-vendor-clis.md), [ADR 0043](adr/0043-terminal.md)). The core is
+`alacritty_terminal`.
+
+```mermaid
+flowchart LR
+  PROG["Program"] -->|bytes| OUT["Thread that reads"]
+  OUT -->|16 buffers of 16 KiB| SCREEN["Thread with the screen"]
+  SCREEN -->|one frame after each drawn one| PANEL["Panel"]
+  PANEL -->|keys, mouse, paste, size| SCREEN
+  SCREEN -->|bytes| IN["Thread that writes"]
+  IN --> PROG
+```
+
+- **Speed.** The window draws a finished frame and never waits for the program. When all buffers are
+  full, the program waits. A terminal that nobody sees makes no frames, and one at rest has only
+  threads that sleep.
+- **Memory.** At most 10,000 older lines are kept, or fewer in a very wide window, so that they take at
+  most 60 MB. Marks above letters and addresses have a limit of 32 MB together.
+- **States.** `State` is starting, running, ended with a code, or could not start with the reason.
+  `TerminalEvent` also tells that a program is busy, went quiet or rang the bell. A terminal cannot
+  know that a program waits for an answer. The hooks of a tool can, and they belong to its adapter.
+- **Text stays here.** The text of a terminal is never written to a file or a log.
 
 An adapter describes each CLI: how to find it, how to read its version, how to
 register an MCP server, and how it reports that it is working, waiting or finished.
@@ -332,11 +352,16 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   Such programs share a list of at most one second old, so together they read at most one each
   second. A list takes about 7 ms on a Mac with 490 processes. While someone waits for programs
   to end, lists are read more often. Nothing is read while nothing runs.
-- **Terminal.** `alacritty_terminal` starts its program itself. `Programs::for_terminal` gives
-  it the same program, arguments and environment, and `Programs::adopt` ends that program
-  with the app. It uses `fork` on macOS too, and we cannot change that without a copy of our
-  own. The danger is over when the first watch on files has begun, so the app begins that watch
-  and waits for it before it opens a terminal.
+- **Terminal.** `Programs::start_in_terminal` starts a program in a pseudo-terminal, with the same
+  checks, environment and end as any other. On macOS and Linux it opens the terminal with `rustix`, and
+  asks a program to end with `SIGHUP`, as a terminal does when its window closes. On Windows
+  `alacritty_terminal` opens ConPTY. An app that a script started with `&` ignores Ctrl+C, and its
+  programs in a terminal do not. On macOS the app keeps the terminal open until the program ended,
+  because the system drops words that nobody read within a second. The program sees `TERM=xterm-256color`, and no variable of the
+  terminal that Wrensmith itself was started from. Names that begin like a terminal, such as `KITTY_`,
+  go by a rule, and a short list has the others. Settings such as `KITTY_CONFIG_DIRECTORY` stay.
+- **Closing a terminal on Windows.** Before Windows 11 24H2, closing waits until somebody has read all
+  that the program still writes. So one thread closes and another one reads.
 
 What it does not do:
 
@@ -346,8 +371,8 @@ What it does not do:
   - A subreaper (`PR_SET_CHILD_SUBREAPER`) becomes the parent of what its descendants leave
     behind. The guard cannot do it for our programs, because they are children of the app. The
     app itself would then get every such process, also the browser that a tool opened, and could
-    not tell which program it came from. It would have to collect them all, beside GPUI Kit and
-    the terminal, which collect their own. And when the app is killed they go to the next
+    not tell which program it came from. It would have to collect them all, beside GPUI Kit,
+    which collects its own. And when the app is killed they go to the next
     parent, so the guard still does not know them.
   - A control group holds everything that a program starts. An app of a user may only make one
     through `systemd`, which not every Linux has. It would also end what a tool leaves running
@@ -359,17 +384,14 @@ What it does not do:
 
   So all systems with a guard keep the same promise. A program that needs more gets its own
   decision.
-- The terminal collects its own program. After that program ended, its session is lost when
-  all processes in it were replaced by new ones within 3 seconds, because a look comes every 2
-  seconds and may use a list that is 1 second old.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when
   the app and its guard are both killed.
 - An app that is killed in the moment between a start and writing it down leaves that program
   running.
 - On Windows, a program without a window does not hear that it is asked to end. A program in
-  the terminal joins its job just after its start there, so a child from before that moment
-  stays outside. The terminal gives its program every variable of the app, and
-  `ForTerminal::left_out` names the ones that should have gone.
+  the terminal joins its job just after its start there. The app then looks for what it already
+  started and puts that into the job too. Only something whose parent is gone by then stays outside. A
+  variable cannot be left out there, so it is empty.
 
 ### Opening, making and building a project
 
@@ -549,6 +571,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
+| `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
@@ -556,7 +579,7 @@ sequenceDiagram
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
-| `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |
+| `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |
 | `wrensmith_task` | Tasks, their states and their proof | No |
