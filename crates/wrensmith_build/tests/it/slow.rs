@@ -91,14 +91,14 @@ fn every_template_passes_cargo_check_with_and_without_dev() -> Answer {
                 .set("CARGO_BUILD_WARNINGS", Word::fixed("deny"));
             runs(&programs, start).map_err(|error| format!("{}: {error}", template.id()))?;
         }
-        check_crates(project.root().folder())?;
+        check_crates(&template, project.root().folder())?;
     }
     Ok(())
 }
 
 /// The crates of Windows and the ones that draw hand values of the system to each other. With two
 /// versions of one of them, a game does not build or has everything twice.
-fn check_crates(project: &Path) -> Answer {
+fn check_crates(template: &Template, project: &Path) -> Answer {
     let lock = std::fs::read_to_string(project.join("Cargo.lock"))?;
     let names = lock.lines().filter_map(|line| line.strip_prefix("name = "));
     let names: Vec<&str> = names.map(|name| name.trim_matches('"')).collect();
@@ -111,11 +111,12 @@ fn check_crates(project: &Path) -> Answer {
         "bevy_ecs",
     ] {
         let count = names.iter().filter(|found| **found == name).count();
-        assert_eq!(count, 1, "{name} in {}", project.display());
+        assert_eq!(count, 1, "{name} in the template {}", template.id());
     }
     let mut ours: Vec<&str> = names;
     ours.retain(|name| name.starts_with("wrensmith"));
-    assert_eq!(ours, ["wrensmith_bsn", "wrensmith_loader"]);
+    let expected = ["wrensmith_bsn", "wrensmith_loader"];
+    assert_eq!(ours, expected, "in the template {}", template.id());
     Ok(())
 }
 
