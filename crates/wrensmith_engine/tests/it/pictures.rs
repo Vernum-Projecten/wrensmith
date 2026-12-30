@@ -6,8 +6,8 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wrensmith_link::app::Picture;
-use wrensmith_link::message::{Input, InputNumber};
+use wrensmith_link::app::{News, Picture};
+use wrensmith_link::message::{Event, Input, InputNumber, ReasonCode};
 
 use crate::ENGINE;
 use crate::app_side::{
@@ -246,6 +246,10 @@ fn a_still_scene_with_a_bit_of_everything_rests() -> Outcome {
     running.settle();
     thread::sleep(Duration::from_secs(2));
     assert!(running.engine.picture().is_none(), "something changes");
-    assert!(running.news().is_none(), "the engine makes all of it");
+    while let Some(News::Event(Event::Problem { reason, .. })) = running.news() {
+        let code = reason.map(|reason| reason.code);
+        // A computer without a graphics card hears that at the start.
+        assert_eq!(code, Some(ReasonCode::DrawnByTheProcessor));
+    }
     Ok(())
 }

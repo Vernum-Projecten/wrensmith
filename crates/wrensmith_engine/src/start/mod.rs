@@ -34,8 +34,8 @@ pub const BEVY: &str = "0.20.1";
 /// How long the app may take to let the engine in.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 
-/// How long the last message of a crash gets to leave the process.
-const LAST_WORDS: Duration = Duration::from_millis(200);
+/// How long the app may take to hear why the engine stops.
+const LAST_WORDS: Duration = Duration::from_secs(1);
 
 /// What a process returns when it ends for another reason, the number of `ExitCode::FAILURE`.
 const FAILED: i32 = 1;
@@ -180,8 +180,8 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
 /// Dropping the link would say goodbye, and the app would take that for a good end.
 fn crash(link: &Link, why: Trouble) -> ! {
     error!("the engine stops: {}", why.text);
-    if link.tell(why.into_event(None)).is_ok() {
-        thread::sleep(LAST_WORDS);
+    if link.tell(why.into_event(None)).is_ok() && !link.flush(LAST_WORDS) {
+        warn!("the app does not hear why");
     }
     #[expect(
         clippy::exit,

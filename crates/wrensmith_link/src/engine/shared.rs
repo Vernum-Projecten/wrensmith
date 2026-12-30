@@ -15,7 +15,7 @@ use crate::app::MOST_QUESTIONS;
 use crate::channel::Stream;
 use crate::message::{AnyQuestion, Event, Input, InputNumber, Leaving, Refusal};
 use crate::picture::Numbered;
-use crate::queue::Queue;
+use crate::queue::{Next, Queue};
 use crate::wire::{Rubbish, write_body};
 
 /// The most messages that wait for the main loop. After that, the app has to wait.
@@ -56,10 +56,18 @@ pub(super) enum Incoming {
 
 /// What goes to the app.
 pub(super) enum Outgoing {
-    Answer { number: u64, answer: Box<dyn Body> },
-    Refusal { number: u64, refusal: Refusal },
+    Answer {
+        number: u64,
+        answer: Box<dyn Body>,
+    },
+    Refusal {
+        number: u64,
+        refusal: Refusal,
+    },
     Event(Event),
     Pong(u64),
+    /// Goes nowhere. The writer closes it when everything before it is out.
+    Mark(Arc<Queue<()>>),
     Goodbye(Leaving),
 }
 
@@ -166,6 +174,13 @@ impl Shared {
     pub(super) fn answer(&self, number: u64, answer: Outgoing) {
         self.open().remove(&number);
         self.outbox.put_always(answer);
+    }
+
+    /// Waits until everything that was said so far is with the app. Returns whether it is.
+    pub(super) fn flush(&self, limit: Duration) -> bool {
+        let mark = Arc::new(Queue::new(1));
+        self.outbox.put_always(Outgoing::Mark(Arc::clone(&mark)));
+        matches!(mark.take_within(limit), Next::Item(()))
     }
 
     /// Says goodbye, and waits until that is written.

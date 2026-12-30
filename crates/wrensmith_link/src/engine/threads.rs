@@ -127,6 +127,11 @@ fn write_messages(shared: &Shared) {
             Outgoing::Refusal { number, refusal } => write_refusal(&mut writer, *number, refusal),
             Outgoing::Event(event) => writer.write(Kind::Event, 0, event),
             Outgoing::Pong(number) => writer.write_empty(Kind::Pong, *number),
+            Outgoing::Mark(mark) => {
+                shared.connection.messages.wait_until_read();
+                mark.put_always(());
+                Ok(())
+            }
             Outgoing::Goodbye(why) => {
                 let written = writer.write(Kind::Goodbye, 0, why);
                 shared.connection.messages.wait_until_read();

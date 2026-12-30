@@ -251,6 +251,13 @@ impl Link {
         );
     }
 
+    /// Waits until the app has everything that was said so far, at most for this time. Returns
+    /// whether it has. Call it before the process ends without a goodbye.
+    #[must_use]
+    pub fn flush(&self, limit: Duration) -> bool {
+        self.shared.flush(limit)
+    }
+
     /// Says goodbye with a reason, and waits up to a second until the app has it.
     pub fn leave(self, why: Leaving) {
         self.shared.leave(why, LAST_WORDS);

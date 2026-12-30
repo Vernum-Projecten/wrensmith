@@ -364,3 +364,24 @@ fn a_busy_engine_hears_who_ended_the_connection() -> Outcome {
     drop(app);
     Ok(())
 }
+
+#[test]
+fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
+    let (link, app) = meet()?;
+    assert!(link.flush(LONG), "nothing waits");
+    // The app reads nothing, so in the end the engine cannot get rid of its news.
+    let text = Text::new("x".repeat(4000))?;
+    let (file, reason) = (None, None);
+    let event = Event::Problem { file, text, reason };
+    while link.tell(event.clone()).is_ok() {}
+    assert!(!link.flush(Duration::from_millis(50)));
+    let messages = app.messages;
+    let reader = thread::spawn(move || {
+        let mut reader = Reader::new(&messages, LARGEST_MESSAGE);
+        while reader.read().is_ok() {}
+    });
+    assert!(link.flush(LONG));
+    drop(link);
+    reader.join().expect("no panic");
+    Ok(())
+}
