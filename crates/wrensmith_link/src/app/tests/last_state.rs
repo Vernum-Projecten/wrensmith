@@ -6,8 +6,8 @@ use proptest::prelude::{Just, Strategy, prop, prop_assert, prop_assert_eq, prop_
 use crate::app::LastState;
 use crate::app::last_state::Ended;
 use crate::message::{
-    AnyQuestion, CloseProject, CloseScene, InputNumber, LoadScene, OpenProject, PathInProject,
-    ProjectFolder, Question as _, Refusal, UnsavedEdits,
+    AnyQuestion, CloseProject, CloseScene, HideScene, InputNumber, LoadScene, OpenProject,
+    PathInProject, ProjectFolder, Question as _, Refusal, ShowScene, UnsavedEdits,
 };
 
 fn scene(name: &str) -> PathInProject {
@@ -16,6 +16,16 @@ fn scene(name: &str) -> PathInProject {
 
 fn load(name: &str) -> AnyQuestion {
     LoadScene { scene: scene(name) }.into_any()
+}
+
+fn show(name: &str, more: u32) -> AnyQuestion {
+    ShowScene {
+        scene: scene(name),
+        version: 1,
+        more,
+        piece: vec![1, 2, 3].into(),
+    }
+    .into_any()
 }
 
 fn close(name: &str) -> AnyQuestion {
@@ -175,6 +185,29 @@ fn a_scene_is_a_suspect_until_a_picture_shows_it_or_some_time_went_by() {
     assert!(state.is_fresh(3));
     state.settle(&[3]);
     assert!(suspects(&state).is_empty() && !state.is_fresh(3));
+}
+
+/// The app holds the scenes then, and the engine draws one of them.
+#[test]
+fn a_scene_in_pieces_is_a_suspect_from_its_first_piece() {
+    let mut state = LastState::default();
+    state.asks(1, &open("game"));
+    answered(&mut state, 1, Ended::Worked);
+    state.asks(2, &show("a", 1));
+    state.asks(3, &show("a", 0));
+    assert_eq!(suspects(&state), ["a"]);
+    assert!(!state.answered(2, Ended::Worked), "one more has to come");
+    assert_eq!(suspects(&state), ["a"]);
+    assert!(state.answered(3, Ended::Worked));
+    state.settle(&[3]);
+    assert_eq!((scenes(&state), suspects(&state)), (vec!["a"], vec![]));
+    state.asks(4, &show("b", 0));
+    assert_eq!(suspects(&state), ["b"]);
+    answered(&mut state, 4, Ended::Worked);
+    assert_eq!(scenes(&state), ["b"], "it takes the place of the other one");
+    state.asks(5, &HideScene {}.into_any());
+    answered(&mut state, 5, Ended::Worked);
+    assert_eq!(scenes(&state).len(), 0);
 }
 
 #[test]

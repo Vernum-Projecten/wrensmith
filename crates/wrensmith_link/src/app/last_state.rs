@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use crate::message::{
     AnyQuestion, CloseScene, InputNumber, LoadScene, PathInProject, ProjectFolder, Refusal,
-    ViewSize, WorkFolder,
+    SceneBytes, ShowScene, ViewSize, WorkFolder,
 };
 
 /// What is open in the engine, as far as the app knows.
@@ -177,9 +177,20 @@ impl LastState {
             AnyQuestion::OpenProject(_)
             | AnyQuestion::CloseProject(_)
             | AnyQuestion::LoadScene(_)
-            | AnyQuestion::CloseScene(_) => self.add(Step::Asked {
+            | AnyQuestion::CloseScene(_)
+            | AnyQuestion::HideScene(_) => self.add(Step::Asked {
                 number,
                 question: question.clone(),
+                ended: None,
+            }),
+            // The scene itself stays out, because it can be large.
+            AnyQuestion::ShowScene(question) => self.add(Step::Asked {
+                number,
+                question: AnyQuestion::ShowScene(ShowScene {
+                    scene: question.scene.clone(),
+                    piece: SceneBytes::default(),
+                    ..*question
+                }),
                 ended: None,
             }),
             // These change nothing about what is open.
@@ -225,12 +236,16 @@ impl LastState {
         for step in &self.steps {
             self.after.take(step);
         }
-        let (AnyQuestion::LoadScene(question), Ended::Worked) = (question, how) else {
-            return false;
+        let scene = match (question, how) {
+            (AnyQuestion::LoadScene(question), Ended::Worked) => question.scene,
+            (AnyQuestion::ShowScene(question), Ended::Worked) if question.more == 0 => {
+                question.scene
+            }
+            _ => return false,
         };
         self.fresh.push(Fresh {
             question: number,
-            scene: question.scene,
+            scene,
             proof: None,
         });
         true
@@ -299,6 +314,14 @@ impl Open {
             (AnyQuestion::LoadScene(question), Some(Ended::Worked)) => {
                 self.load(&question.scene).open = true;
             }
+            // A crash in the middle of its pieces is also the reason of this scene.
+            (AnyQuestion::ShowScene(question), None) => self.load(&question.scene).loading = true,
+            (AnyQuestion::ShowScene(question), Some(Ended::Worked)) if question.more == 0 => {
+                // The engine has a copy of one scene only.
+                self.load(&question.scene).open = true;
+                self.scenes.retain(|scene| scene.path == question.scene);
+            }
+            (AnyQuestion::HideScene(_), Some(Ended::Worked)) => self.scenes.clear(),
             (AnyQuestion::CloseScene(question), Some(Ended::Worked)) => {
                 self.scenes.retain(|scene| scene.path != question.scene);
             }
