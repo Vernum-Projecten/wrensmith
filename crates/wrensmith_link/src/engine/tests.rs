@@ -176,6 +176,8 @@ fn a_wait_for_the_next_picture_ends_in_time() -> Outcome {
 fn an_app_that_breaks_the_rules_loses_its_engine() -> Outcome {
     let (link, app) = meet()?;
     app.ask(5)?;
+    // Who drops a question answers it, and then its number is free again.
+    let _open = link.next_within(LONG);
     app.ask(5)?;
     assert_eq!(end_of(&link), Some(Gone::Rubbish(Rubbish::WrongNumber(5))));
 
