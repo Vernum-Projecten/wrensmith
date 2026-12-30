@@ -10,6 +10,7 @@
 
 use std::env;
 use std::io::Write as _;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Instant;
@@ -80,6 +81,21 @@ fn fail_on_a_key(keys: Res<ButtonInput<KeyCode>>) -> Result<(), BevyError> {
     Ok(())
 }
 
+/// Gives this process the compiler for DirectX 12 that lies beside the engine, if there is one. It
+/// lies in another folder and would need a minute more without it.
+#[expect(clippy::disallowed_types, reason = "a test starts a process")]
+fn use_compiler_beside_the_engine(process: &mut std::process::Command) {
+    let folder = Path::new(ENGINE).parent().unwrap_or(Path::new(""));
+    if !folder.join("dxcompiler.dll").is_file() {
+        return;
+    }
+    let mut folders = vec![folder.to_owned()];
+    folders.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    if let Ok(path) = env::join_paths(folders) {
+        process.env("PATH", path).env("WGPU_DX12_COMPILER", "Dxc");
+    }
+}
+
 fn start_with(part: &str) -> Outcome<Running> {
     let program = env::current_exe()?;
     let program = program.to_str().ok_or("the path of the test")?;
@@ -92,6 +108,7 @@ fn start_with(part: &str) -> Outcome<Running> {
             ])
             .arg("--nocapture")
             .env(PART, part);
+        use_compiler_beside_the_engine(engine);
     })?;
     let running = let_in(process)?;
     let first = running.engine.input(view(64, 64, 1.0));

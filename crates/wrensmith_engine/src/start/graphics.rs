@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::env;
 use std::panic::{self, AssertUnwindSafe};
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -9,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use bevy::render::render_resource::PollType;
 use bevy::render::renderer::{RenderDevice, initialize_renderer};
-use bevy::render::settings::{RenderCreation, RenderResources, WgpuSettings};
+use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
 use tracing::{error, info};
 use wrensmith_link::message::ReasonCode;
@@ -24,14 +26,15 @@ impl Graphics {
     ///
     /// The variables of Bevy count, such as `WGPU_BACKEND` and `WGPU_FORCE_FALLBACK_ADAPTER`.
     pub(super) fn find() -> Option<Self> {
-        let settings = WgpuSettings::default();
-        let backends = settings.backends?;
-        // Bevy panics when it finds nothing. `RenderPlugin` would do the same later, and the app
-        // could not tell that from a crash.
-        let found = panic::catch_unwind(AssertUnwindSafe(|| {
-            block_on(initialize_renderer(backends, None, &settings))
-        }));
-        let graphics = Self(found.ok()?);
+        let program = env::current_exe().ok();
+        let compiler = find_compiler(program.as_deref().and_then(Path::parent));
+        let graphics = match compiler {
+            // Where its library cannot be loaded, the one of Windows is still there.
+            Dx12Compiler::DynamicDxc { .. } => {
+                Self::find_with(compiler).or_else(|| Self::find_with(Dx12Compiler::Fxc))
+            }
+            compiler => Self::find_with(compiler),
+        }?;
         let card = &graphics.0.2;
         info!(
             name = card.name,
@@ -42,6 +45,24 @@ impl Graphics {
             "the engine draws with this"
         );
         Some(graphics)
+    }
+
+    fn find_with(compiler: Dx12Compiler) -> Option<Self> {
+        if cfg!(windows) {
+            let is_new = matches!(compiler, Dx12Compiler::DynamicDxc { .. });
+            info!(is_new, "the compiler for DirectX 12");
+        }
+        let settings = WgpuSettings {
+            dx12_shader_compiler: compiler,
+            ..WgpuSettings::default()
+        };
+        let backends = settings.backends?;
+        // Bevy panics when it finds nothing. `RenderPlugin` would do the same later, and the app
+        // could not tell that from a crash.
+        let found = panic::catch_unwind(AssertUnwindSafe(|| {
+            block_on(initialize_renderer(backends, None, &settings))
+        }));
+        found.ok().map(Self)
     }
 
     pub(super) fn device(&self) -> RenderDevice {
@@ -57,6 +78,25 @@ impl Graphics {
     pub(super) fn into_creation(self) -> RenderCreation {
         self.0.into()
     }
+}
+
+/// Finds what compiles shaders for DirectX 12: the library of Microsoft beside this program, or
+/// the old and slow compiler that is part of Windows.
+///
+/// Bevy looks for the library in the current folder. That can be a project from somebody else,
+/// whose library would then run inside the engine, so only the whole path of ours counts. The
+/// variable `WGPU_DX12_COMPILER` stands above it, as in every Bevy game.
+fn find_compiler(folder: Option<&Path>) -> Dx12Compiler {
+    if let Some(compiler) = Dx12Compiler::from_env() {
+        return compiler;
+    }
+    let library = folder.map(|folder| folder.join("dxcompiler.dll"));
+    library
+        .filter(|library| library.is_absolute() && library.is_file())
+        .and_then(|library| library.into_os_string().into_string().ok())
+        .map_or(Dx12Compiler::Fxc, |dxc_path| Dx12Compiler::DynamicDxc {
+            dxc_path,
+        })
 }
 
 /// How long to wait after a panic for the news that the card is gone.
@@ -134,5 +174,30 @@ impl News {
 impl Drop for News {
     fn drop(&mut self) {
         self.arrives();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use super::{Dx12Compiler, find_compiler};
+
+    #[test]
+    fn the_compiler_comes_from_the_folder_of_the_program_and_no_other() -> std::io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let find = |folder| match find_compiler(folder) {
+            Dx12Compiler::DynamicDxc { dxc_path } => Some(dxc_path),
+            _ => None,
+        };
+        assert_eq!(find(Some(folder.path())), None);
+        assert_eq!(find(None), None);
+        let library = folder.path().join("dxcompiler.dll");
+        fs::write(&library, "")?;
+        assert_eq!(find(Some(folder.path())).as_deref(), library.to_str());
+        // Windows would look for it in several folders, the one of a project among them.
+        assert_eq!(find(Some(Path::new(""))), None);
+        Ok(())
     }
 }

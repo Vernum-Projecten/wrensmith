@@ -65,3 +65,4 @@
   - [0036: Follow Bevy](adr/0036-follow-bevy.md)
   - [0037: Pictures go over a socket of their own](adr/0037-pictures-without-shared-memory.md)
   - [0039: Scenes are `.bsn` files](adr/0039-scene-files.md)
+  - [0040: The compiler for DirectX 12](adr/0040-directx-compiler.md)

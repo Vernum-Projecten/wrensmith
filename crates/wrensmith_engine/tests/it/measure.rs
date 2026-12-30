@@ -23,7 +23,7 @@ use wrensmith_link::app::Picture;
 use wrensmith_link::message::{End, Input, Key, NamedKey};
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, press, start, view};
+use crate::app_side::{LONG, Outcome, Running, SETTLES, is_red, middle, press, start, view};
 use crate::project::{Project, deep_scene, flat_scene, write_cube};
 
 const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
@@ -58,6 +58,29 @@ fn the_engine_on_this_computer() -> Outcome {
     running.load("assets/flat.bsn")?;
     save(&running, &folder.join("flat-640x400.png"))?;
     running.engine.ask(End {}, LONG).wait()?;
+    Ok(())
+}
+
+/// From the start of the process to a whole picture of a scene. The checks print it on each system.
+#[test]
+#[ignore = "it has nothing to fail for"]
+fn the_first_whole_picture() -> Outcome {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    project.write("assets/deep.bsn", deep_scene(9)?)?;
+    for number in 1..=2 {
+        let began = Instant::now();
+        let running = start(ENGINE)?;
+        let size = running.engine.input(view(320, 200, 1.0));
+        running.open(&project)?;
+        running.load("assets/deep.bsn")?;
+        running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+        let scene = began.elapsed();
+        running.settle();
+        // It settles for a moment after the last picture.
+        let whole = began.elapsed().saturating_sub(SETTLES);
+        println!("start {number}: the scene after {scene:.1?}, whole after {whole:.1?}");
+    }
     Ok(())
 }
 

@@ -978,7 +978,24 @@ names the font of the website only. No installer exists yet. <https://openfontli
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to
 set them. GPUI Kit uses the same crate, so it adds nothing to the build.
 
+## The compiler for DirectX 12
+
+Read on 30 December 2026. The newest release of the DirectX Shader Compiler is v1.10.2611 of
+2 December 2026, with libraries for x64, ARM64 and x86. `dxcompiler.dll` has 22.5 MB for x64 and
+23.8 MB for ARM64. wgpu 29 asks for v1.8.2502 or newer, and needs no `dxil.dll` beside it.
+<https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611>
+
+The download has two licences. The source is under the licence of LLVM (NCSA). `LICENSE-MS.txt`
+covers the finished files, allows bringing them along in an app for Windows, and lists duties for
+that. [ADR 0040](adr/0040-directx-compiler.md) has the choice and what is open.
+
+The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its feature
+`static-dxc`. Its `build.rs` fetches a library with `curl` from
+<https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
+
 ## Still to verify
+
+- Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
   and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes

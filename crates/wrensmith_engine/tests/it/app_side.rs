@@ -22,6 +22,9 @@ use crate::project::{Project, scene};
 
 pub(crate) type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 
+/// How long no picture comes when the view is still.
+pub(crate) const SETTLES: Duration = Duration::from_millis(500);
+
 /// The longest time until a view that nobody touches is still.
 const SETTLED: Duration = Duration::from_secs(20);
 
@@ -224,7 +227,7 @@ impl Running {
     pub(crate) fn settle(&self) -> (usize, Option<Picture>) {
         let (mut count, mut last, mut since) = (0, None, Instant::now());
         let (first, mut start) = (Instant::now(), Instant::now());
-        while since.elapsed() < Duration::from_millis(500) && start.elapsed() < SETTLED {
+        while since.elapsed() < SETTLES && start.elapsed() < SETTLED {
             self.listen();
             if self.preparing.get() && first.elapsed() < LONG {
                 (start, since) = (Instant::now(), Instant::now());
