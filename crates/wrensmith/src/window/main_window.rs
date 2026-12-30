@@ -87,6 +87,8 @@ impl Shown {
             title: SharedString::default(),
         };
         this.show_title(window, cx);
+        // The close button of the system does what the command does.
+        window.on_window_should_close(cx, |window, cx| !project::closes(window, cx));
         this
     }
 
@@ -196,7 +198,7 @@ impl MainWindow {
             Body::Panels(workspace) => Some(workspace),
             Body::Page(_) => None,
         };
-        let bars = Bars::new(workspace, window, cx);
+        let bars = Bars::new(workspace, project.is_some(), window, cx);
         // What a command can do depends on the panels.
         let follows = workspace.map(|workspace| cx.observe(workspace, |_, _, cx| cx.notify()));
         let project = project.map(|project| Shown::new(project, window, cx));
@@ -309,7 +311,8 @@ impl Render for MainWindow {
             None => window.child(
                 window::title_bar(cx)
                     .h(top_bar_height(cx))
-                    .pe(rems(0.5), cx)
+                    // The window buttons stay at the left in every direction of reading.
+                    .pr(rems(0.5))
                     .child(top),
             ),
         };

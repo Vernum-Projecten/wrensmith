@@ -3,11 +3,11 @@
 
 use std::path::Path;
 
-use gpui_kit::{AnyWindowHandle, App, Context, Entity, Subscription};
+use gpui_kit::{AnyWindowHandle, App, Context, Entity, SharedString, Subscription};
 use wrensmith_project::{ProjectRoot, readable};
 
 use super::Projects;
-use crate::project::Project;
+use crate::project::{Project, Stage};
 
 /// A project that has a window, or gets one in a moment.
 pub(super) struct Opened {
@@ -40,6 +40,7 @@ impl Projects {
             return project.clone();
         }
         let project = make(cx);
+        self.stopped_build = None;
         self.open.push(Opened {
             root: root.clone(),
             project: project.clone(),
@@ -60,7 +61,13 @@ impl Projects {
 
     /// Lets go of a project, which stops its build. What is finished stays on the disk.
     pub(crate) fn closed(&mut self, root: &ProjectRoot, cx: &mut Context<Self>) {
-        self.open.retain(|open| open.root != *root);
+        let closed = self.open.extract_if(.., |open| open.root == *root);
+        for project in closed.map(|open| open.project) {
+            let project = project.read(cx);
+            if matches!(project.stage(), Stage::Building(_)) {
+                self.stopped_build = Some(project.name());
+            }
+        }
         cx.notify();
     }
 
@@ -90,6 +97,22 @@ impl Projects {
     pub(crate) fn window_of(&self, project: &Entity<Project>) -> Option<AnyWindowHandle> {
         let mut open = self.open.iter();
         open.find(|open| open.project == *project)?.window
+    }
+
+    /// Whether a window belongs to a project.
+    pub(crate) fn has_project(&self, window: AnyWindowHandle) -> bool {
+        self.open.iter().any(|open| open.window == Some(window))
+    }
+
+    /// Returns the name of the project whose build stopped, because its window was closed.
+    pub(crate) const fn stopped_build(&self) -> Option<&SharedString> {
+        self.stopped_build.as_ref()
+    }
+
+    /// Forgets that a build stopped, because the person knows it.
+    pub(crate) fn forget_stopped_build(&mut self, cx: &mut Context<Self>) {
+        self.stopped_build = None;
+        cx.notify();
     }
 
     /// Returns how many projects have a window.

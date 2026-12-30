@@ -325,3 +325,30 @@ fn an_app_that_does_not_answer_is_no_reason_to_open_a_second_one() {
     assert_eq!(why, AlreadyOpen::NoAnswer);
     drop(first);
 }
+
+/// The first start comes before the list of projects is read, and that knows the game.
+#[gpui_kit::test]
+fn a_start_with_a_known_workspace_does_not_ask_for_the_game_again(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| {
+        let file = around.path().join("both").join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    };
+    write("Cargo.toml", "[workspace]\nmembers = [\"one\", \"two\"]\n");
+    for name in ["one", "two"] {
+        let text = format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n[dependencies]\nbevy = \"0.20\"\n"
+        );
+        write(&format!("{name}/Cargo.toml"), &text);
+        write(&format!("{name}/src/main.rs"), "fn main() {}\n");
+    }
+    let folder = around.path().join("both");
+    let recent = wrensmith_project::recent::RecentFile::new(&folders(around.path()));
+    let root = ProjectRoot::open(&folder).unwrap();
+    recent.opened(&root, "two", jiff::Timestamp::now()).unwrap();
+    let window = start_with(around.path(), &[folder.to_str().unwrap()], |_| {}, cx);
+    // This app can start nothing, so it gets as far as that, and past the question.
+    let title = asks_about(window, cx);
+    assert_eq!(title, "The project cannot be opened");
+}

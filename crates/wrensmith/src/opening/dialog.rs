@@ -23,12 +23,13 @@ use crate::layouts::give_back;
 use crate::pieces::{button, muted, text};
 use crate::theme::{TextSizes, scaled};
 use crate::window::reading;
-use crate::{home, projects, window};
+use crate::{home, projects};
 
 /// The guide of Bevy for a game that goes to a newer version.
 const MIGRATION: &str = "https://bevy.org/learn/migration-guides/introduction/";
 
-/// Opens the dialog in the window that the question is about, or else in front.
+/// Opens the dialog in the window that the question is about, or else in the start screen. The
+/// window of another project never asks about this one.
 pub(super) fn open(opening: Entity<Opening>, number: u64, cx: &mut App) {
     cx.defer(move |cx| {
         let Some(now) = opening.read(cx).now.as_ref() else {
@@ -44,12 +45,14 @@ pub(super) fn open(opening: Entity<Opening>, number: u64, cx: &mut App) {
             .and_then(|project| project.upgrade());
         let window = into
             .and_then(|project| projects::the(cx).read(cx).window_of(&project))
-            .or_else(|| home::window(cx))
-            .or_else(|| window::main_window_in_front(cx));
-        match window {
-            Some(window) => open_in(window, &opening, number, cx),
-            // Only the About window is there, so the start screen comes first.
-            None => home::show_then(
+            .or_else(|| home::window(cx));
+        if let Some(window) = window {
+            open_in(window, &opening, number, cx);
+        } else {
+            // It goes again with the question, when a project was open before.
+            let goes_again = projects::the(cx).read(cx).open_count() > 0;
+            opening.update(cx, |opening, _| opening.closes_home |= goes_again);
+            home::show_then(
                 home::Page::Projects,
                 move |cx| {
                     if let Some(window) = home::window(cx) {
@@ -57,7 +60,7 @@ pub(super) fn open(opening: Entity<Opening>, number: u64, cx: &mut App) {
                     }
                 },
                 cx,
-            ),
+            );
         }
     });
 }
@@ -366,7 +369,7 @@ impl Render for Buttons {
                 .test_support()
                 .flex_row_dir(cx)
                 .flex_wrap()
-                .justify_end()
+                .justify_flex_end()
                 .gap_2()
                 .capture_any_mouse_down(move |_, _, cx| {
                     let now = cx.background_executor().now();

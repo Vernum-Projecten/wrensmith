@@ -9,15 +9,15 @@ pub(crate) mod reading;
 
 use gpui_kit::component::{ActiveTheme, TitleBar};
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem,
-    SharedString, Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions,
-    actions,
+    App, Context, Decorations, FocusHandle, InteractiveElement, OperatingSystem, SharedString,
+    Styled, Subscription, TitlebarOptions, Window, WindowDecorations, WindowOptions, actions,
 };
 
 use crate::APP_ID;
 use crate::app::logo;
 use crate::language::{LanguageChanged, Text};
 use crate::menus::{MenuName, Menus, Place};
+use crate::project;
 use crate::theme::title_bar_height;
 
 pub use main_window::MainWindow;
@@ -74,7 +74,11 @@ pub(crate) fn add_items(menus: &mut Menus) {
 
 /// Lets an element that has the focus close its window.
 pub(crate) fn closes_window<E: InteractiveElement>(element: E) -> E {
-    element.on_action(|_: &CloseWindow, window, _| window.remove_window())
+    element.on_action(|_: &CloseWindow, window, cx| {
+        if !project::closes(window, cx) {
+            window.remove_window();
+        }
+    })
 }
 
 /// Lets an element that has the focus change the size of its window.
@@ -83,18 +87,6 @@ pub(crate) fn sizes_window<E: InteractiveElement>(element: E) -> E {
         .on_action(|_: &Minimise, window, _| window.minimize_window())
         .on_action(|_: &Zoom, window, _| window.zoom_window())
         .on_action(|_: &FullScreen, window, _| window.toggle_fullscreen())
-}
-
-/// Returns the main window that a person used last.
-pub(crate) fn main_window_in_front(cx: &App) -> Option<AnyWindowHandle> {
-    let is_main =
-        |window: &AnyWindowHandle| window.downcast::<gpui_kit::component::Root>().is_some();
-    let about = crate::about::window_id(cx);
-    let is_main = |window: &AnyWindowHandle| is_main(window) && Some(window.window_id()) != about;
-    let front = cx.active_window().filter(is_main);
-    front
-        .or_else(|| cx.window_stack()?.into_iter().find(is_main))
-        .or_else(|| cx.windows().into_iter().find(is_main))
 }
 
 /// Returns the options of a window with the title bar of its system.

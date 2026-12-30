@@ -124,27 +124,42 @@ pub(crate) fn look_for_a_window(cx: &mut App) {
 /// Opens folders that a start of the app asks for. The jump list of Windows does that too, so a
 /// project of the list keeps its game.
 pub(crate) fn open_known(folders: Vec<PathBuf>, cx: &mut App) {
-    for folder in folders {
-        open_again(folder, cx);
+    let projects = projects::the(cx);
+    if !matches!(projects.read(cx).recent(), projects::Recent::Loading) {
+        for folder in folders {
+            open_again(folder, cx);
+        }
+        return;
     }
+    // The first start comes before the list, which knows the game of each project.
+    let mut folders = Some(folders);
+    cx.observe(&projects, move |projects, cx| {
+        let is_read = !matches!(projects.read(cx).recent(), projects::Recent::Loading);
+        for folder in folders.take_if(|_| is_read).into_iter().flatten() {
+            open_again(folder, cx);
+        }
+    })
+    .detach();
 }
 
 /// Opens a project of the list, with the game that it had the last time.
 pub(crate) fn open_again(folder: PathBuf, cx: &mut App) {
-    let projects = projects::the(cx);
-    let projects = projects.read(cx);
-    let game = match projects.recent() {
-        projects::Recent::Known(entries) => entries
-            .iter()
-            .find(|entry| readable(entry.project.folder.raw()) == readable(&folder))
-            .map(|entry| entry.project.name.raw().clone()),
-        _ => None,
-    };
     let request = Request {
-        game,
+        takes_last_game: true,
         ..Request::new(folder)
     };
     the(cx).update(cx, |this, cx| this.add(request, cx));
+}
+
+/// Returns the game that a project of the list had the last time, by the real folder of it.
+fn last_game(folder: &Path, cx: &mut App) -> Option<String> {
+    let projects = projects::the(cx);
+    let projects::Recent::Known(entries) = projects.read(cx).recent() else {
+        return None;
+    };
+    let mut entries = entries.iter();
+    let known = entries.find(|entry| readable(entry.project.folder.raw()) == readable(folder))?;
+    Some(known.project.name.raw().clone())
 }
 
 /// Opens a project that the app has just made. It asks only when something above it starts
@@ -192,6 +207,8 @@ struct Request {
     folder: PathBuf,
     /// The game to take when the folder has several.
     game: Option<String>,
+    /// Whether that is the one of the last time, when the list knows it.
+    takes_last_game: bool,
     /// The open project that gets the answer, in place of a new window.
     into: Option<WeakEntity<Project>>,
     created: Option<Created>,
@@ -206,6 +223,7 @@ impl Request {
         Self {
             folder,
             game: None,
+            takes_last_game: false,
             into: None,
             created: None,
             wants_git: false,
@@ -393,6 +411,7 @@ impl Opening {
             return;
         };
         let is_again = now.request.into.is_some();
+        let takes_last_game = now.request.takes_last_game;
         match looked {
             Err(refusal) => self.show(number, Stage::Refused(refusal), cx),
             Ok(looked) => {
@@ -402,6 +421,15 @@ impl Opening {
                     && projects.update(cx, |projects, cx| projects.bring_forward(&folder, cx));
                 if is_open {
                     self.finish(cx);
+                    return;
+                }
+                let last = takes_last_game.then(|| last_game(&folder, cx)).flatten();
+                let last = looked
+                    .games
+                    .iter()
+                    .position(|game| Some(game.name.raw()) == last.as_ref());
+                if let Some(last) = last {
+                    self.ask(number, looked, last, cx);
                 } else if looked.games.len() > 1 {
                     let look = Box::new(looked);
                     self.show(number, Stage::Choose { look, chosen: 0 }, cx);
@@ -563,8 +591,10 @@ impl Opening {
         })
     }
 
-    /// Shows more names behind a row.
-    fn next_page(&mut self, row: question::Row, cx: &mut Context<Self>) {
+    /// Shows more names behind a row. The button goes with the last page, so the focus goes to the
+    /// one that changes nothing.
+    fn next_page(&mut self, row: question::Row, is_last: bool, cx: &mut Context<Self>) {
+        self.needs_focus |= is_last;
         if let Some(now) = &mut self.now {
             let pages = now.open_rows.entry(row).or_insert(1);
             *pages = pages.saturating_add(1);

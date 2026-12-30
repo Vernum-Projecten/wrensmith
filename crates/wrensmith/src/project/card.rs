@@ -21,7 +21,7 @@ use wrensmith_project::Foreign;
 
 use super::build::{Running, Stage};
 use super::words::{self, Way};
-use super::{BuildGame, Page, Project, ShowProjectFolder, StopBuild};
+use super::{BuildGame, Page, Project, RunGame, ShowProjectFolder, StopBuild, StopGame};
 use crate::computer::{self, ShowComputer};
 use crate::language::Text;
 use crate::pieces::{button, card, command, heading, mark, muted, text};
@@ -50,6 +50,12 @@ impl Page {
             Stage::PartsMissing => parts_missing(project, cx),
             Stage::Building(running) => building(project, running, cx),
             Stage::Built => built(project, cx),
+            Stage::Playing(playing) => playing_now(playing.is_stopping, cx),
+            Stage::Crashed(last_words) => crashed(last_words, cx),
+            Stage::GameNotStarted(why) => {
+                let (what, way) = words::not_started(why);
+                self.failed(Text::new("game.title.not_started"), what, way, cx)
+            }
             Stage::Stopped => stopped(cx),
             Stage::Failed(failure) => {
                 let (what, way) = words::failure(failure);
@@ -234,12 +240,13 @@ fn checking(cx: &App) -> Parts {
 fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
     let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
+    let doubt = project.computer.read(cx).doubt();
+    let mut middle = vec![text("what", Text::new("build.parts_missing")).into_any_element()];
+    middle.extend(doubt.map(|words| computer::warning(words, cx)));
+    middle.push(card(cx).children(rows).into_any_element());
     Parts {
         title: Text::new("build.title.parts_missing"),
-        middle: vec![
-            text("what", Text::new("build.parts_missing")).into_any_element(),
-            card(cx).children(rows).into_any_element(),
-        ],
+        middle,
         buttons: vec![
             button("check-again", Text::new("computer.check_again"))
                 .primary()
@@ -301,7 +308,61 @@ fn built(project: &Project, cx: &App) -> Parts {
     Parts {
         title: Text::new("build.title.built"),
         middle,
-        buttons: vec![show_folder().primary(), build_again()],
+        buttons: vec![
+            run_game(Text::new("game.run")).primary(),
+            build_again(),
+            show_folder(),
+        ],
+    }
+}
+
+fn run_game(name: Text) -> Button {
+    button("run-game", name).on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
+}
+
+fn playing_now(is_stopping: bool, cx: &App) -> Parts {
+    let name = if is_stopping {
+        Text::new("game.stopping")
+    } else {
+        Text::new("game.stop")
+    };
+    Parts {
+        title: Text::new("game.title.runs"),
+        middle: vec![
+            text("what", Text::new("game.runs")).into_any_element(),
+            muted("ends", Text::new("game.ends_with_the_window"), cx).into_any_element(),
+        ],
+        buttons: vec![
+            button("stop-game", name)
+                .disabled(is_stopping)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx)),
+        ],
+    }
+}
+
+/// Tells a crash with the last words of the game, which say more than any text of ours.
+fn crashed(last_words: &Foreign<String>, cx: &App) -> Parts {
+    let mut middle = vec![text("what", Text::new("game.crashed")).into_any_element()];
+    let words = last_words.with_its_lines();
+    if words.trim().is_empty() {
+        middle.push(muted("no-words", Text::new("game.no_words"), cx).into_any_element());
+    } else {
+        middle.push(
+            text("last-words", words)
+                .w_full()
+                .text_small()
+                .font_family(cx.theme().mono_font_family.clone())
+                .into_any_element(),
+        );
+    }
+    Parts {
+        title: Text::new("game.title.crashed"),
+        middle,
+        buttons: vec![
+            run_game(Text::new("game.run_again")).primary(),
+            build_again(),
+            show_folder(),
+        ],
     }
 }
 

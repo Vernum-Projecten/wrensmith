@@ -7,19 +7,18 @@
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::actions::Cancel;
-use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::base::{LayoutDirection, LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState, SelectAll};
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::{ActiveTheme, Disableable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, Render, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Task, Window, rems,
+    App, AppContext, Context, Div, Entity, Focusable, Hsla, InteractiveElement, IntoElement,
+    ParentElement, PathPromptOptions, Render, SharedString, Styled, Subscription, Task, Window,
+    actions, div, rems,
 };
 use wrensmith_project::bevy;
 use wrensmith_project::create::{
@@ -28,10 +27,22 @@ use wrensmith_project::create::{
 
 use super::ShowProjects;
 use crate::language::Text;
+use crate::menus::Menus;
 use crate::opening;
 use crate::pieces::{button, button_with_icon, card, heading, muted, text};
 use crate::projects::{self, last_place, words};
 use crate::theme::TextSizes;
+use crate::window::reading;
+
+actions!(
+    wrensmith,
+    [
+        /// Goes back to the projects without making one.
+        LeaveNewProject,
+    ]
+);
+
+const CONTEXT: &str = "NewProject";
 
 /// The name that is there before the person chose one.
 const NAME: &str = "my-game";
@@ -59,6 +70,11 @@ impl From<CreateError> for Problem {
     }
 }
 
+/// Lets Escape leave the page, also from a field.
+pub(super) fn add_items(menus: &mut Menus) {
+    menus.shortcut("escape", Box::new(LeaveNewProject), CONTEXT);
+}
+
 pub(super) struct NewProjectPage {
     templates: Vec<Template>,
     chosen: usize,
@@ -72,6 +88,8 @@ pub(super) struct NewProjectPage {
     named: Option<(SharedString, PathBuf)>,
     problem: Option<Problem>,
     is_making: bool,
+    /// The name that the next drawing selects.
+    selects: Option<Entity<InputState>>,
     /// Looks at the place that the person typed. Another one takes its place.
     checks: Task<()>,
     asks: Option<Task<()>>,
@@ -111,6 +129,7 @@ impl NewProjectPage {
                 if let Some(free) = free.filter(|_| this.name.read(cx).value() == NAME) {
                     this.name
                         .update(cx, |name, cx| name.set_value(free, window, cx));
+                    this.selects = Some(this.name.clone());
                 }
                 this.check(cx);
             }));
@@ -133,6 +152,7 @@ impl NewProjectPage {
             named,
             problem: None,
             is_making: false,
+            selects: None,
             checks,
             asks: None,
         }
@@ -144,8 +164,10 @@ impl NewProjectPage {
         }
     }
 
-    pub(super) fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.name.focus_handle(cx).focus(window, cx);
+        self.selects = Some(self.name.clone());
+        cx.notify();
     }
 
     fn typed_name(&self, cx: &App) -> Result<ProjectName, NameError> {
@@ -291,10 +313,15 @@ impl NewProjectPage {
     }
 
     fn form(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let of_name = self.problem.as_ref();
+        let of_name = of_name.filter(|problem| matches!(problem, Problem::Name(_)));
+        let of_name =
+            of_name.map(|problem| hint("name-hint", problem_words(problem), cx.theme().danger));
         let problem = self.problem.as_ref().map(problem_words);
+        let has_bad_name = of_name.is_some();
         let place = self.parent(cx).join(self.name.read(cx).value().trim());
         let place = words::folder(&place, self.home.as_deref());
-        let (hint, is_problem) = match problem {
+        let (words, is_problem) = match problem {
             Some(problem) => (problem, true),
             None => (
                 Text::new("new_project.place").with(&[("folder", &place)]),
@@ -320,13 +347,16 @@ impl NewProjectPage {
         v_flex()
             .w_full()
             .gap_4()
-            .child(field(
-                "name-label",
-                Text::new("new_project.name"),
-                Input::new(&self.name)
-                    .bg_field(cx)
-                    .aria_label(Text::new("new_project.name")),
-            ))
+            .child(
+                field(
+                    "name-label",
+                    Text::new("new_project.name"),
+                    Input::new(&self.name)
+                        .bg_field(cx)
+                        .aria_label(Text::new("new_project.name")),
+                )
+                .children(of_name),
+            )
             .child(field(
                 "folder-label",
                 Text::new("new_project.folder"),
@@ -344,22 +374,43 @@ impl NewProjectPage {
                     )
                     .child(choose),
             ))
-            .child(
-                LiveRegion::new("hint", hint)
-                    .w_full()
-                    .text_small()
-                    .text_color(if is_problem {
-                        cx.theme().danger
-                    } else {
-                        cx.theme().muted_foreground
-                    }),
-            )
+            .when(!has_bad_name, |this| {
+                let colour = if is_problem {
+                    cx.theme().danger
+                } else {
+                    cx.theme().muted_foreground
+                };
+                this.child(hint("hint", words, colour))
+            })
             .child(git)
             .child(instructions)
     }
 }
 
-fn field(id: &'static str, name: Text, input: impl IntoElement) -> impl IntoElement {
+/// Selects the name that the app chose, so that typing replaces it.
+fn select_the_name(name: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    let focus = name.focus_handle(cx);
+    // Runs when this drawing is done, because only a field that is drawn hears a command.
+    window.defer(cx, move |window, cx| {
+        if focus.is_focused(window) {
+            window.dispatch_action(Box::new(SelectAll), cx);
+        }
+    });
+}
+
+/// Says something about the field above it, also to a screen reader when it changes.
+fn hint(id: &'static str, words: SharedString, colour: Hsla) -> impl IntoElement {
+    let words = LiveRegion::new("words", words).w_full();
+    div()
+        .id(id)
+        .test_support()
+        .w_full()
+        .text_small()
+        .text_color(colour)
+        .child(words)
+}
+
+fn field(id: &'static str, name: Text, input: impl IntoElement) -> Div {
     v_flex().w_full().gap_1().child(text(id, name)).child(input)
 }
 
@@ -428,10 +479,17 @@ fn problem_words(problem: &Problem) -> SharedString {
 }
 
 impl Render for NewProjectPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(name) = self.selects.take() {
+            select_the_name(&name, window, cx);
+        }
         let back = button_with_icon(
             "back",
-            IconName::ArrowLeft,
+            if LayoutDirection::global(cx).is_rtl() {
+                IconName::ArrowRight
+            } else {
+                IconName::ArrowLeft
+            },
             Text::new("new_project.back"),
             cx,
         )
@@ -444,18 +502,16 @@ impl Render for NewProjectPage {
             .on_click(cx.listener(|this, _, _, cx| this.make(cx)));
         let version = bevy::SUPPORTED.to_string();
         let what = Text::new("new_project.what").with(&[("version", &version)]);
-        v_flex()
+        let page = v_flex()
             .id("new-project-page")
             .test_support()
-            .size_full()
-            .overflow_y_scroll()
             .p_6()
-            .on_action(cx.listener(|_, _: &Cancel, window, cx| {
+            .key_context(CONTEXT)
+            .on_action(|_: &LeaveNewProject, window, cx| {
                 window.dispatch_action(Box::new(ShowProjects), cx);
-            }))
+            })
             .child(
-                v_flex()
-                    .w_full()
+                reading::column(cx)
                     .max_w(rems(40.))
                     .flex_shrink_0()
                     .gap_4()
@@ -495,10 +551,11 @@ impl Render for NewProjectPage {
                                 cx,
                             )),
                     )
-                    .child(h_flex().flex_row_dir(cx).justify_end().child(create))
+                    .child(h_flex().flex_row_dir(cx).justify_flex_end().child(create))
                     .when(self.templates.is_empty(), |this| {
                         this.child(text("no-templates", Text::new("new_project.no_templates")))
                     }),
-            )
+            );
+        reading::page(page, window, cx)
     }
 }

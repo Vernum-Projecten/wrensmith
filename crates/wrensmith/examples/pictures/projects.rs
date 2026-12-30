@@ -35,12 +35,14 @@ struct Scene {
 }
 
 pub(crate) fn draw_all(to: &Path) -> Made {
+    right_to_left(to)?;
     home(to)?;
     computers(to)?;
     new_project(to)?;
     refusals(to)?;
     questions(to)?;
-    builds(to)
+    builds(to)?;
+    games(to)
 }
 
 fn new_desk() -> Result<Desk, Box<dyn Error>> {
@@ -115,6 +117,11 @@ impl Scene {
     fn click(&mut self, id: &'static str) -> Made {
         self.wait_for(id)?;
         let window = self.window().ok_or("no window")?;
+        // A question takes no click before a person can have read it.
+        self.cx
+            .update_window(window, |_, window, cx| window.render_frame(cx))?;
+        self.cx.run_until_parked();
+        self.cx.advance_clock(Duration::from_secs(1));
         self.cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             // Several rows can have the same button, and the first one is enough.
@@ -431,6 +438,59 @@ fn builds(to: &Path) -> Made {
     let mut scene = missing_part()?;
     scene.wait_for("check-again")?;
     scene.draw("project-parts-missing", to)
+}
+
+/// The game in a window of its own, and one that crashes.
+fn games(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let folder = desk.game(
+        "evolution",
+        "fn main() {\n    println!(\"The herd has 12 animals\");\n    \
+         std::thread::sleep(std::time::Duration::from_secs(600));\n}\n",
+    )?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("trust")?;
+    scene.click("run-game")?;
+    scene.wait_for("stop-game")?;
+    scene.draw("game-runs", to)?;
+    scene.click("stop-game")?;
+    scene.wait_for("run-game")?;
+    desk::write(
+        &folder.join("src/main.rs"),
+        "fn main() {\n    let herd: Vec<u32> = Vec::new();\n    \
+         println!(\"{}\", herd.first().expect(\"no animal in the herd\"));\n}\n",
+    )?;
+    scene.click("run-game")?;
+    scene.wait_for("last-words")?;
+    scene.draw("game-crashed", to)?;
+    desk::write(&folder.join("build.rs"), WAITS)?;
+    scene.click("build-again")?;
+    scene.wait("the first part", &|window| window.try_find("now").is_some())?;
+    // Closing the window stops the build, and the start screen says so.
+    scene.run("wrensmith::CloseWindow", None)?;
+    scene.wait_for("stopped-build")?;
+    scene.draw("home-build-stopped", to)
+}
+
+fn right_to_left(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+    remember(&desk, &[(folder.clone(), "evolution", 10)])?;
+    desk.speak("ar-XB")?;
+    let mut scene = Scene::open(desk)?;
+    scene.wait_for("projects")?;
+    scene.draw("rtl-home", to)?;
+    scene.click("new-project")?;
+    scene.wait_for("create")?;
+    scene.draw("rtl-new", to)?;
+    scene.run("wrensmith::ShowProjects", None)?;
+    scene.open_folder(&folder)?;
+    scene.wait_for("trust")?;
+    scene.draw("rtl-trust", to)?;
+    scene.click("trust")?;
+    scene.wait_for("run-game")?;
+    scene.draw("rtl-built", to)
 }
 
 /// A project that a pull changed since the person trusted it.

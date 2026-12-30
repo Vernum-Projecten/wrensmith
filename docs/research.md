@@ -1052,6 +1052,23 @@ Read on 2026-12-30 in the source of GPUI 0.3.0 and GPUI Kit 1.2.0.
 - `COLLAPSED_WIDTH` of `Sidebar` is 48 pixels at every text size (`gpui-component`,
   `src/sidebar/mod.rs`).
 
+### Questions, windows and running a game
+
+Read on 2026-12-30.
+
+- Firefox keeps the buttons of a dialog off for 1000 milliseconds, with
+  `security.dialog_enable_delay`.
+  <https://github.com/mozilla-firefox/firefox/blob/main/modules/libpref/init/all.js>
+- AppKit asks an app whether it ends after its last window, and either answer is allowed
+  (`applicationShouldTerminateAfterLastWindowClosed`). The page about windows in the Human Interface
+  Guidelines says nothing about an app without windows.
+  <https://developer.apple.com/documentation/appkit/nsapplicationdelegate/applicationshouldterminateafterlastwindowclosed(_:)>
+- `cargo run` builds what changed and starts the program in the folder where Cargo was started. It sets
+  `CARGO_MANIFEST_DIR` for the program too, which our own test shows.
+  <https://doc.rust-lang.org/cargo/commands/cargo-run.html>
+- An area with a scroll bar of GPUI Kit 1.2.0 scrolls to what gets the focus with the keyboard, and a
+  plain `overflow_y_scroll` does not (`gpui-base`, `src/reveal_tab_focus.rs`).
+
 ## Still to verify
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0

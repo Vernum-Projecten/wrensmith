@@ -21,7 +21,7 @@ use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
 use crate::{home, tools};
 
-pub(crate) use view::{Page, rows};
+pub(crate) use view::{Page, rows, warning};
 
 actions!(
     wrensmith,
@@ -38,6 +38,8 @@ pub(crate) struct Computer {
     parts: Vec<Row>,
     /// The parts whose answer did not come yet. A check that is over leaves this empty.
     checks: Option<Task<()>>,
+    /// Whether the app has all the variables that a terminal of the person has.
+    knows_all: bool,
 }
 
 /// One part of the list.
@@ -90,6 +92,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Computer> {
             })
             .collect(),
         checks: None,
+        knows_all: true,
     });
     cx.set_global(TheComputer(computer.clone()));
     computer
@@ -138,9 +141,10 @@ impl Computer {
                     tracing::warn!(%error, "the environment was not asked again");
                 }
                 let programs = programs.clone();
-                let asked =
-                    cx.background_spawn(async move { drop(programs.wait_for_environment()) });
-                asked.await;
+                let asked = cx.background_spawn(async move { programs.wait_for_environment() });
+                let is_complete = asked.await.problem.is_none();
+                // Fails when the app ends.
+                drop(this.update(cx, |this, _| this.knows_all = is_complete));
             }
             let checks: Vec<_> = wanted
                 .into_iter()
@@ -178,6 +182,28 @@ impl Computer {
             row.is_checking = false;
             cx.notify();
         }
+    }
+
+    /// Remembers whether a tool can be there and still not be found. An answer that is complete
+    /// again is worth another look.
+    pub(crate) fn know_all(&mut self, knows_all: bool, cx: &mut Context<Self>) {
+        let is_better = knows_all && !self.knows_all;
+        self.knows_all = knows_all;
+        cx.notify();
+        if is_better && self.lacks_something() {
+            self.check(cx);
+        }
+    }
+
+    /// Says that a part which counts as missing can be there, when that is so.
+    pub(crate) fn doubt(&self) -> Option<Text> {
+        (!self.knows_all && !self.missing().is_empty()).then(|| {
+            if cfg!(windows) {
+                Text::new("computer.doubt_on_windows")
+            } else {
+                Text::new("computer.doubt")
+            }
+        })
     }
 
     pub(crate) fn rows(&self) -> &[Row] {

@@ -122,6 +122,7 @@ layout:
 
 # The bars at the top and the bottom of the main window.
 bar:
+  all_projects: "Show all projects"
   find: "Find a command"
   # %{name} is the name of a layout, such as Default.
   layout: "Layout: %{name}"
@@ -276,6 +277,8 @@ home:
   projects: "Projects"
   # The page that checks whether this computer has the tools for a game.
   setup: "Setup"
+  # %{name} is the name of a game.
+  build_stopped: "The build of %{name} stopped, because its window was closed. The finished parts are kept, so the next build goes on from there."
   computer_misses: "Something that a game needs is missing on this computer. You can already look around, and make a project."
 
 # The list of projects that were opened before.
@@ -431,7 +434,7 @@ opening:
 # The question before anything of a project runs.
 trust:
   title: "Do you trust “%{name}”?"
-  what: "A build runs code from this project, with everything that you may do on this computer. Trust it when you know who made it."
+  what: "A build runs code from this project, with everything that you may do on this computer. Trust it when you know who made it. Wrensmith does not ask again when its code or a build script changes."
   downloads: "The build also gets packages from the internet, and they can run code too."
   incomplete: "Wrensmith did not get to the end, so there can be more than this."
   trust: "Trust and build"
@@ -476,6 +479,8 @@ trust:
     none_text: "It has no build script and no macros of its own. The game itself runs when you start it."
     unknown: "It is not known whether code runs during the build"
     unknown_text: "Some files of the project cannot be read."
+    outside_text: "It uses code from another folder, and Wrensmith looks only at this one."
+    runs_and_outside: "These are build scripts and macros in the project. It also uses code from another folder, and Wrensmith looks only at this one."
     outside: "This is outside the project folder"
   programs:
     title:
@@ -575,6 +580,23 @@ project:
     another_owner: "The project has no Git repository, because the folder belongs to another user. Everything else works."
     no_answer: "The project has no Git repository, because Git did not do it. Everything else works."
 
+# The game while it runs in its own window.
+game:
+  run: "Run the game"
+  run_again: "Run it again"
+  stop: "Stop the game"
+  stopping: "Stopping…"
+  title:
+    runs: "The game runs"
+    crashed: "The game stopped with an error"
+    not_started: "The game did not start"
+  runs: "It has a window of its own. What it writes is in the details."
+  ends_with_the_window: "It also ends when you close this project."
+  crashed: "These are its last words. The details have more of them."
+  no_words: "The game wrote nothing that says why."
+  # A message of the system, when the person works in another app.
+  told_crashed: "The game stopped with an error. Wrensmith shows its last words."
+
 # The build of a game.
 build:
   progress: "Progress of the build"
@@ -618,8 +640,8 @@ build:
   show_details: "Show details"
   hide_details: "Hide details"
   copy_details: "Copy the details"
-  built: "It is ready to run. Start it in a terminal, in the folder of the project:"
-  after_built: "Wrensmith cannot show or play the game yet. You can already change its code in your own editor, and build it here again."
+  built: "Run it here, or in a terminal in the folder of the project:"
+  after_built: "The game does not run inside Wrensmith yet. You can change its code in your own editor, and run it here again."
   error: "Error"
   warning: "Warning"
   more_messages:
@@ -629,12 +651,14 @@ build:
     code: "The code of the game has a mistake. The first message below says where."
     no_network: "The packages could not be downloaded. Check your connection, and build again. The finished parts are kept."
     disk_full: "The disk is full. A game with Bevy needs several gigabytes. Free some room, and build again."
+    read_only: "Wrensmith may not write in the folder of the project, and a build puts its parts there. Check who may write in it and whether its disk is read-only, and build again."
     toolchain: "The project wants Rust %{name}, and that version is not here. Install it with rustup, and build again."
     linker: "The program that puts the parts together is missing. Setup shows how to get it."
     linking: "All parts were built, and putting them together failed. The details say why."
     library: "The library %{name} is missing on this computer. Setup shows how to get it."
     unclear: "The details show what Cargo said."
   not_started:
+    folder_gone: "The folder of the project is gone. It was moved, renamed or deleted. Put it back and build again, or open it at its new place."
     no_cargo: "Cargo is not found on this computer. Setup shows how to get it."
     no_programs: "Wrensmith cannot start other programs now. Quit Wrensmith, and start it again."
     # The reason comes from the system, in its own words.
@@ -659,6 +683,9 @@ computer:
   needed: "Needed to build a game"
   useful: "Works together with Wrensmith"
   check_again: "Check again"
+  # A start file of the shell is broken, so the app does not know where the tools are.
+  doubt: "Wrensmith could not get all the settings of your shell, so a tool that is installed can count as missing. When it works in your terminal, look at the start files of your shell first, and check again."
+  doubt_on_windows: "Windows did not tell all your variables, so a tool that is installed can count as missing. When it works in your terminal, restart Wrensmith before you install anything."
   how_to_install: "How to install it"
   part:
     rust: "Rust"
@@ -712,6 +739,9 @@ programs:
     earlier: "Your shell gave no answer this time, so Wrensmith uses the answer from before."
     windows: "Windows did not tell which variables you have set."
     no_answer: "Your shell did not tell which variables you have set."
+    waiting: "Wrensmith waits for your terminal settings"
+    waits_for_the_shell: "Your shell takes long with its start files. The check of this computer and a build begin when it is ready."
+    waits_for_windows: "Windows takes long to tell which variables you have set. The check of this computer and a build begin after that."
     what_it_means: "A tool that works in your terminal can be missing here."
     look_again: "Look again"
   left:

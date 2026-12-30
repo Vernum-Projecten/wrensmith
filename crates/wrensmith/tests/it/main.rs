@@ -23,6 +23,7 @@ mod painted;
     reason = "a helper of a test may fail the test"
 )]
 mod person;
+mod playing;
 mod projects;
 #[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
 mod questions;
@@ -33,5 +34,6 @@ mod theme;
     reason = "a helper of a test may fail the test"
 )]
 mod translations;
+mod troubles;
 #[cfg(windows)]
 mod windows_icon;

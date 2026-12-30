@@ -17,6 +17,7 @@ use wrensmith_project::Foreign;
 use wrensmith_project::trust::TrustEnded;
 
 use super::Project;
+use super::play::Playing;
 use crate::language::Text;
 use crate::tools;
 
@@ -40,6 +41,12 @@ pub(crate) enum Stage {
     PartsMissing,
     Building(Running),
     Built,
+    /// The game runs in its own window.
+    Playing(Playing),
+    /// The game ended with an error. These are its last words.
+    Crashed(Foreign<String>),
+    /// The game was built, and did not start.
+    GameNotStarted(Why),
     /// The person stopped it. What is finished stays.
     Stopped,
     Failed(Failure),
@@ -61,6 +68,8 @@ pub(crate) struct Running {
 pub(crate) enum Why {
     /// The answer of the person does not hold any more.
     Trust(TrustEnded),
+    /// The folder of the project was moved, renamed or deleted.
+    FolderGone,
     NoCargo,
     /// The app can start nothing. A message says why.
     NoPrograms,
@@ -79,6 +88,8 @@ pub(super) struct Told {
     /// The words of Cargo at the end.
     pub(super) details: Foreign<String>,
     pub(super) shows_details: bool,
+    /// Whether the game starts when it is built.
+    pub(super) runs_after: bool,
     /// The whole minutes that the window showed last.
     minutes: u64,
 }
@@ -188,9 +199,14 @@ impl Project {
         self.build.warnings = running.progress.warnings;
         self.build.details = running.build.details();
         self.stage = end(outcome, cx);
-        self.tell_outside(cx);
-        // The task ends after this, so another build may take its place.
+        // The task ends after this, so other work may take its place.
         self.work = None;
+        if self.build.runs_after && matches!(self.stage, Stage::Built) {
+            self.stage = Stage::Checking;
+            self.play(cx);
+        } else {
+            self.tell_outside(cx);
+        }
         false
     }
 
@@ -215,11 +231,13 @@ impl Project {
         matches!(self.stage, Stage::Building(_) | Stage::Checking)
     }
 
-    /// Ends a build without waiting for it, because its answer is not needed any more.
+    /// Ends a build or the game without waiting for it, because its answer is not needed any more.
     pub(super) fn let_go_of_the_build(&mut self) {
         self.work = None;
-        if matches!(self.stage, Stage::Building(_)) {
-            self.stage = Stage::Stopped;
+        match self.stage {
+            Stage::Building(_) => self.stage = Stage::Stopped,
+            Stage::Playing(_) => self.stage = Stage::Built,
+            _ => {}
         }
     }
 
@@ -278,17 +296,23 @@ fn end(outcome: Outcome, cx: &mut App) -> Stage {
         Outcome::Succeeded { .. } => Stage::Built,
         Outcome::Stopped => Stage::Stopped,
         Outcome::Failed(failure) => Stage::Failed(failure),
-        Outcome::NotStarted(why) => Stage::NotStarted(match why {
-            NotStarted::TrustEnded(why) => Why::Trust(why),
-            NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
-            NotStarted::Cargo(
-                error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),
-            ) => {
-                tools::tell_when_nothing_starts(&error, cx);
-                Why::NoPrograms
-            }
-            other => Why::Other(with_its_cause(&other)),
-        }),
+        Outcome::NotStarted(why) => Stage::NotStarted(why_not(why, cx)),
+    }
+}
+
+/// Says why Cargo did not start, as far as a person can do something about it.
+pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
+    match why {
+        NotStarted::TrustEnded(why) => Why::Trust(why),
+        NotStarted::FolderGone => Why::FolderGone,
+        NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
+        NotStarted::Cargo(
+            error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),
+        ) => {
+            tools::tell_when_nothing_starts(&error, cx);
+            Why::NoPrograms
+        }
+        other => Why::Other(with_its_cause(&other)),
     }
 }
 

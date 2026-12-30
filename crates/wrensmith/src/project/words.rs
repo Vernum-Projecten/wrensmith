@@ -24,6 +24,7 @@ pub(super) fn failure(failure: &Failure) -> (SharedString, Way) {
         Failure::Code => (Text::new("build.failed.code").into(), Way::BuildAgain),
         Failure::NoNetwork => (Text::new("build.failed.no_network").into(), Way::BuildAgain),
         Failure::DiskFull => (Text::new("build.failed.disk_full").into(), Way::BuildAgain),
+        Failure::ReadOnly => (Text::new("build.failed.read_only").into(), Way::BuildAgain),
         Failure::ToolchainMissing(name) => (
             Text::new("build.failed.toolchain").with(&[("name", &name.to_string())]),
             Way::BuildAgain,
@@ -42,6 +43,10 @@ pub(super) fn failure(failure: &Failure) -> (SharedString, Way) {
 pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
     match why {
         Why::Trust(why) => (trust_ended(*why).into(), Way::AskAgain),
+        Why::FolderGone => (
+            Text::new("build.not_started.folder_gone").into(),
+            Way::BuildAgain,
+        ),
         Why::NoCargo => (
             Text::new("build.not_started.no_cargo").into(),
             Way::ShowComputer,

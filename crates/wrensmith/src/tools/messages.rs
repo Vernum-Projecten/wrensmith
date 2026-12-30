@@ -6,15 +6,19 @@
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::component::notification::NotificationType;
-use gpui_kit::{App, AppContext, SharedString};
+use gpui_kit::{App, AppContext, SharedString, Task};
 use wrensmith_process::{EnvironmentProblem, Leftover, Leftovers, Programs, StartError};
 use wrensmith_project::Foreign;
 
 use crate::language::Text;
 use crate::messages::{self, Message, Offer, Topic, Words, words};
-use crate::tasks;
+use crate::{computer, tasks};
+
+/// Most shells answer sooner. After this the person hears what the app waits for.
+const LATE: Duration = Duration::from_secs(3);
 
 /// Says that no program can start, so nothing can be checked or built.
 pub(super) fn cannot_start(error: &StartError, cx: &mut App) {
@@ -51,17 +55,47 @@ pub(super) fn environment(programs: &Arc<Programs>, cx: &mut App) {
         let programs = Arc::clone(&programs);
         cx.background_spawn(async move { programs.wait_for_environment() })
     };
+    let late = tell_when_late(cx);
     let task = cx.spawn(async move |cx| {
         let origin = origin.await;
-        cx.update(|cx| match origin.problem {
-            Some(problem) => {
-                tracing::warn!(%problem, "the environment of the person is not complete");
-                messages::show(incomplete(&problem, programs), cx);
+        drop(late);
+        cx.update(|cx| {
+            let is_complete = origin.problem.is_none();
+            computer::the(cx).update(cx, |computer, cx| computer.know_all(is_complete, cx));
+            match origin.problem {
+                Some(problem) => {
+                    tracing::warn!(%problem, "the environment of the person is not complete");
+                    messages::show(incomplete(&problem, programs), cx);
+                }
+                None => messages::withdraw(Topic::Environment, cx),
             }
-            None => messages::withdraw(Topic::Environment, cx),
         });
     });
     tasks::keep(task, cx);
+}
+
+/// Says what the app waits for, unless the task ends before that.
+fn tell_when_late(cx: &App) -> Task<()> {
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(LATE).await;
+        cx.update(|cx| messages::show(still_waiting(), cx));
+    })
+}
+
+fn still_waiting() -> Message {
+    let what = if cfg!(windows) {
+        Text::new("programs.environment.waits_for_windows")
+    } else {
+        Text::new("programs.environment.waits_for_the_shell")
+    };
+    Message {
+        topic: Topic::Environment,
+        kind: NotificationType::Info,
+        title: words(Text::new("programs.environment.waiting")),
+        lines: vec![words(what)],
+        offers: Vec::new(),
+        on_close: None,
+    }
 }
 
 fn incomplete(problem: &EnvironmentProblem, programs: Arc<Programs>) -> Message {
@@ -106,10 +140,14 @@ pub(super) fn leftovers(found: Leftovers, cx: &mut App) {
     if found.programs.is_empty() {
         return;
     }
+    let names = once_each(found.programs.iter().map(Leftover::name));
     let count = u64::try_from(found.programs.len()).unwrap_or(u64::MAX);
+    messages::show(still_running(count, names, end(found.programs)), cx);
+}
+
+fn still_running(count: u64, names: SharedString, end: Offer) -> Message {
     let title: Words = Rc::new(move || Text::new("programs.left.title").count(count, &[]));
-    let names = names(&found.programs);
-    let message = Message {
+    Message {
         topic: Topic::Leftovers,
         kind: NotificationType::Warning,
         title,
@@ -117,17 +155,15 @@ pub(super) fn leftovers(found: Leftovers, cx: &mut App) {
             Rc::new(move || names.clone()),
             words(Text::new("programs.left.what_to_do")),
         ],
-        offers: vec![end(found.programs)],
+        offers: vec![end],
         on_close: None,
-    };
-    messages::show(message, cx);
+    }
 }
 
 /// Returns the names once each, because one build has many compilers.
-fn names(programs: &[Leftover]) -> SharedString {
-    let mut names: Vec<String> = programs
-        .iter()
-        .map(|program| Foreign::<String>::from(program.name()).to_string())
+fn once_each<'a>(names: impl Iterator<Item = &'a str>) -> SharedString {
+    let mut names: Vec<String> = names
+        .map(|name| Foreign::<String>::from(name).to_string())
         .collect();
     names.sort();
     names.dedup();
@@ -184,4 +220,52 @@ fn still_there(cx: &mut App) {
         on_close: None,
     };
     messages::show(message, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use gpui_kit::TestAppContext;
+
+    use super::{LATE, end, once_each, still_running, tell_when_late};
+    use crate::MainWindow;
+    use crate::messages::tests::{click, open_topics, words_of};
+    use crate::messages::{self, Topic};
+
+    #[gpui_kit::test]
+    fn a_shell_that_takes_long_is_told_and_a_quick_one_is_not(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let quick = cx.update(|cx| tell_when_late(cx));
+        cx.executor().advance_clock(LATE / 2);
+        drop(quick);
+        cx.executor().advance_clock(LATE);
+        cx.run_until_parked();
+        assert_eq!(open_topics(cx), []);
+        let slow = cx.update(|cx| tell_when_late(cx));
+        cx.executor().advance_clock(LATE + Duration::from_millis(1));
+        cx.run_until_parked();
+        assert_eq!(open_topics(cx), [Topic::Environment]);
+        drop(slow);
+    }
+
+    /// Nothing ends a program of the last time before the person says so.
+    #[gpui_kit::test]
+    fn programs_that_were_left_are_named_once_and_can_be_ended(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        cx.update(MainWindow::open).detach();
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        cx.update(|cx| {
+            let names = once_each(["rustc", "cargo", "rustc", "a\u{202e}b"].into_iter());
+            messages::show(still_running(4, names, end(Vec::new())), cx);
+        });
+        let said = words_of(window, cx);
+        assert_eq!(said[0], "4 programs of the last time still run");
+        assert!(said[1].contains("cargo, rustc"), "{said:?}");
+        assert!(!said[1].contains('\u{202e}'), "{said:?}");
+        click("end-programs", window, cx);
+        assert_eq!(open_topics(cx), []);
+    }
 }

@@ -91,7 +91,7 @@ fn note(id: &'static str, words: SharedString, act: Option<AnyElement>, cx: &App
 }
 
 /// Says what is special about the Bevy of a game that opens all the same.
-fn support(support: Support) -> Option<Text> {
+pub(crate) fn support(support: Support) -> Option<Text> {
     match support {
         Support::Supported => None,
         Support::TestVersion => Some(Text::new("project.bevy.test_version")),

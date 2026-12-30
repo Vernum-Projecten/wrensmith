@@ -38,6 +38,7 @@ pub(crate) struct Projects {
     read_after: u64,
     places: places::Places,
     open: Vec<Opened>,
+    stopped_build: Option<SharedString>,
     /// What the menus show now, so that they only change when that does.
     listed: Vec<lists::Listed>,
     home: Option<PathBuf>,
@@ -82,6 +83,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Projects> {
         read_after: 0,
         places: places::Places::default(),
         open: Vec::new(),
+        stopped_build: None,
         listed: Vec::new(),
         home: None,
     });

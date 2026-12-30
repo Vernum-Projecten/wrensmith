@@ -4,7 +4,7 @@
 //! The start screen: the projects of the person, a new project, and the check of the computer.
 //!
 //! It is one window. It closes when a project opens, and comes back with a command or when the
-//! last project is closed.
+//! window of the last project closes. Closing it then ends the app.
 //!
 //! - `view`: the bar at the side, and the page beside it
 //! - `list`: the page with the projects
@@ -62,6 +62,7 @@ pub(crate) fn add_items(menus: &mut Menus) {
         NewProject,
         "mod-shift-n",
     );
+    new_project::add_items(menus);
 }
 
 pub(crate) fn connect(cx: &mut App) {

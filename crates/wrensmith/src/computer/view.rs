@@ -10,7 +10,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
+    Render, Styled, Subscription, Window, div, rems,
 };
 use wrensmith_build::computer::{Help, State};
 
@@ -18,6 +18,7 @@ use super::{Computer, Row, the, words};
 use crate::language::Text;
 use crate::pieces::{button, card, command, heading, link, mark, muted, text};
 use crate::theme::TextSizes;
+use crate::window::reading;
 
 /// The page with every part.
 pub(crate) struct Page {
@@ -41,7 +42,7 @@ impl Page {
 }
 
 impl Render for Page {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let computer = self.computer.read(cx);
         let rows = computer.rows();
         let is_checking = !computer.is_checked();
@@ -70,34 +71,33 @@ impl Render for Page {
                 Text::new("computer.text.ready"),
             )
         };
+        let doubt = computer.doubt().map(|words| warning(words, cx));
         let (needed, other): (Vec<_>, Vec<_>) =
             rows.iter().cloned().partition(|row| row.part.is_needed());
-        v_flex()
-            .id("computer")
-            .test_support()
-            .size_full()
-            .overflow_y_scroll()
-            .p_6()
-            .child(
-                v_flex()
-                    .w_full()
-                    .max_w(rems(51.))
-                    .gap_4()
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(
-                                LiveRegion::new("title", title)
-                                    .w_full()
-                                    .text_xl()
-                                    .font_semibold(),
-                            )
-                            .child(muted("what", what, cx)),
-                    )
-                    .child(group(Text::new("computer.needed"), "needed", needed, cx))
-                    .child(group(Text::new("computer.useful"), "useful", other, cx))
-                    .child(
-                        h_flex().flex_row_dir(cx).flex_wrap().justify_end().child(
+        let page = v_flex().id("computer").test_support().p_6().child(
+            reading::column(cx)
+                .max_w(rems(51.))
+                .gap_4()
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            LiveRegion::new("title", title)
+                                .w_full()
+                                .text_xl()
+                                .font_semibold(),
+                        )
+                        .child(muted("what", what, cx)),
+                )
+                .children(doubt)
+                .child(group(Text::new("computer.needed"), "needed", needed, cx))
+                .child(group(Text::new("computer.useful"), "useful", other, cx))
+                .child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .flex_wrap()
+                        .justify_flex_end()
+                        .child(
                             button("check-again", Text::new("computer.check_again"))
                                 .when(lacks_something, ButtonVariants::primary)
                                 .disabled(is_checking)
@@ -105,9 +105,27 @@ impl Render for Page {
                                     this.computer.update(cx, super::Computer::check);
                                 })),
                         ),
-                    ),
-            )
+                ),
+        );
+        reading::page(page, window, cx)
     }
+}
+
+/// Draws the reason why a part can be there and still count as missing.
+pub(crate) fn warning(words: Text, cx: &App) -> AnyElement {
+    card(cx)
+        .id("doubt")
+        .test_support()
+        .p_4()
+        .child(
+            h_flex()
+                .flex_row_dir(cx)
+                .items_start()
+                .gap_3()
+                .child(mark(IconName::TriangleAlert).text_color(cx.theme().warning))
+                .child(div().flex_1().min_w_0().child(text("doubt-words", words))),
+        )
+        .into_any_element()
 }
 
 fn group(name: Text, id: &'static str, parts: Vec<Row>, cx: &App) -> impl IntoElement {

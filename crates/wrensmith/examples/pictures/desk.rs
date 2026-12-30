@@ -117,6 +117,12 @@ impl Desk {
         Folders::find(Build::Release, &surroundings).map_err(io::Error::other)
     }
 
+    /// Makes the app speak this language from its start on.
+    pub(crate) fn speak(&self, language: &str) -> io::Result<()> {
+        let text = format!("interface.language = \"{language}\"\n");
+        write(&self.folders()?.settings().join("settings.toml"), &text)
+    }
+
     pub(crate) fn outside(&self) -> Outside {
         let environment: Environment = self.variables.iter().cloned().collect();
         let mut setup = Setup::new(environment, self.helper.clone(), self.path("records"));

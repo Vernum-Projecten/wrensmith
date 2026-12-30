@@ -16,6 +16,7 @@ icon_assets!(
         CodeXml,
         FolderX,
         GitBranch,
+        House,
         Wrench,
     ]
 );

@@ -147,6 +147,7 @@ shows them with their keys. They come with the first panel.
 | Play from here | SCN-3 | 1 |
 | Speed of the game | SCN-3 | 1 |
 | Keep the changed values, Throw them away | CTL-3 | 1 |
+| Run the game, Stop the game, in a window of its own | FST-2 | 1, in the app |
 | Build, Stop the build | SCN-5 | 1, in the app |
 | Go to the next error | SCN-9 | 1 |
 | Checks | TSK-10 | Later |
@@ -227,6 +228,7 @@ same. The name is that of the key context in the code.
 | Part | Keys | What they do |
 | --- | --- | --- |
 | `Message` | `Escape` | Closes the message |
+| `NewProject` | `Escape` | Goes back to the projects without making one |
 | `AboutWindow` | `Escape` | Closes the About window |
 | `AlreadyOpen` | `Escape` | Closes the window that says that the app is open already |
 

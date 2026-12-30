@@ -85,6 +85,23 @@ fn check() -> Checked {
     demand(
         home.logged(PROJECT) == 0,
         "the logs hold the name of a project",
+    )?;
+    opens_soon_enough(&home)
+}
+
+/// Holds the app to the 3 seconds of Q-4. Only the release build is as fast as the app of a
+/// person, and nothing else runs beside this check.
+fn opens_soon_enough(home: &Home) -> Checked {
+    const MOST: u64 = 3_000;
+    let starts = home.numbers(&format!("{OPEN} milliseconds="));
+    let slowest = starts
+        .iter()
+        .max()
+        .ok_or("no log says how long a start took")?;
+    eprintln!("the slowest of {} starts took {slowest} ms", starts.len());
+    demand(
+        cfg!(debug_assertions) || *slowest <= MOST,
+        "the first window took longer than 3 seconds",
     )
 }
 

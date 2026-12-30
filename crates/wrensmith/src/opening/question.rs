@@ -25,6 +25,7 @@ use super::refusal::file_with_problem;
 use super::{Opening, git};
 use crate::language::Text;
 use crate::pieces::{button, card, heading, mark, muted, text};
+use crate::project::about_bevy;
 use crate::projects::{self, words};
 use crate::theme::TextSizes;
 
@@ -101,6 +102,13 @@ pub(super) fn parts(
     if let Some(words) = because(asked.because) {
         parts.push(
             text("because", words)
+                .text_color(cx.theme().warning)
+                .into_any_element(),
+        );
+    }
+    if let Some(words) = about_bevy(asked.game.bevy.support) {
+        parts.push(
+            text("bevy", words)
                 .text_color(cx.theme().warning)
                 .into_any_element(),
         );
@@ -262,6 +270,8 @@ fn code(code: &LocalCode) -> Told {
                 Text::new("trust.code.runs").count(count(all), &[]),
                 if code.is_known() {
                     Text::new("trust.code.runs_text")
+                } else if code.unread.is_empty() && !code.incomplete {
+                    Text::new("trust.code.runs_and_outside")
                 } else {
                     Text::new("trust.code.runs_and_unknown")
                 },
@@ -275,7 +285,11 @@ fn code(code: &LocalCode) -> Told {
         RunsCode::Unknown => (
             Weight::Care,
             Text::new("trust.code.unknown").into(),
-            Text::new("trust.code.unknown_text"),
+            if code.unread.is_empty() && !code.incomplete {
+                Text::new("trust.code.outside_text")
+            } else {
+                Text::new("trust.code.unknown_text")
+            },
         ),
     };
     Told {

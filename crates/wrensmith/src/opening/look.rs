@@ -4,7 +4,7 @@
 //! What opening a project does in the background. It reads files and runs nothing.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui_kit::SharedString;
 use wrensmith_project::create::Created;
-use wrensmith_project::look::{Game, Look, Support, look_while};
+use wrensmith_project::look::{FileProblemKind, Game, Look, Support, look_while};
 use wrensmith_project::recent::{ProjectPlace, RecentProject};
 use wrensmith_project::trust::{
     AskBecause, GitTrust, NewTrust, NotRemembered, Trust, TrustFile, TrustQuestion, TrustedProject,
@@ -112,6 +112,10 @@ pub(super) fn look(
             }
         }
         look::Found::NoCargoProject => return Some(Err(Refusal::NoCargoProject)),
+        // Without rights in the folder nothing in it can be repaired.
+        look::Found::Broken(FileProblemKind::Unreadable(_)) if is_closed(folder) => {
+            return Some(Err(Refusal::NoAccess));
+        }
         look::Found::Broken(kind) => return Some(Err(Refusal::Broken(kind.clone()))),
         look::Found::PartOf { workspace } => {
             return Some(Err(Refusal::PartOf(workspace.clone())));
@@ -119,6 +123,13 @@ pub(super) fn look(
         look::Found::NoGame(why) => return Some(Err(Refusal::NoGame(*why))),
     };
     Some(Ok(Looked { look, games }))
+}
+
+/// Whether the system lets the app see nothing of a folder.
+fn is_closed(folder: &Path) -> bool {
+    let is_refused = |error: io::Error| error.kind() == io::ErrorKind::PermissionDenied;
+    std::fs::read_dir(folder).is_err_and(is_refused)
+        || folder.join(".").symlink_metadata().is_err_and(is_refused)
 }
 
 /// Says why a folder cannot be looked at.

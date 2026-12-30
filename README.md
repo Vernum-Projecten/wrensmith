@@ -76,8 +76,8 @@ What is in the code today:
 - A list of your projects, and a new project from a template. An existing Bevy project opens after a
   question about trust, and nothing of it runs before you agree.
 - A check of the computer that says what is missing and how to install it, on each system.
-- The first build of a game, with its progress and a way to stop it. You start the game yourself, with
-  `cargo run`.
+- The first build of a game, with its progress and a way to stop it, and a button that runs the
+  game in a window of its own.
 - The frame of the main window: a place for panels that you can move, resize and hide, layouts
   that come back after a restart, and a command palette. No panel fills it yet.
 - Your theme and size are kept, and windows open where they were.

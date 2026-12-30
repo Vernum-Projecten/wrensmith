@@ -3,10 +3,11 @@
 
 //! One open project: whether it is trusted, and its build.
 //!
-//! Its window owns it. When the window closes, the build stops, and what is finished stays on
+//! Its window owns it. When the window closes, the game ends and the build stops, and what is finished stays on
 //! the disk for the next time.
 //!
 //! - `build`: the build from the first check to its end
+//! - `play`: the game in its own window
 //! - `page`: what the window shows about it
 //! - `card`: the build itself on that page
 //! - `notes`: what else a person has to know, such as a question about Git
@@ -16,6 +17,7 @@ mod build;
 mod card;
 mod notes;
 mod page;
+mod play;
 mod words;
 
 use std::path::PathBuf;
@@ -33,11 +35,16 @@ use crate::menus::{MenuName, Menus, Place};
 use crate::{home, opening, projects, tools};
 
 pub(crate) use build::Stage;
+pub(crate) use notes::support as about_bevy;
 pub(crate) use page::{Page, handle};
 
 actions!(
     wrensmith,
     [
+        /// Builds what changed, and starts the game of this window.
+        RunGame,
+        /// Ends the game of this window.
+        StopGame,
         /// Builds the game of this window.
         BuildGame,
         /// Stops the build of this window.
@@ -52,6 +59,16 @@ actions!(
 );
 
 pub(crate) fn add_items(menus: &mut Menus) {
+    menus.item(
+        Place(MenuName::Game, 20, 10),
+        Text::new("game.run"),
+        RunGame,
+    );
+    menus.item(
+        Place(MenuName::Game, 20, 20),
+        Text::new("game.stop"),
+        StopGame,
+    );
     menus.item(
         Place(MenuName::Game, 30, 10),
         Text::new("menu.game.build"),
@@ -157,6 +174,10 @@ impl Project {
         }
     }
 
+    pub(crate) const fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
     pub(crate) fn root(&self) -> &ProjectRoot {
         &self.root
     }
@@ -178,6 +199,7 @@ impl Project {
     pub(crate) fn status(&self) -> SharedString {
         match &self.stage {
             Stage::Building(running) => words::progress(&running.progress),
+            Stage::Playing(_) => Text::new("game.title.runs").into(),
             _ => Text::new("projects.state.open").into(),
         }
     }
@@ -231,7 +253,21 @@ fn folder_name(root: &ProjectRoot) -> SharedString {
         .into()
 }
 
+/// Closes a window as the button of the system or a command asks. When it has a project, that
+/// goes as [`close`] does it, and this says so.
+pub(crate) fn closes(window: &mut gpui_kit::Window, cx: &mut App) -> bool {
+    let projects = projects::the(cx);
+    let has_project = projects.read(cx).has_project(window.window_handle());
+    if has_project {
+        close(window, cx);
+    }
+    has_project
+}
+
 /// Closes the project of a window. After the last one comes the start screen, and the app stays.
+///
+/// It is so on all three systems. `AppKit` leaves the choice to the app, with
+/// `applicationShouldTerminateAfterLastWindowClosed`.
 pub(crate) fn close(window: &mut gpui_kit::Window, cx: &mut App) {
     let is_last = projects::the(cx).read(cx).open_count() < 2;
     let window = window.window_handle();

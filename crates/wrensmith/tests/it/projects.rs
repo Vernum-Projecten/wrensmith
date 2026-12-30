@@ -11,7 +11,7 @@ use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, px, size};
 use wrensmith::theme::{InterfaceSize, Look, set_look};
 
-use crate::desk::{Desk, LONG, wait_until, write};
+use crate::desk::{LONG, wait_until, write};
 
 use crate::person::*;
 
@@ -558,7 +558,7 @@ fn an_app_that_can_start_nothing_says_so(cx: &mut TestAppContext) {
 #[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn an_app_that_was_moved_says_so(cx: &mut TestAppContext) {
-    let desk = Desk::new("not/there".into()).unwrap();
+    let desk = crate::desk::Desk::new("not/there".into()).unwrap();
     let folder = desk.game("herd", MAIN).unwrap();
     start(&desk, cx);
     open_folder(&folder, cx);

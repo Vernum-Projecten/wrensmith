@@ -12,6 +12,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::empty::{Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle};
 use gpui_kit::component::label::Label;
 use gpui_kit::component::list::{List, ListDelegate, ListItem, ListState};
+use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme, Icon, IndexPath, Sizable, StyledExt, h_flex, v_flex};
@@ -35,6 +36,7 @@ use crate::projects::{
     words,
 };
 use crate::theme::TextSizes;
+use crate::window::reading;
 
 /// The words for the time change with the minutes.
 const MINUTE: Duration = Duration::from_mins(1);
@@ -135,6 +137,38 @@ impl ProjectList {
             cx.notify();
         });
         cx.notify();
+    }
+
+    /// Says that closing a window stopped a build, and that nothing is lost.
+    fn stopped_build(&self, cx: &App) -> Option<AnyElement> {
+        let name = self.projects.read(cx).stopped_build()?;
+        let words = Text::new("home.build_stopped").with(&[("name", name)]);
+        let projects = self.projects.clone();
+        let close =
+            button("close-stopped", Text::new("message.close")).on_click(move |_, _, cx| {
+                projects.update(cx, Projects::forget_stopped_build);
+            });
+        Some(
+            card(cx)
+                .id("stopped-build")
+                .test_support()
+                .p_4()
+                .child(
+                    h_flex()
+                        .flex_row_dir(cx)
+                        .flex_wrap()
+                        .gap_3()
+                        .child(mark(IconName::Info).text_color(cx.theme().muted_foreground))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(rems(14.))
+                                .child(LiveRegion::new("stopped-words", words).w_full()),
+                        )
+                        .child(close),
+                )
+                .into_any_element(),
+        )
     }
 
     /// Says that a build cannot work yet, before the person chose anything.
@@ -260,7 +294,7 @@ fn unread(why: &Unread, cx: &App) -> AnyElement {
 }
 
 impl Render for ProjectList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let recent = self.projects.read(cx).recent();
         let has_list = self.has_list(cx);
         let body = match recent {
@@ -300,17 +334,17 @@ impl Render for ProjectList {
             ),
             Recent::Unread(why) => unread(why, cx),
         };
-        v_flex()
+        let page = v_flex()
             .id("project-list")
             .test_support()
             .track_focus(&self.focus)
-            .size_full()
-            .overflow_y_scroll()
             .p_6()
             .gap_4()
             .child(header(has_list, cx))
+            .children(self.stopped_build(cx))
             .children(self.warning(cx))
-            .child(body)
+            .child(body);
+        reading::page(page, window, cx)
     }
 }
 

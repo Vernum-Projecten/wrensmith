@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The game in its own window, as `cargo run` starts it (FST-2).
+//!
+//! A build always comes first, so that a person sees how far it is, and a mistake in the code
+//! is never told as a crash of the game.
+
+use std::time::Duration;
+
+use gpui_kit::{App, Context, SystemNotification};
+use wrensmith_build::{GameEnd, RunningGame};
+use wrensmith_project::Foreign;
+
+use super::Project;
+use super::build::{LOOK, Stage, Why, why_not};
+use crate::language::Text;
+use crate::tools;
+
+/// A game that runs now.
+#[derive(Debug)]
+pub(crate) struct Playing {
+    /// Dropping it ends the game.
+    game: RunningGame,
+    pub(super) is_stopping: bool,
+}
+
+impl Project {
+    /// Builds what changed, and then starts the game.
+    pub(crate) fn run_game(&mut self, cx: &mut Context<Self>) {
+        self.start_build(cx);
+        self.build.runs_after = true;
+    }
+
+    /// Starts the game that was built a moment ago.
+    pub(super) fn play(&mut self, cx: &mut Context<Self>) {
+        let programs = tools::programs(cx);
+        self.work = Some(cx.spawn(async move |this, cx| {
+            let programs = programs.await;
+            let begun = this.update(cx, |this, cx| {
+                let (Some(agreed), Some(game)) = (&this.agreed, &this.game) else {
+                    return false;
+                };
+                let game =
+                    programs.map(|programs| RunningGame::start(&programs, &agreed.project, game));
+                this.stage = match game {
+                    None => Stage::GameNotStarted(Why::NoPrograms),
+                    Some(Err(error)) => Stage::GameNotStarted(Why::Other(error.to_string().into())),
+                    Some(Ok(game)) => Stage::Playing(Playing {
+                        game,
+                        is_stopping: false,
+                    }),
+                };
+                this.build.details = Foreign::default();
+                cx.notify();
+                matches!(this.stage, Stage::Playing(_))
+            });
+            // The window can close at any moment, and the game ends with it.
+            let mut goes_on = begun.unwrap_or(false);
+            while goes_on {
+                cx.background_executor().timer(LOOK).await;
+                goes_on = this.update(cx, Self::look_at_the_game).unwrap_or(false);
+            }
+        }));
+    }
+
+    /// Takes what the game wrote, and says whether it still runs.
+    fn look_at_the_game(&mut self, cx: &mut Context<Self>) -> bool {
+        let Stage::Playing(playing) = &self.stage else {
+            return false;
+        };
+        let end = playing.game.wait(Duration::ZERO);
+        let details = playing.game.details();
+        if details.raw() != self.build.details.raw() {
+            self.build.details = details;
+            cx.notify();
+        }
+        let Some(end) = end else {
+            return true;
+        };
+        self.stage = match end {
+            GameEnd::Crashed { last_words } => Stage::Crashed(last_words),
+            GameEnd::NotStarted(why) => Stage::GameNotStarted(why_not(why, cx)),
+            // The player closed it, or stopped it here.
+            _ => Stage::Built,
+        };
+        self.tell_about_a_crash(cx);
+        self.work = None;
+        cx.notify();
+        false
+    }
+
+    /// Asks the game to end. The window says when it did.
+    pub(crate) fn stop_game(&mut self, cx: &mut Context<Self>) {
+        if let Stage::Playing(playing) = &mut self.stage {
+            playing.game.stop();
+            playing.is_stopping = true;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn is_playing(&self) -> bool {
+        matches!(self.stage, Stage::Playing(_))
+    }
+
+    /// The window of the game was in front, so its end is told where the person sees it.
+    fn tell_about_a_crash(&self, cx: &App) {
+        if !matches!(self.stage, Stage::Crashed(_)) || cx.active_window().is_some() {
+            return;
+        }
+        cx.show_system_notification(SystemNotification {
+            tag: "game".into(),
+            title: self.name(),
+            body: Text::new("game.told_crashed").into(),
+            actions: Vec::new(),
+        });
+    }
+}

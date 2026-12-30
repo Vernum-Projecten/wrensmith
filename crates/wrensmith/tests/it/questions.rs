@@ -121,6 +121,9 @@ fn everything_that_would_start_can_be_read(cx: &mut TestAppContext) {
         pages += 1;
     }
     assert!(says("a119", cx) && pages == 3, "{pages}");
+    for _ in 0..20 {
+        press(window, "pageup", cx);
+    }
     open(0, cx);
     open(1, cx);
     assert!(!says("./steal", cx) && says("more", cx), "the cut is told");

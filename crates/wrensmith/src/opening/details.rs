@@ -111,6 +111,7 @@ pub(super) fn draw(
     let details: Vec<_> = details.into_iter().flat_map(Detail::pieces).collect();
     let shown = on_pages(&details, pages);
     let hidden = details.len().saturating_sub(shown);
+    let is_last = on_pages(&details, pages.saturating_add(1)) >= details.len();
     let more = (hidden > 0).then(|| {
         let count = u64::try_from(hidden).unwrap_or(u64::MAX);
         let opening = opening.clone();
@@ -125,8 +126,9 @@ pub(super) fn draw(
             .child(
                 button("show-more", Text::new("trust.show_more"))
                     .outline()
-                    .on_click(move |_, _, cx| {
-                        opening.update(cx, |opening, cx| opening.next_page(row, cx));
+                    .on_click(move |_, window, cx| {
+                        opening.update(cx, |opening, cx| opening.next_page(row, is_last, cx));
+                        window.refresh();
                     }),
             )
     });
