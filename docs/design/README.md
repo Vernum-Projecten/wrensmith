@@ -241,11 +241,11 @@ The steps of the build, which you can hide. Requirements: SHP-1, DSK-10.
 
 ![The game is being built screen: the steps of the build, which you can hide](building.jpg)
 
-### Settings
+### Editor settings
 
 Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Settings screen: theme, text size, language and privacy](settings.jpg)
+![Editor settings screen: theme, text size, language and privacy](settings.jpg)
 
 ### AI tools
 
