@@ -30,13 +30,15 @@ cannot make untrusted code safe.
 | T-10 | A path given to a tool leaves the project. | Paths are resolved, including symbolic links, and checked against the project root. |
 | T-11 | Bevy's Remote Protocol lets another program or a web page control the game. | Its web server is left out. It runs over our private channel, and is not in a released game (ADR 0024). |
 | T-12 | An add-on from crates.io is harmful, or its name imitates a known one. | The app shows its maker, licence, age and downloads first, and adds nothing by itself. Its code runs in the game process and never in the shell (ADR 0023). |
-| T-13 | Another user of the computer reads the pictures of the game from shared memory. | The memory gets a random name and only the user can open it. |
+| T-13 | Another user or program reads the pictures of the game, or gives the app wrong ones. | Pictures use no shared memory ([ADR 0037](adr/0037-pictures-without-shared-memory.md)). They come over the same private socket or pipe as the messages, with a token of their own. |
 | T-14 | An AI tool does more than the user wants. | Rights per kind of action, for all tools. Going back to a checkpoint stays with the user. |
 | T-15 | Our Git setting for merging scenes runs a program in someone else's project. | It is set only after asking, and starts only our own installed program. |
 | T-16 | An adapter file in a downloaded project starts a harmful program. | Adapters come with the app or from the user's own settings folder. One in a project counts only after the trust prompt, which shows its command. A change asks again. |
 | T-17 | A text from an agent, an add-on or a project shows a picture from the internet, and so tells a server who reads it. | `TextView` fetches such pictures by itself, so the app gives it a loader that only opens files of the project. |
 | T-18 | A project holds a program with the name of a tool, such as `git.exe`, and the app starts that one. | Programs are looked for in the user's `PATH` only, and never in the project or the current folder. On Windows a batch file does not look there either. |
 | T-19 | A file name or a text with a sign such as `&` runs a command in a batch file on Windows (CVE-2024-24576). | Arguments are a list. The standard library quotes them for a batch file, and what cannot be quoted is refused. |
+| T-20 | A program of the user comes to the app in place of the engine. | The engine shows a random token that counts once. It gets it through its standard input, which no list of processes shows. Without it a connection is closed without a word, and within 3 seconds when it says nothing or talks slowly. The engine waits outside until then. Nobody can come in after the engine. On Windows the name of the pipe stays until the engine is gone, and nothing behind it answers. |
+| T-21 | A broken or changed engine sends messages that harm the app. | A message has a limit for its size and depth, and takes memory only as it comes. Paths, sizes, numbers and texts are checked while they are read. What nobody can send ends the connection, and an engine that is too fast has to wait. |
 | T-22 | A trusted project names another program later, in `.cargo/config.toml`, `rust-toolchain.toml` or `rust-analyzer.toml`, for example after a pull. | The app compares every file that these tools read, with the files that they include, when a project opens and before each build. A change asks again, and a file that cannot be read stops the build. |
 | T-23 | A folder above the project holds a `.cargo/config.toml` of someone else, as in `C:\` where every user can write. | The trust prompt shows it with its full path. The user's own Cargo folder is left out. |
 | T-24 | The address of a Git server holds a password or a key, and the prompt or a log shows it. | The app shows the server and the path only. Values of settings never reach a log. |
@@ -47,6 +49,9 @@ cannot make untrusted code safe.
 | T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
 
 ## Accepted risk
+
+A program that runs as the user can read the memory of the app and of the engine. The token
+keeps out a mistake or a program that only tries addresses, and not that one.
 
 Code that comes into a trusted project with a pull runs without a new question. A build script can do
 nothing that the game cannot do, and asking after each change would teach people to agree without

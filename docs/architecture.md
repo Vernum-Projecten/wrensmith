@@ -74,6 +74,48 @@ scene, draws the 3D view, and handles selection, editing and undo. The shell sen
 it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
 has one place to land.
 
+### Messages and pictures
+
+`wrensmith_link` connects the two ([ADR 0012](adr/0012-process-protocol.md),
+[ADR 0037](adr/0037-pictures-without-shared-memory.md)). It is built, and what uses it is not.
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant E as Engine
+  A->>A: Open a private socket or pipe
+  A->>E: Start, with address and token on its input
+  E->>A: Token, protocol versions, Bevy, abilities
+  alt They fit
+    A-->>E: Welcome, with a token for pictures
+    E->>A: Second connection for pictures
+    A->>E: Open the project, load a scene, inputs
+    E-->>A: One answer for each question
+    E->>A: Pictures, only the newest waits
+  else They do not
+    A-->>E: Why not
+    A->>A: Explain it to the user
+  end
+```
+
+- **Questions** get one answer: a result, a reason why not, or a time limit in the app. A
+  question can be taken back. At most 64 are open at once.
+- **Inputs** get no answer. Each has a number, and a picture says which input it shows. When the
+  engine is far behind, it hears that no key and no button is down any more, so none stays down for
+  ever. The newest size, focus, modifiers and place of the pointer still arrive.
+- **Paths** are places in the project. The one who gets a path resolves it before it touches a
+  file.
+- **When the engine dies,** every open question ends at once. The app knows which project and
+  scenes were open. The next engine opens the scenes again one after the other, each after a
+  picture of the one before. So a scene that crashes it again is known, and the user can leave it
+  closed (Q-12, Q-19). A scene that crashes the engine later, for example when a model arrives
+  after the first picture, is not found this way.
+- **When the engine hangs,** the app says so after 5 seconds, and nothing in the app waits for
+  it. The engine only counts as there when its main loop gets to its messages. The time that the
+  computer sleeps counts for no limit.
+- **When either side sends rubbish,** the connection ends and says what was wrong. A message that
+  is only unknown, as from a newer version, is refused, and the connection stays.
+
 ### Agent terminal
 
 A terminal panel runs the vendor's CLI in a pseudo-terminal with the project as
@@ -355,7 +397,7 @@ sequenceDiagram
 | `wrensmith` | The GPUI shell: window, panels and theme | No |
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
-| `wrensmith_link` | Messages and frames between shell and engine | No |
+| `wrensmith_link` | Messages and pictures between shell and engine | No |
 | `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, trust, recent projects and templates | No |
 | `wrensmith_build` | The check of the computer, a new Git repository and the build of a game | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |

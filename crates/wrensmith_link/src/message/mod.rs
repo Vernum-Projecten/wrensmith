@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What the app and the engine say to each other.
+//!
+//! - A [`Question`] goes to the engine and gets exactly one answer.
+//! - An [`Input`] goes to the engine and gets none. The next picture shows what it did.
+//! - An [`Event`] comes from the engine by itself.
+//!
+//! # Adding a message
+//!
+//! A new question is a new type and a new line in `question.rs`. The engine names the
+//! questions that it knows when it starts, so an app that is newer than its engine can ask
+//! [`can`](crate::app::Engine::can) and leave a button out. [`PROTOCOL`](crate::PROTOCOL)
+//! stays the same for that.
+//!
+//! These rules keep an old and a new version together. A recorded message in
+//! `tests/recorded` fails when one of them is broken.
+//!
+//! - The name of a message, a field or a choice never changes, and never comes back with
+//!   another meaning.
+//! - A new field has a default value, which means what an old version did.
+//! - A field that is not needed any more is still sent as long as an old version needs it.
+//! - An unknown field is left out. An unknown message is refused, and the connection stays.
+//! - Everything else is a new version of the protocol.
+
+mod event;
+mod input;
+mod key;
+mod path;
+mod place;
+mod question;
+mod refusal;
+#[cfg(test)]
+mod tests;
+mod text;
+mod view;
+
+pub use event::{Event, Leaving};
+pub use input::{Button, Input, InputNumber, Modifiers, Scroll};
+pub use key::{Key, NamedKey};
+pub use path::{PathInProject, PathInProjectError};
+pub use place::{NotAbsolute, ProjectFolder};
+pub(crate) use question::{AnyQuestion, reply_to};
+pub use question::{
+    Asked, CloseProject, CloseScene, Done, End, LoadScene, OpenProject, QUESTIONS, Question,
+};
+pub use refusal::Refusal;
+pub use text::{Text, TextTooLong};
+pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};

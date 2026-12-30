@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+//! Who may open a named pipe on Windows.
+
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, get_current_pid};
 
 /// Returns the access rule of a pipe that only this user can open, also when one of the two
@@ -10,7 +12,8 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, get_cur
 /// can be the group of administrators, which a process without those rights does not count in.
 /// The last part gives the pipe the usual level of trust, because a process of a lower level
 /// cannot write to one of a higher level.
-pub(super) fn only_this_user() -> String {
+#[must_use]
+pub fn only_this_user() -> String {
     // NOTE: Microsoft, "Security Descriptor String Format"; `OW` is the owner of the pipe,
     // which is right for everyone who does not start the app as administrator.
     let user = user().unwrap_or_else(|| "OW".to_owned());

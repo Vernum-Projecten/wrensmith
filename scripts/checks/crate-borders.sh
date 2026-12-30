@@ -6,6 +6,7 @@
 #   - only the engine uses Bevy
 #   - nothing uses the shell or the engine
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
+#   - wrensmith_project uses none of our crates, and wrensmith_link only that one
 #   crate-borders.sh              check the workspace
 #   crate-borders.sh --self-test  prove that each broken border is found
 # Needs cargo and jq.
@@ -26,6 +27,10 @@ broken() {
         "\($crate) uses \($uses). Start programs with wrensmith_process"
       elif $uses | IN("wrensmith", "wrensmith_engine") then
         "\($crate) uses \($uses). Nothing may depend on it"
+      elif ($crate == "wrensmith_project") and ($uses | test("^wrensmith_")) then
+        "\($crate) uses \($uses). It stands below all our crates"
+      elif ($crate == "wrensmith_link") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_project") then
+        "\($crate) uses \($uses). The app and the engine both need it, so it may only use wrensmith_project"
       else empty end'
 }
 
@@ -33,13 +38,15 @@ if [ "${1:-}" = "--self-test" ]; then
   try() { printf '{"packages":[{"name":"%s","dependencies":[{"name":"%s"}]}]}' "$1" "$2" | broken; }
   for pair in "wrensmith gpui" "wrensmith_project gpui-kit" "wrensmith_project gpui-component" \
     "wrensmith bevy" "wrensmith_link bevy_ecs" "wrensmith wrensmith_engine" "wrensmith_mcp wrensmith" "wrensmith_ui_tree wrensmith" \
-    "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty"; do
+    "wrensmith_ui_tree gpui" "wrensmith_uikit gpui-kit" "wrensmith_agents process-wrap" "wrensmith_terminal portable-pty" \
+    "wrensmith_project wrensmith_link" "wrensmith_link wrensmith_desktop" "wrensmith_link gpui-kit"; do
     read -r crate uses <<< "$pair"
     [ -n "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
   for pair in "wrensmith gpui-kit" "wrensmith_terminal gpui-kit" "wrensmith_ui_tree gpui-kit" "wrensmith_engine bevy" \
     "wrensmith_engine bevy_remote" "wrensmith wrensmith_project" "wrensmith_process process-wrap" \
-    "wrensmith_agents wrensmith_process"; do
+    "wrensmith_agents wrensmith_process" "wrensmith_link wrensmith_project" "wrensmith_engine wrensmith_link" \
+    "wrensmith_desktop wrensmith_link"; do
     read -r crate uses <<< "$pair"
     [ -z "$(try "$crate" "$uses")" ] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

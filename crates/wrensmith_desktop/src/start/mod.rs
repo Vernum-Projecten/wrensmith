@@ -15,8 +15,6 @@ mod message;
 mod second;
 #[cfg(test)]
 mod tests;
-#[cfg(windows)]
-mod windows_access;
 mod wire;
 
 use std::fs::{File, OpenOptions, TryLockError};
