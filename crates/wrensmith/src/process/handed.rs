@@ -12,6 +12,7 @@ use async_channel::{Receiver, Sender};
 use gpui_kit::{App, Application};
 use url::Url;
 
+use super::end::is_quitting;
 use super::{asked, later};
 use crate::tasks;
 
@@ -29,6 +30,11 @@ pub(super) fn hear(application: &Application, sender: Sender<Vec<String>>) {
 pub(super) fn listen(handed: Receiver<Vec<String>>, cx: &mut App) {
     let task = cx.spawn(async move |cx| {
         while let Ok(urls) = handed.recv().await {
+            if cx.update(|cx| is_quitting(cx)) {
+                // Nothing may begin in it any more. The person sees that nothing opens.
+                tracing::warn!("macOS handed something over while the app ends");
+                return;
+            }
             let folders: Vec<_> = urls.iter().filter_map(|url| folder(url)).collect();
             if !folders.is_empty() {
                 let request = asked::request(folders.into_iter());

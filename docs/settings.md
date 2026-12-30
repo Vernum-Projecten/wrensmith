@@ -40,10 +40,13 @@ menu changes them. They stand in `settings.toml` in your settings folder.
 
 A setting that may stand in more than one place has the value of the last one that has it: the
 default of the app, your editor settings, the project for everyone, the project on this computer.
-The two places of a project count when you trust it.
+The two places of a project will count when you trust it.
 
-Every setting of today is an editor setting. A project that sets one is reported, and the value does
-not count. A project can never choose a program to start, its arguments or its environment, because
+**No setting can stand in a project yet.** Every setting of today is an editor setting. The app does
+not read settings from a project, so one that stands there changes nothing, and the app says
+nothing about it.
+
+A project can never choose a program to start, its arguments or its environment, because
 a project that you download could then run anything.
 
 ## The settings

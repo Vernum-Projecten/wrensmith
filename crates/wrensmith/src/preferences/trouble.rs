@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use wrensmith_project::settings::{
-    Level, Problem, ProblemKind, SetError, Settings, ValueMark, ValueProblem,
+    Problem, ProblemKind, SetError, Settings, ValueMark, ValueProblem,
 };
 use wrensmith_project::{BrokenReason, ChangeError, SaveError};
 
@@ -24,8 +24,6 @@ pub(super) struct Found {
 pub(super) enum Trouble {
     /// One value is wrong. The mark makes another wrong value another trouble.
     Value(&'static str, ValueProblem, ValueMark),
-    /// A project sets what only the person may decide.
-    NotAllowed(&'static str),
     /// The setting is right, and we have no texts in that language.
     NoTexts(String),
     /// Nothing in the file counts because of a mistake in this line.
@@ -41,7 +39,7 @@ impl Trouble {
     /// Whether nothing in the file counts.
     pub(super) fn is_whole_file(&self) -> bool {
         match self {
-            Self::Value(..) | Self::NotAllowed(_) | Self::NoTexts(_) => false,
+            Self::Value(..) | Self::NoTexts(_) => false,
             Self::Line(_) | Self::Broken | Self::Newer | Self::Unreadable(_) => true,
         }
     }
@@ -50,7 +48,6 @@ impl Trouble {
     pub(super) fn name(&self) -> &'static str {
         match self {
             Self::Value(..) => "value",
-            Self::NotAllowed(_) => "not allowed",
             Self::NoTexts(_) => "no texts",
             Self::Line(_) | Self::Broken => "broken",
             Self::Newer => "newer",
@@ -84,22 +81,11 @@ impl Reading {
 
 /// Separates what counts from what does not.
 pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
-    let found = settings.problems().iter().map(found);
-    (Values::of(settings), found.collect())
-}
-
-/// Returns what the files of a project say wrongly. The file of the person tells its own.
-pub(super) fn of_project(settings: &Settings) -> Vec<Found> {
-    let problems = settings.problems().iter();
-    let problems = problems.filter(|problem| problem.level > Level::User);
-    problems.map(found).collect()
-}
-
-fn found(problem: &Problem) -> Found {
-    Found {
+    let found = settings.problems().iter().map(|problem| Found {
         file: problem.file.clone(),
         trouble: trouble(problem),
-    }
+    });
+    (Values::of(settings), found.collect())
 }
 
 fn trouble(problem: &Problem) -> Trouble {
@@ -109,11 +95,10 @@ fn trouble(problem: &Problem) -> Trouble {
             reason,
             mark,
         } => Trouble::Value(setting, *reason, *mark),
-        ProblemKind::NotAllowed { setting } => Trouble::NotAllowed(setting),
         ProblemKind::Broken(BrokenReason::Syntax { line, .. }) => Trouble::Line(*line),
         ProblemKind::Newer(_) => Trouble::Newer,
         ProblemKind::Unreadable(error) => Trouble::Unreadable(error.kind()),
-        // The other reasons, and what a later version of the crate adds.
+        // The other reasons, those of a project, and what a later version of the crate adds.
         _ => Trouble::Broken,
     }
 }

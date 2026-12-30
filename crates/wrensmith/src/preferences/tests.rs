@@ -16,7 +16,7 @@ use gpui_kit::{
     WindowOptions, div,
 };
 
-use super::look_again;
+use super::{Preferences, look_again};
 use crate::messages::Topic;
 use crate::messages::tests::{click, open_topics, words_of};
 use crate::process::tests::start_app;
@@ -437,17 +437,26 @@ fn a_file_that_cannot_be_read_says_what_is_wrong(cx: &mut TestAppContext) {
 }
 
 /// Lets the clock of the app run until this is so, which the thread that looks needs time for.
-fn wait_while_time_goes(cx: &mut TestAppContext, done: fn(Look) -> bool) -> bool {
+fn wait_while_time_goes(cx: &mut TestAppContext, wanted: Brightness) -> bool {
     let end = Instant::now() + Duration::from_secs(20);
     while Instant::now() < end {
         cx.executor().advance_clock(crate::tasks::EVERY);
         cx.run_until_parked();
-        if done(look_now(cx)) {
+        if look_now(cx).brightness == wanted {
             return true;
         }
         thread::sleep(Duration::from_millis(5));
     }
     false
+}
+
+/// Lets the clock of the app run, and gives its threads time.
+fn time_goes(cx: &mut TestAppContext) {
+    for _ in 0..50 {
+        cx.executor().advance_clock(crate::tasks::EVERY);
+        cx.run_until_parked();
+        thread::sleep(Duration::from_millis(5));
+    }
 }
 
 /// Nobody touches the app, and the file changes once each time.
@@ -460,14 +469,12 @@ fn every_change_of_the_file_shows_while_the_window_is_in_front(cx: &mut TestAppC
         .unwrap();
     for _ in 0..5 {
         write(around.path(), "interface.theme = \"dark\"\n");
-        let is_dark = |look: Look| look.brightness == Brightness::Dark;
-        assert!(wait_while_time_goes(cx, is_dark));
+        assert!(wait_while_time_goes(cx, Brightness::Dark));
         // A program that saves safely puts a new file in its place.
         let new = around.path().join("new");
         fs::write(&new, "interface.theme = \"light\"\n").unwrap();
         fs::rename(&new, file(around.path())).unwrap();
-        let is_light = |look: Look| look.brightness == Brightness::Light;
-        assert!(wait_while_time_goes(cx, is_light));
+        assert!(wait_while_time_goes(cx, Brightness::Light));
     }
 }
 
@@ -482,8 +489,57 @@ fn the_file_behind_a_link_is_followed_too(cx: &mut TestAppContext) {
     let window = start_app(around.path(), cx);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
-    fs::write(&real, "interface.theme = \"dark\"\n").unwrap();
-    assert!(wait_while_time_goes(cx, |look| look.brightness == Brightness::Dark));
+    // The start reads the file too, so only the second change needs a look at the file itself.
+    for (theme, brightness) in [("dark", Brightness::Dark), ("light", Brightness::Light)] {
+        fs::write(&real, format!("interface.theme = \"{theme}\"\n")).unwrap();
+        assert!(wait_while_time_goes(cx, brightness), "{theme}");
+    }
+}
+
+/// The end of a lock changes nothing that the system tells about a file. Here a file stands in the
+/// place of the folder, which tells nothing at all.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_file_that_the_system_refuses_is_read_again_and_again(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "interface.theme = \"light\"\n");
+    let window = start_app(around.path(), cx);
+    fs::rename(around.path().join("settings"), around.path().join("away")).unwrap();
+    fs::write(around.path().join("settings"), "in the way").unwrap();
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    read_again(cx);
+    assert_eq!(open_topics(cx), [Topic::Settings]);
+    for _ in 0..3 {
+        // Each reading puts back what counts.
+        let other = Look {
+            brightness: Brightness::Dark,
+            ..look_now(cx)
+        };
+        cx.update(|cx| crate::theme::set_look(other, cx));
+        assert!(wait_while_time_goes(cx, Brightness::Light));
+    }
+}
+
+#[gpui_kit::test]
+fn no_timer_runs_while_no_window_is_in_front(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "");
+    let window = start_app(around.path(), cx);
+    let runs = |cx: &mut TestAppContext| {
+        cx.run_until_parked();
+        cx.read(|cx| cx.global::<Preferences>().repeats.is_some())
+    };
+    for _ in 0..2 {
+        cx.update_window(window, |_, window, _| window.activate_window())
+            .unwrap();
+        assert!(runs(cx));
+        cx.executor().advance_clock(crate::tasks::EVERY);
+        assert!(runs(cx));
+        VisualTestContext::from_window(window, cx).deactivate_window();
+        cx.executor().advance_clock(crate::tasks::EVERY);
+        assert!(!runs(cx));
+    }
 }
 
 #[gpui_kit::test]
@@ -495,20 +551,18 @@ fn nothing_looks_at_the_file_while_no_window_is_in_front(cx: &mut TestAppContext
         .unwrap();
     // The first look of the start is over when this shows.
     write(around.path(), "interface.theme = \"dark\"\n");
-    assert!(wait_while_time_goes(cx, |look| look.brightness == Brightness::Dark));
+    assert!(wait_while_time_goes(cx, Brightness::Dark));
     let mut shown = VisualTestContext::from_window(window, cx);
     shown.deactivate_window();
+    // A look that began before still ends.
+    time_goes(cx);
     write(around.path(), "interface.theme = \"light\"\n");
-    for _ in 0..50 {
-        cx.executor().advance_clock(crate::tasks::EVERY);
-        cx.run_until_parked();
-        thread::sleep(Duration::from_millis(5));
-    }
+    time_goes(cx);
     assert_eq!(look_now(cx).brightness, Brightness::Dark);
     cx.update_window(window, |_, window, _| window.activate_window())
         .unwrap();
     cx.run_until_parked();
-    assert!(wait_while_time_goes(cx, |look| look.brightness == Brightness::Light));
+    assert!(wait_while_time_goes(cx, Brightness::Light));
 }
 
 /// A look can still be on its way when the app ends.
@@ -523,7 +577,7 @@ fn nothing_follows_the_file_after_the_app_is_gone(cx: &mut TestAppContext) {
         .unwrap();
     // From here on it is sure that changes are followed.
     write(around.path(), "interface.theme = \"dark\"\n");
-    assert!(wait_while_time_goes(&mut first, |look| look.brightness == Brightness::Dark));
+    assert!(wait_while_time_goes(&mut first, Brightness::Dark));
     write(around.path(), "interface.theme = \"light\"\n");
     first.executor().advance_clock(crate::tasks::EVERY);
     first.run_until_parked();

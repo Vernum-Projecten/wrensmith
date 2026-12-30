@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A project changes no setting of the person and one that tries is told (DSK-13), and a later
-//! start of the app opens a project (DSK-14).
+//! A project changes no setting of the person (DSK-13), and a later start of the app opens a
+//! project (DSK-14).
 
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
 
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext};
-use wrensmith::theme::{Brightness, Look, look};
+use wrensmith::theme::{Brightness, Contrast, Look, look};
 use wrensmith_desktop::start::{self, Request, Start};
 use wrensmith_project::settings::SettingsFiles;
 
@@ -66,7 +66,8 @@ fn trust(name: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
     window
 }
 
-/// All windows have the look of the person, whatever project they show.
+/// All windows have the look of the person, whatever project they show. The app does not even read
+/// what a project says, because no setting can stand there yet.
 #[gpui_kit::test]
 fn a_trusted_project_with_a_theme_changes_nothing(cx: &mut TestAppContext) {
     let desk = new_desk();
@@ -78,67 +79,32 @@ fn a_trusted_project_with_a_theme_changes_nothing(cx: &mut TestAppContext) {
     assert_eq!(look_of_the_person.brightness, Brightness::Light);
     open_folder(&night, cx);
     let night_window = trust("night", cx);
-    wait_words(
-        "interface.theme can only stand in your editor settings.",
-        cx,
-    );
-    assert_eq!(look_now(cx), look_of_the_person);
-    click("close-message", cx);
-    // Somebody pulls a change, and nobody touches the window.
-    let wrong = format!("{DARK}text_size = 200\n");
-    write(&night.join("wrensmith.toml"), &wrong).unwrap();
-    wait_words(
-        "interface.text_size can only stand in your editor settings.",
-        cx,
-    );
-    assert_eq!(look_now(cx), look_of_the_person);
-    click("close-message", cx);
     // The second one comes with a later start, which really opens it.
     start_again(&desk, &day, cx);
     let day_window = trust("day", cx);
-    wait_words(
-        "interface.contrast can only stand in your editor settings.",
-        cx,
-    );
     for window in [night_window, day_window] {
         come_forward(window, cx);
         assert_eq!(look_now(cx), look_of_the_person);
     }
     // A choice goes to the file of the person, also in the window of that project.
-    act(night_window, "wrensmith::Dark", cx);
+    act(night_window, "wrensmith::StrongContrast", cx);
     wait_so("the saved choice", cx, |_| {
-        fs::read_to_string(&own).is_ok_and(|text| text.contains("dark"))
+        fs::read_to_string(&own).is_ok_and(|text| text.contains("strong"))
     });
-    come_forward(day_window, cx);
-    assert_eq!(look_now(cx).brightness, Brightness::Dark);
+    // The app read all its files again when this shows.
+    write(&own, "interface.text_size = 150\n").unwrap();
+    wait_so("the change of the person", cx, |cx| {
+        look_now(cx).size.percent() == 150
+    });
+    for window in [day_window, night_window] {
+        come_forward(window, cx);
+        let look = look_now(cx);
+        assert_eq!(look.brightness, Brightness::System);
+        assert_eq!(look.contrast, Contrast::Normal);
+    }
     let shared = fs::read_to_string(night.join("wrensmith.toml")).unwrap();
-    assert_eq!(shared, wrong);
+    assert_eq!(shared, DARK);
     let projects = SettingsFiles::new(&desk.folders().unwrap()).projects();
     assert_eq!(projects.unwrap(), []);
-    // Without trust nothing of the project is told any more.
-    act(day_window, "wrensmith::StopTrusting", cx);
-    wait_so("the end of the message", cx, |cx| {
-        let words = all_words(cx);
-        !words.iter().any(|text| text.contains("interface.contrast"))
-    });
-    cx.quit();
-}
-
-/// A mistake is told with its file, and a setting that only the person may make does not count.
-#[gpui_kit::test]
-fn what_a_project_may_not_set_is_told(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    let settings = "[settings]\nupdates.check = false\n[settings.interface]\ncontrast = 5\n";
-    let folder = game(&desk, "odd", settings);
-    let own = desk.folders().unwrap().settings().join("settings.toml");
-    write(&own, "interface.theme = 5\n").unwrap();
-    start(&desk, cx);
-    open_folder(&folder, cx);
-    trust("odd", cx);
-    // One file after the other, and that of the person first.
-    wait_words("Some settings in settings.toml do not count", cx);
-    click("close-message", cx);
-    wait_words("Some settings in wrensmith.toml do not count", cx);
-    wait_words("updates.check can only stand in your editor settings.", cx);
     cx.quit();
 }

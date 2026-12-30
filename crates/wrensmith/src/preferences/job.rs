@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use wrensmith_project::Stamp;
 use wrensmith_project::settings::SettingsFiles;
-use wrensmith_project::{ProjectRoot, Stamp};
 
 use super::trouble::{self, Failure, Found, Reading};
 use super::values::{Edit, Values};
@@ -77,11 +77,6 @@ impl Files {
                 set_aside,
             }
         })
-    }
-
-    /// Reads what the files of a project say wrongly, in the project and on this computer.
-    pub(super) fn read_project(&self, root: &ProjectRoot) -> Vec<Found> {
-        trouble::of_project(&self.settings.read(Some(root)))
     }
 
     /// Says what tells a change of the file. Nothing stands for one that is not there or cannot

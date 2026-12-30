@@ -117,14 +117,6 @@ impl Projects {
         cx.notify();
     }
 
-    /// Returns the open projects that the person trusts.
-    pub(crate) fn trusted(&self, cx: &App) -> Vec<ProjectRoot> {
-        let open = self.open.iter();
-        open.filter(|open| open.project.read(cx).trusted().is_some())
-            .map(|open| open.root.clone())
-            .collect()
-    }
-
     /// Returns how many projects have a window.
     pub(crate) fn open_count(&self) -> usize {
         self.open.len()

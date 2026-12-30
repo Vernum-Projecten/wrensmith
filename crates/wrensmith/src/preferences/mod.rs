@@ -7,15 +7,17 @@
 //! that every read and every save is a job in the background. A choice counts at once. It
 //! stays until the file has it, also when saving fails, and then a message says so.
 //!
-//! - `projects`: what a trusted project says wrongly about settings
-//! - `job`: the reading and the saving
+//! No setting can stand in a project yet, so the app reads the file of the person only.
 //!
-//! While a window is in front, the app looks every two seconds whether another program changed a file.
+//! - `job`: the reading and the saving
+//! - `seen`: how the app notices that another program changed the file
+//!
+//! While a window is in front, the app looks every two seconds.
 
 mod job;
 mod language;
 mod messages;
-mod projects;
+mod seen;
 #[cfg(test)]
 mod tests;
 mod trouble;
@@ -23,21 +25,17 @@ mod values;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui_kit::{App, AppContext, BorrowAppContext, Context, Global, Subscription, Task, Window};
+use wrensmith_project::Folders;
 use wrensmith_project::settings::{Settings, SettingsFiles};
-use wrensmith_project::{Folders, Stamp};
 
-use crate::tasks::{self, EVERY};
+use crate::tasks::EVERY;
 use crate::theme::{self, Look};
 use job::{Files, Round};
-use projects::Open;
+use seen::Follows;
 use trouble::{Found, Reading};
 use values::{Edit, Name, Values};
-
-/// How long to wait after the first sign of a change, so that a program can finish it.
-const QUIET: Duration = Duration::from_millis(100);
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {
@@ -76,11 +74,9 @@ struct Preferences {
     usable: Option<Values>,
     /// What the person chose and the file does not have yet.
     choices: BTreeMap<Name, (Edit, Saving)>,
-    /// What was wrong in the file at the last look.
-    own: Vec<Found>,
-    /// The trusted projects with a window, and what is wrong in their files.
-    projects: Vec<Open>,
-    /// What was wrong in all of them when the app last told it.
+    /// How far the file could be used at the last look.
+    reading: Reading,
+    /// What was wrong at the last look.
     found: Vec<Found>,
     /// The part of it that the person has read, because they closed the message.
     closed: Vec<Found>,
@@ -90,8 +86,8 @@ struct Preferences {
     again: bool,
     /// Follows changes of the file of the person by other programs.
     follows: Follows,
-    /// Asks for a look again and again, until the app is gone.
-    _repeats: Task<()>,
+    /// Asks for a look again and again, while a window is in front.
+    repeats: Option<Task<()>>,
 }
 
 impl Global for Preferences {}
@@ -105,19 +101,6 @@ impl Preferences {
         }
         values
     }
-
-    /// Returns what is wrong in all files, that of the person first.
-    fn all_found(&self) -> Vec<Found> {
-        let language = language::trouble(&self.values.language, &self.files.file());
-        let own = self.own.iter().cloned().chain(language);
-        let projects = self.projects.iter().flat_map(Open::found).cloned();
-        own.chain(projects).collect()
-    }
-
-    fn has_open_problem(&self) -> bool {
-        let mut found = self.found.iter();
-        found.any(|problem| !self.closed.contains(problem))
-    }
 }
 
 /// Shows what the files said, before the first window opens, and follows them from now on.
@@ -130,23 +113,16 @@ pub(crate) fn connect(before: Before, cx: &mut App) {
         usable: (reading == Reading::Whole).then(|| values.clone()),
         values,
         choices: BTreeMap::new(),
-        own: found,
-        projects: Vec::new(),
+        reading,
         found: Vec::new(),
         closed: Vec::new(),
         job: None,
         again: false,
         follows,
-        _repeats: cx.spawn(async move |cx| {
-            loop {
-                cx.background_executor().timer(EVERY).await;
-                cx.update(|cx| look_for_changes(tasks::Look::again, cx));
-            }
-        }),
+        repeats: None,
     });
     apply(cx);
-    tell(cx);
-    projects::connect(cx);
+    tell(found, cx);
 }
 
 /// Shows the look and the language of the files, and changes nothing. For a process that
@@ -199,11 +175,17 @@ pub(crate) fn look_again_with<V: 'static>(
     cx: &mut Context<V>,
 ) -> Subscription {
     let mut was_active = window.is_window_active();
+    if was_active {
+        look_while_in_front(cx);
+    }
     cx.observe_window_activation(window, move |_, window, cx| {
         let active = window.is_window_active();
         if active && !was_active {
             look_again(cx);
-            look_for_changes(tasks::Look::at_once, cx);
+            if let Some(this) = cx.try_global::<Preferences>() {
+                this.follows.look.at_once();
+            }
+            look_while_in_front(cx);
         }
         was_active = active;
     })
@@ -269,7 +251,7 @@ fn finish(round: Round, cx: &mut App) {
             not_saved = Some(failure);
         }
     }
-    this.own = found;
+    this.reading = reading;
     this.values = match (reading, &this.usable) {
         // It can last a moment only, and the look would jump there and back.
         (Reading::Refused, Some(usable)) => usable.clone(),
@@ -287,7 +269,7 @@ fn finish(round: Round, cx: &mut App) {
     } else if !anything_failed {
         crate::messages::withdraw(crate::messages::Topic::NotSaved, cx);
     }
-    tell(cx);
+    tell(found, cx);
     if let Some(copy) = set_aside {
         crate::messages::show(messages::set_aside(&file, copy), cx);
     }
@@ -312,14 +294,16 @@ fn show_values(values: &Values, cx: &mut App) {
 }
 
 /// Tells about problems that the person did not close yet, and withdraws a message without any.
-fn tell(cx: &mut App) {
+fn tell(mut found: Vec<Found>, cx: &mut App) {
     let this = cx.global_mut::<Preferences>();
-    let found = this.all_found();
+    found.extend(language::trouble(&this.values.language, &this.files.file()));
     if this.found == found {
         return;
     }
     // One that comes back after a repair is new.
     this.closed.retain(|closed| found.contains(closed));
+    let is_open = |problem: &&Found| !this.closed.contains(problem);
+    let open: Vec<_> = found.iter().filter(is_open).cloned().collect();
     for problem in found.iter().filter(|problem| !this.found.contains(problem)) {
         // The kind only: a file can hold anything.
         tracing::warn!(
@@ -328,69 +312,51 @@ fn tell(cx: &mut App) {
         );
     }
     this.found = found;
-    tell_open(cx);
-}
-
-/// Tells what is still open in the first file that has a problem. The next one comes after it.
-fn tell_open(cx: &mut App) {
-    let this = cx.global::<Preferences>();
-    let open = this.found.iter();
-    let mut open: Vec<_> = open
-        .filter(|problem| !this.closed.contains(problem))
-        .cloned()
-        .collect();
-    if let Some(file) = open.first().map(|problem| problem.file.clone()) {
-        open.retain(|problem| problem.file == file);
-        crate::messages::show(messages::problems(open), cx);
-    } else {
+    if open.is_empty() {
         crate::messages::withdraw(crate::messages::Topic::Settings, cx);
+    } else {
+        crate::messages::show(messages::problems(open), cx);
     }
 }
 
 /// Notes which problems the person knows now.
 fn close(problems: &[Found], cx: &mut App) {
     cx.update_global(|this: &mut Preferences, _| this.closed.extend_from_slice(problems));
-    // Another file can have a problem too.
-    if cx.global::<Preferences>().has_open_problem() {
-        tell_open(cx);
-    }
 }
 
-/// Notices changes of the file of the person by other programs, until it is dropped.
-struct Follows {
-    look: tasks::Look,
-    _listens: Task<()>,
-}
-
-impl Follows {
-    fn begin(files: &Arc<Files>, cx: &App) -> Self {
-        let files = Arc::clone(files);
-        let find = move |_: Option<&Option<Stamp>>| files.stamp();
-        let (look, changes) = tasks::Look::begin("settings", find, cx);
-        let listens = cx.spawn(async move |cx| {
-            // The first answer comes too, because a file can change while the app starts.
-            while changes.recv().await.is_ok() {
-                // Many programs save a file in several steps, which belong to one change.
-                cx.background_executor().timer(QUIET).await;
-                cx.update(look_again);
-            }
-        });
-        Self {
-            look,
-            _listens: listens,
-        }
-    }
-}
-
-/// Asks whether another program changed a file, while a person can see the answer.
-fn look_for_changes(ask: fn(&tasks::Look), cx: &App) {
-    if cx.active_window().is_none() {
+/// Asks every two seconds whether another program changed the file, until no window is in front.
+fn look_while_in_front(cx: &mut App) {
+    if !cx.has_global::<Preferences>() || cx.global::<Preferences>().repeats.is_some() {
         return;
     }
-    if let Some(this) = cx.try_global::<Preferences>() {
-        ask(&this.follows.look);
-        this.projects.iter().map(Open::look).for_each(ask);
+    let repeats = cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(EVERY).await;
+            if !cx.update(look_for_changes) {
+                return;
+            }
+        }
+    });
+    cx.global_mut::<Preferences>().repeats = Some(repeats);
+}
+
+/// Asks once, and says whether a person can see the answer.
+fn look_for_changes(cx: &mut App) -> bool {
+    let is_in_front = cx.active_window().is_some();
+    let this = cx.global_mut::<Preferences>();
+    if !is_in_front {
+        if let Some(repeats) = this.repeats.take() {
+            // It runs this very function, and ends with it.
+            repeats.detach();
+        }
+        return false;
     }
+    this.follows.look.again();
+    if this.reading == Reading::Refused {
+        // The end of a lock changes nothing that the system tells about the file.
+        start_job(cx);
+    }
+    true
 }
 
 /// Saves what is not in the file yet. The end of the app waits for the task.

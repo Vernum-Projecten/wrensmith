@@ -46,8 +46,10 @@ deleted at any time.
 
 The theme, the contrast, the text size, the language and the check for updates are editor settings.
 They never count in a project, and all windows have one look. The owner decided this on 2026-12-30.
-No setting of today can stand in a project. The levels of a project are read all the same, because
-one that tries has to be told, and project settings come (DSK-13, PRJ-6).
+No setting of today can stand in a project, so the app reads the editor settings only, and says
+nothing about a value in a project. `wrensmith_project` reads, checks and reports all four levels.
+The first setting that a project may decide connects that to the app (DSK-13, PRJ-6), with one
+reading for each project, so that a disk that is away holds up nothing else.
 
 Godot has "Editor Settings" and "Project Settings". Unreal Engine and Unity have "Project Settings"
 too, and call the other kind "Editor Preferences" and "Preferences"

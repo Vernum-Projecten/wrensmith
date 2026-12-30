@@ -8,8 +8,9 @@
 //! memory. [`SettingsFiles::set`] changes one setting in one file and keeps everything else
 //! in it, comments included.
 //!
-//! No setting may stand in a project yet. The levels of a project are read all the same, so that
-//! a project that tries is reported.
+//! No setting may stand in a project yet, so the app reads those of the user only. The first one
+//! that a project may decide makes the app read each project on its own, because its disk can be
+//! away.
 //!
 //! The names below stand in files of users and projects, so they never change. A new name
 //! needs a new version of the format, with an upgrade that keeps the old one working.

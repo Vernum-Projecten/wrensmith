@@ -220,7 +220,6 @@ settings:
     no_folder: "A file stands in the place of its folder. What it says counts when the folder is back."
     unreadable: "The system cannot read it. What it says counts when that works again."
     # %{setting} is a name in the file, such as interface.theme.
-    not_allowed: "%{setting} can only stand in your editor settings."
     no_texts: "There are no texts in the language %{language} yet, so the app is in English."
   # What a value in the file has to be.
   needs:
