@@ -105,6 +105,11 @@ impl Process {
         }
     }
 
+    /// Returns what the process wrote since the last time.
+    pub(crate) fn new_lines(&self) -> Vec<String> {
+        self.log.try_iter().collect()
+    }
+
     /// Returns the rest of the log, and how the process ended when it did. A process that says
     /// nothing for a while goes on.
     fn last_words(&self) -> (Vec<String>, Option<ExitStatus>) {

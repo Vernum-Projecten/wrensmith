@@ -8,16 +8,18 @@ use bevy::ecs::query::With;
 use bevy::gizmos::transform_gizmo::{TransformGizmoSettings, TransformGizmoState};
 use bevy::math::{Quat, Vec2, Vec3};
 use bevy::transform::components::{GlobalTransform, Transform};
+use bevy::window::{CursorGrabMode, CursorOptions};
 use wrensmith_link::message::{
     Amount, Button, CameraMove, CameraStand, HandleSpace, HandleTool, Input, Key, MoveThings,
-    NamedKey, PathInProject, Position, SceneAuthor, SnapSteps, Text, ThingMove, ThingNumber,
-    ViewChange,
+    NamedKey, PathInProject, PixelSize, Position, SceneAuthor, SnapSteps, Text, ThingMove,
+    ThingNumber, ViewChange, ViewSize,
 };
 use wrensmith_scene::{Author, Command, Edit};
 
 use super::{change, near, undo};
 use crate::questions::{change_view, move_camera, move_things};
 use crate::scene::{self, KnownTypes, Scenes, opened, split_done};
+use crate::tools::hand::Hand;
 use crate::tools::handles::Pivot;
 use crate::tools::outside::dragged;
 use crate::tools::table::{Table, button, camera, shift, thing, to};
@@ -106,6 +108,7 @@ fn a_scene_that_is_opened_again_ends_a_drag() {
         let world = table.app.world_mut();
         if closes {
             scene::close(world, &path).expect("it was open");
+            assert_eq!(*world.resource::<Hand>(), Hand::Idle);
         }
         let things = [camera(), thing("Three", [0.0, 3.0, 0.0], "")].join(" -- ");
         let text = format!("bevy_ecs::hierarchy::Children [ {things} ]");
@@ -134,6 +137,60 @@ fn escape_puts_a_thing_back_also_after_an_edit_of_an_agent() {
         assert_eq!(table.inner_place("One").translation, Vec3::ZERO);
         let two = table.inner_place("Two").translation;
         assert_eq!(two, Vec3::new(2.0, 1.0, 0.0), "the edit of the agent stays");
+    }
+}
+
+#[test]
+fn escape_leaves_a_thing_where_an_agent_put_it() {
+    let mut table = table();
+    table.select(&["One", "Two"]);
+    let start = grab(&mut table, Vec3::X);
+    drag_on(&mut table, start, 80.0);
+    let one = table.inner_place("One").translation;
+    an_agent_moves(&mut table, "One");
+    escape(&mut table);
+    assert_eq!(table.inner_place("One").translation, one + Vec3::Y);
+    let two = table.inner_place("Two").translation;
+    assert_eq!(two, Vec3::new(2.0, 0.0, 0.0), "nobody else moved this one");
+}
+
+/// Where the pointer began means another place in a view of another size.
+#[test]
+fn a_view_of_another_size_ends_a_drag() {
+    let mut table = table();
+    table.select(&["One"]);
+    let start = grab(&mut table, Vec3::ZERO);
+    drag_on(&mut table, start, 40.0);
+    let before = table.text();
+    let resize = |width, height| {
+        let pixels = PixelSize::new(width, height).expect("a size");
+        let size = ViewSize::new(pixels, 2.0).expect("a scale");
+        Input::View { size }
+    };
+    // The app says the same size again, and nothing ends.
+    table.hear(&[resize(1600, 1200)]);
+    drag_on(&mut table, start, 80.0);
+    assert_ne!(table.text(), before);
+    let before = table.text();
+    table.hear(&[resize(1000, 400)]);
+    table.rounds(3);
+    drag_on(&mut table, start, 120.0);
+    assert_eq!(table.text(), before);
+    table.hear(&[button(Button::Left, false)]);
+    table.rest();
+}
+
+#[test]
+fn the_pointer_is_never_trapped() {
+    let mut table = table();
+    table.select(&["One"]);
+    let start = grab(&mut table, Vec3::ZERO);
+    drag_on(&mut table, start, 40.0);
+    let world = table.app.world_mut();
+    assert!(!world.resource::<TransformGizmoSettings>().confine_cursor);
+    let mut windows = world.query::<&CursorOptions>();
+    for cursor in windows.iter(world) {
+        assert_eq!(cursor.grab_mode, CursorGrabMode::None);
     }
 }
 

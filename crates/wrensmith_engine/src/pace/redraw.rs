@@ -340,11 +340,13 @@ fn notice_lines(
 mod tests {
     use std::any::type_name;
 
-    use bevy::app::App;
+    use bevy::app::{App, Last};
     use bevy::camera::ClearColor;
     use bevy::color::Color;
+    use bevy::ecs::change_detection::ResMut;
     use bevy::ecs::entity::Entity;
     use bevy::ecs::message::Messages;
+    use bevy::ecs::schedule::IntoScheduleConfigs as _;
     use bevy::math::Vec2;
     use bevy::mesh::Mesh2d;
     use bevy::pbr::StandardMaterial;
@@ -358,7 +360,10 @@ mod tests {
     use bevy::window::{CursorLeft, RequestRedraw};
 
     use super::super::tests::{READY, engine, round};
-    use super::{AFTERWARDS, Entities2d, Entities3d, GridLook, LONGEST, Numbered, Outlook, Redraw};
+    use super::{
+        AFTERWARDS, ChangedThings, Entities2d, Entities3d, GridLook, LONGEST, Numbered, Outlook,
+        Redraw, keep_lists,
+    };
 
     fn app() -> App {
         let mut app = engine();
@@ -480,25 +485,53 @@ mod tests {
         );
     }
 
+    /// Puts something into a list for one round, and looks whether it is there in the next ones, until
+    /// a picture is drawn.
+    fn is_kept<L: ChangedThings>(app: &mut App) -> &'static str {
+        const LATER: Entity = Entity::PLACEHOLDER;
+        let is_listed = |app: &mut App| {
+            let mut lists = app.world_mut().resource_mut::<L>();
+            lists.lists().0.contains(&LATER)
+        };
+        let name = type_name::<L>();
+        let mut has_run = false;
+        let add_once = move |mut lists: ResMut<L>| {
+            if !std::mem::replace(&mut has_run, true) {
+                lists.lists().0.push(LATER);
+            }
+        };
+        app.add_systems(Last, add_once.before(keep_lists::<L>));
+        for _ in 0..3 {
+            app.main_mut().run_default_schedule();
+            assert!(is_listed(app), "{name}");
+        }
+        app.world_mut().resource_mut::<Redraw>().drew = true;
+        app.main_mut().run_default_schedule();
+        assert!(!is_listed(app), "{name}: it was handed on");
+        app.world_mut().resource_mut::<Redraw>().drew = false;
+        name
+    }
+
     /// A new kind of material in a later Bevy fails here, and gets its place in `add_to`.
     #[test]
     fn every_list_of_changed_things_is_kept() {
-        let app = engine();
+        let mut app = app();
+        app.world_mut().resource_mut::<Redraw>().drew = false;
+        let mut kept = [
+            is_kept::<Entities3d<StandardMaterial>>(&mut app),
+            is_kept::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(&mut app),
+            is_kept::<Entities3d<GridLook>>(&mut app),
+            is_kept::<Entities3d<Numbered>>(&mut app),
+            is_kept::<WireframeEntitiesNeedingSpecialization>(&mut app),
+            is_kept::<Entities2d<ColorMaterial>>(&mut app),
+            is_kept::<Entities2d<SpriteMeshMaterial>>(&mut app),
+            is_kept::<Entities2d<TilemapChunkMaterial>>(&mut app),
+        ];
         let components = app.world().components().iter_registered();
         let mut names: Vec<String> = components
             .map(|(_, about)| about.name().to_string())
             .filter(|name| name.contains("NeedingSpecialization"))
             .collect();
-        let mut kept = [
-            type_name::<Entities3d<StandardMaterial>>(),
-            type_name::<Entities3d<ForwardDecalMaterial<StandardMaterial>>>(),
-            type_name::<Entities3d<GridLook>>(),
-            type_name::<Entities3d<Numbered>>(),
-            type_name::<WireframeEntitiesNeedingSpecialization>(),
-            type_name::<Entities2d<ColorMaterial>>(),
-            type_name::<Entities2d<SpriteMeshMaterial>>(),
-            type_name::<Entities2d<TilemapChunkMaterial>>(),
-        ];
         names.sort_unstable();
         kept.sort_unstable();
         assert_eq!(names, kept);

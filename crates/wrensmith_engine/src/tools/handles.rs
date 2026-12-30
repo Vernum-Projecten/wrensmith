@@ -425,7 +425,7 @@ pub(super) fn cancel(world: &mut World) {
     end(world);
     let Some(Drag {
         scene,
-        group,
+        mut group,
         gesture,
         copied,
         done: Some(done),
@@ -434,6 +434,8 @@ pub(super) fn cancel(world: &mut World) {
     else {
         return;
     };
+    // An agent can have moved one of them after the last move here, and then it stays there.
+    group.leave_others(world, done);
     scene::edit(world, &scene, |opened| {
         let done = opened.scene.cancel(gesture)?;
         let (_, changes) = split_done(done.unwrap_or_default());

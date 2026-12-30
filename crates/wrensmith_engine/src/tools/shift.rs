@@ -148,6 +148,17 @@ impl Group {
         })
     }
 
+    /// Leaves out what is not where a shift brought it, because somebody else moved it since.
+    pub(super) fn leave_others(&mut self, world: &World, shift: Shift) {
+        let shown = world.resource::<ShownScene>();
+        let middle = self.middle;
+        self.all.retain(|start| {
+            let entity = shown.entity_of(start.thing);
+            let now = entity.and_then(|entity| world.get::<Transform>(entity));
+            now.is_some_and(|now| *now == start.after(shift, middle))
+        });
+    }
+
     /// Whether every thing that is still there is where it was before a shift.
     pub(super) fn is_back(&self, world: &World, after: Shift) -> bool {
         let shown = world.resource::<ShownScene>();

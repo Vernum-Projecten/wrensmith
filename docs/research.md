@@ -52,7 +52,8 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `ShowFrustumGizmo` | No | They go to the farthest place, which is a kilometre as a rule |
 | `InfiniteGridPlugin` | Its shader | The crate brings sound and Bevy UI |
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
-| `ExtendedMaterial` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
+| `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
+| `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
@@ -66,6 +67,10 @@ turns them.
 `transform_gizmo_drag` asks `Window::cursor_position`, which has no place outside the window. So a drag
 stands still there, and `tools/outside.rs` goes on with it. It uses the arithmetic that Bevy makes public,
 and a test compares both inside the view.
+
+Counted with `the_first_time_of_each_tool` in a scene of two cubes: opening it makes 46 pipelines, the
+first click on a model 4, the first handle 2, the edges of the triangles 1, and a straight view 5, because
+Bevy makes each material anew for a lens without depth. Turning, scaling and a view without light make none.
 
 The colours of the handles are fixed in Bevy. Worked out from pictures of the view with the numbers of
 [Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113) for eyes without the cones for

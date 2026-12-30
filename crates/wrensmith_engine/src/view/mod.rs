@@ -22,6 +22,7 @@ use wrensmith_link::message::{InputNumber, ViewSize};
 
 use crate::gaze::Journey;
 use crate::input;
+use crate::tools;
 pub(crate) use camera::{Kind, Stand, ViewCamera, first_stand, look};
 
 pub(crate) struct ViewPlugin;
@@ -121,7 +122,13 @@ pub(crate) fn resize(world: &mut World, size: ViewSize) {
         handle,
         scale_factor: size.scale(),
     };
-    world.resource_mut::<View>().target = Some(target);
+    let before = world.resource_mut::<View>().target.replace(target);
+    // Where the pointer was means another place now, so nothing can follow it from there.
+    if old != Some(extent)
+        || before.is_none_or(|before| before.scale_factor.to_bits() != size.scale().to_bits())
+    {
+        tools::let_go(world);
+    }
     resize_window(world, size);
     camera::follow_view(world);
 }

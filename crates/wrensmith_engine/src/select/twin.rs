@@ -13,7 +13,7 @@ use bevy::app::{App, PostUpdate};
 use bevy::asset::{Asset, AssetEvent, AssetId, Assets, Handle, embedded_asset};
 use bevy::camera::visibility::{DynamicSkinnedMeshBounds, RenderLayers};
 use bevy::camera::{Camera3d, CameraUpdateSystems};
-use bevy::color::{Alpha as _, Color};
+use bevy::color::Alpha as _;
 use bevy::ecs::change_detection::{DetectChangesMut as _, Res, ResMut};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
@@ -23,17 +23,22 @@ use bevy::ecs::query::{Changed, Has, Or, With, Without};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
 use bevy::ecs::system::{Commands, Query, SystemParam};
+use bevy::image::Image;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::material::AlphaMode;
+use bevy::math::Mat3;
 use bevy::mesh::morph::MeshMorphWeights;
 use bevy::mesh::skinning::SkinnedMesh;
-use bevy::mesh::{Mesh3d, MeshTag};
+use bevy::mesh::{Mesh3d, MeshTag, MeshVertexBufferLayoutRef, UvChannel};
 use bevy::pbr::wireframe::NoWireframe;
 use bevy::pbr::{
-    ExtendedMaterial, MaterialExtension, MaterialPlugin, MeshMaterial3d, StandardMaterial,
+    Material, MaterialPipeline, MaterialPipelineKey, MaterialPlugin, MeshMaterial3d,
+    StandardMaterial,
 };
 use bevy::reflect::TypePath;
-use bevy::render::render_resource::AsBindGroup;
+use bevy::render::render_resource::{
+    AsBindGroup, Face, RenderPipelineDescriptor, ShaderType, SpecializedMeshPipelineError,
+};
 use bevy::shader::ShaderRef;
 use bevy::transform::components::Transform;
 
@@ -45,23 +50,49 @@ use crate::view::ViewCamera;
 
 const SHADER: &str = "embedded://wrensmith_engine/select/twin.wesl";
 
-/// What is less solid than this counts as nothing.
-const NOTHING: f32 = 0.05;
-
-/// How many materials are kept for the next selection.
-const MOST_LOOKS: usize = 1_000;
+/// What is less solid than this shows nothing, because a colour has 256 steps.
+const NOTHING: f32 = 1.0 / 255.0;
 
 /// Marks a twin.
 #[derive(Component, Debug)]
 pub(crate) struct Twin;
 
-/// Gives a thing one colour, from the number of its mesh.
-#[derive(Asset, AsBindGroup, Clone, Debug, Default, TypePath)]
-pub(crate) struct Number {}
+/// Where a material lets something through.
+#[derive(Clone, Debug, ShaderType)]
+struct Holes {
+    place: Mat3,
+    alpha: f32,
+    least: f32,
+    channel: u32,
+}
 
-pub(crate) type Numbered = ExtendedMaterial<StandardMaterial, Number>;
+/// Gives a mesh one colour, from its number.
+///
+/// This is no [`StandardMaterial`], because the graphics card would get the whole arithmetic of the
+/// light with it. On a system that keeps no finished shader that takes seconds.
+#[derive(Asset, AsBindGroup, Clone, Debug, TypePath)]
+#[bind_group_data(Side)]
+pub(crate) struct Numbered {
+    #[uniform(0)]
+    holes: Holes,
+    #[texture(1)]
+    #[sampler(2)]
+    picture: Option<Handle<Image>>,
+    side: Side,
+}
 
-impl MaterialExtension for Number {
+/// The side of each triangle that nobody sees.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[repr(C)]
+pub(crate) struct Side(Option<Face>);
+
+impl From<&Numbered> for Side {
+    fn from(of: &Numbered) -> Self {
+        of.side
+    }
+}
+
+impl Material for Numbered {
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }
@@ -72,6 +103,16 @@ impl MaterialExtension for Number {
 
     fn enable_shadows() -> bool {
         false
+    }
+
+    fn specialize(
+        _: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _: &MeshVertexBufferLayoutRef,
+        key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = key.bind_group_data.0;
+        Ok(())
     }
 }
 
@@ -94,40 +135,47 @@ struct Looks(HashMap<AssetId<StandardMaterial>, Handle<Numbered>>);
 /// Returns a material with the same holes.
 fn like(source: Option<&StandardMaterial>) -> Numbered {
     let source = source.cloned().unwrap_or_default();
-    let alpha_mode = match source.alpha_mode {
-        AlphaMode::Opaque => AlphaMode::Opaque,
-        AlphaMode::Mask(least) => AlphaMode::Mask(least),
-        _ => AlphaMode::Mask(NOTHING),
+    let least = match source.alpha_mode {
+        AlphaMode::Opaque => 0.0,
+        AlphaMode::Mask(least) => least,
+        _ => NOTHING,
     };
     Numbered {
-        base: StandardMaterial {
-            base_color: Color::WHITE.with_alpha(source.base_color.alpha()),
-            base_color_channel: source.base_color_channel,
-            base_color_texture: source.base_color_texture,
-            uv_transform: source.uv_transform,
-            double_sided: source.double_sided,
-            cull_mode: source.cull_mode,
-            unlit: true,
-            alpha_mode,
-            ..StandardMaterial::default()
+        holes: Holes {
+            place: source.uv_transform.into(),
+            alpha: source.base_color.alpha(),
+            least,
+            channel: match source.base_color_channel {
+                UvChannel::Uv0 => 0,
+                UvChannel::Uv1 => 1,
+            },
         },
-        extension: Number {},
+        picture: source.base_color_texture,
+        side: Side(source.cull_mode),
     }
 }
 
-/// Follows an edit of a material, because the holes in it can be others now.
+/// Follows an edit of a material, because the holes in it can be others now. One that is gone would
+/// keep its picture here.
 fn follow_materials(
     mut events: MessageReader<AssetEvent<StandardMaterial>>,
     sources: Res<Assets<StandardMaterial>>,
-    looks: Res<Looks>,
+    mut looks: ResMut<Looks>,
     mut numbered: ResMut<Assets<Numbered>>,
 ) {
     for event in events.read() {
-        if let AssetEvent::Added { id } | AssetEvent::Modified { id } = event
-            && let Some(look) = looks.0.get(id)
-            && let Some(mut look) = numbered.get_mut(look)
-        {
-            *look = like(sources.get(*id));
+        match event {
+            AssetEvent::Added { id } | AssetEvent::Modified { id } => {
+                if let Some(look) = looks.0.get(id)
+                    && let Some(mut look) = numbered.get_mut(look)
+                {
+                    *look = like(sources.get(*id));
+                }
+            }
+            AssetEvent::Removed { id } => {
+                looks.0.remove(id);
+            }
+            _ => {}
         }
     }
 }
@@ -169,10 +217,6 @@ struct Wardrobe<'w> {
 impl Wardrobe<'_> {
     fn like(&mut self, source: Option<&MeshMaterial3d<StandardMaterial>>) -> Handle<Numbered> {
         let source = source.map_or_else(AssetId::default, |source| source.0.id());
-        if self.looks.0.len() > MOST_LOOKS {
-            // What the twins use stays as long as they do.
-            self.looks.0.clear();
-        }
         let look = self.looks.0.entry(source);
         let look = look.or_insert_with(|| self.numbered.add(like(self.sources.get(source))));
         look.clone()
@@ -240,6 +284,34 @@ fn make_twins(
         }
         if has_moving_box {
             twin.insert(DynamicSkinnedMeshBounds);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bevy::color::Color;
+    use bevy::material::AlphaMode;
+    use bevy::pbr::StandardMaterial;
+
+    use super::like;
+
+    #[test]
+    fn what_can_be_seen_has_a_line() {
+        for (alpha_mode, alpha, shows) in [
+            (AlphaMode::Opaque, 0.0, true),
+            (AlphaMode::Mask(0.5), 0.4, false),
+            (AlphaMode::Mask(0.5), 0.6, true),
+            (AlphaMode::Blend, 0.02, true),
+            (AlphaMode::Add, 0.0, false),
+        ] {
+            let holes = like(Some(&StandardMaterial {
+                base_color: Color::srgba(1.0, 1.0, 1.0, alpha),
+                alpha_mode,
+                ..StandardMaterial::default()
+            }))
+            .holes;
+            assert_eq!(holes.alpha >= holes.least, shows, "{alpha_mode:?} {alpha}");
         }
     }
 }

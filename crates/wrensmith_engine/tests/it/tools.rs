@@ -7,6 +7,7 @@ use std::env;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
@@ -313,4 +314,48 @@ fn take_pictures(running: &Running, project: &Project, folder: &Path) -> Outcome
     shoot("9-box-done")?;
     println!("{:?}", running.ask(ReadView {})?);
     Ok(())
+}
+
+/// What each tool and each way to show costs when it is used for the first time. The checks print it
+/// on each system.
+#[test]
+#[ignore = "it has nothing to fail for"]
+fn the_first_time_of_each_tool() -> Outcome {
+    let project = Project::new()?;
+    let mut began = Instant::now();
+    let running = two_cubes(&project)?;
+    let mut tell = |step: &str| -> Outcome {
+        running.settle()?;
+        let took = began.elapsed();
+        // The log comes over another way than the pictures.
+        std::thread::sleep(Duration::from_millis(100));
+        let lines = running.process.new_lines();
+        let after = |start| lines.iter().filter_map(move |line| line.split_once(start));
+        let count = after("a new pipeline ").count();
+        println!("{step}: {took:.1?}, {count} new pipelines");
+        for (_, about) in after("a new pipeline ").chain(after("a pipeline is ready ")) {
+            println!("  {about}");
+        }
+        began = Instant::now();
+        Ok(())
+    };
+    let change = |change| running.change(vec![change]);
+    tell("open a scene")?;
+    tell("nothing")?;
+    running.click(410.0, 200.0);
+    tell("click a model")?;
+    for tool in [HandleTool::Move, HandleTool::Turn, HandleTool::Scale] {
+        change(ViewChange::Tool(tool))?;
+        tell(&format!("{tool:?}"))?;
+    }
+    running.select(SelectWhat::All, SelectHow::Only)?;
+    tell("select everything")?;
+    for shading in [Shading::Unlit, Shading::Wireframe] {
+        if shading == Shading::Unlit || running.ask(ReadView {})?.has_wireframe {
+            change(ViewChange::Shading(shading))?;
+            tell(&format!("{shading:?}"))?;
+        }
+    }
+    running.look(CameraMove::Side(ViewSide::Top))?;
+    tell("from above")
 }

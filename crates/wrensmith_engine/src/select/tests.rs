@@ -12,8 +12,11 @@ use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
 use bevy::ecs::system::In;
 use bevy::ecs::world::{EntityWorldMut, World};
+use bevy::image::Image;
 use bevy::math::{Vec2, Vec3};
+use bevy::mesh::skinning::SkinnedMesh;
 use bevy::mesh::{Mesh, Mesh3d, MeshTag};
+use bevy::pbr::{MeshMaterial3d, StandardMaterial};
 use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
 use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
@@ -426,6 +429,78 @@ fn each_selected_thing_has_a_line_of_its_own() {
     table.select(&[]);
     table.rest();
     assert_eq!(numbers(&mut table).len(), 0);
+}
+
+/// Something of the world that changes later has to change on the twin too.
+#[test]
+fn a_twin_follows_its_part() {
+    let things = [camera(), thing("Box", [0.0; 3], "")];
+    let mut table = Table::with(&things, &["Box"]);
+    table.select(&["Box"]);
+    table.rest();
+    let part = table.entity(table.thing("Box"));
+    let twin_of = |table: &mut Table, part: Entity| {
+        let world = table.app.world_mut();
+        let mut twins = world.query_filtered::<(Entity, &ChildOf), With<Twin>>();
+        let twin = twins.iter(world).find(|(_, of)| of.parent() == part);
+        twin.map(|(twin, _)| twin).expect("a twin")
+    };
+    let add_mesh = |table: &mut Table| {
+        let meshes = table.app.world_mut().resource_mut::<Assets<Mesh>>();
+        Mesh3d(meshes.into_inner().add(Cuboid::from_length(2.0)))
+    };
+
+    let mesh = add_mesh(&mut table);
+    let skeleton = SkinnedMesh {
+        joints: vec![part],
+        ..SkinnedMesh::default()
+    };
+    let mut entity = table.app.world_mut().entity_mut(part);
+    entity.insert((mesh.clone(), skeleton));
+    table.rounds(4);
+    let twin = twin_of(&mut table, part);
+    let world = table.app.world();
+    assert_eq!(world.get::<Mesh3d>(twin), Some(&mesh));
+    let skeleton = world.get::<SkinnedMesh>(twin).expect("the skeleton");
+    assert_eq!(skeleton.joints, [part]);
+
+    // A part of the model that is there later.
+    let mesh = add_mesh(&mut table);
+    let world = table.app.world_mut();
+    let late = world
+        .spawn((mesh, Transform::default(), ChildOf(part)))
+        .id();
+    table.rounds(4);
+    twin_of(&mut table, late);
+    assert_eq!(numbers(&mut table).len(), 2);
+}
+
+/// A selected thing keeps its picture only as long as the scene does.
+#[test]
+fn a_closed_scene_leaves_no_picture_behind() {
+    let things = [camera(), thing("Box", [0.0; 3], "")];
+    let mut table = Table::with(&things, &["Box"]);
+    let world = table.app.world_mut();
+    let pictures = world.resource_mut::<Assets<Image>>().into_inner();
+    let picture = pictures.add(Image::default());
+    let id = picture.id();
+    let look = StandardMaterial {
+        base_color_texture: Some(picture),
+        ..StandardMaterial::default()
+    };
+    let materials = world.resource_mut::<Assets<StandardMaterial>>();
+    let look = MeshMaterial3d(materials.into_inner().add(look));
+    let part = table.entity(table.thing("Box"));
+    table.app.world_mut().entity_mut(part).insert(look);
+    table.select(&["Box"]);
+    table.rest();
+    assert_eq!(numbers(&mut table).len(), 1);
+    let has_picture = |table: &Table| table.app.world().resource::<Assets<Image>>().contains(id);
+    assert!(has_picture(&table));
+    let path = table.path.clone();
+    scene::close(table.app.world_mut(), &path).expect("it was open");
+    table.rest();
+    assert!(!has_picture(&table));
 }
 
 /// The contrast of two colours as <https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio> has it, which
