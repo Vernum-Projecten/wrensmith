@@ -5,7 +5,7 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`. With a file `dies` there, it ends before it joins.
+//! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
 
 use std::error::Error;
 use std::fs::{File, OpenOptions};
@@ -33,8 +33,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let starts = program.with_file_name("starts");
     let mut starts = OpenOptions::new().create(true).append(true).open(starts)?;
     writeln!(starts, "{}", process::id())?;
-    let sizes = program.with_file_name("sizes");
-    let mut sizes = OpenOptions::new().create(true).append(true).open(sizes)?;
+    let open = |name| {
+        let file = program.with_file_name(name);
+        OpenOptions::new().create(true).append(true).open(file)
+    };
+    let (mut sizes, mut inputs) = (open("sizes")?, open("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
@@ -96,6 +99,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 writeln!(sizes, "{} {}", pixels.width(), pixels.height())?;
                 link.show(drawing(pixels, number)?);
             }
+            FromApp::Input { input, .. } => writeln!(inputs, "{input:?}")?,
             FromApp::Gone(_) => break,
             _ => {}
         }

@@ -126,8 +126,11 @@ project opens in it with these panels. A bar shows only what works.
   there. What belongs to a scene goes when its tab closes.
 
 The tab of a scene has its 3D view. It needs no build of the game, and nothing of it runs before the
-person trusts the project. The engine draws one scene at a time, which is the one in use. While
-there is no picture, a card in the tab says why:
+person trusts the project. The engine draws one scene at a time, which is the one in use. It hears
+the pointer, the wheel and the keys while the picture is live. The keys of the app come first, so
+Tab always leaves the view.
+
+While there is no picture, a card in the tab says why:
 
 | State | What the card offers |
 | --- | --- |

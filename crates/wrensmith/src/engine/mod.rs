@@ -56,6 +56,8 @@ pub(crate) struct Engine {
     front: Option<PathInProject>,
     /// Whether anybody sees that tab. Without it, the app takes no pictures.
     is_seen: bool,
+    /// Whether the keyboard belongs to that tab.
+    has_focus: bool,
     view: Option<ViewSize>,
     scenes: BTreeMap<PathInProject, Scene>,
     ends: Ends,
@@ -156,6 +158,7 @@ impl Engine {
             stage: Stage::Rests,
             front: None,
             is_seen: false,
+            has_focus: false,
             view: None,
             scenes: BTreeMap::new(),
             ends: Ends::default(),
@@ -228,6 +231,7 @@ impl Engine {
     /// Notes that nobody sees a scene any more, because another tab or window is over it.
     pub(crate) fn hide(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         if self.is_seen && self.front.as_ref() == Some(scene) {
+            self.set_focus(scene, false);
             self.is_seen = false;
             self.pictures = None;
             cx.notify();
@@ -268,6 +272,23 @@ impl Engine {
         if let Stage::Runs(running) = &self.stage {
             let input = running.link.input(Input::View { size: view });
             self.screen.update(cx, |screen, _| screen.begin_with(input));
+        }
+    }
+
+    /// Hands over what a person does in the view of a scene, when it is the one in use.
+    pub(crate) fn input(&self, scene: &PathInProject, input: Input) {
+        if let Stage::Runs(running) = &self.stage
+            && self.front.as_ref() == Some(scene)
+        {
+            running.link.input(input);
+        }
+    }
+
+    /// Notes whether the keyboard belongs to the view of a scene.
+    pub(crate) fn set_focus(&mut self, scene: &PathInProject, has: bool) {
+        if self.front.as_ref() == Some(scene) && self.has_focus != has {
+            self.has_focus = has;
+            self.input(scene, Input::Focus { has });
         }
     }
 
@@ -432,6 +453,8 @@ impl Engine {
         if let Some(size) = self.view {
             link.input(Input::View { size });
         }
+        let has = self.has_focus;
+        link.input(Input::Focus { has });
         self.stage = Stage::Runs(Running {
             link,
             since: cx.background_executor().now(),
@@ -459,6 +482,8 @@ impl Engine {
         let link = Arc::clone(&running.link);
         let question = scene.clone();
         let answer = link.ask(LoadScene { scene: question }, ANSWERS);
+        // What went down over the scene before never goes up over this one.
+        link.input(Input::AllReleased {});
         // The engine says them again.
         self.problems.forget(&scene);
         self.scenes.insert(scene.clone(), Scene::Opens);

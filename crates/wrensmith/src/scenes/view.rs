@@ -9,13 +9,14 @@ use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable,
+    App, Bounds, Context, Corners, DevicePixels, Entity, FocusHandle, Focusable, HitboxBehavior,
     InteractiveElement, IntoElement, ParentElement, Pixels, Render, RenderImage, Role,
     ScaledPixels, Size, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div,
     point,
 };
 use wrensmith_link::message::{PathInProject, PixelSize, ViewSize};
 
+use super::inputs::{self, Held};
 use super::name;
 use crate::engine::{Engine, Status};
 use crate::language::Text;
@@ -32,6 +33,7 @@ pub(super) struct SceneView {
     is_in_front: bool,
     /// The picture on the screen. It stays while the engine starts again.
     picture: Option<Arc<RenderImage>>,
+    pub(super) held: Held,
     _changes: Vec<Subscription>,
 }
 
@@ -62,7 +64,13 @@ impl SceneView {
                 cx.observe_window_visibility(window, |this, _, window, cx| {
                     this.tell(window, cx);
                 }),
-                cx.on_focus_in(&focus, window, Self::tell),
+                cx.on_focus_in(&focus, window, |this, window, cx| {
+                    this.tell(window, cx);
+                    this.tell_focus(true, window, cx);
+                }),
+                cx.on_focus_out(&focus, window, |this, _, window, cx| {
+                    this.tell_focus(false, window, cx);
+                }),
                 cx.on_release_in(window, move |this, window, cx| {
                     this.drop_picture(window);
                     let (engine, scene) = &closes;
@@ -75,6 +83,7 @@ impl SceneView {
             focus,
             is_in_front: false,
             picture: None,
+            held: Held::default(),
         }
     }
 
@@ -143,17 +152,25 @@ impl Render for SceneView {
         let is_live = self.is_live(cx);
         let label = Text::new("scene.view").with(&[("name", &name(&self.scene))]);
         let picture = self.picture.clone();
+        if !is_live {
+            // The next engine knows of nothing that is down.
+            self.held = Held::default();
+        }
+        let own = cx.entity();
         let (engine, scene) = (self.engine.clone(), self.scene.clone());
         let measured = canvas(
             move |bounds, window, cx| {
-                let Some(size) = view_size(bounds, window.scale_factor()) else {
-                    return;
-                };
-                if engine.read(cx).needs_size(&scene, size) {
+                if let Some(size) = view_size(bounds, window.scale_factor())
+                    && engine.read(cx).needs_size(&scene, size)
+                {
                     engine.update(cx, |engine, cx| engine.resize(size, cx));
                 }
+                window.insert_hitbox(bounds, HitboxBehavior::Normal)
             },
-            move |bounds, (), window, _| {
+            move |bounds, hitbox, window, _| {
+                if is_live {
+                    inputs::listen(&own, &hitbox, window);
+                }
                 if let Some(picture) = picture {
                     paint(picture, bounds, window);
                 }
@@ -162,6 +179,9 @@ impl Render for SceneView {
         let card = self.card(window, cx);
         div()
             .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
+            .on_key_up(cx.listener(|this, event, _, cx| this.key_up(event, cx)))
+            .on_modifiers_changed(cx.listener(|this, event, _, cx| this.modifiers(event, cx)))
             .size_full()
             .relative()
             .bg(cx.theme().tab_bar)

@@ -1,0 +1,251 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What a person does in the 3D view, on its way to the engine: the pointer, the keys and the
+//! wheel.
+//!
+//! The keys of the app come first, so Tab still leaves the view and a menu key still opens its
+//! menu. The engine hears only the others.
+
+use gpui_kit::{
+    Bounds, Context, Entity, Hitbox, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
+    MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, NavigationDirection, Pixels,
+    ScrollDelta, ScrollEvent, Window,
+};
+use wrensmith_link::message::{Button, Input, Key, Modifiers, Point, Scroll};
+
+use super::view::SceneView;
+
+/// What the engine believes about the pointer and the keys.
+#[derive(Debug, Default)]
+pub(super) struct Held {
+    is_inside: bool,
+    /// As long as one is down, the view follows the pointer outside too.
+    buttons: Vec<MouseButton>,
+    keys: Vec<Key>,
+    /// Command on a Mac.
+    has_platform: bool,
+}
+
+impl SceneView {
+    fn give(&self, input: Input, cx: &Context<Self>) {
+        self.engine.read(cx).input(&self.scene, input);
+    }
+
+    fn pointer(&mut self, at: gpui_kit::Point<Pixels>, place: Place, cx: &Context<Self>) {
+        if place.is_over || !self.held.buttons.is_empty() {
+            self.held.is_inside = true;
+            if let Some(to) = point_in(at, place.bounds, place.scale) {
+                self.give(Input::PointerMoved { to }, cx);
+            }
+        } else {
+            self.pointer_left(cx);
+        }
+    }
+
+    fn pointer_left(&mut self, cx: &Context<Self>) {
+        if self.held.buttons.is_empty() && std::mem::take(&mut self.held.is_inside) {
+            self.give(Input::PointerLeft {}, cx);
+        }
+    }
+
+    fn press(&mut self, button: MouseButton, down: bool, cx: &Context<Self>) {
+        self.held.buttons.retain(|held| *held != button);
+        if down {
+            self.held.buttons.push(button);
+        }
+        let button = match button {
+            MouseButton::Left => Button::Left,
+            MouseButton::Right => Button::Right,
+            MouseButton::Middle => Button::Middle,
+            MouseButton::Navigate(NavigationDirection::Back) => Button::Back,
+            MouseButton::Navigate(NavigationDirection::Forward) => Button::Forward,
+        };
+        self.give(Input::Button { button, down }, cx);
+    }
+
+    pub(super) fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if !self.is_live(cx) {
+            return;
+        }
+        if let Some(key) = Key::of(&event.keystroke.key) {
+            if !self.held.keys.contains(&key) {
+                self.held.keys.push(key);
+            }
+            let again = event.is_held;
+            self.give(
+                Input::Key {
+                    key,
+                    down: true,
+                    again,
+                },
+                cx,
+            );
+            cx.stop_propagation();
+        }
+    }
+
+    pub(super) fn key_up(&mut self, event: &KeyUpEvent, cx: &Context<Self>) {
+        if let Some(key) = Key::of(&event.keystroke.key) {
+            self.release(|held| *held == key, cx);
+        }
+    }
+
+    pub(super) fn modifiers(&mut self, event: &ModifiersChangedEvent, cx: &Context<Self>) {
+        // NOTE: AppKit, `NSApplication.sendEvent`: a key that goes up while Command is down is told
+        // to nobody. So the keys go up with Command.
+        if cfg!(target_os = "macos") && !event.modifiers.platform {
+            let was_down = std::mem::take(&mut self.held.has_platform);
+            if was_down {
+                self.release(|_| true, cx);
+            }
+        }
+        self.held.has_platform = event.modifiers.platform;
+        let down = modifiers(event.modifiers);
+        self.give(Input::Modifiers { down }, cx);
+    }
+
+    fn release(&mut self, goes_up: impl Fn(&Key) -> bool, cx: &Context<Self>) {
+        let (up, held) = self.held.keys.drain(..).partition(|key| goes_up(key));
+        self.held.keys = held;
+        let up: Vec<Key> = up;
+        for key in up {
+            let (down, again) = (false, false);
+            self.give(Input::Key { key, down, again }, cx);
+        }
+    }
+
+    /// Tells the engine whether the keyboard belongs to this view.
+    pub(super) fn tell_focus(&mut self, has: bool, window: &Window, cx: &mut Context<Self>) {
+        // Without the focus no key is down for the engine.
+        self.held.keys.clear();
+        let down = modifiers(window.modifiers());
+        let scene = &self.scene;
+        self.engine.update(cx, |engine, _| {
+            engine.set_focus(scene, has);
+            if has {
+                engine.input(scene, Input::Modifiers { down });
+            }
+        });
+    }
+}
+
+/// Where the view is at the moment of an event.
+#[derive(Clone, Copy)]
+struct Place {
+    bounds: Bounds<Pixels>,
+    scale: f32,
+    is_over: bool,
+}
+
+/// Listens to the pointer until the next drawing. Call it while the view is painted.
+pub(super) fn listen(view: &Entity<SceneView>, hitbox: &Hitbox, window: &mut Window) {
+    let place = {
+        let hitbox = hitbox.clone();
+        move |window: &Window| Place {
+            bounds: hitbox.bounds,
+            scale: window.scale_factor(),
+            is_over: hitbox.is_hovered(window),
+        }
+    };
+    let (own, at) = (view.clone(), place.clone());
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        if phase.bubble() {
+            let place = at(window);
+            own.update(cx, |view, cx| view.pointer(event.position, place, cx));
+        }
+    });
+    let own = view.clone();
+    window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+        if phase.bubble() {
+            own.update(cx, |view, cx| view.pointer_left(cx));
+        }
+    });
+    let (own, at) = (view.clone(), place.clone());
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        let place = at(window);
+        if phase.bubble() && place.is_over {
+            own.update(cx, |view, cx| {
+                view.pointer(event.position, place, cx);
+                view.press(event.button, true, cx);
+            });
+        }
+    });
+    let (own, at) = (view.clone(), place);
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+        let place = at(window);
+        own.update(cx, |view, cx| {
+            if phase.bubble() && view.held.buttons.contains(&event.button) {
+                view.pointer(event.position, place, cx);
+                view.press(event.button, false, cx);
+                view.pointer(event.position, place, cx);
+            }
+        });
+    });
+    let (own, hitbox) = (view.clone(), hitbox.clone());
+    window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+        if phase.bubble()
+            && hitbox.should_handle_scroll(window)
+            && let Some(by) = scroll(event.delta, window.scale_factor())
+        {
+            own.update(cx, |view, cx| view.give(Input::Wheel { by }, cx));
+            cx.stop_propagation();
+        }
+    });
+}
+
+/// Returns a place in the pixels of the picture.
+fn point_in(at: gpui_kit::Point<Pixels>, view: Bounds<Pixels>, scale: f32) -> Option<Point> {
+    let inside = at - view.origin;
+    Point::new(f32::from(inside.x) * scale, f32::from(inside.y) * scale)
+}
+
+/// GPUI says how the content moves, and the engine wants to know how the view moves over it.
+fn scroll(delta: ScrollDelta, scale: f32) -> Option<Scroll> {
+    Some(match delta {
+        ScrollDelta::Lines(by) => Scroll::Lines {
+            by: Point::new(-by.x, -by.y)?,
+        },
+        ScrollDelta::Pixels(by) => Scroll::Pixels {
+            by: Point::new(-f32::from(by.x) * scale, -f32::from(by.y) * scale)?,
+        },
+    })
+}
+
+fn modifiers(down: gpui_kit::Modifiers) -> Modifiers {
+    Modifiers {
+        control: down.control,
+        alt: down.alt,
+        shift: down.shift,
+        platform: down.platform,
+    }
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a pointer has its place in pixels"
+)]
+mod tests {
+    use gpui_kit::{Bounds, ScrollDelta, point, px, size};
+    use wrensmith_link::message::{Point, Scroll};
+
+    use super::{point_in, scroll};
+
+    #[test]
+    fn a_place_counts_in_pixels_from_the_corner_of_the_view() {
+        let view = Bounds::new(point(px(100.), px(50.)), size(px(300.), px(200.)));
+        let at = point_in(point(px(110.), px(45.)), view, 2.);
+        assert_eq!(at, Point::new(20., -10.), "also outside of it");
+    }
+
+    #[test]
+    fn the_wheel_counts_to_the_right_and_down() {
+        let lines = scroll(ScrollDelta::Lines(point(0., 3.)), 2.);
+        let by = Point::new(0., -3.).unwrap();
+        assert_eq!(lines, Some(Scroll::Lines { by }), "a line has no size");
+        let pixels = scroll(ScrollDelta::Pixels(point(px(1.), px(-4.))), 2.);
+        let by = Point::new(-2., 8.).unwrap();
+        assert_eq!(pixels, Some(Scroll::Pixels { by }));
+    }
+}

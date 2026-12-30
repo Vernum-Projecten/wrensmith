@@ -4,11 +4,19 @@
 //! The scenes of a project in the main window, with an engine in a process of its own that draws
 //! one colour (Q-12, Q-19).
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a pointer has its place in pixels"
+)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, Window};
+use gpui_kit::{
+    AnyWindowHandle, AppContext, KeyUpEvent, Keystroke, Modifiers, MouseButton, Role, ScrollDelta,
+    ScrollEvent, TestAppContext, VisualTestContext, Window, point, px,
+};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
 use crate::desk::{Desk, write};
@@ -358,7 +366,7 @@ fn the_chosen_scene_stays_chosen_when_another_one_comes(cx: &mut TestAppContext)
     wait_for("the picture", cx, draws("z.bsn"));
     write(&folder.join("assets/a.bsn"), "").unwrap();
     // The person makes it in another program and comes back.
-    gpui_kit::VisualTestContext::from_window(window, cx).deactivate_window();
+    VisualTestContext::from_window(window, cx).deactivate_window();
     activate(window, cx);
     wait_words("a.bsn", cx);
     let search = look(window, cx, |window| {
@@ -426,4 +434,68 @@ fn a_scene_that_ends_the_engine_later_is_named_and_the_others_open(cx: &mut Test
     assert_eq!(starts(&desk).len(), 3);
     choose("island.bsn", window, cx);
     wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// Returns what the engine heard, except the size of the view.
+fn inputs(desk: &Desk) -> Vec<String> {
+    let text = fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default();
+    text.lines().map(Into::into).collect()
+}
+
+/// Whether these inputs came in this order, with others between them.
+fn came(desk: &Desk, wanted: &[&str]) -> bool {
+    let all = inputs(desk);
+    let mut all = all.iter();
+    wanted.iter().all(|part| all.any(|it| it.contains(part)))
+}
+
+#[gpui_kit::test]
+fn the_pointer_the_wheel_and_the_keys_go_to_the_engine(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    activate(window, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    let inside = view.origin + point(px(10.), px(20.));
+    let outside = view.origin - point(px(5.), px(5.));
+    let none = Modifiers::default();
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_mouse_move(inside, None, none);
+    person.simulate_mouse_down(inside, MouseButton::Right, none);
+    // The view follows a drag to the outside.
+    person.simulate_mouse_move(outside, MouseButton::Right, none);
+    person.simulate_mouse_up(outside, MouseButton::Right, none);
+    person.simulate_mouse_move(inside, None, none);
+    person.simulate_event(ScrollEvent {
+        position: inside,
+        delta: ScrollDelta::Lines(point(1., 2.)),
+        ..Default::default()
+    });
+    let pointer = [
+        "PointerMoved { to: Point { x: 20.0, y: 40.0 } }",
+        "Button { button: Right, down: true }",
+        "PointerMoved { to: Point { x: -10.0, y: -10.0 } }",
+        "Button { button: Right, down: false }",
+        "PointerLeft",
+        "PointerMoved { to: Point { x: 20.0, y: 40.0 } }",
+        "Wheel { by: Lines { by: Point { x: -1.0, y: -2.0 } } }",
+    ];
+    wait_so("the pointer", cx, |_| came(&desk, &pointer));
+    press(window, "w", cx);
+    let mut person = VisualTestContext::from_window(window, cx);
+    person.simulate_event(KeyUpEvent {
+        keystroke: Keystroke::parse("w").unwrap(),
+    });
+    // The key of the app goes to the next part, and the engine does not hear it.
+    press(window, "tab", cx);
+    let keys = [
+        "Focus { has: true }",
+        "Key { key: Sign('w'), down: true, again: false }",
+        "Key { key: Sign('w'), down: false, again: false }",
+        "Focus { has: false }",
+    ];
+    wait_so("the keys", cx, |_| came(&desk, &keys));
+    assert!(!inputs(&desk).iter().any(|it| it.contains("Tab")));
 }
