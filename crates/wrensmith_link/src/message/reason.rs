@@ -210,6 +210,9 @@ pub enum ReasonCode {
     /// The new text of a scene could not be read again, so the old file stayed. That is a mistake of
     /// the engine. Its value is the line.
     TextNotReadable,
+    /// The engine draws with DirectX 12, and this version of Bevy then leaves sprites out or puts them
+    /// in the wrong place. The scene is right.
+    SpritesMisplaced,
     /// A code that this version does not know.
     #[serde(other)]
     Unknown,
