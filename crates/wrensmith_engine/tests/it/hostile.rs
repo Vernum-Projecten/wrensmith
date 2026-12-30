@@ -8,7 +8,7 @@ use std::fs::File;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::AskError;
-use wrensmith_link::message::{Event, Refusal};
+use wrensmith_link::message::{Event, Reason, ReasonCode, Refusal};
 
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, is_green, is_red, middle, start, view};
@@ -103,10 +103,13 @@ fn a_world_of_bevy_stays_out_of_the_view() -> Outcome {
         // The one from the scene before can still come.
         let expected = format!("assets/{file}");
         loop {
-            let Event::Problem { file: told, .. } = running.hear_problem("no worlds of Bevy")?
+            let Event::Problem {
+                file: told, reason, ..
+            } = running.hear_problem("no worlds of Bevy")?
             else {
                 return Err("no problem".into());
             };
+            assert_eq!(reason, Some(Reason::new(ReasonCode::WorldOfBevy)));
             if told.is_some_and(|told| told.as_str() == expected) {
                 break;
             }
@@ -182,15 +185,23 @@ fn files_without_end_are_refused_before_they_are_read() -> Outcome {
         File::create(project.path(file))?.set_len(3_000_000_000)?;
     }
     let answer = running.load("assets/a.bsn");
-    let Err(AskError::Refused(Refusal::SceneNotReadable { problem, .. })) = answer else {
+    let Err(AskError::Refused(Refusal::SceneNotReadable {
+        problem, reason, ..
+    })) = answer
+    else {
         return Err(format!("{answer:?}").into());
     };
     assert!(
         problem.as_str().contains("larger than 16 MiB"),
         "{problem:?}"
     );
+    let limit = |mebibytes| Some(Reason::new(ReasonCode::FileTooLarge).with(mebibytes));
+    assert_eq!(reason, limit("16"));
     running.load("assets/b.bsn")?;
-    running.hear_problem("larger than 2048 MiB")?;
+    let Event::Problem { reason, .. } = running.hear_problem("larger than 2048 MiB")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(reason, limit("2048"));
     still_works(&running)
 }
 

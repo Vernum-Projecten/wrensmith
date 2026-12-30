@@ -16,10 +16,11 @@ use jackdaw_bsn::{
     BsnSceneAssets, DocumentOnlyTypes, SceneBsnAst, UnresolvedTypes, load_bsn_document,
 };
 use tracing::error;
-use wrensmith_link::message::PathInProject;
+use wrensmith_link::message::{PathInProject, Reason, ReasonCode};
 
 use super::document::{Document, Part};
 use super::problems::{self, Problems};
+use crate::trouble::Trouble;
 use crate::view::{self, Stand};
 
 /// The most names in one message to the user.
@@ -57,11 +58,12 @@ pub(super) fn show(world: &mut World, path: &PathInProject, mut document: Docume
     world.insert_resource(ShownScene { roots });
     let mut problems = world.resource_mut::<Problems>();
     problems.start_scene();
-    for text in left_out.explain() {
-        problems.add(Some(path.clone()), &text);
+    for trouble in left_out.explain() {
+        problems.add(Some(path.clone()), trouble);
     }
     for words in problems::words_of_the_reader() {
-        problems.add(Some(path.clone()), &words);
+        let trouble = Trouble::new(ReasonCode::ValueRefused, words.clone()).with(&words);
+        problems.add(Some(path.clone()), trouble);
     }
     match world.run_system_cached(view::first_stand) {
         Ok(stand) => view::look(world, stand),
@@ -110,26 +112,25 @@ impl LeftOut {
         left_out
     }
 
-    fn explain(&self) -> Vec<String> {
-        let mut texts = Vec::new();
-        if let Some(names) = list(&self.unknown) {
-            texts.push(format!(
+    fn explain(&self) -> Vec<Trouble> {
+        let unknown = tell_names(ReasonCode::UnknownComponents, &self.unknown, |names| {
+            format!(
                 "The view leaves these parts out, because the engine does not know them: {names}. \
-                 They stay in the file.",
-            ));
-        }
-        if let Some(names) = list(&self.templates) {
-            texts.push(format!(
-                "The view leaves out what these templates make: {names}. They stay in the file.",
-            ));
-        }
-        if let Some(names) = list(&self.scenes) {
-            texts.push(format!(
+                 They stay in the file."
+            )
+        });
+        let templates = tell_names(ReasonCode::Templates, &self.templates, |names| {
+            format!(
+                "The view leaves out what these templates make: {names}. They stay in the file."
+            )
+        });
+        let scenes = tell_names(ReasonCode::OtherScenes, &self.scenes, |names| {
+            format!(
                 "The view leaves out what comes from these other scenes: {names}. It stays in the \
-                 file.",
-            ));
-        }
-        texts
+                 file."
+            )
+        });
+        [unknown, templates, scenes].into_iter().flatten().collect()
     }
 }
 
@@ -142,12 +143,19 @@ fn is_known(registry: &TypeRegistry, name: &str) -> bool {
             .is_some_and(|(owner, _)| is_type(owner))
 }
 
-fn list(names: &BTreeSet<String>) -> Option<String> {
+fn tell_names(
+    code: ReasonCode,
+    names: &BTreeSet<String>,
+    text: impl FnOnce(&str) -> String,
+) -> Option<Trouble> {
     let first: Vec<&str> = names.iter().map(String::as_str).take(MOST_NAMES).collect();
     let more = names.len().saturating_sub(first.len());
-    match more {
-        _ if first.is_empty() => None,
-        0 => Some(first.join(", ")),
-        more => Some(format!("{} and {more} more", first.join(", "))),
-    }
+    let list = match more {
+        _ if first.is_empty() => return None,
+        0 => first.join(", "),
+        more => format!("{} and {more} more", first.join(", ")),
+    };
+    let mut reason = first.into_iter().fold(Reason::new(code), Reason::with);
+    reason.more = u32::try_from(more).unwrap_or(u32::MAX);
+    Some(Trouble::because(reason, text(&list)))
 }

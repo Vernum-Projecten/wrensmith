@@ -6,7 +6,9 @@ use std::thread::{self, JoinHandle};
 
 use tracing::error;
 use wrensmith_link::engine::Reply;
-use wrensmith_link::message::{Question, Refusal, Text};
+use wrensmith_link::message::{Question, ReasonCode, Refusal};
+
+use crate::trouble::Trouble;
 
 /// The stack of a thread that reads. The reader of scenes calls itself for each bracket.
 const STACK: usize = 16 * 1024 * 1024;
@@ -61,10 +63,9 @@ impl<Q: Question, T: Send + 'static> Reading<Q, T> {
                 Err(None)
             }
             Err(_) => {
-                self.reply.refuse(Refusal::SceneNotReadable {
-                    problem: Text::shortened("The engine has a mistake and cannot read this file."),
-                    line: None,
-                });
+                let problem = "The engine has a mistake and cannot read this file.";
+                let trouble = Trouble::new(ReasonCode::EngineBroke, problem);
+                self.reply.refuse(trouble.in_scene(None));
                 Err(None)
             }
         }

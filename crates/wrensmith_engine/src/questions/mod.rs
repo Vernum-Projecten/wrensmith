@@ -95,9 +95,8 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             close_project(world, questions);
             let folder = question.folder.clone();
             let reading = Reading::start(question, reply, move || {
-                folder.open().map_err(|error| Refusal::ProjectNotReadable {
-                    problem: scene::describe(&error),
-                })
+                let opened = folder.open();
+                opened.map_err(|error| scene::explain_path(&error).in_project())
             });
             questions.reading = reading.map(Answering::OpenProject);
         }

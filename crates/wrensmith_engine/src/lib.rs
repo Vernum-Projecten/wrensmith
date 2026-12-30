@@ -43,6 +43,7 @@ mod picture;
 mod questions;
 mod scene;
 mod start;
+mod trouble;
 mod view;
 
 pub use start::{BEVY, run};

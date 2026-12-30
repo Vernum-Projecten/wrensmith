@@ -8,9 +8,10 @@ use bevy::render::render_resource::{Buffer, MapMode, PollType};
 use bevy::render::renderer::RenderDevice;
 use tracing::warn;
 use wrensmith_link::engine::{Drawing, Link, PixelFormat};
-use wrensmith_link::message::{InputNumber, PixelSize};
+use wrensmith_link::message::{InputNumber, PixelSize, ReasonCode};
 
 use super::pool::GiveBack;
+use crate::trouble::Trouble;
 
 /// How long to wait for the graphics card before the log says so.
 const SLOW: Duration = Duration::from_secs(5);
@@ -128,7 +129,7 @@ pub(crate) fn hand_over(
     device: &RenderDevice,
     pictures: &Receiver<Copied>,
     link: &Link,
-) -> Result<(), &'static str> {
+) -> Result<(), Trouble> {
     for copied in pictures {
         match copied.wait(device) {
             Ok(drawing) => link.show(drawing),
@@ -136,7 +137,10 @@ pub(crate) fn hand_over(
                 warn!("a picture could not be read from the graphics card");
             }
             Err(Failed::Hangs) => {
-                return Err("The graphics card does not answer any more, so the view stopped.");
+                return Err(Trouble::new(
+                    ReasonCode::GraphicsHang,
+                    "The graphics card does not answer any more, so the view stopped.",
+                ));
             }
         }
     }

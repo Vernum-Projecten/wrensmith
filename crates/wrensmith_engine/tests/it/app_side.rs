@@ -206,10 +206,10 @@ impl Running {
         let mut others = Vec::new();
         while start.elapsed() < LONG {
             match self.engine.news() {
-                Some(News::Event(Event::Problem { file, text }))
+                Some(News::Event(Event::Problem { file, text, reason }))
                     if text.as_str().contains(part) =>
                 {
-                    return Ok(Event::Problem { file, text });
+                    return Ok(Event::Problem { file, text, reason });
                 }
                 Some(News::Event(Event::Problem { text, .. })) => {
                     others.push(text.as_str().to_owned());

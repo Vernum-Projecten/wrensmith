@@ -3,10 +3,15 @@
 
 //! Limits for files, before Bevy or the reader of scenes sees them.
 
+use std::error::Error;
+use std::fmt;
 use std::io::{self, Read as _};
 use std::path::Path;
 
 use serde::Deserialize;
+use wrensmith_link::message::ReasonCode;
+
+use crate::trouble::Trouble;
 
 /// The largest scene, 16 MiB. That is more than fifty thousand things, and the reader needs many
 /// times the memory of the file.
@@ -19,13 +24,49 @@ pub(super) const LARGEST_FILE: u64 = 2 * 1024 * 1024 * 1024;
 /// The deepest that the parts of a model stand inside each other. Bevy calls itself for each one.
 const DEEPEST: usize = 256;
 
+/// A file goes beyond a limit. It stands inside an [`io::Error`].
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Beyond {
+    Size { mebibytes: u64 },
+    Depth,
+}
+
+impl Beyond {
+    pub(super) fn find(error: &io::Error) -> Option<Self> {
+        error.get_ref()?.downcast_ref().copied()
+    }
+
+    pub(super) fn explain(self) -> Trouble {
+        match self {
+            Self::Size { mebibytes } => Trouble::new(ReasonCode::FileTooLarge, self.to_string())
+                .with(&mebibytes.to_string()),
+            Self::Depth => {
+                Trouble::new(ReasonCode::ModelTooDeep, self.to_string()).with(&DEEPEST.to_string())
+            }
+        }
+    }
+}
+
+impl fmt::Display for Beyond {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Size { mebibytes } => write!(f, "The file is larger than {mebibytes} MiB."),
+            Self::Depth => write!(
+                f,
+                "The parts of this model stand more than {DEEPEST} deep inside each other."
+            ),
+        }
+    }
+}
+
+impl Error for Beyond {}
+
 /// Reads a file, and stops when it is larger than the limit, also when it grows meanwhile.
 pub(super) fn read_at_most(file: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let file = std::fs::File::open(file)?;
     let too_large = || {
         let mebibytes = limit >> 20_u32;
-        let problem = format!("The file is larger than {mebibytes} MiB.");
-        io::Error::new(io::ErrorKind::FileTooLarge, problem)
+        io::Error::new(io::ErrorKind::FileTooLarge, Beyond::Size { mebibytes })
     };
     if file.metadata()?.len() > limit {
         return Err(too_large());
@@ -80,9 +121,7 @@ pub(super) fn check_model(bytes: &[u8]) -> io::Result<()> {
         }
         level = below;
     }
-    let problem =
-        format!("The parts of this model stand more than {DEEPEST} deep inside each other.");
-    Err(io::Error::new(io::ErrorKind::InvalidData, problem))
+    Err(io::Error::new(io::ErrorKind::InvalidData, Beyond::Depth))
 }
 
 /// Returns the text of a glTF file, which is the first part of a `.glb` file.

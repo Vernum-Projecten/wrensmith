@@ -4,7 +4,7 @@
 //! What is wrong with a scene and its files, for the user. None of it goes to the log.
 
 use std::collections::{BTreeSet, VecDeque};
-use std::io::ErrorKind;
+use std::io;
 use std::sync::Mutex;
 
 use bevy::app::{App, Update};
@@ -16,11 +16,14 @@ use bevy::ecs::resource::Resource;
 use log::{Level, LevelFilter, Log, Metadata, Record};
 use tracing::warn;
 use wrensmith_link::engine::Link;
-use wrensmith_link::message::{Event, PathInProject, Text};
+use wrensmith_link::message::{Event, PathInProject, ReasonCode};
+use wrensmith_project::PathError;
 
 use super::document::describe;
 use super::files::ASSETS;
+use super::limits::Beyond;
 use super::refused::NO_WORLDS;
+use crate::trouble::Trouble;
 
 /// The most problems of one scene. After so many, the user knows enough.
 const MOST: usize = 100;
@@ -38,11 +41,10 @@ pub(crate) struct Problems {
 }
 
 impl Problems {
-    pub(crate) fn add(&mut self, file: Option<PathInProject>, text: &str) {
-        let is_new = self.known.len() < MOST && self.known.insert((file.clone(), text.to_owned()));
-        if is_new {
-            let text = Text::shortened(text);
-            self.waiting.push_back(Event::Problem { file, text });
+    pub(crate) fn add(&mut self, file: Option<PathInProject>, trouble: Trouble) {
+        let known = (file.clone(), trouble.text.clone());
+        if self.known.len() < MOST && self.known.insert(known) {
+            self.waiting.push_back(trouble.into_event(file));
         }
     }
 
@@ -74,15 +76,13 @@ fn note_missing_files(
     for failure in failures.read() {
         let path = failure.path.path().to_string_lossy();
         let file = file_of(&failure.path);
-        let text = explain(&failure.error);
+        let mut trouble = explain(&failure.error);
         warn!("a file of the scene cannot be used");
         // A path that leads nowhere in the project is only in the text.
-        let text = if file.is_none() {
-            format!("{path}: {text}")
-        } else {
-            text
-        };
-        problems.add(file, &text);
+        if file.is_none() {
+            trouble.text = format!("{path}: {}", trouble.text);
+        }
+        problems.add(file, trouble);
     }
 }
 
@@ -92,46 +92,58 @@ pub(super) fn file_of(path: &AssetPath<'_>) -> Option<PathInProject> {
     PathInProject::try_from(format!("{ASSETS}/{path}")).ok()
 }
 
-fn explain(error: &AssetLoadError) -> String {
+fn explain(error: &AssetLoadError) -> Trouble {
     match error {
-        AssetLoadError::AssetReaderError(AssetReaderError::NotFound(_)) => {
-            "The scene uses this file, and it is not there.".to_owned()
-        }
-        AssetLoadError::AssetReaderError(AssetReaderError::Io(error))
-            if error.kind() == ErrorKind::PermissionDenied =>
-        {
-            format!("The scene uses this file, and it may not: {error}.")
-        }
-        AssetLoadError::AssetReaderError(AssetReaderError::Io(error))
-            if matches!(
-                error.kind(),
-                ErrorKind::FileTooLarge | ErrorKind::InvalidData
-            ) =>
-        {
-            format!("The view leaves this file out. {error}")
-        }
+        AssetLoadError::AssetReaderError(AssetReaderError::NotFound(_)) => Trouble::new(
+            ReasonCode::FileMissing,
+            "The scene uses this file, and it is not there.",
+        ),
+        AssetLoadError::AssetReaderError(AssetReaderError::Io(error)) => explain_reading(error),
         AssetLoadError::AssetLoaderError(error)
             if error.error().to_string().trim_end() == NO_WORLDS =>
         {
-            NO_WORLDS.to_owned()
+            Trouble::new(ReasonCode::WorldOfBevy, NO_WORLDS)
         }
         // The text of Bevy also names its own part that failed.
         AssetLoadError::AssetLoaderError(error) => {
             let error = error.error().to_string();
-            let reason = error.lines().next().unwrap_or_default();
-            format!("This file cannot be read: {reason}.")
+            broken(error.lines().next().unwrap_or_default())
         }
-        AssetLoadError::MissingLabel { label, .. } => {
-            format!("The scene uses the part `{label}` of this file, and it has none.")
-        }
+        AssetLoadError::MissingLabel { label, .. } => Trouble::new(
+            ReasonCode::PartMissing,
+            format!("The scene uses the part `{label}` of this file, and it has none."),
+        )
+        .with(label),
         AssetLoadError::MissingAssetLoader { .. }
         | AssetLoadError::MissingAssetLoaderForExtension(_)
         | AssetLoadError::MissingAssetLoaderForTypeName(_)
-        | AssetLoadError::MissingAssetLoaderForTypeIdError(_) => {
-            "The engine cannot read files of this kind.".to_owned()
-        }
-        error => format!("This file cannot be read: {}", describe(error).as_str()),
+        | AssetLoadError::MissingAssetLoaderForTypeIdError(_) => Trouble::new(
+            ReasonCode::FileOfUnknownKind,
+            "The engine cannot read files of this kind.",
+        ),
+        error => broken(&describe(error)),
     }
+}
+
+fn explain_reading(error: &io::Error) -> Trouble {
+    if let Some(beyond) = Beyond::find(error) {
+        let mut trouble = beyond.explain();
+        trouble.text = format!("The view leaves this file out. {}", trouble.text);
+        return trouble;
+    }
+    let outside = error.get_ref().and_then(|error| error.downcast_ref());
+    if let Some(PathError::Outside(_)) = outside {
+        let text = format!("The scene uses this file, and it may not: {error}.");
+        return Trouble::new(ReasonCode::FileOutside, text);
+    }
+    let why = describe(error);
+    let text = format!("The scene uses this file, and the system does not give it: {why}.");
+    Trouble::new(ReasonCode::FileRefused, text).with(&why)
+}
+
+fn broken(why: &str) -> Trouble {
+    let text = format!("This file cannot be read: {why}.");
+    Trouble::new(ReasonCode::FileBroken, text).with(why)
 }
 
 /// What the reader of scenes says while it makes the things of a scene.

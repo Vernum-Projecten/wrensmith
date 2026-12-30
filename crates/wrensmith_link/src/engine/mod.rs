@@ -3,6 +3,7 @@
 
 //! The side of the engine: it joins the app, answers questions and shows pictures.
 
+mod handle;
 mod reply;
 mod shared;
 #[cfg(test)]
@@ -28,6 +29,7 @@ use crate::queue::{Next, NoPlace, Queue};
 use crate::wire::{
     Kind, LARGEST_GREETING, ReadError, Reader, Rubbish, WriteError, Writer, read_body,
 };
+pub use handle::{Ended, Handle};
 pub use reply::Reply;
 pub(crate) use reply::ReplySlip;
 use shared::{Connection, Incoming, Outgoing, Shared};
@@ -166,13 +168,20 @@ impl Link {
         loop {
             match self.message(self.shared.inbox.take()) {
                 Taken::Message(message) => return Some(message),
-                Taken::Handled => {}
+                Taken::Handled | Taken::Woken => {}
                 Taken::Nothing => return None,
             }
         }
     }
 
-    /// Waits for the next message, at most until the next picture is due.
+    /// Returns what other threads need to reach this connection.
+    #[must_use]
+    pub fn handle(&self) -> Handle {
+        Handle::new(Arc::clone(&self.shared))
+    }
+
+    /// Waits for the next message, at most until the next picture is due. It also ends when
+    /// another thread calls [`Handle::wake`].
     #[must_use]
     pub fn next_within(&self, limit: Duration) -> Option<FromApp> {
         let due = Instant::now().checked_add(limit);
@@ -181,7 +190,7 @@ impl Link {
             match self.message(incoming) {
                 Taken::Message(message) => return Some(message),
                 Taken::Handled => {}
-                Taken::Nothing => return None,
+                Taken::Nothing | Taken::Woken => return None,
             }
         }
     }
@@ -195,6 +204,10 @@ impl Link {
             Incoming::Ping(number) => {
                 self.shared.outbox.put_always(Outgoing::Pong(number));
                 return Taken::Handled;
+            }
+            Incoming::Woken => {
+                self.shared.is_awake();
+                return Taken::Woken;
             }
             Incoming::Asked {
                 number,
@@ -248,6 +261,7 @@ impl Link {
 enum Taken {
     Message(FromApp),
     Handled,
+    Woken,
     Nothing,
 }
 

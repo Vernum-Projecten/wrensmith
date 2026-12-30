@@ -12,6 +12,9 @@ use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
 use tracing::{error, info};
+use wrensmith_link::message::ReasonCode;
+
+use crate::trouble::Trouble;
 
 /// The graphics card, or a driver that draws with the processor.
 pub(super) struct Graphics(RenderResources);
@@ -86,15 +89,18 @@ impl CardWatch {
     }
 
     /// Returns what to tell the user when the card is gone.
-    pub(crate) fn lost(&self) -> Option<&'static str> {
-        self.lost
-            .load(Ordering::Acquire)
-            .then_some("The connection to the graphics card was lost, so the view stopped.")
+    pub(crate) fn lost(&self) -> Option<Trouble> {
+        self.lost.load(Ordering::Acquire).then(|| {
+            Trouble::new(
+                ReasonCode::GraphicsLost,
+                "The connection to the graphics card was lost, so the view stopped.",
+            )
+        })
     }
 
     /// Finds out why something panicked. The panic can come before the news about the card, which
     /// only arrives when somebody asks the device.
-    pub(super) fn explain_panic(&self) -> &'static str {
+    pub(super) fn explain_panic(&self) -> Trouble {
         let start = Instant::now();
         while start.elapsed() < LATE_NEWS {
             // What broke can break this question too, and the watch is all that counts.
@@ -106,7 +112,10 @@ impl CardWatch {
             }
             thread::sleep(Duration::from_millis(5));
         }
-        "The engine has a mistake and stopped."
+        Trouble::new(
+            ReasonCode::EngineBroke,
+            "The engine has a mistake and stopped.",
+        )
     }
 }
 

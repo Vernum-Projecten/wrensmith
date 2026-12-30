@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use wrensmith_project::{Build, Folders};
 
-use super::{Drawing, FromApp, Gone, Link, PixelFormat};
+use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat};
 use crate::app::MOST_QUESTIONS;
 use crate::app::tests::{LONG, Outcome, introduction};
 use crate::channel::{Listener, Stream};
@@ -256,7 +256,14 @@ fn draw_and_tell(link: &Link) -> Outcome {
             )?);
         }
         let (file, text) = (None, text.clone());
-        if link.tell(Event::Problem { file, text }).is_err() {
+        if link
+            .tell(Event::Problem {
+                file,
+                text,
+                reason: None,
+            })
+            .is_err()
+        {
             refused += 1;
         }
     }
@@ -288,5 +295,61 @@ fn inputs_that_nobody_takes_wait_in_the_app_and_none_is_lost() -> Outcome {
         assert!(most <= 1024, "{most} waited");
         assert!(sender.join().expect("no panic"));
     });
+    Ok(())
+}
+
+#[test]
+fn another_thread_ends_the_wait_of_the_main_loop_once() -> Outcome {
+    let (link, app) = meet()?;
+    let handle = link.handle();
+    // Before the wait it counts too, and many times as once.
+    for _ in 0..10 {
+        handle.wake();
+    }
+    assert!(link.next_within(LONG).is_none());
+    let short = Duration::from_millis(50);
+    let start = Instant::now();
+    assert!(link.next_within(short).is_none());
+    assert!(start.elapsed() >= short, "it woke twice");
+    let waker = thread::spawn(move || {
+        thread::sleep(short);
+        handle.wake();
+    });
+    assert!(link.next_within(LONG).is_none());
+    waker.join().expect("no panic");
+    // Nothing that comes from the app is lost by that.
+    let input = Input::Focus { has: true };
+    link.handle().wake();
+    app.say(Kind::Input, 1, &input)?;
+    assert!(link.next_within(LONG).is_none());
+    assert!(matches!(
+        link.next_within(LONG),
+        Some(FromApp::Input { .. })
+    ));
+    link.handle().wake();
+    app.say(Kind::Input, 2, &input)?;
+    let start = Instant::now();
+    while start.elapsed() < LONG {
+        if let Some(message) = link.next() {
+            assert!(matches!(message, FromApp::Input { .. }));
+            return Ok(());
+        }
+    }
+    Err("the wake hides the input".into())
+}
+
+#[test]
+fn a_busy_engine_hears_who_ended_the_connection() -> Outcome {
+    // Nobody calls `next` here, as in an engine that is stuck in a long round.
+    let (link, app) = meet()?;
+    let handle = link.handle();
+    drop(app);
+    assert_eq!(handle.wait_for_the_end(), Ended::ByTheApp);
+    let (link, app) = meet()?;
+    let handle = link.handle();
+    let waiting = thread::spawn(move || handle.wait_for_the_end());
+    link.leave(Leaving::Asked);
+    assert_eq!(waiting.join().expect("no panic"), Ended::ByTheEngine);
+    drop(app);
     Ok(())
 }

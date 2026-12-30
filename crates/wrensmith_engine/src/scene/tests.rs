@@ -19,7 +19,7 @@ use bevy::math::Vec3;
 use bevy::tasks::block_on;
 use bevy::transform::TransformPlugin;
 use bevy::transform::components::Transform;
-use wrensmith_link::message::{Event, PathInProject, Refusal};
+use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode, Refusal, Text};
 use wrensmith_project::ProjectRoot;
 
 use super::document::{Document, parse};
@@ -78,7 +78,7 @@ fn problems(app: &App) -> Vec<String> {
 /// Returns the reason and the line of a scene that cannot be read.
 fn mistake(text: &str) -> (String, Option<u32>) {
     match parse(text) {
-        Err(Refusal::SceneNotReadable { problem, line }) => (problem.as_str().to_owned(), line),
+        Err(Refusal::SceneNotReadable { problem, line, .. }) => (problem.as_str().to_owned(), line),
         Err(other) => panic!("{other:?}"),
         Ok(_) => panic!("it can be read"),
     }
@@ -286,7 +286,7 @@ fn reading_a_scene_says_what_is_wrong() -> Outcome {
     assert_eq!(read("assets/none.bsn"), Err(Refusal::SceneNotFound));
     assert_eq!(read("none/none.bsn"), Err(Refusal::SceneNotFound));
     let reason = |name| match read(name) {
-        Err(Refusal::SceneNotReadable { problem, line }) => (problem.as_str().to_owned(), line),
+        Err(Refusal::SceneNotReadable { problem, line, .. }) => (problem.as_str().to_owned(), line),
         other => panic!("{name}: {other:?}"),
     };
     assert!(reason("assets/folder.bsn").0.contains("not a file"));
@@ -348,4 +348,38 @@ fn bevy_reads_only_the_files_of_the_open_project() -> Outcome {
     files.close();
     assert!(read("sub/a.png").is_err());
     Ok(())
+}
+
+/// The app explains a problem in the language of the user, so it needs more than the text.
+#[test]
+fn a_problem_has_a_code_and_the_names_that_belong_to_it() {
+    let reason = |text: &str| match parse(text) {
+        Err(Refusal::SceneNotReadable { reason, .. }) => reason,
+        _ => None,
+    };
+    let depth = Reason::new(ReasonCode::SceneTooDeep).with("256");
+    assert_eq!(reason(&"[".repeat(300)), Some(depth));
+    let sign = Reason::new(ReasonCode::WrongSign).with("]");
+    assert_eq!(reason("#A ]"), Some(sign));
+    let mut app = app();
+    let parts: Vec<String> = (10..22)
+        .map(|part| format!("village::Part{part}"))
+        .collect();
+    let scene = document(&format!("#A {}", parts.join(" ")));
+    add(app.world_mut(), &path("assets/a.bsn"), scene);
+    let problems = app.world().resource::<Problems>();
+    let told: Vec<_> = problems.waiting().collect();
+    let [
+        Event::Problem {
+            reason: Some(reason),
+            ..
+        },
+    ] = told.as_slice()
+    else {
+        panic!("{told:?}");
+    };
+    assert_eq!(reason.code, ReasonCode::UnknownComponents);
+    let names: Vec<&str> = reason.values.iter().map(Text::as_str).collect();
+    assert_eq!(names, parts.get(..10).expect("ten"));
+    assert_eq!(reason.more, 2);
 }

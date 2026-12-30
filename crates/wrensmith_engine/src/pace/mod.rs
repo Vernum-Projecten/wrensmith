@@ -17,11 +17,12 @@ use std::time::Instant;
 use bevy::app::{App, Plugin};
 use bevy::render::RenderApp;
 use wrensmith_link::engine::{FromApp, Gone, Link};
-use wrensmith_link::message::{Asked, Done};
+use wrensmith_link::message::{Asked, Done, ReasonCode};
 
 use crate::questions::Questions;
 use crate::scene::Problems;
 use crate::start::CardWatch;
+use crate::trouble::Trouble;
 use crate::{input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
@@ -44,7 +45,7 @@ pub(crate) enum Ended {
     /// The app is gone.
     Gone(#[expect(dead_code, reason = "the log shows it")] Gone),
     /// The engine cannot go on.
-    Broken(String),
+    Broken(Trouble),
 }
 
 /// Works until the app ends the engine, or is gone.
@@ -61,11 +62,19 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         questions::work(app.world_mut());
         let moves = update(app);
         if let Some(why) = card.lost() {
-            return Ended::Broken(why.to_owned());
+            return Ended::Broken(why);
         }
         if let Some(exit) = app.should_exit() {
             let why = app.world_mut().remove_resource::<Breakage>();
-            let why = why.map_or_else(|| format!("Bevy ended by itself: {exit:?}"), |why| why.0);
+            let why = why.map_or_else(
+                || {
+                    Trouble::new(
+                        ReasonCode::EngineBroke,
+                        format!("Bevy ended by itself: {exit:?}"),
+                    )
+                },
+                |why| why.0,
+            );
             return Ended::Broken(why);
         }
         app.world_mut().resource_mut::<Problems>().tell(link);

@@ -8,13 +8,15 @@ use jackdaw_bsn::syntax::parse_stream::{ParseError, ParseStream};
 use jackdaw_bsn::syntax::span::Span;
 use jackdaw_bsn::syntax::types::BsnListRoot;
 use jackdaw_bsn::{BsnPatch, SceneBsnAst, parse_bsn_text};
-use wrensmith_link::message::{PathInProject, Refusal, Text};
+use wrensmith_link::message::{PathInProject, ReasonCode, Refusal};
 use wrensmith_project::{PathError, ProjectRoot};
 
-use super::limits::{LARGEST_SCENE, read_at_most};
+use super::limits::{Beyond, LARGEST_SCENE, read_at_most};
+use crate::trouble::Trouble;
 
-/// The deepest brackets in a scene, also the ones of a type inside a type. The reader and the things that are made from it call
-/// themselves for each one, and a file could otherwise use up the memory for that.
+/// The deepest brackets in a scene, also the ones of a type inside a type. The reader and the
+/// things that are made from it call themselves for each one, and a file could otherwise use up
+/// the stack.
 const DEEPEST: usize = 256;
 
 /// The most things, names and components in a scene. The reader needs about 400 bytes for each, and
@@ -32,7 +34,7 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
         PathError::Lookup { source, .. } if source.kind() == io::ErrorKind::NotFound => {
             Refusal::SceneNotFound
         }
-        error => unreadable(describe(&error), None),
+        error => explain_path(&error).in_scene(None),
     })?;
     let is_scene = place
         .relative()
@@ -41,11 +43,11 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
     let file = place.absolute();
     match file.metadata() {
         Ok(about) if !about.is_file() => {
-            return Err(unreadable(Text::shortened("This is not a file."), None));
+            return Err(Trouble::new(ReasonCode::NotAFile, "This is not a file.").in_scene(None));
         }
         Ok(_) if !is_scene => {
             let problem = "This is not a scene. The name of a scene ends in `.bsn`.";
-            return Err(unreadable(Text::shortened(problem), None));
+            return Err(Trouble::new(ReasonCode::NotAScene, problem).in_scene(None));
         }
         Ok(_) => {}
         Err(error) => return Err(refuse_file(&error)),
@@ -53,8 +55,8 @@ pub(crate) fn read(path: &PathInProject, project: &ProjectRoot) -> Result<Docume
     let bytes = read_at_most(file, LARGEST_SCENE).map_err(|error| refuse_file(&error))?;
     let text = std::str::from_utf8(&bytes).map_err(|error| {
         let before = bytes.get(..error.valid_up_to()).unwrap_or_default();
-        let problem = Text::shortened("The file is not text in UTF-8.");
-        unreadable(problem, Some(line_after(before)))
+        Trouble::new(ReasonCode::NotUtf8, "The file is not text in UTF-8.")
+            .in_scene(Some(line_after(before)))
     })?;
     parse(text)
 }
@@ -66,26 +68,45 @@ pub(crate) fn parse(text: &str) -> Result<Document, Refusal> {
     match parse_bsn_text(text) {
         Ok(syntax) => Ok(Document { syntax }),
         Err(error) => {
-            let (problem, line) = find_mistake(text).unwrap_or_else(|| (error.to_string(), None));
-            Err(unreadable(Text::shortened(&problem), line))
+            let (trouble, line) =
+                find_mistake(text).unwrap_or_else(|| (broken(&error.to_string()), None));
+            Err(trouble.in_scene(line))
         }
     }
 }
 
-const fn unreadable(problem: Text, line: Option<u32>) -> Refusal {
-    Refusal::SceneNotReadable { problem, line }
+fn broken(why: &str) -> Trouble {
+    Trouble::new(ReasonCode::SceneBroken, why).with(why)
 }
 
 fn refuse_file(error: &io::Error) -> Refusal {
     if error.kind() == io::ErrorKind::NotFound {
         Refusal::SceneNotFound
     } else {
-        unreadable(describe(error), None)
+        explain_file(error).in_scene(None)
     }
 }
 
+/// Explains why a place of the project cannot be used.
+pub(crate) fn explain_path(error: &PathError) -> Trouble {
+    let text = describe(error);
+    match error {
+        PathError::Outside(_) => Trouble::new(ReasonCode::FileOutside, text),
+        _ => Trouble::new(ReasonCode::FileRefused, text.clone()).with(&text),
+    }
+}
+
+/// Explains why the system does not give a file.
+pub(super) fn explain_file(error: &io::Error) -> Trouble {
+    if let Some(beyond) = Beyond::find(error) {
+        return beyond.explain();
+    }
+    let text = describe(error);
+    Trouble::new(ReasonCode::FileRefused, text.clone()).with(&text)
+}
+
 /// Writes an error with everything that caused it, for the user.
-pub(crate) fn describe(error: &dyn Error) -> Text {
+pub(super) fn describe(error: &dyn Error) -> String {
     let mut text = error.to_string();
     let mut cause = error.source();
     while let Some(error) = cause {
@@ -93,12 +114,12 @@ pub(crate) fn describe(error: &dyn Error) -> Text {
         text.push_str(&error.to_string());
         cause = error.source();
     }
-    Text::shortened(&text)
+    text
 }
 
 /// Reads the text once more to find the line of a mistake, which the reader leaves out of its
 /// error.
-fn find_mistake(text: &str) -> Option<(String, Option<u32>)> {
+fn find_mistake(text: &str) -> Option<(Trouble, Option<u32>)> {
     let error = ParseStream::from(Span::from(text))
         .parse::<BsnListRoot>()
         .err()?;
@@ -106,24 +127,27 @@ fn find_mistake(text: &str) -> Option<(String, Option<u32>)> {
         ParseError::UnexpectedToken(token) => {
             let sign = token.span.as_span().fragment;
             (
-                format!("`{sign}` does not belong here."),
+                Trouble::new(
+                    ReasonCode::WrongSign,
+                    format!("`{sign}` does not belong here."),
+                )
+                .with(sign),
                 Some(token.span.line),
             )
         }
-        ParseError::SpannedMessage { message, token } => (message.clone(), Some(token.span.line)),
+        ParseError::SpannedMessage { message, token } => (broken(message), Some(token.span.line)),
         ParseError::EndOfInput => {
-            let problem = "The file ends too early. A bracket may be missing.".to_owned();
-            (problem, Some(line_after(text.trim_end().as_bytes())))
+            let problem = "The file ends too early. A bracket may be missing.";
+            let trouble = Trouble::new(ReasonCode::EndsTooEarly, problem);
+            (trouble, Some(line_after(text.trim_end().as_bytes())))
         }
         // It names no place when a sign is the problem that belongs to no word.
         ParseError::LexError(_) | ParseError::Message(_) => {
             let mut signs = Span::from(text);
-            let broken = signs.by_ref().find_map(Result::err);
-            let line = broken.as_ref().map(|_| signs.line);
-            (
-                broken.map_or_else(|| error.to_string(), |sign| sign.to_string()),
-                line,
-            )
+            let wrong = signs.by_ref().find_map(Result::err);
+            let line = wrong.as_ref().map(|_| signs.line);
+            let why = wrong.map_or_else(|| error.to_string(), |sign| sign.to_string());
+            (broken(&why), line)
         }
     })
 }
@@ -139,7 +163,11 @@ fn line_after(text: &[u8]) -> u32 {
 /// The signs come from the reader itself, so a bracket in a text or a comment does not count.
 fn check_size(text: &str) -> Result<(), Refusal> {
     use jackdaw_bsn::syntax::lex::Token;
-    let too_much = |problem: &str, line| Err(unreadable(Text::shortened(problem), Some(line)));
+    let too_much = |code, limit: usize, problem: String, line| {
+        Err(Trouble::new(code, problem)
+            .with(&limit.to_string())
+            .in_scene(Some(line)))
+    };
     let (mut depth, mut inside, mut parts) = (0_usize, 0_usize, 0_usize);
     let mut in_path = false;
     for sign in Span::from(text) {
@@ -169,11 +197,16 @@ fn check_size(text: &str) -> Result<(), Refusal> {
         in_path = matches!(token, Token::DoubleColon);
         if depth > DEEPEST {
             let problem = format!("The scene has more than {DEEPEST} brackets inside each other.");
-            return too_much(&problem, sign.span.line);
+            return too_much(ReasonCode::SceneTooDeep, DEEPEST, problem, sign.span.line);
         }
         if parts > MOST_PARTS {
             let problem = format!("The scene has more than {MOST_PARTS} things and components.");
-            return too_much(&problem, sign.span.line);
+            return too_much(
+                ReasonCode::SceneTooLarge,
+                MOST_PARTS,
+                problem,
+                sign.span.line,
+            );
         }
     }
     Ok(())

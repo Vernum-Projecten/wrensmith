@@ -159,7 +159,7 @@ fn what_is_wrong_with_the_files_of_a_scene_is_told() -> Outcome {
     let mut told = Vec::new();
     while told.len() < parts.len() {
         let heard = running.hear_problem("");
-        let Ok(Event::Problem { file, text }) = heard else {
+        let Ok(Event::Problem { file, text, .. }) = heard else {
             return Err(format!("only {told:#?}").into());
         };
         let file = file.map_or_else(String::new, |file| file.as_str().to_owned());

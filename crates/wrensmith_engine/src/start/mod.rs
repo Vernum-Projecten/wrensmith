@@ -19,11 +19,12 @@ use bevy::app::App;
 use tracing::{error, info};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Introduction, Link};
-use wrensmith_link::message::{Event, Leaving, Text};
+use wrensmith_link::message::{Leaving, ReasonCode};
 
 use crate::pace::{self, Ended};
 use crate::picture;
 use crate::scene::Problems;
+use crate::trouble::Trouble;
 pub(crate) use graphics::CardWatch;
 use graphics::Graphics;
 
@@ -85,7 +86,7 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     match ended {
         Ended::Asked => ExitCode::SUCCESS,
         Ended::Gone(_) => ExitCode::FAILURE,
-        Ended::Broken(why) => crash(&link, &why),
+        Ended::Broken(why) => crash(&link, why),
     }
 }
 
@@ -117,7 +118,9 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
         };
         let sender = thread::Builder::new().name("pictures".to_owned());
         if let Err(error) = sender.spawn_scoped(scope, hand_over) {
-            return Ended::Broken(format!("The system gives the engine no thread: {error}"));
+            let problem = format!("The system gives the engine no thread: {error}");
+            let trouble = Trouble::new(ReasonCode::SystemRefused, problem);
+            return Ended::Broken(trouble.with(&error.to_string()));
         }
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
@@ -126,8 +129,11 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
             if software {
                 app.world_mut().resource_mut::<Problems>().add(
                     None,
-                    "No graphics card or driver was found, so the processor draws the view. \
-                     That is slow.",
+                    Trouble::new(
+                        ReasonCode::DrawnByTheProcessor,
+                        "No graphics card or driver was found, so the processor draws the view. \
+                         That is slow.",
+                    ),
                 );
             }
             app.finish();
@@ -142,13 +148,9 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
 /// Tells the app what happened, and ends the process while the connection is still open.
 ///
 /// Dropping the link would say goodbye, and the app would take that for a good end.
-fn crash(link: &Link, why: &str) -> ! {
-    error!("the engine stops: {why}");
-    let event = Event::Problem {
-        file: None,
-        text: Text::shortened(why),
-    };
-    if link.tell(event).is_ok() {
+fn crash(link: &Link, why: Trouble) -> ! {
+    error!("the engine stops: {}", why.text);
+    if link.tell(why.into_event(None)).is_ok() {
         thread::sleep(LAST_WORDS);
     }
     #[expect(
