@@ -1,0 +1,208 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::fs::File;
+use std::io::{self, Read as _};
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
+
+use tempfile::TempPath;
+use wrensmith_project::{Links, open_real_file};
+
+use super::walk::why_not;
+use super::{Place, Snapshot, Stamp, Why};
+use crate::contents::{Adding, Hash, LARGE, copied};
+use crate::listing::Entry;
+use crate::rights::Rights;
+use crate::work::{Step, in_threads};
+use crate::{StoreError, Work};
+
+/// A file that another program writes gets this many chances to stand still, with these pauses in
+/// milliseconds.
+const PAUSES: [u64; 6] = [5, 20, 80, 160, 320, 640];
+
+/// A file to read, or one whose content is known already.
+#[derive(Debug)]
+pub(super) struct Wanted {
+    pub(super) path: PathBuf,
+    pub(super) stamp: Stamp,
+    pub(super) rights: Option<Rights>,
+    pub(super) known: Option<Hash>,
+}
+
+/// What came of reading a file.
+enum Got {
+    Small(Vec<u8>),
+    /// A copy in the store that has no name yet.
+    Copied(TempPath),
+    /// Nobody wants to keep it.
+    OnlyHash,
+}
+
+struct Done {
+    hash: Hash,
+    size: u64,
+    stamp: Stamp,
+    got: Got,
+}
+
+/// Why a file was not read.
+enum NotRead {
+    LeftOut(Why),
+    Failed(StoreError),
+}
+
+impl From<io::Error> for NotRead {
+    fn from(error: io::Error) -> Self {
+        Self::LeftOut(why_not(&error))
+    }
+}
+
+/// Reads files in several threads, and puts what they hold in the snapshot.
+pub(super) fn read(
+    place: &Place<'_>,
+    files: Vec<Wanted>,
+    mut adding: Option<&mut Adding<'_>>,
+    snapshot: &mut Snapshot,
+    work: &Work<'_>,
+) -> Result<(), StoreError> {
+    let mut unread = Vec::new();
+    for file in files {
+        // The store can have lost a content since then, for example when somebody deleted a checkpoint.
+        let known = file.known.filter(|hash| {
+            adding
+                .as_ref()
+                .is_none_or(|adding| adding.has(*hash, file.stamp.size))
+        });
+        match known {
+            Some(hash) => put(snapshot, &file, hash, file.stamp),
+            None => unread.push(file),
+        }
+    }
+    let total = u64::try_from(unread.len()).ok();
+    let keeps = adding.is_some();
+    let mut count = 0_u64;
+    let read = |file: Wanted| {
+        let done = read_file(place, &file, keeps, work);
+        (file, done)
+    };
+    in_threads(unread.into_iter(), work, read, |(file, done)| {
+        count = count.saturating_add(1);
+        work.tell(Step::Reading, count, total);
+        match done {
+            Ok(done) => {
+                if let Some(adding) = adding.as_deref_mut() {
+                    match done.got {
+                        Got::Small(bytes) => adding.add(done.hash, &bytes, work)?,
+                        Got::Copied(copy) => adding.add_file(done.hash, done.size, copy, work)?,
+                        Got::OnlyHash => {}
+                    }
+                }
+                put(snapshot, &file, done.hash, done.stamp);
+            }
+            Err(NotRead::LeftOut(why)) => {
+                snapshot.left_out.insert(file.path, why);
+            }
+            Err(NotRead::Failed(error)) => return Err(error),
+        }
+        Ok(())
+    })?;
+    work.check()
+}
+
+fn put(snapshot: &mut Snapshot, file: &Wanted, hash: Hash, stamp: Stamp) {
+    let entry = Entry::File {
+        hash,
+        size: stamp.size,
+        rights: file.rights,
+    };
+    snapshot.entries.insert(file.path.clone(), entry);
+    snapshot.stamps.insert(file.path.clone(), stamp);
+}
+
+/// Reads a file, and again when it changed in the meantime.
+///
+/// A mix of two states would look like a whole file, so one that never stands still is left out.
+fn read_file(
+    place: &Place<'_>,
+    file: &Wanted,
+    keeps: bool,
+    work: &Work<'_>,
+) -> Result<Done, NotRead> {
+    let full = place.root().join(&file.path);
+    let mut before = None;
+    for pause in PAUSES {
+        let read = read_once(place, &full, keeps, work)?;
+        let now = Stamp::of(&full.symlink_metadata()?);
+        if now == read.stamp && read.size == read.stamp.size {
+            // Two changes in one moment have the same stamp, so a fresh file is read twice.
+            let is_sure = place.now.is_none_or(|now| read.stamp.is_settled(now));
+            if is_sure || before == Some(read.hash) {
+                return Ok(read);
+            }
+            before = Some(read.hash);
+        } else {
+            before = None;
+            thread::sleep(Duration::from_millis(pause));
+        }
+        if !work.goes_on() {
+            return Err(NotRead::Failed(StoreError::Stopped));
+        }
+    }
+    Err(NotRead::LeftOut(Why::KeepsChanging))
+}
+
+fn read_once(
+    place: &Place<'_>,
+    full: &Path,
+    keeps: bool,
+    work: &Work<'_>,
+) -> Result<Done, NotRead> {
+    let stopped = || NotRead::Failed(StoreError::Stopped);
+    let found = full.symlink_metadata()?;
+    // Something else took its place. A link could lead out of the project.
+    if found.is_symlink() || found.is_dir() {
+        return Err(NotRead::LeftOut(Why::Unreadable));
+    }
+    let stamp = Stamp::of(&found);
+    if stamp.size < LARGE {
+        let mut bytes = Vec::new();
+        open_real_file(full, Links::Refuse)?
+            .take(LARGE)
+            .read_to_end(&mut bytes)?;
+        let size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+        // It can have grown past the limit since we looked.
+        if size < LARGE {
+            return Ok(Done {
+                hash: Hash::of(&bytes),
+                size,
+                stamp,
+                got: Got::Small(bytes),
+            });
+        }
+    }
+    if !keeps {
+        let hash = Hash::reading(open_real_file(full, Links::Refuse)?, || work.goes_on())?;
+        let (hash, size) = hash.ok_or_else(stopped)?;
+        return Ok(Done {
+            hash,
+            size,
+            stamp,
+            got: Got::OnlyHash,
+        });
+    }
+    // We read the copy, so it is the same content that the hash stands for.
+    let copy = copied(place.store, full, || work.goes_on()).map_err(NotRead::Failed)??;
+    let copy = copy.ok_or_else(stopped)?;
+    let failed = |source| NotRead::Failed(StoreError::at(&copy, source));
+    let read = File::open(&copy).map_err(failed)?;
+    let hash = Hash::reading(read, || work.goes_on()).map_err(failed)?;
+    let (hash, size) = hash.ok_or_else(stopped)?;
+    Ok(Done {
+        hash,
+        size,
+        stamp,
+        got: Got::Copied(copy),
+    })
+}

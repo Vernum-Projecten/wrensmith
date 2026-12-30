@@ -1277,6 +1277,100 @@ The other way is the crate `mach-dxcompiler-rs` 0.1.4, which wgpu takes for its 
 `static-dxc`. Its `build.rs` fetches a library with `curl` from
 <https://github.com/DouglasDwyer/mach-dxcompiler/releases> and compares no hash.
 
+## Checkpoints
+
+Read and measured on 2026-12-30, on macOS 27.2 with an M5 Pro, APFS and a virus scanner. Other work ran
+on the computer, so the times are rough.
+
+| Crate | Version | Licence | What it does for us, and who keeps it | What replacing it costs |
+| --- | --- | --- | --- | --- |
+| [`ignore`](https://docs.rs/ignore/0.4.35/ignore/) | 0.4.35 | Unlicense or MIT | The rules of `.gitignore`. Andrew Gallant, for ripgrep, and it was in `Cargo.lock` | One file |
+
+**What Git offers,** in the manual of Git 2.54 and the source of
+[2.98.0](https://github.com/git/git/tree/v2.98.0):
+
+- With `GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE`, `git add` records a folder in a store elsewhere. It
+  still reads `.gitattributes` and goes into repositories inside the folder.
+  <https://git-scm.com/docs/git#_the_git_repository>
+- `git fast-import` takes contents from a program and reads no file of the project itself. It ran in a
+  store of its own. <https://git-scm.com/docs/git-fast-import>
+- A repository can use SHA-256 with `--object-format`, and cannot share objects with one that uses SHA-1.
+  <https://git-scm.com/docs/git-init>
+- Git has no empty folders. `git repack -a -d` writes a store again to free its room.
+  <https://git-scm.com/docs/git-repack>
+- A file that changes twice in one moment has the same size and time, so Git reads it again.
+  <https://git-scm.com/docs/racy-git>
+- The rules for ignored files: <https://git-scm.com/docs/gitignore>
+
+**20,000 files and 13 models of 210 MB,** 3,056 MB together for ours. Git and `cp` got another project of
+the same form, with 2.9 GB:
+
+| Work | Time | The store after it |
+| --- | --- | --- |
+| `git add -A` with a store elsewhere | 63 s | 2.9 GB |
+| `git fast-import`, SHA-256, without compression | 112 s | 2.8 GB |
+| `git fast-import`, SHA-256, with compression 1 | 90 s | 2.8 GB |
+| `git fast-import`, SHA-1, with compression 1 | 104 s | 2.8 GB |
+| Copying all files with `cp -c`, which shares their room | 75 s | |
+| Ours, the first checkpoint | 8 to 44 s | 3,063 MB |
+| Ours, when nothing changed | 0.2 to 0.6 s | 3,063 MB |
+| Ours, after ten small files and one model changed | 0.3 to 0.9 s | 3,273 MB |
+| Ours, bringing those 11 back | 0.7 to 2.2 s | 3,273 MB |
+| Ours, bringing all 20,013 back | 34 to 105 s | 3,271 MB |
+
+`rustic_core` 0.15.0, in a release build with the second project and its usual settings:
+
+| Work | Time | The store after it |
+| --- | --- | --- |
+| The first snapshot | 50 s | 2.8 GB |
+| Nothing changed | 9 s | the same |
+| After ten small files and one model changed | 1.7 s | 0.34 MB more |
+
+Its [README](https://github.com/rustic-rs/rustic_core) calls it early, and
+`commands/restore.rs` writes into the files that are there. The
+[format of restic](https://github.com/restic/restic/blob/master/doc/design.rst) is always encrypted and cuts
+a file into pieces of about 1 MiB. [`rustic_cdc`](https://crates.io/crates/rustic_cdc) 0.3.1 (MIT) does the
+cutting alone, and had its last release in November 2024. For `gix` we read its
+[list of what is done](https://github.com/GitoxideLabs/gitoxide/blob/main/crate-status.md).
+
+The size of our store is that of its files. On APFS the models share their room with the project until one
+of them changes. We did not measure how much that saves.
+`cargo nextest run --release -p wrensmith_checkpoint --run-ignored only --no-capture size` measures again.
+
+**What others do:**
+
+- [Cline](https://docs.cline.bot/features/checkpoints) commits to a Git repository of its own after each
+  step, and warns that this is slow and large in a large project.
+- [bunshn](https://github.com/Bunshn/bunshn) does the same before and after each turn, with a limit of 60
+  seconds for each Git command.
+- [Claude Code](https://code.claude.com/docs/en/checkpointing) keeps the files that its own tools change,
+  for 30 days. A file that only a command changed is not in it.
+
+**From the systems:**
+
+- `std::fs::copy` shares the room of a copy on APFS when the new name does not exist yet, and on Linux where
+  the disk can. It opens by name and follows a link, so only Windows uses it. The others open the file once,
+  and use `fclonefileat` and `FICLONE` of `rustix`. <https://doc.rust-lang.org/std/fs/fn.copy.html>, and `sys/fs/unix.rs` of Rust 1.101
+- `CACHEDIR.TAG` marks a folder that a program can make again. Cargo writes one into `target`.
+  <https://bford.info/cachedir/>
+- Cargo builds a file again when it is newer than the last build, so a file that comes back gets the present
+  time. We read it in
+  [its source](https://github.com/rust-lang/cargo/blob/6b5fa4792/src/compiler/fingerprint/mod.rs).
+- `rename(2)` of macOS and Linux exchanges two files in one step (`RENAME_SWAP`, `RENAME_EXCHANGE`) and can
+  refuse a name that is taken. FAT and HFS+ on macOS answer that they cannot exchange. The safe calls are in
+  [`rustix`](https://docs.rs/rustix/1.1.7/rustix/fs/fn.renameat_with.html).
+  <https://man7.org/linux/man-pages/man2/rename.2.html>, and `renamex_np(2)` of macOS 27.2
+- `ReplaceFileW` keeps the old file under a second name, and gives the new one the access list and the
+  streams of the old one. After error 1177 the old file has its second name already.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew>
+- `MoveFileExW` without a flag refuses a name that is taken. [`winsafe`](https://crates.io/crates/winsafe) has
+  both. <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>
+- `clonefile(2)` of macOS copies the marks of a locked file, so nobody can remove such a copy.
+- The standard library tells the moment of the last change of a file on Windows only in its nightly version.
+  <https://github.com/rust-lang/rust/issues/121478>
+- Windows makes a symbolic link only with a right that most users get through its developer mode.
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
+
 ## The text of scenes
 
 Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b04567c04` and in version

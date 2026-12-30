@@ -12,7 +12,7 @@ use wrensmith_project::trust::{
     TrustQuestion,
 };
 
-use wrensmith_project::{Build, Folders, Surroundings, System};
+use wrensmith_project::{Build, Folders, ProjectRoot, Surroundings, System};
 
 use crate::{Outcome, link, write};
 
@@ -536,5 +536,35 @@ fn a_new_hook_in_another_folder_is_noticed() -> Outcome {
     assert!(!asks_for_git(&place.trusted()?));
     place.write(".husky/post-checkout", "")?;
     assert!(asks_for_git(&place.trusted()?));
+    Ok(())
+}
+
+/// The rules of a folder above count only when one path starts with the other. Windows has two forms of
+/// a path, and both have to be the one of the project.
+#[test]
+fn the_rules_for_ignored_files_begin_where_the_repository_does() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let around = around.path();
+    let own = OwnFolders::default();
+    write(&around.join("main/.git/HEAD"), "ref: refs/heads/main\n")?;
+    for part in ["objects", "refs"] {
+        fs::create_dir_all(around.join("main/.git").join(part))?;
+    }
+    write(&around.join("main/games/one/Cargo.toml"), "")?;
+    write(&around.join("alone/Cargo.toml"), "")?;
+    for (project, top, files) in [
+        ("main", "main", 1),
+        ("main/games/one", "main", 1),
+        ("alone", "alone", 0),
+    ] {
+        let root = ProjectRoot::open(around.join(project))?;
+        let rules = own.ignore_rules(&root);
+        assert_eq!(rules.top, around.join(top).canonicalize()?, "{project}");
+        assert!(
+            root.folder().starts_with(&rules.top),
+            "{project}: {rules:?}"
+        );
+        assert_eq!(rules.files.len(), files, "{project}: {rules:?}");
+    }
     Ok(())
 }

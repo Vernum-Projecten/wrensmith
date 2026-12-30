@@ -2,13 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::ffi::OsStr;
-use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use wrensmith_project::move_to_free_place;
-
-use super::aside::FILES;
+use super::aside::{FILES, put};
 use super::note::{Note, files_in, folders_in};
 use crate::commit::as_paths;
 use crate::names::RepoPath;
@@ -96,10 +93,7 @@ impl Repository {
         if path.is_inside_git() || OnDisk::at(path, self.top(), 1) != OnDisk::Nothing {
             return Ok(false);
         }
-        if let Some(around) = place.parent() {
-            fs::create_dir_all(around)?;
-        }
-        Ok(move_to_free_place(&now, &place)?)
+        Ok(put(&now, &place)?)
     }
 
     /// Finds the files in our folders. A folder of ours without files goes.
