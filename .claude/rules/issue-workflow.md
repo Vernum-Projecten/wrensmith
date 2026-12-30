@@ -49,9 +49,11 @@ Relationships between issues live in `issue-relationships.md`; the board is
    descriptive subject; the PR body declares `Closes #<n>` so the merge into
    `main` auto-closes the issue (never close by hand when a PR carries the
    work). One `Closes` keyword closes one issue: "Closes #1, #2" closes only
-   #1, so repeat the keyword per issue and verify after the merge. Arm
-   auto-merge the moment the PR is open, as its own command
-   (`gh pr merge <n> --auto`).
+   #1, so repeat the keyword per issue and verify after the merge. **Read what the scans and bots say
+   before it can merge:** when the checks are done, run `scripts/gh/findings.sh <n>`. It
+   asks SonarQube Cloud, CodeQL and every other bot. Repair each finding, or write in the PR why it is
+   a false alarm and tell the owner, who closes it. Then arm auto-merge as its own command
+   (`gh pr merge <n> --auto`). A new commit needs a new look.
 6. **Close out** with `/phase-done`: verify the acceptance criteria are met,
    write the close narrative into the PR description, and post the handoff
    comment on the issue.
