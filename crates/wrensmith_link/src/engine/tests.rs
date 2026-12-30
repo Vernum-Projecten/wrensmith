@@ -1,0 +1,259 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The engine against an app that sends whatever a test wants.
+
+use std::error::Error;
+use std::io::Write as _;
+use std::sync::mpsc::channel;
+use std::thread;
+
+use serde::Serialize;
+use wrensmith_project::{Build, Folders};
+
+use super::{Drawing, FromApp, Gone, Link, PixelFormat};
+use crate::app::MOST_QUESTIONS;
+use crate::app::tests::{LONG, Outcome, introduction};
+use crate::channel::{Listener, Stream};
+use crate::handshake::{Invitation, Token, Welcome};
+use crate::message::{Asked, Done, InputNumber, PixelSize, Question as _, Refusal};
+use crate::message::{CloseProject, Event, Input, Leaving, Text};
+use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Rubbish, Writer, read_body};
+
+/// An app that says what a test wants.
+struct Puppet {
+    messages: Stream,
+    pictures: Stream,
+}
+
+impl Puppet {
+    fn say(&self, kind: Kind, number: u64, body: &impl Serialize) -> Outcome {
+        Writer::new(&self.messages, LARGEST_MESSAGE).write(kind, number, body)?;
+        Ok(())
+    }
+
+    fn ask(&self, number: u64) -> Outcome {
+        self.say(Kind::Question, number, &CloseProject {}.into_any())
+    }
+}
+
+fn meet() -> Result<(Link, Puppet), Box<dyn Error>> {
+    let around = tempfile::tempdir()?;
+    let listener = Listener::open(&Folders::inside(around.path(), Build::Release))?;
+    let invitation = Invitation {
+        address: listener.address().clone(),
+        token: Token::random()?,
+    };
+    let link = thread::spawn(move || Link::join(invitation, introduction(), LONG));
+    let welcome = Welcome::Messages {
+        protocol: 1,
+        app: "0.1.0".parse()?,
+        pictures: Token::random()?,
+    };
+    let accept = |welcome: &Welcome| -> Result<Stream, Box<dyn Error>> {
+        let stream = listener.accept()?;
+        Reader::new(&stream, LARGEST_MESSAGE).read()?;
+        Writer::new(&stream, LARGEST_MESSAGE).write(Kind::Welcome, 0, welcome)?;
+        Ok(stream)
+    };
+    let messages = accept(&welcome)?;
+    let pictures = accept(&Welcome::Pictures {})?;
+    let link = link.join().expect("no panic")?;
+    Ok((link, Puppet { messages, pictures }))
+}
+
+/// Reads the messages of the engine until it says goodbye. On Windows the connection only ends
+/// with the process of the engine, which is the one of this test.
+fn all_said(messages: &Stream) -> Vec<(Kind, u64, Option<Refusal>)> {
+    let mut reader = Reader::new(messages, LARGEST_MESSAGE);
+    let mut said = Vec::new();
+    while let Ok(frame) = reader.read() {
+        said.push((frame.kind, frame.number, read_body(frame.body)));
+        if frame.kind == Kind::Goodbye {
+            break;
+        }
+    }
+    said
+}
+
+#[test]
+fn a_question_that_nobody_knows_is_refused_and_the_next_one_works() -> Outcome {
+    let (link, app) = meet()?;
+    app.say(Kind::Question, 1, &"a question of tomorrow")?;
+    app.ask(2)?;
+    let Some(FromApp::Asked(Asked::CloseProject(_, reply))) = link.next_within(LONG) else {
+        return Err("the second question".into());
+    };
+    reply.give(Done::new());
+    drop(link);
+    let said = all_said(&app.messages);
+    assert_eq!(said[0], (Kind::Refusal, 1, Some(Refusal::NotUnderstood)));
+    assert_eq!((said[1].0, said[1].1), (Kind::Answer, 2));
+    assert_eq!((said[2].0, said.len()), (Kind::Goodbye, 3));
+    Ok(())
+}
+
+#[test]
+fn a_dropped_question_and_a_cancelled_one_get_their_answer() -> Outcome {
+    let (link, app) = meet()?;
+    app.ask(1)?;
+    drop(link.next_within(LONG));
+    app.ask(2)?;
+    let Some(FromApp::Asked(Asked::CloseProject(_, working))) = link.next_within(LONG) else {
+        return Err("the second question".into());
+    };
+    assert!(!working.is_cancelled());
+    app.ask(3)?;
+    app.say(Kind::Cancel, 77, &())?;
+    app.say(Kind::Cancel, 3, &())?;
+    app.say(Kind::Cancel, 2, &())?;
+    app.say(Kind::Input, 1, &"an input of tomorrow")?;
+    // Cancelling overtakes what waits, so afterwards the third one is taken back too.
+    let start = std::time::Instant::now();
+    while !working.is_cancelled() {
+        assert!(start.elapsed() < LONG, "nobody took it back");
+        thread::yield_now();
+    }
+    let next = link.next_within(LONG);
+    assert!(
+        matches!(next, Some(FromApp::UnknownInput { .. })),
+        "{next:?}"
+    );
+    working.refuse(Refusal::Cancelled);
+    drop(link);
+    let mut said = all_said(&app.messages);
+    said.sort_by_key(|(_, number, _)| *number);
+    let refused = |number, refusal| (Kind::Refusal, number, Some(refusal));
+    assert_eq!(said[1], refused(1, Refusal::NotAnswered));
+    assert_eq!(said[2], refused(2, Refusal::Cancelled));
+    assert_eq!(said[3], refused(3, Refusal::Cancelled));
+    Ok(())
+}
+
+/// Waits for the end, and returns how it came.
+fn end_of(link: &Link) -> Option<Gone> {
+    while let Some(message) = link.next_within(LONG) {
+        if let FromApp::Gone(how) = message {
+            assert!(link.next().is_none(), "nothing comes after it");
+            return Some(how);
+        }
+    }
+    None
+}
+
+#[test]
+fn an_app_that_breaks_the_rules_loses_its_engine() -> Outcome {
+    let (link, app) = meet()?;
+    app.ask(5)?;
+    app.ask(5)?;
+    assert_eq!(end_of(&link), Some(Gone::Rubbish(Rubbish::WrongNumber(5))));
+
+    let (link, app) = meet()?;
+    for number in 0..=u64::try_from(MOST_QUESTIONS)? {
+        app.ask(number)?;
+    }
+    // Nobody answers, so all of them stay open.
+    let mut kept = Vec::new();
+    let how = loop {
+        match link.next_within(LONG) {
+            Some(FromApp::Gone(how)) => break Some(how),
+            Some(message) => kept.push(message),
+            None => break None,
+        }
+    };
+    assert_eq!(how, Some(Gone::Rubbish(Rubbish::TooManyQuestions)));
+    assert_eq!(kept.len(), MOST_QUESTIONS);
+
+    let (link, app) = meet()?;
+    app.say(Kind::Answer, 1, &Done::new())?;
+    assert_eq!(end_of(&link), Some(Gone::Rubbish(Rubbish::WrongKind)));
+
+    let (link, app) = meet()?;
+    (&app.messages).write_all(b"hello, is anybody there?")?;
+    assert!(matches!(
+        end_of(&link),
+        Some(Gone::Rubbish(Rubbish::TooLong(_)))
+    ));
+    Ok(())
+}
+
+#[test]
+fn an_app_that_ends_is_gone_and_one_that_says_goodbye_left() -> Outcome {
+    let (link, app) = meet()?;
+    app.say(Kind::Goodbye, 0, &())?;
+    assert_eq!(end_of(&link), Some(Gone::Left));
+
+    let (link, app) = meet()?;
+    drop(app);
+    assert_eq!(end_of(&link), Some(Gone::Lost));
+    Ok(())
+}
+
+#[test]
+fn an_app_that_reads_nothing_stops_nobody() -> Outcome {
+    let (link, app) = meet()?;
+    let (tell, told) = channel();
+    let engine = thread::spawn(move || {
+        draw_and_tell(&link).expect("valid pictures and texts");
+        link.leave(Leaving::NoGraphics);
+        // The test hears nothing when one of these waits.
+        tell.send(()).expect("the test waits");
+    });
+    told.recv_timeout(LONG)?;
+    engine.join().expect("no panic");
+    drop((app.messages, app.pictures));
+    Ok(())
+}
+
+/// Makes more pictures and events than there is room for.
+fn draw_and_tell(link: &Link) -> Outcome {
+    let size = PixelSize::new(2000, 2000).ok_or("a size")?;
+    let text = Text::new("x".repeat(4000))?;
+    let mut refused = 0;
+    for number in 0..3000 {
+        // One of these fills the way to the app, and the later ones wait or are dropped.
+        if number < 20 {
+            let (pixels, input) = (vec![1; 16_000_000], InputNumber(number));
+            link.show(Drawing::new(
+                size,
+                PixelFormat::Bgra8Srgb,
+                8000,
+                pixels,
+                input,
+            )?);
+        }
+        let (file, text) = (None, text.clone());
+        if link.tell(Event::Problem { file, text }).is_err() {
+            refused += 1;
+        }
+    }
+    assert!(refused > 0, "the engine hears that the app is behind");
+    Ok(())
+}
+
+#[test]
+fn inputs_that_nobody_takes_wait_in_the_app_and_none_is_lost() -> Outcome {
+    // Far more than the queue and the connection hold.
+    const MANY: u64 = 20_000;
+    let (link, app) = meet()?;
+    thread::scope(|scope| {
+        let sender = scope.spawn(|| {
+            let input = Input::Focus { has: true };
+            (0..MANY).all(|number| app.say(Kind::Input, number, &input).is_ok())
+        });
+        let mut most = 0;
+        for expected in 0..MANY {
+            let next = link.next_within(LONG);
+            let Some(FromApp::Input { number, .. }) = next else {
+                panic!("input {expected}, not {next:?}");
+            };
+            assert_eq!(number, InputNumber(expected));
+            link.shared
+                .inbox
+                .change(|waiting| most = most.max(waiting.len()));
+        }
+        assert!(most <= 1024, "{most} waited");
+        assert!(sender.join().expect("no panic"));
+    });
+    Ok(())
+}

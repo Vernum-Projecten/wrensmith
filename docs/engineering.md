@@ -50,6 +50,8 @@ flowchart TB
   APP --> LSP
   APP --> DESK
   DESK --> PRJ
+  DESK --> LINK
+  LINK --> PRJ
   LSP --> PRJ
   ENG --> LINK
   MCP --> LINK
@@ -80,7 +82,8 @@ flowchart TB
   workspace, such as `tools/bevy-values`, may start Cargo itself, because it is not part of
   the app.
 - `wrensmith_link` holds the messages between processes
-  ([ADR 0012](adr/0012-process-protocol.md)).
+  ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,
+  which `wrensmith_desktop` uses too.
 - A crate starts when it has its own state, lifecycle and public boundary. Until
   then the code is a module.
 - Inside the shell, code is grouped by feature. A feature keeps its model,

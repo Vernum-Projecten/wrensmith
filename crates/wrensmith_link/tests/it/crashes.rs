@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The app goes on when the engine crashes or hangs (Q-12), and can leave the scene that
+//! does it closed (Q-19).
+
+use std::thread;
+use std::time::Duration;
+
+use wrensmith_link::app::{AskError, Door, Gone, MeetError, News, Pulse};
+use wrensmith_link::message::{Done, Input, PixelSize, ViewSize};
+use wrensmith_project::{Build, Folders};
+
+use crate::questions::Game;
+use crate::stand_in::{Process, expected, hear, meet, within};
+use crate::{LONG, Outcome};
+
+#[test]
+fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed() -> Outcome {
+    let game = Game::new()?;
+    let pixels = PixelSize::new(64, 32).ok_or("a size")?;
+    let size = ViewSize::new(pixels, 2.0).ok_or("a scale")?;
+    let (engine, process) = meet(Pulse::default())?;
+    engine.input(Input::View { size });
+    game.open(&engine).wait()?;
+    game.load(&engine, "one.bsn", LONG).wait()?;
+    game.load(&engine, "two.bsn", LONG).wait()?;
+    let crashing = game.load(&engine, "crash.bsn", LONG);
+    assert_eq!(process.hear()?, "crashing");
+    assert_eq!(crashing.wait(), Err(AskError::Gone));
+    let News::Gone { how, state } = hear(&engine)? else {
+        return Err("the engine is gone".into());
+    };
+    assert_eq!(how, Gone::Lost);
+    assert!(!process.finish()?.success());
+    // The interface can still use the old engine without harm.
+    engine.input(Input::Focus { has: true });
+    assert_eq!(game.open(&engine).wait(), Err(AskError::Gone));
+
+    let suspects: Vec<_> = state.loading().cloned().collect();
+    assert_eq!(suspects, [game.path("crash.bsn")]);
+    let (again, process) = meet(Pulse::default())?;
+    let opened = again.open_again(&state, &suspects, LONG);
+    assert_eq!(opened.project.ok_or("a project")?.wait(), Ok(Done::new()));
+    let scenes: Vec<_> = opened
+        .scenes
+        .into_iter()
+        .map(|(scene, pending)| (scene, pending.wait()))
+        .collect();
+    let worked = Ok(Done::new());
+    let expected = [
+        (game.path("one.bsn"), worked.clone()),
+        (game.path("two.bsn"), worked),
+    ];
+    assert_eq!(scenes, expected);
+    let picture = within(LONG, again.next_picture())
+        .flatten()
+        .ok_or("a picture")?;
+    assert_eq!(picture.size(), pixels, "the view has its size again");
+    drop(again);
+    assert!(process.finish()?.success());
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_is_killed_ends_every_question() -> Outcome {
+    let game = Game::new()?;
+    let (engine, mut process) = meet(Pulse::default())?;
+    game.open(&engine).wait()?;
+    let hanging = game.load(&engine, "hang.bsn", LONG);
+    let behind = game.load(&engine, "one.bsn", LONG);
+    assert_eq!(process.hear()?, "hanging");
+    process.kill()?;
+    assert_eq!(hanging.wait(), Err(AskError::Gone));
+    assert_eq!(behind.wait(), Err(AskError::Gone));
+    assert!(matches!(
+        hear(&engine)?,
+        News::Gone {
+            how: Gone::Lost,
+            ..
+        }
+    ));
+    assert_eq!(within(LONG, engine.next_picture()), Some(None));
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_hangs_is_noticed_and_nobody_waits_for_it() -> Outcome {
+    let game = Game::new()?;
+    let pulse = Pulse {
+        every: Duration::from_millis(5),
+        patience: Duration::from_millis(200),
+    };
+    let (engine, mut process) = meet(pulse)?;
+    game.open(&engine).wait()?;
+    let hanging = game.load(&engine, "hang.bsn", LONG);
+    assert_eq!(process.hear()?, "hanging");
+    // An engine on a slow computer can be silent before, and answer again.
+    while hear(&engine)? != News::Silent || !is_hanging(&engine) {}
+    // Far more than all queues hold, and none of these calls may wait.
+    for number in 0..100_000 {
+        engine.input(Input::Focus {
+            has: number % 2 == 0,
+        });
+    }
+    let short = game.load(&engine, "one.bsn", Duration::from_millis(10));
+    assert_eq!(short.wait(), Err(AskError::TimedOut));
+    process.kill()?;
+    assert_eq!(hanging.wait(), Err(AskError::Gone));
+    Ok(())
+}
+
+/// Whether the engine has a scene that it does not finish.
+fn is_hanging(engine: &wrensmith_link::app::Engine) -> bool {
+    engine.state().loading().next().is_some()
+}
+
+#[cfg(unix)]
+#[test]
+fn an_engine_that_the_system_stopped_is_silent_and_goes_on_later() -> Outcome {
+    let pulse = Pulse {
+        every: Duration::from_millis(5),
+        patience: Duration::from_millis(500),
+    };
+    let game = Game::new()?;
+    let (engine, process) = meet(pulse)?;
+    game.open(&engine).wait()?;
+    process.signal(rustix::process::Signal::STOP)?;
+    let waiting = game.load(&engine, "one.bsn", LONG);
+    while hear(&engine)? != News::Silent {}
+    process.signal(rustix::process::Signal::CONT)?;
+    while hear(&engine)? != News::Answering {}
+    assert_eq!(waiting.wait(), Ok(Done::new()));
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_dies_before_it_comes_in_does_not_keep_the_app_waiting() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let door = Door::open(&Folders::inside(around.path(), Build::Release))?;
+    let stopper = door.stopper();
+    let process = Process::start("dies at once")?;
+    let watch = thread::spawn(move || {
+        let ended = process.finish();
+        stopper.stop();
+        ended
+    });
+    let waited = door.wait(&expected(Pulse::default()), LONG);
+    assert!(matches!(waited, Err(MeetError::Stopped)));
+    assert!(!watch.join().expect("no panic")?.success());
+    Ok(())
+}

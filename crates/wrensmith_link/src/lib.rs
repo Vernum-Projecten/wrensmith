@@ -1,0 +1,108 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Messages and pictures between the Wrensmith app and its engine, which are two processes.
+//!
+//! The app side is [`app`], the engine side is [`engine`], and [`message`] is what they say.
+//! This crate starts and ends no process, and uses neither GPUI nor Bevy.
+//!
+//! The app opens a door, starts the engine, and waits for it:
+//!
+//! ```no_run
+//! use std::io::Write;
+//! use std::time::Duration;
+//! use wrensmith_link::app::{Door, Expected, News, Pulse};
+//! use wrensmith_link::message::{Input, LoadScene, OpenProject, PixelSize, ViewSize};
+//! # use wrensmith_link::message::PathInProject;
+//! # use wrensmith_project::{Folders, ProjectRoot};
+//!
+//! # fn run(
+//! #     folders: &Folders,
+//! #     project: &ProjectRoot,
+//! #     start_engine: impl Fn() -> std::io::Result<Box<dyn Write>>,
+//! # ) -> Result<(), Box<dyn std::error::Error>> {
+//! let door = Door::open(folders)?;
+//! // The standard input of the new process.
+//! let input = start_engine()?;
+//! door.invitation().give(input)?;
+//! let expected = Expected { app: "0.1.0".parse()?, bevy: "0.20.1".parse()?, pulse: Pulse::default() };
+//! let engine = door.wait(&expected, Duration::from_secs(30))?;
+//!
+//! let size = PixelSize::new(1280, 800).and_then(|pixels| ViewSize::new(pixels, 2.0));
+//! if let Some(size) = size {
+//!     engine.input(Input::View { size });
+//! }
+//! let limit = Duration::from_secs(60);
+//! let opened = engine.ask(OpenProject { folder: project.into() }, limit);
+//! let scene = PathInProject::new(&project.resolve("assets/village.bsn")?)?;
+//! let loaded = engine.ask(LoadScene { scene }, limit);
+//! opened.wait()?;
+//! loaded.wait()?;
+//! if let Some(picture) = engine.picture() {
+//!     println!("{:?} shows input {}", picture.size(), picture.input());
+//! }
+//! while let Some(news) = engine.news() {
+//!     if let News::Gone { how, state } = news {
+//!         println!("{how:?}, while it loaded {:?}", state.loading().next());
+//!     }
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! The engine takes the invitation, joins, and looks for messages in its main loop:
+//!
+//! ```no_run
+//! use std::time::Duration;
+//! use wrensmith_link::Invitation;
+//! use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
+//! use wrensmith_link::message::{Asked, Done, InputNumber, PixelSize, Refusal};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let invitation = Invitation::get(std::io::stdin().lock())?;
+//! let introduction = Introduction {
+//!     engine: "0.1.0".parse()?,
+//!     bevy: "0.20.1".parse()?,
+//!     abilities: Abilities::all(),
+//! };
+//! let link = Link::join(invitation, introduction, Duration::from_secs(10))?;
+//! let mut shown = InputNumber::default();
+//! loop {
+//!     while let Some(message) = link.next() {
+//!         match message {
+//!             FromApp::Asked(Asked::End(_, reply)) => {
+//!                 reply.give(Done::new());
+//!                 return Ok(());
+//!             }
+//!             FromApp::Asked(Asked::LoadScene(_, reply)) => reply.refuse(Refusal::NoProject),
+//!             FromApp::Asked(_) => {} // Without an answer, the app hears that there is none.
+//!             FromApp::Input { number, input: _ } => shown = number,
+//!             FromApp::Gone(_) => return Ok(()),
+//!             _ => {}
+//!         }
+//!     }
+//!     let Some(size) = PixelSize::new(2, 2) else { return Ok(()) };
+//!     link.show(Drawing::new(size, PixelFormat::Bgra8Srgb, 8, vec![255; 16], shown)?);
+//! }
+//! # }
+//! ```
+
+#![cfg_attr(
+    test,
+    expect(
+        clippy::panic_in_result_fn,
+        reason = "a test uses `?` for its setup and an assertion for its answer"
+    )
+)]
+
+pub mod app;
+pub mod channel;
+pub mod engine;
+mod handshake;
+pub mod message;
+mod picture;
+mod queue;
+mod wire;
+
+pub use handshake::{Invitation, InvitationError, OLDEST_PROTOCOL, PROTOCOL};
+pub use wire::{DEEPEST_MESSAGE, LARGEST_MESSAGE, Rubbish};
