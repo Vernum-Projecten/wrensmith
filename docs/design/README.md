@@ -259,11 +259,23 @@ The editor with its text at 200%. Requirements: DSK-15.
 
 ![Large text screen: the editor with its text at 200%](large-text.jpg)
 
-### About Wrensmith
+### The Wrensmith menu on macOS
 
-The versions, the computer and the licences. "Copy" takes the text without names or folders.
+About stands first and alone, with "Check for updates…" below it. Requirements: DSK-1, Q-7.
 
-![About screen: the logo, the versions, the system, the graphics card and links to the licences](about.jpg)
+![The Wrensmith menu screen on macOS: About, Check for updates, Settings and the items of the system](app-menu.jpg)
+
+### About on macOS
+
+The About panel of macOS itself, with our logo, versions and links. Its text can be selected.
+
+![About screen on macOS: the panel of the system over the editor](about.jpg)
+
+### About on Windows and Linux
+
+A window of our own, because these systems have none for it. "Copy" takes the text without names or folders.
+
+![About screen on Windows: the logo, the versions, the system, the graphics card and links](about-windows.jpg)
 
 ## Set up the game
 
