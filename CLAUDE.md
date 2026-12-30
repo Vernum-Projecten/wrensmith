@@ -25,6 +25,10 @@ The repository holds the design and the first code in `crates/`.
   what Bevy, GPUI, GPUI Kit, Rust, GitHub or the system already has for it, in the official
   documentation of the version we use. `docs/engineering.md` (Official first) has the steps. Name
   the pages you read in the pull request. Something official that we do not use has a reason.
+- **No workarounds.** Lean and clean code, and a problem is solved where it belongs. If the clean way
+  costs more, say so and take it.
+- A game project holds only its own code. What a game needs from us is a library of Wrensmith, and
+  never code that is copied into the project.
 - Use what Bevy already has before a library or our own code (ADR 0024).
 - Check `docs/reuse.md` before building something from scratch. Copy only under
   the rules of ADR 0014.
