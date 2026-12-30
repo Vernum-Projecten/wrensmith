@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The settings of the user and of a project.
+//! The editor settings of the user, and the project settings.
 //!
 //! A setting has up to four [levels](Level), and the last one that has a good value wins.
 //! [`SettingsFiles::read`] reads the files once and gives [`Settings`], which answers from
 //! memory. [`SettingsFiles::set`] changes one setting in one file and keeps everything else
 //! in it, comments included.
+//!
+//! No setting may stand in a project yet. The levels of a project are read all the same, so that
+//! a project that tries is reported.
 //!
 //! The names below stand in files of users and projects, so they never change. A new name
 //! needs a new version of the format, with an upgrade that keeps the old one working.
@@ -29,27 +32,33 @@ pub use setting::{Setting, Settings};
 pub use value::{Contrast, Language, LanguageTag, TextSize, Theme};
 
 /// Light or dark, or as the system is.
+///
+/// All windows have one look, whatever project they show, so a project cannot set it.
 pub const THEME: Setting<Theme> = Setting::new(
     "interface.theme",
-    Reach::EveryLevel,
+    Reach::UserOnly,
     || Theme::System,
     value::read_theme,
     |theme| theme.name().into(),
 );
 
 /// How far text and edges stand out from what is behind them.
+///
+/// It follows the eyes of the person, so a project cannot set it.
 pub const CONTRAST: Setting<Contrast> = Setting::new(
     "interface.contrast",
-    Reach::EveryLevel,
+    Reach::UserOnly,
     || Contrast::Normal,
     value::read_contrast,
     |contrast| contrast.name().into(),
 );
 
 /// The size of the whole interface, code and terminal included.
+///
+/// It follows the eyes of the person, so a project cannot set it.
 pub const TEXT_SIZE: Setting<TextSize> = Setting::new(
     "interface.text_size",
-    Reach::EveryLevel,
+    Reach::UserOnly,
     || TextSize::NORMAL,
     value::read_text_size,
     |size| i64::from(size.percent()).into(),

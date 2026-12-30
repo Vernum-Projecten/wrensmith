@@ -210,17 +210,17 @@ settings:
     more:
       one: "%{count} more problem is in the file."
       other: "%{count} more problems are in the file."
-    line: "Line %{line} has a mistake. The usual settings count until you repair it."
-    broken: "It is no settings file any more. The usual settings count until you repair it."
-    newer: "A newer Wrensmith made it. This one leaves it as it is and uses the usual settings."
+    line: "Line %{line} has a mistake. No setting in it counts until you repair it."
+    broken: "It is no settings file any more. No setting in it counts until you repair it."
+    newer: "A newer Wrensmith made it. This one leaves it as it is, and no setting in it counts."
     # For each of these, the settings that Wrensmith read before keep counting.
     no_access: "You have no permission to read it. What it says counts when you have access to it."
     too_large: "It is larger than 4 MB, which is too large for settings. What it says counts when it is smaller."
-    is_a_folder: "A folder has this name. Your settings count when it is a file again."
-    no_folder: "A file stands in the place of its folder. Your settings count when the folder is back."
+    is_a_folder: "A folder has this name. What it says counts when it is a file again."
+    no_folder: "A file stands in the place of its folder. What it says counts when the folder is back."
     unreadable: "The system cannot read it. What it says counts when that works again."
     # %{setting} is a name in the file, such as interface.theme.
-    not_allowed: "%{setting} can only stand in your own settings."
+    not_allowed: "%{setting} can only stand in your editor settings."
     no_texts: "There are no texts in the language %{language} yet, so the app is in English."
   # What a value in the file has to be.
   needs:

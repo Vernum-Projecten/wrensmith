@@ -59,10 +59,10 @@ impl Trouble {
     }
 }
 
-/// How far the settings files could be used.
+/// How far the file of the person could be used.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Reading {
-    /// The values in it count.
+    /// Its values count.
     Whole,
     /// It has a mistake, or a newer app made it.
     Unusable,
@@ -72,40 +72,34 @@ pub(super) enum Reading {
 
 impl Reading {
     pub(super) fn of(found: &[Found], file: &Path) -> Self {
-        Self::of_all(found.iter().filter(|found| found.file == file))
-    }
-
-    /// Returns how far several files together could be used.
-    pub(super) fn of_all<'a>(found: impl IntoIterator<Item = &'a Found>) -> Self {
-        let found = found.into_iter().map(|found| &found.trouble);
-        let mut reading = Self::Whole;
-        for trouble in found.filter(|trouble| trouble.is_whole_file()) {
-            if matches!(trouble, Trouble::Unreadable(_)) {
-                return Self::Refused;
-            }
-            reading = Self::Unusable;
+        let own = found.iter().filter(|found| found.file == file);
+        let mut whole = own.filter(|found| found.trouble.is_whole_file());
+        match whole.next().map(|found| &found.trouble) {
+            None => Self::Whole,
+            Some(Trouble::Unreadable(_)) => Self::Refused,
+            Some(_) => Self::Unusable,
         }
-        reading
     }
 }
 
 /// Separates what counts from what does not.
 pub(super) fn sort(settings: &Settings) -> (Values, Vec<Found>) {
-    sort_where(settings, |_| true)
+    let found = settings.problems().iter().map(found);
+    (Values::of(settings), found.collect())
 }
 
-/// The same, with the problems of some levels only.
-pub(super) fn sort_where(
-    settings: &Settings,
-    wanted: impl Fn(Level) -> bool,
-) -> (Values, Vec<Found>) {
+/// Returns what the files of a project say wrongly. The file of the person tells its own.
+pub(super) fn of_project(settings: &Settings) -> Vec<Found> {
     let problems = settings.problems().iter();
-    let problems = problems.filter(|problem| wanted(problem.level));
-    let found = problems.map(|problem| Found {
+    let problems = problems.filter(|problem| problem.level > Level::User);
+    problems.map(found).collect()
+}
+
+fn found(problem: &Problem) -> Found {
+    Found {
         file: problem.file.clone(),
         trouble: trouble(problem),
-    });
-    (Values::of(settings), found.collect())
+    }
 }
 
 fn trouble(problem: &Problem) -> Trouble {

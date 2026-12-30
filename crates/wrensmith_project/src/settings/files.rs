@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use toml_edit::{DocumentMut, Item, Table, TableLike, Value, value};
 
 use super::projects::{self, ProjectFile};
-use super::setting::{Layer, Setting, Settings};
+use super::setting::{Check, Layer, Setting, Settings};
 use super::{ALL, Kind, Level, Place, Problem, ProblemKind, ValueMark, ValueProblem};
 use crate::document::{self, ChangeError, Changed, Format, Found, formats};
 use crate::folders::Folders;
@@ -74,6 +74,15 @@ impl SettingsFiles {
     /// is in [`Settings::problems`].
     #[must_use]
     pub fn read(&self, project: Option<&ProjectRoot>) -> Settings {
+        self.read_known(project, &ALL)
+    }
+
+    /// Reads the files, and looks for problems in these settings.
+    pub(super) fn read_known(
+        &self,
+        project: Option<&ProjectRoot>,
+        known: &[&dyn Check],
+    ) -> Settings {
         let mut places = vec![Place::User];
         if let Some(project) = project {
             places.extend([Place::SharedProject(project), Place::LocalProject(project)]);
@@ -102,7 +111,7 @@ impl SettingsFiles {
                 }),
             }
         }
-        Settings::new(layers, problems, &ALL)
+        Settings::new(layers, problems, known)
     }
 
     /// Writes one setting in one place.

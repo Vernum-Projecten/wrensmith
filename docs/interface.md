@@ -214,11 +214,11 @@ bottom.
   few words what each one is for. **Add** puts something in the scene.
 - **A full page,** such as Git or the project settings, is a tab too. Your scene stays open
   beside it.
-- **The settings are a window of their own.** You can move it beside the editor, and both keep
+- **The editor settings are a window of their own.** You can move it beside the editor, and both keep
   working, so a new theme or text size shows at once in the editor. There is one settings window
   for the whole app, also with several projects open. Choosing Settings again brings it to the
-  front. It has a Close button, cannot be minimized, and remembers its place. A project's
-  settings belong to that project, so they stay a tab in its window.
+  front. It has a Close button, cannot be minimized, and remembers its place. The project
+  settings belong to one project, so they stay a tab in its window.
 - **Each open project has its own window.** A question that needs an answer first is a dialog
   inside the window that it is about.
 - **One place and one name.** A thing stands in one panel or page, and its tab, title and menu
@@ -447,7 +447,7 @@ look different.
 | Recovery | Get work back after a crash | Bring my changes back |
 | Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |
-| Settings | Change a preference | Applies at once |
+| Editor settings | Change how the app looks and works, in every project | Applies at once |
 
 ## Rules
 

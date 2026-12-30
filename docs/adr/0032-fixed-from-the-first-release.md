@@ -37,16 +37,22 @@ deleted at any time.
 ### Settings
 
 3. A setting has up to four levels, and the last one wins: the default, the user, the
-   project as shared in Git, and the project on this computer.
+   project as shared in Git, and the project on this computer. The interface calls the level of
+   the user "Editor settings" and the levels of a project "Project settings".
 4. **A project never names a program to start**, its arguments or its environment. Only the
-   user's own settings do. A downloaded project could otherwise run anything. The one
+   editor settings do. A downloaded project could otherwise run anything. The one
    exception is an adapter for an AI tool, which counts only after the trust prompt has shown
    its command (threat T-16).
 
-The levels of a project count for its own window, once the person trusts it. GPUI Kit 1.2.0 has one
-theme for the whole app, so the app has the look of the window in front (added on 2026-12-30). A
-choice of the person goes to their own file, or to the project on this computer when the project
-decides that value.
+The theme, the contrast, the text size, the language and the check for updates are editor settings.
+They never count in a project, and all windows have one look. The owner decided this on 2026-12-30.
+No setting of today can stand in a project. The levels of a project are read all the same, because
+one that tries has to be told, and project settings come (DSK-13, PRJ-6).
+
+Godot has "Editor Settings" and "Project Settings". Unreal Engine and Unity have "Project Settings"
+too, and call the other kind "Editor Preferences" and "Preferences"
+([sources](../research.md#names-for-settings)). The menu item for the editor settings is "Settings…"
+with `Mod+,`, as Apple asks, and "Project settings…" is an item of its own.
 
 The settings of a project on this computer stand in the settings folder of the user, as
 `projects/<name of the folder>-<hash of the full path>.toml`, with the path inside. They do not

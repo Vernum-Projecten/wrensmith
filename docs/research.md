@@ -1559,6 +1559,25 @@ and [the reference](https://docs.github.com/en/pull-requests/reference/pull-requ
 - `github/gh-pr-artifact` 0.5.1 is GitHub's own extension (MIT), and works with `gh` 2.0 and later.
 - An artifact has nothing to do with the artifacts of GitHub Actions, which are files of a run.
 
+## Names for settings
+
+Read on 2026-12-30.
+
+- Godot 4.8: [EditorSettings](https://docs.godotengine.org/en/stable/classes/class_editorsettings.html)
+  "holds the project-independent editor settings", in the menu "Editor Settings".
+  [Project Settings](https://docs.godotengine.org/en/stable/tutorials/editor/project_settings.html)
+  stand in `project.godot`.
+- Unreal Engine 5.9:
+  [Editor Preferences](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-editor-and-project-settings-in-unreal-engine)
+  count on your own computer only. Project Settings count for everybody.
+- Unity 6.7:
+  [Preferences](https://docs.unity.com/en-us/engine/current/manual/unity-editor/editor-settings-reference/preferences)
+  are personal and "apply to your computer across all projects". On macOS the item is "Settings".
+  Project Settings are a window of their own.
+- [Apple](https://developer.apple.com/design/human-interface-guidelines/settings): the item is
+  "Settings" in the menu of the app, people expect Command and comma, and options of one document go
+  in another menu.
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.

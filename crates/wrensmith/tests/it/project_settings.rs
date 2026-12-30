@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! What a project sets for its own window, in the project and on this computer (DSK-13), and a
-//! project that a later start of the app opens (DSK-14).
+//! A project changes no setting of the person and one that tries is told (DSK-13), and a later
+//! start of the app opens a project (DSK-14).
 
 use std::path::{Path, PathBuf};
 use std::{fs, thread};
@@ -10,21 +10,16 @@ use std::{fs, thread};
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext};
 use wrensmith::theme::{Brightness, Look, look};
 use wrensmith_desktop::start::{self, Request, Start};
-use wrensmith_project::ProjectRoot;
-use wrensmith_project::settings::{Place, SettingsFiles, THEME, Theme};
+use wrensmith_project::settings::SettingsFiles;
 
 use crate::desk::{Desk, wait_until, write};
 use crate::person::*;
 
 const DARK: &str = "[settings.interface]\ntheme = \"dark\"\n";
-const LIGHT: &str = "[settings.interface]\ntheme = \"light\"\n";
+const STRONG: &str = "[settings.interface]\ncontrast = \"strong\"\n";
 
 fn look_now(cx: &mut TestAppContext) -> Look {
     cx.update(|cx| look(cx))
-}
-
-fn wait_brightness(what: &str, brightness: Brightness, cx: &mut TestAppContext) {
-    wait_so(what, cx, |cx| look_now(cx).brightness == brightness);
 }
 
 /// Makes a game whose repository says this about the settings.
@@ -71,80 +66,61 @@ fn trust(name: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
     window
 }
 
+/// All windows have the look of the person, whatever project they show.
 #[gpui_kit::test]
-fn each_window_has_the_settings_of_its_own_project(cx: &mut TestAppContext) {
+fn a_trusted_project_with_a_theme_changes_nothing(cx: &mut TestAppContext) {
     let desk = new_desk();
-    let (night, day) = (game(&desk, "night", DARK), game(&desk, "day", LIGHT));
+    let (night, day) = (game(&desk, "night", DARK), game(&desk, "day", STRONG));
+    let own = desk.folders().unwrap().settings().join("settings.toml");
+    write(&own, "interface.theme = \"light\"\n").unwrap();
     start(&desk, cx);
-    assert_eq!(look_now(cx).brightness, Brightness::System);
+    let look_of_the_person = look_now(cx);
+    assert_eq!(look_of_the_person.brightness, Brightness::Light);
     open_folder(&night, cx);
-    wait_id("trust", cx);
-    assert_eq!(
-        look_now(cx).brightness,
-        Brightness::System,
-        "nobody trusts it"
-    );
     let night_window = trust("night", cx);
-    wait_brightness("the look of the first", Brightness::Dark, cx);
+    wait_words(
+        "interface.theme can only stand in your editor settings.",
+        cx,
+    );
+    assert_eq!(look_now(cx), look_of_the_person);
+    click("close-message", cx);
+    // Somebody pulls a change, and nobody touches the window.
+    let wrong = format!("{DARK}text_size = 200\n");
+    write(&night.join("wrensmith.toml"), &wrong).unwrap();
+    wait_words(
+        "interface.text_size can only stand in your editor settings.",
+        cx,
+    );
+    assert_eq!(look_now(cx), look_of_the_person);
+    click("close-message", cx);
     // The second one comes with a later start, which really opens it.
     start_again(&desk, &day, cx);
     let day_window = trust("day", cx);
-    wait_brightness("the look of the second", Brightness::Light, cx);
-    come_forward(night_window, cx);
-    assert_eq!(look_now(cx).brightness, Brightness::Dark);
-    come_forward(day_window, cx);
-    assert_eq!(look_now(cx).brightness, Brightness::Light);
-    // Without its project a window has what the person set for everything.
-    act(day_window, "wrensmith::StopTrusting", cx);
-    wait_brightness("the look of the person", Brightness::System, cx);
-    cx.quit();
-}
-
-#[gpui_kit::test]
-fn a_change_of_the_files_of_a_project_is_heard(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    let folder = game(&desk, "night", DARK);
-    start(&desk, cx);
-    open_folder(&folder, cx);
-    trust("night", cx);
-    wait_brightness("the look of the project", Brightness::Dark, cx);
-    // Somebody pulls a change, and nobody touches the window.
-    write(&folder.join("wrensmith.toml"), LIGHT).unwrap();
-    wait_brightness("the change in the project", Brightness::Light, cx);
-    let files = SettingsFiles::new(&desk.folders().unwrap());
-    let root = ProjectRoot::open(&folder).unwrap();
-    let own = Place::LocalProject(&root);
-    files.set(own, &THEME, &Theme::Dark).unwrap();
-    wait_brightness("the change on this computer", Brightness::Dark, cx);
-    cx.quit();
-}
-
-/// Otherwise the choice would have no effect, or change the project for everybody.
-#[gpui_kit::test]
-fn a_choice_that_the_project_makes_goes_to_this_computer(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    let folder = game(&desk, "night", DARK);
-    start(&desk, cx);
-    open_folder(&folder, cx);
-    let window = trust("night", cx);
-    wait_brightness("the look of the project", Brightness::Dark, cx);
-    act(window, "wrensmith::Light", cx);
-    act(window, "wrensmith::StrongContrast", cx);
-    assert_eq!(look_now(cx).brightness, Brightness::Light);
-    let folders = desk.folders().unwrap();
-    let files = SettingsFiles::new(&folders);
-    let root = ProjectRoot::open(&folder).unwrap();
+    wait_words(
+        "interface.contrast can only stand in your editor settings.",
+        cx,
+    );
+    for window in [night_window, day_window] {
+        come_forward(window, cx);
+        assert_eq!(look_now(cx), look_of_the_person);
+    }
+    // A choice goes to the file of the person, also in the window of that project.
+    act(night_window, "wrensmith::Dark", cx);
     wait_so("the saved choice", cx, |_| {
-        files.read(Some(&root)).get(&THEME) == Theme::Light
+        fs::read_to_string(&own).is_ok_and(|text| text.contains("dark"))
     });
-    assert_eq!(files.read(None).get(&THEME), Theme::System);
-    let shared = fs::read_to_string(folder.join("wrensmith.toml")).unwrap();
-    assert_eq!(shared, DARK);
-    let own = folders.settings().join("settings.toml");
-    wait_so("the choice for everything", cx, |_| {
-        fs::read_to_string(&own).is_ok_and(|text| text.contains("strong"))
+    come_forward(day_window, cx);
+    assert_eq!(look_now(cx).brightness, Brightness::Dark);
+    let shared = fs::read_to_string(night.join("wrensmith.toml")).unwrap();
+    assert_eq!(shared, wrong);
+    let projects = SettingsFiles::new(&desk.folders().unwrap()).projects();
+    assert_eq!(projects.unwrap(), []);
+    // Without trust nothing of the project is told any more.
+    act(day_window, "wrensmith::StopTrusting", cx);
+    wait_so("the end of the message", cx, |cx| {
+        let words = all_words(cx);
+        !words.iter().any(|text| text.contains("interface.contrast"))
     });
-    assert_eq!(look_now(cx).brightness, Brightness::Light);
     cx.quit();
 }
 
@@ -163,40 +139,6 @@ fn what_a_project_may_not_set_is_told(cx: &mut TestAppContext) {
     wait_words("Some settings in settings.toml do not count", cx);
     click("close-message", cx);
     wait_words("Some settings in wrensmith.toml do not count", cx);
-    wait_words("updates.check can only stand in your own settings.", cx);
-    cx.quit();
-}
-
-#[gpui_kit::test]
-fn a_choice_that_the_file_of_a_project_refuses_stays_and_is_told(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    let folder = game(&desk, "night", DARK);
-    let files = SettingsFiles::new(&desk.folders().unwrap());
-    let root = ProjectRoot::open(&folder).unwrap();
-    files
-        .set(Place::LocalProject(&root), &THEME, &Theme::Dark)
-        .unwrap();
-    let own = files.projects().unwrap()[0].file.clone();
-    let read_only = |is_read_only| {
-        let mut rights = fs::metadata(&own).unwrap().permissions();
-        rights.set_readonly(is_read_only);
-        fs::set_permissions(&own, rights).unwrap();
-    };
-    start(&desk, cx);
-    open_folder(&folder, cx);
-    let window = trust("night", cx);
-    wait_brightness("the look of the project", Brightness::Dark, cx);
-    read_only(true);
-    act(window, "wrensmith::Light", cx);
-    let name = own.file_name().unwrap().to_str().unwrap();
-    let told = format!("{name} is read-only. Allow changes to it, and try again.");
-    wait_words(&told, cx);
-    assert_eq!(look_now(cx).brightness, Brightness::Light);
-    read_only(false);
-    click("try-again", cx);
-    wait_so("the saved choice", cx, |_| {
-        files.read(Some(&root)).get(&THEME) == Theme::Light
-    });
-    assert_eq!(look_now(cx).brightness, Brightness::Light);
+    wait_words("updates.check can only stand in your editor settings.", cx);
     cx.quit();
 }

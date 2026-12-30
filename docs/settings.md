@@ -7,14 +7,14 @@ You can change settings in the app or in a text file. The files are
 [TOML](https://toml.io), so you can read them, compare them and keep them in Git. This page
 says where they are and what you can write in them.
 
-> The app reads and writes your own settings and the places of its windows and panels. The settings window
-> is still being built.
+> The app reads and writes your editor settings and the places of its windows and panels. The
+> settings window is still being built, and there are no project settings yet.
 
 ## Where the files are
 
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
-| Settings | `%APPDATA%\Wrensmith` | `~/Library/Application Support/eu.wrensmith.Wrensmith` | `~/.config/wrensmith` |
+| Editor settings | `%APPDATA%\Wrensmith` | `~/Library/Application Support/eu.wrensmith.Wrensmith` | `~/.config/wrensmith` |
 | Window places, layouts and other things the app remembers | `%LOCALAPPDATA%\Wrensmith\data` | `data` in the folder above | `~/.local/share/wrensmith` |
 | Cache, which you can delete at any time | `%LOCALAPPDATA%\Wrensmith\cache` | `~/Library/Caches/eu.wrensmith.Wrensmith` | `~/.cache/wrensmith` |
 | Logs and crash reports | `%LOCALAPPDATA%\Wrensmith\logs` | `~/Library/Logs/Wrensmith` | `~/.local/state/wrensmith/logs` |
@@ -26,40 +26,37 @@ If you work on Wrensmith itself, a development build has its own folders beside 
 are named `Wrensmith Dev` on Windows, `eu.wrensmith.Wrensmith.Dev` on macOS (with the logs in
 `Wrensmith Dev`) and `wrensmith-dev` on Linux.
 
-## Four levels
+## Editor settings and project settings
 
-A setting can stand in more than one place. The last one in this list that has it wins.
+**Editor settings** belong to you: the theme, the text size, the language. They count in every
+window, whatever project it shows. "Settings…" in the menu opens them, and a choice in the View
+menu changes them. They stand in `settings.toml` in your settings folder.
 
-1. **Default:** the value that comes with the app.
-2. **You:** `settings.toml` in your settings folder.
-3. **The project, for everyone:** the table `[settings]` in `wrensmith.toml`, which you share
-   through Git.
-4. **The project, on this computer:** a file for the project in `projects` in your settings
-   folder, such as `projects/my-game-d6e09fab3644c562.toml`.
+**Project settings** belong to one project. They can stand in two places:
 
-The two levels of a project count when you trust it, and only for its own window. The whole app has
-one look at a time, which is that of the window in front. When you go to the window of another
-project, the app takes the look of that project. The start screen has your own look.
+- **For everyone:** the table `[settings]` in `wrensmith.toml`, which you share through Git.
+- **On this computer:** a file for the project in `projects` in your settings folder, such as
+  `projects/my-game-d6e09fab3644c562.toml`.
 
-A choice in the View menu goes to your own file. When the project sets that value, your choice goes
-to the file of the project on this computer. It then has an effect, and it changes nothing for the
-others.
+A setting that may stand in more than one place has the value of the last one that has it: the
+default of the app, your editor settings, the project for everyone, the project on this computer.
+The two places of a project count when you trust it.
 
-Some settings count only in your own file. A project can never choose a program to start, its
-arguments or its environment, because a project that you download could then run anything. A
-project that tries is reported, and the value does not count.
+Every setting of today is an editor setting. A project that sets one is reported, and the value does
+not count. A project can never choose a program to start, its arguments or its environment, because
+a project that you download could then run anything.
 
 ## The settings
 
-| Name | Values | Default | A project may set it |
+| Name | Values | Default | May stand in |
 | --- | --- | --- | --- |
-| `interface.theme` | `"system"`, `"light"`, `"dark"` | `"system"` | Yes |
-| `interface.contrast` | `"normal"`, `"strong"` | `"normal"` | Yes |
-| `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Yes |
-| `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | No |
-| `updates.check` | `true`, `false` | `true` | No |
+| `interface.theme` | `"system"`, `"light"`, `"dark"` | `"system"` | Editor settings |
+| `interface.contrast` | `"normal"`, `"strong"` | `"normal"` | Editor settings |
+| `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Editor settings |
+| `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | Editor settings |
+| `updates.check` | `true`, `false` | `true` | Editor settings |
 
-Your own file looks like this:
+Your editor settings look like this:
 
 ```toml
 version = 1
@@ -72,23 +69,11 @@ text_size = 125
 check = true
 ```
 
-In `wrensmith.toml` the same names stand under `settings`:
-
-```toml
-version = 1
-
-[settings.interface]
-theme = "light"
-```
-
-A file for a project on this computer also says which project it belongs to:
+A file for a project on this computer says which project it belongs to:
 
 ```toml
 version = 1
 project = "/home/ann/My Game"
-
-[interface]
-text_size = 110
 ```
 
 Its name has the name of the folder in simple letters, and a short code that follows from the
@@ -102,7 +87,7 @@ project on a disk that is not connected looks the same, so nothing is removed by
 ## The id of a project
 
 A project that you make with Wrensmith has an id in its `wrensmith.toml`. Another project gets one
-when you save a setting of the project for everyone, and trusting it writes nothing:
+when you save a project setting for everyone, and trusting it writes nothing:
 
 ```toml
 version = 1

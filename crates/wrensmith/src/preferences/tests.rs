@@ -279,7 +279,7 @@ fn a_broken_file_is_kept_when_a_choice_makes_a_new_one(cx: &mut TestAppContext) 
         words_of(window, cx),
         [
             "settings.toml cannot be used",
-            "Line 2 has a mistake. The usual settings count until you repair it."
+            "Line 2 has a mistake. No setting in it counts until you repair it."
         ]
     );
     cx.update(|cx| cx.dispatch_action(&Light));
