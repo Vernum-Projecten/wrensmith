@@ -12,6 +12,9 @@ use super::{PathInProject, Reason, Text};
 pub enum Event {
     /// Something went wrong that belongs to no question, such as a model that is missing
     /// after its scene was loaded. The engine goes on.
+    ///
+    /// The same one can come again when its scene opens again, so show it once for each file and
+    /// text.
     Problem {
         /// The file that has the problem, when it is one.
         #[serde(default)]

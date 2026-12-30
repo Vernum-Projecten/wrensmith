@@ -23,7 +23,7 @@ use wrensmith_link::app::Picture;
 use wrensmith_link::message::{End, Input, Key, NamedKey};
 
 use crate::ENGINE;
-use crate::app_side::{LONG, Outcome, Running, SETTLES, is_red, middle, press, start, view};
+use crate::app_side::{LONG, Outcome, Running, is_red, middle, press, start, view};
 use crate::project::{Project, deep_scene, flat_scene, write_cube};
 
 const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
@@ -76,9 +76,7 @@ fn the_first_whole_picture() -> Outcome {
         running.load("assets/deep.bsn")?;
         running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
         let scene = began.elapsed();
-        running.settle();
-        // It settles for a moment after the last picture.
-        let whole = began.elapsed().saturating_sub(SETTLES);
+        let whole = last_picture(&running).duration_since(began);
         println!("start {number}: the scene after {scene:.1?}, whole after {whole:.1?}");
     }
     Ok(())
@@ -112,7 +110,7 @@ fn red_parts(picture: &Picture) -> usize {
 }
 
 fn measure(running: &Running) -> Outcome {
-    running.settle();
+    running.settle()?;
     let still = processor(running, Duration::from_secs(5), |_| {});
     println!("  processor, still       {still}");
     let mut times = Vec::new();
@@ -188,11 +186,22 @@ fn spread(times: &mut [Duration]) -> String {
     )
 }
 
+/// Returns when the last picture came. None for half a second is enough for a measurement, and a
+/// test waits with `settle`.
+fn last_picture(running: &Running) -> Instant {
+    let (start, mut last) = (Instant::now(), Instant::now());
+    while last.elapsed() < Duration::from_millis(500) && start.elapsed() < LONG {
+        if running.engine.picture().is_some() || running.is_preparing() {
+            last = Instant::now();
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    last
+}
+
 /// Saves the picture when nothing changes any more.
 fn save(running: &Running, file: &Path) -> Outcome {
-    running.settle();
-    let input = running.engine.input(press(false));
-    let picture = running.wait_for_picture(input, |_| true)?;
+    let picture = running.settle()?;
     let size = Extent3d {
         width: picture.size().width(),
         height: picture.size().height(),

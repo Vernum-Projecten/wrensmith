@@ -44,14 +44,18 @@ struct Neighbours<'a> {
     path: &'a Path,
     /// The names of the ones that its reader reads too.
     data: RefCell<BTreeSet<String>>,
+    /// The names of the pictures, which Bevy reads later.
+    pictures: RefCell<BTreeSet<String>>,
 }
 
 impl Neighbours<'_> {
-    /// Finds a file as the reader of models does.
+    /// Follows a name as the reader of models does.
+    fn follow(&self, name: &str) -> Option<AssetPath<'_>> {
+        AssetPath::from_path(self.path).resolve_embed_str(name).ok()
+    }
+
     fn find(&self, name: &str) -> Option<PathBuf> {
-        let path = AssetPath::from_path(self.path)
-            .resolve_embed_str(name)
-            .ok()?;
+        let path = self.follow(name)?;
         let place = self.files.find(path.path()).ok()?;
         if !place.is_file() {
             return None;
@@ -64,6 +68,11 @@ impl Neighbours<'_> {
 impl Beside for Neighbours<'_> {
     fn size(&self, name: &str) -> Option<u64> {
         Some(self.find(name)?.metadata().ok()?.len())
+    }
+
+    fn note_picture(&self, name: &str) {
+        let name = self.follow(name).map(|path| name_of(path.path()));
+        self.pictures.borrow_mut().extend(name);
     }
 
     fn read(&self, name: &str) -> Option<Vec<u8>> {
@@ -81,6 +90,7 @@ impl Files {
     }
 
     fn set(&self, project: Option<ProjectRoot>) {
+        self.loading().forget_models();
         let place = &self.0.project;
         *place.write().unwrap_or_else(|broken| {
             place.clear_poison();
@@ -147,24 +157,27 @@ impl Files {
         let bytes = read_at_most(&place, LARGEST_FILE, moves);
         let bytes = bytes.map_err(|error| not_there(error, path))?;
         let longest = self.longest_side();
-        let data = RefCell::default();
         let beside = Neighbours {
             files: self,
             path,
-            data,
+            data: RefCell::default(),
+            pictures: RefCell::default(),
         };
         let picture = check_picture(&bytes, longest).map_err(io::Error::from)?;
         let model = check_model(&bytes, longest, &beside).map_err(io::Error::from)?;
         let own = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
         let made = picture.saturating_add(model.made);
-        let while_read = own.saturating_add(model.data).saturating_add(made);
-        // Then it is there four times for a moment: for Bevy, for the part that draws, on its way
-        // to the graphics card, and on a card that shares the memory of the computer.
-        let size = while_read.max(made.saturating_mul(4));
+        // The reader of models holds the data of a `.glb` file three times, and a system can keep
+        // that for a while after it is done.
+        let held = own.saturating_add(model.data.saturating_mul(2));
+        // Then the rest is there four times for a moment: for Bevy, for the part that draws, on
+        // its way to the graphics card, and on a card that shares the memory of the computer.
+        let size = held.saturating_add(made.saturating_mul(4));
         Ok(Checked {
             bytes,
             size,
             beside: beside.data.into_inner(),
+            pictures: beside.pictures.into_inner(),
         })
     }
 
@@ -184,6 +197,9 @@ impl Files {
             let has_room = underway.wait_for_room(size).await;
             has_room.map_err(io::Error::from)?;
             let read = self.read_all(path, || underway.moves())?;
+            if !read.pictures.is_empty() {
+                underway.names(read.pictures);
+            }
             if underway.unpacks(read.size, read.beside) {
                 return Ok(VecReader::new(read.bytes));
             }
@@ -210,6 +226,8 @@ struct Checked {
     size: u64,
     /// The names of the files that its reader reads itself.
     beside: BTreeSet<String>,
+    /// The names of the pictures that Bevy reads after it.
+    pictures: BTreeSet<String>,
 }
 
 /// Returns the name of a file below `assets` in the project.
@@ -290,5 +308,38 @@ impl Plugin for SourcePlugin {
             AssetSourceId::Default,
             AssetSourceBuilder::new(move || Box::new(source.clone())),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::error::Error;
+    use std::fs;
+    use std::path::Path;
+
+    use wrensmith_project::ProjectRoot;
+
+    use super::Files;
+
+    #[test]
+    fn it_knows_the_files_that_a_model_names() -> Result<(), Box<dyn Error>> {
+        let folder = tempfile::tempdir()?;
+        let models = folder.path().join("assets/models");
+        fs::create_dir_all(&models)?;
+        fs::write(models.join("a.bin"), [0; 1000])?;
+        let model = r#"{"asset": {"version": "2.0"},
+            "buffers": [{"uri": "a.bin", "byteLength": 1000}],
+            "images": [{"uri": "../my%20wall.png"}], "textures": [{"source": 0}]}"#;
+        fs::write(models.join("a.gltf"), model)?;
+        let files = Files::default();
+        files.open(ProjectRoot::open(folder.path())?);
+        let read = files.read_all(Path::new("models/a.gltf"), || {})?;
+        let names = |name: &str| BTreeSet::from([name.to_owned()]);
+        assert_eq!(read.pictures, names("assets/my wall.png"));
+        assert_eq!(read.beside, names("assets/models/a.bin"));
+        let own = u64::try_from(read.bytes.len())?;
+        assert_eq!(read.size, own + 2 * 1000);
+        Ok(())
     }
 }
