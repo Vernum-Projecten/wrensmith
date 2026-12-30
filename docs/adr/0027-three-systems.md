@@ -38,7 +38,10 @@ without a Linux layer. For Antigravity we found no official page yet.
   choose "Run anyway", and a managed company computer may refuse.
 - Signing has to be arranged before the first public release, or the owner decides then
   to release without it. A signed new program can also show a warning at first.
-- Someone needs a Windows computer with a graphics card for the tests that CI cannot do.
+- Someone needs a Windows computer with a graphics card for the tests that CI cannot do, and the same
+  for Linux. The owner decided on 2026-12-30 to ask others for this help. It has to be done for 1.0.0,
+  and no earlier release waits for it. Until then each release says that only the computers of GitHub
+  tried it on Windows and Linux.
 - The pseudo-terminal, private channel, file locks and long paths need Windows versions
   and tests from the start.
 - Phase 1 becomes larger, and Phase 4 smaller.

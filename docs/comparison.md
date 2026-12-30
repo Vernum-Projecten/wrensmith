@@ -29,6 +29,7 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | A finished game to download | All three | After it, for Windows, macOS and Linux, with the licences of its code |
 | Light, sky and fog | All three | After it. The values are in the inspector from the start |
 | Terrain | Unreal and Unity | After it |
+| Levels from simple blocks | Unreal and Unity have tools for it, Godot has simple shapes | After it, with terrain |
 | Animation, effects, sound | All three | After it |
 | Moving to a new engine version | All three convert projects | After it. The app changes known names and shows what is left |
 | Tests and rules for the game | All three have a way to run tests | After it, with rules that play the game |
