@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, PanelState};
 use gpui_kit::component::label::Label;
@@ -26,8 +27,6 @@ use crate::panels::{
 /// What stands in a place for a panel.
 pub(super) enum What {
     Panel(PanelKind),
-    /// The view that is in the middle when no panel is.
-    Start(Content),
     /// A panel that this app does not have. It keeps its place, and nobody sees it.
     Gone(PanelState),
 }
@@ -42,6 +41,8 @@ pub(super) struct Slot {
     abilities: Abilities,
     /// Has the focus while there is no content.
     focus: FocusHandle,
+    /// Is around the tabs while this panel is the one in front.
+    tabs: FocusHandle,
     workspace: WeakEntity<Workspace>,
 }
 
@@ -51,26 +52,28 @@ impl Slot {
         workspace: WeakEntity<Workspace>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let content = match &what {
-            What::Start(content) => Some(content.clone()),
-            What::Panel(_) | What::Gone(_) => None,
-        };
         Self {
             what,
-            content,
+            content: None,
             is_shown: false,
             abilities: Abilities::default(),
             focus: cx.focus_handle(),
+            tabs: cx.focus_handle(),
             workspace,
         }
     }
 
-    pub(super) fn is_shown(&self) -> bool {
-        self.is_shown && !matches!(self.what, What::Gone(_))
+    /// Whether the panel or its tabs have the focus.
+    pub(super) fn has_focus(&self, window: &Window, cx: &App) -> bool {
+        self.focus_handle(cx).contains_focused(window, cx) || self.tabs.contains_focused(window, cx)
     }
 
-    pub(super) fn is_start(&self) -> bool {
-        matches!(self.what, What::Start(_))
+    pub(super) fn tabs(&self) -> &FocusHandle {
+        &self.tabs
+    }
+
+    pub(super) fn is_shown(&self) -> bool {
+        self.is_shown && !matches!(self.what, What::Gone(_))
     }
 
     /// Shows the panel in its place, or hides it. Its view stays.
@@ -96,7 +99,6 @@ impl Slot {
     pub(super) fn name(&self) -> &'static str {
         match &self.what {
             What::Panel(kind) => kind.name(),
-            What::Start(_) => shape::START,
             What::Gone(_) => "gone",
         }
     }
@@ -104,7 +106,7 @@ impl Slot {
     fn name_in_tabs(&self) -> Option<Text> {
         match &self.what {
             What::Panel(kind) => Some(kind.title()),
-            What::Start(_) | What::Gone(_) => None,
+            What::Gone(_) => None,
         }
     }
 }
@@ -132,14 +134,10 @@ impl BasePanel for Slot {
         false
     }
 
-    fn zoomable(&self, _: &App) -> bool {
-        !self.is_start()
-    }
-
     fn dump(&self, _: &App) -> PanelState {
         match &self.what {
             What::Gone(state) => state.clone(),
-            What::Panel(_) | What::Start(_) => shape::panel(self.name(), self.is_shown),
+            What::Panel(_) => shape::panel(self.name(), self.is_shown),
         }
     }
 }
@@ -263,17 +261,13 @@ impl Slot {
     }
 }
 
-impl Render for Slot {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let focus = self.focus_handle(cx);
-        let base = div()
-            .id("panel")
-            .size_full()
-            .track_focus(&focus)
-            .bg(cx.theme().background)
-            .children(self.content.as_ref().map(|content| content.view.clone()));
+impl Slot {
+    /// Lets an element run the commands of this panel. Its content and its tabs both can.
+    ///
+    /// An action without a handler shows as not available in every menu.
+    pub(super) fn handle<E: InteractiveElement + FluentBuilder>(&self, element: E) -> E {
         let What::Panel(kind) = &self.what else {
-            return base;
+            return element;
         };
         let name = kind.name();
         let abilities = self.abilities;
@@ -309,13 +303,8 @@ impl Render for Slot {
         let narrower = resize(Axis::Horizontal, false);
         let taller = resize(Axis::Vertical, true);
         let shorter = resize(Axis::Vertical, false);
-        // An action without a handler shows as not available in every menu.
-        base.key_context("Panel")
-            .role(Role::TabPanel)
-            .aria_label(SharedString::from(kind.title()))
-            .border_1()
-            .border_color(cx.theme().transparent)
-            .focus_visible(|style| style.border_color(cx.theme().ring))
+        element
+            .key_context("Panel")
             .on_action(move |_: &Hide, window, cx| hide(window, cx))
             .on_action(move |_: &FillWindow, window, cx| fill(window, cx))
             .when(abilities.has_neighbours, |this| {
@@ -342,5 +331,27 @@ impl Render for Slot {
                 this.on_action(move |_: &Taller, window, cx| taller(window, cx))
                     .on_action(move |_: &Shorter, window, cx| shorter(window, cx))
             })
+    }
+}
+
+impl Render for Slot {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focus = self.focus_handle(cx);
+        let base = div()
+            .id("panel")
+            .test_support()
+            .size_full()
+            .track_focus(&focus)
+            .bg(cx.theme().background)
+            .children(self.content.as_ref().map(|content| content.view.clone()));
+        let What::Panel(kind) = &self.what else {
+            return base;
+        };
+        self.handle(base)
+            .role(Role::TabPanel)
+            .aria_label(SharedString::from(kind.title()))
+            .border_1()
+            .border_color(cx.theme().transparent)
+            .focus_visible(|style| style.border_color(cx.theme().ring))
     }
 }

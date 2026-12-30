@@ -200,10 +200,12 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
   a window at rest. Its numbers count in a release build only, and leave out what the graphics
   card and the screen still have to do. <https://gpui-kit.com/docs/fps/>, read on 29 December 2026.
 - The work of our main window for one input, measured on 2026-12-30 with a release build on macOS 27
-  with an Apple M5 Pro, while other programs kept the processor busy. Three runs, in a window
-  of 1440 by 900 without a screen, with small panels made for the measurement. A key in the command
-  palette took 4.4 to 5.7 ms in the middle, 6.9 to 8.0 ms for 99 of 100 keys, and 10.4 ms at most.
-  A step of an edge took 1.7 to 2.1 ms, 3.5 ms for 99 of 100 steps, and 4.2 ms at most. The test
+  with an Apple M5 Pro, while other programs kept the processor busy. Three runs at a load of
+  23 to 28 (`uptime`, over one minute), in a window of 1440 by 900 without a screen, with small panels made
+  for the measurement. A key in the command palette took 3.3 to 4.6 ms in the middle, 4.9 to 7.6 ms
+  for 99 of 100 keys, and 10.0 ms at most. A step of an edge took 1.6 to 1.8 ms, 2.8 ms for 99 of
+  100 steps, and 3.1 ms at most. An earlier run at a load of 60 to 117 had 61.6 ms for 99 of 100
+  steps of an edge, so a number without its load says little. The test
   tools of GPUI Kit draw about four frames for each key, so one frame costs less. The graphics card
   and the screen are not in it. Try it with
   `cargo run -p wrensmith --release --example pictures -- --speed`.

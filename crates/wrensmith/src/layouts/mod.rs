@@ -30,7 +30,9 @@ use crate::workspace::Workspace;
 use files::{Change, Files};
 use shape::Arrangement;
 
-pub(crate) use commands::{Delete, Reset, Save, Use, add_items, ask_name, ask_to_delete};
+pub(crate) use commands::{
+    Delete, Reset, Save, Use, add_items, ask_name, ask_to_delete, give_back,
+};
 pub(crate) use files::write;
 
 /// The files, and what they said before the first window opened.
@@ -193,7 +195,7 @@ fn not_saved(error: &ChangeError, wanted: Change) -> Message {
         title: words(Text::new("layout.not_saved.title")),
         lines: vec![
             words(reason),
-            words(Text::new("settings.not_saved.until_the_end")),
+            words(Text::new("layout.not_saved.until_the_end")),
         ],
         offers: can_help.then_some(again).into_iter().collect(),
         on_close: None,

@@ -1,18 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+
 use gpui_kit::component::label::Label;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    App, AppContext, Context, IntoElement, Pixels, Render, Role, TestAppContext, Window,
+    App, AppContext, Context, IntoElement, Pixels, Render, Role, TestAppContext, Window, px, size,
 };
 
-use super::{Spot, add, height};
+use super::{Spot, StatusWords, add, height};
 use crate::language::Text;
 use crate::layouts;
 use crate::panels::tests::add_all;
 use crate::process::tests::start_app_with;
-use crate::theme::{bottom_bar_height, title_bar_height, top_bar_height};
+use crate::theme::{
+    InterfaceSize, Look, bottom_bar_height, set_look, title_bar_height, top_bar_height,
+};
 
 struct Words(&'static str);
 
@@ -102,6 +109,40 @@ fn the_buttons_say_their_names(cx: &mut TestAppContext) {
         window.click("layout", cx);
         window.render_frame(cx);
         assert!(!window.find_all_by_role(Role::MenuItem).is_empty());
+    })
+    .unwrap();
+}
+
+/// Two hundred percent in the smallest window has no room for a sentence.
+#[gpui_kit::test]
+fn a_long_status_is_cut_and_keeps_its_name(cx: &mut TestAppContext) {
+    const WORDS: &str = "Saved to a folder with a very long name on another disk";
+    struct Long;
+    impl Render for Long {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            StatusWords::new("long", WORDS)
+        }
+    }
+    let around = tempfile::tempdir().unwrap();
+    let fill = |cx: &mut App| {
+        add(Spot::Saving, |_, _| Long, cx);
+        add(Spot::Errors, |_, _| Words("errors"), cx);
+    };
+    let window = start_app_with(around.path(), fill, cx);
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look, cx));
+    cx.simulate_window_resize(window, size(px(400.), px(500.)));
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let long = window.find("long");
+        assert_eq!(long.label(), Some(WORDS));
+        let errors = window.find("errors").bounds();
+        assert!(long.bounds().right() <= errors.left());
+        assert!(errors.right() <= window.viewport_size().width);
     })
     .unwrap();
 }

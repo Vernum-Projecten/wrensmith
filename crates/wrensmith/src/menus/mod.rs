@@ -10,9 +10,10 @@
 mod item;
 mod place;
 
+use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::GlobalState;
 use gpui_kit::component::menu::set_window_menu;
-use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem};
+use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem, Window};
 
 use crate::language::Text;
 use item::Does;
@@ -225,4 +226,21 @@ pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
     cx.set_menus(native);
     set_window_menu(&MenuName::Window.text(), cx);
     GlobalState::global_mut(cx).set_app_menus(inside);
+}
+
+/// Closes a menu that is open in the window, and then calls `then`.
+///
+/// The shortcuts of the app work in an open menu too. What they open would lie below it.
+pub(crate) fn close_open(
+    window: &mut Window,
+    cx: &mut App,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
+    // NOTE: gpui-component 1.2.0, `popup_menu.rs`: the key context of every menu of GPUI Kit.
+    const MENU: &str = "PopupMenu";
+    if window.context_stack().iter().any(|it| it.contains(MENU)) {
+        window.dispatch_action(Box::new(Cancel), cx);
+    }
+    // The menu asks its popover to close in between, and that gives the focus back.
+    window.defer(cx, |window, cx| window.defer(cx, then));
 }

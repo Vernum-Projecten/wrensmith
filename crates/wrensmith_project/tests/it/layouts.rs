@@ -114,6 +114,50 @@ fn each_project_has_its_own_layout_and_a_damaged_one_costs_only_itself() -> Outc
 }
 
 #[test]
+fn a_file_without_panels_is_broken_and_is_copied_first() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let files = files(around.path());
+    let folder = around.path().join("data/layouts");
+    fs::create_dir_all(&folder)?;
+    for (number, text) in ["", "version = 1\n", "panels = 3\n", "panels = { a = 1 }\n"]
+        .into_iter()
+        .enumerate()
+    {
+        fs::write(folder.join("app.toml"), text)?;
+        let read = files.read(&LayoutOwner::App);
+        assert!(matches!(read, Err(LayoutError::Broken { .. })), "{text}");
+        let changed = files.save(&LayoutOwner::App, &layout("new"))?;
+        let kept = changed.set_aside.ok_or("nothing was copied")?;
+        assert!(kept.ends_with(format!("app.broken-{}.toml", number + 1)));
+        assert_eq!(fs::read_to_string(kept)?, text);
+    }
+    Ok(())
+}
+
+/// Only the interface knows whether it can use the panels.
+#[test]
+fn what_the_interface_cannot_use_is_copied_when_it_says_so() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let files = files(around.path());
+    assert_eq!(
+        files.replace(&LayoutOwner::App, &layout("{"))?.set_aside,
+        None
+    );
+    let kept = files.replace(&LayoutOwner::App, &layout("new"))?.set_aside;
+    assert!(fs::read_to_string(kept.ok_or("no copy")?)?.contains('{'));
+    assert_eq!(files.read(&LayoutOwner::App)?, Some(layout("new")));
+    files.save_named(&named("Code", "a"))?;
+    files.save_named(&named("Mine", "{"))?;
+    let kept = files.replace_named(&named("Mine", "b"))?.set_aside;
+    assert!(fs::read_to_string(kept.ok_or("no copy")?)?.contains('{'));
+    assert_eq!(
+        files.read_named()?,
+        [named("Code", "a"), named("Mine", "b")]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_file_of_a_newer_version_is_not_used_and_not_changed() -> Outcome {
     let around = tempfile::tempdir()?;
     let files = files(around.path());
@@ -177,10 +221,6 @@ fn what_makes_no_sense_is_skipped_and_what_is_not_known_stays() -> Outcome {
     assert!(text.contains("colour = \"red\"") && text.contains("name = 5"));
 
     let path = around.path().join("data/layouts/app.toml");
-    for text in ["", "version = 1\npanels = 3\n", "panels = { a = 1 }\n"] {
-        fs::write(&path, text)?;
-        assert_eq!(files.read(&LayoutOwner::App)?, None, "{text}");
-    }
     fs::write(&path, "colour = \"red\"\nname = \"Code\"\npanels = \"a\"\n")?;
     files.save(&LayoutOwner::App, &layout("b"))?;
     let text = fs::read_to_string(&path)?;

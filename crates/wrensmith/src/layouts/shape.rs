@@ -15,9 +15,6 @@ use serde_json::json;
 
 use crate::panels::{PanelKind, Side};
 
-/// The panel in the middle that is there when no other one is.
-pub(crate) const START: &str = "start";
-
 /// The version of the layouts in the words of GPUI Kit.
 pub(crate) const VERSION: usize = 1;
 
@@ -81,7 +78,7 @@ pub(crate) fn is_shown(panel: &PanelState) -> bool {
 ///
 /// An empty layout becomes the one that comes with the app.
 pub(crate) fn complete(state: DockAreaState, kinds: &[PanelKind]) -> DockAreaState {
-    let mut seen = BTreeSet::from([START.to_owned()]);
+    let mut seen = BTreeSet::new();
     let mut center = tidy(&state.center, &mut seen);
     let mut docks = [
         (Side::Left, state.left_dock),
@@ -109,7 +106,7 @@ pub(crate) fn complete(state: DockAreaState, kinds: &[PanelKind]) -> DockAreaSta
     });
     DockAreaState {
         version: Some(VERSION),
-        center: middle(center),
+        center: center.unwrap_or_else(|| tabs(Vec::new(), 0)),
         left_dock,
         right_dock,
         bottom_dock,
@@ -118,10 +115,10 @@ pub(crate) fn complete(state: DockAreaState, kinds: &[PanelKind]) -> DockAreaSta
 
 /// Returns what a file keeps of the layout in a window.
 ///
-/// The start is left out, because every window has it. A split keeps the shares of its parts
+/// A split keeps the shares of its parts
 /// and not their pixels, so a window of another size does not make another layout.
 pub(crate) fn to_keep(mut state: DockAreaState) -> DockAreaState {
-    let mut seen = BTreeSet::from([START.to_owned()]);
+    let mut seen = BTreeSet::new();
     let center = tidy(&state.center, &mut seen);
     state.center = center.unwrap_or_else(|| tabs(Vec::new(), 0));
     shares(&mut state.center);
@@ -145,16 +142,6 @@ fn shares(state: &mut PanelState) {
         }
     }
     state.children.iter_mut().for_each(shares);
-}
-
-/// Puts the start beside the other panels of the middle, in a part of its own.
-fn middle(center: Option<PanelState>) -> PanelState {
-    let start = tabs(vec![panel(START, false)], 0);
-    let children = match center {
-        Some(center) => vec![center, start],
-        None => vec![start],
-    };
-    split(children, Vec::new(), Axis::Horizontal)
 }
 
 fn tabs(children: Vec<PanelState>, active: usize) -> PanelState {

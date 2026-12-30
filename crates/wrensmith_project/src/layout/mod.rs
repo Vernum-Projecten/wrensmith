@@ -10,5 +10,6 @@
 mod file;
 mod named;
 
+pub(crate) use file::PANELS;
 pub use file::{Layout, LayoutError, LayoutFiles, LayoutOwner};
 pub use named::NamedLayout;

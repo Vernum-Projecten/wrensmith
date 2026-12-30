@@ -13,14 +13,17 @@ mod search;
 mod tests;
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::rc::Rc;
 
-use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::status_bar::StatusBar;
-use gpui_kit::component::{ActiveTheme, h_flex};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable, h_flex};
 use gpui_kit::{
     AnyView, App, AppContext, Context, Entity, Global, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, Role, StatefulInteractiveElement, Styled, Window, div,
+    ParentElement, Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, div,
 };
 
 use crate::menus::SYSTEM;
@@ -54,6 +57,65 @@ pub enum Spot {
     Branch,
     /// The last one at the bottom: the MCP server and its connections.
     Connections,
+}
+
+/// Words in the bar at the bottom, with a mark before them.
+///
+/// In a narrow window they end with dots. The tooltip and the name for screen readers always
+/// have all of them.
+#[derive(Clone, IntoElement)]
+pub struct StatusWords {
+    id: &'static str,
+    icon: Option<IconName>,
+    words: SharedString,
+}
+
+impl fmt::Debug for StatusWords {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StatusWords")
+            .field("id", &self.id)
+            .field("words", &self.words)
+            .finish_non_exhaustive()
+    }
+}
+
+impl StatusWords {
+    /// Describes the words. `id` never changes, also when the words do.
+    pub fn new(id: &'static str, words: impl Into<SharedString>) -> Self {
+        Self {
+            id,
+            icon: None,
+            words: words.into(),
+        }
+    }
+
+    /// Puts a mark before the words, which never gets smaller.
+    #[must_use]
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+}
+
+impl RenderOnce for StatusWords {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let words = self.words.clone();
+        h_flex()
+            .id(self.id)
+            .test_support()
+            .role(Role::Label)
+            .aria_label(self.words.clone())
+            .flex_row_dir(cx)
+            .min_w_0()
+            .px_2()
+            .gap_1()
+            .tooltip(move |window, cx| Tooltip::new(words.clone()).build(window, cx))
+            .children(
+                self.icon
+                    .map(|icon| Icon::new(icon).small().flex_shrink_0()),
+            )
+            .child(div().min_w_0().truncate().child(self.words))
+    }
 }
 
 type Build = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;

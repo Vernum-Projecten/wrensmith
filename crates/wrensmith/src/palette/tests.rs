@@ -3,11 +3,16 @@
 
 //! The palette in a real window.
 
+#![expect(clippy::disallowed_methods, reason = "a click has its place in pixels")]
+
 use std::path::Path;
 
 use gpui_kit::component::WindowExt;
-use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{Action, AnyWindowHandle, AppContext, Role, TestAppContext};
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::{
+    Action, AnyWindowHandle, AppContext, MouseButton, Pixels, Point, Role, TestAppContext, point,
+    px,
+};
 
 use super::{OpenPalette, entries};
 use crate::menus::Menus;
@@ -45,6 +50,105 @@ fn is_open(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
         .unwrap()
 }
 
+fn click(window: AnyWindowHandle, at: Point<Pixels>, cx: &mut TestAppContext) {
+    cx.update_window(window, |_, window, cx| {
+        window.pointer_move(at, None, cx);
+        window.pointer_down(at, MouseButton::Left, cx);
+        window.pointer_up(at, MouseButton::Left, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+/// A click beside a command, or on a grey one, is no reason to type somewhere else.
+#[gpui_kit::test]
+fn typing_goes_on_after_a_click_that_runs_nothing(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    open(window, cx);
+    press(window, "n e x t space t a b", cx);
+    let grey = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.find_all_by_role(Role::ListBoxOption)[0].bounds()
+    });
+    let grey = grey.unwrap();
+    click(window, grey.center(), cx);
+    press(window, "z z z z", cx);
+    assert_eq!(listed(window, cx), [""; 0], "the letters arrived");
+    press(window, "backspace backspace backspace backspace", cx);
+    // The line with the keys is below the list.
+    click(window, grey.center() + point(px(0.), grey.size.height), cx);
+    press(window, "z z z z", cx);
+    assert_eq!(listed(window, cx), [""; 0], "the letters arrived");
+}
+
+/// The arrow keys reach what cannot run now, so that a person learns that it exists.
+#[gpui_kit::test]
+fn the_arrow_keys_reach_a_grey_command(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    open(window, cx);
+    press(window, "n e x t space t a b", cx);
+    press(window, "down", cx);
+    let selected = cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.find_all_by_role(Role::ListBoxOption)[0].selected()
+    });
+    assert_eq!(selected.unwrap(), Some(true));
+    assert_eq!(listed(window, cx), ["Next tab, not possible now"]);
+}
+
+#[gpui_kit::test]
+fn a_command_that_is_on_says_so_once(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    open(window, cx);
+    press(window, "s t r o n g", cx);
+    press(window, "enter", cx);
+    open(window, cx);
+    press(window, "s t r o n g", cx);
+    assert_eq!(listed(window, cx), ["Strong contrast, on"]);
+}
+
+/// A menu that is open would lie on top of the palette.
+#[gpui_kit::test]
+fn an_open_menu_closes_when_the_palette_opens(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    let toggle = Toggle {
+        panel: "inspector".into(),
+    };
+    // It hides the panel, and shows it again with the focus.
+    for _ in 0..2 {
+        cx.dispatch_action(window, toggle.clone());
+        cx.run_until_parked();
+    }
+    let before = cx.update_window(window, |_, window, cx| window.focused(cx));
+    for button in ["Layout: Default", "What you can do with Edit"] {
+        let at = cx.update_window(window, |_, window, cx| {
+            window.render_frame(cx);
+            window.find_by_label(button).bounds().center()
+        });
+        click(window, at.unwrap(), cx);
+        let menus = |cx: &mut TestAppContext| {
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.find_all_by_role(Role::Menu).len()
+            })
+            .unwrap()
+        };
+        assert_eq!(menus(cx), 1, "{button}");
+        open(window, cx);
+        assert_eq!(menus(cx), 0, "{button}");
+        press(window, "a b o u t", cx);
+        assert_eq!(listed(window, cx), ["About Wrensmith"], "it has the focus");
+        press(window, "escape", cx);
+        press(window, "escape", cx);
+        let after = cx.update_window(window, |_, window, cx| window.focused(cx));
+        assert!(after.unwrap() == *before.as_ref().unwrap(), "{button}");
+    }
+}
+
 /// Returns the names in the list, as a screen reader hears them.
 fn listed(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
     cx.update_window(window, |_, window, cx| {
@@ -65,8 +169,11 @@ fn a_command_is_found_and_runs_where_the_focus_was(cx: &mut TestAppContext) {
     let toggle = Toggle {
         panel: "inspector".into(),
     };
-    cx.dispatch_action(window, toggle);
-    cx.run_until_parked();
+    // It hides the panel, and shows it again with the focus.
+    for _ in 0..2 {
+        cx.dispatch_action(window, toggle.clone());
+        cx.run_until_parked();
+    }
     let before = cx.update_window(window, |_, window, cx| window.focused(cx));
     open(window, cx);
     press(window, "s t r o n g", cx);
@@ -179,4 +286,20 @@ fn what_cannot_run_now_is_grey_and_does_nothing(cx: &mut TestAppContext) {
     open(window, cx);
     press(window, "n e x t space t a b enter", cx);
     assert!(is_open(window, cx), "Enter on a grey command does nothing");
+}
+
+/// A dialog of GPUI Kit has a name only with a title, so the part inside it has one.
+#[gpui_kit::test]
+fn a_screen_reader_says_what_opened(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let window = start(around.path(), cx);
+    open(window, cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find_all_by_role(Role::Search)[0].label(),
+            Some("Find a command")
+        );
+    })
+    .unwrap();
 }

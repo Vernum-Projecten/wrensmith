@@ -12,15 +12,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use gpui_kit::component::button::{Button, ButtonVariants};
-use gpui_kit::component::{ActiveTheme, IconName, Sizable, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, IconName, v_flex};
 use gpui_kit::{
     AnyWindowHandle, App, Context, FocusHandle, Focusable, HeadlessAppContext, InteractiveElement,
     IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled, Window, assets::Assets,
     div, platform, px, size,
 };
 use serde_json::{Value, json};
-use wrensmith::bars::{self, Spot};
+use wrensmith::bars::{self, Spot, StatusWords};
 use wrensmith::panels::{self, PanelKind, Side};
 use wrensmith::theme::{Brightness, Contrast, InterfaceSize, Look, TextSizes, set_look};
 use wrensmith::{MainWindow, Text};
@@ -77,11 +76,11 @@ impl Render for Words {
         if self.words == "main" {
             DRAWN.fetch_add(1, Ordering::Relaxed);
         }
-        let button = Button::new(self.words).ghost().small().label(self.words);
-        h_flex().child(match self.icon.clone() {
-            Some(icon) => button.icon(icon),
-            None => button,
-        })
+        let text = StatusWords::new(self.words, self.words);
+        match self.icon.clone() {
+            Some(icon) => text.icon(icon),
+            None => text,
+        }
     }
 }
 
@@ -258,10 +257,16 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     run(&mut cx, window, "palette::OpenPalette", None)?;
     type_keys(&mut cx, window, "p a n e l");
     picture(&mut cx, window, &to.join("palette-typed.png"))?;
+    type_keys(&mut cx, window, "escape");
     type_keys(&mut cx, window, "x x x");
     picture(&mut cx, window, &to.join("palette-nothing.png"))?;
     type_keys(&mut cx, window, "escape");
+    type_keys(&mut cx, window, "s t r o n g enter");
+    run(&mut cx, window, "palette::OpenPalette", None)?;
+    type_keys(&mut cx, window, "t r");
+    picture(&mut cx, window, &to.join("palette-on.png"))?;
     type_keys(&mut cx, window, "escape");
+    type_keys(&mut cx, window, "s t r o n g enter");
 
     run(&mut cx, window, "panel::Toggle", panel("agent"))?;
     type_keys(&mut cx, window, "shift-f6");

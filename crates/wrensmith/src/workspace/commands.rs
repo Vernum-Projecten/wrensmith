@@ -12,7 +12,7 @@ use wrensmith_project::layout::NamedLayout;
 use super::Workspace;
 use super::arrange::scale;
 use super::slots::id;
-use super::tree::{focused, sizes};
+use super::tree::focused;
 use crate::layouts::shape::Arrangement;
 use crate::layouts::{self, Delete, Reset, Save, Use, shape};
 use crate::menus::{self, Menus, State};
@@ -63,7 +63,7 @@ impl Workspace {
             return;
         };
         self.learn(cx);
-        let had_focus = slot.focus_handle(cx).contains_focused(window, cx);
+        let had_focus = slot.read(cx).has_focus(window, cx);
         let beside = self.group_of(name, cx).and_then(|group| {
             let mut others = group.panels.into_iter();
             others.find(|other| *other != slot)
@@ -77,9 +77,8 @@ impl Workspace {
         self.changed(window, cx);
         if had_focus {
             let first = || self.groups(cx).into_iter().next().map(|group| group.front);
-            if let Some(next) = beside.or_else(first) {
-                next.focus_handle(cx).focus(window, cx);
-            }
+            let next = beside.or_else(first).map(|next| next.focus_handle(cx));
+            next.as_ref().unwrap_or(&self.start.focus).focus(window, cx);
         }
     }
 
@@ -161,9 +160,22 @@ impl Workspace {
     /// Goes to the next panel on the screen, or to the one before it.
     fn go(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let groups = self.groups(cx);
-        let now = focused(&groups, window, cx);
-        if let Some(group) = step(now, groups.len(), forward).and_then(|at| groups.get(at)) {
-            group.front.focus_handle(cx).focus(window, cx);
+        let mut now = focused(&groups, window, cx);
+        let fronts = groups.iter().map(|group| group.front.focus_handle(cx));
+        let mut stops: Vec<_> = fronts.collect();
+        if self.shows_start(cx) {
+            // It stands where the middle is in the order of the sides.
+            let at = usize::from(self.applied.is_some_and(|applied| applied.left.is_some()));
+            let start = self.start.focus.clone();
+            now = if start.contains_focused(window, cx) {
+                Some(at)
+            } else {
+                now.map(|now| now + usize::from(now >= at))
+            };
+            stops.insert(at.min(stops.len()), start);
+        }
+        if let Some(next) = step(now, stops.len(), forward).and_then(|at| stops.get(at)) {
+            next.focus(window, cx);
         }
     }
 
@@ -179,12 +191,18 @@ impl Workspace {
         self.learn(cx);
         let step = if grows { STEP } else { -STEP };
         if let Some(split) = self.split_around(name, axis, cx) {
-            // The tree has no sizes until someone moves an edge, and the layout always has them.
-            let state = self.area.read(cx).dump(cx);
             let side = self.side_of(name, cx);
-            let measured = side.and_then(|side| sizes(self, side, split.node, &state, cx));
-            let sizes = measured.unwrap_or(split.sizes);
-            if let Some(sizes) = divide(sizes, split.own, split.other, scaled(step, cx)) {
+            let splits = side.map_or_else(Vec::new, |side| self.splits(side, cx));
+            let Some(sizes) = splits.into_iter().find(|sizes| sizes.node == split.node) else {
+                return;
+            };
+            if let Some(sizes) = divide(
+                &sizes.wanted,
+                &sizes.seen,
+                split.own,
+                split.other,
+                scaled(step, cx),
+            ) {
                 self.area.update(cx, |area, cx| {
                     area.set_split_sizes(split.node, sizes, window, cx);
                 });
@@ -262,6 +280,22 @@ impl Workspace {
         }
     }
 
+    /// Returns every panel with its name, and whether the person sees it now.
+    pub(crate) fn panels(&self, cx: &App) -> Vec<(Toggle, SharedString, bool)> {
+        let kinds = self.slots.kinds().iter();
+        let panels = kinds.map(|kind| {
+            let toggle = Toggle {
+                panel: kind.name().into(),
+            };
+            (
+                toggle,
+                kind.title().into(),
+                self.is_on_screen(kind.name(), cx),
+            )
+        });
+        panels.collect()
+    }
+
     /// Returns how a menu shows a side: checked when it is open, and grey when it is empty.
     pub(crate) fn side_state(&self, side: Side, cx: &App) -> State {
         let has_panels = self.has_panels(side, cx);
@@ -277,11 +311,7 @@ impl Workspace {
             return;
         }
         let mut marks: Vec<(Box<dyn Action>, State)> = Vec::new();
-        for kind in self.slots.kinds() {
-            let toggle = Toggle {
-                panel: kind.name().into(),
-            };
-            let checked = self.is_on_screen(kind.name(), cx);
+        for (toggle, _, checked) in self.panels(cx) {
             marks.push((
                 Box::new(toggle),
                 State {
@@ -372,8 +402,10 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
             move |_: &Save, window, cx| {
                 let now = workspace.read(cx).name.clone();
                 let workspace = workspace.clone();
-                layouts::ask_name(now.as_deref(), window, cx, move |name, window, cx| {
-                    workspace.update(cx, |it, cx| it.save_as(name, window, cx));
+                menus::close_open(window, cx, move |window, cx| {
+                    layouts::ask_name(now.as_deref(), window, cx, move |name, window, cx| {
+                        workspace.update(cx, |it, cx| it.save_as(name, window, cx));
+                    });
                 });
             }
         });
@@ -383,9 +415,11 @@ pub(crate) fn handle<E: InteractiveElement + FluentBuilder>(
     let workspace = workspace.clone();
     element.on_action(move |_: &Delete, window, cx| {
         let (workspace, name) = (workspace.clone(), name.clone());
-        layouts::ask_to_delete(&name.clone(), window, cx, move |window, cx| {
-            layouts::remove_named(&name, cx);
-            workspace.update(cx, |it, cx| it.mark(window, cx));
+        menus::close_open(window, cx, move |window, cx| {
+            layouts::ask_to_delete(&name.clone(), window, cx, move |window, cx| {
+                layouts::remove_named(&name, cx);
+                workspace.update(cx, |it, cx| it.mark(window, cx));
+            });
         });
     })
 }
@@ -403,17 +437,38 @@ fn step(now: Option<usize>, count: usize, forward: bool) -> Option<usize> {
 }
 
 /// Moves room between two parts of a split. Nothing when there is none to move.
-fn divide(mut sizes: Vec<Pixels>, own: usize, other: usize, step: Pixels) -> Option<Vec<Pixels>> {
+///
+/// `wanted` has the hidden parts too, and `seen` is what is on the screen.
+fn divide(
+    wanted: &[Pixels],
+    seen: &[Option<Pixels>],
+    own: usize,
+    other: usize,
+    step: Pixels,
+) -> Option<Vec<Pixels>> {
     let least = shape::pixels(LEAST);
-    let (now, beside) = (*sizes.get(own)?, *sizes.get(other)?);
+    let (now, beside) = ((*seen.get(own)?)?, (*seen.get(other)?)?);
     let step = if step > Pixels::ZERO {
         step.min((beside - least).max(Pixels::ZERO))
     } else {
         step.max((least - now).min(Pixels::ZERO))
     };
-    *sizes.get_mut(own)? = now + step;
-    *sizes.get_mut(other)? = beside - step;
-    (step != Pixels::ZERO).then_some(sizes)
+    let before: Pixels = wanted.iter().copied().sum();
+    let mut wanted = wanted.to_vec();
+    for (at, step) in [(own, step), (other, -step)] {
+        let size = wanted.get_mut(at)?;
+        *size = (*size + step).max(least);
+    }
+    let mut excess = wanted.iter().copied().sum::<Pixels>() - before;
+    // The last part stands in the room of the hidden ones, so it can give more than its own.
+    for (size, seen) in wanted.iter_mut().zip(seen) {
+        if seen.is_none() {
+            let gives = excess.min(*size - least).max(Pixels::ZERO);
+            *size -= gives;
+            excess -= gives;
+        }
+    }
+    (step != Pixels::ZERO).then_some(wanted)
 }
 
 #[cfg(test)]
@@ -433,12 +488,23 @@ mod tests {
     #[test]
     fn a_part_takes_room_from_its_neighbour_until_that_is_small() {
         let sizes = |sizes: &[f32]| sizes.iter().copied().map(pixels).collect::<Vec<_>>();
-        let start = sizes(&[200., 120., 300.]);
-        let grown = divide(start.clone(), 0, 1, pixels(32.));
-        assert_eq!(grown, Some(sizes(&[220., 100., 300.])));
-        let smaller = divide(start.clone(), 0, 1, pixels(-32.));
-        assert_eq!(smaller, Some(sizes(&[168., 152., 300.])));
-        assert_eq!(divide(sizes(&[200., 100.]), 0, 1, pixels(32.)), None);
-        assert_eq!(divide(start, 0, 7, pixels(32.)), None);
+        let move_edge = |start: &[f32], other, by| {
+            let start = sizes(start);
+            let seen: Vec<_> = start.iter().copied().map(Some).collect();
+            divide(&start, &seen, 0, other, pixels(by))
+        };
+        let start = [200., 120., 300.];
+        assert_eq!(move_edge(&start, 1, 32.), Some(sizes(&[220., 100., 300.])));
+        assert_eq!(move_edge(&start, 1, -32.), Some(sizes(&[168., 152., 300.])));
+        assert_eq!(move_edge(&[200., 100.], 1, 32.), None);
+        assert_eq!(move_edge(&start, 7, 32.), None);
+    }
+
+    #[test]
+    fn a_part_that_stands_in_the_room_of_a_hidden_one_gives_that_room_too() {
+        let sizes = |sizes: [f32; 3]| sizes.map(pixels);
+        let seen = [Some(pixels(200.)), None, Some(pixels(420.))];
+        let grown = divide(&sizes([200., 310., 110.]), &seen, 0, 2, pixels(32.));
+        assert_eq!(grown, Some(sizes([232., 288., 100.]).to_vec()));
     }
 }

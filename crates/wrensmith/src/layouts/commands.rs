@@ -14,8 +14,8 @@ use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::{ActiveTheme, Disableable, WindowExt, v_flex};
 use gpui_kit::{
-    Action, App, AppContext, Context, Entity, Focusable, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, actions,
+    Action, App, AppContext, ClickEvent, Context, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement, Render, SharedString, Styled, Subscription, Window, actions,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -73,6 +73,14 @@ pub(super) fn add_named(menus: &mut Menus, names: &[SharedString]) {
     }
 }
 
+/// Whether this is the name of the layout of the app, in any language that the app has. The
+/// person can choose another language later.
+fn is_ours(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let mut ours = Text::new("layout.usual").in_every_language();
+    ours.any(|ours| ours.to_lowercase() == name)
+}
+
 /// The field for a name, with what will happen below it.
 struct NameField {
     input: Entity<InputState>,
@@ -91,6 +99,8 @@ impl NameField {
             (Text::new("layout.save.what_it_is"), false)
         } else if name.chars().count() > LONGEST {
             (Text::new("layout.save.too_long"), false)
+        } else if is_ours(&name) {
+            (Text::new("layout.save.taken"), false)
         } else if names(cx).contains(&name) {
             (Text::new("layout.save.replaces"), true)
         } else {
@@ -169,6 +179,7 @@ pub(crate) fn ask_name(
         _changes: cx.observe(&field, |_, _, cx| cx.notify()),
     });
     let save = Rc::new(save);
+    let before = window.focused(cx);
     let is_new = Cell::new(true);
     window.open_dialog(cx, move |dialog, window, cx| {
         if is_new.replace(false) {
@@ -181,6 +192,7 @@ pub(crate) fn ask_name(
             .width(scaled(400., cx))
             .child(field.clone())
             .footer(buttons.clone())
+            .on_close(give_back(before.clone()))
             .on_ok({
                 let (field, save) = (field.clone(), Rc::clone(&save));
                 move |_, window, cx| {
@@ -194,6 +206,20 @@ pub(crate) fn ask_name(
     });
 }
 
+/// Gives the focus back to what had it before a dialog.
+///
+/// GPUI Kit does that itself after the Enter key too, but only at the end of the movement of the
+/// dialog. By then [`keep_focus`](crate::window) gave it to the window.
+pub(crate) fn give_back(
+    before: Option<FocusHandle>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    move |_, window, cx| {
+        if let Some(before) = &before {
+            before.focus(window, cx);
+        }
+    }
+}
+
 /// Asks before a layout is deleted, because that cannot be undone.
 pub(crate) fn ask_to_delete(
     name: &str,
@@ -203,11 +229,13 @@ pub(crate) fn ask_to_delete(
 ) {
     let name = name.to_owned();
     let delete = Rc::new(delete);
+    let before = window.focused(cx);
     window.open_alert_dialog(cx, move |alert, _, cx| {
         let delete = Rc::clone(&delete);
         alert
             .title(Text::new("layout.delete.title").with(&[("name", &name)]))
             .description(SharedString::from(Text::new("layout.delete.text")))
+            .on_close(give_back(before.clone()))
             .width(scaled(400., cx))
             .confirm()
             .ok_text(Text::new("layout.delete.delete"))

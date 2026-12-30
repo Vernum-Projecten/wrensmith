@@ -10,7 +10,7 @@ use gpui_kit::{Context, Edges, Pixels, Size, Window};
 use super::Workspace;
 use crate::bars;
 use crate::layouts::fit::{Room, fit};
-use crate::layouts::shape::{START, pixels};
+use crate::layouts::shape::pixels;
 use crate::panels::Side;
 use crate::theme::{scaled, tab_bar_height};
 
@@ -58,14 +58,40 @@ impl Workspace {
         }
     }
 
+    /// Gives every split the sizes that its shares mean in this window.
+    pub(super) fn divide_splits(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for side in Side::ALL {
+            for split in self.splits(side, cx) {
+                self.area.update(cx, |area, cx| {
+                    area.set_split_sizes(split.node, split.wanted, window, cx);
+                });
+            }
+        }
+    }
+
+    /// Returns the size of a side, or of the middle, when it is open.
+    pub(super) fn extent(&self, side: Side) -> Option<Size<Pixels>> {
+        let (applied, room) = (self.applied?, self.room?.size);
+        let beside = applied.left.unwrap_or_default() + applied.right.unwrap_or_default();
+        let middle = room.width - beside;
+        Some(match side {
+            Side::Left | Side::Right => Size {
+                width: applied.get(side)?,
+                height: room.height,
+            },
+            Side::Bottom => Size {
+                width: middle,
+                height: applied.bottom?,
+            },
+            Side::Middle => Size {
+                width: middle,
+                height: room.height - applied.bottom.unwrap_or(self.strip.get()),
+            },
+        })
+    }
+
     /// Shows what there is room for.
     pub(super) fn arrange(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_empty = !self.has_panels(Side::Middle, cx);
-        if let Some(start) = self.slots.get(START)
-            && start.read(cx).is_shown() != is_empty
-        {
-            start.update(cx, |start, cx| start.show(is_empty, window, cx));
-        }
         let mut sides = self.sides;
         for side in Side::ALL {
             if !self.has_panels(side, cx)
@@ -91,6 +117,7 @@ impl Workspace {
             cx.notify();
         });
         self.applied = Some(fitted);
+        self.room = Some(room);
         self.is_filled = self.is_filling(cx);
         for slot in self.slots.all() {
             let abilities = self.abilities(slot.read(cx).name(), cx);

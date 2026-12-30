@@ -12,6 +12,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::panels::Side;
+use crate::theme::scaled;
 use crate::workspace::Workspace;
 
 /// A narrower window has no room for the name of the layout.
@@ -49,16 +50,26 @@ impl Render for LayoutMenu {
         };
         let workspace = self.workspace.clone();
         button
-            .dropdown_menu(move |menu, _, cx| fill(menu, &workspace, cx))
+            .dropdown_menu(move |menu, window, cx| {
+                // A question that opens from here gives the focus back to where it was before.
+                let menu = match window.focused(cx) {
+                    Some(before) => menu.action_context(before),
+                    None => menu,
+                };
+                fill(menu, &workspace, cx)
+            })
             .anchor(Anchor::TopRight)
     }
 }
 
-/// Offers the layouts, what can be done with them, and the three sides.
+/// Offers the layouts, what can be done with them, the panels and the three sides.
 fn fill(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
     let now = workspace.read(cx).name().cloned();
     let usual = SharedString::from(Text::new("layout.usual"));
-    let menu = menu.menu_with_check(usual, now.is_none(), Box::new(Reset));
+    let menu = menu // As high as there is room for. GPUI Kit scrolls it only when the window is lower.
+        .max_h(scaled(900., cx))
+        .label(Text::new("bar.layouts"))
+        .menu_with_check(usual, now.is_none(), Box::new(Reset));
     let names = layouts::names(cx).into_iter();
     let menu = names.fold(menu, |menu, name| {
         let is_used = now.as_ref() == Some(&name);
@@ -67,18 +78,25 @@ fn fill(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
     let menu = menu
         .separator()
         .menu(Text::new("menu.view.save_layout"), Box::new(Save))
+        .menu(Text::new("menu.view.reset_layout"), Box::new(Reset))
         .menu_with_disabled(
             Text::new("menu.view.delete_layout"),
             Box::new(Delete),
             now.is_none(),
         )
-        .separator();
+        .separator()
+        .label(Text::new("bar.panels"));
+    // The menus of the app show the window in front, and this one shows its own window.
+    let panels = workspace.read(cx).panels(cx).into_iter();
+    let menu = panels.fold(menu, |menu, (toggle, name, is_seen)| {
+        menu.menu_with_check(name, is_seen, Box::new(toggle))
+    });
+    let menu = menu.separator().label(Text::new("bar.sides"));
     let sides = [
         (Side::Left, Text::new("menu.view.left_side")),
         (Side::Right, Text::new("menu.view.right_side")),
         (Side::Bottom, Text::new("menu.view.bottom")),
     ];
-    // The menus of the app show the window in front, and this one shows its own window.
     sides.into_iter().fold(menu, |menu, (side, name)| {
         let state = workspace.read(cx).side_state(side, cx);
         let Some(action) = side.toggle() else {

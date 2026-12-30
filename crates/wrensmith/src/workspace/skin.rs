@@ -4,8 +4,8 @@
 //! The look of the panels. GPUI Kit draws nearly all of it.
 //!
 //! We add four things: our own views instead of the message about a panel that the app does
-//! not have, a middle without tabs when it is empty, dragging the only panel of a side, and a
-//! closed bottom that is as high as its tabs at every text size.
+//! not have, commands that work while a tab has the focus, dragging the only panel of a side,
+//! and a closed bottom that is as high as its tabs at every text size.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -97,15 +97,21 @@ impl DockAreaRenderer for Skin {
     }
 
     fn tab_group_renderer(&self) -> Rc<dyn TabGroupRenderer> {
-        Rc::new(Tabs(self.kit.tab_group_renderer()))
+        Rc::new(Tabs {
+            kit: self.kit.tab_group_renderer(),
+            slots: self.slots.clone(),
+        })
     }
 }
 
-struct Tabs(Rc<dyn TabGroupRenderer>);
+struct Tabs {
+    kit: Rc<dyn TabGroupRenderer>,
+    slots: Slots,
+}
 
 impl TabGroupRenderer for Tabs {
     fn frame(&self, group: &TabGroupContext, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        self.0.frame(group, window, cx)
+        self.kit.frame(group, window, cx)
     }
 
     fn content_frame(
@@ -114,7 +120,7 @@ impl TabGroupRenderer for Tabs {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
-        self.0.content_frame(group, window, cx)
+        self.kit.content_frame(group, window, cx)
     }
 
     fn render_tab_bar(
@@ -124,48 +130,25 @@ impl TabGroupRenderer for Tabs {
         cx: &mut App,
     ) -> AnyElement {
         let shown = group.active_panel();
-        if shown.is_none_or(|panel| panel.panel_name(cx) == shape::START) {
+        let slot = shown.and_then(|panel| self.slots.find(panel.panel_id(cx)));
+        let Some(slot) = slot else {
             return Empty.into_any_element();
-        }
-        if group.is_zoomed() {
-            return filled(group, window, cx);
-        }
-        let tabs = self.0.render_tab_bar(group, window, cx);
-        if group.is_draggable() || group.is_collapsed() {
-            return tabs;
-        }
-        // NOTE: gpui-base 1.2.0, `TabGroup::is_last_panel`: GPUI Kit does not let the last
-        // panel of a side go. Ours can, because an empty side closes and the middle has a view.
-        let active = group.active_panel().map(|panel| panel.panel_id(cx));
-        let index = group
-            .panels()
-            .iter()
-            .position(|panel| Some(panel.panel_id(cx)) == active);
-        let Some(drag) = index.and_then(|index| group.drag_panel(index, cx)) else {
-            return tabs;
         };
-        let title = shown.and_then(|panel| PanelHandle::of(panel).and_then(|it| it.tab_name(cx)));
-        // The tab keeps the press of the mouse to itself, so this lies on top of it. It hides
-        // nothing below it, and leaves the buttons at the end alone.
-        let handle = div()
-            .id("only-tab")
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .inset_s(Pixels::ZERO, cx)
-            .inset_e(rems(BUTTONS), cx)
-            .on_drag(drag, move |drag: &DragPanel, offset, _, cx| {
-                cx.stop_propagation();
-                drag.set_drag_offset(offset);
-                cx.new(|_| Dragged(title.clone().unwrap_or_default()))
-            });
-        div()
+        let tabs = if group.is_zoomed() {
+            filled(group, window, cx)
+        } else {
+            let tabs = self.kit.render_tab_bar(group, window, cx);
+            only_tab(group, tabs, cx)
+        };
+        let slot = slot.read(cx);
+        // The focus can be on a tab, and then a command means the panel in front.
+        slot.handle(div().id("tabs"))
+            .track_focus(slot.tabs())
             .relative()
             .flex()
             .flex_col()
             .flex_shrink_0()
             .child(tabs)
-            .child(handle)
             .into_any_element()
     }
 
@@ -176,7 +159,7 @@ impl TabGroupRenderer for Tabs {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
-        self.0.render_active_panel(panel, group, window, cx)
+        self.kit.render_active_panel(panel, group, window, cx)
     }
 
     fn render_drop_indicator(
@@ -185,7 +168,7 @@ impl TabGroupRenderer for Tabs {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
-        self.0.render_drop_indicator(indicator, window, cx)
+        self.kit.render_drop_indicator(indicator, window, cx)
     }
 
     fn render_empty(
@@ -194,8 +177,47 @@ impl TabGroupRenderer for Tabs {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
-        self.0.render_empty(group, window, cx)
+        self.kit.render_empty(group, window, cx)
     }
+}
+
+/// Lets a person drag the only tab of a side.
+///
+/// NOTE: gpui-base 1.2.0, `TabGroup::is_last_panel`: GPUI Kit does not let the last panel of a
+/// side go. Ours can, because an empty side closes and the middle has a view for it.
+fn only_tab(group: &TabGroupContext, tabs: AnyElement, cx: &App) -> AnyElement {
+    let shown = group.active_panel();
+    if group.is_draggable() || group.is_collapsed() {
+        return tabs;
+    }
+    let front = shown.map(|panel| panel.panel_id(cx));
+    let mut panels = group.panels().iter();
+    let index = panels.position(|panel| Some(panel.panel_id(cx)) == front);
+    let Some(drag) = index.and_then(|index| group.drag_panel(index, cx)) else {
+        return tabs;
+    };
+    let title = shown.and_then(|panel| PanelHandle::of(panel).and_then(|it| it.tab_name(cx)));
+    // The tab keeps the press of the mouse to itself, so this lies on top of it. It hides
+    // nothing below it, and leaves the buttons at the end alone.
+    let handle = div()
+        .id("only-tab")
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .inset_s(Pixels::ZERO, cx)
+        .inset_e(rems(BUTTONS), cx)
+        .on_drag(drag, move |drag: &DragPanel, offset, _, cx| {
+            cx.stop_propagation();
+            drag.set_drag_offset(offset);
+            cx.new(|_| Dragged(title.clone().unwrap_or_default()))
+        });
+    div()
+        .relative()
+        .flex()
+        .flex_col()
+        .child(tabs)
+        .child(handle)
+        .into_any_element()
 }
 
 /// Draws the tabs of a group that fills the window.

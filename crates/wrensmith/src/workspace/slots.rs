@@ -12,7 +12,7 @@ use gpui_kit::{App, AppContext, Entity, WeakEntity, Window};
 use super::Workspace;
 use super::slot::{Slot, What};
 use crate::layouts::shape;
-use crate::panels::{Content, PanelKind};
+use crate::panels::PanelKind;
 
 /// The places for panels of one window, by the name of the panel.
 ///
@@ -22,20 +22,14 @@ pub(super) struct Slots(Rc<Inner>);
 
 struct Inner {
     kinds: Vec<PanelKind>,
-    start: Content,
     workspace: WeakEntity<Workspace>,
     known: RefCell<BTreeMap<String, Entity<Slot>>>,
 }
 
 impl Slots {
-    pub(super) fn new(
-        kinds: Vec<PanelKind>,
-        start: Content,
-        workspace: WeakEntity<Workspace>,
-    ) -> Self {
+    pub(super) fn new(kinds: Vec<PanelKind>, workspace: WeakEntity<Workspace>) -> Self {
         Self(Rc::new(Inner {
             kinds,
-            start,
             workspace,
             known: RefCell::default(),
         }))
@@ -70,7 +64,6 @@ impl Slots {
             let kind = self.0.kinds.iter().find(|kind| kind.name() == name);
             let what = match kind {
                 Some(kind) => What::Panel(kind.clone()),
-                None if name == shape::START => What::Start(self.0.start.clone()),
                 None => What::Gone(state.clone()),
             };
             let slot = cx.new(|cx| Slot::new(what, self.0.workspace.clone(), cx));

@@ -29,7 +29,7 @@ use gpui_kit::{
 };
 use wrensmith_project::layout::{Layout, LayoutOwner};
 
-use crate::layouts::fit::{Fitted, Sides, Wanted};
+use crate::layouts::fit::{Fitted, Room, Sides, Wanted};
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Known};
 use crate::panels::{Content, PanelKind, Side};
@@ -48,12 +48,16 @@ pub(crate) struct Workspace {
     name: Option<SharedString>,
     area: Entity<DockArea>,
     slots: Slots,
+    /// Stands in the middle when no panel does.
+    start: Content,
     /// The height of the tabs of the closed bottom.
     strip: Rc<Cell<Pixels>>,
     /// What the person wants of the sides, also when there is no room for it.
     sides: Sides,
     /// What the window has now. A difference comes from the mouse.
     applied: Option<Fitted>,
+    /// What the panels share.
+    room: Option<Room>,
     /// One group of panels fills the window.
     is_filled: bool,
     /// A person carries a panel through the window.
@@ -87,7 +91,7 @@ impl Workspace {
             .clone()
             .filter(|name| layouts::named(name, cx).is_some());
         let is_forgotten = name != known_name;
-        let slots = Slots::new(kinds, start, cx.weak_entity());
+        let slots = Slots::new(kinds, cx.weak_entity());
         let strip = Rc::new(Cell::new(Pixels::ZERO));
         let mut look = None;
         let area = cx.new(|cx| {
@@ -111,6 +115,7 @@ impl Workspace {
             name: name.map(SharedString::from),
             sides: wanted(&Arrangement::default()),
             applied: None,
+            room: None,
             is_filled: false,
             drags: false,
             saved: None,
@@ -133,8 +138,12 @@ impl Workspace {
             ],
             area,
             slots,
+            start,
             strip,
         };
+        // We draw the empty middle ourselves.
+        this.area
+            .update(cx, |area, cx| area.set_center_emptiable(true, window, cx));
         this.load(state, window, cx);
         // The file still has the name that is gone.
         this.saved = this.layout(cx).filter(|_| !is_forgotten);
@@ -161,6 +170,7 @@ impl Workspace {
             tracing::error!(%error, "a layout was not used");
         }
         self.arrange(window, cx);
+        self.divide_splits(window, cx);
     }
 
     /// Returns the layout as the files keep it: with the sizes that the person wants.

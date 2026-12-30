@@ -98,6 +98,8 @@ layout:
     save: "Save"
     what_it_is: "You can use it in every project."
     replaces: "This replaces the layout with the same name."
+    # This is the name of the layout that comes with the app, such as Default.
+    taken: "The layout of the app has this name. Choose another one."
     too_long: "This name is too long. Use at most 40 letters."
   delete:
     title: "Delete the layout %{name}?"
@@ -107,12 +109,17 @@ layout:
     title: "Your layouts were not saved"
     what_to_do: "Look whether the disk is full, and whether you can write in your own folders."
     newer: "A newer Wrensmith made the file with your layouts, so this one does not change it."
+    until_the_end: "They count until you quit Wrensmith."
 
 # The bars at the top and the bottom of the main window.
 bar:
   find: "Find a command"
   # %{name} is the name of a layout, such as Default.
   layout: "Layout: %{name}"
+  # The headings in the menu of that button.
+  layouts: "Layouts"
+  panels: "Panels"
+  sides: "Sides"
 
 palette:
   placeholder: "Find a command"
@@ -121,6 +128,10 @@ palette:
   # The keys Enter and Escape.
   enter: "Enter runs it"
   escape: "Escape closes"
+  escape_clears: "Escape clears the words"
+  # What a screen reader says. %{name} is a command, such as Strong contrast.
+  is_on: "%{name}, on"
+  not_now: "%{name}, not possible now"
 
 about:
   title: "About Wrensmith"

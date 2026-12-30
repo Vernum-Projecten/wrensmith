@@ -11,23 +11,24 @@ mod search;
 mod tests;
 
 use std::cell::Cell;
+use std::rc::Rc;
 
-use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::command::{Command, CommandItem, CommandState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::live_region::LiveRegion;
-use gpui_kit::component::{
-    ActiveTheme, Disableable, Icon, IconName, IndexPath, Sizable, WindowExt, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme, IndexPath, Sizable, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    Action, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, ParentElement,
-    Pixels, Render, SharedString, Styled, WeakEntity, Window, actions, div,
+    Action, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
+    IntoElement, ParentElement, Pixels, Render, Role, SharedString, StatefulInteractiveElement,
+    Styled, WeakEntity, Window, actions, div, rems,
 };
 
 use crate::language::Text;
-use crate::menus::{MenuName, Menus, Place, WINDOW_CONTEXT};
+use crate::layouts;
+use crate::menus::{self, MenuName, Menus, Place, WINDOW_CONTEXT};
 use crate::theme::{TextSizes, scaled};
 use search::Words;
 
@@ -47,6 +48,13 @@ pub(crate) fn add_items(menus: &mut Menus) {
         "mod-shift-p",
     );
 }
+
+/// The space of a row of GPUI Kit above and below what we draw in it, in root sizes.
+const ROW_ABOVE: f32 = 0.375;
+/// The same at its sides.
+const ROW_BESIDE: f32 = 0.5;
+/// The mark behind a command that is on, with the space before it.
+const CHECK: f32 = 1.375;
 
 /// One command, as it was when the palette opened.
 struct Entry {
@@ -89,6 +97,8 @@ struct Palette {
     entries: Vec<Entry>,
     /// The entries that fit what was typed, in the order of the list.
     found: Vec<usize>,
+    /// The place of the chosen row. The rows read it while they are drawn.
+    selected: Rc<Cell<usize>>,
     /// Had the focus before, so the command acts on it.
     before: FocusHandle,
 }
@@ -103,6 +113,7 @@ impl Palette {
         });
         can.extend(cannot);
         self.found = can;
+        self.selected.set(0);
         cx.notify();
     }
 
@@ -111,7 +122,7 @@ impl Palette {
             .found
             .get(index.row)
             .and_then(|at| self.entries.get(*at));
-        let Some(entry) = entry else {
+        let Some(entry) = entry.filter(|entry| entry.is_available) else {
             return;
         };
         let (action, before) = (entry.action.boxed_clone(), self.before.clone());
@@ -122,21 +133,50 @@ impl Palette {
         });
     }
 
-    fn item(&self, index: usize) -> Option<CommandItem> {
-        let entry = self.entries.get(index)?;
+    /// Draws the entry at a place in the list.
+    fn item(&self, index: usize, entry: usize) -> Option<CommandItem> {
+        let entry = self.entries.get(entry)?;
         let (name, place) = (entry.name.clone(), entry.place.clone());
         let (keys, is_checked) = (entry.keys.clone(), entry.is_checked);
         let is_available = entry.is_available;
+        // The label is what a screen reader says. GPUI Kit does not tell it about the mark.
+        let label = match (is_available, is_checked) {
+            (false, _) => Text::new("palette.not_now").with(&[("name", &name)]),
+            (true, true) => Text::new("palette.is_on").with(&[("name", &name)]),
+            (true, false) => name.clone(),
+        };
+        let selected = Rc::clone(&self.selected);
+        // A row that GPUI Kit calls disabled is out of reach for the arrow keys.
         let item = CommandItem::new()
-            .label(name.clone())
+            .label(label)
             .checked(is_checked)
-            .disabled(!is_available)
             .child(move |_, cx| {
                 h_flex()
                     .flex_row_dir(cx)
+                    .relative()
                     .w_full()
                     .gap_2()
                     .text_normal()
+                    .when(!is_available, |this| {
+                        this.text_color(cx.theme().muted_foreground)
+                    })
+                    // GPUI Kit draws the chosen row in the grey of a menu. This lies over that
+                    // row, up to its edges.
+                    .when(selected.get() == index, |this| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .top(-rems(ROW_ABOVE))
+                                .bottom(-rems(ROW_ABOVE))
+                                .inset_s(-rems(ROW_BESIDE), cx)
+                                .inset_e(
+                                    -rems(ROW_BESIDE + if is_checked { CHECK } else { 0. }),
+                                    cx,
+                                )
+                                .rounded(cx.theme().radius)
+                                .bg(cx.theme().list_active),
+                        )
+                    })
                     .child(
                         div()
                             .flex()
@@ -152,9 +192,6 @@ impl Palette {
                                     .child(place.clone()),
                             ),
                     )
-                    .when(is_checked, |this| {
-                        this.child(Icon::new(IconName::Check).small().flex_shrink_0())
-                    })
                     .children(keys.clone().map(|keys| div().flex_shrink_0().child(keys)))
             });
         Some(item)
@@ -163,9 +200,14 @@ impl Palette {
 
 impl Render for Palette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let items: Vec<_> = self.found.iter().filter_map(|at| self.item(*at)).collect();
+        let found = self.found.iter().enumerate();
+        let items: Vec<_> = found
+            .filter_map(|(index, entry)| self.item(index, *entry))
+            .collect();
+        let selected = Rc::clone(&self.selected);
+        let list = self.list.clone();
         let (typed, confirmed) = (cx.weak_entity(), cx.weak_entity());
-        Command::new(&self.list)
+        let command = Command::new(&self.list)
             .large()
             .bordered(false)
             .rounded(cx.theme().radius_lg)
@@ -177,6 +219,7 @@ impl Render for Palette {
             .on_query(move |query, _, cx| {
                 update(&typed, cx, |this, cx| this.search(query, cx));
             })
+            .on_select(move |index, _, _| selected.set(index.row))
             .on_confirm(move |index, window, cx| {
                 update(&confirmed, cx, |this, cx| this.run(index, window, cx));
             })
@@ -194,7 +237,12 @@ impl Render for Palette {
                             .text_color(cx.theme().muted_foreground),
                     )
             })
-            .footer(|_, _, cx| {
+            .footer(|state, _, cx| {
+                let escape = if state.query(cx).is_empty() {
+                    Text::new("palette.escape")
+                } else {
+                    Text::new("palette.escape_clears")
+                };
                 h_flex()
                     .flex_row_dir(cx)
                     .flex_wrap()
@@ -206,8 +254,22 @@ impl Render for Palette {
                     .text_small()
                     .text_color(cx.theme().muted_foreground)
                     .child(SharedString::from(Text::new("palette.enter")))
-                    .child(SharedString::from(Text::new("palette.escape")))
+                    .child(SharedString::from(escape))
+            });
+        // The dialog of GPUI Kit has a name only when it shows a title.
+        div()
+            .id("palette")
+            .test_support()
+            .role(Role::Search)
+            .aria_label(Text::new("palette.placeholder"))
+            // A click that runs nothing takes the focus away from the field.
+            .capture_any_mouse_down(move |_, window, cx| {
+                let list = list.clone();
+                window.defer(cx, move |window, cx| {
+                    list.focus_handle(cx).focus(window, cx);
+                });
             })
+            .child(command)
     }
 }
 
@@ -232,6 +294,11 @@ fn top(window: &Window, cx: &App) -> Pixels {
 
 /// Opens the palette over the window. `home` counts when nothing has the focus.
 pub(crate) fn open(home: &FocusHandle, window: &mut Window, cx: &mut App) {
+    let home = home.clone();
+    menus::close_open(window, cx, move |window, cx| show(&home, window, cx));
+}
+
+fn show(home: &FocusHandle, window: &mut Window, cx: &mut App) {
     let before = window.focused(cx).unwrap_or_else(|| home.clone());
     let list = cx.new(|cx| CommandState::new(window, cx));
     let palette = cx.new(|cx| {
@@ -239,12 +306,14 @@ pub(crate) fn open(home: &FocusHandle, window: &mut Window, cx: &mut App) {
             list: list.clone(),
             entries: entries(&before, window, cx),
             found: Vec::new(),
-            before,
+            selected: Rc::default(),
+            before: before.clone(),
         };
         palette.search("", cx);
         palette
     });
     let is_new = Cell::new(true);
+    let give_back = Rc::new(layouts::give_back(Some(before)));
     window.open_dialog(cx, move |dialog, window, cx| {
         if is_new.replace(false) {
             list.focus_handle(cx).focus(window, cx);
@@ -252,6 +321,10 @@ pub(crate) fn open(home: &FocusHandle, window: &mut Window, cx: &mut App) {
         let palette = palette.clone();
         dialog
             .close_button(false)
+            .on_close({
+                let give_back = Rc::clone(&give_back);
+                move |event, window, cx| give_back(event, window, cx)
+            })
             .p_0()
             .width(scaled(720., cx))
             .margin_top(top(window, cx))

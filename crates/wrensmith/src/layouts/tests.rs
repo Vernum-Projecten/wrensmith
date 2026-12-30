@@ -7,7 +7,7 @@ use proptest::prelude::*;
 use serde_json::json;
 
 use super::fit::{Fitted, Room, Sides, Wanted, fit};
-use super::shape::{START, complete, pixels, to_keep, usual_size};
+use super::shape::{complete, pixels, to_keep, usual_size};
 use crate::panels::tests::kinds;
 use crate::panels::{PanelKind, Side};
 
@@ -67,7 +67,7 @@ fn the_layout_of_the_app_has_every_panel_at_its_side() {
         sides(&state),
         [
             vec!["scene"],
-            vec!["view", START],
+            vec!["view"],
             vec!["assets", "console"],
             vec!["inspector", "agent"],
         ]
@@ -87,13 +87,13 @@ fn a_panel_of_another_version_keeps_its_place_and_a_new_one_gets_one() {
     }));
     assert_eq!(
         names(&state.center),
-        ["view", "old", "inspector", "console", START]
+        ["view", "old", "inspector", "console"]
     );
     assert_eq!(sides(&state)[0], ["scene"]);
     assert_eq!(sides(&state)[3], ["agent"]);
     let bottom = state.bottom_dock.unwrap();
     assert_eq!((bottom.size(), bottom.open()), (pixels(240.), false));
-    let first = &state.center.children[0].children[0];
+    let first = &state.center.children[0];
     assert_eq!(first.info.active_index(), Some(2));
 }
 
@@ -102,7 +102,7 @@ fn what_makes_no_sense_is_left_out() {
     let state = read(json!({
         "center": split(
             &[
-                tabs(&["view", "", "view", START, "assets"], 4),
+                tabs(&["view", "", "view", "assets"], 3),
                 split(&[tabs(&[], 7), tabs(&["console"], 9)], &[]),
                 json!({"panel_name": "loose", "children": [], "info": {"panel": null}}),
             ],
@@ -117,8 +117,8 @@ fn what_makes_no_sense_is_left_out() {
             "placement": "right", "size": 200.0, "open": true,
         },
     }));
-    assert_eq!(names(&state.center), ["view", "assets", "console", START]);
-    let first = &state.center.children[0].children[0];
+    assert_eq!(names(&state.center), ["view", "assets", "console"]);
+    let first = &state.center.children[0];
     assert_eq!(first.info.active_index(), Some(1), "assets was in front");
     let left = state.left_dock.as_ref().unwrap();
     assert_eq!(left.placement(), Side::Left.placement());

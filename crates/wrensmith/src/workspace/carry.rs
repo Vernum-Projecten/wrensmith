@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Places to drop a panel on a side that shows none.
+//! What the window draws around its panels: the middle when it has none, and places to drop a
+//! panel on a side that shows none.
 //!
 //! GPUI Kit takes a panel only where another one is. A side that is empty or closed has none, so
 //! while a person carries a panel, the window makes room at that edge for a place to drop it.
@@ -11,8 +12,8 @@ use gpui_kit::component::dock::DragPanel;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
-    AnyElement, Context, DragMoveEvent, InteractiveElement, IntoElement, ParentElement, Render,
-    Styled, Window, div,
+    AnyElement, App, Context, DragMoveEvent, InteractiveElement, IntoElement, ParentElement,
+    Render, Styled, Window, div,
 };
 
 use super::Workspace;
@@ -46,14 +47,50 @@ impl Workspace {
             .border_color(cx.theme().drag_border)
             .bg(cx.theme().tab_bar)
             .drag_over::<DragPanel>(|this, _, _, cx| this.bg(cx.theme().drop_target))
-            .on_drop(cx.listener(move |this, drag: &DragPanel, window, cx| {
-                this.drags = false;
-                if let Some(slot) = this.slots.find(drag.panel()) {
-                    let name = slot.read(cx).name();
-                    this.move_to(name, side, window, cx);
-                }
+            .on_drop(cx.listener(move |this, drag, window, cx| {
+                this.take(drag, side, window, cx);
             }));
         Some(place.into_any_element())
+    }
+}
+
+impl Workspace {
+    /// Whether the middle has nothing else to show.
+    pub(super) fn shows_start(&self, cx: &App) -> bool {
+        !self.is_filled && !self.has_panels(Side::Middle, cx)
+    }
+
+    /// Draws the empty middle over the place that the dock keeps for it.
+    fn middle(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let applied = self.applied.filter(|_| self.shows_start(cx))?;
+        let middle = div()
+            .id("empty-middle")
+            .absolute()
+            .top_0()
+            .bottom(applied.bottom.unwrap_or(self.strip.get()))
+            .inset_s(applied.left.unwrap_or_default(), cx)
+            .inset_e(applied.right.unwrap_or_default(), cx)
+            .child(self.start.view.clone())
+            .child(
+                div()
+                    .id("drop-middle")
+                    .absolute()
+                    .inset_0()
+                    .drag_over::<DragPanel>(|this, _, _, cx| this.bg(cx.theme().drop_target))
+                    .on_drop(cx.listener(|this, drag, window, cx| {
+                        this.take(drag, Side::Middle, window, cx);
+                    })),
+            );
+        Some(middle.into_any_element())
+    }
+
+    /// Moves the panel that a person drops to a side.
+    fn take(&mut self, drag: &DragPanel, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.drags = false;
+        if let Some(slot) = self.slots.find(drag.panel()) {
+            let name = slot.read(cx).name();
+            self.move_to(name, side, window, cx);
+        }
     }
 }
 
@@ -76,7 +113,15 @@ impl Render for Workspace {
                     .min_h_0()
                     .w_full()
                     .children(self.place(Side::Left, cx))
-                    .child(div().flex_1().min_w_0().h_full().child(self.area.clone()))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.area.clone())
+                            .children(self.middle(cx)),
+                    )
                     .children(self.place(Side::Right, cx)),
             )
             .children(self.place(Side::Bottom, cx))

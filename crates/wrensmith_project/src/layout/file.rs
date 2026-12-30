@@ -10,11 +10,11 @@ use super::named::{self, NamedLayout};
 use crate::document::{self, BrokenReason, ChangeError, Changed, Edit, Format, Found, formats};
 use crate::folders::Folders;
 use crate::path::ProjectRoot;
-use crate::save::{Access, ChangeLock, StillHeld};
+use crate::save::{Access, ChangeLock, Held, StillHeld};
 use crate::settings::projects::file_name;
 
 /// The name in a file for the panels, as the interface writes them.
-pub(super) const PANELS: &str = "panels";
+pub(crate) const PANELS: &str = "panels";
 
 /// The name in a file for the name of a layout.
 pub(super) const NAME: &str = "name";
@@ -113,16 +113,26 @@ impl LayoutFiles {
     /// Returns an error when the file is from a newer version, or cannot be read or saved.
     pub fn save(&self, owner: &LayoutOwner, layout: &Layout) -> Result<Changed, ChangeError> {
         self.change(&self.path(owner), formats::LAYOUT, &|document| {
-            if let LayoutOwner::Project(root) = owner {
-                document.insert("project", value(root.readable()));
-            }
-            match &layout.name {
-                Some(name) => drop(document.insert(NAME, value(name.as_str()))),
-                None => drop(document.remove(NAME)),
-            }
-            document.insert(PANELS, value(layout.panels.as_str()));
+            write(document, owner, layout);
             Ok(())
         })
+    }
+
+    /// The same as [`save`](Self::save), for a file whose panels the interface could not use. It
+    /// copies the old file aside first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read, copied or
+    /// saved.
+    pub fn replace(&self, owner: &LayoutOwner, layout: &Layout) -> Result<Changed, ChangeError> {
+        let path = self.path(owner);
+        let _held = self.hold(&path)?;
+        let edit = |document: &mut DocumentMut| {
+            write(document, owner, layout);
+            Ok(())
+        };
+        document::change_unusable(&path, formats::LAYOUT, Access::OnlyUser, &edit)
     }
 
     /// Reads the layouts with a name, in the order of the alphabet.
@@ -147,6 +157,22 @@ impl LayoutFiles {
         })
     }
 
+    /// The same as [`save_named`](Self::save_named), for a name whose panels the interface could
+    /// not use. It copies the old file aside first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the file is from a newer version, or cannot be read, copied or
+    /// saved.
+    pub fn replace_named(&self, layout: &NamedLayout) -> Result<Changed, ChangeError> {
+        let _held = self.hold(&self.named)?;
+        let edit = |document: &mut DocumentMut| {
+            named::write(document, layout);
+            Ok(())
+        };
+        document::change_unusable(&self.named, formats::NAMED_LAYOUTS, Access::OnlyUser, &edit)
+    }
+
     /// Removes the layout with this name, when there is one.
     ///
     /// # Errors
@@ -160,9 +186,13 @@ impl LayoutFiles {
     }
 
     fn change(&self, path: &Path, format: Format, edit: &Edit<'_>) -> Result<Changed, ChangeError> {
-        let held = self.lock.hold();
-        let _held = held.map_err(|StillHeld| ChangeError::Busy(path.to_owned()))?;
+        let _held = self.hold(path)?;
         document::change(path, format, Access::OnlyUser, edit)
+    }
+
+    fn hold(&self, path: &Path) -> Result<Held<'_>, ChangeError> {
+        let held = self.lock.hold();
+        held.map_err(|StillHeld| ChangeError::Busy(path.to_owned()))
     }
 
     fn path(&self, owner: &LayoutOwner) -> PathBuf {
@@ -175,6 +205,17 @@ impl LayoutFiles {
             }
         }
     }
+}
+
+fn write(document: &mut DocumentMut, owner: &LayoutOwner, layout: &Layout) {
+    if let LayoutOwner::Project(root) = owner {
+        document.insert("project", value(root.readable()));
+    }
+    match &layout.name {
+        Some(name) => drop(document.insert(NAME, value(name.as_str()))),
+        None => drop(document.remove(NAME)),
+    }
+    document.insert(PANELS, value(layout.panels.as_str()));
 }
 
 fn read(path: &Path, format: Format) -> Result<Option<DocumentMut>, LayoutError> {

@@ -3,13 +3,13 @@
 
 //! Reading and saving layouts, always away from the interface thread.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_channel::{Receiver, Sender};
 use wrensmith_project::layout::{Layout, LayoutError, LayoutFiles, LayoutOwner, NamedLayout};
-use wrensmith_project::{ChangeError, Folders};
+use wrensmith_project::{ChangeError, Changed, Folders};
 
 use super::shape::Arrangement;
 use crate::saving::Inbox;
@@ -41,6 +41,14 @@ pub(super) struct Files {
     wanted: Inbox<Job>,
     /// Could not be written. The next job tries again, and so does the end of the app.
     failed: Mutex<Windows>,
+    /// What a file had and this app could not use. It is copied before it is replaced.
+    unusable: Mutex<Unusable>,
+}
+
+#[derive(Debug, Default)]
+struct Unusable {
+    windows: BTreeSet<String>,
+    named: BTreeSet<String>,
 }
 
 impl Files {
@@ -49,6 +57,7 @@ impl Files {
             disk: LayoutFiles::new(folders),
             wanted: Inbox::new(),
             failed: Mutex::default(),
+            unusable: Mutex::default(),
         }
     }
 
@@ -75,7 +84,7 @@ impl Files {
                     }
                     Job::Named(change, told) => {
                         let done = match change {
-                            Change::Save(layout) => self.disk.save_named(&layout),
+                            Change::Save(layout) => self.save_named(&layout),
                             Change::Remove(name) => self.disk.remove_named(&name),
                         };
                         // Nobody listens any more when the app ends.
@@ -86,7 +95,7 @@ impl Files {
             for (key, (owner, layout)) in windows {
                 // NOTE: no specification governs this: our own design. Panels that are not
                 // where they were next time are no reason to disturb a person.
-                if let Err(error) = self.disk.save(&owner, &layout) {
+                if let Err(error) = self.save(&owner, &layout) {
                     tracing::warn!(reason = reason(&error), "a layout was not saved");
                     // A file of a newer version stays as it is, however often we try.
                     if !matches!(error, ChangeError::Newer { .. }) {
@@ -95,6 +104,30 @@ impl Files {
                 }
             }
         });
+    }
+
+    fn save(&self, owner: &LayoutOwner, layout: &Layout) -> Result<(), ChangeError> {
+        let key = key(owner);
+        if self.unusable().windows.contains(&key) {
+            self.disk.replace(owner, layout)?;
+            self.unusable().windows.remove(&key);
+        } else {
+            self.disk.save(owner, layout)?;
+        }
+        Ok(())
+    }
+
+    fn save_named(&self, layout: &NamedLayout) -> Result<Changed, ChangeError> {
+        if !self.unusable().named.contains(&layout.name) {
+            return self.disk.save_named(layout);
+        }
+        let changed = self.disk.replace_named(layout)?;
+        self.unusable().named.remove(&layout.name);
+        Ok(changed)
+    }
+
+    fn unusable(&self) -> MutexGuard<'_, Unusable> {
+        self.unusable.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn failed(&self) -> MutexGuard<'_, Windows> {
@@ -112,6 +145,7 @@ impl Files {
         };
         let Some(state) = parse(&layout.panels) else {
             tracing::warn!("the panels of a layout cannot be read");
+            self.unusable().windows.insert(key(owner));
             return None;
         };
         Some((layout.name, state))
@@ -125,6 +159,7 @@ impl Files {
             let works = parse(&layout.panels).is_some();
             if !works {
                 tracing::warn!("a layout with a name cannot be read");
+                self.unusable().named.insert(layout.name.clone());
             }
             works
         });
