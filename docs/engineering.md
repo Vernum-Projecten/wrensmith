@@ -46,6 +46,7 @@ flowchart TB
   PRJ["wrensmith_project"]
   PROC["wrensmith_process"]
   BUILD["wrensmith_build"]
+  GIT["wrensmith_git"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -70,6 +71,11 @@ flowchart TB
   APP --> BUILD
   BUILD --> PROC
   BUILD --> PRJ
+  APP --> GIT
+  GIT --> BUILD
+  GIT --> LINK
+  GIT --> PROC
+  GIT --> PRJ
   TERM --> PROC
   AG --> PROC
   LSP --> PROC
@@ -87,6 +93,9 @@ flowchart TB
 - `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
   and the build of a game. A function that runs something in a project takes a
   `TrustedProject`, which only an answer of the user gives.
+- `wrensmith_git` works with the repository of a project, through the Git of the computer. Nothing else
+  runs Git over the files of a project, because each command needs the care of
+  [ADR 0035](adr/0035-git-in-the-app.md).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
