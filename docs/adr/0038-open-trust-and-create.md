@@ -95,7 +95,7 @@ folder. It left open what happens when the files change afterwards.
     project, as `git init --separate-git-dir` makes it.
 13. **A repository inside the project that no file names cannot be found without Git.** Git can run its
     `core.fsmonitor`. `git add -A` does, also with `diff.ignoreSubmodules=all`. With a separate store, as in
-    [ADR 0007](0007-checkpoints-with-git.md), it does so from the second time on. Leaving submodules out
+    [ADR 0007](0007-git-checkpoints.md), it does so from the second time on. Leaving submodules out
     of the settings is therefore no protection. The command itself has to leave such a folder out, as
     in `git add -A -- . ':(exclude)folder'`. Every part of the app that runs Git over the files of a
     project has to do that, and to prove it with a test.
