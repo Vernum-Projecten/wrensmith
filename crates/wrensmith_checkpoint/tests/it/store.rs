@@ -315,6 +315,26 @@ fn a_broken_file_is_told() -> Answer {
     Ok(())
 }
 
+/// Somebody looked at the store, and the system left a file of its own in each folder.
+#[test]
+fn a_strange_file_in_the_store_stops_nothing() -> Answer {
+    let world = World::new()?;
+    let checkpoints = world.open()?;
+    world.write("large", vec![1; 400_000])?;
+    checkpoints.record(asked("one"), &quiet())?;
+    let store = world.store()?;
+    for folder in ["", "files", "packs", "checkpoints", "unfinished"] {
+        fs::write(store.join(folder).join(".DS_Store"), "")?;
+    }
+    fs::write(world.stores_folder()?.join(".DS_Store"), "")?;
+    world.write("large", vec![2; 400_000])?;
+    let made = world.record()?;
+    checkpoints.clean_up(Rule { days: 0, newest: 1 }, later(), &quiet())?;
+    assert_eq!(ids(&checkpoints)?, [made.id]);
+    assert!(checkpoints.bytes()? < 500_000);
+    Ok(())
+}
+
 /// Small files of several checkpoints stand together, and the room of the old ones comes free as well.
 #[test]
 fn the_room_of_small_files_comes_free() -> Answer {

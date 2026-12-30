@@ -23,6 +23,10 @@ impl Contents {
         let names: BTreeSet<String> = needed.iter().map(ToString::to_string).collect();
         let mut done = 0_u64;
         for folder in entries(&self.folder.join("files"))? {
+            // The Finder leaves files such as `.DS_Store` wherever somebody looks.
+            if !folder.is_dir() {
+                continue;
+            }
             for path in entries(&folder)? {
                 work.check()?;
                 work.tell(Step::Cleaning, done, None);
