@@ -21,6 +21,12 @@ pub enum StoreError {
     /// The folder of the project cannot be read, so there is nothing to record.
     #[error("the folder of the project cannot be read")]
     Project(#[source] io::Error),
+    /// The folder of the project went away while it was read, or another one took its place.
+    #[error("the folder of the project went away")]
+    ProjectMoved,
+    /// Somebody else uses these checkpoints by now. Look for them again.
+    #[error("the checkpoints belong to another project now")]
+    Taken,
     /// The system refused something in the folder with the checkpoints.
     #[error("{} cannot be used", .path.display())]
     Store {
@@ -78,6 +84,9 @@ pub enum RestoreError {
     /// Other programs hold these files open, on Windows. Nothing changed. Close them and try again.
     #[error("other programs hold files of the project open")]
     InUse(Vec<Foreign<PathBuf>>),
+    /// The system does not let us change these folders. Nothing changed.
+    #[error("some folders of the project may not be changed")]
+    NoRights(Vec<Foreign<PathBuf>>),
     /// The disk of the project has no room for the earlier files. Nothing changed.
     #[error("the disk of the project is full")]
     ProjectDiskFull,

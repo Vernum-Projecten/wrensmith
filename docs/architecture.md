@@ -370,13 +370,14 @@ A checkpoint is the state of every file of a project that belongs in it. It lies
 `checkpoints` in the data folder of the app. No program starts for it, neither Git nor one that the
 project names, and the repository of the project is never written to.
 
-- **`Stores::open`** finds the checkpoints of a project, also after its folder moved.
+- **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
+  some that only possibly belong to it. Show them, and answer with `Stores::choose`.
 - **`Checkpoints::record`** keeps the present state. `left_out` says what is not in it and why, and
   `would_leave_out` says that before the first one.
 - **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
   both sides.
 - **`restore`** records the present state and then brings the earlier one back. `Restored` names what
-  stayed as it is.
+  stayed as it is. `NoRights` and `InUse` name what is in the way, and nothing has changed then.
 - **`unfinished`** belongs at the start, before anything reads the project. A restore that stopped in the
   middle goes on or back with `finish`.
 - **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.

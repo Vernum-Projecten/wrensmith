@@ -17,7 +17,7 @@ use crate::{CheckpointId, Checkpoints, StoreError, Work};
 pub struct Changes {
     /// Files and links that were not there.
     pub added: Vec<Foreign<PathBuf>>,
-    /// Files and links that are different now. That can also be the right to run a file.
+    /// Files and links that are different now. That can also be who may read or run a file.
     pub changed: Vec<Foreign<PathBuf>>,
     /// Files and links that are gone. They can also be left out now, because a rule changed.
     pub gone: Vec<Foreign<PathBuf>>,
@@ -36,7 +36,7 @@ impl Changes {
         let mut changes = Self::default();
         let mut added: Vec<(&PathBuf, &Entry)> = Vec::new();
         for (path, entry) in now {
-            if *entry == Entry::Folder {
+            if entry.is_folder() {
                 continue;
             }
             match then.get(path) {
@@ -44,12 +44,12 @@ impl Changes {
                 Some(Entry::File { .. } | Entry::Link { .. }) => {
                     changes.changed.push(path.clone().into());
                 }
-                Some(Entry::Folder) | None => added.push((path, entry)),
+                Some(Entry::Folder { .. }) | None => added.push((path, entry)),
             }
         }
         let mut gone: BTreeMap<Hash, Vec<&PathBuf>> = BTreeMap::new();
         for (path, entry) in then {
-            let is_gone = matches!(now.get(path), None | Some(Entry::Folder));
+            let is_gone = matches!(now.get(path), None | Some(Entry::Folder { .. }));
             match entry {
                 Entry::File { hash, size, .. } if is_gone && *size > 0 => {
                     gone.entry(*hash).or_default().push(path);
@@ -63,7 +63,7 @@ impl Changes {
         for (path, entry) in added {
             let old = match entry {
                 Entry::File { hash, .. } => gone.get_mut(hash).and_then(Vec::pop),
-                Entry::Link { .. } | Entry::Folder => None,
+                Entry::Link { .. } | Entry::Folder { .. } => None,
             };
             match old {
                 Some(old) => changes

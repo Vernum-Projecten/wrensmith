@@ -22,7 +22,8 @@ use std::time::SystemTime;
 use wrensmith_project::trust::{IgnoreRules, OwnFolders};
 use wrensmith_project::{Folders, Foreign, ProjectRoot, create_private_folder};
 
-use about::About;
+pub use about::OldPlace;
+use about::{About, Match};
 pub use clean::Rule;
 pub(crate) use json::{read as read_json, write as write_json};
 pub(crate) use kept::Kept;
@@ -30,7 +31,7 @@ pub use kept::{Cause, Checkpoint, CheckpointId, NeededBy};
 use kept::{NewKept, left_out_as_text, left_out_from_text};
 use lock::Held;
 
-use crate::contents::{Contents, Hash, entries};
+use crate::contents::{Contents, Hash, clear_unfinished, entries};
 use crate::listing::{self, Entry};
 use crate::scan::{self, LeftOut, Place, Seen, Snapshot, Why};
 use crate::{StoreError, Work};
@@ -51,6 +52,87 @@ pub struct StoreOf {
     folder: PathBuf,
 }
 
+/// What [`Stores::open`] found.
+#[derive(Debug)]
+pub enum Opened {
+    /// The checkpoints of this project. A new project has none yet.
+    Ready(Box<Checkpoints>),
+    /// Earlier checkpoints that possibly belong to this project, the newest one first. Ask the user, and
+    /// then [`Stores::choose`].
+    Choose(Vec<Candidate>),
+}
+
+/// Checkpoints that possibly belong to a project.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Candidate {
+    /// The folder of the project that they were made for.
+    pub project: Foreign<PathBuf>,
+    /// What stands there now.
+    pub old_place: OldPlace,
+    /// How many checkpoints there are.
+    pub checkpoints: usize,
+    /// When the last one was made, if it can be read.
+    pub newest: Option<SystemTime>,
+    folder: PathBuf,
+    number: Option<String>,
+}
+
+/// What the user says about a [`Candidate`].
+#[derive(Clone, Copy, Debug)]
+pub enum Choice<'a> {
+    /// It is the same project, so these checkpoints belong to it from now on.
+    Use(&'a Candidate),
+    /// It is another project. It begins without a checkpoint, and the others stay as they are.
+    StartNew,
+}
+
+impl Candidate {
+    fn new(folder: PathBuf, about: &About, old_place: OldPlace) -> Result<Self, StoreError> {
+        let ids = Kept::all(&folder)?;
+        let newest = ids.last().and_then(|id| Kept::open(&folder, *id).ok());
+        Ok(Self {
+            project: about.folder().unwrap_or_default().into(),
+            old_place,
+            checkpoints: ids.len(),
+            newest: newest.map(|kept| kept.shown().made),
+            number: about.number(),
+            folder,
+        })
+    }
+}
+
+fn checkpoints(root: &ProjectRoot, own: &OwnFolders, all: PathBuf, store: PathBuf) -> Checkpoints {
+    Checkpoints {
+        root: root.clone(),
+        all,
+        store,
+        own: own.clone(),
+    }
+}
+
+/// Writes down where the project of a store is now.
+fn follow(store: &Path, now: About, work: &Work<'_>) -> Result<(), StoreError> {
+    let _store = lock::hold(store, work)?;
+    let mut about = About::open(store)?.ok_or(StoreError::Taken)?;
+    if about.follow(now) {
+        about.save(store)?;
+    }
+    Ok(())
+}
+
+fn new_store(all: &Path, about: &About) -> Result<PathBuf, StoreError> {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+    let store = builder
+        .prefix("project-")
+        .tempdir_in(all)
+        .map_err(|source| StoreError::at(all, source))?;
+    about.save(store.path())?;
+    Ok(store.keep())
+}
+
 /// The checkpoints of one project.
 ///
 /// Several of these can work on the same project, also in another app. They wait for each other.
@@ -66,6 +148,7 @@ pub struct Checkpoints {
 /// Everything about one state that is needed to bring it back.
 #[derive(Debug)]
 pub(crate) struct State {
+    pub(crate) id: CheckpointId,
     pub(crate) entries: BTreeMap<PathBuf, Entry>,
     pub(crate) left_out: BTreeMap<PathBuf, Why>,
 }
@@ -99,9 +182,11 @@ impl Stores {
         }
     }
 
-    /// Finds the checkpoints of a project, also when its folder moved, or makes a place for them.
+    /// Finds the checkpoints of a project, also when its folder moved on its disk, or makes a place for
+    /// them.
     ///
-    /// `own` says where the user keeps rules for files that Git ignores.
+    /// When earlier checkpoints only possibly belong to it, nothing is made and the user has to
+    /// [choose](Self::choose). `own` says where the user keeps rules for files that Git ignores.
     ///
     /// # Errors
     ///
@@ -111,51 +196,80 @@ impl Stores {
         root: &ProjectRoot,
         own: &OwnFolders,
         work: &Work<'_>,
-    ) -> Result<Checkpoints, StoreError> {
-        create_private_folder(&self.folder)
-            .map_err(|source| StoreError::at(&self.folder, source))?;
-        // The path without links, to notice it inside a project.
-        let all = self.folder.canonicalize();
-        let all = all.map_err(|source| StoreError::at(&self.folder, source))?;
+    ) -> Result<Opened, StoreError> {
+        let all = self.all()?;
         // Two sessions would otherwise make two stores for a new project.
         let _held = lock::hold(&all, work)?;
         let now = About::new(root);
-        let mut best = None;
+        let mut candidates = Vec::new();
         for store in entries(&all)? {
             // NOTE: our own design; one broken store must not keep the others from working.
             let Ok(Some(about)) = About::open(&store) else {
                 continue;
             };
-            if let Some(found) = about.matches(&now)
-                && best.as_ref().is_none_or(|(known, _, _)| found > *known)
-            {
-                best = Some((found, store, about));
+            match about.matches(&now) {
+                Some(Match::Same) => {
+                    follow(&store, now, work)?;
+                    let ready = checkpoints(root, own, all, store);
+                    return Ok(Opened::Ready(Box::new(ready)));
+                }
+                Some(Match::Perhaps(old_place)) => {
+                    let candidate = Candidate::new(store, &about, old_place)?;
+                    // One without a checkpoint is not worth a question.
+                    if candidate.checkpoints > 0 {
+                        candidates.push(candidate);
+                    }
+                }
+                None => {}
             }
         }
-        let store = if let Some((_, store, mut about)) = best {
-            if about.follow(now) {
-                let _store = lock::hold(&store, work)?;
-                about.last = About::open(&store)?.map_or(about.last, |now| now.last);
-                about.save(&store)?;
+        if candidates.is_empty() {
+            let store = new_store(&all, &now)?;
+            let ready = checkpoints(root, own, all, store);
+            return Ok(Opened::Ready(Box::new(ready)));
+        }
+        // The one that was used last is the most likely one.
+        candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.newest));
+        Ok(Opened::Choose(candidates))
+    }
+
+    /// Opens the checkpoints that the user chose after [`Opened::Choose`].
+    ///
+    /// A project whose checkpoints went to another one gets asked the same when it opens again.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StoreError::Taken`] when the checkpoints belong to somebody else since the question,
+    /// and another [`StoreError`] when the data folder cannot be used.
+    pub fn choose(
+        &self,
+        root: &ProjectRoot,
+        own: &OwnFolders,
+        choice: Choice<'_>,
+        work: &Work<'_>,
+    ) -> Result<Checkpoints, StoreError> {
+        let all = self.all()?;
+        let _held = lock::hold(&all, work)?;
+        let now = About::new(root);
+        let store = match choice {
+            Choice::StartNew => new_store(&all, &now)?,
+            Choice::Use(candidate) => {
+                let about = About::open(&candidate.folder)?.ok_or(StoreError::Taken)?;
+                if !about.is_number(candidate.number.as_deref()) || about.matches(&now).is_none() {
+                    return Err(StoreError::Taken);
+                }
+                follow(&candidate.folder, now, work)?;
+                candidate.folder.clone()
             }
-            store
-        } else {
-            let mut builder = tempfile::Builder::new();
-            #[cfg(unix)]
-            builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-            let store = builder
-                .prefix("project-")
-                .tempdir_in(&all)
-                .map_err(|source| StoreError::at(&all, source))?;
-            now.save(store.path())?;
-            store.keep()
         };
-        Ok(Checkpoints {
-            root: root.clone(),
-            all,
-            store,
-            own: own.clone(),
-        })
+        Ok(checkpoints(root, own, all, store))
+    }
+
+    /// Makes the folder of all stores, and returns its path without links, to notice it in a project.
+    fn all(&self) -> Result<PathBuf, StoreError> {
+        let error = |source| StoreError::at(&self.folder, source);
+        create_private_folder(&self.folder).map_err(error)?;
+        self.folder.canonicalize().map_err(error)
     }
 
     /// Lists the stores of all projects, to show what takes room.
@@ -202,26 +316,35 @@ impl Checkpoints {
     /// Returns a [`StoreError`] when there is no checkpoint afterwards.
     pub fn record(&self, new: NewCheckpoint, work: &Work<'_>) -> Result<Checkpoint, StoreError> {
         let mut open = self.hold(work)?;
-        let (kept, _) = self.record_in(&mut open, new, &BTreeSet::new(), work)?;
+        let (kept, _) = self.record_in(&mut open, new, &BTreeSet::new(), &BTreeSet::new(), work)?;
         Ok(kept.shown())
     }
 
-    /// Records, with the files in `also` when they are there, whatever the rules say.
+    /// Records, with the files in `also` when they are there, whatever the rules say. It reads those in
+    /// `doubtful` again, also when the system says that they did not change.
     pub(crate) fn record_in(
         &self,
         open: &mut Open,
         new: NewCheckpoint,
         also: &BTreeSet<&Path>,
+        doubtful: &BTreeSet<PathBuf>,
         work: &Work<'_>,
     ) -> Result<(Kept, Snapshot), StoreError> {
         let rules = self.own.ignore_rules(&self.root);
-        let seen = Seen::open(&self.seen());
+        let mut seen = Seen::open(&self.seen());
+        seen.forget(doubtful);
         let mut adding = open.contents.adding();
-        let snapshot = scan::take(&self.place(&rules), also, &seen, Some(&mut adding), work)?;
+        let snapshot = scan::take(
+            &self.place(&rules, Some(new.now)),
+            also,
+            &seen,
+            Some(&mut adding),
+            work,
+        )?;
         let left_out = left_out_as_text(&snapshot.left_out)?;
         let left_out_list = Hash::of(&left_out);
-        adding.add(left_out_list, &left_out)?;
-        let list = listing::write(&snapshot.entries, &mut adding)?;
+        adding.add(left_out_list, &left_out, work)?;
+        let list = listing::write(&snapshot.entries, &mut adding, work)?;
         adding.finish()?;
         work.check()?;
         let mut about =
@@ -253,7 +376,13 @@ impl Checkpoints {
     pub(crate) fn present(&self, work: &Work<'_>) -> Result<Snapshot, StoreError> {
         let rules = self.own.ignore_rules(&self.root);
         let seen = Seen::open(&self.seen());
-        scan::take(&self.place(&rules), &BTreeSet::new(), &seen, None, work)
+        scan::take(
+            &self.place(&rules, None),
+            &BTreeSet::new(),
+            &seen,
+            None,
+            work,
+        )
     }
 
     /// Lists the checkpoints, the newest one first.
@@ -303,7 +432,8 @@ impl Checkpoints {
     ///
     /// # Errors
     ///
-    /// Returns a [`StoreError`] when the checkpoint cannot be read.
+    /// Returns a [`StoreError`] when the checkpoint cannot be read, or when a file that fits into `limit` is
+    /// damaged.
     pub fn file(
         &self,
         id: CheckpointId,
@@ -315,6 +445,10 @@ impl Checkpoints {
         let open = self.hold(work)?;
         let state = self.state(&open, &Kept::open(&self.store, id)?)?;
         match state.entries.get(path) {
+            // A whole file is compared as well, so nobody takes a damaged one for the earlier state.
+            Some(Entry::File { hash, size, .. }) if *size <= limit => {
+                open.contents.bytes(*hash).map(Some)
+            }
             Some(Entry::File { hash, .. }) => {
                 let mut bytes = Vec::new();
                 let read = open
@@ -328,7 +462,7 @@ impl Checkpoints {
             Some(Entry::Link { target, .. }) => Ok(target
                 .name()
                 .map(|target| target.to_string_lossy().into_owned().into_bytes())),
-            Some(Entry::Folder) | None => Ok(None),
+            Some(Entry::Folder { .. }) | None => Ok(None),
         }
     }
 
@@ -343,6 +477,7 @@ impl Checkpoints {
 
     pub(crate) fn hold(&self, work: &Work<'_>) -> Result<Open, StoreError> {
         let held = lock::hold(&self.store, work)?;
+        clear_unfinished(&self.store);
         Ok(Open {
             contents: Contents::open(&self.store)?,
             _held: held,
@@ -351,6 +486,7 @@ impl Checkpoints {
 
     pub(crate) fn state(&self, open: &Open, kept: &Kept) -> Result<State, StoreError> {
         Ok(State {
+            id: kept.id,
             entries: listing::read(kept.list, &open.contents)?,
             left_out: self.state_left_out(open, kept)?,
         })
@@ -382,12 +518,13 @@ impl Checkpoints {
         self.store.join("seen")
     }
 
-    fn place<'a>(&'a self, rules: &'a IgnoreRules) -> Place<'a> {
+    fn place<'a>(&'a self, rules: &'a IgnoreRules, now: Option<SystemTime>) -> Place<'a> {
         Place {
-            root: self.root.folder(),
+            project: &self.root,
             all: &self.all,
             store: &self.store,
             rules,
+            now,
         }
     }
 }
@@ -403,14 +540,14 @@ fn shown(left_out: BTreeMap<PathBuf, Why>) -> Vec<LeftOut> {
 }
 
 fn files(entries: &BTreeMap<PathBuf, Entry>) -> u64 {
-    let files = entries.values().filter(|entry| **entry != Entry::Folder);
+    let files = entries.values().filter(|entry| !entry.is_folder());
     u64::try_from(files.count()).unwrap_or(u64::MAX)
 }
 
 fn size(entry: &Entry) -> u64 {
     match entry {
         Entry::File { size, .. } => *size,
-        Entry::Link { .. } | Entry::Folder => 0,
+        Entry::Link { .. } | Entry::Folder { .. } => 0,
     }
 }
 

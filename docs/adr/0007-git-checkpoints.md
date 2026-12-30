@@ -28,13 +28,14 @@ starts no program.
 1. **A content is kept once,** under its SHA-256. One of 256 KiB or more is a file of its own. The
    standard library copies it, and a disk such as APFS shares the room of a copy until one of both
    changes. Smaller ones stand behind each other in one file for each checkpoint, with a list in JSON,
-   because making 20,000 files takes over a minute with a virus scanner.
+   because making 20,000 files takes over a minute with a virus scanner. A content that the app has at hand
+   is compared with the stored one, and written again when that is damaged or gone.
 2. **Each folder has a list** of its names in JSON, which is a content too. What did not change takes no
    room again. An empty folder has a list, so it comes back.
 3. **Everything can be read without us:** plain files, and lists as text.
-4. **What is recorded:** the bytes of a file, the right to run it, and where a link leads. Nothing turns
-   line endings or a model of Git LFS into something else. A pointer of Git LFS that was never downloaded
-   stays a pointer.
+4. **What is recorded:** the bytes of a file, who may read, write and run a file or folder, and where a
+   link leads. On Windows the rights are only the mark for read-only files. Nothing turns line endings or a
+   model of Git LFS into something else. A pointer of Git LFS that was never downloaded stays a pointer.
 5. **What is left out,** and each checkpoint says so with the reason:
 
    | What | Why |
@@ -44,27 +45,44 @@ starts no program.
    | `.env`, key files and files with passwords, by their name | They would lie in a second place |
    | `.git`, `.jj`, `.hg` and `.svn` | They are the history, which stays yours |
    | Another repository in the project, such as a submodule | It has its own history |
-   | Sockets, and files that the system does not let us read | There is nothing to keep |
+   | Pipes and sockets, and files that the system does not let us read | There is nothing to keep |
+   | A file that goes away before we read it | There is nothing left to keep |
+   | A file that a program writes to the whole time | It would be a mix of two states |
+
+   When the folder of the project itself goes away in the meantime, there is no checkpoint.
 
    A file that Git tracks although a rule ignores it is left out too.
-6. **Restoring** records the present state first. It then writes every earlier file into a folder of ours
-   in the project and compares its SHA-256. Only then a note in the store says that the project changes,
-   and files only get another name from there on. A full disk, a damaged checkpoint or a file that
-   another program holds on Windows shows before anything changes.
+6. **Restoring** records the present state first, and compares everything that will go with what the store
+   really has. It then writes every earlier file into a folder of ours in the project and compares its
+   SHA-256. Only you can open that folder, and a second disk in the project gets one of its own. Only then a
+   note in the store says that the project changes, and files only get another name from there on. A full
+   disk, a damaged checkpoint, a folder that may not change, or a file that another program holds on Windows
+   shows before anything changes. Files and folders get the rights that they had, and never more in between.
 7. **When it stops in the middle,** the note stays. The app asks at the next start whether to go on or
    back. Both ways first record the mixed state, so what somebody wrote since then is safe too.
-8. **What no checkpoint has is never deleted or replaced.** That holds for what is left out now or was
-   left out then, and for a file that changes while the restore runs. The answer lists each of them. An
-   ignored file that the checkpoint does have is recorded before it goes back.
+8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
+   out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
+   before it goes back. For a file that changes while the restore runs:
+
+   - A file that goes is not deleted. It moves into our folder, and its content is compared there with the
+     checkpoint. One that differs moves back, and the answer names it. No time or size is trusted for this.
+   - All of them are looked at once more at the end, because a program can keep a file open and write to it
+     after it moved. After a crash the next start does the same, and records what it finds.
+   - macOS and Linux exchange both files in one step, and Windows does it with `ReplaceFileW`. On a disk
+     that cannot do so, such as FAT, nothing stands in the place for a moment.
+   - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
+     to a file that is gone. The same goes for one that has the file mapped into its memory, when the system
+     does not show the change yet. The version before that is in the checkpoint.
 9. **Git shows the restored files as changes.** The branch, the index, the stash and a merge that is
    going on stay as they are.
 10. **One session works on a store at a time,** also from another app. The others wait and can stop
     waiting. The system ends the lock with the program.
 11. **Cleaning up:** a checkpoint goes after 30 days. The newest ten stay, however old they are. So does
     one that you keep, one that an unfinished task needs, and both of an unfinished restore.
-12. **Finding the store again:** by the number of the folder on its disk, then by its place, then by the
-    id in `wrensmith.toml` when the old place is empty. A copy beside the first project gets a store of
-    its own.
+12. **Finding the store again:** by the number of the folder on its disk, also when it moved there. The same
+    place or the same id in `wrensmith.toml` is only a hint. A new clone has them too, and a disk that is not
+    connected looks like a folder that is gone. The app asks you then, and shows what stands in the old
+    place. Until you answer, no store changes hands. A copy beside the first project gets a store of its own.
 
 ## Libraries that exist
 
@@ -98,6 +116,14 @@ others.
 - A file of 200 MB is copied in one step, so stopping waits for that copy.
 - The name decides what is a secret. A password in another file is recorded, in a folder that only you
   can open.
-- Of the permissions only the right to run comes back. A file that exists keeps the others.
+- **Not kept:** the owner, access lists, extended attributes such as tags of the Finder, other streams of
+  Windows, and that two names stand for one file. A file that is replaced loses its attributes on macOS and
+  Linux. On Windows it keeps its access list and streams, and one that comes back new gets the access list
+  of the folder of the project. A copy on APFS brings some attributes along by itself.
+- A file that is locked in the Finder is recorded, and a restore leaves it and says so.
+- On Windows a program can change a file and give it its old time and size. A checkpoint then has the
+  earlier content. A restore compares contents, so it notices this and records the file again.
+- Comparing takes reading everything that goes, in the project and in the store, before a restore begins.
+- A content that gets damaged later is noticed when it is needed, and the restore then changes nothing.
 - A program with your rights can change the store. The checkpoint protects against mistakes and not
   against such a program.

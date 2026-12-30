@@ -75,7 +75,7 @@ pub struct Checkpoint {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Kept {
     version: u32,
-    id: CheckpointId,
+    pub(crate) id: CheckpointId,
     /// Milliseconds since 1970.
     made: u64,
     cause: Cause,

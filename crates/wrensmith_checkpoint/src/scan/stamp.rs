@@ -9,16 +9,21 @@ use serde::{Deserialize, Serialize};
 /// FAT keeps the moment of a change in steps of two seconds.
 const COARSEST: Duration = Duration::from_secs(2);
 
-/// What the system says about a file without reading it. A change of the content changes this.
+/// What the system says about a file without reading it.
+///
+/// On macOS and Linux each change of the content changes this, and no program can set `changed` back.
+/// On Windows a program can change a file and give it its old time again. So whoever takes a file away
+/// compares the content.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct Stamp {
     pub(crate) size: u64,
     /// Nanoseconds since 1970.
     modified: i128,
-    /// The same for a change of the name or the permissions, which no program can set back. Windows
-    /// tells when the file was made.
+    /// The same for any change, also of the name or the rights. On Windows this is when the file was
+    /// made, because the standard library does not tell the other moment there.
     changed: i128,
-    /// The number of the file on its disk, which Windows tells only through another call.
+    /// The number of the file on its disk. It is 0 on Windows, which tells it only for a file that is
+    /// open.
     number: u64,
 }
 

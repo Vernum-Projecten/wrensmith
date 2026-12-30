@@ -14,7 +14,7 @@
 //!
 //! ```
 //! use std::time::SystemTime;
-//! use wrensmith_checkpoint::{Cause, NewCheckpoint, Stores, Work};
+//! use wrensmith_checkpoint::{Cause, NewCheckpoint, Opened, Stores, Work};
 //! # use wrensmith_project::{Build, Folders, ProjectRoot, trust::OwnFolders};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -24,7 +24,11 @@
 //! # let folders = Folders::inside(&around.path().join("app"), Build::Release);
 //! let work = Work::new(&|_progress| {}, &|| true);
 //! let own = OwnFolders::of(&folders, None);
-//! let checkpoints = Stores::new(&folders).open(&ProjectRoot::open(&game)?, &own, &work)?;
+//! let Opened::Ready(checkpoints) =
+//!     Stores::new(&folders).open(&ProjectRoot::open(&game)?, &own, &work)?
+//! else {
+//!     return Err("there are checkpoints that possibly belong to this project, so ask the user".into());
+//! };
 //! std::fs::write(game.join("scene.ron"), "a tree")?;
 //! let new = NewCheckpoint {
 //!     now: SystemTime::now(),
@@ -48,6 +52,7 @@ mod contents;
 mod error;
 mod listing;
 mod restore;
+mod rights;
 mod scan;
 mod store;
 mod work;
@@ -58,6 +63,7 @@ pub use error::{RestoreError, StoreError};
 pub use restore::{Restored, Unfinished, Way, WhyKept};
 pub use scan::{LeftOut, Why};
 pub use store::{
-    Cause, Checkpoint, CheckpointId, Checkpoints, NeededBy, NewCheckpoint, Rule, StoreOf, Stores,
+    Candidate, Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NeededBy, NewCheckpoint,
+    OldPlace, Opened, Rule, StoreOf, Stores,
 };
 pub use work::{Progress, Step, Work};

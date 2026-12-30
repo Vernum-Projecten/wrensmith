@@ -6,9 +6,10 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::StoreError;
 use crate::contents::{Adding, Contents, Hash};
+use crate::rights::Rights;
 use crate::written::Written;
+use crate::{StoreError, Work};
 
 /// What stands at one place of a checkpoint.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -16,14 +17,22 @@ pub(crate) enum Entry {
     File {
         hash: Hash,
         size: u64,
-        executable: bool,
+        rights: Option<Rights>,
     },
     Link {
         target: Written,
         to_folder: bool,
     },
     /// A folder has an entry of its own, so an empty one comes back too.
-    Folder,
+    Folder {
+        rights: Option<Rights>,
+    },
+}
+
+impl Entry {
+    pub(crate) fn is_folder(&self) -> bool {
+        matches!(self, Self::Folder { .. })
+    }
 }
 
 /// One line in the list of a folder.
@@ -40,13 +49,16 @@ enum What {
     File {
         hash: Hash,
         size: u64,
-        executable: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rights: Option<Rights>,
     },
     Link {
         target: Written,
         to_folder: bool,
     },
     Folder {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rights: Option<Rights>,
         /// The content with the list of that folder.
         list: Hash,
     },
@@ -58,22 +70,15 @@ enum What {
 pub(crate) fn write(
     entries: &BTreeMap<PathBuf, Entry>,
     adding: &mut Adding<'_>,
+    work: &Work<'_>,
 ) -> Result<Hash, StoreError> {
     let mut lists: BTreeMap<PathBuf, Vec<Item>> = BTreeMap::new();
     lists.insert(PathBuf::new(), Vec::new());
     for (path, entry) in entries {
         let what = match entry.clone() {
-            Entry::File {
-                hash,
-                size,
-                executable,
-            } => What::File {
-                hash,
-                size,
-                executable,
-            },
+            Entry::File { hash, size, rights } => What::File { hash, size, rights },
             Entry::Link { target, to_folder } => What::Link { target, to_folder },
-            Entry::Folder => {
+            Entry::Folder { .. } => {
                 lists.entry(path.clone()).or_default();
                 continue;
             }
@@ -86,11 +91,15 @@ pub(crate) fn write(
         let bytes = serde_json::to_vec(&items)
             .map_err(|error| StoreError::at(Path::new("list"), std::io::Error::other(error)))?;
         let list = Hash::of(&bytes);
-        adding.add(list, &bytes)?;
+        adding.add(list, &bytes, work)?;
         if folder.as_os_str().is_empty() {
             return Ok(list);
         }
-        add(&mut lists, &folder, What::Folder { list });
+        let rights = match entries.get(&folder) {
+            Some(Entry::Folder { rights }) => *rights,
+            _ => None,
+        };
+        add(&mut lists, &folder, What::Folder { rights, list });
     }
     Err(StoreError::Damaged(PathBuf::from("list")))
 }
@@ -117,19 +126,11 @@ pub(crate) fn read(
         for (name, what) in items(list, contents)? {
             let path = folder.join(name);
             let entry = match what {
-                What::File {
-                    hash,
-                    size,
-                    executable,
-                } => Entry::File {
-                    hash,
-                    size,
-                    executable,
-                },
+                What::File { hash, size, rights } => Entry::File { hash, size, rights },
                 What::Link { target, to_folder } => Entry::Link { target, to_folder },
-                What::Folder { list } => {
+                What::Folder { rights, list } => {
                     waiting.push((path.clone(), list));
-                    Entry::Folder
+                    Entry::Folder { rights }
                 }
             };
             entries.insert(path, entry);
@@ -156,7 +157,7 @@ pub(crate) fn needed(
                     needed.insert(hash);
                 }
                 What::Link { .. } => {}
-                What::Folder { list } => waiting.push(list),
+                What::Folder { list, .. } => waiting.push(list),
             }
         }
     }
@@ -178,4 +179,38 @@ fn items(list: Hash, contents: &Contents) -> Result<Vec<(std::ffi::OsString, Wha
 fn is_one_name(name: &std::ffi::OsStr) -> bool {
     let mut parts = Path::new(name).components();
     matches!(parts.next(), Some(Component::Normal(part)) if part == name) && parts.next().is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Somebody with the rights of the user can change the store. A name in it stays one name.
+    #[test]
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "a test uses `?` for its setup and an assertion for its answer"
+    )]
+    fn a_name_that_leads_elsewhere_is_damage() -> Result<(), Box<dyn std::error::Error>> {
+        let store = tempfile::tempdir()?;
+        let work = Work::new(&|_| {}, &|| true);
+        for name in ["../a", "/a", "a/b", "..", ".", "", "a"] {
+            let mut contents = Contents::open(store.path())?;
+            let item = Item {
+                name: std::ffi::OsStr::new(name).into(),
+                what: What::Link {
+                    target: std::ffi::OsStr::new("a").into(),
+                    to_folder: false,
+                },
+            };
+            let bytes = serde_json::to_vec(&[item])?;
+            let list = Hash::of(&bytes);
+            let mut adding = contents.adding();
+            adding.add(list, &bytes, &work)?;
+            adding.finish()?;
+            let read = read(list, &contents);
+            assert_eq!(read.is_ok(), name == "a", "{name}: {read:?}");
+        }
+        Ok(())
+    }
 }

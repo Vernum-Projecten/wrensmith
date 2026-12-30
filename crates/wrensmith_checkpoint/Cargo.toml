@@ -23,6 +23,10 @@ thiserror.workspace = true
 tracing.workspace = true
 wrensmith_project.workspace = true
 
+# The standard library gives a folder its rights by name only, and a link can take the name.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
 [dev-dependencies]
 proptest.workspace = true
 

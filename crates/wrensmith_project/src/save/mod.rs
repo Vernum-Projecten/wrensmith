@@ -6,6 +6,8 @@
 mod aside;
 mod flush;
 mod lock;
+mod real;
+mod swap;
 mod target;
 #[cfg(test)]
 mod tests;
@@ -20,6 +22,8 @@ use tempfile::{Builder, NamedTempFile};
 
 pub(crate) use aside::{Copied, copy_aside};
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
+pub use real::{Links, copy_to_new_file, open_real_file};
+pub use swap::{move_to_free_name, swap};
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";

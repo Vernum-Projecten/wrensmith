@@ -71,6 +71,8 @@ Read on 2026-12-30. No code was copied.
 | | | `redb` 5.0.1 and SQLite: one file for everything, which nobody can read without them, and large models do not belong in them |
 | Rules of `.gitignore` | `ignore`, from ripgrep | `git check-ignore` is Git. A test compares both |
 | Finding the files | Our own walk | The one of `ignore` does not say what it leaves out, and we need that with the reason |
+| Exchanging two files, and a name that is never replaced | `rustix` on macOS and Linux, `winsafe` on Windows, both in `Cargo.lock` before | [`renamore`](https://crates.io/crates/renamore) 0.3.2 does only the second, and had its last release in July 2023. `atomicwrites` 0.4.4 has no exchange either |
+| Attributes of files | Nothing, and ADR 0007 says so | [`xattr`](https://crates.io/crates/xattr) 1.7.0 reads and writes them on macOS and Linux. Each file would need another question to the system |
 | Reading a changed file | The rule of Git for its index, with our own list | `gix-index` reads the index of the user, which says nothing about files that Git does not track |
 
 ## What this changes

@@ -20,10 +20,6 @@ impl Contents {
         needed: &BTreeSet<Hash>,
         work: &Work<'_>,
     ) -> Result<(), StoreError> {
-        // Only a session that ended in the middle leaves these, because we hold the lock.
-        for path in entries(&self.folder.join("unfinished"))? {
-            remove(&path)?;
-        }
         let names: BTreeSet<String> = needed.iter().map(ToString::to_string).collect();
         let mut done = 0_u64;
         for folder in entries(&self.folder.join("files"))? {
@@ -49,6 +45,9 @@ impl Contents {
         let packs: BTreeSet<u64> = packs.into_iter().map(|(_, number)| number).collect();
         for number in packs {
             work.check()?;
+            if self.without_list.contains(&number) {
+                continue;
+            }
             // A pack without a list is from a checkpoint that was never finished, or everything in it
             // stands in another one too.
             let lines = lists.remove(&number).unwrap_or_default();
@@ -78,7 +77,11 @@ impl Contents {
             let mut moved = Vec::new();
             let mut offset = 0;
             for line in used {
-                let bytes = self.bytes(line.hash)?;
+                let bytes = match self.bytes(line.hash) {
+                    // The pack stays as it is, because a part of it is damaged.
+                    Err(StoreError::Damaged(_)) => return Ok(()),
+                    bytes => bytes?,
+                };
                 pack.write_all(&bytes)
                     .map_err(|source| StoreError::at(&self.folder, source))?;
                 moved.push(Line {

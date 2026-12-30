@@ -12,9 +12,10 @@ use std::io;
 use std::time::Duration;
 
 use super::flush::flush_with;
+use super::swap::set_aside;
 use super::{
-    Access, ChangeLock, LEFT_BEHIND, PAUSES, SaveError, Saving, copy_aside, save, save_if,
-    with_patience,
+    Access, ChangeLock, LEFT_BEHIND, Links, PAUSES, SaveError, Saving, copy_aside,
+    copy_to_new_file, move_to_free_name, open_real_file, save, save_if, swap, with_patience,
 };
 use crate::folders::{Build, Folders};
 
@@ -189,5 +190,71 @@ fn the_time_limit_counts_for_everyone_who_waits_here() -> Outcome {
         waits.map(|wait| wait.join().is_ok_and(|gave_up| gave_up))
     });
     assert_eq!(waits, [true; 3]);
+    Ok(())
+}
+
+/// A disk that cannot exchange two files goes the second way.
+#[test]
+fn two_files_change_places_and_none_is_lost() -> Outcome {
+    for way in [swap, set_aside] {
+        let folder = tempfile::tempdir()?;
+        let [new, target, aside] = ["new", "target", "aside"].map(|name| folder.path().join(name));
+        fs::write(&new, "new")?;
+        fs::write(&target, "old")?;
+        let old = way(&new, &target, &aside)?;
+        assert_eq!(fs::read(&target)?, b"new");
+        assert_eq!(fs::read(&old)?, b"old");
+        assert_eq!(folder.path().read_dir()?.count(), 2);
+        // Without a new file the old one stays where it is.
+        fs::remove_file(&old)?;
+        assert!(way(&new, &target, &aside).is_err());
+        assert_eq!(fs::read(&target)?, b"new");
+        // And without an old one nothing moves.
+        fs::write(&new, "newer")?;
+        fs::remove_file(&target)?;
+        let nothing = way(&new, &target, &aside);
+        let is_told = nothing.is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+        assert!(is_told);
+        assert_eq!(fs::read(&new)?, b"newer");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_taken_name_is_never_replaced() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let [from, to] = ["from", "to"].map(|name| folder.path().join(name));
+    fs::write(&from, "from")?;
+    fs::write(&to, "to")?;
+    let taken = move_to_free_name(&from, &to);
+    assert!(taken.is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists));
+    let copied = copy_to_new_file(&from, &to, || true);
+    assert!(copied.is_err_and(|error| error.kind() == io::ErrorKind::AlreadyExists));
+    assert_eq!(
+        (fs::read(&from)?, fs::read(&to)?),
+        (b"from".into(), b"to".into())
+    );
+    fs::remove_file(&to)?;
+    move_to_free_name(&from, &to)?;
+    assert_eq!(fs::read(&to)?, b"from");
+    assert!(copy_to_new_file(&to, &from, || true)?);
+    assert_eq!(fs::read(&from)?, b"from");
+    Ok(())
+}
+
+#[test]
+fn only_a_real_file_is_opened() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let file = folder.path().join("file");
+    fs::write(&file, "text")?;
+    assert!(open_real_file(&file, Links::Refuse).is_ok());
+    assert!(open_real_file(folder.path(), Links::Refuse).is_err());
+    #[cfg(unix)]
+    {
+        let link = folder.path().join("link");
+        std::os::unix::fs::symlink(&file, &link)?;
+        assert!(open_real_file(&link, Links::Refuse).is_err());
+        assert!(open_real_file(&link, Links::Follow).is_ok());
+    }
     Ok(())
 }

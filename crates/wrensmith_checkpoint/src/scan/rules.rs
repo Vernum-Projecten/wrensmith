@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use ignore::Match;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use wrensmith_project::trust::IgnoreRules;
+use wrensmith_project::{Links, open_real_file};
 
 /// Git reads files with rules that are far larger, and nobody writes one.
 const LONGEST: u64 = 4 * 1024 * 1024;
@@ -19,7 +19,10 @@ pub(super) struct Rules(Vec<Gitignore>);
 impl Rules {
     /// Reads the rules that stand above and outside the project.
     pub(super) fn above(given: &IgnoreRules, project: &Path) -> Self {
-        let outside = given.files.iter().map(|file| read(&given.top, file));
+        let outside = given
+            .files
+            .iter()
+            .map(|file| read(&given.top, file, Links::Follow));
         let mut rules: Vec<Gitignore> = outside.flatten().collect();
         let mut above: Vec<PathBuf> = project
             .ancestors()
@@ -31,7 +34,7 @@ impl Rules {
         rules.extend(
             above
                 .iter()
-                .filter_map(|folder| read(folder, &folder.join(".gitignore"))),
+                .filter_map(|folder| read(folder, &folder.join(".gitignore"), Links::Refuse)),
         );
         Self(rules)
     }
@@ -39,7 +42,8 @@ impl Rules {
     /// Adds the rules of a folder, and says how many there were before.
     pub(super) fn enter(&mut self, folder: &Path) -> usize {
         let before = self.0.len();
-        self.0.extend(read(folder, &folder.join(".gitignore")));
+        self.0
+            .extend(read(folder, &folder.join(".gitignore"), Links::Refuse));
         before
     }
 
@@ -60,15 +64,13 @@ impl Rules {
     }
 }
 
-/// Reads one file with rules. Git follows no link here.
-fn read(folder: &Path, file: &Path) -> Option<Gitignore> {
-    let found = file.symlink_metadata().ok()?;
-    let is_global = !file.ends_with(".gitignore");
-    if found.is_dir() || found.is_symlink() && !is_global {
-        return None;
-    }
+/// Reads one file with rules.
+///
+/// Git follows no link to a `.gitignore` in the project, and follows one to the user's own list:
+/// <https://git-scm.com/docs/gitignore>
+fn read(folder: &Path, file: &Path, links: Links) -> Option<Gitignore> {
     let mut bytes = Vec::new();
-    fs::File::open(file)
+    open_real_file(file, links)
         .and_then(|file| file.take(LONGEST).read_to_end(&mut bytes))
         .ok()?;
     let mut builder = GitignoreBuilder::new(folder);

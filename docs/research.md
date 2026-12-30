@@ -1102,12 +1102,25 @@ of them changes. We did not measure how much that saves.
 **From the systems:**
 
 - `std::fs::copy` shares the room of a copy on APFS when the new name does not exist yet, and on Linux where
-  the disk can. <https://doc.rust-lang.org/std/fs/fn.copy.html>, and `sys/fs/unix.rs` of Rust 1.101
+  the disk can. It opens by name and follows a link, so only Windows uses it. The others open the file once,
+  and use `fclonefileat` and `FICLONE` of `rustix`. <https://doc.rust-lang.org/std/fs/fn.copy.html>, and `sys/fs/unix.rs` of Rust 1.101
 - `CACHEDIR.TAG` marks a folder that a program can make again. Cargo writes one into `target`.
   <https://bford.info/cachedir/>
 - Cargo builds a file again when it is newer than the last build, so a file that comes back gets the present
   time. We read it in
   [its source](https://github.com/rust-lang/cargo/blob/6b5fa4792/src/compiler/fingerprint/mod.rs).
+- `rename(2)` of macOS and Linux exchanges two files in one step (`RENAME_SWAP`, `RENAME_EXCHANGE`) and can
+  refuse a name that is taken. FAT and HFS+ on macOS answer that they cannot exchange. The safe calls are in
+  [`rustix`](https://docs.rs/rustix/1.1.7/rustix/fs/fn.renameat_with.html).
+  <https://man7.org/linux/man-pages/man2/rename.2.html>, and `renamex_np(2)` of macOS 27.2
+- `ReplaceFileW` keeps the old file under a second name, and gives the new one the access list and the
+  streams of the old one. After error 1177 the old file has its second name already.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew>
+- `MoveFileExW` without a flag refuses a name that is taken. [`winsafe`](https://crates.io/crates/winsafe) has
+  both. <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>
+- `clonefile(2)` of macOS copies the marks of a locked file, so nobody can remove such a copy.
+- The standard library tells the moment of the last change of a file on Windows only in its nightly version.
+  <https://github.com/rust-lang/rust/issues/121478>
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 

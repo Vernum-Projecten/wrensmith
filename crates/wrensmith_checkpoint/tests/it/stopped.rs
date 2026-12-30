@@ -176,6 +176,53 @@ fn finishing_can_be_interrupted_too() -> Answer {
     Ok(())
 }
 
+/// A program has a file open that moved to our folder, the computer goes out in that moment, and only
+/// then comes the last write. A crash of the app alone is enough for that.
+#[test]
+fn a_file_that_a_crash_left_in_our_folder_comes_back() -> Answer {
+    use std::io::Write as _;
+    for way in [Way::On, Way::Back] {
+        let world = World::new()?;
+        for name in ["a", "folder/gone", "z"] {
+            world.write(name, "1")?;
+        }
+        world.record()?;
+        for name in ["a", "folder/new", "z"] {
+            world.write(name, "2")?;
+        }
+        let open = |name: &str| {
+            let path = world.game().join(name);
+            std::fs::File::options().append(true).open(path)
+        };
+        let files = [("a", open("a")?), ("folder/new", open("folder/new")?)];
+        assert!(!restore_and_end(world.around(), "changing 2")?);
+        for (name, mut file) in files {
+            assert_ne!(
+                std::fs::read(world.game().join(name)).ok(),
+                Some(b"2".to_vec())
+            );
+            file.write_all(b" and more")?;
+        }
+        // Somebody works in the place by now, and that counts as well.
+        world.write("a", "3")?;
+        let checkpoints = world.open()?;
+        checkpoints.finish(way, SystemTime::now(), &quiet())?;
+        let mut found = Vec::new();
+        for one in checkpoints.list()?.0 {
+            for name in ["a", "folder/new"] {
+                found.extend(checkpoints.file(one.id, name.as_ref(), 99, &quiet())?);
+            }
+        }
+        for needed in [&b"2 and more"[..], b"3", b"2", b"1"] {
+            assert!(found.iter().any(|one| one == needed), "{way:?}: {needed:?}");
+        }
+        assert_eq!(found.iter().filter(|one| *one == b"2 and more").count(), 2);
+        let state = if way == Way::On { b"1" } else { b"2" };
+        assert_eq!(std::fs::read(world.game().join("a"))?, state);
+    }
+    Ok(())
+}
+
 #[test]
 fn stopping_before_the_change_leaves_the_project_as_it_is() -> Answer {
     let world = world()?;
@@ -238,23 +285,26 @@ fn a_step_that_fails_can_be_undone() -> Answer {
     world.write("closed/b", "1")?;
     let made = world.record()?;
     world.write("a", "2")?;
-    world.write("closed/b", "2")?;
+    std::fs::remove_file(world.game().join("closed/b"))?;
     let present = world.there()?;
     let closed = world.game().join("closed");
-    set_permissions(&closed, Permissions::from_mode(0o500))?;
-    if std::fs::write(closed.join("probe"), "").is_ok() {
-        // The administrator writes everywhere.
-        set_permissions(&closed, Permissions::from_mode(0o700))?;
-        return Ok(());
-    }
+    // Somebody closes the folder in the middle, after everything was tried.
+    let progress = |progress: Progress| {
+        if progress.step == Step::Changing && progress.done == 1 {
+            let _closed = set_permissions(&closed, Permissions::from_mode(0o000));
+        }
+    };
     let checkpoints = world.open()?;
-    let halted = checkpoints.restore(made.id, SystemTime::now(), &quiet());
-    let Err(RestoreError::Halted { path, .. }) = &halted else {
-        return Err(format!("{halted:?}").into());
+    let halted = checkpoints.restore(made.id, SystemTime::now(), &Work::new(&progress, &|| true));
+    set_permissions(&closed, Permissions::from_mode(0o755))?;
+    let path = match &halted {
+        Err(RestoreError::Halted { path, .. }) => path,
+        // The administrator writes everywhere.
+        Ok(_) => return Ok(()),
+        Err(_) => return Err(format!("{halted:?}").into()),
     };
     assert_eq!(path.to_string(), "closed/b");
     assert_eq!(std::fs::read(world.game().join("a"))?, b"1");
-    set_permissions(&closed, Permissions::from_mode(0o700))?;
     checkpoints.finish(Way::Back, SystemTime::now(), &quiet())?;
     assert_eq!(differences(&present, &world.there()?), Vec::<String>::new());
     Ok(())

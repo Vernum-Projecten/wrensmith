@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{
-    Cause, Checkpoint, CheckpointId, Checkpoints, NewCheckpoint, Restored, Stores, Work,
+    Cause, Checkpoint, CheckpointId, Checkpoints, Choice, NewCheckpoint, Opened, Restored,
+    StoreError, Stores, Work,
 };
 use wrensmith_project::trust::OwnFolders;
 use wrensmith_project::{Build, Folders, ProjectRoot};
@@ -35,8 +36,11 @@ pub(crate) fn quiet() -> Work<'static> {
 }
 
 /// Far enough from the files that a test has just written, so the next look believes their stamps.
+///
+/// On a disk that keeps the time in steps of seconds that would be a lie.
 pub(crate) fn later() -> SystemTime {
-    SystemTime::now() + Duration::from_secs(10)
+    let is_coarse = std::env::var_os("WRENSMITH_TEST_DISKS").is_some();
+    SystemTime::now() + Duration::from_secs(if is_coarse { 0 } else { 10 })
 }
 
 pub(crate) fn asked(label: &str) -> NewCheckpoint {
@@ -103,9 +107,35 @@ impl World {
     }
 
     pub(crate) fn open_at(&self, game: &Path) -> Result<Checkpoints, Box<dyn Error>> {
-        let own = OwnFolders::default().with_settings_of_git(vec![self.path("git settings")]);
+        match self.look_for(game)? {
+            Opened::Ready(checkpoints) => Ok(*checkpoints),
+            Opened::Choose(candidates) => Err(format!("it asks: {candidates:?}").into()),
+        }
+    }
+
+    pub(crate) fn look_for(&self, game: &Path) -> Result<Opened, Box<dyn Error>> {
         let root = ProjectRoot::open(game)?;
-        Ok(self.stores().open(&root, &own, &quiet())?)
+        Ok(self.stores().open(&root, &self.own(), &quiet())?)
+    }
+
+    pub(crate) fn choose(
+        &self,
+        game: &Path,
+        choice: Choice<'_>,
+    ) -> Result<Checkpoints, StoreError> {
+        let root = ProjectRoot::open(game).map_err(|_error| StoreError::ProjectMoved)?;
+        self.stores().choose(&root, &self.own(), choice, &quiet())
+    }
+
+    fn own(&self) -> OwnFolders {
+        OwnFolders::default().with_settings_of_git(vec![self.path("git settings")])
+    }
+
+    /// The folder with the checkpoints of the only project.
+    pub(crate) fn store(&self) -> Result<PathBuf, Box<dyn Error>> {
+        let entries = self.stores_folder()?.read_dir()?.flatten();
+        let store = entries.map(|entry| entry.path()).find(|path| path.is_dir());
+        Ok(store.ok_or("no store")?)
     }
 
     pub(crate) fn record(&self) -> Result<Checkpoint, Box<dyn Error>> {

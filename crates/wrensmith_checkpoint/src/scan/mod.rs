@@ -21,7 +21,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use wrensmith_project::trust::IgnoreRules;
+use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::{IgnoreRules, Marks};
 
 pub(crate) use left_out::RESTORING;
 pub use left_out::{LeftOut, Why};
@@ -46,12 +47,21 @@ pub(crate) struct Snapshot {
 /// Where a project lies, and what to know before reading it.
 #[derive(Debug)]
 pub(crate) struct Place<'a> {
-    pub(crate) root: &'a Path,
+    pub(crate) project: &'a ProjectRoot,
     /// The folder with the checkpoints of all projects.
     pub(crate) all: &'a Path,
     /// The folder with those of this project.
     pub(crate) store: &'a Path,
     pub(crate) rules: &'a IgnoreRules,
+    /// The present moment. Without it a file that changed just now is read only once, which is enough
+    /// to show something.
+    pub(crate) now: Option<SystemTime>,
+}
+
+impl Place<'_> {
+    fn root(&self) -> &Path {
+        self.project.folder()
+    }
 }
 
 /// Reads a project, and adds its contents to the store when `adding` is there.
@@ -64,8 +74,9 @@ pub(crate) fn take(
     adding: Option<&mut Adding<'_>>,
     work: &Work<'_>,
 ) -> Result<Snapshot, StoreError> {
-    let mut found = Walk::new(place.root, place.all, place.rules, work).run()?;
-    add_also(place.root, also, &mut found);
+    let which = Marks::of(place.project).folder;
+    let mut found = Walk::new(place.root(), place.all, place.rules, work).run()?;
+    add_also(place.root(), also, &mut found);
     let mut snapshot = Snapshot {
         left_out: found.left_out,
         ..Snapshot::default()
@@ -73,24 +84,29 @@ pub(crate) fn take(
     let mut files = Vec::new();
     for (path, thing) in found.things {
         match thing {
-            Thing::Folder => {
-                snapshot.entries.insert(path, Entry::Folder);
+            Thing::Folder { rights } => {
+                snapshot.entries.insert(path, Entry::Folder { rights });
             }
             Thing::Link { target, to_folder } => {
                 snapshot
                     .entries
                     .insert(path, Entry::Link { target, to_folder });
             }
-            Thing::File { stamp, executable } => files.push(read::Wanted {
+            Thing::File { stamp, rights } => files.push(read::Wanted {
                 known: seen.hash(&path, &stamp),
                 path,
                 stamp,
-                executable,
+                rights,
             }),
         }
     }
     read::read(place, files, adding, &mut snapshot, work)?;
-    Ok(snapshot)
+    // Everything in a project that somebody moved away looks as if it had been deleted.
+    if Marks::of(place.project).folder == which {
+        Ok(snapshot)
+    } else {
+        Err(StoreError::ProjectMoved)
+    }
 }
 
 /// Remembers what was read, for the next time.
@@ -115,7 +131,8 @@ fn add_also(root: &Path, also: &BTreeSet<&Path>, found: &mut walk::Found) {
         let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
             continue;
         };
-        if !has_real_parents(root, path) {
+        // It can have another name on the disk by now, and then it is there already.
+        if real_place(root, path).as_deref() != Some(path) {
             continue;
         }
         // The disk can take `A` and `a` for one file, and only one of them is there.
@@ -148,6 +165,24 @@ pub(crate) fn is_in_another_repository(path: &Path, left_out: &BTreeMap<PathBuf,
             Some(Why::AnotherRepository | Why::History | Why::OfTheApp)
         )
     })
+}
+
+/// Returns the path with the names of its folders as they are on the disk, which can take `A` and `a`
+/// for one name. Nothing comes back when a folder above it is a link or a file.
+pub(crate) fn real_place(root: &Path, path: &Path) -> Option<PathBuf> {
+    let mut there = PathBuf::new();
+    for part in path.parent()?.components() {
+        let next = there.join(part);
+        match root.join(&next).symlink_metadata() {
+            Ok(found) if found.is_dir() => there = next,
+            Ok(_) => return None,
+            Err(_) => break,
+        }
+    }
+    let rest = path.strip_prefix(&there).ok()?;
+    let real = root.join(&there).canonicalize().ok()?;
+    let real = real.strip_prefix(root.canonicalize().ok()?).ok()?;
+    Some(real.join(rest))
 }
 
 /// Says whether every folder above a path is a real one, and no link that leads elsewhere.

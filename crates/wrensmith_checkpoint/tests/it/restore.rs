@@ -68,8 +68,14 @@ fn everything_comes_back_as_it_was() -> Answer {
     }
     let then = world.there()?;
     let made = world.record()?;
-    fs::remove_dir_all(world.game())?;
-    fs::create_dir_all(world.game())?;
+    for entry in world.game().read_dir()? {
+        let path = entry?.path();
+        if path.symlink_metadata()?.is_dir() {
+            fs::remove_dir_all(path)?;
+        } else {
+            fs::remove_file(&path).or_else(|_| fs::remove_dir(&path))?;
+        }
+    }
     world.write("a file", "")?;
     world.write("a folder/with a file", "")?;
     world.write("link/is a folder now", "")?;
@@ -292,17 +298,30 @@ fn a_file_that_a_program_holds_is_told_before_anything_changes() -> Answer {
 
 #[cfg(windows)]
 #[test]
-fn a_file_that_is_read_only_comes_back_and_stays_read_only() -> Answer {
+fn the_mark_for_read_only_files_comes_back() -> Answer {
     let world = World::new()?;
+    let mark = |name: &str, is_read_only| -> std::io::Result<()> {
+        let path = world.game().join(name);
+        let mut permissions = path.metadata()?.permissions();
+        permissions.set_readonly(is_read_only);
+        fs::set_permissions(&path, permissions)
+    };
     world.write("a", "1")?;
+    world.write("b", "1")?;
+    mark("b", true)?;
     let made = world.record()?;
     world.write("a", "2")?;
-    let path = world.game().join("a");
-    let mut permissions = path.metadata()?.permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&path, permissions)?;
-    world.restore(made.id)?;
-    assert_eq!(fs::read(&path)?, b"1");
-    assert!(path.metadata()?.permissions().readonly());
+    mark("a", true)?;
+    mark("b", false)?;
+    world.write("b", "2")?;
+    let restored = world.restore(made.id)?;
+    assert_eq!(restored.kept, []);
+    for (name, is_read_only) in [("a", false), ("b", true)] {
+        let path = world.game().join(name);
+        assert_eq!(fs::read(&path)?, b"1", "{name}");
+        let now = path.metadata()?.permissions().readonly();
+        assert_eq!(now, is_read_only, "{name}");
+    }
+    mark("b", false)?;
     Ok(())
 }

@@ -10,6 +10,12 @@
 //! - `rules`: the same files as the real Git ignores
 //! - `stopped`: a restore that ends in the middle
 //! - `random`: random changes and random moments to stop
+//! - `never_lost`: every content is in the project or in a checkpoint, whatever happens
+//! - `late`: what somebody writes while a checkpoint or a restore runs
+//! - `repair`: a store that is damaged or full
+//! - `rights`: who may read, write and change files
+//! - `odd`: pipes, locked files, deep folders and other things that a project can have
+//! - `disks`: other kinds of disks, which runs only when asked
 //! - `store`: moved projects, several sessions, and cleaning up
 //! - `size`: a large project, which runs only when asked
 
@@ -18,10 +24,16 @@
     reason = "a test may fail with an assertion or with an error"
 )]
 
+mod disks;
 mod git;
+mod late;
+mod never_lost;
+mod odd;
 mod random;
 mod record;
+mod repair;
 mod restore;
+mod rights;
 mod rules;
 mod size;
 mod stopped;

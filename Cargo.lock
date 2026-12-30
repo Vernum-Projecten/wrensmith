@@ -9528,6 +9528,7 @@ dependencies = [
  "ignore",
  "proptest",
  "rmp-serde",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

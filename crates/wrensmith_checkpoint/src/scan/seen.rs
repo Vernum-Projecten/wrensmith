@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -46,6 +46,11 @@ impl Seen {
     pub(crate) fn hash(&self, path: &Path, stamp: &Stamp) -> Option<Hash> {
         let (known, hash) = self.0.get(path)?;
         (known == stamp).then_some(*hash)
+    }
+
+    /// Lets go of files whose stamp did not tell the truth, so that they are read again.
+    pub(crate) fn forget(&mut self, paths: &BTreeSet<PathBuf>) {
+        self.0.retain(|path, _| !paths.contains(path));
     }
 
     /// Keeps the files that cannot change without a new stamp.

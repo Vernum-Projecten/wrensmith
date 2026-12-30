@@ -1,17 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::collections::BTreeSet;
-use std::fs;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Instant, SystemTime};
 
-use wrensmith_project::{flush_folder, move_into_place};
+use wrensmith_project::{
+    Links, create_private_folder, flush_folder, move_to_free_name, open_real_file, swap,
+};
 
-use super::plan::{Plan, WhyKept};
-use super::stage::{Stage, copy_beside};
+use super::journal::Found;
+use super::plan::{Old, Plan, Put, WhyKept};
+use super::stage::Stage;
 use crate::Work;
+use crate::contents::Hash;
 use crate::listing::Entry;
+use crate::rights::Rights;
 use crate::scan::{Stamp, has_real_parents};
 use crate::work::Step;
 
@@ -22,87 +28,411 @@ pub(super) struct Halt {
     pub(super) source: io::Error,
 }
 
-/// Changes the project by a plan. Each file goes in one step, and nothing that is not recorded.
+/// Tells the time while a restore runs, from the moment that its caller gave.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Clock {
+    now: SystemTime,
+    since: Instant,
+}
+
+impl Clock {
+    pub(super) fn starting(now: SystemTime) -> Self {
+        Self {
+            now,
+            since: Instant::now(),
+        }
+    }
+
+    pub(super) fn now(self) -> SystemTime {
+        let now = self.now.checked_add(self.since.elapsed());
+        now.unwrap_or(self.now)
+    }
+}
+
+/// Changes the project by a plan, and nothing that is not recorded goes away.
 ///
-/// It returns the paths that stay as they are, beside those that the plan knows.
-pub(super) fn change(
-    root: &Path,
-    plan: &Plan,
-    stage: &Stage,
-    work: &Work<'_>,
-) -> Result<Vec<(PathBuf, WhyKept)>, Halt> {
-    let mut kept = Vec::new();
-    let mut folders = BTreeSet::new();
-    let total = plan.remove.len().saturating_add(plan.put.len());
-    let total = u64::try_from(total).ok();
-    let mut done = 0_u64;
-    let mut step = || {
-        done = done.saturating_add(1);
-        work.tell(Step::Changing, done, total);
-    };
-    for (path, (entry, stamp)) in &plan.remove {
-        step();
-        let full = root.join(path);
-        let halt = |source| Halt {
-            path: path.clone(),
-            source,
-        };
-        match present(root, path).map_err(halt)? {
-            Present::Nothing => {}
-            Present::Something(found) if is_same(&found, &full, entry, *stamp) => {
-                remove(&full, &found).map_err(halt)?;
-                folders.extend(path.parent());
-            }
-            Present::Something(_) => kept.push((path.clone(), WhyKept::ChangedMeanwhile)),
-            Present::BehindALink => kept.push((path.clone(), WhyKept::InTheWay)),
+/// A file that goes is not deleted. It moves to our folder, and we compare it there, where no program
+/// finds it any more. When it is not what the checkpoint has, it moves back.
+pub(super) struct Change<'a> {
+    root: &'a Path,
+    plan: &'a Plan,
+    stage: &'a Stage,
+    clock: Clock,
+    kept: BTreeMap<PathBuf, WhyKept>,
+    /// The files that moved to our folder: where each is, and what the system said about it there.
+    moved: Vec<Moved<'a>>,
+    /// The folders in which a name changed.
+    folders: BTreeSet<PathBuf>,
+}
+
+struct Moved<'a> {
+    path: &'a Path,
+    old: &'a Old,
+    at: PathBuf,
+    stamp: Stamp,
+}
+
+/// What came of taking a file away.
+enum Taken {
+    Gone,
+    Kept(WhyKept),
+}
+
+impl<'a> Change<'a> {
+    pub(super) fn new(root: &'a Path, plan: &'a Plan, stage: &'a Stage, clock: Clock) -> Self {
+        Self {
+            root,
+            plan,
+            stage,
+            clock,
+            kept: BTreeMap::new(),
+            moved: Vec::new(),
+            folders: BTreeSet::new(),
         }
     }
-    for path in plan.remove_folders.iter().rev() {
-        if has_real_parents(root, path) {
-            // It stays when something is in it that no checkpoint has.
-            drop(fs::remove_dir(root.join(path)));
-            folders.extend(path.parent());
+
+    /// Does it, and returns the paths that stay as they are, beside those that the plan knows.
+    pub(super) fn run(mut self, work: &Work<'_>) -> Result<BTreeMap<PathBuf, WhyKept>, Halt> {
+        let plan = self.plan;
+        let total = plan.remove.len().saturating_add(plan.put.len());
+        let total = u64::try_from(total).ok();
+        let mut done = 0_u64;
+        let mut step = || {
+            done = done.saturating_add(1);
+            work.tell(Step::Changing, done, total);
+        };
+        self.open_folders()?;
+        for (path, old) in &plan.remove {
+            step();
+            let taken = self.remove(path, old);
+            self.note(path, taken)?;
         }
-    }
-    for path in &plan.make_folders {
-        // A file that is in the way is reported with what belongs in the folder.
-        make_folder(root, path).map_err(|source| Halt {
-            path: path.clone(),
-            source,
-        })?;
-        folders.extend(path.parent());
-    }
-    for (path, put) in &plan.put {
-        step();
-        let Some(ready) = stage.ready.get(path) else {
-            continue;
-        };
-        let full = root.join(path);
-        let halt = |source| Halt {
-            path: path.clone(),
-            source,
-        };
-        match (present(root, path).map_err(halt)?, put.replaces) {
-            (Present::Nothing, _) => {}
-            (Present::Something(found), Some(stamp)) if !found.is_symlink() && !found.is_dir() => {
-                if Stamp::of(&found) != stamp {
-                    kept.push((path.clone(), WhyKept::ChangedMeanwhile));
-                    continue;
-                }
-                may_be_replaced(&full, &found).map_err(halt)?;
+        for path in plan.remove_folders.iter().rev() {
+            if has_real_parents(self.root, path) {
+                // It stays when something is in it that no checkpoint has.
+                drop(fs::remove_dir(self.root.join(path)));
+                self.folders.extend(path.parent().map(PathBuf::from));
             }
-            _ => {
-                kept.push((path.clone(), WhyKept::InTheWay));
+        }
+        for path in plan.make_folders.keys() {
+            // A file that is in the way is reported with what belongs in the folder.
+            make_folder(self.root, path).map_err(|source| halt(path, source))?;
+            self.folders.extend(path.parent().map(PathBuf::from));
+        }
+        for (path, put) in &plan.put {
+            step();
+            if !self.stage.is_ready(path) || self.kept.contains_key(path) {
                 continue;
             }
+            let taken = self.put(path, put);
+            self.note(path, taken)?;
         }
-        move_here(ready, &full).map_err(halt)?;
-        folders.extend(path.parent());
+        self.look_again()?;
+        self.close_folders()?;
+        for folder in &self.folders {
+            flush_folder(&self.root.join(folder));
+        }
+        Ok(self.kept)
     }
-    for folder in folders {
-        flush_folder(&root.join(folder));
+
+    fn note(&mut self, path: &Path, taken: io::Result<Taken>) -> Result<(), Halt> {
+        match taken.map_err(|source| halt(path, source))? {
+            Taken::Gone => self.folders.extend(path.parent().map(PathBuf::from)),
+            Taken::Kept(why) => drop(self.kept.insert(path.to_owned(), why)),
+        }
+        Ok(())
     }
-    Ok(kept)
+
+    /// Takes a file or link away.
+    fn remove(&mut self, path: &'a Path, old: &'a Old) -> io::Result<Taken> {
+        let full = self.root.join(path);
+        match present(self.root, path)? {
+            Present::Nothing => return Ok(Taken::Gone),
+            Present::BehindALink => return Ok(Taken::Kept(WhyKept::InTheWay)),
+            Present::Something(found) if !is_same(&found, &full, old)? => {
+                return Ok(Taken::Kept(WhyKept::ChangedMeanwhile));
+            }
+            Present::Something(_) => {}
+        }
+        let aside = self.stage.at(path, "-old")?;
+        match move_to_free_name(&full, &aside) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Taken::Gone),
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                return Ok(Taken::Kept(WhyKept::Locked));
+            }
+            moved => moved?,
+        }
+        if self.is_moved_whole(path, old, aside.clone())? {
+            return Ok(Taken::Gone);
+        }
+        // Somebody wrote to it in the last moment.
+        move_to_free_name(&aside, &full)?;
+        Ok(Taken::Kept(WhyKept::ChangedMeanwhile))
+    }
+
+    /// Puts a file or link in its place.
+    fn put(&mut self, path: &'a Path, put: &'a Put) -> io::Result<Taken> {
+        let full = self.root.join(path);
+        let ready = self.stage.at(path, "")?;
+        let touch = Touch::new(&ready, &put.entry);
+        let found = match present(self.root, path)? {
+            Present::Nothing => None,
+            Present::Something(found) if !found.is_symlink() && !found.is_dir() => Some(found),
+            _ => return Ok(Taken::Kept(WhyKept::InTheWay)),
+        };
+        if let Some(found) = found {
+            let Some(old) = &put.replaces else {
+                return Ok(Taken::Kept(WhyKept::InTheWay));
+            };
+            if !is_same(&found, &full, old)? {
+                return Ok(Taken::Kept(WhyKept::ChangedMeanwhile));
+            }
+            match swap(&ready, &full, &self.stage.at(path, "-old")?) {
+                Ok(at) => {
+                    if !self.is_moved_whole(path, old, at.clone())? {
+                        self.move_back(path, put, &at)?;
+                        return Ok(Taken::Kept(WhyKept::ChangedMeanwhile));
+                    }
+                    touch.at(&full, self.clock.now());
+                    return Ok(Taken::Gone);
+                }
+                // Somebody deleted it since we looked, so the place is free.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error)
+                    if error.kind() == io::ErrorKind::PermissionDenied
+                        && full.symlink_metadata().is_ok() =>
+                {
+                    return Ok(Taken::Kept(WhyKept::Locked));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        match move_to_free_name(&ready, &full) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                return Ok(Taken::Kept(WhyKept::InTheWay));
+            }
+            moved => moved?,
+        }
+        touch.at(&full, self.clock.now());
+        Ok(Taken::Gone)
+    }
+
+    /// Compares a file in our folder with what the checkpoint has, and remembers it for a last look.
+    fn is_moved_whole(&mut self, path: &'a Path, old: &'a Old, at: PathBuf) -> io::Result<bool> {
+        let stamp = Stamp::of(&at.symlink_metadata()?);
+        if !is_recorded(&at, &old.entry)? {
+            return Ok(false);
+        }
+        self.moved.push(Moved {
+            path,
+            old,
+            at,
+            stamp,
+        });
+        Ok(true)
+    }
+
+    /// Gives a file of the user its place back, where one of ours stands by now.
+    fn move_back(&self, path: &Path, put: &Put, at: &Path) -> io::Result<()> {
+        let full = self.root.join(path);
+        let ours = match swap(at, &full, &self.stage.at(path, "-new")?) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return move_to_free_name(at, &full);
+            }
+            ours => ours?,
+        };
+        if is_recorded(&ours, &put.entry)? {
+            Ok(())
+        } else {
+            // Somebody wrote to ours as well. The note says how to go on, and nothing is lost.
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
+    }
+
+    /// A program can keep a file open and write to it after it moved. This finds that until the end.
+    fn look_again(&mut self) -> Result<(), Halt> {
+        for moved in std::mem::take(&mut self.moved) {
+            let again = || -> io::Result<bool> {
+                let is_same = Stamp::of(&moved.at.symlink_metadata()?) == moved.stamp;
+                if is_same || is_recorded(&moved.at, &moved.old.entry)? {
+                    return Ok(true);
+                }
+                match self.plan.put.get(moved.path) {
+                    Some(put) if put.replaces.is_some() => {
+                        self.move_back(moved.path, put, &moved.at)?;
+                    }
+                    _ => move_to_free_name(&moved.at, &self.root.join(moved.path))?,
+                }
+                Ok(false)
+            };
+            if !again().map_err(|source| halt(moved.path, source))? {
+                let path = moved.path.to_owned();
+                self.kept.insert(path, WhyKept::ChangedMeanwhile);
+            }
+        }
+        Ok(())
+    }
+
+    /// Lets us work in the folders whose rights change. Nobody else gets more than now or later.
+    fn open_folders(&self) -> Result<(), Halt> {
+        for (path, rights) in &self.plan.rights {
+            let Some(now) = rights.now else { continue };
+            let while_changing = now.while_changing(rights.then.unwrap_or(now));
+            self.give(path, while_changing)?;
+        }
+        Ok(())
+    }
+
+    /// Gives every folder its rights, the deepest one first.
+    fn close_folders(&self) -> Result<(), Halt> {
+        let kept = self.plan.rights.iter();
+        let kept = kept.map(|(path, rights)| (path, rights.then.or(rights.now)));
+        let made = self.plan.make_folders.iter();
+        let made = made.map(|(path, rights)| (path, *rights));
+        let all: BTreeMap<_, _> = kept.chain(made).collect();
+        for (path, rights) in all.into_iter().rev() {
+            if let Some(rights) = rights {
+                self.give(path, rights)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Gives a folder its rights when it is one, and still there.
+    fn give(&self, path: &Path, rights: Rights) -> Result<(), Halt> {
+        let full = self.root.join(path);
+        let is_folder = has_real_parents(self.root, path)
+            && full.symlink_metadata().is_ok_and(|found| found.is_dir());
+        if !is_folder {
+            return Ok(());
+        }
+        rights
+            .give_folder(&full)
+            .map_err(|source| halt(path, source))
+    }
+}
+
+fn halt(path: &Path, source: io::Error) -> Halt {
+    Halt {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// Gives something in our folder its place in the project back, and replaces only what is recorded.
+///
+/// When its folder is no folder any more, or its place is taken by one, it gets a free name nearby.
+pub(super) fn give_back(root: &Path, found: &Found) -> io::Result<()> {
+    if let Some(folder) = found.path.parent()
+        && !matches!(present(root, &found.path)?, Present::BehindALink)
+    {
+        create_private_folder(&root.join(folder))?;
+        let full = root.join(&found.path);
+        match full.symlink_metadata() {
+            Ok(there) if !there.is_dir() => {
+                let mut spare = found.at.as_os_str().to_owned();
+                spare.push("-spare");
+                return swap(&found.at, &full, Path::new(&spare)).map(|_| ());
+            }
+            Ok(_) => {}
+            Err(_) => return move_to_free_name(&found.at, &full),
+        }
+    }
+    let name = found.path.file_name().unwrap_or_default();
+    for number in 1..=MOST_NAMES {
+        let mut name = name.to_owned();
+        name.push(format!(" {number}"));
+        match move_to_free_name(&found.at, &root.join(name)) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            moved => return moved,
+        }
+    }
+    Err(io::ErrorKind::AlreadyExists.into())
+}
+
+/// So many names are tried for a file whose place is taken.
+const MOST_NAMES: u32 = 1_000;
+
+/// Says whether a file is what was recorded, and reads it only when the system says that it changed.
+fn is_same(found: &fs::Metadata, full: &Path, old: &Old) -> io::Result<bool> {
+    let is_untouched = !found.is_symlink() && old.stamp == Some(Stamp::of(found));
+    Ok(is_untouched || is_recorded(full, &old.entry)?)
+}
+
+/// Reads a file or link, and says whether it is what a checkpoint has.
+pub(super) fn is_recorded(at: &Path, entry: &Entry) -> io::Result<bool> {
+    let found = at.symlink_metadata()?;
+    match entry {
+        Entry::File { hash, size, .. } => {
+            if found.is_symlink() || found.is_dir() || found.len() != *size {
+                return Ok(false);
+            }
+            let Ok(file) = open_real_file(at, Links::Refuse) else {
+                return Ok(false);
+            };
+            let read = Hash::reading(file, || true)?;
+            Ok(read.is_some_and(|(read, _)| read == *hash))
+        }
+        Entry::Link { target, .. } => Ok(found.is_symlink()
+            && at
+                .read_link()
+                .is_ok_and(|now| target.name().is_some_and(|then| now.as_os_str() == then))),
+        Entry::Folder { .. } => Ok(false),
+    }
+}
+
+/// Sets the time of a file when it has its place. Cargo compares it with the moment of its last build,
+/// so a build in the seconds before must not look newer than the file.
+struct Touch {
+    /// The file itself, so that nobody can put another one in its place.
+    #[cfg(unix)]
+    file: Option<File>,
+    #[cfg(windows)]
+    rights: Option<Rights>,
+}
+
+impl Touch {
+    #[cfg(unix)]
+    fn new(ready: &Path, _entry: &Entry) -> Self {
+        Self {
+            file: open_real_file(ready, Links::Refuse).ok(),
+        }
+    }
+
+    /// Windows replaces no file that is open, so it is opened again at its place.
+    #[cfg(windows)]
+    fn new(_ready: &Path, entry: &Entry) -> Self {
+        Self {
+            rights: match entry {
+                Entry::File { rights, .. } => *rights,
+                _ => None,
+            },
+        }
+    }
+
+    // NOTE: our own design; a wrong time costs a build at most, so it stops no restore.
+    #[cfg(unix)]
+    fn at(self, _full: &Path, now: SystemTime) {
+        if self
+            .file
+            .is_some_and(|file| file.set_modified(now).is_err())
+        {
+            tracing::warn!("a restored file keeps an older time");
+        }
+    }
+
+    #[cfg(windows)]
+    fn at(self, full: &Path, now: SystemTime) {
+        let Some(rights) = self.rights else { return };
+        let set = fs::OpenOptions::new()
+            .write(true)
+            .open(full)
+            .and_then(|file: File| file.set_modified(now))
+            .and_then(|()| rights.give(full));
+        if set.is_err() {
+            tracing::warn!("a restored file keeps an older time");
+        }
+    }
 }
 
 enum Present {
@@ -138,65 +468,12 @@ fn is_nothing(error: &io::Error) -> bool {
     )
 }
 
-/// Says whether this is still what the checkpoint before the restore has.
-fn is_same(found: &fs::Metadata, full: &Path, entry: &Entry, stamp: Option<Stamp>) -> bool {
-    match entry {
-        Entry::File { .. } => {
-            !found.is_symlink() && !found.is_dir() && Some(Stamp::of(found)) == stamp
-        }
-        Entry::Link { target, .. } => {
-            found.is_symlink()
-                && full
-                    .read_link()
-                    .is_ok_and(|now| target.name().is_some_and(|then| now.as_os_str() == then))
-        }
-        Entry::Folder => false,
-    }
-}
-
-#[cfg(unix)]
-fn remove(full: &Path, _found: &fs::Metadata) -> io::Result<()> {
-    fs::remove_file(full)
-}
-
-#[cfg(windows)]
-fn remove(full: &Path, found: &fs::Metadata) -> io::Result<()> {
-    use std::os::windows::fs::FileTypeExt as _;
-    if found.file_type().is_symlink_dir() {
-        return fs::remove_dir(full);
-    }
-    may_be_replaced(full, found)?;
-    fs::remove_file(full)
-}
-
-/// Windows neither replaces nor removes a file that is marked as read-only. The file that comes in its
-/// place has the mark again.
-#[cfg(windows)]
-fn may_be_replaced(full: &Path, found: &fs::Metadata) -> io::Result<()> {
-    let mut permissions = found.permissions();
-    if !permissions.readonly() {
-        return Ok(());
-    }
-    #[expect(
-        clippy::permissions_set_readonly_false,
-        reason = "on Windows this is one mark, and the folder decides who may write"
-    )]
-    permissions.set_readonly(false);
-    fs::set_permissions(full, permissions)
-}
-
-#[cfg(unix)]
-#[expect(clippy::unnecessary_wraps, reason = "Windows can refuse it")]
-fn may_be_replaced(_full: &Path, _found: &fs::Metadata) -> io::Result<()> {
-    Ok(())
-}
-
 /// Makes a folder, also when the disk has one whose name differs in upper and lower case.
 fn make_folder(root: &Path, path: &Path) -> io::Result<()> {
     let full = root.join(path);
     match present(root, path)? {
         Present::BehindALink => Ok(()),
-        Present::Nothing => fs::create_dir_all(&full),
+        Present::Nothing => create_private_folder(&full),
         Present::Something(found) if !found.is_dir() => Ok(()),
         Present::Something(_) => {
             let (Some(folder), Some(name)) = (full.parent(), full.file_name()) else {
@@ -219,15 +496,6 @@ fn make_folder(root: &Path, path: &Path) -> io::Result<()> {
     }
 }
 
-fn move_here(ready: &Path, full: &Path) -> io::Result<()> {
-    match move_into_place(ready, full) {
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            move_into_place(&copy_beside(ready, full)?, full)
-        }
-        moved => moved,
-    }
-}
-
 /// Finds the files that another program holds open, so that Windows would refuse to replace them.
 #[cfg(windows)]
 pub(super) fn in_use(root: &Path, plan: &Plan) -> Vec<PathBuf> {
@@ -238,7 +506,7 @@ pub(super) fn in_use(root: &Path, plan: &Plan) -> Vec<PathBuf> {
     const HELD: [i32; 2] = [32, 33];
     let replaced = plan.put.iter().filter(|(_, put)| put.replaces.is_some());
     let files = replaced.map(|(path, _)| path);
-    let removed = plan.remove.iter().filter(|(_, (_, stamp))| stamp.is_some());
+    let removed = plan.remove.iter().filter(|(_, old)| old.stamp.is_some());
     let files = files.chain(removed.map(|(path, _)| path));
     let is_held = |path: &&PathBuf| {
         let opened = fs::OpenOptions::new()

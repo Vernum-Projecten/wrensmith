@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use wrensmith_project::Foreign;
+use wrensmith_project::{Foreign, Links, open_real_file};
 
 /// Something of a project that a checkpoint does not have. A restore never touches it.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,6 +37,10 @@ pub enum Why {
     NotAFile,
     /// The system did not let us read it. It is possibly open in another program.
     Unreadable,
+    /// It was there when we looked, and gone before we read it.
+    Vanished,
+    /// A program wrote to it the whole time, so what we read would be a mix of two states.
+    KeepsChanging,
 }
 
 /// The first line of the file with which a program marks a folder as a cache.
@@ -65,11 +69,18 @@ pub(super) fn by_name(name: &OsStr, is_first: bool, is_folder: bool) -> Option<W
 
 /// Says whether files of this name usually hold a secret.
 fn is_secret(name: &str) -> bool {
+    // An editor puts such an end on the copy that it makes.
+    let name = name.trim_end_matches('~');
+    let copies = [".bak", ".old", ".orig", ".swp"];
+    let name = copies
+        .iter()
+        .find_map(|end| name.strip_suffix(end))
+        .unwrap_or(name);
     if let Some(rest) = name.strip_prefix(".env") {
         let is_example = [".example", ".sample", ".template", ".dist"]
             .iter()
             .any(|end| rest.ends_with(end));
-        return (rest.is_empty() || rest.starts_with('.')) && !is_example;
+        return (rest.is_empty() || rest == "rc" || rest.starts_with('.')) && !is_example;
     }
     let named = [
         ".netrc",
@@ -79,12 +90,16 @@ fn is_secret(name: &str) -> bool {
         ".git-credentials",
         ".credentials.json",
         "auth.json",
+        "credentials",
         "credentials.toml",
         "id_rsa",
+        "id_dsa",
         "id_ecdsa",
+        "id_ecdsa_sk",
         "id_ed25519",
+        "id_ed25519_sk",
     ];
-    let ends = [".pem", ".p12", ".pfx", ".jks", ".keystore", ".p8"];
+    let ends = [".pem", ".p12", ".pfx", ".jks", ".keystore", ".p8", ".ppk"];
     named.contains(&name) || ends.iter().any(|end| name.ends_with(end))
 }
 
@@ -101,13 +116,9 @@ pub(super) fn by_contents(folder: &Path, names: &[std::ffi::OsString]) -> Option
 fn is_cache(tag: &Path) -> bool {
     use std::io::Read as _;
     let mut start = [0; CACHE.len()];
-    let is_file = tag
-        .symlink_metadata()
-        .is_ok_and(|found| !found.is_symlink());
-    is_file
-        && std::fs::File::open(tag)
-            .and_then(|mut file| file.read_exact(&mut start))
-            .is_ok()
+    open_real_file(tag, Links::Refuse)
+        .and_then(|mut file| file.read_exact(&mut start))
+        .is_ok()
         && start == CACHE
 }
 
@@ -122,7 +133,13 @@ mod tests {
             ".env",
             ".ENV",
             ".env.local",
+            ".env~",
+            ".env.local.bak",
+            ".envrc",
             "id_rsa",
+            "id_dsa",
+            "putty.ppk",
+            "credentials",
             "release.keystore",
             "a.pem",
         ] {
@@ -131,7 +148,9 @@ mod tests {
         for name in [
             ".env.example",
             ".environment",
+            ".env.example~",
             "env",
+            "credentials.rs",
             "keys.rs",
             "auth.rs",
             "door.key",

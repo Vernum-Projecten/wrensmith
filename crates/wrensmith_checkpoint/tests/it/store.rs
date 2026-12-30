@@ -5,7 +5,8 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{
-    Cause, CheckpointId, Checkpoints, NeededBy, NewCheckpoint, Rule, Step, StoreError, Work,
+    Cause, CheckpointId, Checkpoints, Choice, NeededBy, NewCheckpoint, OldPlace, Opened, Rule,
+    Step, StoreError, Work,
 };
 
 use crate::support::{Answer, World, asked, later, quiet};
@@ -59,6 +60,17 @@ fn a_copy_and_a_new_clone() -> Answer {
     // Somebody deletes the folder and gets it again.
     fs::remove_dir_all(world.game())?;
     world.write("wrensmith.toml", id("a"))?;
+    let Opened::Choose(found) = world.look_for(&world.game())? else {
+        return Err("it did not ask".into());
+    };
+    let [candidate] = &found[..] else {
+        return Err(format!("{found:?}").into());
+    };
+    assert_eq!(candidate.old_place, OldPlace::ThisFolder);
+    assert_eq!(candidate.checkpoints, 1);
+    let chosen = world.choose(&world.game(), Choice::Use(candidate))?;
+    assert_eq!(ids(&chosen)?, [made.id]);
+    // It asks once only.
     assert_eq!(ids(&world.open()?)?, [made.id]);
     // Another project takes its place.
     fs::remove_dir_all(world.game())?;
@@ -324,5 +336,85 @@ fn the_room_of_small_files_comes_free() -> Answer {
         let file = checkpoints.file(last, name.as_ref(), 1_000_000, &quiet())?;
         assert_eq!(file, Some(bytes), "{name}");
     }
+    Ok(())
+}
+
+/// Somebody moves a project aside and gets it again. Both can be the one with the checkpoints.
+#[test]
+fn a_new_clone_does_not_take_the_checkpoints_of_the_old_folder() -> Answer {
+    let id = format!("version = 1\n\n[project]\nid = \"{}\"\n", "a".repeat(32));
+    for has_id in [false, true] {
+        let world = World::new()?;
+        let write_id = || {
+            if has_id {
+                world.write("wrensmith.toml", &id)
+            } else {
+                Ok(())
+            }
+        };
+        write_id()?;
+        world.write("a", "work of weeks")?;
+        let made = world.record()?;
+        let old = world.path("game-old");
+        fs::rename(world.game(), &old)?;
+        write_id()?;
+        world.write("a", "a new clone")?;
+        let Opened::Choose(found) = world.look_for(&world.game())? else {
+            return Err("it did not ask".into());
+        };
+        assert_eq!(found[0].checkpoints, 1);
+        // The answer that it is another project leaves the old one its checkpoints.
+        assert_eq!(ids(&world.choose(&world.game(), Choice::StartNew)?)?, []);
+        assert_eq!(ids(&world.open_at(&old)?)?, [made.id]);
+        assert_eq!(ids(&world.open()?)?, []);
+        // The question is old by now, so the answer to it counts no more.
+        let late = world.choose(&world.game(), Choice::Use(&found[0]));
+        assert!(matches!(late, Err(StoreError::Taken)), "{late:?}");
+    }
+    Ok(())
+}
+
+/// A disk that is not connected looks almost like a folder that somebody deleted.
+#[test]
+fn a_place_that_is_gone_differs_from_one_that_is_not_connected() -> Answer {
+    let world = World::new()?;
+    let id = format!("version = 1\n\n[project]\nid = \"{}\"\n", "a".repeat(32));
+    let disk = world.path("disk");
+    fs::create_dir_all(disk.join("game"))?;
+    fs::write(disk.join("game/wrensmith.toml"), &id)?;
+    let made = world
+        .open_at(&disk.join("game"))?
+        .record(asked("one"), &quiet())?;
+    let other = world.path("download");
+    fs::create_dir_all(&other)?;
+    fs::write(other.join("wrensmith.toml"), &id)?;
+    let place = |world: &World| -> Result<OldPlace, Box<dyn std::error::Error>> {
+        match world.look_for(&world.path("download"))? {
+            Opened::Choose(found) => Ok(found[0].old_place),
+            Opened::Ready(_) => Err("it did not ask".into()),
+        }
+    };
+    fs::rename(&disk, world.path("unplugged"))?;
+    assert_eq!(place(&world)?, OldPlace::NotConnected);
+    fs::rename(world.path("unplugged"), &disk)?;
+    fs::rename(disk.join("game"), disk.join("moved"))?;
+    assert_eq!(place(&world)?, OldPlace::Gone);
+    // Asking gave nothing away.
+    assert_eq!(ids(&world.open_at(&disk.join("moved"))?)?, [made.id]);
+    Ok(())
+}
+
+#[test]
+fn a_store_of_a_later_version_is_left_alone() -> Answer {
+    let world = World::new()?;
+    world.write("a", "a")?;
+    world.record()?;
+    let about = world.store()?.join("project.json");
+    let text = fs::read_to_string(&about)?;
+    fs::write(&about, text.replacen("\"version\": 1", "\"version\": 2", 1))?;
+    let later = fs::read(&about)?;
+    assert_eq!(ids(&world.open()?)?, []);
+    assert_eq!(fs::read(&about)?, later);
+    assert_eq!(world.stores().list()?.len(), 1);
     Ok(())
 }

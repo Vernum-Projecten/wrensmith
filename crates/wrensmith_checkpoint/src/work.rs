@@ -16,6 +16,8 @@ pub enum Step {
     Looking,
     /// It reads the files that changed.
     Reading,
+    /// It compares the files that go with what the store has of them.
+    Checking,
     /// It gets the earlier files ready, and nothing in the project has changed yet.
     Preparing,
     /// It changes the project. This cannot be stopped, and takes a moment.

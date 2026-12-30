@@ -16,17 +16,17 @@ mod adding;
 mod hash;
 mod sweep;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-pub(crate) use adding::{Adding, copied};
+pub(crate) use adding::{Adding, clear_unfinished, copied};
 pub(crate) use hash::Hash;
 
-use crate::StoreError;
+use crate::{StoreError, Work};
 
 /// A content of this size or more is a file of its own.
 pub(crate) const LARGE: u64 = 256 * 1024;
@@ -53,15 +53,23 @@ pub(crate) struct Contents {
     folder: PathBuf,
     small: BTreeMap<Hash, Spot>,
     next_pack: u64,
+    /// Packs whose list cannot be read. They stay, because somebody can still repair them.
+    without_list: BTreeSet<u64>,
+    /// Large contents that turned out to be wrong, until they are written again.
+    broken: BTreeSet<Hash>,
 }
 
 impl Contents {
     /// Reads the lists. A pack without a list is from a checkpoint that was never finished.
+    ///
+    /// What a damaged pack or list had counts as missing, so the next checkpoint writes it again.
     pub(crate) fn open(store: &Path) -> Result<Self, StoreError> {
         let mut contents = Self {
             folder: store.to_owned(),
             small: BTreeMap::new(),
             next_pack: 1,
+            without_list: BTreeSet::new(),
+            broken: BTreeSet::new(),
         };
         for (path, number) in contents.numbered("packs")? {
             contents.next_pack = contents.next_pack.max(number.saturating_add(1));
@@ -69,9 +77,17 @@ impl Contents {
                 continue;
             }
             let text = fs::read(&path).map_err(|source| StoreError::at(&path, source))?;
-            let lines: Vec<Line> =
-                serde_json::from_slice(&text).map_err(|_broken| StoreError::Damaged(path))?;
+            let Ok(lines) = serde_json::from_slice::<Vec<Line>>(&text) else {
+                tracing::warn!("a list of small contents is damaged");
+                contents.without_list.insert(number);
+                continue;
+            };
+            let there = contents.pack(number, "pack").metadata();
+            let there = there.map_or(0, |found| found.len());
             for line in lines {
+                if line.offset.saturating_add(line.size) > there {
+                    continue;
+                }
                 let spot = Spot {
                     pack: number,
                     offset: line.offset,
@@ -111,7 +127,26 @@ impl Contents {
         if let Some(spot) = self.small.get(&hash) {
             return Some(spot.size);
         }
-        self.large(hash).metadata().ok().map(|found| found.len())
+        let found = self.large(hash).metadata().ok()?;
+        (!self.broken.contains(&hash)).then_some(found.len())
+    }
+
+    /// Reads a content to the end, and says whether it is still what its name says.
+    pub(crate) fn is_whole(&self, hash: Hash, work: &Work<'_>) -> Result<bool, StoreError> {
+        let read = self.read(hash).ok();
+        // A disk that cannot read it any more has lost it too.
+        let read = read.and_then(|read| Hash::reading(read, || work.goes_on()).ok());
+        match read {
+            Some(None) => Err(StoreError::Stopped),
+            Some(Some((read, _))) => Ok(read == hash),
+            None => Ok(false),
+        }
+    }
+
+    /// Says that a content is wrong, so the next checkpoint writes it again.
+    pub(crate) fn distrust(&mut self, hash: Hash) {
+        self.small.remove(&hash);
+        self.broken.insert(hash);
     }
 
     /// Returns the file of a large content, which can be copied as a whole.
