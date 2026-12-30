@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 use wrensmith_bsn::Limits;
 
-use crate::document::{Broken, Change, Changes, ListId, Part, Seen, ThingId, Tree};
+use crate::document::{Broken, Change, Changes, ListId, Part, Seen, ThingId, Touched, Tree};
 pub use error::{EditError, FieldPath, FieldPathError, Step};
 
 /// What somebody knows about the types of a game. This crate knows none.
@@ -82,7 +82,7 @@ impl<'a> Work<'a> {
     pub(crate) fn finish<T>(
         self,
         outcome: Result<T, EditError>,
-    ) -> Result<(T, Vec<Change>, Changes), EditError> {
+    ) -> Result<(T, Vec<Change>, (Changes, Touched)), EditError> {
         let limits = Limits::default();
         let weight = self.tree.weight;
         let is_too_large = self.tree.length() > limits.bytes || weight.parts > limits.parts;

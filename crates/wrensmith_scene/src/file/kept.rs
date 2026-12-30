@@ -59,7 +59,7 @@ struct KeptThing<'a> {
 }
 
 #[derive(Deserialize, Serialize)]
-struct KeptFrame<'a> {
+pub(crate) struct KeptFrame<'a> {
     #[serde(borrow)]
     gap: Cow<'a, str>,
     #[serde(borrow)]
@@ -70,7 +70,7 @@ struct KeptFrame<'a> {
 }
 
 #[derive(Deserialize, Serialize)]
-struct KeptPart<'a> {
+pub(crate) struct KeptPart<'a> {
     #[serde(borrow)]
     gap: Cow<'a, str>,
     #[serde(borrow)]
@@ -149,14 +149,14 @@ enum KeptChange<'a> {
 
 /// The data does not fit together.
 #[derive(Debug)]
-pub(super) struct Damaged;
+pub(crate) struct Damaged;
 
-fn text(text: &Text) -> Cow<'_, str> {
+pub(crate) fn text(text: &Text) -> Cow<'_, str> {
     Cow::Borrowed(text.as_str())
 }
 
 /// Takes a piece that may hold only space and comments.
-fn trivia(text: &str) -> Result<Text, Damaged> {
+pub(crate) fn trivia(text: &str) -> Result<Text, Damaged> {
     if is_trivia(text) {
         Ok(Text::from(text))
     } else {
@@ -165,7 +165,7 @@ fn trivia(text: &str) -> Result<Text, Damaged> {
 }
 
 impl<'a> KeptFrame<'a> {
-    fn of(frame: &'a Frame) -> Self {
+    pub(crate) fn of(frame: &'a Frame) -> Self {
         Self {
             gap: text(&frame.gap),
             lead: text(&frame.lead),
@@ -174,7 +174,7 @@ impl<'a> KeptFrame<'a> {
         }
     }
 
-    fn open(&self) -> Result<Frame, Damaged> {
+    pub(crate) fn open(&self) -> Result<Frame, Damaged> {
         Ok(Frame {
             gap: trivia(&self.gap)?,
             lead: trivia(&self.lead)?,
@@ -185,7 +185,7 @@ impl<'a> KeptFrame<'a> {
 }
 
 impl<'a> KeptPart<'a> {
-    fn of(part: &'a Part) -> Self {
+    pub(crate) fn of(part: &'a Part) -> Self {
         let list = match &part.kind {
             Kind::List(listed) => Some((listed.list.0, text(&listed.close))),
             _ => None,
@@ -197,7 +197,7 @@ impl<'a> KeptPart<'a> {
         }
     }
 
-    fn open(&self) -> Result<Part, Damaged> {
+    pub(crate) fn open(&self) -> Result<Part, Damaged> {
         let gap = trivia(&self.gap)?;
         let whole = Text::from(&*self.text);
         let Some((list, close)) = &self.list else {

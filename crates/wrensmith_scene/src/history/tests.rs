@@ -353,6 +353,23 @@ fn only_the_part_differs(before: &str, after: &str, part: &str) {
     assert!(differs <= part.len(), "{before:?}\n{after:?}");
 }
 
+/// Checks that a copy has the same bytes and the same numbers, and holds nothing else.
+fn is_the_same(copy: &Document, document: &Document) {
+    assert_eq!(copy.write(), document.write());
+    let things = document.all_things();
+    assert_eq!(copy.all_things(), things);
+    assert_eq!(copy.tree.things.len(), things.len());
+    let lists = |document: &Document| -> usize {
+        let parts = document.all_things().into_iter().flat_map(|thing| {
+            let thing = document.tree.things.get(&thing).unwrap();
+            thing.parts.iter().filter_map(crate::document::Part::list)
+        });
+        parts.count() + 1
+    };
+    assert_eq!(copy.tree.lists.len(), lists(document));
+    assert_eq!(copy.tree.length(), document.tree.length());
+}
+
 fn run_edit(scene: &mut OpenScene, randoms: &[Random], gesture: Option<u64>) -> Option<Done> {
     let edits = randoms
         .iter()
@@ -480,6 +497,9 @@ proptest! {
         let mut scene = OpenScene::from_file(&text).unwrap();
         is_sound(&scene);
         let mut mirror = Mirror::of(&scene.document);
+        // A copy in another process, and a view that hears only what the copy tells.
+        let mut copy = Document::copy_of(&scene.document.hand_over()).unwrap();
+        let mut view = Mirror::of(&copy);
         // The text after each step that is in the list, and the one before the first.
         let mut texts: BTreeMap<Option<StepId>, String> = BTreeMap::from([(None, text.clone())]);
         for action in actions {
@@ -530,7 +550,11 @@ proptest! {
             is_sound(&scene);
             if let Some(done) = done {
                 mirror.follow(&scene.document, &done.changes);
+                let changes = copy.follow(&scene.document.hand_over_change(&done)).unwrap();
+                view.follow(&copy, &changes);
             }
+            is_the_same(&copy, &scene.document);
+            prop_assert_eq!(&view, &mirror);
             prop_assert_eq!(&Mirror::of(&scene.document), &mirror);
             let now = scene.done.back().map(|step| step.id);
             let known: BTreeSet<_> = scene.steps().map(|step| Some(step.id)).collect();

@@ -15,6 +15,7 @@ mod command;
 mod document;
 mod edit;
 pub mod file;
+mod handover;
 mod history;
 mod reload;
 mod text;
@@ -24,5 +25,6 @@ pub use document::{
     Broken, Changes, Document, ListView, PartView, PartsChanged, ThingId, ThingView,
 };
 pub use edit::{EditError, FieldPath, FieldPathError, Step, Types};
+pub use handover::Handover;
 pub use history::{CommandError, Done, InTheWay, OpenScene, ReadAgainError, StepId, StepView};
 pub use wrensmith_bsn::{Mistake, MistakeKind, NotYet, NotYetFound};

@@ -3,7 +3,7 @@
 
 //! Reading, saving and recovering scenes. All of it waits for the disk.
 
-mod kept;
+pub(crate) mod kept;
 mod recovery;
 
 use std::fs::File;

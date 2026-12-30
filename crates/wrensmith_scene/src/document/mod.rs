@@ -17,7 +17,7 @@ pub use change::{Broken, Changes, PartsChanged};
 pub use tree::ThingId;
 pub use view::{ListView, PartView, ThingView};
 
-pub(crate) use change::{Change, Held, Seen};
+pub(crate) use change::{Change, Held, Seen, Touched};
 pub(crate) use tree::{Frame, Kind, List, ListId, Listed, Part, Thing, Tree, key_of};
 pub(crate) use view::{is_name_part, name_in};
 pub(crate) use weight::Weight;

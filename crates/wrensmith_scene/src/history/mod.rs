@@ -12,7 +12,7 @@ use std::collections::VecDeque;
 use wrensmith_bsn::Mistake;
 
 use crate::command::Command;
-use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId};
+use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId, Touched};
 use crate::edit::{EditError, Types, Work};
 use crate::file::Fingerprint;
 use crate::reload;
@@ -47,6 +47,8 @@ pub struct Done {
     pub step: Option<StepId>,
     /// What the engine has to look at again.
     pub changes: Changes,
+    /// What a copy of the scene has to hear.
+    pub(crate) touched: Touched,
 }
 
 /// An edit of a command was refused. Nothing changed, also not by the other edits.
@@ -243,7 +245,7 @@ impl OpenScene {
             Ok(things)
         };
         let outcome = run();
-        let (things, back, changes) = work
+        let (things, back, (changes, touched)) = work
             .finish(outcome)
             .map_err(|reason| CommandError { edit, reason })?;
         if back.is_empty() {
@@ -252,6 +254,7 @@ impl OpenScene {
         Ok(Done {
             step: Some(self.remember(command, things, back)),
             changes,
+            touched,
         })
     }
 
@@ -331,9 +334,11 @@ impl OpenScene {
     fn sum_up(&mut self, step: Option<StepId>, seen: Seen) -> Option<Done> {
         step?;
         self.count_revision();
+        let (changes, touched) = seen.sum_up(&self.document.tree);
         Some(Done {
             step,
-            changes: seen.sum_up(&self.document.tree),
+            changes,
+            touched,
         })
     }
 
@@ -464,14 +469,14 @@ impl OpenScene {
     fn take_other(&mut self, text: &str, other: &Document) -> Result<Done, ReadAgainError> {
         let mut work = Work::start(&mut self.document.tree);
         let outcome = reload::follow(&mut work, &other.tree);
-        let (things, back, changes) = work.finish(outcome)?;
+        let (things, back, (changes, touched)) = work.finish(outcome)?;
         let mut done = Done::default();
         if !back.is_empty() {
             self.document.tree.learn_style(text);
             let command = Command::new(crate::Author::AnotherProgram, Vec::new())
                 .named(crate::CommandName::ReadAgain);
             done.step = Some(self.remember(&command, things, back));
-            done.changes = changes;
+            (done.changes, done.touched) = (changes, touched);
         }
         self.is_saved_as(Fingerprint::of(text.as_bytes()));
         Ok(done)
