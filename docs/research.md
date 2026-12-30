@@ -92,14 +92,17 @@ shadows.
 
 | | 400, 1280 by 800 | 5000, 1280 by 800 | 400, 3200 by 2000 | 5000, 3200 by 2000 |
 | --- | --- | --- | --- | --- |
-| From an input to its picture in the app, the middle one | 6.1 ms | 7.4 ms | 11.6 ms | 14.6 ms |
-| The same, for the slowest 5% | 14.5 ms | 14.3 ms | 16.6 ms | 21.2 ms |
-| Processor in a still view, of one core | 0.4% | 0.4% | 0.2% | 0.4% |
-| Processor at 54 inputs and pictures a second | 39% | 46% | 42% | 63% |
-| Memory | 119 MB | 154 MB | 219 MB | 195 MB |
+| From an input to its picture in the app, the middle one | 6.1 ms | 6.1 ms | 12.0 ms | 12.5 ms |
+| The same, for the slowest 5% | 15.0 ms | 14.8 ms | 17.3 ms | 19.6 ms |
+| Processor in a still view, of one core | 0.2% | 0.4% | 0.4% | 0.4% |
+| Processor at 54 inputs and pictures a second | 47% | 44% | 49% | 47% |
+| Memory | 192 MB | 192 MB | 237 MB | 226 MB |
 
-- From the start of the process, the middle of ten: 25 ms until the engine is in, 96 ms until an
-  empty picture, 297 ms until 400 cubes. The slowest took 0.6, 0.7 and 0.9 seconds.
+- From the start of the process, the middle of ten: 19 ms until the engine is in, 81 ms until an
+  empty picture, 254 ms until 400 cubes.
+- The first start of a program that was just built is slower: 0.5 to 0.9 seconds before it does
+  anything, because macOS looks at a new file. Once, with many other builds running, it took 13.6
+  seconds until the engine was in. That did not come back, and the cause is **not known**.
 - A still view costs the rounds that look for files. Four a second cost about 1%, so there is one.
 - The release program is 77 MB. With 6 jobs and no saved work, a development build takes 1:21
   and a release build 3:50. After a change in our own code that is 7 seconds and 1:53.
