@@ -12,6 +12,8 @@ mod gallery;
 mod language;
 mod main_window;
 mod menus;
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+mod painted;
 mod theme;
 #[expect(
     clippy::unwrap_used,

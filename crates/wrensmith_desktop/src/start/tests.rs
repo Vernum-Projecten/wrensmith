@@ -128,7 +128,8 @@ fn an_app_that_does_not_take_the_request_is_no_answer() -> Outcome {
         drop(keep.send(incoming));
     })?;
     assert!(matches!(first, Start::First(_)));
-    let second = start(&folders, &Request::default(), SHORT, refuse)?;
+    // The first app gives up after 80% of the time, and a slow Mac can wake it much later.
+    let second = start(&folders, &Request::default(), SHORT * 10, refuse)?;
     let process = Some(std::process::id());
     assert!(matches!(second, Start::NoAnswer { process: found } if found == process));
     // The user already heard that it failed, so the app must not open it later.

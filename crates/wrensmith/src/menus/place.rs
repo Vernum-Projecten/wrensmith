@@ -50,7 +50,9 @@ impl MenuName {
         Self::Help,
     ];
 
-    pub(super) fn text(self) -> SharedString {
+    /// Returns the name of the menu in the current language.
+    #[must_use]
+    pub fn text(self) -> SharedString {
         match self {
             Self::App => APP_NAME.into(),
             Self::File => Text::new("menu.file.title").into(),

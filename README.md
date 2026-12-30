@@ -73,6 +73,8 @@ What is in the code today:
 
 - A window with the menus of each system, a light, a dark and a strong contrast theme, and one
   size for the whole interface.
+- The frame of the main window: a place for panels that you can move, resize and hide, layouts
+  that come back after a restart, and a command palette. No panel fills it yet.
 - Your theme and size are kept, and windows open where they were.
 - After a crash, the next start says so and offers the report. Nothing is sent.
 - One running app at a time: a second start brings the first one to the front.

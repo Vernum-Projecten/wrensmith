@@ -14,7 +14,7 @@
 mod files;
 mod level;
 mod problem;
-mod projects;
+pub(crate) mod projects;
 mod setting;
 #[cfg(test)]
 mod tests;

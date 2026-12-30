@@ -4,20 +4,22 @@
 //! The menus, and the shortcuts of their items.
 //!
 //! Each feature adds its own items with [`add`], and gives every item a fixed place. One
-//! list feeds the bar of macOS and the bar inside the window on Windows and Linux.
+//! list feeds the bar of macOS, the bar inside the window on Windows and Linux, and the
+//! command palette.
 
 mod item;
 mod place;
 
+use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::GlobalState;
 use gpui_kit::component::menu::set_window_menu;
-use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem};
+use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem, Window};
 
 use crate::language::Text;
 use item::Does;
 
 pub(crate) use item::Edit;
-pub use item::{Item, Shortcut, State};
+pub use item::{Item, Name, Shortcut, State};
 pub use place::{MenuName, Place};
 
 /// The system that this app is built for.
@@ -60,14 +62,45 @@ impl Menus {
     }
 
     /// Adds an item that runs an action.
-    pub fn item(&mut self, place: Place, name: Text, action: impl Action) {
-        self.push(place, name, Does::Action(Box::new(action)));
+    pub fn item(&mut self, place: Place, name: impl Into<Name>, action: impl Action) {
+        self.push(place, name.into(), Does::Action(Box::new(action)), true);
+    }
+
+    /// Adds a command that only the command palette shows, under the name of its menu.
+    pub fn command(&mut self, place: Place, name: impl Into<Name>, action: impl Action) {
+        self.push(place, name.into(), Does::Action(Box::new(action)), false);
+    }
+
+    /// Adds such a command with a shortcut that works in every window.
+    pub fn command_with_keys(
+        &mut self,
+        place: Place,
+        name: impl Into<Name>,
+        action: impl Action,
+        keys: &str,
+    ) {
+        self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
+        self.command(place, name, action);
+    }
+
+    /// Takes one group out of a menu, so that its feature can fill it again.
+    pub(crate) fn clear(&mut self, menu: MenuName, group: u16) {
+        self.items.retain(|item| {
+            let Place(in_menu, in_group, _) = item.place;
+            (in_menu, in_group) != (menu, group)
+        });
     }
 
     /// Adds an item with a shortcut that works in every window.
     ///
     /// `mod-` stands for Command on macOS and for Control on Windows and Linux.
-    pub fn item_with_keys(&mut self, place: Place, name: Text, action: impl Action, keys: &str) {
+    pub fn item_with_keys(
+        &mut self,
+        place: Place,
+        name: impl Into<Name>,
+        action: impl Action,
+        keys: &str,
+    ) {
         self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
         self.item(place, name, action);
     }
@@ -81,11 +114,12 @@ impl Menus {
         keys: &str,
     ) {
         self.shortcut(keys, action.boxed_clone(), WINDOW_CONTEXT);
-        self.push(place, name, Does::Edit(Box::new(action), edit));
+        self.push(place, name.into(), Does::Edit(Box::new(action), edit), true);
     }
 
     pub(crate) fn services(&mut self, place: Place) {
-        self.push(place, Text::new("menu.app.services"), Does::Services);
+        let name = Text::new("menu.app.services").into();
+        self.push(place, name, Does::Services, true);
     }
 
     /// Adds keys to an action in one key context.
@@ -100,12 +134,13 @@ impl Menus {
         });
     }
 
-    fn push(&mut self, place: Place, name: Text, does: Does) {
+    fn push(&mut self, place: Place, name: Name, does: Does, is_in_menu: bool) {
         self.items.push(Item {
             place,
             name,
             does,
             state: State::default(),
+            is_in_menu,
         });
         self.items.sort_by_key(|item| item.place);
     }
@@ -119,7 +154,14 @@ impl Menus {
         }
     }
 
-    /// Returns the items in the order of the menus.
+    /// Returns the state of the item of an action, or nothing when it has no item.
+    pub(crate) fn state(&self, action: &dyn Action) -> Option<State> {
+        let mut items = self.items.iter();
+        let item = items.find(|item| item.action().is_some_and(|own| own.partial_eq(action)));
+        item.map(|item| item.state)
+    }
+
+    /// Returns every item in the order of the menus, also those that no menu shows.
     #[must_use]
     pub fn items(&self) -> &[Item] {
         &self.items
@@ -138,7 +180,7 @@ impl Menus {
         for name in MenuName::ALL {
             let mut items = Vec::new();
             let mut last_group = None;
-            for item in &self.items {
+            for item in self.items.iter().filter(|item| item.is_in_menu) {
                 let Place(menu, group, _) = item.place;
                 if menu != name {
                     continue;
@@ -184,4 +226,30 @@ pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
     cx.set_menus(native);
     set_window_menu(&MenuName::Window.text(), cx);
     GlobalState::global_mut(cx).set_app_menus(inside);
+}
+
+/// Closes a menu that is open in the window, and then calls `then`.
+///
+/// The shortcuts of the app work in an open menu too. What they open would lie below it.
+pub(crate) fn close_open(
+    window: &mut Window,
+    cx: &mut App,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
+    // NOTE: gpui-component 1.2.0, `popup_menu.rs`: the key context of every menu of GPUI Kit.
+    const MENU: &str = "PopupMenu";
+    if window.context_stack().iter().any(|it| it.contains(MENU)) {
+        window.dispatch_action(Box::new(Cancel), cx);
+    }
+    after_menu(window, cx, then);
+}
+
+/// Calls `then` when a menu that closes now gave the focus back.
+pub(crate) fn after_menu(
+    window: &mut Window,
+    cx: &mut App,
+    then: impl FnOnce(&mut Window, &mut App) + 'static,
+) {
+    // The menu asks its popover to close in between, and that gives the focus back.
+    window.defer(cx, |window, cx| window.defer(cx, then));
 }

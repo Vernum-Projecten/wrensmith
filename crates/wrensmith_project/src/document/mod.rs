@@ -15,8 +15,8 @@ use std::path::Path;
 
 use toml_edit::{DocumentMut, Item};
 
-pub(crate) use change::change;
 pub use change::{ChangeError, Changed};
+pub(crate) use change::{Edit, change, change_unusable};
 use text::Text;
 
 /// The key of the version in every file of ours.
@@ -33,6 +33,8 @@ type Upgrade = fn(&mut DocumentMut);
 pub(crate) struct Format {
     /// The first turns version 1 into 2, the next 2 into 3.
     pub(crate) upgrades: &'static [Upgrade],
+    /// A text without which the file says nothing, so that it counts as broken.
+    pub(crate) needs: Option<&'static str>,
 }
 
 impl Format {
@@ -58,6 +60,9 @@ pub enum BrokenReason {
         /// What the TOML library says, in English. It holds nothing of the file.
         message: String,
     },
+    /// Something is missing without which the file says nothing.
+    #[error("`{0}` is missing, or is not a text")]
+    Lacks(&'static str),
     /// `version` is there and is not a number from 1.
     #[error("`version` is not a whole number from 1")]
     Version,
@@ -163,6 +168,12 @@ fn parse(bytes: Vec<u8>, format: Format) -> Found {
     let done = usize::try_from(version.saturating_sub(1)).unwrap_or(usize::MAX);
     for upgrade in format.upgrades.iter().skip(done) {
         upgrade(&mut document);
+    }
+    if let Some(name) = format.needs
+        && document.get(name).and_then(Item::as_str).is_none()
+    {
+        let reason = BrokenReason::Lacks(name);
+        return Found::Broken { reason, bytes };
     }
     Found::Usable(Usable {
         document,

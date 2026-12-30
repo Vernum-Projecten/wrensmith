@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::{
     Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, LineLayout, NoopTextSystem,
-    Pixels, PlatformTextSystem, RenderGlyphParams, Result, Size, TestAppContext, TestDispatcher,
-    TextRenderingMode,
+    Pixels, PlatformTextSystem, Point, RenderGlyphParams, Result, Size, TestAppContext,
+    TestDispatcher, TextRenderingMode,
 };
 
 pub(crate) struct Drawn {
@@ -18,6 +18,8 @@ pub(crate) struct Drawn {
     /// Each text with its size in pixels and its font.
     sizes: Mutex<Vec<(String, f32, String)>>,
     fonts: Mutex<Vec<String>>,
+    /// Whether each letter takes a pixel, so that it is in the picture with its colour.
+    has_letters: bool,
     /// Makes each letter 0.6 times as wide as the text size, which is wider than most fonts.
     system: NoopTextSystem,
 }
@@ -25,15 +27,20 @@ pub(crate) struct Drawn {
 impl Drawn {
     /// Returns an app for a test, and what it draws.
     pub(crate) fn context() -> (TestAppContext, Arc<Self>) {
-        let drawn = Arc::new(Self {
-            texts: Mutex::default(),
-            sizes: Mutex::default(),
-            fonts: Mutex::default(),
-            system: NoopTextSystem::new(),
-        });
+        let drawn = Arc::new(Self::new(false));
         let dispatcher = TestDispatcher::new(0);
         let cx = TestAppContext::build_with_text_system(dispatcher, None, drawn.clone());
         (cx, drawn)
+    }
+
+    pub(crate) fn new(has_letters: bool) -> Self {
+        Self {
+            texts: Mutex::default(),
+            sizes: Mutex::default(),
+            fonts: Mutex::default(),
+            has_letters,
+            system: NoopTextSystem::new(),
+        }
     }
 
     /// Returns the texts since the last call.
@@ -97,6 +104,10 @@ impl PlatformTextSystem for Drawn {
     }
 
     fn glyph_raster_bounds(&self, glyph: &RenderGlyphParams) -> Result<Bounds<DevicePixels>> {
+        if self.has_letters {
+            let one = DevicePixels(1);
+            return Ok(Bounds::new(Point::default(), Size::new(one, one)));
+        }
         self.system.glyph_raster_bounds(glyph)
     }
 

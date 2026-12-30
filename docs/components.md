@@ -38,10 +38,10 @@ Six things to know for every component:
 
 | Part of the design | Component | Know this |
 | --- | --- | --- |
-| Panels that move, split and stack | `DockArea` with `DockSkin` | A saved layout keeps panels it does not know. A panel cannot float or leave its window |
+| Panels that move, split and stack | `DockArea` with `DockSkin` | A saved layout keeps panels it does not know. A panel cannot float or leave its window. The sizes of the sides are pixels, so we fit them to the window and the text size. Its edges and the buttons to close a side are not reached by the keyboard, so we have actions for that. The only tab of a side cannot be dragged, so we lay a handle over it. Its menu button has no name for a screen reader, and its button to fill the window has a name of its own, so both are ours. It takes a panel only where another one is, so we add places to drop at empty sides, and draw the empty middle ourselves. It takes the shares of a saved split for pixels, and counts hidden parts, so we keep the shares ourselves and give it the sizes. A part never gets smaller than 100 pixels and then stands outside the window, so we leave out what has no room. Its button for hidden tabs is named `more`, and a button of ours in the same bar needs another name, or the two share one menu |
 | Tabs of scenes and files | The tabs of `Dock` | A middle click closes. The right-click menu is ours |
 | The bar at the top | `TitleBar`, `Toolbar`, `ToolbarGroup`, `DropdownButton` | Nothing moves to a menu by itself when the window is narrow |
-| The bar at the bottom | `StatusBar` | |
+| The bar at the bottom | `StatusBar` | Its two ends both get smaller in a narrow window. Ours stand in its middle, so that the end stays whole |
 | Menus in the window | `AppMenuBar` | Its words stay in the order from left to right in Arabic and Hebrew |
 | Right-click menus | `NativeMenu` | It shows no shortcuts and no red item |
 | Scene tree, folders of the assets | `Tree` | `set_items` clears the selection, so we put it back by id. Search and dragging are ours |
@@ -58,7 +58,7 @@ Six things to know for every component:
 | Settings and project settings | `Settings` | One column. It can open at one setting. It writes at every letter, so a project needs our own fields |
 | Dialogs with fields | `Form`, `Field` | |
 | Cards of which you choose one | `Radio` and `RadioGroup` of Base with our look | Arrow keys come with it |
-| Command palette, and the matches in the add window | `Command` | Groups and no submenus. It finds exact text only |
+| Command palette, and the matches in the add window | `Command` | Groups and no submenus. It finds exact text only, so the palette searches by itself and gives the list what fits. The selected row is grey (`accent`), so we draw the blue over it. The arrow keys skip a disabled row, so ours is only drawn in grey. A dialog around it has a name only with a title |
 | Code editor | `Editor` | Completion, errors and hover are ready to fill. Lines of our own inside the code are not possible |
 | Changed code, and merging it | `Diff`, `DiffFile::parse_conflicts` | It scrolls itself, so it never stands in another scrolling area |
 | A few lines of code with a message | `DiffFile::excerpts` | |
@@ -74,7 +74,7 @@ Six things to know for every component:
 | A message in one panel | `Alert` | |
 | Two buttons before something is lost | `AlertDialog` | |
 | More choices or content | `Dialog` | It puts the focus on the first control, so we set the focus ourselves |
-| Empty panels | `Empty` | |
+| Empty panels | `Empty` | A `Label` in it has its own colour, so we set the grey |
 | Help beside the work | `TextView`, which shows Markdown | It fetches pictures from the internet, which we block |
 | Shortcuts | `Kbd` | It writes `⌘P` on macOS and `Ctrl+P` elsewhere |
 | Back and forward | `History` of Base | |

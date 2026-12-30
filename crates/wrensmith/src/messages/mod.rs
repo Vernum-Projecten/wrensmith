@@ -32,6 +32,7 @@ pub(crate) use card::{add_items, button};
 pub(crate) enum Topic {
     /// A choice of the person could not be saved.
     NotSaved,
+    LayoutNotSaved,
     /// A part of the app stopped, and the rest goes on.
     PartStopped,
     /// Something in a settings file does not count.

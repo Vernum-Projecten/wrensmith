@@ -51,7 +51,7 @@ pub enum ProjectFolder {
 /// the full path. Files of users have these names, so the rule never changes.
 ///
 /// `unreadable` has the exact name of a folder that no text can hold.
-pub(super) fn file_name(project: &str, unreadable: Option<&[u8]>) -> String {
+pub(crate) fn file_name(project: &str, unreadable: Option<&[u8]>) -> String {
     let folder = project
         .rsplit(['/', '\\'])
         .find(|part| !part.is_empty())

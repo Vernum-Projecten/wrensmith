@@ -6,9 +6,13 @@
 mod about;
 mod already_open;
 mod app;
+pub mod bars;
 mod language;
+mod layouts;
 pub mod menus;
 mod messages;
+mod palette;
+pub mod panels;
 mod preferences;
 mod process;
 mod recovery;
@@ -16,6 +20,7 @@ mod saving;
 mod tasks;
 pub mod theme;
 mod window;
+mod workspace;
 
 pub use about::About;
 pub use app::{StartError, add_items, open_in, run, start};

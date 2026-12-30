@@ -402,7 +402,7 @@ sequenceDiagram
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, trust, recent projects and templates | No |
+| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_build` | The check of the computer, a new Git repository and the build of a game | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
 | `wrensmith_terminal` | Pseudo-terminal, terminal state and panel | No |

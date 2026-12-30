@@ -113,6 +113,12 @@ pub(crate) fn options_with_title_bar(title: impl Into<SharedString>, cx: &App) -
     }
 }
 
+/// Whether the main window has its menus in a row of its own. macOS has them at the top of
+/// the screen.
+pub(crate) fn has_menu_row(system: OperatingSystem) -> bool {
+    system != OperatingSystem::Mac
+}
+
 /// Returns the title bar that we draw, in the colour of the designs.
 ///
 /// GPUI Kit gives it one height for every text size, and the menus in it grow with the text.

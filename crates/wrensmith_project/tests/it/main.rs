@@ -9,6 +9,7 @@
 )]
 
 mod create;
+mod layouts;
 mod look;
 mod paths;
 mod recent;
@@ -87,7 +88,7 @@ fn holds_the_locks(folder: &Path) -> Outcome {
     let locks = folder.join("data/locks");
     fs::create_dir_all(&locks)?;
     let mut held = Vec::new();
-    for name in ["settings", "windows", "trust", "recent"] {
+    for name in ["settings", "windows", "layouts", "trust", "recent"] {
         let lock = File::create(locks.join(format!("{name}.lock")))?;
         lock.try_lock()?;
         held.push(lock);
