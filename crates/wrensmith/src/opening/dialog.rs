@@ -32,12 +32,9 @@ const MIGRATION: &str = "https://bevy.org/learn/migration-guides/introduction/";
 /// window of another project never asks about this one.
 pub(super) fn open(opening: Entity<Opening>, number: u64, cx: &mut App) {
     cx.defer(move |cx| {
-        let Some(now) = opening.read(cx).now.as_ref() else {
+        let Some(now) = needs_dialog(&opening, number, cx) else {
             return;
         };
-        if now.number != number || now.dialog.is_some() {
-            return;
-        }
         let into = now
             .request
             .into
@@ -65,7 +62,17 @@ pub(super) fn open(opening: Entity<Opening>, number: u64, cx: &mut App) {
     });
 }
 
+/// Returns what is being opened, when it is still this one and has no dialog.
+fn needs_dialog<'a>(opening: &Entity<Opening>, number: u64, cx: &'a App) -> Option<&'a Now> {
+    let now = opening.read(cx).asks(number)?;
+    now.dialog.is_none().then_some(now)
+}
+
 fn open_in(window: AnyWindowHandle, opening: &Entity<Opening>, number: u64, cx: &mut App) {
+    // While the window came, another call opened the dialog, or the person left.
+    if needs_dialog(opening, number, cx).is_none() {
+        return;
+    }
     let this = opening.clone();
     let shown = window.update(cx, |_, window, cx| {
         window.activate_window();
@@ -73,21 +80,26 @@ fn open_in(window: AnyWindowHandle, opening: &Entity<Opening>, number: u64, cx: 
         let body = cx.new(|cx| Body {
             _changes: cx.observe(&this, |_, _, cx| cx.notify()),
             opening: this.clone(),
+            number,
         });
         let buttons = cx.new(|cx| Buttons {
             _changes: cx.observe(&this, |_, _, cx| cx.notify()),
             opening: this.clone(),
+            number,
         });
         let back = give_back(before);
         let back = std::rc::Rc::new(back);
         let opening = this.clone();
         window.open_dialog(cx, move |dialog, window, cx| {
             opening.update(cx, |opening, cx| {
-                if std::mem::take(&mut opening.needs_focus) {
-                    opening.safe.focus(window, cx);
+                if let Some(now) = opening.asks(number)
+                    && opening.needs_focus
+                {
+                    now.safe.focus(window, cx);
+                    opening.needs_focus = false;
                 }
             });
-            let title = title(opening.read(cx));
+            let title = opening.read(cx).asks(number).map_or_default(title);
             let (opening, back) = (opening.clone(), std::rc::Rc::clone(&back));
             dialog
                 .title(title)
@@ -135,10 +147,7 @@ fn name(now: &Now) -> SharedString {
         .into()
 }
 
-fn title(opening: &Opening) -> SharedString {
-    let Some(now) = &opening.now else {
-        return SharedString::default();
-    };
+fn title(now: &Now) -> SharedString {
     match &now.stage {
         Stage::Looking => Text::new("opening.title.looking").with(&[("name", &name(now))]),
         Stage::Refused(refusal) => refusal.title(&name(now)),
@@ -153,6 +162,7 @@ fn title(opening: &Opening) -> SharedString {
 /// The part between the title and the buttons. It scrolls when there is little room.
 struct Body {
     opening: Entity<Opening>,
+    number: u64,
     _changes: Subscription,
 }
 
@@ -161,8 +171,7 @@ impl Render for Body {
         let opening = self.opening.read(cx);
         let scroll = opening.scroll.clone();
         let parts = opening
-            .now
-            .as_ref()
+            .asks(self.number)
             .map_or_else(Vec::new, |now| parts(now, &self.opening, cx));
         reading::scrolls_with_keys(v_flex(), &scroll)
             .min_h_0()
@@ -227,6 +236,7 @@ fn parts(now: &Now, opening: &Entity<Opening>, cx: &App) -> Vec<AnyElement> {
 
 struct Buttons {
     opening: Entity<Opening>,
+    number: u64,
     _changes: Subscription,
 }
 
@@ -258,7 +268,7 @@ impl Buttons {
         let opening = self.opening.clone();
         // This one changes nothing, so it never waits.
         let safe = button("cancel", leaves)
-            .track_focus(&self.opening.read(cx).safe)
+            .track_focus(&now.safe)
             .on_click(move |_, _, cx| {
                 opening.update(cx, |opening, cx| opening.cancel(number, cx));
             });
@@ -350,16 +360,16 @@ impl Render for Buttons {
         let opening = self.opening.read(cx);
         let scroll = opening.scroll.clone();
         let buttons = opening
-            .now
-            .as_ref()
+            .asks(self.number)
             .map_or_else(Vec::new, |now| self.all(now, cx));
         let (pressed, seen) = (self.opening.clone(), self.opening.clone());
+        let number = self.number;
         // Only what was painted can be read, so a window that hangs does not count.
         let seen = canvas(
             |_, _, _| {},
             move |_, (), _, cx| {
                 let now = cx.background_executor().now();
-                seen.update(cx, |opening, _| opening.is_seen(now));
+                seen.update(cx, |opening, _| opening.is_seen(number, now));
             },
         );
         // The focus starts on a button, and the arrow keys still scroll the text above it.

@@ -271,6 +271,9 @@ struct Now {
     open_rows: BTreeMap<question::Row, usize>,
     stop: Arc<AtomicBool>,
     dialog: Option<(AnyWindowHandle, DialogId)>,
+    /// On the button that changes nothing. The question starts there. Each one has its own, because
+    /// the dialog of the last one still fades out.
+    safe: FocusHandle,
     work: Task<()>,
     _shows: Task<()>,
 }
@@ -285,8 +288,6 @@ struct Opening {
     waiting: VecDeque<Request>,
     now: Option<Now>,
     number: u64,
-    /// On the button that changes nothing. A question starts there.
-    safe: FocusHandle,
     needs_focus: bool,
     scroll: ScrollHandle,
     /// Since when the present stage is on the screen.
@@ -305,12 +306,11 @@ fn the(cx: &mut App) -> Entity<Opening> {
     if let Some(TheOpening(opening)) = cx.try_global::<TheOpening>() {
         return opening.clone();
     }
-    let opening = cx.new(|cx| Opening {
+    let opening = cx.new(|_| Opening {
         looks: Arc::new(look::look),
         waiting: VecDeque::new(),
         now: None,
         number: 0,
-        safe: cx.focus_handle(),
         needs_focus: false,
         scroll: ScrollHandle::new(),
         seen: None,
@@ -369,11 +369,7 @@ impl Opening {
         let shows = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SHOWS_AFTER).await;
             // Fails when the app ends.
-            drop(this.update(cx, |this, cx| {
-                if this.at(number).is_some_and(|now| now.dialog.is_none()) {
-                    dialog::open(cx.entity(), number, cx);
-                }
-            }));
+            drop(this.update(cx, |_, cx| dialog::open(cx.entity(), number, cx)));
         });
         self.now = Some(Now {
             number,
@@ -383,6 +379,7 @@ impl Opening {
             open_rows: BTreeMap::new(),
             stop,
             dialog: None,
+            safe: cx.focus_handle(),
             work,
             _shows: shows,
         });
@@ -409,6 +406,11 @@ impl Opening {
                 drop(this.update(cx, |this, cx| this.looked(number, looked, cx)));
             }
         })
+    }
+
+    /// Returns what the dialog of this one shows, or nothing when it is over.
+    fn asks(&self, number: u64) -> Option<&Now> {
+        self.now.as_ref().filter(|now| now.number == number)
     }
 
     /// Returns what is being opened now, when it is still this one.
@@ -576,9 +578,11 @@ impl Opening {
         self.finish(cx);
     }
 
-    /// Notes that the present stage is on the screen.
-    fn is_seen(&mut self, now: Instant) {
-        self.seen.get_or_insert(now);
+    /// Notes that the present stage of this one is on the screen.
+    fn is_seen(&mut self, number: u64, now: Instant) {
+        if self.asks(number).is_some() {
+            self.seen.get_or_insert(now);
+        }
     }
 
     /// Notes that a press on a button begins.
