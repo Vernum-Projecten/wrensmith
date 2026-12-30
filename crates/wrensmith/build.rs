@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Tells the app which commit it is made from, when, and with which GPUI Kit. It also gives
+//! Tells the app which commit it is made from, when, and with which Bevy and GPUI Kit. It also gives
 //! our fonts their own name.
 //!
 //! What cannot be found is left out, and the app shows it as not known. The script runs
@@ -25,6 +25,7 @@ fn main() {
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
     tell("WRENSMITH_COMMIT", commit());
     tell("WRENSMITH_BUILD_TIME", build_time());
+    tell("WRENSMITH_BEVY", locked_version("bevy"));
     tell("WRENSMITH_GPUI_KIT", locked_version("gpui-kit"));
     if let Err(error) = fonts::write() {
         println!("cargo::error=the fonts could not be made: {error}");
@@ -51,7 +52,7 @@ fn commit() -> Option<String> {
             println!("cargo::rerun-if-changed={path}");
         }
     }
-    git(&["rev-parse", "--short=12", "HEAD"])
+    git(&["rev-parse", "--short", "HEAD"])
 }
 
 #[expect(

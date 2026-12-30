@@ -207,6 +207,7 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
 | [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` and `MessageBox` without `unsafe` in our code. One person | Two lines |
 | [`objc2-app-kit`](https://docs.rs/objc2-app-kit/0.3.2/objc2_app_kit/), [`objc2-foundation`](https://docs.rs/objc2-foundation/0.3.2/objc2_foundation/), [`objc2`](https://docs.rs/objc2/0.6.5/objc2/) | 0.3.2, 0.3.2, 0.6.5 | MIT; `objc2-app-kit` also Zlib or Apache-2.0 | `NSAlert` without `unsafe` in our code. GPUI has them already, so they add no crate to the build. The `objc2` project | One function in `app/alert.rs` |
+| [`objc2-metal`](https://docs.rs/objc2-metal/0.3.2/objc2_metal/) | 0.3.2 | MIT, Zlib or Apache-2.0 | Names the graphics card of a Mac. `gpu_specs` of GPUI 0.3.0 gives nothing there (`gpui_platform_macos`, `window.rs`). GPUI has the crate already. The `objc2` project | One function in `about/computer.rs` |
 
 - `tracing-appender` 0.2.6 starts a new file by time only. Its builder can keep the last
   files by number, and has no limit in bytes, for one file or for all together. So the
@@ -1026,6 +1027,21 @@ A warning goes away as more people install the program. Microsoft
 this can take several weeks and hundreds of installs, with no exact number. Signing every
 version with the same name lets a new version keep that trust. An unsigned one starts from
 zero each time.
+
+## Licences of the libraries
+
+Read on 30 December 2026.
+
+- [`cargo-about`](https://embarkstudios.github.io/cargo-about/) 0.9.3 (MIT or Apache-2.0, Embark
+  Studios) reads the lock file and writes every licence with its copyright. `about.toml` holds the
+  licences of `deny.toml`, and `site/licences.hbs` makes the page <https://wrensmith.eu/licences/>.
+  A licence that it does not know stops the build of the site.
+- `cargo deny` checks the same licences and writes no texts, so it cannot replace this.
+- [Packaging](https://gpui-kit.com/docs/packaging/) of GPUI Kit asks for the notices in each
+  package. It names no tool. The installers can make their file with the same `about.toml`.
+- GPUI Kit 1.2.0 gives a right click on a tab to nobody (`dock/tab_panel.rs`). An element of our own
+  in the tab would hear it, and then the tab has no name for a screen reader. So the button beside
+  the tabs has that menu.
 
 ## Blender licence
 

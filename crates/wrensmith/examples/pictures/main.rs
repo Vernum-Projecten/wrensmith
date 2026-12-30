@@ -48,12 +48,13 @@ use gallery::Gallery;
 const STEPS: u32 = 10;
 
 /// Every theme at the normal size, and the smallest and the largest size.
-const LOOKS: [(Brightness, Contrast, u16, &str); 6] = [
+const LOOKS: [(Brightness, Contrast, u16, &str); 7] = [
     (Brightness::Light, Contrast::Normal, 100, "light"),
     (Brightness::Dark, Contrast::Normal, 100, "dark"),
     (Brightness::Light, Contrast::Strong, 100, "light-strong"),
     (Brightness::Dark, Contrast::Strong, 100, "dark-strong"),
     (Brightness::Dark, Contrast::Normal, 75, "dark-75"),
+    (Brightness::Light, Contrast::Normal, 200, "light-200"),
     (Brightness::Dark, Contrast::Normal, 200, "dark-200"),
 ];
 

@@ -97,12 +97,12 @@ async fn the_links_work_with_the_keyboard(cx: &mut TestAppContext) {
     let (_, about) = open(cx).await.unwrap();
     for (id, address) in [
         ("website", "https://wrensmith.eu"),
-        ("guide", "https://wrensmith.eu/docs/"),
         ("source", "https://github.com/Vernum-Projecten/wrensmith"),
         (
             "licence",
             "https://github.com/Vernum-Projecten/wrensmith#licence",
         ),
+        ("licences", "https://wrensmith.eu/licences/"),
     ] {
         cx.update_window(about, |_, window, cx| {
             window.render_frame(cx);
@@ -116,12 +116,27 @@ async fn the_links_work_with_the_keyboard(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert_eq!(cx.opened_url().as_deref(), Some(address));
     }
+    for name in ["Copy", "Close"] {
+        cx.update_window(about, |_, window, cx| {
+            window.press("tab", cx);
+            window.render_frame(cx);
+            assert_eq!(window.find_by_label(name).focused(), Some(true), "{name}");
+        })
+        .unwrap();
+    }
+}
+
+#[gpui_kit::test]
+async fn enter_closes_about_at_once(cx: &mut TestAppContext) {
+    let (main, about) = open(cx).await.unwrap();
     cx.update_window(about, |_, window, cx| {
-        window.press("tab", cx);
-        let button = window.find_by_label("Copy this information");
-        assert_eq!(button.focused(), Some(true));
+        window.render_frame(cx);
+        assert_eq!(window.find("close").focused(), Some(true));
+        window.press("enter", cx);
     })
     .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.windows(), [main]);
 }
 
 /// The bar inside the window is for Windows and Linux.

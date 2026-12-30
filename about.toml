@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# For `cargo about`, which writes the licences of the libraries for https://wrensmith.eu/licences/.
+# https://embarkstudios.github.io/cargo-about/cli/generate/config.html
+#
+# The licences here are those of deny.toml. The first one that a library offers is used.
+
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "MIT-0",
+  "0BSD",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+]
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+# These are not in what a person downloads.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# Our own crates.
+private = { ignore = true }
+
+[dwrote]
+accepted = ["MPL-2.0"]
+
+[option-ext]
+accepted = ["MPL-2.0"]

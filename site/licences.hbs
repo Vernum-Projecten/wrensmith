@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Licences of what we use, Wrensmith</title>
+<meta name="description" content="The libraries and fonts in Wrensmith, with their licences.">
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="band licences">
+  <h1>Licences of what we use</h1>
+  <p><a href="/">Wrensmith</a> is made with the work of many people. Here is everyone's licence, for the newest source on Windows, macOS and Linux.</p>
+  <h2>Fonts</h2>
+  <ul>
+    <li>Inter, under the <a href="Inter-LICENSE.txt">SIL Open Font License 1.1</a></li>
+    <li>JetBrains Mono, under the <a href="JetBrainsMono-LICENSE.txt">SIL Open Font License 1.1</a></li>
+  </ul>
+  <h2>Libraries</h2>
+  <ul>
+    {{#each overview}}
+    <li>{{name}}: {{count}}</li>
+    {{/each}}
+  </ul>
+  {{#each licenses}}
+  <details>
+    <summary>{{#each used_by}}{{#unless @first}}, {{/unless}}{{crate.name}}{{/each}} <span>{{name}}</span></summary>
+    <ul>
+      {{#each used_by}}
+      <li><a href="https://crates.io/crates/{{crate.name}}/{{crate.version}}">{{crate.name}} {{crate.version}}</a></li>
+      {{/each}}
+    </ul>
+    <pre>{{text}}</pre>
+  </details>
+  {{/each}}
+</main>
+</body>
+</html>
