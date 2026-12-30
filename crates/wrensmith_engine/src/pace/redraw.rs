@@ -1,28 +1,39 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::any::TypeId;
+
 use bevy::app::{App, First, Last};
 use bevy::asset::{Asset, AssetEvent};
-use bevy::camera::visibility::InheritedVisibility;
-use bevy::camera::{Camera, ClearColor, Projection};
+use bevy::camera::ClearColor;
+use bevy::camera::primitives::CascadesFrusta;
+use bevy::camera::visibility::{
+    CascadesVisibleEntities, CubemapVisibleEntities, VisibleEntities, VisibleMeshEntities,
+};
+use bevy::core_pipeline::prepass::PreviousViewData;
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
-use bevy::ecs::component::Component;
-use bevy::ecs::lifecycle::RemovedComponents;
+use bevy::ecs::component::ComponentId;
 use bevy::ecs::message::{
     MessageReader, MessageRegistry, MessageUpdateSystems, ShouldUpdateMessages,
 };
-use bevy::ecs::query::{Changed, Or};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs as _;
-use bevy::ecs::system::Query;
-use bevy::image::Image;
-use bevy::light::{
-    AmbientLight, DirectionalLight, EnvironmentMapLight, GlobalAmbientLight, PointLight, SpotLight,
-};
-use bevy::mesh::{Mesh, Mesh2d, Mesh3d};
-use bevy::pbr::{MeshMaterial3d, StandardMaterial};
-use bevy::sprite::{Sprite, Text2d};
-use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
+use bevy::ecs::system::{In, IntoSystem as _, Local, SystemChangeTick};
+use bevy::ecs::world::World;
+use bevy::gizmos::GizmoAsset;
+use bevy::image::{Image, TextureAtlasLayout};
+use bevy::light::atmosphere::ScatteringMedium;
+use bevy::light::cluster::Clusters;
+use bevy::light::{Cascades, GlobalAmbientLight};
+use bevy::mesh::Mesh;
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::pbr::StandardMaterial;
+use bevy::pbr::decal::ForwardDecalMaterial;
+use bevy::picking::pointer::PointerInteraction;
+use bevy::render::storage::ShaderBuffer;
+use bevy::shader::Shader;
+use bevy::sprite_render::{ColorMaterial, SpriteMeshMaterial, TilemapChunkMaterial};
+use bevy::text::Font;
 use bevy::transform::components::GlobalTransform;
 use bevy::window::RequestRedraw;
 
@@ -85,18 +96,26 @@ pub(super) fn add_to(app: &mut App) {
         Last,
         (
             notice_requests,
-            notice_things,
-            notice_lights,
+            notice_things.pipe(ask_if),
             notice_surroundings,
-            notice_asset::<Image>,
-            notice_asset::<Mesh>,
-            notice_asset::<StandardMaterial>,
-            notice_asset::<ColorMaterial>,
-            notice_removed::<GlobalTransform>,
-            notice_removed::<Mesh2d>,
-            notice_removed::<Mesh3d>,
-            notice_removed::<Sprite>,
-            notice_removed::<DirectionalLight>,
+            (
+                notice_asset::<Image>,
+                notice_asset::<TextureAtlasLayout>,
+                notice_asset::<Mesh>,
+                notice_asset::<SkinnedMeshInverseBindposes>,
+                notice_asset::<Font>,
+                notice_asset::<GizmoAsset>,
+                notice_asset::<ScatteringMedium>,
+                notice_asset::<Shader>,
+                notice_asset::<ShaderBuffer>,
+            ),
+            (
+                notice_asset::<StandardMaterial>,
+                notice_asset::<ForwardDecalMaterial<StandardMaterial>>,
+                notice_asset::<ColorMaterial>,
+                notice_asset::<SpriteMeshMaterial>,
+                notice_asset::<TilemapChunkMaterial>,
+            ),
         ),
     );
 }
@@ -120,35 +139,75 @@ fn notice_requests(mut requests: MessageReader<RequestRedraw>, mut redraw: ResMu
     }
 }
 
-type DrawnThing = Or<(
-    Changed<GlobalTransform>,
-    Changed<InheritedVisibility>,
-    Changed<Mesh3d>,
-    Changed<MeshMaterial3d<StandardMaterial>>,
-    Changed<Mesh2d>,
-    Changed<MeshMaterial2d<ColorMaterial>>,
-    Changed<Sprite>,
-    Changed<Text2d>,
-    Changed<Camera>,
-    Changed<Projection>,
-)>;
-
-fn notice_things(changed: Query<(), DrawnThing>, mut redraw: ResMut<Redraw>) {
-    if !changed.is_empty() {
-        redraw.ask();
+/// Finds out whether a placed thing changed in any way, was made or is gone.
+///
+/// It looks at every component, so none can be forgotten here, also not one of a later Bevy.
+/// Left out is only what Bevy works out itself in each round. A mistake in that list shows: the
+/// view never comes to rest.
+fn notice_things(world: &World, ticks: SystemChangeTick, mut seen: Local<Seen>) -> bool {
+    let place = world.component_id::<GlobalTransform>();
+    let archetypes = world.archetypes();
+    let mut changed = false;
+    seen.0.resize_with(archetypes.len(), Default::default);
+    for (archetype, seen) in archetypes.iter().zip(&mut seen.0) {
+        if !place.is_some_and(|place| archetype.contains(place)) {
+            continue;
+        }
+        // What loses a component or goes away leaves its archetype. What comes in its place in
+        // the same round is new, and that shows below.
+        let count = archetype.entities().len();
+        changed |= seen.count != count;
+        seen.count = count;
+        let watched = seen.watched.get_or_insert_with(|| {
+            let is_watched = |id: &ComponentId| {
+                let about = world.components().get_info(*id);
+                about.is_some_and(|about| !is_worked_out(about.type_id()))
+            };
+            archetype.iter_components().filter(is_watched).collect()
+        });
+        changed = changed
+            || archetype.entities().iter().any(|thing| {
+                world.get_entity(thing.id()).is_ok_and(|thing| {
+                    watched.iter().any(|id| {
+                        let marks = thing.get_change_ticks_by_id(*id);
+                        marks.is_some_and(|marks| {
+                            marks.is_changed(ticks.last_run(), ticks.this_run())
+                        })
+                    })
+                })
+            });
     }
+    changed
 }
 
-type Lights = Or<(
-    Changed<PointLight>,
-    Changed<SpotLight>,
-    Changed<DirectionalLight>,
-    Changed<AmbientLight>,
-    Changed<EnvironmentMapLight>,
-)>;
+/// What [`notice_things`] knows of each archetype.
+#[derive(Default)]
+struct Seen(Vec<Kind>);
 
-fn notice_lights(changed: Query<(), Lights>, mut redraw: ResMut<Redraw>) {
-    if !changed.is_empty() {
+#[derive(Default)]
+struct Kind {
+    count: usize,
+    watched: Option<Box<[ComponentId]>>,
+}
+
+/// Whether Bevy writes this component in each round, from others that are watched.
+pub(super) fn is_worked_out(kind: Option<TypeId>) -> bool {
+    let worked_out = [
+        TypeId::of::<Cascades>(),
+        TypeId::of::<CascadesFrusta>(),
+        TypeId::of::<CascadesVisibleEntities>(),
+        TypeId::of::<Clusters>(),
+        TypeId::of::<CubemapVisibleEntities>(),
+        TypeId::of::<PointerInteraction>(),
+        TypeId::of::<PreviousViewData>(),
+        TypeId::of::<VisibleEntities>(),
+        TypeId::of::<VisibleMeshEntities>(),
+    ];
+    kind.is_some_and(|kind| worked_out.contains(&kind))
+}
+
+fn ask_if(In(wanted): In<bool>, mut redraw: ResMut<Redraw>) {
+    if wanted {
         redraw.ask();
     }
 }
@@ -169,58 +228,22 @@ fn notice_asset<A: Asset>(mut events: MessageReader<AssetEvent<A>>, mut redraw: 
     }
 }
 
-fn notice_removed<C: Component>(mut gone: RemovedComponents<C>, mut redraw: ResMut<Redraw>) {
-    if gone.read().count() > 0 {
-        redraw.ask();
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use bevy::MinimalPlugins;
     use bevy::app::App;
-    use bevy::asset::{AssetApp as _, AssetPlugin};
     use bevy::camera::ClearColor;
     use bevy::ecs::entity::Entity;
     use bevy::ecs::message::Messages;
-    use bevy::image::Image;
-    use bevy::light::GlobalAmbientLight;
-    use bevy::mesh::Mesh;
-    use bevy::pbr::StandardMaterial;
-    use bevy::sprite_render::ColorMaterial;
-    use bevy::transform::TransformPlugin;
     use bevy::transform::components::Transform;
     use bevy::window::{CursorLeft, RequestRedraw};
 
-    use super::{AFTERWARDS, LONGEST, Outlook, Redraw, add_to};
-
-    const READY: Outlook = Outlook {
-        owes: false,
-        can_send: true,
-        is_late: false,
-    };
+    use super::super::tests::{READY, engine, round};
+    use super::{AFTERWARDS, LONGEST, Outlook, Redraw};
 
     fn app() -> App {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default(), TransformPlugin))
-            .init_asset::<Image>()
-            .init_asset::<Mesh>()
-            .init_asset::<StandardMaterial>()
-            .init_asset::<ColorMaterial>()
-            .init_resource::<ClearColor>()
-            .init_resource::<GlobalAmbientLight>()
-            .init_resource::<Redraw>()
-            .add_message::<RequestRedraw>();
-        add_to(&mut app);
-        for _ in 0..10 {
-            round(&mut app);
-        }
+        let mut app = engine();
+        settle(&mut app);
         app
-    }
-
-    fn round(app: &mut App) -> bool {
-        app.update();
-        app.world_mut().resource_mut::<Redraw>().decide(READY)
     }
 
     fn settle(app: &mut App) {

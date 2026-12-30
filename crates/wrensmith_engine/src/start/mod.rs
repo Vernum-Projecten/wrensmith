@@ -6,7 +6,7 @@
 mod crash;
 mod graphics;
 mod log;
-mod plugins;
+pub(crate) mod plugins;
 
 use std::io::{self, IsTerminal as _, Write as _};
 use std::panic::{self, AssertUnwindSafe};
@@ -152,7 +152,7 @@ fn work(link: &Link, graphics: Graphics, more: impl FnOnce(&mut App) + Send) -> 
         }
         let worked = panic::catch_unwind(AssertUnwindSafe(|| {
             let software = graphics.is_software();
-            let mut app = plugins::app(graphics, copied);
+            let mut app = plugins::app(graphics.into_creation(), copied);
             more(&mut app);
             let files = app.world().resource::<Files>();
             files.tell_main_loop(link.handle());

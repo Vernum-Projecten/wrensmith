@@ -13,12 +13,12 @@ use bevy::log::LogPlugin;
 use bevy::render::RenderPlugin;
 use bevy::render::error_handler::{RenderError, RenderErrorHandler, RenderErrorPolicy};
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
+use bevy::render::settings::RenderCreation;
 use bevy::tasks::{IoTaskPool, TaskPoolBuilder, available_parallelism};
 use bevy::utils::default;
 use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
 
-use super::graphics::Graphics;
 use crate::input::InputPlugin;
 use crate::pace::{Breakage, PacePlugin};
 use crate::picture::{Copied, PicturePlugin};
@@ -44,7 +44,7 @@ fn start_file_threads() {
 }
 
 /// Builds the Bevy app of the engine.
-pub(super) fn app(graphics: Graphics, pictures: Sender<Copied>) -> App {
+pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>) -> App {
     start_file_threads();
     let mut app = App::new();
     // Before the plugins, because the asset server asks for its sources when it is made.
@@ -53,7 +53,7 @@ pub(super) fn app(graphics: Graphics, pictures: Sender<Copied>) -> App {
         DefaultPlugins
             .build()
             .set(RenderPlugin {
-                render_creation: graphics.into_creation(),
+                render_creation: graphics,
                 ..default()
             })
             .set(WindowPlugin {

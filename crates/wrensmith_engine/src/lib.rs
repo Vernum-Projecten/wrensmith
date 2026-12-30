@@ -20,9 +20,12 @@
 //! - The view is the primary [`Window`](bevy::window::Window) of Bevy. It has no screen, but its
 //!   size, its scale and the pointer in it are true. So ordinary systems for input work.
 //! - The pointer of Bevy's picking is on the picture, where the camera of the view draws.
-//! - Bevy draws only when something asks for it. A new or changed thing in the scene does, and so
-//!   does every key, button, wheel, size and question. A pointer that only moves does not. Whoever
-//!   draws something that no component shows, such as a gizmo, writes a
+//! - Bevy draws only when something asks for it. Every change of any component does, on a thing
+//!   that has a place in the world, and so does making or removing one. A changed picture, mesh,
+//!   material, font or shader does too, and every key, button, wheel, size and question. A pointer
+//!   that only moves does not.
+//! - Of the resources, only the background and the light around everything do. Whoever changes
+//!   another one, or draws something that no component shows, such as a gizmo, writes a
 //!   [`RequestRedraw`](bevy::window::RequestRedraw), once for each picture.
 
 #![expect(

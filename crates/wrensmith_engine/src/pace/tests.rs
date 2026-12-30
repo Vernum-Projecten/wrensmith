@@ -1,0 +1,239 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The whole engine without a graphics card, to find out what it draws again.
+
+use std::any::{TypeId, type_name};
+use std::sync::mpsc::channel;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bevy::app::App;
+use bevy::asset::{Asset, AssetEvent, AssetId, Assets};
+use bevy::camera::{Camera2d, Camera3d, ClearColor};
+use bevy::ecs::entity::Entity;
+use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
+use bevy::gizmos::GizmoAsset;
+use bevy::image::{Image, TextureAtlasLayout};
+use bevy::light::atmosphere::ScatteringMedium;
+use bevy::light::{DirectionalLight, PointLight, PointLightShadowMap, SpotLight};
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::mesh::{Mesh, Mesh3d};
+use bevy::pbr::decal::ForwardDecalMaterial;
+use bevy::pbr::{MeshMaterial3d, StandardMaterial};
+use bevy::prelude::Cuboid;
+use bevy::reflect::std_traits::ReflectDefault;
+use bevy::render::settings::{RenderCreation, WgpuSettings};
+use bevy::render::storage::ShaderBuffer;
+use bevy::shader::Shader;
+use bevy::sprite_render::{ColorMaterial, SpriteMeshMaterial, TilemapChunkMaterial};
+use bevy::text::Font;
+use bevy::transform::components::Transform;
+use bevy::utils::default;
+use bevy::window::{PrimaryWindow, Window};
+use bevy::world_serialization::DynamicWorldRoot;
+
+use super::Redraw;
+use super::redraw::is_worked_out;
+use crate::picture::Outlook;
+use crate::start::plugins;
+
+pub(super) const READY: Outlook = Outlook {
+    owes: false,
+    can_send: true,
+    is_late: false,
+};
+
+pub(super) fn engine() -> App {
+    let settings = WgpuSettings {
+        backends: None,
+        ..default()
+    };
+    let nowhere = channel().0;
+    let mut app = plugins::app(RenderCreation::Automatic(Box::new(settings)), nowhere);
+    app.finish();
+    app.cleanup();
+    // Bevy loads its own shaders on other threads, and each one that arrives asks for a picture.
+    let (began, mut quiet) = (Instant::now(), Instant::now());
+    while quiet.elapsed() < Duration::from_millis(300) && began.elapsed() < Duration::from_secs(30)
+    {
+        if round(&mut app) {
+            quiet = Instant::now();
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    app
+}
+
+/// Lets the engine work once, and says whether it wants to draw.
+pub(super) fn round(app: &mut App) -> bool {
+    app.main_mut().run_default_schedule();
+    let world = app.world_mut();
+    let draws = world.resource_mut::<Redraw>().decide(READY);
+    if draws {
+        world.clear_trackers();
+    }
+    draws
+}
+
+/// Works until nothing asks for a picture, and says whether that happens.
+fn rests(app: &mut App) -> bool {
+    (0..30).any(|_| !round(app))
+}
+
+/// Something of each kind that Bevy works on in every round.
+fn furnish(app: &mut App) {
+    let world = app.world_mut();
+    let mesh = world.resource_mut::<Assets<Mesh>>();
+    let mesh = mesh.into_inner().add(Cuboid::default());
+    let look = world.resource_mut::<Assets<StandardMaterial>>();
+    let look = look.into_inner().add(StandardMaterial::default());
+    let shadow_maps_enabled = true;
+    world.spawn((Mesh3d(mesh), MeshMaterial3d(look), Transform::default()));
+    world.spawn((Camera3d::default(), Transform::from_xyz(0.0, 1.0, 5.0)));
+    world.spawn(Camera2d);
+    world.spawn(DirectionalLight {
+        shadow_maps_enabled,
+        ..default()
+    });
+    world.spawn(PointLight {
+        shadow_maps_enabled,
+        ..default()
+    });
+    world.spawn(SpotLight {
+        shadow_maps_enabled,
+        ..default()
+    });
+}
+
+#[test]
+fn every_component_that_changes_is_drawn() {
+    let mut app = engine();
+    furnish(&mut app);
+    assert!(rests(&mut app), "a still scene is drawn for ever");
+    let registry = app.world().resource::<AppTypeRegistry>().clone();
+    let registry = registry.read();
+    let not_for_a_thing = [
+        TypeId::of::<Window>(),
+        TypeId::of::<PrimaryWindow>(),
+        TypeId::of::<DynamicWorldRoot>(),
+    ];
+    let (mut wrong, mut tried) = (Vec::new(), 0);
+    for kind in registry.iter() {
+        let (Some(component), Some(value)) = (
+            kind.data::<ReflectComponent>(),
+            kind.data::<ReflectDefault>(),
+        ) else {
+            continue;
+        };
+        if kind.data::<ReflectResource>().is_some()
+            || is_worked_out(Some(kind.type_id()))
+            || not_for_a_thing.contains(&kind.type_id())
+        {
+            continue;
+        }
+        tried += 1;
+        let name = kind.type_info().type_path();
+        let mut check = |is_right, what| {
+            if !is_right {
+                wrong.push(format!("{name} {what}"));
+            }
+        };
+        let thing = app.world_mut().spawn(Transform::default()).id();
+        let put = |app: &mut App| {
+            let value = value.default();
+            let mut thing = app.world_mut().entity_mut(thing);
+            component.insert(&mut thing, value.as_partial_reflect(), &registry);
+        };
+        put(&mut app);
+        check(round(&mut app), "is not drawn when it is new");
+        check(rests(&mut app), "never rests");
+        put(&mut app);
+        check(round(&mut app), "is not drawn when it changes");
+        check(rests(&mut app), "never rests after a change");
+        component.remove(&mut app.world_mut().entity_mut(thing));
+        check(round(&mut app), "is not drawn when it is gone");
+        clear(&mut app, thing);
+    }
+    assert!(tried > 100, "only {tried} components");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+fn clear(app: &mut App, thing: Entity) {
+    app.world_mut().despawn(thing);
+    rests(app);
+}
+
+/// Says that an asset changed, and takes its kind from the list when that draws.
+fn draws<A: Asset>(app: &mut App, kinds: &mut Vec<String>) {
+    rests(app);
+    let id = AssetId::<A>::default();
+    app.world_mut().write_message(AssetEvent::Modified { id });
+    if round(app) {
+        let kind = type_name::<Assets<A>>();
+        kinds.retain(|name| name != kind);
+    }
+}
+
+/// Bevy has no way to hear of every kind of asset. A new one in a later Bevy fails here, and gets
+/// its place in `redraw::add_to` or among those that nothing draws.
+#[test]
+fn every_kind_of_asset_has_its_place() {
+    let mut app = engine();
+    let components = app.world().components();
+    let mut kinds: Vec<String> = components
+        .iter_registered()
+        .map(|(_, component)| component.name().to_string())
+        .filter(|name| name.starts_with("bevy_asset::assets::Assets<"))
+        .collect();
+    let all = kinds.len();
+    let left = &mut kinds;
+    draws::<Image>(&mut app, left);
+    draws::<TextureAtlasLayout>(&mut app, left);
+    draws::<Mesh>(&mut app, left);
+    draws::<SkinnedMeshInverseBindposes>(&mut app, left);
+    draws::<Font>(&mut app, left);
+    draws::<GizmoAsset>(&mut app, left);
+    draws::<ScatteringMedium>(&mut app, left);
+    draws::<Shader>(&mut app, left);
+    draws::<ShaderBuffer>(&mut app, left);
+    draws::<StandardMaterial>(&mut app, left);
+    draws::<ForwardDecalMaterial<StandardMaterial>>(&mut app, left);
+    draws::<ColorMaterial>(&mut app, left);
+    draws::<SpriteMeshMaterial>(&mut app, left);
+    draws::<TilemapChunkMaterial>(&mut app, left);
+    assert_eq!(all - kinds.len(), 14, "one of these has another name");
+    kinds.sort_unstable();
+    // Things are made from these, or they move things, and that is seen on the things.
+    let not_drawn = [
+        "()",
+        "bevy_animation::AnimationClip",
+        "bevy_animation::graph::AnimationGraph",
+        "bevy_asset::assets::LoadedUntypedAsset",
+        "bevy_asset::folder::LoadedFolder",
+        "bevy_gltf::assets::Gltf",
+        "bevy_gltf::assets::GltfMesh",
+        "bevy_gltf::assets::GltfNode",
+        "bevy_gltf::assets::GltfPrimitive",
+        "bevy_gltf::assets::GltfSkin",
+        "bevy_gltf::material::GltfMaterial",
+        "bevy_scene::scene_patch::SceneListPatch",
+        "bevy_scene::scene_patch::ScenePatch",
+        "bevy_world_serialization::dynamic_world::DynamicWorld",
+        "bevy_world_serialization::world_asset::WorldAsset",
+    ];
+    assert_eq!(
+        kinds,
+        not_drawn.map(|kind| format!("bevy_asset::assets::Assets<{kind}>"))
+    );
+}
+
+/// `lib.rs` says that these need a word to be drawn.
+#[test]
+fn most_resources_are_not_watched() {
+    let mut app = engine();
+    app.insert_resource(PointLightShadowMap { size: 64 });
+    assert!(!round(&mut app));
+    app.insert_resource(ClearColor::default());
+    assert!(round(&mut app));
+}

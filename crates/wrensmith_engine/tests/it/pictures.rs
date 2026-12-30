@@ -13,7 +13,7 @@ use crate::ENGINE;
 use crate::app_side::{
     LONG, Outcome, is_green, is_red, middle, pixel, pointer, press, start, view,
 };
-use crate::project::{Project, deep_scene, flat_scene, write_cube};
+use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, write_cube};
 
 fn has_size(picture: &Picture, width: u32, height: u32) -> bool {
     (picture.size().width(), picture.size().height()) == (width, height)
@@ -208,5 +208,44 @@ fn an_app_that_does_not_look_gets_the_newest_picture() -> Outcome {
         thread::sleep(Duration::from_millis(5));
     }
     running.wait_for_picture(last, |_| true)?;
+    Ok(())
+}
+
+/// Lights, shadows, a text and a sprite let Bevy work out more in each round.
+#[test]
+fn a_still_scene_with_a_bit_of_everything_rests() -> Outcome {
+    let light = |kind: &str| {
+        format!(
+            "-- #Light {TRANSFORM} {{ translation: glam::Vec3 {{ x: 1.0, y: 3.0, z: 4.0 }} }}
+            bevy_light::{kind} {{ shadow_maps_enabled: true }}"
+        )
+    };
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    let scene = format!(
+        "bevy_ecs::hierarchy::Children [
+            #Camera bevy_camera::components::Camera3d
+            {TRANSFORM} {{ translation: glam::Vec3 {{ x: 0.0, y: 0.0, z: 6.0 }} }}
+            -- #Cube {TRANSFORM}
+            bevy_world_serialization::components::WorldAssetRoot(\"models/cube.gltf#Scene0\")
+            -- #Text {TRANSFORM} bevy_sprite::text2d::Text2d(\"a\")
+            -- #Sprite {TRANSFORM} bevy_sprite::sprite::Sprite
+            {} {} {}
+        ]",
+        light("directional_light::DirectionalLight"),
+        light("point_light::PointLight"),
+        light("spot_light::SpotLight"),
+    );
+    project.write("assets/a.bsn", scene)?;
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(320, 200, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    // So much light makes the red cube pale.
+    running.wait_for_picture(size, |picture| middle(picture)[0] > 200)?;
+    running.settle();
+    thread::sleep(Duration::from_secs(2));
+    assert!(running.engine.picture().is_none(), "something changes");
+    assert!(running.news().is_none(), "the engine makes all of it");
     Ok(())
 }

@@ -11,6 +11,8 @@
 mod breakage;
 mod clock;
 mod redraw;
+#[cfg(test)]
+mod tests;
 
 use std::time::Instant;
 
