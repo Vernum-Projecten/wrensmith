@@ -21,7 +21,12 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Going back to an earlier state of the whole project | Unity records one before each message to its own AI assistant. Unreal has automatic copies, and recovery after a crash. For Godot we found only Git | First release. Before each session of any AI tool, and when you ask, see [ADR 0007](adr/0007-git-checkpoints.md) |
 | Code beside the game | Godot has its own editor, the others open another program | First release |
 | Physics and collisions | All three | After it, library chosen |
-| Controls for keyboard and controller | All three | After it, library chosen |
+| Controls for keyboard and controller | All three | After it, library chosen, with a page where players change them |
+| A character that walks, a camera that follows | A part to build with in each | After it, library to be chosen |
+| Data of the game in files | All three | After it |
+| Paths that things follow | All three | After it |
+| Joints between bodies | All three | After it, with physics |
+| A finished game to download | All three | First release, for Windows, macOS and Linux, with the licences of its code |
 | Light, sky and fog | All three | After it. The values are in the inspector from the start |
 | Terrain | Unreal and Unity | After it |
 | Animation, effects, sound | All three | After it |
