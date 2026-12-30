@@ -6,10 +6,8 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::thread;
-use std::time::{Duration, Instant};
 
-use bevy::render::render_resource::PollType;
+use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_ALIGNMENT};
 use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
@@ -105,9 +103,6 @@ fn find_compiler(folder: Option<&Path>) -> Dx12Compiler {
         })
 }
 
-/// How long to wait after a panic for the news that the card is gone.
-const LATE_NEWS: Duration = Duration::from_millis(200);
-
 /// Knows whether the graphics card is still there, and whether it takes what it gets.
 #[derive(Clone)]
 pub(crate) struct CardWatch {
@@ -161,33 +156,35 @@ impl CardWatch {
     }
 
     fn lost(&self) -> Option<Trouble> {
-        self.lost.load(Ordering::Acquire).then(|| {
-            Trouble::new(
-                ReasonCode::GraphicsLost,
-                "The connection to the graphics card was lost, so the view stopped.",
-            )
-        })
+        self.lost.load(Ordering::Acquire).then(explain_loss)
     }
 
-    /// Finds out why something panicked. The panic can come before the news about the card, which
-    /// only arrives when somebody asks the device.
-    pub(super) fn explain_panic(&self) -> Trouble {
-        let start = Instant::now();
-        while start.elapsed() < LATE_NEWS {
-            // What broke can break this question too, and the watch is all that counts.
-            drop(panic::catch_unwind(AssertUnwindSafe(|| {
-                self.device.poll(PollType::Poll)
-            })));
-            if let Some(why) = self.lost() {
-                return why;
-            }
-            thread::sleep(Duration::from_millis(5));
-        }
-        Trouble::new(
-            ReasonCode::EngineBroke,
-            "The engine has a mistake and stopped.",
-        )
+    /// Finds out whether the card is gone, also before the news about it arrives.
+    ///
+    /// That news comes when somebody asks the device, together with other news. Bevy works on those
+    /// with locks that a thread that just panicked can hold. A small buffer needs none of that: on a
+    /// card that is gone it has no memory.
+    pub(super) fn find_loss(&self) -> Option<Trouble> {
+        let asks = AssertUnwindSafe(|| {
+            let buffer = self.device.create_buffer(&BufferDescriptor {
+                label: Some("is the card there"),
+                size: COPY_BUFFER_ALIGNMENT,
+                usage: BufferUsages::MAP_WRITE,
+                mapped_at_creation: true,
+            });
+            buffer.slice(..).get_mapped_range().is_ok()
+        });
+        // What broke can break this question too.
+        let is_there = panic::catch_unwind(asks).unwrap_or(true);
+        self.lost().or_else(|| (!is_there).then(explain_loss))
     }
+}
+
+fn explain_loss() -> Trouble {
+    Trouble::new(
+        ReasonCode::GraphicsLost,
+        "The connection to the graphics card was lost, so the view stopped.",
+    )
 }
 
 /// Says why the engine cannot draw any more.

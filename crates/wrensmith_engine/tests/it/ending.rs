@@ -58,6 +58,7 @@ fn plays_an_engine_with_a_mistake() -> Outcome {
             "hangs" => app.add_systems(Update, hang_on_a_key),
             "asks too much of the card" => app.add_systems(Update, ask_too_much),
             "loses the card" => app.add_systems(Update, lose_the_card_on_a_key),
+            "loses the card and aborts" => app.add_systems(Update, lose_the_card_and_abort),
             _ => app.add_systems(Update, fail_on_a_key),
         };
     });
@@ -90,6 +91,22 @@ fn hang_on_a_key(keys: Res<ButtonInput<KeyCode>>) {
 fn lose_the_card_on_a_key(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDevice>) {
     if keys.just_pressed(KeyCode::KeyX) {
         device.wgpu_device().destroy();
+    }
+}
+
+/// Panics again while the first panic clears up. Rust ends the process then, and nothing can catch
+/// it. Bevy does that too when the card goes away at a bad moment.
+fn lose_the_card_and_abort(keys: Res<ButtonInput<KeyCode>>, device: Res<RenderDevice>) {
+    struct Clumsy;
+    impl Drop for Clumsy {
+        fn drop(&mut self) {
+            assert!(!std::thread::panicking(), "it clears up badly");
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyX) {
+        let _clumsy = Clumsy;
+        device.wgpu_device().destroy();
+        assert!(keys.just_released(KeyCode::KeyX), "the card is gone");
     }
 }
 
@@ -214,7 +231,16 @@ fn after_a_panic_the_app_can_start_the_engine_again() -> Outcome {
 
 #[test]
 fn a_graphics_card_that_goes_away_ends_the_engine() -> Outcome {
-    let running = start_with("loses the card")?;
+    says_that_the_card_is_gone("loses the card")
+}
+
+#[test]
+fn the_reason_comes_before_a_panic_that_nothing_can_catch() -> Outcome {
+    says_that_the_card_is_gone("loses the card and aborts")
+}
+
+fn says_that_the_card_is_gone(part: &str) -> Outcome {
+    let running = start_with(part)?;
     press_x(&running);
     running.hear_problem("graphics card")?;
     let News::Gone { how, .. } = running.hear_end()? else {
@@ -222,7 +248,7 @@ fn a_graphics_card_that_goes_away_ends_the_engine() -> Outcome {
     };
     assert_eq!(how, Gone::Lost);
     let (status, log) = running.process.finish()?;
-    assert!(!status.success(), "{log:?}");
+    assert_eq!(status.code(), Some(101), "{log:?}");
     Ok(())
 }
 
