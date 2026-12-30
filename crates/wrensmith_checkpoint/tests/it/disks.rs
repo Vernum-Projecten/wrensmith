@@ -4,17 +4,21 @@
 //! Disks of other kinds. The tests make them, which needs the rights of an administrator on Linux and
 //! Windows, so only `cargo nextest run -p wrensmith_checkpoint --run-ignored only disks` runs them.
 
-mod disk;
-
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{Found, Progress, Rule, Step, StoreError, WhyKept, Work};
 
-use crate::support::{Answer, World, asked, differences, quiet};
+use wrensmith_test_disks::{Disk, Kind};
 
-use disk::{Disk, Kind};
+use crate::support::{Answer, World, asked, differences, quiet, times_are_coarse};
+
+/// Makes a disk, and notes for the helpers of the tests that its times are coarse.
+fn make_disk(kind: Kind, image: &Path, at: PathBuf) -> Result<Disk, Box<dyn std::error::Error>> {
+    times_are_coarse();
+    Disk::make(kind, image, at)
+}
 
 /// A project on a disk of this kind. Everything else of the test lies there too.
 struct OnADisk {
@@ -26,7 +30,7 @@ struct OnADisk {
 fn on_a_disk(kind: Kind) -> Result<OnADisk, Box<dyn std::error::Error>> {
     let around = tempfile::tempdir()?;
     let at = around.path().join("disk");
-    let disk = Disk::make(kind, &around.path().join("disk.dmg"), at.clone())?;
+    let disk = make_disk(kind, &around.path().join("disk.dmg"), at.clone())?;
     let world = World::of(at.join("world"));
     fs::create_dir_all(world.game())?;
     Ok(OnADisk {
@@ -258,7 +262,7 @@ fn a_full_disk_does_not_stay_full() -> Answer {
 #[cfg(unix)]
 fn in_project(world: &World, name: &str, kind: Kind) -> Result<Disk, Box<dyn std::error::Error>> {
     let image = world.path(name).with_extension("dmg");
-    Disk::make(kind, &image, world.game().join("disk"))
+    make_disk(kind, &image, world.game().join("disk"))
 }
 
 /// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
@@ -338,7 +342,7 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
         for has_ids in [true, false] {
             let world = World::new()?;
             let make = |name: &str| {
-                Disk::make(
+                make_disk(
                     *kind,
                     &world.path(name).with_extension("dmg"),
                     world.path(name),
@@ -444,7 +448,7 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
         for folder in ["", "game"] {
             let world = World::new()?;
             let make = |name: &str| {
-                Disk::make(
+                make_disk(
                     *kind,
                     &world.path(name).with_extension("dmg"),
                     world.path(name),
@@ -469,7 +473,7 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
 fn a_copy_of_a_whole_disk_gets_a_store_of_its_own() -> Answer {
     for kind in Kind::COARSE {
         let world = World::new()?;
-        let one = Disk::make(*kind, &world.path("one.dmg"), world.path("one"))?;
+        let one = make_disk(*kind, &world.path("one.dmg"), world.path("one"))?;
         fill(&one.at.join("game"), "work of one")?;
         one.take_away()?;
         let two = one.duplicate(&world.path("two.dmg"), world.path("two"))?;
