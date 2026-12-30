@@ -278,6 +278,17 @@ jobs:
           tool: cargo-nextest@0.9.154
       - name: Tests
         run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
+      # FAT and exFAT, copies of a disk, and a disk that goes away. The tests connect real disks, which
+      # needs an administrator on Linux and Windows. The computers of GitHub give both that right.
+      - name: Checkpoints on disks of other kinds
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y --no-install-recommends dosfstools exfatprogs e2fsprogs
+          fi
+          cargo nextest run --locked -p wrensmith_checkpoint --run-ignored only --no-fail-fast \
+            -E 'test(/^disks::/)'
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes

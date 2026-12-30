@@ -585,7 +585,7 @@ fn record(guard: &Guard<'_>, is_fresh: bool) -> Answer {
             then => then?,
         };
         // Neither Windows nor FAT tells about such a change.
-        let is_blind = cfg!(windows) || std::env::var_os("WRENSMITH_TEST_DISKS").is_some();
+        let is_blind = cfg!(windows) || crate::support::are_times_coarse();
         let may_differ = is_blind && *lock(&guard.is_hidden);
         if !may_differ && then != read(&path) {
             return Err(format!("{name} is not in the checkpoint, and it does not say so").into());

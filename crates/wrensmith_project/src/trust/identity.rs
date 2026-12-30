@@ -60,9 +60,9 @@ pub(super) fn is_sure(_folder: &Path, identity: &str) -> bool {
 /// NOTE: statfs(2) of Linux, `MSDOS_SUPER_MAGIC` and `EXFAT_SUPER_MAGIC`.
 #[cfg(target_os = "linux")]
 fn has_made_up_numbers(folder: &Path) -> bool {
-    const FAT: i64 = 0x4d44;
-    const EXFAT: i64 = 0x2011_bab0;
-    rustix::fs::statfs(folder).map_or(true, |disk| [FAT, EXFAT].contains(&i64::from(disk.f_type)))
+    const FAT: rustix::fs::FsWord = 0x4d44;
+    const EXFAT: rustix::fs::FsWord = 0x2011_bab0;
+    rustix::fs::statfs(folder).map_or(true, |disk| [FAT, EXFAT].contains(&disk.f_type))
 }
 
 /// Says whether the disk knows when the folder was made.

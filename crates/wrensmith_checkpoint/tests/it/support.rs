@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use wrensmith_checkpoint::{
@@ -35,12 +36,23 @@ pub(crate) fn quiet() -> Work<'static> {
     Work::new(&|_| {}, &|| true)
 }
 
+/// Whether a test works on a disk that keeps the time in steps of seconds.
+static ARE_TIMES_COARSE: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn times_are_coarse() {
+    ARE_TIMES_COARSE.store(true, Ordering::Relaxed);
+}
+
+/// `WRENSMITH_TEST_DISKS` says so when somebody runs the random tests with `TMPDIR` on such a disk.
+pub(crate) fn are_times_coarse() -> bool {
+    ARE_TIMES_COARSE.load(Ordering::Relaxed) || std::env::var_os("WRENSMITH_TEST_DISKS").is_some()
+}
+
 /// Far enough from the files that a test has just written, so the next look believes their stamps.
 ///
 /// On a disk that keeps the time in steps of seconds that would be a lie.
 pub(crate) fn later() -> SystemTime {
-    let is_coarse = std::env::var_os("WRENSMITH_TEST_DISKS").is_some();
-    SystemTime::now() + Duration::from_secs(if is_coarse { 0 } else { 10 })
+    SystemTime::now() + Duration::from_secs(if are_times_coarse() { 0 } else { 10 })
 }
 
 pub(crate) fn asked(label: &str) -> NewCheckpoint {

@@ -1,43 +1,48 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Other kinds of disks. Connect them in a folder, name it in `WRENSMITH_TEST_DISKS`, and run
-//! `cargo nextest run -p wrensmith_checkpoint --run-ignored only disks`. In that folder are:
-//!
-//! - `fat` and `hfs`: disks that keep the time of a change in steps of one or two seconds
-//! - `host/game/disk`: a second disk inside a project
-//! - `full`: a disk of about 40 MB
-//!
-//! The tests with `disk_of_its_own` make one themselves, on macOS.
-//!
-//! With `TMPDIR` on one of them the random tests run there as well.
+//! Disks of other kinds. The tests make them, which needs the rights of an administrator on Linux and
+//! Windows, so only `cargo nextest run -p wrensmith_checkpoint --run-ignored only disks` runs them.
+
+mod disk;
 
 use std::fs;
-use std::path::PathBuf;
-use std::time::SystemTime;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
 
-use wrensmith_checkpoint::{Progress, Rule, Step, StoreError, WhyKept, Work};
+use wrensmith_checkpoint::{Found, Progress, Rule, Step, StoreError, WhyKept, Work};
 
-use crate::support::{Answer, World, asked, differences, link, quiet};
+use crate::support::{Answer, World, asked, differences, quiet};
 
-fn disks() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let disks = std::env::var_os("WRENSMITH_TEST_DISKS");
-    Ok(disks.ok_or("WRENSMITH_TEST_DISKS is not set")?.into())
+use disk::{Disk, Kind};
+
+/// A project on a disk of this kind. Everything else of the test lies there too.
+struct OnADisk {
+    world: World,
+    _disk: Disk,
+    _around: tempfile::TempDir,
 }
 
-fn world(place: &str) -> Result<(tempfile::TempDir, World), Box<dyn std::error::Error>> {
-    let around = tempfile::tempdir_in(disks()?.join(place))?;
-    fs::create_dir_all(around.path().join("game"))?;
-    let world = World::of(around.path().to_owned());
-    Ok((around, world))
+fn on_a_disk(kind: Kind) -> Result<OnADisk, Box<dyn std::error::Error>> {
+    let around = tempfile::tempdir()?;
+    let at = around.path().join("disk");
+    let disk = Disk::make(kind, around.path().join("disk.dmg"), at.clone())?;
+    let world = World::of(at.join("world"));
+    fs::create_dir_all(world.game())?;
+    Ok(OnADisk {
+        world,
+        _disk: disk,
+        _around: around,
+    })
 }
 
 /// Both contents are as long as each other, and written in the same moment for such a disk.
 #[test]
-#[ignore = "it needs disks of other kinds"]
+#[ignore = "it makes a disk"]
 fn a_change_in_the_same_moment_is_not_lost() -> Answer {
-    for place in ["fat", "hfs"] {
-        let (_around, world) = world(place)?;
+    for kind in Kind::COARSE {
+        let on = on_a_disk(*kind)?;
+        let world = &on.world;
         let checkpoints = world.open()?;
         for round in 0..10 {
             for name in ["replaced", "removed"] {
@@ -61,7 +66,7 @@ fn a_change_in_the_same_moment_is_not_lost() -> Answer {
             let restored = checkpoints.restore(made.id, SystemTime::now(), &work)?;
             for name in ["replaced", "removed"] {
                 let now = fs::read_to_string(world.game().join(name))?;
-                assert_eq!(now, late, "{place} {round} {name}");
+                assert_eq!(now, late, "{kind:?} {round} {name}");
             }
             let is_late = |(_, why): &(_, WhyKept)| *why == WhyKept::ChangedMeanwhile;
             assert!(restored.kept.len() >= 2 && restored.kept.iter().all(is_late));
@@ -72,11 +77,12 @@ fn a_change_in_the_same_moment_is_not_lost() -> Answer {
 
 /// The write comes after the file moved, and leaves its size and its time as they were.
 #[test]
-#[ignore = "it needs disks of other kinds"]
+#[ignore = "it makes a disk"]
 fn a_write_to_an_open_file_in_the_same_moment_is_not_lost() -> Answer {
     use std::io::Write as _;
-    for place in ["fat", "hfs"] {
-        let (_around, world) = world(place)?;
+    for kind in Kind::COARSE {
+        let on = on_a_disk(*kind)?;
+        let world = &on.world;
         let checkpoints = world.open()?;
         for round in 0..8 {
             for name in ["a", "z"] {
@@ -103,7 +109,7 @@ fn a_write_to_an_open_file_in_the_same_moment_is_not_lost() -> Answer {
             let work = Work::new(&progress, &|| true);
             checkpoints.restore(made.id, SystemTime::now(), &work)?;
             let now = fs::read_to_string(world.game().join("a"))?;
-            assert_eq!(now, late, "{place} {round}");
+            assert_eq!(now, late, "{kind:?} {round}");
         }
     }
     Ok(())
@@ -111,10 +117,11 @@ fn a_write_to_an_open_file_in_the_same_moment_is_not_lost() -> Answer {
 
 /// Such a disk cannot exchange two files in one step, so everything goes the longer way.
 #[test]
-#[ignore = "it needs disks of other kinds"]
+#[ignore = "it makes a disk"]
 fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
-    for place in ["fat", "hfs"] {
-        let (_around, world) = world(place)?;
+    for kind in Kind::COARSE {
+        let on = on_a_disk(*kind)?;
+        let world = &on.world;
         world.write("folder/a", "1")?;
         world.write("large", vec![1; 400_000])?;
         world.write("gone", "1")?;
@@ -137,13 +144,13 @@ fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
         assert_eq!(
             differences(&then, &there()?),
             Vec::<String>::new(),
-            "{place}"
+            "{kind:?}"
         );
         world.restore(restored.before)?;
         assert_eq!(
             differences(&now, &there()?),
             Vec::<String>::new(),
-            "{place}"
+            "{kind:?}"
         );
     }
     Ok(())
@@ -151,9 +158,11 @@ fn a_project_on_another_kind_of_disk_comes_back() -> Answer {
 
 /// A file gets another name only on its own disk, and nothing outside the project may change.
 #[test]
-#[ignore = "it needs disks of other kinds"]
+#[cfg(unix)]
+#[ignore = "it makes a disk"]
 fn a_second_disk_in_a_project_comes_back() -> Answer {
-    let world = World::of(disks()?.join("host"));
+    let world = World::new()?;
+    let _disk = in_project(&world, "disk", Kind::Usual)?;
     fs::write(world.path("victim"), "outside")?;
     for name in ["scene", "folder/a", "gone"] {
         world.write(&format!("disk/{name}"), "1")?;
@@ -165,7 +174,7 @@ fn a_second_disk_in_a_project_comes_back() -> Answer {
     }
     fs::remove_file(world.game().join("disk/gone"))?;
     let trap = world.game().join("disk/.scene.wrensmith-tmp");
-    link(&world.path("victim"), &trap)?;
+    crate::support::link(&world.path("victim"), &trap)?;
     let restored = world.restore(made.id)?;
     assert_eq!(restored.kept, []);
     for name in ["disk/scene", "disk/folder/a", "disk/gone", "beside"] {
@@ -184,9 +193,10 @@ fn a_second_disk_in_a_project_comes_back() -> Answer {
 }
 
 #[test]
-#[ignore = "it needs disks of other kinds"]
+#[ignore = "it makes a disk"]
 fn a_full_disk_does_not_stay_full() -> Answer {
-    let (_around, world) = world("full")?;
+    let on = on_a_disk(Kind::Usual)?;
+    let world = &on.world;
     world.write("small", "small")?;
     let checkpoints = world.open()?;
     checkpoints.record(asked("one"), &quiet())?;
@@ -207,75 +217,19 @@ fn a_full_disk_does_not_stay_full() -> Answer {
     Ok(())
 }
 
-/// A disk in a project that a test can take away.
-#[cfg(target_os = "macos")]
-struct Disk {
-    image: PathBuf,
-    at: PathBuf,
-}
-
-#[cfg(target_os = "macos")]
-impl Disk {
-    #[expect(clippy::disallowed_types, reason = "only the system makes disks")]
-    fn tool(arguments: &[&std::ffi::OsStr]) -> Answer {
-        let done = std::process::Command::new("/usr/bin/hdiutil")
-            .args(arguments)
-            .output()?;
-        if done.status.success() {
-            Ok(())
-        } else {
-            Err(format!("{arguments:?}: {done:?}").into())
-        }
-    }
-
-    fn make(world: &World, name: &str, format: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::make_at(world, name, format, world.game().join("disk"))
-    }
-
-    fn make_at(
-        world: &World,
-        name: &str,
-        format: &str,
-        at: PathBuf,
-    ) -> Result<Self, Box<dyn std::error::Error>> {
-        let image = world.path(name).with_extension("dmg");
-        let start = ["create", "-size", "20m", "-fs", format].map(AsRef::as_ref);
-        Self::tool(&[&start[..], &[image.as_os_str()]].concat())?;
-        Self::connected(image, at)
-    }
-
-    fn connected(image: PathBuf, at: PathBuf) -> Result<Self, Box<dyn std::error::Error>> {
-        fs::create_dir_all(&at)?;
-        let disk = Self { image, at };
-        disk.connect()?;
-        Ok(disk)
-    }
-
-    fn connect(&self) -> Answer {
-        let start = ["attach", "-nobrowse", "-mountpoint"].map(AsRef::as_ref);
-        let places = [self.at.as_os_str(), self.image.as_os_str()];
-        Self::tool(&[&start[..], &places[..]].concat())
-    }
-
-    fn take_away(&self) -> Answer {
-        let words = ["detach", "-force"].map(AsRef::as_ref);
-        Self::tool(&[&words[..], &[self.at.as_os_str()]].concat())
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Drop for Disk {
-    fn drop(&mut self) {
-        let _gone = self.take_away();
-    }
+/// Connects a new disk in the folder `disk` of the project.
+#[cfg(unix)]
+fn in_project(world: &World, name: &str, kind: Kind) -> Result<Disk, Box<dyn std::error::Error>> {
+    let image = world.path(name).with_extension("dmg");
+    Disk::make(kind, image, world.game().join("disk"))
 }
 
 /// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
-#[cfg(target_os = "macos")]
-fn stopped_with_a_held_file(format: &str) -> Result<(Disk, World), Box<dyn std::error::Error>> {
+#[cfg(unix)]
+fn stopped_with_a_held_file(kind: Kind) -> Result<(Disk, World), Box<dyn std::error::Error>> {
     use std::io::Write as _;
     let world = World::new()?;
-    let disk = Disk::make(&world, "disk.dmg", format)?;
+    let disk = in_project(&world, "disk", kind)?;
     for text in ["first", "second"] {
         world.write("disk/a", text)?;
         world.write("disk/z", text)?;
@@ -293,7 +247,7 @@ fn stopped_with_a_held_file(format: &str) -> Result<(Disk, World), Box<dyn std::
 }
 
 /// Our folder lies on the disk, and no other folder there may take a file.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 #[ignore = "it makes a disk"]
 fn disk_of_its_own_that_becomes_a_repository() -> Answer {
@@ -301,7 +255,7 @@ fn disk_of_its_own_that_becomes_a_repository() -> Answer {
         wrensmith_checkpoint::Way::On,
         wrensmith_checkpoint::Way::Back,
     ] {
-        let (disk, world) = stopped_with_a_held_file("APFS")?;
+        let (disk, world) = stopped_with_a_held_file(Kind::Usual)?;
         world.write("disk/.git/HEAD", "ref: refs/heads/main\n")?;
         world.write("disk/a", "written since")?;
         let checkpoints = world.open()?;
@@ -315,7 +269,7 @@ fn disk_of_its_own_that_becomes_a_repository() -> Answer {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 #[ignore = "it makes a disk"]
 fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
@@ -323,7 +277,7 @@ fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
         wrensmith_checkpoint::Way::On,
         wrensmith_checkpoint::Way::Back,
     ] {
-        let (disk, world) = stopped_with_a_held_file("APFS")?;
+        let (disk, world) = stopped_with_a_held_file(Kind::Usual)?;
         disk.take_away()?;
         let checkpoints = world.open()?;
         let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
@@ -340,16 +294,19 @@ fn disk_of_its_own_that_is_away_while_a_restore_ends() -> Answer {
 }
 
 /// Two games, each the first folder of a disk of its own. A disk with FAT has the same mark as another one.
-#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "it makes a disk"]
 fn disk_of_its_own_for_each_of_two_games() -> Answer {
-    use std::time::Duration;
-    use wrensmith_checkpoint::Found;
-    for format in ["ExFAT", "MS-DOS"] {
+    for kind in Kind::UNSURE {
         for has_ids in [true, false] {
             let world = World::new()?;
-            let make = |name: &str| Disk::make_at(&world, name, format, world.path(name));
+            let make = |name: &str| {
+                Disk::make(
+                    *kind,
+                    world.path(name).with_extension("dmg"),
+                    world.path(name),
+                )
+            };
             let (one, two) = (make("one")?, make("two")?);
             let long_ago = SystemTime::now() - Duration::from_hours(1);
             for (disk, text) in [(&one, "work of one"), (&two, "work of two")] {
@@ -371,19 +328,19 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
                 Found::Choose(_) if !has_ids => {
                     world.choose(&two.at, wrensmith_checkpoint::Choice::StartNew)?
                 }
-                found => return Err(format!("{format} {has_ids}: {found:?}").into()),
+                found => return Err(format!("{kind:?} {has_ids}: {found:?}").into()),
             };
             assert_eq!(second.list()?.0, []);
             // Even in the place of the first one nothing is taken for unchanged.
             one.take_away()?;
             two.take_away()?;
-            let moved = Disk::connected(two.image.clone(), one.at.clone())?;
+            let moved = Disk::connected(*kind, two.image().to_owned(), one.at.clone())?;
             let id = first
                 .record(asked("the other one"), &quiet())?
                 .checkpoint
                 .id;
             let text = first.file(id, "scene".as_ref(), 99, &quiet())?;
-            assert_eq!(text.as_deref(), Some(&b"work of two"[..]), "{format}");
+            assert_eq!(text.as_deref(), Some(&b"work of two"[..]), "{kind:?}");
             drop(moved);
         }
     }
@@ -391,16 +348,16 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
 }
 
 /// The first folder of such a disk has the same mark on each of them.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 #[ignore = "it makes a disk"]
 fn disk_of_its_own_with_another_one_in_its_place() -> Answer {
-    for format in ["ExFAT", "MS-DOS"] {
-        let (disk, world) = stopped_with_a_held_file(format)?;
+    for kind in Kind::UNSURE {
+        let (disk, world) = stopped_with_a_held_file(*kind)?;
         disk.take_away()?;
         let checkpoints = world.open()?;
         {
-            let _other = Disk::make(&world, "other.dmg", format)?;
+            let _other = in_project(&world, "other", *kind)?;
             let way = wrensmith_checkpoint::Way::Back;
             let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
             assert_eq!(finished.ok_or("nothing")?.not_connected.len(), 1);
@@ -409,11 +366,124 @@ fn disk_of_its_own_with_another_one_in_its_place() -> Answer {
         disk.connect()?;
         let back = checkpoints.fetch_from_disks(&quiet())?;
         let [one] = back.as_slice() else {
-            return Err(format!("{format}: {back:?}").into());
+            return Err(format!("{kind:?}: {back:?}").into());
         };
         let text = fs::read(world.game().join(one.now.raw()))?;
-        assert!(text.starts_with(b"held text"), "{format}");
+        assert!(text.starts_with(b"held text"), "{kind:?}");
         assert_eq!(checkpoints.fetch_from_disks(&quiet())?, []);
+    }
+    Ok(())
+}
+
+/// Writes a file with this text and an old time, so that only its content tells it apart.
+fn fill(folder: &Path, text: &str) -> Answer {
+    fs::create_dir_all(folder)?;
+    fs::write(folder.join("scene"), text)?;
+    let file = fs::File::options().write(true).open(folder.join("scene"))?;
+    let long_ago = SystemTime::UNIX_EPOCH + Duration::from_hours(400_000);
+    Ok(file.set_modified(long_ago)?)
+}
+
+/// Opens both before one has a checkpoint, and asks for a store for each with the text of its own.
+fn have_their_own_stores(world: &World, games: [&Path; 2], case: &str) -> Answer {
+    let first = world.open_at(games[0])?;
+    let second = world.open_at(games[1])?;
+    for (checkpoints, text) in [(&first, "work of one"), (&second, "work of two")] {
+        let made = checkpoints.record(asked("a test"), &quiet())?.checkpoint;
+        let file = checkpoints.file(made.id, "scene".as_ref(), 99, &quiet())?;
+        assert_eq!(file.as_deref(), Some(text.as_bytes()), "{case}");
+        assert_eq!(checkpoints.list()?.0.len(), 1, "{case}");
+    }
+    assert_eq!(world.stores().list()?.len(), 2, "{case}");
+    Ok(())
+}
+
+/// Both projects are open before anybody records, and both can come from one copy in the same second.
+#[test]
+#[ignore = "it makes a disk"]
+fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
+    for kind in Kind::COARSE {
+        for folder in ["", "game"] {
+            let world = World::new()?;
+            let make = |name: &str| {
+                Disk::make(
+                    *kind,
+                    world.path(name).with_extension("dmg"),
+                    world.path(name),
+                )
+            };
+            let (one, two) = (make("one")?, make("two")?);
+            let games = [one.at.join(folder), two.at.join(folder)];
+            for (game, text) in games.iter().zip(["work of one", "work of two"]) {
+                fill(game, text)?;
+            }
+            let case = format!("{kind:?} {folder:?}");
+            have_their_own_stores(&world, [&games[0], &games[1]], &case)?;
+        }
+    }
+    Ok(())
+}
+
+/// The same marks everywhere, because the whole disk is a copy.
+#[cfg(unix)]
+#[test]
+#[ignore = "it makes a disk"]
+fn a_copy_of_a_whole_disk_gets_a_store_of_its_own() -> Answer {
+    for kind in Kind::COARSE {
+        let world = World::new()?;
+        let one = Disk::make(*kind, world.path("one.dmg"), world.path("one"))?;
+        fill(&one.at.join("game"), "work of one")?;
+        one.take_away()?;
+        let two = one.duplicate(&world.path("two.dmg"), world.path("two"))?;
+        one.connect()?;
+        fill(&two.at.join("game"), "work of two")?;
+        let games = [one.at.join("game"), two.at.join("game")];
+        have_their_own_stores(&world, [&games[0], &games[1]], &format!("{kind:?}"))?;
+        // Alone it can be the first one, connected elsewhere, and only a person knows.
+        one.take_away()?;
+        two.take_away()?;
+        let three = Disk::connected(*kind, two.image().to_owned(), world.path("three"))?;
+        let found = world.look_for(&three.at.join("game"))?.found;
+        assert!(matches!(found, Found::Choose(_)), "{kind:?}: {found:?}");
+    }
+    Ok(())
+}
+
+/// Another disk stands in the place of the first one, with a file of the same name, size and time.
+#[cfg(unix)]
+#[test]
+#[ignore = "it makes a disk"]
+fn a_file_on_another_disk_inside_a_project_is_read_again() -> Answer {
+    for kind in Kind::UNSURE {
+        let world = World::new()?;
+        let checkpoints = world.open()?;
+        for (name, text) in [("one", "work of one"), ("two", "work of two")] {
+            let disk = in_project(&world, name, *kind)?;
+            fill(&disk.at, text)?;
+            let made = checkpoints.record(asked(name), &quiet())?.checkpoint;
+            let file = checkpoints.file(made.id, "disk/scene".as_ref(), 99, &quiet())?;
+            assert_eq!(file.as_deref(), Some(text.as_bytes()), "{kind:?}");
+        }
+    }
+    Ok(())
+}
+
+/// Linux takes the moment of connecting for the birth of the first folder of exFAT, and counts the others
+/// anew each time.
+#[cfg(unix)]
+#[test]
+#[ignore = "it makes a disk"]
+fn the_marks_of_a_disk_without_numbers_are_not_sure() -> Answer {
+    use wrensmith_project::ProjectRoot;
+    use wrensmith_project::trust::Marks;
+    for kind in Kind::UNSURE {
+        let on = on_a_disk(*kind)?;
+        let is_sure = |folder: &Path| -> Result<bool, Box<dyn std::error::Error>> {
+            Ok(Marks::of(&ProjectRoot::open(folder)?).is_sure)
+        };
+        assert!(!is_sure(on.world.around().parent().ok_or("no disk")?)?);
+        let game = is_sure(&on.world.game())?;
+        assert_eq!(game, cfg!(not(target_os = "linux")), "{kind:?}");
     }
     Ok(())
 }
