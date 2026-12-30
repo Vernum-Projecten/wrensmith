@@ -6,7 +6,7 @@
 
 use std::slice;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, Door, Engine, Gone, LastState, MeetError, News, Pulse};
 use wrensmith_link::message::{CloseScene, Done, Input, PixelSize, Refusal, ViewSize};
@@ -26,6 +26,12 @@ fn after_a_crash_the_next_engine_opens_the_same_and_can_leave_one_scene_closed()
     game.open(&engine).wait()?;
     game.load(&engine, "one.bsn", LONG).wait()?;
     game.load(&engine, "two.bsn", LONG).wait()?;
+    // A scene is a suspect until a picture shows it.
+    let begin = Instant::now();
+    while engine.state().suspects().next().is_some() {
+        assert!(begin.elapsed() < LONG, "a picture shows the scene");
+        thread::sleep(Duration::from_millis(1));
+    }
     let crashing = game.load(&engine, "crash.bsn", LONG);
     assert_eq!(process.hear()?, "crashing");
     assert_eq!(crashing.wait(), Err(AskError::Gone));
