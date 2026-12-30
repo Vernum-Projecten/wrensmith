@@ -17,12 +17,32 @@ use wrensmith_bsn::Limits;
 use crate::document::{Broken, Change, Changes, ListId, Part, Seen, ThingId, Tree};
 pub use error::{EditError, FieldPath, FieldPathError, Step};
 
+/// What somebody knows about the types of a game. This crate knows none.
+pub trait Types {
+    /// Returns a whole value of a component with one value inside it set.
+    ///
+    /// A scene only has the values that differ. When a command sets `translation.x` and the file has
+    /// no `translation`, the values beside `x` have to come from the type. `parts` are the parts of
+    /// the thing with this type, as they are written. The answer is the value at the end of `way`,
+    /// with `value` at the end of `inside` in it.
+    ///
+    /// Nothing means that the type is not known, or that the value does not fit.
+    fn whole_value(
+        &self,
+        parts: &[&str],
+        way: &[Step],
+        inside: &[Step],
+        value: &str,
+    ) -> Option<String>;
+}
+
 /// An edit that is going on. Every change goes through [`Work::apply`], which keeps the way back.
 pub(crate) struct Work<'a> {
     pub(crate) tree: &'a mut Tree,
     /// The opposites of what was done, in the order in which it was done.
     back: Vec<Change>,
     seen: Seen,
+    types: Option<&'a dyn Types>,
     /// The next free number before the edit. A replay has to give the same numbers.
     number: u64,
 }
@@ -34,7 +54,14 @@ impl<'a> Work<'a> {
             tree,
             back: Vec::new(),
             seen: Seen::default(),
+            types: None,
         }
+    }
+
+    /// Lets the edit ask about types.
+    pub(crate) const fn knowing(mut self, types: &'a dyn Types) -> Self {
+        self.types = Some(types);
+        self
     }
 
     pub(crate) fn apply(&mut self, change: Change) -> Result<(), EditError> {

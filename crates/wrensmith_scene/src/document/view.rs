@@ -136,6 +136,12 @@ impl<'a> PartView<'a> {
         self.part.key().into()
     }
 
+    /// Whether it gives the thing its name, behind `#` or as `Name("Door")`.
+    #[must_use]
+    pub fn is_name(&self) -> bool {
+        name_in(self.part).is_some()
+    }
+
     /// Returns the part as it is written, without its comments.
     #[must_use]
     pub fn text(&self) -> Foreign<String> {

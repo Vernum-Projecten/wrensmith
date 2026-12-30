@@ -70,11 +70,38 @@ impl Work<'_> {
                     indent: &indent,
                     unit: &self.tree.unit,
                 };
-                fields::set(part.core(), steps, value, style)?
+                match fields::set(part.core(), steps, value, style) {
+                    Err(EditError::ValueNotWritten(there)) => {
+                        let (way, whole) = self
+                            .whole_value(thing, &key, steps, there, value)
+                            .ok_or(EditError::ValueNotWritten(there))?;
+                        fields::set(part.core(), way, &whole, style)?
+                    }
+                    done => done?,
+                }
             }
             None => fields::clear(part.core(), steps, self.tree.newline)?,
         };
         self.set_core(thing, at, &core)
+    }
+
+    /// Asks for the whole value around one that the file leaves out, with the way to it.
+    fn whole_value<'s>(
+        &self,
+        thing: ThingId,
+        key: &str,
+        steps: &'s [Step],
+        there: usize,
+        value: &str,
+    ) -> Option<(&'s [Step], String)> {
+        let (way, inside) = steps.split_at_checked(there.saturating_add(1))?;
+        let parts = self.thing(thing).ok()?.parts.iter();
+        let parts: Vec<&str> = parts
+            .filter(|part| part.key() == key)
+            .map(Part::core)
+            .collect();
+        let whole = self.types?.whole_value(&parts, way, inside, value)?;
+        Some((way, whole))
     }
 
     /// Reads a part that someone gives: a component, a template or another scene.

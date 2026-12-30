@@ -44,7 +44,7 @@ pub enum EditError {
     /// A step of the way leads to nothing. The number counts the steps that are there.
     ///
     /// The file only has the values that differ. So give the whole value of the first step that
-    /// is missing, with its type.
+    /// is missing, with its type, or run the command with [`Types`](crate::Types).
     #[error("the value on this way is not written in the file, after {0} steps")]
     ValueNotWritten(usize),
     /// A step names a field where values have no names, or a number where they have some. The

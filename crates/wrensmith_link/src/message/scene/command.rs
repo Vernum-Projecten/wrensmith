@@ -56,7 +56,7 @@ pub struct GoToStep {
 }
 
 /// What a change of a scene did. What the view and the panels have to look at again comes with
-/// [`Event::SceneChanged`](crate::message::Event::SceneChanged), before this answer.
+/// [`Event::SceneChanged`](crate::message::Event::SceneChanged).
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct SceneEdited {

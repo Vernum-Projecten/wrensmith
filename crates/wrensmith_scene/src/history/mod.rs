@@ -13,7 +13,7 @@ use wrensmith_bsn::Mistake;
 
 use crate::command::Command;
 use crate::document::{Broken, Change, Changes, Document, Held, Seen, ThingId};
-use crate::edit::{EditError, Work};
+use crate::edit::{EditError, Types, Work};
 use crate::file::Fingerprint;
 use crate::reload;
 pub(crate) use step::Step;
@@ -199,7 +199,33 @@ impl OpenScene {
     ///
     /// Returns the first edit that was refused. Then nothing changed.
     pub fn run(&mut self, command: &Command) -> Result<Done, CommandError> {
+        self.carry_out(command, None)
+    }
+
+    /// Carries out a command with somebody who knows the types of the game.
+    ///
+    /// Then a value can also be set inside one that the file leaves out.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`OpenScene::run`].
+    pub fn run_knowing(
+        &mut self,
+        command: &Command,
+        types: &dyn Types,
+    ) -> Result<Done, CommandError> {
+        self.carry_out(command, Some(types))
+    }
+
+    fn carry_out(
+        &mut self,
+        command: &Command,
+        types: Option<&dyn Types>,
+    ) -> Result<Done, CommandError> {
         let mut work = Work::start(&mut self.document.tree);
+        if let Some(types) = types {
+            work = work.knowing(types);
+        }
         let mut edit = 0;
         let mut run = || {
             let mut things: Vec<ThingId> = Vec::new();
@@ -350,6 +376,27 @@ impl OpenScene {
         }
         step.set_changes(&self.document.tree, back);
         Ok(step)
+    }
+
+    /// Returns the step that undo would take back.
+    #[must_use]
+    pub fn next_undo(&self) -> Option<StepId> {
+        self.done.back().map(|step| step.id)
+    }
+
+    /// Returns the step that redo would do again.
+    #[must_use]
+    pub fn next_redo(&self) -> Option<StepId> {
+        self.undone.last().map(|step| step.id)
+    }
+
+    /// Returns a step of the list.
+    #[must_use]
+    pub fn step(&self, step: StepId) -> Option<StepView> {
+        let done = self.done.iter().rev().map(|step| (step, true));
+        let mut all = done.chain(self.undone.iter().map(|step| (step, false)));
+        let (step, is_done) = all.find(|(found, _)| found.id == step)?;
+        Some(step.view(is_done))
     }
 
     /// Returns the steps, from the oldest to the newest. Those that were taken back come last.

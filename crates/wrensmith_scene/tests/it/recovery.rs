@@ -32,13 +32,14 @@ fn edited() -> OpenScene {
 #[test]
 fn a_scene_comes_back_with_its_list_of_undo() -> Outcome {
     let folder = tempdir()?;
-    let folders = Folders::inside(folder.path(), Build::Development);
-    assert_eq!(Recovery::left_behind(&folders)?.len(), 0);
+    let recovery = Recovery::folder(&Folders::inside(folder.path(), Build::Development));
+    assert_eq!(Recovery::left_behind(&recovery)?.len(), 0);
     let mut scene = edited();
-    Recovery::of(&scene, FILE).save(&folders)?;
-    let files = Recovery::left_behind(&folders)?;
+    Recovery::of(&scene, FILE).save(&recovery)?;
+    let files = Recovery::left_behind(&recovery)?;
     assert_eq!(files.len(), 1);
-    let mut back = Recovery::read(&files[0])?;
+    assert!(Recovery::find(&recovery, "/games/other.bsn")?.is_none());
+    let mut back = Recovery::find(&recovery, FILE)?.ok_or("it is there")?;
     assert_eq!(back.file, FILE);
     assert!(!back.lost_steps);
     assert!(back.scene.has_unsaved_edits());
@@ -59,20 +60,27 @@ fn a_scene_comes_back_with_its_list_of_undo() -> Outcome {
     let path = folder.path().join("a.bsn");
     fs::write(&path, "#A Size(1) // one\n--\n#B\n")?;
     assert_eq!(look(&path, &back.scene.known())?, Look::Same);
-    Recovery::forget(&folders, FILE)?;
-    Recovery::forget(&folders, FILE)?;
-    assert_eq!(Recovery::left_behind(&folders)?.len(), 0);
+    // The data of one scene does not come back as another.
+    let other = Recovery::of(&scene, "/games/other.bsn");
+    fs::write(&files[0], other.bytes())?;
+    assert!(matches!(
+        Recovery::find(&recovery, FILE),
+        Err(RecoverError::Damaged)
+    ));
+    Recovery::forget(&recovery, FILE)?;
+    Recovery::forget(&recovery, FILE)?;
+    assert_eq!(Recovery::left_behind(&recovery)?.len(), 0);
     Ok(())
 }
 
 #[test]
 fn scenes_with_the_same_name_have_their_own_file() -> Outcome {
     let folder = tempdir()?;
-    let folders = Folders::inside(folder.path(), Build::Development);
+    let recovery = Recovery::folder(&Folders::inside(folder.path(), Build::Development));
     for file in ["/a/Main.bsn", "/b/Main.bsn", "C:\\c\\..\u{202e}.bsn"] {
-        Recovery::of(&edited(), file).save(&folders)?;
+        Recovery::of(&edited(), file).save(&recovery)?;
     }
-    assert_eq!(Recovery::left_behind(&folders)?.len(), 3);
+    assert_eq!(Recovery::left_behind(&recovery)?.len(), 3);
     Ok(())
 }
 

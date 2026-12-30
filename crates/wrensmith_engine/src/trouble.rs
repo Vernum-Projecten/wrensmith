@@ -29,6 +29,11 @@ impl Trouble {
         self
     }
 
+    /// Takes the part that an app explains in another language.
+    pub(crate) fn into_reason(self) -> Reason {
+        self.reason
+    }
+
     pub(crate) fn into_event(self, file: Option<PathInProject>) -> Event {
         Event::Problem {
             file,

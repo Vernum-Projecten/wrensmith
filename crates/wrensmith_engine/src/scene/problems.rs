@@ -4,9 +4,7 @@
 //! What is wrong with a scene and its files, for the user. None of it goes to the log.
 
 use std::collections::{BTreeSet, VecDeque};
-use std::fmt;
 use std::io;
-use std::sync::Mutex;
 
 use bevy::app::{App, Update};
 use bevy::asset::io::AssetReaderError;
@@ -16,19 +14,14 @@ use bevy::asset::{
 use bevy::ecs::change_detection::{Res, ResMut};
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::resource::Resource;
-use tracing::field::{Field, Visit};
-use tracing::{Level, Subscriber, warn};
-use tracing_subscriber::Layer;
-use tracing_subscriber::filter::FilterFn;
-use tracing_subscriber::layer::Context;
-use tracing_subscriber::registry::LookupSpan;
+use tracing::warn;
 use wrensmith_link::engine::Link;
 use wrensmith_link::message::{Event, PathInProject, ReasonCode};
 use wrensmith_project::PathError;
 
-use super::document::describe;
 use super::files::name_of;
 use super::limits::Beyond;
+use super::read::describe;
 use super::refused::NO_WORLDS;
 use crate::trouble::Trouble;
 
@@ -47,8 +40,6 @@ pub(super) fn add_to(app: &mut App) {
 #[derive(Default, Resource)]
 pub(crate) struct Problems {
     known: BTreeSet<(Option<PathInProject>, String)>,
-    /// The ones of the scene in the view, for when somebody opens it again.
-    told: Vec<Event>,
     waiting: VecDeque<Event>,
     /// The files that Bevy could not load. It tells that once, and keeps the ones that the next
     /// scene uses too.
@@ -77,22 +68,15 @@ impl Problems {
     }
 
     fn push(&mut self, event: Event) {
-        self.told.push(event.clone());
-        self.waiting.push_back(event);
-    }
-
-    /// Tells the problems of the scene in the view once more.
-    pub(super) fn tell_again(&mut self) {
-        let told = self.told.iter();
-        let told = told.filter(|event| !self.waiting.contains(event));
-        let told: Vec<Event> = told.cloned().collect();
-        self.waiting.extend(told);
+        // The app did not take the same one yet, from before the scene was opened again.
+        if !self.waiting.contains(&event) {
+            self.waiting.push_back(event);
+        }
     }
 
     /// Lets the problems of an earlier scene be told again, because this scene has them too.
     pub(super) fn start_scene(&mut self, scene: &PathInProject) {
         self.known.clear();
-        self.told.clear();
         self.has_more = false;
         self.rounds = LETS_GO;
         self.scene = Some(scene.clone());
@@ -214,59 +198,4 @@ fn explain_reading(error: &io::Error) -> Trouble {
 fn broken(why: &str) -> Trouble {
     let text = format!("This file cannot be read: {why}.");
     Trouble::new(ReasonCode::FileBroken, text).with(why)
-}
-
-/// What the reader of scenes says while it makes the things of a scene.
-static WORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-/// Catches the warnings of the reader of scenes, which has no other way to tell what it left out.
-///
-/// It writes them with the crate `log`, and `tracing-subscriber` hands those on. All that other
-/// libraries write stays out, like in our own log.
-#[derive(Debug)]
-pub(crate) struct ReaderWords;
-
-impl ReaderWords {
-    pub(crate) fn listen<S>() -> impl Layer<S>
-    where
-        S: Subscriber + for<'a> LookupSpan<'a>,
-    {
-        Self.with_filter(FilterFn::new(|about| {
-            *about.level() <= Level::WARN && about.target().starts_with("jackdaw_bsn")
-        }))
-    }
-}
-
-impl<S: Subscriber> Layer<S> for ReaderWords {
-    fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
-        let mut message = Message::default();
-        event.record(&mut message);
-        if let Ok(mut words) = WORDS.lock()
-            && words.len() <= MOST
-        {
-            words.push(message.0);
-        }
-    }
-}
-
-/// The text of a warning.
-#[derive(Default)]
-struct Message(String);
-
-impl Visit for Message {
-    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        if field.name() == "message" {
-            self.0 = format!("{value:?}");
-        }
-    }
-}
-
-pub(super) fn forget_words_of_the_reader() {
-    drop(words_of_the_reader());
-}
-
-pub(super) fn words_of_the_reader() -> Vec<String> {
-    WORDS
-        .lock()
-        .map_or_else(|_| Vec::new(), |mut words| std::mem::take(&mut *words))
 }

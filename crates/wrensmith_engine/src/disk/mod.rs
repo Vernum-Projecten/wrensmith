@@ -1,0 +1,299 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What happens on the disk with the scenes that are open, away from the loop that draws.
+//!
+//! One thread writes: saves, and the unsaved edits for a crash. It does one thing after the other,
+//! so an older save never comes after a newer one. Another thread looks whether a file of a scene
+//! changed outside.
+
+mod keep;
+#[cfg(test)]
+mod tests;
+mod watch;
+mod worker;
+
+use std::time::Duration;
+
+use bevy::app::{App, Plugin};
+use bevy::ecs::change_detection::Mut;
+use bevy::ecs::resource::Resource;
+use bevy::ecs::world::World;
+use wrensmith_link::engine::Reply;
+use wrensmith_link::message::{PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, Text};
+use wrensmith_scene::file::{Look, SaveSceneError};
+use wrensmith_scene::{Changes, ReadAgainError};
+
+use crate::scene::{self, Files, Scenes, describe, explain_mistake, split_done};
+use crate::trouble::Trouble;
+use keep::Keeper;
+pub(crate) use keep::{Came, look_for_work, name_of};
+use watch::{Seen, Watch};
+use worker::{Finished, Job, Worker};
+
+/// How long the engine waits for the disk when it ends.
+const LAST_WRITES: Duration = Duration::from_millis(800);
+
+pub(crate) struct DiskPlugin;
+
+impl Plugin for DiskPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<Disk>();
+    }
+}
+
+/// The two threads for the files of scenes.
+#[derive(Default, Resource)]
+pub(crate) struct Disk {
+    worker: Worker,
+    watch: Watch,
+    keeper: Keeper,
+}
+
+impl Disk {
+    /// Keeps unsaved edits in this folder from now on.
+    pub(crate) fn keep_in(&mut self, folder: std::path::PathBuf) {
+        self.keeper.folder = Some(folder);
+    }
+
+    pub(crate) const fn work_folder(&self) -> Option<&std::path::PathBuf> {
+        self.keeper.folder.as_ref()
+    }
+
+    /// Returns something that waits until all is written that was asked for before.
+    pub(crate) fn wait_for_writes(&mut self, files: &Files) -> worker::Wait {
+        self.worker.wait(files)
+    }
+
+    /// Notes a scene that came, with what is known of its kept edits.
+    pub(crate) fn opened(&mut self, path: &PathInProject, came: Came) {
+        self.keeper.opened(path, came);
+    }
+
+    /// Throws away the kept edits of a scene that was closed.
+    pub(crate) fn closed(&mut self, opened: &scene::Opened, files: &Files) {
+        if let Some(job) = self.keeper.closed(opened) {
+            self.worker.start(job, files);
+        }
+    }
+
+    /// Throws away the edits that a crash left of a scene.
+    pub(crate) fn forget(&mut self, file: String, files: &Files) {
+        if let Some(folder) = self.keeper.folder.clone() {
+            self.worker.start(Job::Forget { folder, file }, files);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_idle(&self) -> bool {
+        self.worker.is_idle()
+    }
+}
+
+/// Starts to save a scene.
+pub(crate) fn save(world: &mut World, question: &SaveScene, reply: Reply<SaveScene>) {
+    let path = &question.scene;
+    let taken = scene::edit(world, path, |opened| {
+        let needs_none = !opened.scene.has_unsaved_edits() && opened.file == SceneFile::Known;
+        let to_save = (!needs_none).then(|| (opened.scene.to_save(), opened.place.clone()));
+        Ok::<_, ()>(((to_save, opened.state()), Changes::default()))
+    });
+    match taken {
+        Some(Ok((Some((to_save, place)), _))) => {
+            let job = Job::Save {
+                path: path.clone(),
+                place,
+                to_save,
+                reply,
+            };
+            let files = world.resource::<Files>().clone();
+            let refused = world.resource_mut::<Disk>().worker.start(job, &files);
+            if let Some(Job::Save { reply, .. }) = refused {
+                reply.refuse(Refusal::NotAnswered);
+            }
+        }
+        Some(Ok((None, state))) => reply.give(state),
+        Some(Err(())) | None => reply.refuse(Refusal::SceneNotOpen),
+    }
+}
+
+/// Takes what the threads found out, and gives them new work. Call it in each round.
+pub(crate) fn work(world: &mut World) {
+    world.resource_scope(|world, mut disk: Mut<Disk>| {
+        while let Some(finished) = disk.worker.take() {
+            match finished {
+                Finished::Saved {
+                    path,
+                    result,
+                    reply,
+                } => is_saved(world, &path, result, reply),
+                Finished::Kept { path, result } => {
+                    if let Some(trouble) = disk.keeper.is_kept(&path, result) {
+                        scene::tell_problem(world, &path, trouble);
+                    }
+                }
+            }
+        }
+        while let Some(seen) = disk.watch.take() {
+            take_look(world, seen);
+        }
+        let files = world.resource::<Files>().clone();
+        let scenes = world.resource::<Scenes>();
+        disk.watch.follow(scenes, &files);
+        for job in disk.keeper.jobs(scenes, false) {
+            disk.worker.start(job, &files);
+        }
+    });
+}
+
+/// Keeps all unsaved edits before the engine ends, and waits for the disk for a moment.
+pub(crate) fn finish(world: &mut World) {
+    world.resource_scope(|world, mut disk: Mut<Disk>| {
+        let files = world.resource::<Files>().clone();
+        for job in disk.keeper.jobs(world.resource::<Scenes>(), true) {
+            disk.worker.start(job, &files);
+        }
+        disk.worker.wait(&files).at_most(LAST_WRITES);
+    });
+}
+
+fn is_saved(
+    world: &mut World,
+    path: &PathInProject,
+    result: Result<wrensmith_scene::file::Saved, SaveSceneError>,
+    reply: Reply<SaveScene>,
+) {
+    let saved = match result {
+        Ok(saved) => saved,
+        Err(SaveSceneError::ChangedOutside) => {
+            reply.refuse(Refusal::FileChanged);
+            return;
+        }
+        Err(error) => {
+            let why = describe(&error);
+            reply.refuse(Refusal::NotSaved {
+                problem: Text::shortened(&why),
+                reason: Some(
+                    Trouble::new(ReasonCode::FileRefused, why.clone())
+                        .with(&why)
+                        .into_reason(),
+                ),
+            });
+            return;
+        }
+    };
+    let noted = scene::edit(world, path, |opened| {
+        opened.scene.was_saved(saved);
+        opened.file = SceneFile::Known;
+        opened.came_back = opened.came_back && opened.scene.has_unsaved_edits();
+        Ok::<_, ()>((opened.state(), Changes::default()))
+    });
+    match noted {
+        Some(Ok(state)) => reply.give(state),
+        // It was closed while the disk was busy, and its file is right.
+        _ => reply.refuse(Refusal::SceneNotOpen),
+    }
+}
+
+/// Does what belongs to a file that another program changed, or that is there again.
+fn take_look(world: &mut World, seen: Seen) {
+    let Seen { path, known, look } = seen;
+    let mut refused = None;
+    scene::edit(world, &path, |opened| {
+        // The scene was saved meanwhile. The watch looks again.
+        if opened.scene.known() != known {
+            return Ok::<_, ()>(((), Changes::default()));
+        }
+        let (file, changes) = match look {
+            Ok(Look::Same) => (SceneFile::Known, Changes::default()),
+            Ok(Look::Gone) => {
+                if opened.file != SceneFile::Gone {
+                    opened.scene.file_is_gone();
+                }
+                (SceneFile::Gone, Changes::default())
+            }
+            Ok(Look::Changed(text)) => match opened.scene.read_again(&text) {
+                Ok(done) => (SceneFile::Known, split_done(done).1),
+                Err(ReadAgainError::InTheWay(_)) => (SceneFile::Changed, Changes::default()),
+                Err(ReadAgainError::NoScene(mistake)) => {
+                    let line = u32::try_from(mistake.line).ok();
+                    (SceneFile::NoScene { line }, Changes::default())
+                }
+                Err(error) => {
+                    refused = Some(describe(&error));
+                    (SceneFile::NoScene { line: None }, Changes::default())
+                }
+            },
+            Ok(Look::NoText { line, .. }) => {
+                let line = u32::try_from(line).ok();
+                (SceneFile::NoScene { line }, Changes::default())
+            }
+            Ok(Look::TooLarge(_)) => (SceneFile::NoScene { line: None }, Changes::default()),
+            Err(_) => (SceneFile::Unknown, Changes::default()),
+        };
+        opened.file = file;
+        Ok(((), changes))
+    });
+    if let Some(why) = refused {
+        let trouble = Trouble::new(ReasonCode::SceneBroken, why.clone()).with(&why);
+        scene::tell_problem(world, &path, trouble);
+    }
+}
+
+/// Carries out what the person chose when the file and the scene differ. `now` is what the file has.
+pub(crate) fn answer(
+    world: &mut World,
+    question: &wrensmith_link::message::AnswerFileChange,
+    now: Look,
+) -> Result<wrensmith_link::message::SceneEdited, Refusal> {
+    use wrensmith_link::message::{FileAnswer, SceneEdited};
+    use wrensmith_scene::file::Fingerprint;
+
+    let done = scene::edit(world, &question.scene, |opened| {
+        let taken = match (question.answer, now) {
+            (_, Look::Same) => Ok(wrensmith_scene::Done::default()),
+            (FileAnswer::TakeFile, Look::Changed(text)) => opened
+                .scene
+                .read_again_over_edits(&text)
+                .map_err(|error| match error {
+                    ReadAgainError::NoScene(mistake) => {
+                        explain_mistake(&mistake).in_scene(u32::try_from(mistake.line).ok())
+                    }
+                    error => {
+                        let why = describe(&error);
+                        let trouble = Trouble::new(ReasonCode::SceneBroken, why.clone());
+                        trouble.with(&why).in_scene(None)
+                    }
+                }),
+            (FileAnswer::TakeFile, Look::NoText { line, .. }) => {
+                let trouble = Trouble::new(ReasonCode::NotUtf8, "The file is not text in UTF-8.");
+                Err(trouble.in_scene(u32::try_from(line).ok()))
+            }
+            (FileAnswer::TakeFile, Look::TooLarge(_)) => Err(scene::too_large().in_scene(None)),
+            (FileAnswer::TakeFile, Look::Gone) => Err(Refusal::SceneNotFound),
+            (FileAnswer::KeepScene, Look::Gone) => {
+                opened.scene.file_is_gone();
+                Ok(wrensmith_scene::Done::default())
+            }
+            (FileAnswer::KeepScene, Look::Changed(text)) => {
+                opened.scene.keep_over(Fingerprint::of(text.as_bytes()));
+                Ok(wrensmith_scene::Done::default())
+            }
+            (
+                FileAnswer::KeepScene,
+                Look::NoText { fingerprint, .. } | Look::TooLarge(fingerprint),
+            ) => {
+                opened.scene.keep_over(fingerprint);
+                Ok(wrensmith_scene::Done::default())
+            }
+            // A newer app knows another answer.
+            _ => Err(Refusal::NotUnderstood),
+        };
+        let (step, changes) = split_done(taken?);
+        opened.file = SceneFile::Known;
+        let mut edited = SceneEdited::default();
+        edited.step = step;
+        Ok((edited, changes))
+    });
+    done.unwrap_or(Err(Refusal::SceneNotOpen))
+}

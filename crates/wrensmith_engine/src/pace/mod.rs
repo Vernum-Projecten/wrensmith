@@ -22,10 +22,10 @@ use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
 use crate::questions::Questions;
-use crate::scene::{Files, Problems};
+use crate::scene::{Files, Problems, Scenes};
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
-use crate::{input, picture, questions, view};
+use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
@@ -62,6 +62,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             Err(ended) => return ended,
         };
         clock.begins(Instant::now());
+        disk::work(app.world_mut());
         questions::work(app.world_mut());
         let (moves, is_late) = update(app);
         if let Some(why) = card.trouble() {
@@ -80,6 +81,7 @@ pub(crate) fn work(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             );
             return Ended::Broken(why);
         }
+        app.world_mut().resource_mut::<Scenes>().tell(link);
         app.world_mut().resource_mut::<Problems>().tell(link);
         // An app that takes no news now hears it in a later round.
         if is_late != told_late && link.tell(Event::Preparing { goes_on: is_late }).is_ok() {
@@ -107,10 +109,14 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
         heard = true;
         match message {
             FromApp::Asked(Asked::End(_, reply)) => {
+                disk::finish(world);
                 reply.give(Done::new());
                 return Err(Ended::Asked);
             }
-            FromApp::Gone(how) => return Err(Ended::Gone(how)),
+            FromApp::Gone(how) => {
+                disk::finish(world);
+                return Err(Ended::Gone(how));
+            }
             FromApp::Asked(asked) => world.resource_mut::<Questions>().add(asked),
             FromApp::Input { number, input } => {
                 input::give(world, &input);

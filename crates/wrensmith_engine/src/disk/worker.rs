@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+use std::time::Duration;
+
+use tracing::error;
+use wrensmith_link::engine::Reply;
+use wrensmith_link::message::{PathInProject, SaveScene};
+use wrensmith_project::{ProjectPath, SaveError};
+use wrensmith_scene::file::{Recovery, SaveSceneError, Saved, ToSave};
+
+use crate::scene::{Files, describe};
+
+/// Something to write.
+pub(super) enum Job {
+    Save {
+        path: PathInProject,
+        place: ProjectPath,
+        to_save: ToSave,
+        reply: Reply<SaveScene>,
+    },
+    /// Keeps unsaved edits for a crash.
+    Keep {
+        path: PathInProject,
+        folder: PathBuf,
+        recovery: Recovery,
+    },
+    /// Throws kept edits away.
+    Forget { folder: PathBuf, file: String },
+    /// Says that all before it is done.
+    Tell(Sender<()>),
+}
+
+/// Something that was written, or not.
+pub(super) enum Finished {
+    Saved {
+        path: PathInProject,
+        result: Result<Saved, SaveSceneError>,
+        reply: Reply<SaveScene>,
+    },
+    Kept {
+        path: PathInProject,
+        result: Result<(), SaveError>,
+    },
+}
+
+/// The thread that writes. It starts with the first job, and ends after the last one when this is
+/// dropped.
+#[derive(Default)]
+pub(super) struct Worker {
+    running: Option<Running>,
+}
+
+struct Running {
+    jobs: Sender<Job>,
+    /// Only the main loop takes from it. The lock lets other threads hold this.
+    finished: Mutex<Receiver<Finished>>,
+    /// How many answers are still to come.
+    open: usize,
+}
+
+impl Worker {
+    /// Hands over a job. Returns it when the system gives no thread for it.
+    pub(super) fn start(&mut self, job: Job, files: &Files) -> Option<Job> {
+        if self.running.is_none() {
+            self.running = begin(files);
+        }
+        let Some(running) = &mut self.running else {
+            return Some(job);
+        };
+        let answers = matches!(job, Job::Save { .. } | Job::Keep { .. });
+        match running.jobs.send(job) {
+            Ok(()) => {
+                running.open = running.open.saturating_add(usize::from(answers));
+                None
+            }
+            // It is gone after a panic, and the next job gets another one.
+            Err(refused) => {
+                self.running = None;
+                Some(refused.0)
+            }
+        }
+    }
+
+    pub(super) fn take(&mut self) -> Option<Finished> {
+        let running = self.running.as_mut()?;
+        let finished = running.finished.get_mut().ok()?.try_recv().ok()?;
+        running.open = running.open.saturating_sub(1);
+        Some(finished)
+    }
+
+    pub(super) fn wait(&mut self, files: &Files) -> Wait {
+        if self.running.is_none() {
+            return Wait(None);
+        }
+        let (tell, told) = channel();
+        self.start(Job::Tell(tell), files);
+        Wait(Some(told))
+    }
+
+    #[cfg(test)]
+    pub(super) const fn is_idle(&self) -> bool {
+        match &self.running {
+            Some(running) => running.open == 0,
+            None => true,
+        }
+    }
+}
+
+/// Waits until everything before it is written.
+pub(crate) struct Wait(Option<Receiver<()>>);
+
+impl Wait {
+    /// Waits as long as it takes. Call it on a thread for the disk.
+    pub(crate) fn until_done(self) {
+        if let Some(told) = self.0 {
+            // An error says that the thread is gone, and then nothing is written any more.
+            let _is_gone = told.recv();
+        }
+    }
+
+    pub(super) fn at_most(self, limit: Duration) {
+        if let Some(told) = self.0
+            && told.recv_timeout(limit).is_err()
+        {
+            error!("the disk is too slow for the last unsaved edits");
+        }
+    }
+}
+
+fn begin(files: &Files) -> Option<Running> {
+    let (jobs, wanted) = channel::<Job>();
+    let (tell, finished) = channel();
+    let files = files.clone();
+    let write = move || {
+        for job in wanted {
+            let done = match job {
+                Job::Save {
+                    path,
+                    place,
+                    to_save,
+                    reply,
+                } => Finished::Saved {
+                    result: to_save.save(&place),
+                    path,
+                    reply,
+                },
+                Job::Keep {
+                    path,
+                    folder,
+                    recovery,
+                } => Finished::Kept {
+                    result: recovery.save(&folder),
+                    path,
+                },
+                Job::Forget { folder, file } => {
+                    if let Err(error) = Recovery::forget(&folder, &file) {
+                        error!(kind = ?error.kind(), "kept edits stay where they are");
+                    }
+                    continue;
+                }
+                Job::Tell(tell) => {
+                    // Nobody may wait any more.
+                    let _is_heard = tell.send(());
+                    continue;
+                }
+            };
+            if tell.send(done).is_err() {
+                return;
+            }
+            files.have_news();
+        }
+    };
+    let thread = thread::Builder::new().name("write".to_owned()).spawn(write);
+    if let Err(error) = thread {
+        error!("the system gives no thread to write: {}", describe(&error));
+        return None;
+    }
+    Some(Running {
+        jobs,
+        finished: Mutex::new(finished),
+        open: 0,
+    })
+}

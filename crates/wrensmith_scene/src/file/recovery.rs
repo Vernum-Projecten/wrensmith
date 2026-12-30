@@ -98,13 +98,19 @@ impl Recovery {
         &self.bytes
     }
 
-    /// Writes it to the folder of the app, over the older one of the same scene.
+    /// Returns the folder for these files in the data of the app.
+    #[must_use]
+    pub fn folder(folders: &Folders) -> PathBuf {
+        folders.data().join("recovery")
+    }
+
+    /// Writes it to that folder, over the older one of the same scene.
     ///
     /// # Errors
     ///
     /// Returns an error when the file cannot be written. The older one is then whole.
-    pub fn save(&self, folders: &Folders) -> Result<(), SaveError> {
-        save(&place(folders, &self.scene), &self.bytes, Access::OnlyUser)
+    pub fn save(&self, folder: &Path) -> Result<(), SaveError> {
+        save(&place(folder, &self.scene), &self.bytes, Access::OnlyUser)
     }
 
     /// Lists the files that a crash left. Call it before a scene is opened.
@@ -112,8 +118,8 @@ impl Recovery {
     /// # Errors
     ///
     /// Returns what the system answered, unless there is no such folder yet.
-    pub fn left_behind(folders: &Folders) -> io::Result<Vec<PathBuf>> {
-        let entries = match fs::read_dir(folder(folders)) {
+    pub fn left_behind(folder: &Path) -> io::Result<Vec<PathBuf>> {
+        let entries = match fs::read_dir(folder) {
             Ok(entries) => entries,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => return Err(error),
@@ -127,6 +133,26 @@ impl Recovery {
         }
         files.sort();
         Ok(files)
+    }
+
+    /// Reads what a crash left of a scene, or nothing when there is nothing. `file` is the name that
+    /// [`Recovery::of`] got.
+    ///
+    /// # Errors
+    ///
+    /// The same as for [`Recovery::read`].
+    pub fn find(folder: &Path, file: &str) -> Result<Option<Recovered>, RecoverError> {
+        match Self::read(&place(folder, file)) {
+            Ok(found) if found.file == file => Ok(Some(found)),
+            // Somebody put the data of another scene there.
+            Ok(_) => Err(RecoverError::Damaged),
+            Err(RecoverError::System { source, .. })
+                if source.kind() == io::ErrorKind::NotFound =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Reads a scene from such a file.
@@ -190,21 +216,17 @@ impl Recovery {
     /// # Errors
     ///
     /// Returns what the system answered, unless there was no such file.
-    pub fn forget(folders: &Folders, file: &str) -> io::Result<()> {
-        match fs::remove_file(place(folders, file)) {
+    pub fn forget(folder: &Path, file: &str) -> io::Result<()> {
+        match fs::remove_file(place(folder, file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         }
     }
 }
 
-fn folder(folders: &Folders) -> PathBuf {
-    folders.data().join("recovery")
-}
-
 /// Returns the place for a scene. A person can read whose it is, and the code keeps two scenes
 /// with the same name apart.
-fn place(folders: &Folders, scene: &str) -> PathBuf {
+fn place(folder: &Path, scene: &str) -> PathBuf {
     let name = scene.rsplit(['/', '\\']).next().unwrap_or_default();
     let name = name.strip_suffix(".bsn").unwrap_or(name);
     let is_plain = |letter: &char| letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_');
@@ -212,5 +234,5 @@ fn place(folders: &Folders, scene: &str) -> PathBuf {
     let code = Sha256::digest(scene.as_bytes());
     let (code, _) = code.split_first_chunk().unwrap_or((&[0; 8], &[]));
     let code = u64::from_be_bytes(*code);
-    folder(folders).join(format!("{name}-{code:016x}.{ENDING}"))
+    folder.join(format!("{name}-{code:016x}.{ENDING}"))
 }

@@ -3,34 +3,24 @@
 
 //! Questions over a real connection, with both sides in this process and no graphics card.
 
-use std::error::Error;
+mod edits;
+
 use std::fs;
 use std::io;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use bevy::MinimalPlugins;
 use bevy::app::App;
 use bevy::asset::io::Reader;
 use bevy::asset::{Asset, AssetApp as _, AssetLoader, AssetServer, Assets, Handle, LoadContext};
-use bevy::image::Image;
 use bevy::reflect::TypePath;
-use bevy::transform::TransformPlugin;
-use wrensmith_link::Invitation;
-use wrensmith_link::app::{AskError, Door, Engine, Expected, Pulse};
-use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
+use wrensmith_link::app::AskError;
+use wrensmith_link::engine::{FromApp, Link};
 use wrensmith_link::message::{CloseProject, LoadScene, PathInProject, Refusal};
-use wrensmith_project::{Build, Folders, ProjectRoot};
+use wrensmith_project::ProjectRoot;
 
-use super::{QuestionPlugin, Questions, close_project, work};
-use crate::pace::Redraw;
-use crate::scene::{Files, ScenePlugin};
-use crate::view::ViewPlugin;
-
-type Outcome<T = ()> = Result<T, Box<dyn Error>>;
-
-/// Much longer than anything here takes.
-const LONG: Duration = Duration::from_secs(60);
+use super::{Questions, close_project, work};
+use crate::desk::{self, LONG, Outcome, both_sides};
+use crate::scene::Files;
 
 /// A file whose content is its value.
 #[derive(Asset, TypePath)]
@@ -61,44 +51,9 @@ impl AssetLoader for WordLoader {
 }
 
 fn app() -> App {
-    let mut app = App::new();
-    app.add_plugins((
-        MinimalPlugins,
-        ScenePlugin::sources(Files::default()),
-        ScenePlugin::assets(),
-        TransformPlugin,
-        ViewPlugin,
-        ScenePlugin,
-        QuestionPlugin,
-    ))
-    .init_asset::<Image>()
-    .init_asset::<Word>()
-    .register_asset_loader(WordLoader)
-    .init_resource::<Redraw>();
-    app.update();
+    let mut app = desk::app();
+    app.init_asset::<Word>().register_asset_loader(WordLoader);
     app
-}
-
-/// Joins both sides, each on its own thread as in two processes.
-fn both_sides(folders: &Folders) -> Outcome<(Engine, Link)> {
-    let door = Door::open(folders)?;
-    let mut paper = Vec::new();
-    door.invitation().give(&mut paper)?;
-    let invitation = Invitation::get(paper.as_slice())?;
-    let ours = Introduction {
-        engine: "0.1.0".parse()?,
-        bevy: crate::BEVY.parse()?,
-        abilities: Abilities::all(),
-    };
-    let expected = Expected {
-        app: "0.1.0".parse()?,
-        bevy: crate::BEVY.parse()?,
-        pulse: Pulse::default(),
-    };
-    let engine = thread::spawn(move || Link::join(invitation, ours, LONG));
-    let app = door.wait(&expected, LONG)?;
-    let engine = engine.join().map_err(|_panic| "the engine panics")??;
-    Ok((app, engine))
 }
 
 fn hear(link: &Link, app: &mut App) -> Outcome {
@@ -115,7 +70,7 @@ fn a_question_that_was_taken_back_while_it_waited_changes_nothing() -> Outcome {
     let mut app = app();
     let project = ProjectRoot::open(around.path())?;
     app.world().resource::<Files>().open(project);
-    let (editor, link) = both_sides(&Folders::inside(around.path(), Build::Release))?;
+    let (editor, link) = both_sides(around.path())?;
     let closing = editor.ask(CloseProject {}, LONG);
     hear(&link, &mut app)?;
     drop(closing);
@@ -167,8 +122,7 @@ fn bevy_forgets_the_files_of_a_project_before_the_next_question() -> Outcome {
     let (used, bytes) = word(&mut app)?;
     assert_eq!(bytes, b"first");
     let path = PathInProject::try_from("assets/a.bsn".to_owned())?;
-    let scene = crate::scene::parse("#A").map_err(|refusal| refusal.to_string())?;
-    crate::scene::add(app.world_mut(), &path, scene);
+    crate::scene::add(app.world_mut(), crate::scene::opened(&path, "#A"));
     let mut questions = Questions::default();
     close_project(app.world_mut(), &mut questions);
     drop(used);

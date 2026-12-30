@@ -1,0 +1,423 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The view follows each edit, and then has the same as a view that was made anew.
+
+use std::collections::BTreeMap;
+
+use bevy::app::App;
+use bevy::asset::AssetServer;
+use bevy::camera::visibility::Visibility;
+use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
+use bevy::ecs::hierarchy::{ChildOf, Children};
+use bevy::ecs::name::Name;
+use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::world::World;
+use bevy::reflect::Reflect;
+use bevy::sprite::Sprite;
+use bevy::transform::components::Transform;
+use proptest::prelude::*;
+use wrensmith_link::message::PathInProject;
+use wrensmith_scene::{Author, Command, Done, Edit, Holder, OpenScene, Place, StepId, ThingId};
+
+use super::{ShownScene, show, take};
+use crate::desk;
+use crate::scene::problems::Problems;
+use crate::scene::{KnownTypes, Scenes, add, edit, opened, split_done};
+
+/// Points to another thing, as a component of a game does.
+#[derive(Clone, Component, Copy, Debug, PartialEq, Reflect)]
+#[reflect(Component)]
+struct Link(Entity);
+
+const LINK: &str = "wrensmith_engine::scene::shown::tests::Link";
+const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
+const VISIBILITY: &str = "bevy_camera::visibility::Visibility";
+const SPRITE: &str = "bevy_sprite::sprite::Sprite";
+const CHILDREN: &str = "bevy_ecs::hierarchy::Children";
+
+fn app() -> App {
+    let mut app = desk::app();
+    app.register_type::<Link>().register_type::<Sprite>();
+    app
+}
+
+fn path() -> PathInProject {
+    desk::scene()
+}
+
+/// What the world has of a thing, with the numbers of the document for other things.
+#[derive(Debug, PartialEq)]
+struct Look {
+    name: Option<Name>,
+    place: Option<Transform>,
+    visibility: Option<Visibility>,
+    size: Option<Option<bevy::math::Vec2>>,
+    link: Option<Option<ThingId>>,
+    parent: Option<Option<ThingId>>,
+    children: Vec<Option<ThingId>>,
+    components: Vec<String>,
+}
+
+fn look(world: &World) -> BTreeMap<ThingId, Look> {
+    let shown = world.resource::<ShownScene>();
+    let id = |entity: Entity| shown.entities.get(&entity).copied();
+    let looks = shown.things.iter().map(|(thing, entity)| {
+        let entity = world.entity(*entity);
+        let kinds = world.inspect_entity(entity.id()).expect("it is there");
+        let mut components: Vec<String> = kinds.map(|(_, kind)| kind.name().to_string()).collect();
+        components.sort();
+        let children = entity.get::<Children>().into_iter();
+        let look = Look {
+            name: entity.get().cloned(),
+            place: entity.get().copied(),
+            visibility: entity.get().copied(),
+            size: entity.get::<Sprite>().map(|sprite| sprite.custom_size),
+            link: entity.get::<Link>().map(|link| id(link.0)),
+            parent: entity.get::<ChildOf>().map(|of| id(of.parent())),
+            children: children
+                .flat_map(|all| all.iter())
+                .map(|child| id(*child))
+                .collect(),
+            components,
+        };
+        (*thing, look)
+    });
+    looks.collect()
+}
+
+fn scene(app: &App) -> &OpenScene {
+    let scenes = app.world().resource::<Scenes>();
+    &scenes.get(&path()).expect("it is open").scene
+}
+
+/// Changes the scene as the app does.
+fn change(app: &mut App, go: impl FnOnce(&mut OpenScene) -> Option<Done>) -> bool {
+    let changed: Option<Result<(), ()>> = edit(app.world_mut(), &path(), |opened| {
+        let done = go(&mut opened.scene).ok_or(())?;
+        Ok(((), split_done(done).1))
+    });
+    changed == Some(Ok(()))
+}
+
+fn run(app: &mut App, wanted: Edit) -> bool {
+    let types = KnownTypes::of(app.world());
+    let command = Command::new(Author::Person, vec![wanted]);
+    change(app, |scene| scene.run_knowing(&command, &types).ok())
+}
+
+/// Checks that a view that was made anew has the same.
+fn check(app: &App, anew: &mut App) {
+    show(anew.world_mut(), &path(), scene(app).document());
+    let expected = look(anew.world());
+    take(anew.world_mut());
+    assert_eq!(
+        look(app.world()),
+        expected,
+        "{}",
+        scene(app).document().write()
+    );
+}
+
+const SCENE: &str = "#House Transform
+CHILDREN [
+    #Door Transform { translation: glam::Vec3 { x: 1.0 } } Link(#Roof)
+    --
+    #Window Sprite
+    CHILDREN [ #Glass Transform -- #Frame Visibility::Hidden Transform -- Link(#Door) ]
+    --
+    CHILDREN [ #Loose Transform ]
+    --
+    #Roof village::Tiles(3) Transform { size: 1 }
+    village::Birds [ #Crow Transform -- #Owl ]
+]
+--
+#Sun Transform Transform { scale: glam::Vec3 { x: 2.0 } }
+--
+#Moon Link(#Nobody)
+";
+
+fn text() -> String {
+    SCENE
+        .replace("Transform", TRANSFORM)
+        .replace("CHILDREN", CHILDREN)
+        .replace("Link", LINK)
+        .replace("Visibility", VISIBILITY)
+        .replace("Sprite", SPRITE)
+}
+
+fn things(app: &App) -> Vec<ThingId> {
+    scene(app).document().all_things()
+}
+
+fn named(app: &App, name: &str) -> ThingId {
+    let document = scene(app).document();
+    let mut all = document.all_things().into_iter();
+    all.find(|thing| {
+        let name_of = document.thing(*thing).and_then(|thing| thing.name());
+        name_of.is_some_and(|found| found.raw() == name)
+    })
+    .expect("a thing with this name")
+}
+
+fn entity(app: &App, thing: ThingId) -> Entity {
+    app.world().resource::<ShownScene>().things[&thing]
+}
+
+#[test]
+fn a_value_that_changes_leaves_everything_else_as_it_is() {
+    let mut app = app();
+    add(app.world_mut(), opened(&path(), &text()));
+    app.update();
+    let (door, sun) = (named(&app, "Door"), named(&app, "Sun"));
+    let before = entity(&app, door);
+    // The file has no `y`, and no `scale` at all.
+    for (thing, field) in [(door, "translation.y"), (door, "scale.z"), (sun, "scale.y")] {
+        assert!(run(
+            &mut app,
+            Edit::SetValue {
+                things: vec![thing],
+                part: TRANSFORM.to_owned(),
+                field: field.parse().expect("a way"),
+                value: "5.0".to_owned(),
+            }
+        ));
+    }
+    assert_eq!(entity(&app, door), before, "it is the same thing");
+    let place = app.world().get::<Transform>(before).copied();
+    let place = place.expect("a place");
+    assert_eq!(place.translation, bevy::math::Vec3::new(1.0, 5.0, 0.0));
+    assert_eq!(place.scale, bevy::math::Vec3::new(1.0, 1.0, 5.0));
+    let text = scene(&app).document().write();
+    assert!(
+        text.contains("scale: glam::Vec3 { x: 1.0, y: 1.0, z: 5.0 }"),
+        "the values beside it come from the type: {text}"
+    );
+    let mut anew = self::app();
+    check(&app, &mut anew);
+}
+
+#[test]
+fn a_value_finds_its_thing_when_that_comes_back() {
+    let mut app = app();
+    add(app.world_mut(), opened(&path(), &text()));
+    let (door, roof) = (named(&app, "Door"), named(&app, "Roof"));
+    let points_to = |app: &App| {
+        let link = app.world().get::<Link>(entity(app, door)).copied();
+        link.map(|link| link.0)
+    };
+    assert_eq!(points_to(&app), Some(entity(&app, roof)));
+    assert!(run(&mut app, Edit::Remove { things: vec![roof] }));
+    assert_eq!(points_to(&app), None);
+    assert!(change(&mut app, |scene| scene.undo().ok()?));
+    assert_eq!(points_to(&app), Some(entity(&app, roof)));
+    // A name that a value asked for all the time.
+    let moon = named(&app, "Moon");
+    assert!(app.world().get::<Link>(entity(&app, moon)).is_none());
+    let things = "#Nobody".to_owned();
+    let place = Place::LastIn(Holder::Top);
+    assert!(run(&mut app, Edit::Paste { place, things }));
+    let link = app.world().get::<Link>(entity(&app, moon)).copied();
+    assert_eq!(link, Some(Link(entity(&app, named(&app, "Nobody")))));
+    check(&app, &mut self::app());
+}
+
+#[test]
+fn what_an_edit_brings_and_the_view_leaves_out_is_told_once() {
+    let mut app = app();
+    add(app.world_mut(), opened(&path(), "#A -- #B"));
+    let (a, b) = (named(&app, "A"), named(&app, "B"));
+    let told = |app: &App| app.world().resource::<Problems>().waiting().count();
+    let part = |part: &str, thing| Edit::AddPart {
+        things: vec![thing],
+        part: part.to_owned(),
+    };
+    assert_eq!(told(&app), 0);
+    assert!(run(&mut app, part("village::Goblin(1)", a)));
+    assert_eq!(told(&app), 1);
+    assert!(run(&mut app, part("village::Goblin(2)", b)));
+    assert_eq!(told(&app), 1, "the user knows that already");
+    assert!(run(
+        &mut app,
+        part(&format!("{TRANSFORM} {{ size: 1 }}"), b)
+    ));
+    assert_eq!(told(&app), 2);
+    // A circle would keep Bevy busy for ever.
+    assert!(run(&mut app, part("bevy_ecs::hierarchy::ChildOf(#A)", a)));
+    assert_eq!(told(&app), 3);
+    assert!(app.world().get::<ChildOf>(entity(&app, a)).is_none());
+    app.update();
+}
+
+#[test]
+fn many_things_that_move_or_go_keep_their_order() {
+    let mut app = app();
+    let children: Vec<String> = (0..100).map(|number| format!("#C{number}")).collect();
+    let children = children.join(" -- ");
+    let text = format!("#A {CHILDREN} [ {children} ] -- #B {CHILDREN} [ #X -- #Y ]");
+    add(app.world_mut(), opened(&path(), &text));
+    let mut anew = self::app();
+    check(&app, &mut anew);
+    let every = |app: &App, step: usize| -> Vec<ThingId> {
+        let all = (0..100).step_by(step);
+        all.map(|number| named(app, &format!("C{number}")))
+            .collect()
+    };
+    for step in [40, 3] {
+        let (things, last) = (every(&app, step), named(&app, "Y"));
+        let place = Place::Before(last);
+        assert!(run(&mut app, Edit::Move { things, place }));
+        check(&app, &mut anew);
+        assert!(change(&mut app, |scene| scene.undo().ok()?));
+        check(&app, &mut anew);
+        let things = every(&app, step);
+        assert!(run(&mut app, Edit::Remove { things }));
+        check(&app, &mut anew);
+        assert!(change(&mut app, |scene| scene.undo().ok()?));
+        check(&app, &mut anew);
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Random {
+    kind: u8,
+    one: prop::sample::Index,
+    other: prop::sample::Index,
+    value: u8,
+}
+
+fn any_edit() -> impl Strategy<Value = Random> {
+    let place = any::<prop::sample::Index>;
+    (0..16_u8, place(), place(), any::<u8>()).prop_map(|(kind, one, other, value)| Random {
+        kind,
+        one,
+        other,
+        value,
+    })
+}
+
+/// Does something with a scene. Some of it is refused.
+fn does(app: &mut App, random: &Random) {
+    let things = things(app);
+    if things.is_empty() {
+        change(app, |scene| scene.undo().ok()?);
+        return;
+    }
+    let (one, other) = (*random.one.get(&things), *random.other.get(&things));
+    let holder = || Holder::Thing {
+        thing: other,
+        relationship: CHILDREN.to_owned(),
+    };
+    let part = |part: &str| part.to_owned();
+    let things = if random.value % 4 == 0 {
+        vec![one, other]
+    } else {
+        vec![one]
+    };
+    let wanted = match random.kind {
+        0 => Edit::Remove { things },
+        1 => Edit::Duplicate { things },
+        2 => Edit::Move {
+            things,
+            place: Place::Before(other),
+        },
+        3 => Edit::Move {
+            things,
+            place: Place::After(other),
+        },
+        4 => Edit::Move {
+            things,
+            place: Place::FirstIn(holder()),
+        },
+        5 => Edit::Move {
+            things,
+            place: Place::LastIn(if random.value > 99 {
+                holder()
+            } else {
+                Holder::Top
+            }),
+        },
+        6 => Edit::Rename {
+            thing: one,
+            name: ["Roof", "Nobody", "Door", "A b"]
+                .get(usize::from(random.value % 5))
+                .map(|name| part(name)),
+        },
+        7 | 8 => Edit::SetValue {
+            things,
+            part: part(TRANSFORM),
+            field: ["translation.x", "scale.y", "size"][usize::from(random.value % 3)]
+                .parse()
+                .expect("a way"),
+            value: format!("{:?}", f32::from(random.value)),
+        },
+        9 => Edit::AddPart {
+            things,
+            part: match random.value % 5 {
+                0 => part(SPRITE),
+                1 => part(TRANSFORM),
+                2 => format!("{VISIBILITY}::Visible"),
+                3 => format!("{LINK}(#Roof)"),
+                _ => part("bevy_ecs::name::Name(\"Long name\")"),
+            },
+        },
+        10 => Edit::RemovePart {
+            things,
+            part: match random.value % 6 {
+                0 => part(SPRITE),
+                1 | 2 => part(TRANSFORM),
+                3 => part(LINK),
+                4 => part("#"),
+                _ => part(CHILDREN),
+            },
+        },
+        11 => Edit::ReplacePart {
+            things,
+            part: format!("{VISIBILITY}::Hidden"),
+            new: format!("{VISIBILITY}::Visible"),
+        },
+        12 => Edit::Paste {
+            place: Place::Before(other),
+            things: format!("#Door {TRANSFORM} {LINK}(#Door) {CHILDREN} [ #Roof {SPRITE} ]"),
+        },
+        13 | 14 => {
+            change(app, |scene| scene.undo().ok()?);
+            return;
+        }
+        _ => {
+            if random.value > 128 {
+                change(app, |scene| scene.redo().ok()?);
+                return;
+            }
+            let steps: Vec<StepId> = scene(app).steps().map(|step| step.id).collect();
+            let step = (!steps.is_empty()).then(|| *random.other.get(&steps));
+            change(app, |scene| scene.go_to(step).ok()?);
+            return;
+        }
+    };
+    run(app, wanted);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    #[test]
+    fn any_edits_give_the_same_view_as_a_new_one(edits in prop::collection::vec(any_edit(), 1..30)) {
+        let (mut app, mut anew) = (app(), app());
+        add(app.world_mut(), opened(&path(), &text()));
+        check(&app, &mut anew);
+        for (number, edit) in edits.iter().enumerate() {
+            does(&mut app, edit);
+            check(&app, &mut anew);
+            if number % 5 == 0 {
+                app.update();
+            }
+        }
+        // The files of the scene stay with it, and nothing is left when it closes.
+        drop(app.world().resource::<AssetServer>().clone());
+        crate::scene::close_all(app.world_mut());
+        let left = app.world_mut().query::<&Name>().iter(app.world()).count();
+        prop_assert_eq!(left, 0);
+    }
+}

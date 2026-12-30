@@ -4,8 +4,10 @@
 //! What the app asks, answered once and in the order of asking.
 
 mod reading;
+mod scenes;
 #[cfg(test)]
 mod tests;
+mod words;
 
 use std::collections::VecDeque;
 
@@ -14,11 +16,17 @@ use bevy::ecs::change_detection::Mut;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Reply;
-use wrensmith_link::message::{Asked, Done, Question, Refusal};
-use wrensmith_project::ProjectRoot;
+use wrensmith_link::message::{
+    AnswerFileChange, Asked, Done, LoadScene, OpenProject, Question, Refusal, SceneFile,
+};
+use wrensmith_project::{ProjectPath, ProjectRoot};
+use wrensmith_scene::OpenScene;
+use wrensmith_scene::file::{Look, look};
 
+use crate::disk::{self, Came, Disk};
 use crate::pace::Redraw;
-use crate::scene::{self, Document, Files, Scenes};
+use crate::scene::{self, Files, Opened, Scenes};
+use crate::trouble::Trouble;
 use reading::Reading;
 
 /// The rounds in which Bevy forgets the files of a project that was closed. It drops them in the
@@ -45,8 +53,17 @@ pub(crate) struct Questions {
 
 /// A question with work on another thread, so that a slow disk does not stop the engine.
 enum Answering {
-    OpenProject(Reading<wrensmith_link::message::OpenProject, ProjectRoot>),
-    LoadScene(Reading<wrensmith_link::message::LoadScene, Document>),
+    OpenProject(Reading<OpenProject, ProjectRoot>),
+    LoadScene(Reading<LoadScene, Loaded>),
+    AnswerFileChange(Reading<AnswerFileChange, Look>),
+}
+
+/// A scene that was read.
+struct Loaded {
+    place: ProjectPath,
+    scene: OpenScene,
+    came: Came,
+    trouble: Option<Trouble>,
 }
 
 impl Questions {
@@ -86,11 +103,9 @@ pub(crate) fn work(world: &mut World) {
 }
 
 fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
-    let Some(asked) = still_wanted(asked) else {
-        return;
-    };
     match asked {
         Asked::OpenProject(question, reply) => {
+            let Some(reply) = wanted(reply) else { return };
             // The old one closes also when the new one cannot be opened.
             close_project(world, questions);
             let folder = question.folder.clone();
@@ -101,65 +116,162 @@ fn begin(world: &mut World, questions: &mut Questions, asked: Asked) {
             });
             questions.reading = reading.map(Answering::OpenProject);
         }
-        Asked::CloseProject(_, reply) => {
+        Asked::CloseProject(_, reply) => answer(reply, || {
             close_project(world, questions);
-            reply.give(Done::new());
-        }
+            Ok(Done::new())
+        }),
         Asked::LoadScene(question, reply) => {
-            let Some(project) = world.resource::<Files>().project() else {
-                reply.refuse(Refusal::NoProject);
-                return;
-            };
-            if scene::show_open(world, &question.scene) {
-                reply.give(Done::new());
-                return;
+            if let Some(reply) = wanted(reply) {
+                questions.reading = load_scene(world, question, reply);
             }
-            let path = question.scene.clone();
-            let files = world.resource::<Files>();
-            let loading = files.loading().clone();
-            let read = move || loading.read_scene(&path, || scene::read(&path, &project));
-            let reading = Reading::start(question, reply, files, read);
-            questions.reading = reading.map(Answering::LoadScene);
         }
-        Asked::CloseScene(question, reply) => {
-            if scene::close(world, &question.scene) {
-                reply.give(Done::new());
-            } else {
-                reply.refuse(Refusal::SceneNotOpen);
+        Asked::CloseScene(question, reply) => answer(reply, || {
+            let closed = scene::close(world, &question.scene);
+            let closed = closed.ok_or(Refusal::SceneNotOpen)?;
+            let files = world.resource::<Files>().clone();
+            world.resource_mut::<Disk>().closed(&closed, &files);
+            Ok(Done::new())
+        }),
+        Asked::KeepWork(question, reply) => answer(reply, || {
+            let folder = question.folder.path().to_owned();
+            world.resource_mut::<Disk>().keep_in(folder);
+            Ok(Done::new())
+        }),
+        Asked::ForgetWork(question, reply) => answer(reply, || {
+            let files = world.resource::<Files>().clone();
+            let project = files.project().ok_or(Refusal::NoProject)?;
+            let place = scene::find(&question.scene, &project)?;
+            let mut disk = world.resource_mut::<Disk>();
+            disk.forget(disk::name_of(&place), &files);
+            Ok(Done::new())
+        }),
+        Asked::SaveScene(question, reply) => {
+            if let Some(reply) = wanted(reply) {
+                disk::save(world, &question, reply);
             }
+        }
+        Asked::AnswerFileChange(question, reply) => {
+            if let Some(reply) = wanted(reply) {
+                questions.reading = look_at_file(world, question, reply);
+            }
+        }
+        Asked::EditScene(question, reply) => answer(reply, || scenes::edit(world, question)),
+        Asked::Undo(question, reply) => answer(reply, || {
+            scenes::travel(world, &question.scene, OpenScene::undo)
+        }),
+        Asked::Redo(question, reply) => answer(reply, || {
+            scenes::travel(world, &question.scene, OpenScene::redo)
+        }),
+        Asked::GoToStep(question, reply) => answer(reply, || {
+            let step = question.step.map(scenes::step_id);
+            scenes::travel(world, &question.scene, |scene| scene.go_to(step))
+        }),
+        Asked::LookAtScene(question, reply) => {
+            answer(reply, || scenes::state(world, &question.scene));
+        }
+        Asked::ListThings(question, reply) => {
+            answer(reply, || scenes::list_things(world, &question));
+        }
+        Asked::ReadThing(question, reply) => {
+            answer(reply, || scenes::read_thing(world, &question));
+        }
+        Asked::CopyThings(question, reply) => {
+            answer(reply, || scenes::copy_things(world, &question));
+        }
+        Asked::ListSteps(question, reply) => {
+            answer(reply, || scenes::list_steps(world, &question));
         }
         // The main loop answers `End`. Dropping a newer question says that there is no answer.
         _ => {}
     }
 }
 
+/// Answers a question that needs no disk.
+fn answer<Q: Question>(reply: Reply<Q>, work: impl FnOnce() -> Result<Q::Answer, Refusal>) {
+    let Some(reply) = wanted(reply) else { return };
+    match work() {
+        Ok(answer) => reply.give(answer),
+        Err(refusal) => reply.refuse(refusal),
+    }
+}
+
 /// Refuses a question that was taken back while it waited behind another one. The app then knows
 /// that nothing changed.
-fn still_wanted(asked: Asked) -> Option<Asked> {
-    fn wanted<Q: Question>(
-        question: Q,
-        reply: Reply<Q>,
-        asked: fn(Q, Reply<Q>) -> Asked,
-    ) -> Option<Asked> {
-        if reply.is_cancelled() {
-            reply.refuse(Refusal::NotBegun);
-            return None;
-        }
-        Some(asked(question, reply))
+fn wanted<Q: Question>(reply: Reply<Q>) -> Option<Reply<Q>> {
+    if reply.is_cancelled() {
+        reply.refuse(Refusal::NotBegun);
+        return None;
     }
-    match asked {
-        Asked::OpenProject(question, reply) => wanted(question, reply, Asked::OpenProject),
-        Asked::CloseProject(question, reply) => wanted(question, reply, Asked::CloseProject),
-        Asked::LoadScene(question, reply) => wanted(question, reply, Asked::LoadScene),
-        Asked::CloseScene(question, reply) => wanted(question, reply, Asked::CloseScene),
-        other => Some(other),
+    Some(reply)
+}
+
+fn load_scene(
+    world: &mut World,
+    question: LoadScene,
+    reply: Reply<LoadScene>,
+) -> Option<Answering> {
+    let files = world.resource::<Files>().clone();
+    let Some(project) = files.project() else {
+        reply.refuse(Refusal::NoProject);
+        return None;
+    };
+    if scene::show_open(world, &question.scene) {
+        reply.give(Done::new());
+        return None;
     }
+    let mut disk = world.resource_mut::<Disk>();
+    let folder = disk.work_folder().cloned();
+    // The scene can be on its way to the disk, or its kept edits on their way out.
+    let writes = disk.wait_for_writes(&files);
+    let (path, loading) = (question.scene.clone(), files.loading().clone());
+    let read = move || {
+        writes.until_done();
+        loading.read_scene(&path, || {
+            let place = scene::find(&path, &project)?;
+            let work = folder.map(|folder| disk::look_for_work(&folder, &place));
+            let (back, came, trouble) = work.unwrap_or_default();
+            let scene = back.map_or_else(|| scene::read(&place), Ok)?;
+            Ok(Loaded {
+                place,
+                scene,
+                came,
+                trouble,
+            })
+        })
+    };
+    let reading = Reading::start(question, reply, &files, read);
+    reading.map(Answering::LoadScene)
+}
+
+/// Looks at the file of a scene, for the answer of the person about it.
+fn look_at_file(
+    world: &World,
+    question: AnswerFileChange,
+    reply: Reply<AnswerFileChange>,
+) -> Option<Answering> {
+    let Some(opened) = world.resource::<Scenes>().get(&question.scene) else {
+        reply.refuse(Refusal::SceneNotOpen);
+        return None;
+    };
+    if !matches!(opened.file, SceneFile::Changed | SceneFile::NoScene { .. }) {
+        reply.refuse(Refusal::NothingAsked);
+        return None;
+    }
+    let (place, known) = (opened.place.clone(), opened.scene.known());
+    let read = move || look(place.absolute(), &known).map_err(|error| scene::refuse_file(&error));
+    let reading = Reading::start(question, reply, world.resource::<Files>(), read);
+    reading.map(Answering::AnswerFileChange)
 }
 
 fn close_project(world: &mut World, questions: &mut Questions) {
     let had_scenes = !world.resource::<Scenes>().is_empty();
-    scene::close_all(world);
-    world.resource::<Files>().close();
+    let closed = scene::close_all(world);
+    let files = world.resource::<Files>().clone();
+    let mut disk = world.resource_mut::<Disk>();
+    for opened in &closed {
+        disk.closed(opened, &files);
+    }
+    files.close();
     if had_scenes {
         questions.forgetting = FORGETTING;
     }
@@ -177,13 +289,35 @@ fn finish(world: &mut World, answering: Answering) -> Option<Answering> {
             Err(waiting) => waiting.map(Answering::OpenProject),
         },
         Answering::LoadScene(reading) => match reading.look() {
-            Ok((question, reply, document)) => {
-                scene::add(world, &question.scene, document);
+            Ok((question, reply, loaded)) => {
+                let path = question.scene;
+                world.resource_mut::<Disk>().opened(&path, loaded.came);
+                let opened = Opened {
+                    path: path.clone(),
+                    place: loaded.place,
+                    came_back: loaded.came == Came::Back && loaded.scene.has_unsaved_edits(),
+                    scene: loaded.scene,
+                    file: SceneFile::Known,
+                };
+                scene::add(world, opened);
+                if let Some(trouble) = loaded.trouble {
+                    scene::tell_problem(world, &path, trouble);
+                }
                 world.resource_mut::<Redraw>().ask();
                 reply.give(Done::new());
                 None
             }
             Err(waiting) => waiting.map(Answering::LoadScene),
+        },
+        Answering::AnswerFileChange(reading) => match reading.look() {
+            Ok((question, reply, now)) => {
+                match disk::answer(world, &question, now) {
+                    Ok(edited) => reply.give(edited),
+                    Err(refusal) => reply.refuse(refusal),
+                }
+                None
+            }
+            Err(waiting) => waiting.map(Answering::AnswerFileChange),
         },
     }
 }
