@@ -35,6 +35,11 @@ toml_edit.workspace = true
 nix.workspace = true
 rustix.workspace = true
 
+# It asks the disk whether it can exchange two files. Apple documents that question.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+
 # The standard library gives neither the number of a folder on Windows nor its owner.
 [target.'cfg(windows)'.dependencies]
 gix-sec.workspace = true

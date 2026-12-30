@@ -1607,6 +1607,23 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Exchanging two files on macOS
+
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
+`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+
+| macOS | FAT | exFAT | HFS+ | APFS |
+|---|---|---|---|---|
+| 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
+| 27.2 | Refused | Refused | Refused | Done |
+
+- `RENAME_EXCL` never replaced a file, on all of them.
+- What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
+  [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
+  We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
+  A list of the kinds that can do it would work too, but it would say nothing about a network disk.
+- The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
+
 ## Pictures and reports with a pull request
 
 Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
