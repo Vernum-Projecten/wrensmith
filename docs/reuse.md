@@ -54,6 +54,7 @@ Read on 2026-12-30. No code was copied.
 | `Cargo.lock` | `toml_edit` and `semver` | `cargo-lock` 11 also refuses what it does not know. We need three fields of a few packages |
 | Members of a workspace | `glob`, for the same patterns as Cargo | `cargo metadata` can start a program that the project names |
 | Settings of Git | `gix-config` | `git config` is Git, which may not run before trust |
+| The owner of a repository | On Windows `gix-sec`, which follows the rules of Git. On macOS and Linux the standard library and `nix` | `gix-sec` there reads `SUDO_UID` for every user, and Git only for the administrator. `windows-permissions` 0.2.4 and `windows-acl` 0.3.0 had their last release in 2021 |
 | Messages of a build | `cargo_metadata`, which the Cargo Book names | |
 | Finding Visual Studio | `vswhere`, from Microsoft | `find-msvc-tools` of the Rust project starts `vswhere` itself, and only `wrensmith_process` may |
 | Rules for names | The lists of `cargo new`, written again | `cargo-util-schemas` has only the check of the signs. The lists stand inside Cargo itself |

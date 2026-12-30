@@ -47,6 +47,7 @@ cannot make untrusted code safe.
 | T-27 | A link in a downloaded project leads to a server, and Windows signs the user in there. | On Windows the app reads a link before it follows it, and never follows one to another computer. |
 | T-28 | Git starts a program in a trusted project that nobody saw: a new hook, a file that its settings include, or a submodule. | Git needs a proof of its own. Shortly before each command the app compares the settings that start programs, the names of the hooks and the files that the settings include. It runs no Git when one cannot be read or when another repository lies in the folder, and tells Git which repository was checked. A file that changes between that look and the start is not noticed, and neither is another text in a known hook. |
 | T-29 | A repository inside the project that no file names has a `core.fsmonitor`, and `git add` runs it. | Planned: every Git command over the files of a project leaves such folders out by their path (ADR 0038). |
+| T-30 | A repository belongs to another user of the computer, who changes its settings so that Git starts a program as you. | The app compares the owner as Git does, before each command, and gives no proof for Git in such a folder. Only your own `safe.directory` allows it, and the app never writes there. |
 
 ## Accepted risk
 

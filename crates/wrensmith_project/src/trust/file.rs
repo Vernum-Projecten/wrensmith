@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
+use super::git::GitRefuses;
 use super::id::{self, FoundId, ProjectId};
 use super::identity;
 use super::proof::{Answers, TrustedGit, TrustedProject};
@@ -66,6 +67,9 @@ pub enum GitTrust {
     /// One of these files cannot be read, or belongs to something outside the project. Then the app
     /// cannot run Git in the project. [`TrustQuestion::git_settings`] says which file it is.
     Unreadable,
+    /// Git itself does not work in this repository, so the app does not run it either. The user can
+    /// change that, and no answer in the app does.
+    Refused(GitRefuses),
 }
 
 /// Why the user is asked.
@@ -112,6 +116,9 @@ pub enum CannotTrust {
     /// the project opens as files.
     #[error("a file that names programs cannot be read")]
     Unreadable,
+    /// Git itself does not work in this repository. [`TrustQuestion::git_refuses`] says why.
+    #[error("Git does not work in this repository")]
+    GitRefuses,
     /// The question is about another folder than the project.
     #[error("the question is about another folder")]
     AnotherFolder,
@@ -267,6 +274,9 @@ impl TrustFile {
     ) -> Result<GrantedGit, CannotTrust> {
         if !project.is_about(question) {
             return Err(CannotTrust::AnotherFolder);
+        }
+        if question.git_refuses.is_some() {
+            return Err(CannotTrust::GitRefuses);
         }
         let now = question.git.clone().ok_or(CannotTrust::Unreadable)?;
         let name = name(&question.root).ok_or(NotRemembered::NameIsNoText);
@@ -437,6 +447,9 @@ fn git(
     agreed: &[String],
     answers: Answers,
 ) -> GitTrust {
+    if let Some(why) = &question.git_refuses {
+        return GitTrust::Refused(why.clone());
+    }
     match &question.git {
         Some(now) if !agreed.contains(now) => GitTrust::Changed,
         _ => TrustedGit::after(question, project, answers)
@@ -486,7 +499,11 @@ impl Entry {
             question.fingerprint.clone(),
             MOST_AGREED,
         );
-        if let Some(git) = question.git.as_ref().filter(|_| saw_git) {
+        if let Some(git) = question
+            .git
+            .as_ref()
+            .filter(|_| saw_git && question.git_refuses.is_none())
+        {
             add(&mut entry.git, git.clone(), MOST_AGREED);
         }
         for file in programs_for_ai(question) {

@@ -894,9 +894,37 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`semver`](https://docs.rs/semver/1.0.28/semver/) | 1.0.28 | MIT or Apache-2.0 | Versions as Cargo reads them. David Tolnay | High, and Cargo uses it too |
 | [`glob`](https://docs.rs/glob/0.3.4/glob/) | 0.3.4 | MIT or Apache-2.0 | The patterns of a workspace. The Rust project | One function |
 | [`gix-config`](https://docs.rs/gix-config/0.63.0/gix_config/) | 0.63.0 | MIT or Apache-2.0 | Reads the settings of Git without Git. The `gitoxide` project | One file |
+| [`gix-sec`](https://docs.rs/gix-sec/0.17.0/gix_sec/) | 0.17.0 | MIT or Apache-2.0 | Says on Windows whether a folder belongs to the user, without `unsafe` in our code. The `gitoxide` project, and `gix-config` brings it along | One function |
 | [`icu_properties`](https://docs.rs/icu_properties/2.4.0/icu_properties/) | 2.4.0 | Unicode-3.0 | Tells an accent from a sign that nobody sees. The Unicode project, and other crates of ours use it already | One function |
 | [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
+
+Who owns a repository, read on 2026-12-30 in the source of
+[Git 2.98.0](https://github.com/git/git/tree/v2.98.0) and in the documentation of
+[`safe`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-safedirectory), and tried with
+Git 2.54:
+
+- `ensure_valid_ownership` in `setup.c` looks at the `.git` file, the working folder and the
+  repository, and for a bare one only at the repository. When a `.git` file names a link, the owner of
+  the real folder counts (`read_gitfile_gently`). It does so only when Git finds the repository
+  itself, so not with `GIT_DIR`.
+- `safe.directory` counts from the settings of the computer, the user and the command line. An empty
+  value takes back what came before, `*` allows everything, and `/*` at the end allows what lies below.
+  `.` allows the folder where Git runs. Another path that is not a full one is passed over.
+- `safe.bareRepository` is `all` unless somebody sets `explicit`, which will be usual in Git 3.0. A folder named `.git`, and the ones of
+  worktrees and submodules in it, are allowed all the same.
+- `git-compat-util.h` compares the owner of the link itself with the effective user, and takes `SUDO_UID`
+  only for the administrator.
+- `compat/mingw.c` also takes the home folder, and the group of administrators for a member of it, also
+  when the program has no raised rights. On a disk without owners, such as FAT, it says so and stops.
+  `gix-sec` 0.17.0 does the same.
+- [Git for Windows 2.56.1](https://github.com/git-for-windows/git/blob/v2.56.1.windows.2/compat/mingw.c)
+  adds one rule. A path that starts with the name of a computer belongs to nobody, so that Windows does
+  not sign in there. `gix-sec` does not have that rule, so it is ours.
+- On macOS a disk with exFAT is connected with `noowners`, and each file belongs to whoever asks. We
+  made one, and `git status` worked there.
+- `git var GIT_CONFIG_SYSTEM` and `git var GIT_CONFIG_GLOBAL` name the files with settings. They came
+  with Git 2.42. <https://git-scm.com/docs/git-var>
 
 - Cargo reads settings in the folder where it runs and in every folder above. An `include` key brings
   in more files. Variables count more than files.

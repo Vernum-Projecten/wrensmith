@@ -163,7 +163,7 @@ pub fn check(programs: &Programs, places: &Places, part: Part) -> Checked {
 }
 
 /// Asks a tool in the folder of the app, where no project has a say.
-fn ask_there(
+pub(crate) fn ask_there(
     programs: &Programs,
     places: &Places,
     program: Program,

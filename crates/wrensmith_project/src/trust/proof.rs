@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::file::{Entry, kept_answers};
-use super::git::{GitPlace, lies_between};
+use super::git::{GitPlace, GitRefuses, lies_between, refuses_new};
 use super::identity;
 use super::question::{OwnFolders, TrustQuestion, current_fingerprint, current_fingerprint_of_git};
 use crate::path::ProjectRoot;
@@ -94,6 +94,10 @@ pub enum TrustEnded {
     /// that one, and nobody was asked about it.
     #[error("another Git repository lies in this folder")]
     AnotherRepository,
+    /// Git itself does not work in this repository, because it belongs to another user or because the
+    /// settings of the user say so. [`TrustQuestion::git_refuses`] has the reason.
+    #[error("Git does not work in this repository")]
+    GitRefuses,
     /// One of these settings cannot be read, so nobody knows what it starts.
     #[error("a file that names programs cannot be read")]
     Unreadable,
@@ -137,6 +141,14 @@ impl TrustedProject {
         }
     }
 
+    /// Says why Git itself would not work in a new repository of this project, or nothing when it would.
+    ///
+    /// `git init` works in a folder of somebody else, and every command after it does not.
+    #[must_use]
+    pub fn refuses_a_repository(&self) -> Option<GitRefuses> {
+        refuses_new(self.root.folder(), &self.own)
+    }
+
     /// Says whether a question is about the folder that this proof is about.
     pub(super) fn is_about(&self, question: &TrustQuestion) -> bool {
         self.root.folder() == question.root.folder() && self.folder == question.folder
@@ -158,7 +170,8 @@ impl TrustedGit {
         project: &TrustedProject,
         answers: Answers,
     ) -> Option<Self> {
-        question.git.is_some().then(|| Self {
+        let may_run = question.git.is_some() && question.git_refuses.is_none();
+        may_run.then(|| Self {
             project: project.clone(),
             answers,
         })
@@ -188,12 +201,19 @@ impl TrustedGit {
     ///
     /// Returns a [`TrustEnded`] when the user has to be asked again.
     pub fn place(&self) -> Result<Option<GitPlace>, TrustEnded> {
+        self.place_from(self.root().folder())
+    }
+
+    /// `asked` is the folder where Git would run, which counts for `safe.directory = .`.
+    fn place_from(&self, asked: &Path) -> Result<Option<GitPlace>, TrustEnded> {
         self.project.is_the_folder()?;
         let agreed = self.answers.agreed(&self.project, |entry| entry.git)?;
-        match current_fingerprint_of_git(&self.project.root, &self.project.own) {
-            Some((now, place)) if agreed.contains(&now) => Ok(place),
-            Some(_) => Err(TrustEnded::GitChanged),
-            None => Err(TrustEnded::Unreadable),
+        let (now, place) =
+            current_fingerprint_of_git(&self.project.root, asked, &self.project.own)?;
+        if agreed.contains(&now) {
+            Ok(place)
+        } else {
+            Err(TrustEnded::GitChanged)
         }
     }
 
@@ -214,6 +234,6 @@ impl TrustedGit {
         if lies_between(self.root(), folder) {
             return Err(TrustEnded::AnotherRepository);
         }
-        self.place()
+        self.place_from(folder)
     }
 }
