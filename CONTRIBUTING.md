@@ -45,7 +45,9 @@ Comment on an issue before you start, so two people do not do the same work.
 - The `conclusion` and `ai-statement` checks have to pass. Pull requests are squashed when merged.
 
 To build and start the app, install [Rust](https://rustup.rs) and run `cargo run`. On Linux it
-also needs the libraries named in [`ci.yml`](.github/workflows/ci.yml). These check the code:
+also needs the libraries named in [`ci.yml`](.github/workflows/ci.yml). On a Mac it needs the Command
+Line Tools (`xcode-select --install`), or `SDKROOT` with the path of a macOS SDK, because the crate
+`libproc` reads the headers of the system when it is built. These check the code:
 
 ```sh
 cargo fmt --all --check
