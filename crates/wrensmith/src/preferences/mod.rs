@@ -24,9 +24,12 @@ mod trouble;
 mod values;
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::{App, AppContext, BorrowAppContext, Context, Global, Subscription, Task, Window};
+use gpui_kit::{
+    App, AppContext, BorrowAppContext, Context, Global, SharedString, Subscription, Task, Window,
+};
 use wrensmith_project::Folders;
 use wrensmith_project::settings::{Settings, SettingsFiles};
 
@@ -34,8 +37,10 @@ use crate::tasks::EVERY;
 use crate::theme::{self, Look};
 use job::{Files, Round};
 use seen::Follows;
-use trouble::{Found, Reading};
-use values::{Edit, Name, Values};
+use trouble::{Found, Reading, Trouble};
+use values::Values;
+
+pub(crate) use values::{Edit, Name};
 
 /// What the files said before the first window opened.
 pub(crate) struct Before {
@@ -65,7 +70,7 @@ enum Saving {
 }
 
 /// The settings of the app while it runs.
-struct Preferences {
+pub(crate) struct Preferences {
     files: Arc<Files>,
     /// What the file said last.
     values: Values,
@@ -93,6 +98,13 @@ struct Preferences {
 impl Global for Preferences {}
 
 impl Preferences {
+    /// Notes a choice, which counts from now on.
+    fn note(&mut self, edit: Edit) {
+        let choice = (edit.clone(), Saving::Waiting);
+        self.choices.insert(edit.name(), choice);
+        self.files.wanted.add(edit);
+    }
+
     /// Returns what counts now: the file, and over it the choices that it does not have yet.
     fn current(&self) -> Values {
         let mut values = self.values.clone();
@@ -146,11 +158,47 @@ pub(crate) fn choose(look: Look, cx: &mut App) {
     }
     cx.update_global(|this: &mut Preferences, _| {
         for edit in edits {
-            this.choices.insert(edit.name(), (edit, Saving::Waiting));
-            this.files.wanted.add(edit);
+            this.note(edit);
         }
     });
     start_job(cx);
+}
+
+/// Makes one change of the settings, shows it in every window at once, and saves it.
+pub(crate) fn change(edit: Edit, cx: &mut App) {
+    if !cx.has_global::<Preferences>() {
+        return;
+    }
+    cx.update_global(|this: &mut Preferences, _| this.note(edit));
+    apply(cx);
+    start_job(cx);
+}
+
+/// Returns the theme, the contrast, the size and the language that count now. A window that
+/// observes [`Preferences`] hears of every change.
+pub(crate) fn current(cx: &App) -> Values {
+    let known = cx.try_global::<Preferences>();
+    known.map_or_else(|| Values::of(&Settings::default()), Preferences::current)
+}
+
+/// Something in the file for one setting that does not count.
+pub(crate) struct NotUsed {
+    pub(crate) file: PathBuf,
+    /// Says what the setting needs.
+    pub(crate) words: SharedString,
+    /// The words also say what the app does instead.
+    pub(crate) says_what_is_used: bool,
+}
+
+/// Returns what is wrong with a setting in the file, when something is.
+pub(crate) fn problem(setting: Name, cx: &App) -> Option<NotUsed> {
+    let this = cx.try_global::<Preferences>()?;
+    let found = this.found.iter().find(|found| found.is_about(setting))?;
+    Some(NotUsed {
+        file: found.file.clone(),
+        words: messages::say(&found.trouble),
+        says_what_is_used: matches!(found.trouble, Trouble::NoTexts(_)),
+    })
 }
 
 /// Tries to save every choice again that could not be saved.
@@ -159,7 +207,7 @@ fn try_again(cx: &mut App) {
         for (edit, saving) in this.choices.values_mut() {
             if *saving == Saving::Failed {
                 *saving = Saving::Waiting;
-                this.files.wanted.add(*edit);
+                this.files.wanted.add(edit.clone());
             }
         }
     });
@@ -191,7 +239,7 @@ pub(crate) fn look_again_with<V: 'static>(
     })
 }
 
-fn look_again(cx: &mut App) {
+pub(crate) fn look_again(cx: &mut App) {
     if cx.has_global::<Preferences>() {
         start_job(cx);
     }
@@ -238,7 +286,11 @@ fn finish(round: Round, cx: &mut App) {
     }
     for edit in saved {
         // A choice from a moment ago is still on its way.
-        if this.choices.get(&edit.name()).map(|(edit, _)| *edit) == Some(edit) {
+        if this
+            .choices
+            .get(&edit.name())
+            .is_some_and(|(newest, _)| *newest == edit)
+        {
             this.choices.remove(&edit.name());
         }
     }
@@ -302,8 +354,6 @@ fn tell(mut found: Vec<Found>, cx: &mut App) {
     }
     // One that comes back after a repair is new.
     this.closed.retain(|closed| found.contains(closed));
-    let is_open = |problem: &&Found| !this.closed.contains(problem);
-    let open: Vec<_> = found.iter().filter(is_open).cloned().collect();
     for problem in found.iter().filter(|problem| !this.found.contains(problem)) {
         // The kind only: a file can hold anything.
         tracing::warn!(
@@ -312,10 +362,34 @@ fn tell(mut found: Vec<Found>, cx: &mut App) {
         );
     }
     this.found = found;
+    tell_open(cx);
+}
+
+/// Shows the message about every problem that the person does not know yet.
+fn tell_open(cx: &mut App) {
+    let this = cx.global::<Preferences>();
+    let is_open = |problem: &&Found| !this.closed.contains(problem);
+    let open: Vec<_> = this.found.iter().filter(is_open).cloned().collect();
     if open.is_empty() {
         crate::messages::withdraw(crate::messages::Topic::Settings, cx);
     } else {
         crate::messages::show(messages::problems(open), cx);
+    }
+}
+
+/// Notes that a window shows each wrong value at its setting. A message would only repeat it, and
+/// lie over the buttons that help.
+pub(crate) fn are_seen(cx: &mut App) {
+    let Some(this) = cx.try_global::<Preferences>() else {
+        return;
+    };
+    let is_at_a_setting = |found: &&Found| Name::ALL.iter().any(|name| found.is_about(*name));
+    let is_new = |found: &&Found| !this.closed.contains(found);
+    let new = this.found.iter().filter(is_at_a_setting).filter(is_new);
+    let new: Vec<_> = new.cloned().collect();
+    if !new.is_empty() {
+        close(&new, cx);
+        tell_open(cx);
     }
 }
 
@@ -366,7 +440,7 @@ pub(crate) fn save_the_rest(cx: &mut App) -> Option<Task<()>> {
         return None;
     }
     for (edit, _) in this.choices.values() {
-        this.files.wanted.add(*edit);
+        this.files.wanted.add(edit.clone());
     }
     let files = Arc::clone(&this.files);
     Some(cx.background_spawn(async move {

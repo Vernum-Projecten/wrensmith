@@ -4,6 +4,9 @@
 # The English texts. "Add a language" in CONTRIBUTING.md explains the format.
 # The names Wrensmith, Rust, Bevy and GPUI Kit stay as they are in every language.
 
+# The name of this language in this language, for the list of languages.
+language_name: "English"
+
 menu:
   file:
     title: "File"
@@ -71,6 +74,8 @@ menu:
     website: "Website"
   app:
     about: "About Wrensmith"
+    # On Windows and Linux this stands in the Edit menu.
+    settings: "Settings…"
     # The menu that macOS fills with the services of other apps.
     services: "Services"
     hide: "Hide"
@@ -247,6 +252,36 @@ settings:
     too_large: "%{file} is larger than 4 MB, which is too large for settings. Make it smaller, and try again."
     not_written: "%{file} could not be written. Look at the disk, and try again."
     until_the_end: "It counts until you quit Wrensmith."
+
+# The window with the editor settings, which belong to a person and never to a project.
+editor_settings:
+  title: "Editor settings"
+  failed: "The settings could not be opened. Close another window and try again."
+  chosen_by_you: "Chosen by you"
+  # Makes the value count again that Wrensmith has by itself.
+  put_back: "Put back"
+  # What a screen reader says for that button. %{name} is the name of the setting.
+  put_back_name: "Put back: %{name}"
+  # %{value} is what counts when nobody chose anything, such as Normal or Off.
+  not_used: "This does not work in your settings file, so “%{value}” is used."
+  use_usual: "Use “%{value}”"
+  "off": "Off"
+  normal: "Normal"
+  general: "General"
+  theme: "Theme"
+  # The theme or the language is the one of the system.
+  follow_system: "Follow the system"
+  contrast: "Strong contrast"
+  contrast_what: "Goes with light and with dark"
+  text_size: "Text size"
+  text_size_what: "Changes every panel"
+  size_normal: "Normal, %{percent}%"
+  size: "%{percent}%"
+  language: "Language"
+  language_what: "The menus and buttons"
+  privacy: "Privacy"
+  usage_data: "Usage data"
+  usage_data_what: "Wrensmith does not collect any"
 
 start:
   # Stands there when the person hid or moved every panel of the middle.

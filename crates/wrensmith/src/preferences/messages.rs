@@ -101,7 +101,7 @@ fn line(found: &Found) -> Words {
     Rc::new(move || say(&trouble))
 }
 
-fn say(trouble: &Trouble) -> SharedString {
+pub(super) fn say(trouble: &Trouble) -> SharedString {
     match trouble {
         Trouble::Value(setting, reason, _) => needs(setting, *reason),
         Trouble::NoTexts(language) => {

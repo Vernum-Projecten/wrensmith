@@ -11,13 +11,24 @@ use wrensmith_project::settings::{
 };
 use wrensmith_project::{BrokenReason, ChangeError, SaveError};
 
-use super::values::Values;
+use super::values::{Name, Values};
 
 /// Something in a file that does not count.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(super) struct Found {
     pub(super) file: PathBuf,
     pub(super) trouble: Trouble,
+}
+
+impl Found {
+    /// Whether it is the value of this setting, and not the whole file.
+    pub(super) fn is_about(&self, setting: Name) -> bool {
+        match &self.trouble {
+            Trouble::Value(name, ..) => *name == setting.in_file(),
+            Trouble::NoTexts(_) => setting == Name::Language,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

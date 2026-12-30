@@ -22,8 +22,9 @@ use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::{
-    APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, home, language, messages,
-    opening, palette, preferences, project, projects, scenes, tasks, theme, tools, window,
+    APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
+    language, messages, opening, palette, preferences, project, projects, scenes, tasks, theme,
+    tools, window,
 };
 
 pub use icons::Icons;
@@ -182,6 +183,7 @@ pub fn start(cx: &mut App) {
     gpui_kit::init(cx);
     theme::connect(cx);
     about::connect(cx);
+    editor_settings::connect(cx);
     commands::connect(cx);
     help::connect(cx);
     home::connect(cx);
@@ -190,10 +192,9 @@ pub fn start(cx: &mut App) {
     computer::connect(cx);
     menus::add(cx, add_items);
     cx.on_window_closed(|cx, _| {
-        // The About window alone does not keep the app running.
-        let about = about::window_id(cx);
+        // The windows beside the editor alone do not keep the app running.
         let mut open = cx.windows().into_iter();
-        if open.all(|window| Some(window.window_id()) == about) {
+        if open.all(|window| window::single::is_one(window.window_id(), cx)) {
             process::quit(cx);
         } else {
             messages::look_for_a_window(cx);
@@ -217,6 +218,7 @@ pub fn add_items(menus: &mut Menus) {
     window::add_items(menus);
     help::add_items(menus);
     about::add_items(menus);
+    editor_settings::add_items(menus);
     messages::add_items(menus);
     already_open::add_items(menus);
     palette::add_items(menus);

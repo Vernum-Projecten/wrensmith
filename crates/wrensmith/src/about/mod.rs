@@ -12,21 +12,20 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::description_list::DescriptionList;
 use gpui_kit::component::label::Label;
-use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, Context, Entity, FocusHandle, Global,
-    Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowId,
-    WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
+    Action, App, Axis, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement,
+    IntoElement, OperatingSystem, ParentElement, Rems, Render, Role, SharedString,
+    StatefulInteractiveElement, Styled, Subscription, Window, WindowBounds, WindowOptions, actions,
+    div, img, prelude::FluentBuilder, px, rems, size,
 };
 
 use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
-use crate::tasks;
 use crate::theme::{self, TextSizes};
 use crate::window::places::{self, Remembered, Which};
+use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, preferences, window};
 use facts::Facts;
@@ -63,64 +62,10 @@ pub(crate) fn add_items(menus: &mut Menus) {
 /// A window narrower than this puts each fact below its name.
 const NARROW: Rems = Rems(26.);
 
-/// Whether the About window is there. There is at most one.
-#[derive(Default)]
-enum Shown {
-    #[default]
-    No,
-    Opening,
-    Yes(AnyWindowHandle),
-}
-
-impl Global for Shown {}
-
-/// Opens the About window, or brings the open one to the front.
 fn open(cx: &mut App) {
-    match cx.default_global::<Shown>() {
-        Shown::Opening => return,
-        Shown::Yes(handle) => {
-            let handle = *handle;
-            let front = handle.update(cx, |_, window, _| window.activate_window());
-            if front.is_ok() {
-                return;
-            }
-        }
-        Shown::No => {}
-    }
-    cx.set_global(Shown::Opening);
     let options = places::restore(&Which::About, options(SYSTEM, cx), cx);
-    let opening = gpui_kit::open_window(options, cx, |window, cx| {
-        cx.set_global(Shown::Yes(window.window_handle()));
-        cx.new(|cx| AboutWindow::new(window, cx))
-    });
-    let task = cx.spawn(async move |cx| {
-        if opening.await.is_err() {
-            cx.update(failed);
-        }
-    });
-    tasks::keep(task, cx);
-}
-
-/// Returns the id of the About window while it is open.
-pub(crate) fn window_id(cx: &App) -> Option<WindowId> {
-    match cx.try_global::<Shown>()? {
-        Shown::Yes(handle) => Some(handle.window_id()),
-        Shown::No | Shown::Opening => None,
-    }
-}
-
-fn failed(cx: &mut App) {
-    cx.set_global(Shown::No);
-    let place = cx
-        .active_window()
-        .or_else(|| cx.windows().into_iter().next());
-    if let Some(place) = place {
-        // NOTE: no specification governs this: our own design. A window that has just
-        // closed has nobody left to tell.
-        drop(place.update(cx, |_, window, cx| {
-            window.push_notification(Notification::error(Text::new("about.failed")), cx);
-        }));
-    }
+    let failed = Text::new("about.failed");
+    single::open(Single::About, options, failed, AboutWindow::new, cx);
 }
 
 #[expect(
@@ -129,18 +74,10 @@ fn failed(cx: &mut App) {
 )]
 fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
     let bounds = Bounds::centered(None, size(px(480.), px(440.)), cx);
-    let windows = system == OperatingSystem::Windows;
-    let options = if windows {
-        window::options_with_title_bar(TITLE, cx)
-    } else {
-        window::options(TITLE, cx)
-    };
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(360.), px(320.))),
-        // The title bar that we draw on Windows has a button for it, which has to work.
-        is_minimizable: windows,
-        ..options
+        ..single::options(TITLE, system, cx)
     }
 }
 

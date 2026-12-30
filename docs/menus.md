@@ -250,6 +250,7 @@ same. The name is that of the key context in the code.
 | `Message` | `Escape` | Closes the message |
 | `NewProject` | `Escape` | Goes back to the projects without making one |
 | `AboutWindow` | `Escape` | Closes the About window |
+| `SettingsWindow` | `Escape` | Empties the search, or closes the editor settings |
 | `AlreadyOpen` | `Escape` | Closes the window that says that the app is open already |
 
 The arrow and page keys scroll long text beside the buttons of a message.
