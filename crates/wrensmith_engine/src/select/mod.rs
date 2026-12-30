@@ -7,6 +7,7 @@
 //! the view meanwhile.
 
 mod body;
+mod coming;
 mod outline;
 mod pick;
 #[cfg(test)]

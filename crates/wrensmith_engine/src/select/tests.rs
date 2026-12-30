@@ -1,20 +1,28 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use bevy::asset::Assets;
-use bevy::camera::visibility::RenderLayers;
+use std::sync::mpsc::{Sender, channel};
+use std::time::{Duration, Instant};
+
+use bevy::asset::{Asset, AssetServer, Assets, Handle};
+use bevy::camera::visibility::{RenderLayers, Visibility};
 use bevy::color::{Color, Luminance as _};
+use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::query::With;
+use bevy::ecs::system::In;
+use bevy::ecs::world::{EntityWorldMut, World};
 use bevy::math::{Vec2, Vec3};
 use bevy::mesh::{Mesh, Mesh3d, MeshTag};
 use bevy::prelude::Cuboid;
 use bevy::transform::components::Transform;
+use bevy::world_serialization::{WorldAsset, WorldAssetRoot};
 use wrensmith_link::message::{
     Button, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat, ViewChange,
 };
 
-use super::{COLOUR, EDGE, Twin};
+use super::{Bodies, COLOUR, EDGE, Marks, Twin};
+use crate::pace::tests::round;
 use crate::questions::{change_view, select_things};
 use crate::scene::{self, KnownTypes, split_done};
 use crate::tools::table::{SIZE, Table, button, camera, key, shift, thing, to};
@@ -280,8 +288,89 @@ fn a_hidden_thing_is_not_found() {
     assert_eq!(table.selected(), ["Back"]);
 }
 
+/// Begins to read a file, which comes when the test sends it and fails when the test lets go.
+fn read<A: Asset>(table: &Table) -> (Handle<A>, Sender<A>) {
+    let (send, file) = channel();
+    let server = table.app.world().resource::<AssetServer>();
+    let shape = server.add_async(async move { file.recv_timeout(Duration::from_secs(60)) });
+    (shape, send)
+}
+
+/// Whether the thing in the middle can be found, by its body or its mark.
+fn is_found(table: &mut Table) -> bool {
+    table.rounds(4);
+    click(table, SIZE / 2.0);
+    let found = !table.selected().is_empty();
+    click(table, Vec2::splat(5.0));
+    found
+}
+
+#[test]
+fn a_shape_that_is_still_read_has_no_mark() {
+    let table = || Table::with(&[camera(), thing("Box", [0.0; 3], "")], &[]);
+    let give = |table: &mut Table, shape: &dyn Fn(&mut EntityWorldMut<'_>)| {
+        let entity = table.entity(table.thing("Box"));
+        shape(&mut table.app.world_mut().entity_mut(entity));
+    };
+
+    let mut waiting = table();
+    assert!(is_found(&mut waiting), "nothing is read, and it has a mark");
+    let (mesh, file) = read::<Mesh>(&waiting);
+    give(&mut waiting, &|thing| {
+        thing.insert(Mesh3d(mesh.clone()));
+    });
+    assert!(!is_found(&mut waiting));
+    waiting.rest();
+    // Nothing in the world changes, so the view has to notice this by itself.
+    drop(file);
+    let start = Instant::now();
+    while !round(&mut waiting.app) {
+        assert!(start.elapsed() < Duration::from_secs(60), "no new picture");
+    }
+    assert!(is_found(&mut waiting), "a file that failed leaves a mark");
+    waiting.rest();
+
+    let mut waiting = table();
+    let (model, file) = read::<WorldAsset>(&waiting);
+    give(&mut waiting, &|thing| {
+        thing.insert(WorldAssetRoot(model.clone()));
+    });
+    assert!(!is_found(&mut waiting));
+    let mut parts = World::new();
+    let meshes = waiting.app.world_mut().resource_mut::<Assets<Mesh>>();
+    let cube = meshes.into_inner().add(Cuboid::from_length(1.0));
+    parts.spawn((Mesh3d(cube), Transform::default(), Visibility::default()));
+    file.send(WorldAsset::new(parts)).expect("somebody waits");
+    let entity = waiting.entity(waiting.thing("Box"));
+    let start = Instant::now();
+    loop {
+        round(&mut waiting.app);
+        let world = waiting.app.world_mut();
+        let has_body = world
+            .run_system_cached_with(has_body, entity)
+            .expect("it runs");
+        let has_mark = world
+            .run_system_cached_with(has_mark, entity)
+            .expect("it runs");
+        assert!(!has_mark, "it has a mark for a moment");
+        if has_body {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(60), "no model");
+    }
+    assert!(is_found(&mut waiting));
+}
+
+fn has_body(In(of): In<Entity>, bodies: Bodies) -> bool {
+    bodies.parts(of).next().is_some()
+}
+
+fn has_mark(In(of): In<Entity>, marks: Marks) -> bool {
+    marks.contains(of)
+}
+
 /// Returns the number of the line around each part, in the order of the numbers.
-fn numbers(table: &mut Table) -> Vec<(bevy::ecs::entity::Entity, u32)> {
+fn numbers(table: &mut Table) -> Vec<(Entity, u32)> {
     let world = table.app.world_mut();
     let mut twins = world.query_filtered::<(&ChildOf, &MeshTag, &RenderLayers), With<Twin>>();
     let twins = twins.iter(world).map(|(of, tag, layers)| {

@@ -167,6 +167,7 @@ that a key, a menu or an agent can do the same.
   that overlap have one line together. One selected light also shows how far it reaches.
   A light, a camera, and a thing without a body have a mark of the same size at every distance. A
   click on the mark selects the thing. Each of the three kinds of marks can be turned off.
+  A thing whose model or picture is still read has no mark, and gets one when the file fails.
 - A hidden thing cannot be selected in the view.
 - A drag goes on when the pointer leaves the view. The app sends the places outside too, also below
   zero, for as long as a button is down.

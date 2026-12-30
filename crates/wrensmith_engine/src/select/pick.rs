@@ -29,6 +29,7 @@ use wrensmith_scene::ThingId;
 
 use super::Twin;
 use super::body::Bodies;
+use super::coming::Coming;
 use crate::scene::ShownScene;
 use crate::show::Shown;
 use crate::view::ViewCamera;
@@ -69,6 +70,7 @@ pub(crate) struct Marks<'w, 's> {
     cameras: Query<'w, 's, Marked, (With<Camera>, Without<ViewCamera>)>,
     others: Query<'w, 's, Bare, (Without<Aabb>, Without<Camera>)>,
     bodies: Bodies<'w, 's>,
+    coming: Coming<'w, 's>,
     parents: Query<'w, 's, &'static ChildOf>,
     visible: Query<'w, 's, &'static InheritedVisibility>,
 }
@@ -83,7 +85,14 @@ impl Marks<'_, '_> {
     pub(crate) fn contains(&self, entity: Entity) -> bool {
         (self.shown.lights && self.lights.contains(entity))
             || (self.shown.cameras && self.cameras.contains(entity))
-            || (self.shown.empty && self.is_empty(entity))
+            || (self.shown.empty && self.is_empty(entity) && !self.coming.contains(entity))
+    }
+
+    /// Returns how many things have no shape yet and get one soon.
+    pub(crate) fn count_coming(&self) -> usize {
+        let bare = self.others.iter().map(|(entity, _)| entity);
+        let coming = bare.filter(|entity| self.is_empty(*entity) && self.coming.contains(*entity));
+        coming.count()
     }
 
     /// Whether something of the scene has a place and nothing to show there, also not inside it.
@@ -112,7 +121,11 @@ impl Marks<'_, '_> {
             .filter(|((entity, _, visible), _)| visible.get() && self.scene.is_thing(*entity))
             .map(|((entity, place, _), mark)| (entity, place, mark));
         let empty = self.others.iter().filter(|(entity, _)| {
-            self.shown.empty && self.is_empty(*entity) && !self.is_hidden(*entity)
+            // Without the last one, each model would have a mark for a moment when a scene opens.
+            self.shown.empty
+                && self.is_empty(*entity)
+                && !self.is_hidden(*entity)
+                && !self.coming.contains(*entity)
         });
         marked.chain(empty.map(|(entity, place)| (entity, place, Mark::Empty)))
     }

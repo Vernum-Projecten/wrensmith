@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 
 use bevy::app::{App, PostUpdate};
+use bevy::camera::visibility::VisibilitySystems;
 use bevy::camera::{Camera, Projection};
 use bevy::color::{Alpha as _, Color};
 use bevy::ecs::change_detection::{DetectChanges as _, Res, ResMut};
@@ -69,7 +70,8 @@ pub(super) fn add_to(app: &mut App) {
             PostUpdate,
             (fit_screen, show_reach, ask, draw)
                 .chain()
-                .after(TransformSystems::Propagate),
+                .after(TransformSystems::Propagate)
+                .after(VisibilitySystems::CalculateBounds),
         );
 }
 
@@ -85,8 +87,16 @@ fn fit_screen(view: Res<View>, mut lines: ResMut<GizmoConfigStore>, mut seen: Lo
     lines.config_mut::<LightGizmoConfigGroup>().0.line.width = LINE * scale;
 }
 
-fn ask(shown: Res<Shown>, selected: SelectedHere, mut redraw: ResMut<Redraw>) {
-    if shown.is_changed() || selected.is_changed() {
+fn ask(
+    shown: Res<Shown>,
+    selected: SelectedHere,
+    marks: Marks,
+    mut coming: Local<usize>,
+    mut redraw: ResMut<Redraw>,
+) {
+    // A file that fails changes nothing in the world, and then its thing gets a mark.
+    let before = std::mem::replace(&mut *coming, marks.count_coming());
+    if shown.is_changed() || selected.is_changed() || *coming != before {
         redraw.ask();
     }
 }
