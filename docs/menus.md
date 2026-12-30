@@ -20,11 +20,12 @@ A feature that adds an action adds it here in the same pull request.
 
 ## Wrensmith (macOS only)
 
-On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
+On Windows and Linux, About and Check for updates stand in Help, Settings in Edit, and Quit in File.
+About is alone in its group, as [Apple asks](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar).
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
-| About Wrensmith | | Version and system, to copy | 1 |
+| About Wrensmith | | Version, system and licences, to copy | 1 |
 | Check for updates… | | Q-3, Q-7 | 1 |
 | Settings… | `Mod+,` | DSK-8 | 1 |
 | Services, Hide, Hide others, Show all | System | DSK-1 | 1 |
@@ -236,7 +237,8 @@ has "Start using Git…".
 | Report a problem… (the list of known problems until DSK-16 works) | DSK-16 | 1 |
 | Website | | 1 |
 | Show the logs | Q-15 | 1 |
-| About Wrensmith (Windows and Linux) | Version and system, to copy | 1 |
+| Check for updates… (Windows and Linux) | Q-3, Q-7 | 1 |
+| About Wrensmith (Windows and Linux) | Version, system and licences, to copy | 1 |
 
 ## Keys of a part
 

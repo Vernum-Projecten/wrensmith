@@ -34,6 +34,10 @@ Put this in the plan or the issue, in a few lines:
 - Who owns the state and how long it lives. What another feature may see of it.
 - Which components it is made of, and what may shrink, wrap or scroll in a small window.
 
+The design comes first and stays true. A new or changed screen is drawn in Claude Design, which is the
+original, and its picture goes to `docs/design/` in the same pull request. When the real window turns out
+better than the drawing, change the drawing on the same day.
+
 Stop and ask when the design and the guides disagree.
 
 ## 3. Build

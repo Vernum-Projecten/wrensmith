@@ -1578,6 +1578,17 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Pictures and reports with a pull request
+
+Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
+[how to add one](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/adding-artifacts-to-a-pull-request)
+and [the reference](https://docs.github.com/en/pull-requests/reference/pull-request-artifacts).
+
+- A pull request has an Artifacts tab with reports in Markdown or HTML, each for one commit. It is a
+  public preview and can change. Each person turns it on under Feature preview.
+- `github/gh-pr-artifact` 0.5.1 is GitHub's own extension (MIT), and works with `gh` 2.0 and later.
+- An artifact has nothing to do with the artifacts of GitHub Actions, which are files of a run.
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.
