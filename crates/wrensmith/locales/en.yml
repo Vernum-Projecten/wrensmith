@@ -102,10 +102,11 @@ stopped:
   show_report: "Show the report"
   show_log: "Show the log"
 
-# In a message box of the system, because the window of the app could not be opened.
+# In a message box of the system, because the window of the app could not be opened. The text
+# about a saved log from stopped follows when there is one.
 cannot_start:
   title: "Wrensmith cannot open its window"
-  text: "Update the driver of your graphics card, and start again. A log was saved on this computer. Nothing was sent."
+  text: "Update the driver of your graphics card, and start again."
 
 # While the app runs. The report has the same words as after a crash.
 part_stopped:
@@ -153,7 +154,9 @@ settings:
     disk_full: "The disk is full. Make room, and try again."
     not_permitted: "You have no permission to change %{file}. Get it, and try again."
     broken: "%{file} has a mistake. Repair it, and try again."
-    unusable: "%{file} cannot be used. The next message says why. Repair it, and try again."
+    is_a_folder: "A folder has the name %{file}. Move it, and try again."
+    no_folder: "A file stands in the place of the folder of %{file}. Move it, and try again."
+    too_large: "%{file} is larger than 4 MB, which is too large for settings. Make it smaller, and try again."
     not_written: "%{file} could not be written. Look at the disk, and try again."
     until_the_end: "It counts until you quit Wrensmith."
 

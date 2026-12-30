@@ -24,6 +24,9 @@ use crate::window::places;
 /// seconds at shutdown.
 const LAST_SAVES: Duration = Duration::from_secs(2);
 
+/// How long a failed run waits for its log.
+const LAST_LINES: Duration = Duration::from_secs(1);
+
 /// What has to live as long as the app.
 #[derive(Default)]
 pub(super) struct Kept {
@@ -106,10 +109,14 @@ pub(super) fn is_quitting(cx: &App) -> bool {
     cx.has_global::<Quitting>()
 }
 
-/// Does everything that an end needs, for a run that failed. The process goes on, so that it can
-/// say so. The next start tells it too, and offers the log.
-pub(crate) fn fail(cx: &mut App) {
+/// Does everything that an end needs, for a run that failed, and says whether it has a log. The
+/// process goes on, so that it can tell the person. The next start tells it too.
+pub(crate) fn fail(cx: &mut App) -> bool {
+    let kept = cx.try_global::<Kept>();
+    let logs = kept.and_then(|kept| kept.logs.as_ref());
+    let has_log = logs.is_some_and(|logs| logs.is_saved(LAST_LINES));
     end(Ending::Failed, cx);
+    has_log
 }
 
 /// Ends the process as failed, with a code that a person or script can see.
@@ -118,6 +125,6 @@ pub(crate) fn fail(cx: &mut App) {
     reason = "quitting would report success on macOS, whatever happened"
 )]
 pub(crate) fn quit_with(code: i32, cx: &mut App) -> ! {
-    fail(cx);
+    end(Ending::Failed, cx);
     process::exit(code)
 }

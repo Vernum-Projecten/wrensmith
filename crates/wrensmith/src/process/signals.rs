@@ -18,12 +18,13 @@ use signal_hook::low_level::{emulate_default_handler, signal_name};
 use wrensmith_desktop::run::Run;
 
 use super::end::quit;
+use crate::tasks;
 
 /// How long the interface gets to end the app in its own way.
 const PATIENCE: Duration = Duration::from_secs(4);
 
 /// Ends the app in an orderly way when a signal asks for it.
-pub(super) fn listen(run: Option<Arc<Run>>, cx: &App) {
+pub(super) fn listen(run: Option<Arc<Run>>, cx: &mut App) {
     let (ask, asked) = async_channel::bounded(1);
     let wait = move || {
         let wanted = [(SIGHUP, "HUP"), (SIGINT, "INT"), (SIGTERM, "TERM")];
@@ -47,14 +48,14 @@ pub(super) fn listen(run: Option<Arc<Run>>, cx: &App) {
     {
         not_heard(&error);
     }
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         if let Ok(signal) = asked.recv().await {
             let signal = signal_name(signal).unwrap_or("of another kind");
             tracing::info!("the app ends by the signal {signal}");
             cx.update(quit);
         }
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 /// Whether the program that started us asked to ignore this signal, as `nohup` does.

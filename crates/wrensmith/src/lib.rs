@@ -13,6 +13,7 @@ mod preferences;
 mod process;
 mod recovery;
 mod saving;
+mod tasks;
 pub mod theme;
 mod window;
 

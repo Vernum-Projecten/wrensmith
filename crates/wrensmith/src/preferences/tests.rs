@@ -7,6 +7,8 @@ use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{
@@ -425,7 +427,56 @@ fn a_file_that_cannot_be_read_says_what_is_wrong(cx: &mut TestAppContext) {
     cx.update(|cx| cx.dispatch_action(&Dark));
     cx.run_until_parked();
     let told = words_of(window, cx);
-    assert!(told[1].contains("cannot be used"), "{told:?}");
+    assert!(told[1].contains("folder has the name"), "{told:?}");
+    show_again(around.path());
+    write(around.path(), &"#".repeat(5 * 1024 * 1024));
+    click("try-again", window, cx);
+    let told = words_of(window, cx);
+    assert!(told[1].contains("4 MB"), "{told:?}");
+}
+
+/// The system still reports changes of the file for a moment after the app is gone.
+#[gpui_kit::test]
+fn nothing_follows_the_file_after_the_app_is_gone(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "");
+    let mut first = cx.new_app();
+    start_app(around.path(), &mut first);
+    let look_while = |first: &mut TestAppContext, limit, done: fn(Look) -> bool| {
+        let end = Instant::now() + limit;
+        while Instant::now() < end && !done(look_now(first)) {
+            first.run_until_parked();
+            thread::sleep(Duration::from_millis(10));
+            // One long wait is enough for the system, and a new one begins with each change.
+            first.executor().advance_clock(super::watch::QUIET / 20);
+        }
+    };
+    // From here on it is sure that changes are followed.
+    let is_dark = |look: Look| look.brightness == Brightness::Dark;
+    for _ in 0..20 {
+        write(around.path(), "interface.theme = \"dark\"\n");
+        look_while(&mut first, Duration::from_secs(1), is_dark);
+        if is_dark(look_now(&mut first)) {
+            break;
+        }
+    }
+    assert!(is_dark(look_now(&mut first)), "no change was followed");
+    write(around.path(), "interface.theme = \"light\"\n");
+    let end = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < end {
+        // The clock stands still, so the change is noticed and waits.
+        first.run_until_parked();
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(is_dark(look_now(&mut first)));
+    first.quit();
+    drop(first);
+    // The apps of one test share what runs their tasks. macOS can report the change late.
+    for _ in 0..200 {
+        cx.executor().advance_clock(super::watch::QUIET * 2);
+        cx.run_until_parked();
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// These use the test language, which a release does not have.

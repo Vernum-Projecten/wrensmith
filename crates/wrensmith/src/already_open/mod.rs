@@ -37,8 +37,16 @@ pub(crate) fn add_items(menus: &mut Menus) {
 /// Opens the window. Closing it ends this process, because it has no other window.
 #[must_use = "the window opens later, and only the task knows whether it did"]
 pub(crate) fn open(why: AlreadyOpen, cx: &mut App) -> Task<Result<(), crate::StartError>> {
-    let opening = gpui_kit::open_window(options(cx), cx, move |window, cx| {
-        cx.new(|cx| AlreadyOpenWindow::new(why, window, cx))
+    open_on(SYSTEM, why, cx)
+}
+
+fn open_on(
+    system: OperatingSystem,
+    why: AlreadyOpen,
+    cx: &mut App,
+) -> Task<Result<(), crate::StartError>> {
+    let opening = gpui_kit::open_window(options(system, cx), cx, move |window, cx| {
+        cx.new(|cx| AlreadyOpenWindow::new(system, why, window, cx))
     });
     cx.spawn(async move |_| match opening.await {
         Ok(_) => Ok(()),
@@ -50,24 +58,27 @@ pub(crate) fn open(why: AlreadyOpen, cx: &mut App) -> Task<Result<(), crate::Sta
     clippy::disallowed_methods,
     reason = "the system places and limits windows in pixels"
 )]
-fn options(cx: &App) -> WindowOptions {
-    let windows = SYSTEM == OperatingSystem::Windows;
+fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
+    let windows = system == OperatingSystem::Windows;
     let options = if windows {
         window::options_with_title_bar(TITLE, cx)
     } else {
         window::options(TITLE, cx)
     };
-    // The person can have chosen a large text for the app.
-    let wanted = size(theme::scaled(480., cx), theme::scaled(230., cx));
+    // The person can have chosen a large text for the app. The smallest window still has room
+    // for the title bar, some lines and the button.
+    let scaled = |width, height| size(theme::scaled(width, cx), theme::scaled(height, cx));
+    let wanted = scaled(480., 230.);
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, wanted, cx))),
-        window_min_size: Some(size(px(360.), px(200.))),
+        window_min_size: Some(size(px(360.), px(200.)).max(&scaled(360., 200.))),
         is_minimizable: windows,
         ..options
     }
 }
 
 struct AlreadyOpenWindow {
+    system: OperatingSystem,
     why: AlreadyOpen,
     close: FocusHandle,
     scroll: ScrollHandle,
@@ -75,10 +86,16 @@ struct AlreadyOpenWindow {
 }
 
 impl AlreadyOpenWindow {
-    fn new(why: AlreadyOpen, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        system: OperatingSystem,
+        why: AlreadyOpen,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let close = cx.focus_handle();
         close.focus(window, cx);
         Self {
+            system,
             why,
             close,
             scroll: ScrollHandle::new(),
@@ -104,7 +121,7 @@ fn advice(why: AlreadyOpen, system: OperatingSystem) -> Text {
 
 impl Render for AlreadyOpenWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let title_bar = window::draws_title_bar(SYSTEM, window);
+        let title_bar = window::draws_title_bar(self.system, window);
         let words = [
             Label::new(TITLE)
                 .id("title")
@@ -112,7 +129,7 @@ impl Render for AlreadyOpenWindow {
                 .flex_shrink_0()
                 .text_lg()
                 .font_semibold(),
-            Label::new(advice(self.why, SYSTEM))
+            Label::new(advice(self.why, self.system))
                 .id("advice")
                 .w_full()
                 .flex_shrink_0(),

@@ -11,9 +11,9 @@ use gpui_kit::{App, AppContext};
 use wrensmith_desktop::logs::LogFlusher;
 
 use super::end::Kept;
-
 use crate::language::Text;
 use crate::messages::{self, Message, Topic, words};
+use crate::tasks;
 
 /// How long to wait for the first lines of the log before asking whether they arrived.
 const FIRST_LINES: Duration = Duration::from_secs(5);
@@ -52,7 +52,7 @@ pub(super) fn tell(mut troubles: Vec<Trouble>, logs: Option<LogFlusher>, cx: &mu
         return;
     };
     let first_lines = cx.background_spawn(async move { logs.flush(FIRST_LINES) });
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         first_lines.await;
         cx.update(|cx| {
             let logs = cx.try_global::<Kept>().and_then(|kept| kept.logs.as_ref());
@@ -61,8 +61,8 @@ pub(super) fn tell(mut troubles: Vec<Trouble>, logs: Option<LogFlusher>, cx: &mu
             }
             show(&troubles, cx);
         });
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 fn show(troubles: &[Trouble], cx: &mut App) {

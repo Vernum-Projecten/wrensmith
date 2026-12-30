@@ -9,6 +9,7 @@ use wrensmith_desktop::start::Incoming;
 
 use super::asked;
 use super::end::is_quitting;
+use crate::tasks;
 
 /// Lets the first app come to the front, just before this process hands over.
 ///
@@ -30,13 +31,13 @@ pub(super) fn allow_to_come_forward(process: u32) {
 }
 
 /// Takes the requests of later starts, one after the other, on the interface thread.
-pub(super) fn listen(later: Receiver<Incoming>, cx: &App) {
-    cx.spawn(async move |cx| {
+pub(super) fn listen(later: Receiver<Incoming>, cx: &mut App) {
+    let task = cx.spawn(async move |cx| {
         while let Ok(incoming) = later.recv().await {
             cx.update(|cx| take(incoming, cx));
         }
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 fn take(incoming: Incoming, cx: &mut App) {

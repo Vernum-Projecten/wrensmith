@@ -151,8 +151,13 @@ impl App {
         self.signal("TERM")?;
         #[cfg(windows)]
         {
-            let id = self.0.id().to_string();
-            let asked = Command::new("taskkill").args(["/PID", &id]).status()?;
+            // As the close button does. `taskkill` can also reach the hidden window through
+            // which GPUI gets its own messages, and without that one the app never ends.
+            // NOTE: Microsoft, `Process.CloseMainWindow` of .NET.
+            let id = self.0.id();
+            let close = format!("exit [int](-not (Get-Process -Id {id}).CloseMainWindow())");
+            let mut shell = Command::new("powershell");
+            let asked = shell.args(["-NoProfile", "-Command", &close]).status()?;
             demand(asked.success(), "the app could not be asked to end")?;
         }
         let ended = wait(&mut self.0, "the end")?;

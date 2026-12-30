@@ -70,7 +70,9 @@ pub(super) fn not_saved(file: PathBuf, failure: Failure) -> Message {
         Failure::DiskFull => Text::new("settings.not_saved.disk_full"),
         Failure::NotPermitted => Text::new("settings.not_saved.not_permitted"),
         Failure::Broken => Text::new("settings.not_saved.broken"),
-        Failure::Unusable => Text::new("settings.not_saved.unusable"),
+        Failure::IsAFolder => Text::new("settings.not_saved.is_a_folder"),
+        Failure::NoFolder => Text::new("settings.not_saved.no_folder"),
+        Failure::TooLarge => Text::new("settings.not_saved.too_large"),
         Failure::Other => Text::new("settings.not_saved.not_written"),
     };
     let again = Offer {

@@ -12,14 +12,15 @@ use std::fs;
 use std::path::Path;
 
 use gpui_kit::{
-    AnyWindowHandle, AppContext, TestAppContext, WindowBounds, WindowOptions, point, px, size,
+    AnyWindowHandle, AppContext, Context, Entity, IntoElement, Render, TestAppContext, Window,
+    WindowBounds, WindowOptions, div, point, px, size,
 };
 use wrensmith_project::window_place::{
-    Rect, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
+    Rect, Screen, WindowFile, WindowMode, WindowOwner, WindowPlace, WindowPlaces,
 };
 
 use super::remembered::QUIET;
-use super::{Which, restore, screens};
+use super::{Before, Remembered, Which, connect, in_the_middle, restore, screens};
 use crate::process::tests::{folders, start_app};
 use crate::{About, CloseWindow};
 
@@ -240,4 +241,87 @@ fn a_place_on_a_screen_that_is_gone_stays_until_the_window_moves(cx: &mut TestAp
         let saved = places.get(WindowOwner::App).unwrap();
         assert!((saved.bounds.width() - width).abs() < 0.01, "{saved:?}");
     }
+}
+
+/// A window that is followed like the main one.
+struct Followed {
+    _place: Option<Entity<Remembered>>,
+}
+
+impl Render for Followed {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+    }
+}
+
+/// The real systems first make an ordinary window, and enlarge it a moment later.
+#[gpui_kit::test]
+fn a_window_that_was_enlarged_later_can_become_normal_again(cx: &mut TestAppContext) {
+    // A person can leave full screen at once, or after the place was saved.
+    for wait in [true, false] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        cx.executor().allow_parking();
+        let around = tempfile::tempdir().unwrap();
+        let normal = rect(100., 120., 1000., 700.);
+        save(
+            around.path(),
+            Which::Main,
+            normal,
+            WindowMode::FullScreen,
+            cx,
+        );
+        let before = Before::read(&folders(around.path()));
+        let normally = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(screens::bounds(&normal))),
+            ..WindowOptions::default()
+        };
+        cx.update(|cx| {
+            crate::start(cx);
+            connect(before, cx);
+            gpui_kit::open_window(normally, cx, |window, cx| {
+                cx.new(|cx| Followed {
+                    _place: Remembered::new(Which::Main, window, cx),
+                })
+            })
+            .detach();
+        });
+        cx.run_until_parked();
+        let window = cx.windows()[0];
+        let mode = |around: &Path| saved(around).get(WindowOwner::App).unwrap().mode;
+        for (expected, size) in [
+            (WindowMode::FullScreen, size(px(1920.), px(1080.))),
+            (WindowMode::Normal, size(px(1000.), px(700.))),
+        ] {
+            cx.update_window(window, |_, window, _| window.toggle_fullscreen())
+                .unwrap();
+            cx.simulate_window_resize(window, size);
+            cx.run_until_parked();
+            if wait || expected == WindowMode::Normal {
+                cx.executor().advance_clock(QUIET * 2);
+                cx.run_until_parked();
+                assert_eq!(mode(around.path()), expected, "{wait}");
+            }
+        }
+        cx.quit();
+    }
+}
+
+/// The main window is larger than the screen of a small laptop, and Windows does not shrink it.
+#[test]
+fn the_first_window_fits_on_a_small_screen() {
+    let screen = |width, height| Screen {
+        id: "small".to_owned(),
+        bounds: rect(0., 0., width, height),
+        usable: rect(0., 30., width, height - 30.),
+    };
+    let wanted = WindowBounds::Windowed(screens::bounds(&rect(5., 5., 1440., 900.)));
+    for (screen, expected) in [
+        (screen(1024., 768.), rect(0., 30., 1024., 738.)),
+        (screen(2000., 1030.), rect(280., 80., 1440., 900.)),
+    ] {
+        let placed = in_the_middle(wanted, Some(&screen)).get_bounds();
+        assert_eq!(placed, screens::bounds(&expected));
+    }
+    assert_eq!(in_the_middle(wanted, None), wanted);
 }

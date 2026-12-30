@@ -17,6 +17,7 @@ use gpui_kit::{App, Global};
 
 use crate::language::Text;
 use crate::messages::{self, Message, Offer, Topic, show_file, words};
+use crate::tasks;
 
 /// Hears about each panic, in the thread where it happens.
 #[derive(Clone, Debug)]
@@ -57,15 +58,15 @@ impl Global for Parts {}
 /// Shows a message for each panic that the app survives.
 pub(super) fn listen(panics: Panics, heard: Receiver<Option<PathBuf>>, cx: &mut App) {
     cx.set_global(Parts { panics, known: 0 });
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         while let Ok(report) = heard.recv().await {
             cx.update(|cx| {
                 let count = cx.global::<Parts>().panics.count();
                 messages::show(message(report, count), cx);
             });
         }
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 /// Whether there was a panic whose message the person did not close.

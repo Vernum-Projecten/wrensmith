@@ -150,11 +150,32 @@ fn a_part_that_stopped_is_told_at_once_or_at_the_next_start(cx: &mut TestAppCont
     }
 }
 
+/// A thread of ours can still stop while the app goes.
+#[gpui_kit::test]
+fn nothing_is_told_after_the_app_is_gone(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let first = cx.new_app();
+    let Beginning::First(begun) = begin(Some(&folders(around.path())), []) else {
+        panic!("another app has this folder");
+    };
+    first.executor().allow_parking();
+    let panics = begun.panics.clone();
+    first.update(crate::start);
+    first.update(|cx| begun.connect(cx));
+    first.run_until_parked();
+    first.quit();
+    drop(first);
+    panics.note(None);
+    // The apps of one test share what runs their tasks.
+    cx.run_until_parked();
+}
+
 #[gpui_kit::test]
 fn a_start_that_failed_is_told_at_the_next_start(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     start_app(around.path(), cx);
-    cx.update(fail);
+    // No line went to the log of this test, so the message may not name one.
+    assert!(!cx.update(fail));
     // Someone can still quit while the message box is open.
     cx.quit();
     assert_eq!(markers(around.path()), 1);

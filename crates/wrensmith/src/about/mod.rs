@@ -24,6 +24,7 @@ use gpui_kit::{
 use crate::app::{OpenGuide, OpenLicence, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
+use crate::tasks;
 use crate::theme::{self, TextSizes};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::{CloseWindow, closes_window};
@@ -92,12 +93,12 @@ fn open(cx: &mut App) {
         cx.set_global(Shown::Yes(window.window_handle()));
         cx.new(|cx| AboutWindow::new(window, cx))
     });
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         if opening.await.is_err() {
             cx.update(failed);
         }
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 /// Returns the id of the About window while it is open.

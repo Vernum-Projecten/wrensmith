@@ -9,13 +9,11 @@
 )]
 
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{
-    AppContext, OperatingSystem, ScrollDelta, SharedString, TestAppContext, point, px, size,
-};
+use gpui_kit::{AppContext, OperatingSystem, ScrollDelta, SharedString, TestAppContext, point, px};
 
-use super::{advice, open};
+use super::{advice, open, open_on, options};
 use crate::process::AlreadyOpen;
-use crate::theme::{InterfaceSize, Look, set_look};
+use crate::theme::{self, InterfaceSize, Look, set_look};
 
 #[gpui_kit::test]
 fn enter_and_escape_close_the_window(cx: &mut TestAppContext) {
@@ -50,35 +48,46 @@ fn the_advice_names_the_program_of_each_system(cx: &mut TestAppContext) {
     assert!(text.contains("another version"), "{text}");
 }
 
+/// Windows draws no title bar for us, so our own takes a part of the window there.
 #[gpui_kit::test]
-fn the_button_can_be_reached_at_every_size(cx: &mut TestAppContext) {
+fn the_button_and_some_text_are_there_in_the_smallest_window(cx: &mut TestAppContext) {
     cx.update(crate::start);
-    cx.update(|cx| open(AlreadyOpen::NoAnswer, cx)).detach();
-    cx.run_until_parked();
-    let window = cx.windows()[0];
-    let room = size(px(360.), px(200.));
-    cx.simulate_window_resize(window, room);
-    for percent in [75, 100, 200] {
-        let size = InterfaceSize::new(percent);
-        cx.update(|cx| {
-            set_look(
-                Look {
-                    size,
-                    ..Look::default()
-                },
-                cx,
-            );
-        });
-        cx.run_until_parked();
-        cx.update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            let far = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
-            window.scroll("already-open", far, cx);
-            window.render_frame(cx);
-            let button = window.find("close-window").bounds();
-            assert!(button.bottom() <= room.height, "{percent}: {button:?}");
-            assert!(button.right() <= room.width && button.left() >= px(0.));
-        })
-        .unwrap();
+    for system in [
+        OperatingSystem::Mac,
+        OperatingSystem::Windows,
+        OperatingSystem::Linux,
+    ] {
+        for percent in [75, 100, 200] {
+            let look = Look {
+                size: InterfaceSize::new(percent),
+                ..Look::default()
+            };
+            let room = cx.update(|cx| {
+                set_look(look, cx);
+                open_on(system, AlreadyOpen::NoAnswer, cx).detach();
+                options(system, cx).window_min_size.unwrap()
+            });
+            cx.run_until_parked();
+            let window = cx.windows()[0];
+            cx.simulate_window_resize(window, room);
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let what = format!("{system:?} {percent}");
+                let words = window.find("already-open").bounds();
+                let line = theme::scaled(16., cx);
+                assert!(words.size.height > line * 2., "{what}: {words:?}");
+                let far = ScrollDelta::Pixels(point(px(0.), px(-10_000.)));
+                window.scroll("already-open", far, cx);
+                window.render_frame(cx);
+                assert!(window.find("advice").visible(), "{what}");
+                let button = window.find("close-window").bounds();
+                assert!(button.bottom() <= room.height, "{what}: {button:?}");
+                assert!(button.right() <= room.width && button.left() >= px(0.));
+                assert!(button.top() >= words.bottom(), "{what}: {button:?}");
+                window.remove_window();
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
     }
 }

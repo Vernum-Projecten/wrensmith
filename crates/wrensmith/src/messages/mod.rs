@@ -23,6 +23,7 @@ use gpui_kit::{
 };
 
 use crate::language::Text;
+use crate::tasks;
 
 pub(crate) use card::{add_items, button};
 
@@ -226,7 +227,7 @@ pub(crate) fn show_file(file: PathBuf, cx: &mut App) {
             .find(|place| place.exists())
             .map(Path::to_owned)
     });
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         if let Some(place) = found.await {
             cx.update(|cx| {
                 let manager = cx
@@ -238,6 +239,6 @@ pub(crate) fn show_file(file: PathBuf, cx: &mut App) {
                 }
             });
         }
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }

@@ -20,8 +20,8 @@ use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
 use crate::{
-    APP_ID, APP_NAME, MainWindow, about, already_open, language, messages, preferences, theme,
-    window,
+    APP_ID, APP_NAME, MainWindow, about, already_open, language, messages, preferences, tasks,
+    theme, window,
 };
 
 pub(crate) use help::{OpenGuide, OpenLicence, OpenSource, OpenWebsite};
@@ -89,8 +89,8 @@ fn explain(why: AlreadyOpen, folders: Option<Folders>) {
 }
 
 /// Stops the process when its first window does not open.
-fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &App) {
-    cx.spawn(async move |cx| match opening.await {
+fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &mut App) {
+    let task = cx.spawn(async move |cx| match opening.await {
         Ok(()) => {
             tracing::info!(
                 milliseconds = milliseconds(started),
@@ -98,8 +98,8 @@ fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &App) {
             );
         }
         Err(error) => stop(&error, cx).await,
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 fn milliseconds(since: Instant) -> u64 {
@@ -118,12 +118,25 @@ async fn stop(error: &StartError, cx: &mut AsyncApp) -> ! {
     }
     let cause = error.source().map_or_default(ToString::to_string);
     tracing::error!(%error, cause, "the app stops");
-    cx.update(process::fail);
+    let has_log = cx.update(process::fail);
     let title = SharedString::from(Text::new("cannot_start.title"));
-    let text = SharedString::from(Text::new("cannot_start.text"));
+    let text = what_to_do(has_log);
     // The app is not borrowed here, because the box keeps handling events of the system.
     alert::show(&title, &text, cx).await;
     cx.update(|cx| process::quit_with(1, cx))
+}
+
+/// Returns what helps against a window that does not open. It names a log only when there is one.
+fn what_to_do(has_log: bool) -> String {
+    let advice = SharedString::from(Text::new("cannot_start.text"));
+    if has_log {
+        format!(
+            "{advice}\n\n{}",
+            SharedString::from(Text::new("stopped.log"))
+        )
+    } else {
+        advice.into()
+    }
 }
 
 /// Prepares everything that a window needs, and shows the menus.
@@ -157,4 +170,15 @@ pub fn add_items(menus: &mut Menus) {
     about::add_items(menus);
     messages::add_items(menus);
     already_open::add_items(menus);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::what_to_do;
+
+    #[test]
+    fn a_failed_start_names_a_log_only_when_there_is_one() {
+        assert!(what_to_do(true).contains("A log was saved"));
+        assert!(!what_to_do(false).contains("log"));
+    }
 }

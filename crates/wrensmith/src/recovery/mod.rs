@@ -20,6 +20,7 @@ use wrensmith_desktop::run::{BadEnd, Run};
 
 use crate::language::Text;
 use crate::messages::{self, Message, Offer, Topic, Words, show_file, words};
+use crate::tasks;
 
 /// Looks for runs that ended badly, and tells about them.
 pub(crate) fn look(run: Arc<Run>, cx: &mut App) {
@@ -30,14 +31,14 @@ pub(crate) fn look(run: Arc<Run>, cx: &mut App) {
             Vec::new()
         })
     });
-    cx.spawn(async move |cx| {
+    let task = cx.spawn(async move |cx| {
         let ends = ends.await;
         if !ends.is_empty() {
             tracing::warn!(count = ends.len(), "earlier runs ended badly");
             cx.update(|cx| messages::show(message(ends), cx));
         }
-    })
-    .detach();
+    });
+    tasks::keep(task, cx);
 }
 
 /// Returns one message about every bad end, the newest first.

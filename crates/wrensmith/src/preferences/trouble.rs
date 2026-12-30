@@ -118,8 +118,11 @@ pub(super) enum Failure {
     NotPermitted,
     /// The file itself needs a repair first.
     Broken,
-    /// It is no file of ours at all, such as a folder.
-    Unusable,
+    /// A folder has the name of the file.
+    IsAFolder,
+    /// A file stands in the place of its folder.
+    NoFolder,
+    TooLarge,
     Other,
 }
 
@@ -153,10 +156,9 @@ impl Failure {
             io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => {
                 Self::NotPermitted
             }
-            // The message about the file says what stands in the way.
-            io::ErrorKind::IsADirectory
-            | io::ErrorKind::NotADirectory
-            | io::ErrorKind::FileTooLarge => Self::Unusable,
+            io::ErrorKind::IsADirectory => Self::IsAFolder,
+            io::ErrorKind::NotADirectory => Self::NoFolder,
+            io::ErrorKind::FileTooLarge => Self::TooLarge,
             _ => Self::Other,
         }
     }
@@ -170,7 +172,9 @@ impl Failure {
             Self::DiskFull => "disk full",
             Self::NotPermitted => "not permitted",
             Self::Broken => "broken",
-            Self::Unusable => "unusable",
+            Self::IsAFolder => "a folder",
+            Self::NoFolder => "no folder",
+            Self::TooLarge => "too large",
             Self::Other => "other",
         }
     }

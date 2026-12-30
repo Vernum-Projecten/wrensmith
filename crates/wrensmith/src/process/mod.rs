@@ -172,12 +172,12 @@ impl Begun {
     /// Ends the app in an orderly way when the system asks for it with a signal.
     ///
     /// It is a step of its own too, because a signal goes to the whole process.
-    pub(crate) fn hear_signals(&self, cx: &App) {
+    pub(crate) fn hear_signals(&self, cx: &mut App) {
         #[cfg(unix)]
         signals::listen(self.run.clone(), cx);
         // Windows sends no signals, and tells GPUI about the end of the session.
         #[cfg(not(unix))]
-        let _: (&Self, &App) = (self, cx);
+        let _: (&Self, &mut App) = (self, cx);
     }
 
     /// Puts everything in its place before the first window opens. Call it after

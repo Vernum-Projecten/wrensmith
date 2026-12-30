@@ -26,6 +26,8 @@ pub(crate) struct Remembered {
     latest: Option<WindowPlace>,
     /// What this window saved.
     saved: Option<WindowPlace>,
+    /// How we asked for it. The system can make an ordinary window first, and enlarge it later.
+    asked: WindowMode,
     /// Where it opened, as we asked and as the system made it. Empty after the first move.
     opened: Vec<WindowPlace>,
     /// Waits until the window stands still.
@@ -47,6 +49,9 @@ impl Remembered {
                 normal: known.as_ref().map(|place| place.bounds),
                 latest: None,
                 saved: None,
+                asked: known
+                    .as_ref()
+                    .map_or(WindowMode::Normal, |place| place.mode),
                 opened: Vec::new(),
                 quiet: None,
                 _moves: cx.observe_window_bounds(window, Self::moved),
@@ -66,6 +71,11 @@ impl Remembered {
     /// Runs for every small step of a move, so it writes nothing.
     fn moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.latest = self.measure(window, cx).or(self.latest.take());
+        let mode = self.latest.as_ref().map(|place| place.mode);
+        if mode == Some(self.asked) {
+            // It is there now, so another mode from here on is a choice of the person.
+            self.opened.retain(|place| place.mode == self.asked);
+        }
         self.quiet = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(QUIET).await;
             // Fails when the window closed, and that saved the place already.

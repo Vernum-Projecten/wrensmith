@@ -73,6 +73,8 @@ struct Preferences {
     job: Option<Task<()>>,
     /// Something changed after that job began.
     again: bool,
+    /// Follows changes by other programs, until the app is gone.
+    _follows: Task<()>,
 }
 
 impl Global for Preferences {}
@@ -92,6 +94,7 @@ impl Preferences {
 pub(crate) fn connect(before: Before, cx: &mut App) {
     let (values, found) = trouble::sort(&before.settings);
     let reading = Reading::of(&found, &before.files.file());
+    let follows = follow(Arc::clone(&before.files), cx);
     cx.set_global(Preferences {
         files: before.files,
         usable: (reading == Reading::Whole).then(|| values.clone()),
@@ -101,10 +104,10 @@ pub(crate) fn connect(before: Before, cx: &mut App) {
         closed: Vec::new(),
         job: None,
         again: false,
+        _follows: follows,
     });
     apply(cx);
     tell(found, cx);
-    follow(cx);
 }
 
 /// Shows the look and the language of the files, and changes nothing. For a process that
@@ -299,8 +302,7 @@ fn close(problems: &[Found], cx: &mut App) {
 }
 
 /// Reads the files again whenever another program changes them.
-fn follow(cx: &mut App) {
-    let files = Arc::clone(&cx.global::<Preferences>().files);
+fn follow(files: Arc<Files>, cx: &App) -> Task<()> {
     let (sender, changes) = async_channel::bounded(1);
     let watch = cx.background_spawn(async move { files.watch(sender) });
     cx.spawn(async move |cx| {
@@ -321,7 +323,6 @@ fn follow(cx: &mut App) {
             cx.update(look_again);
         }
     })
-    .detach();
 }
 
 /// Saves what is not in the file yet. The end of the app waits for the task.
