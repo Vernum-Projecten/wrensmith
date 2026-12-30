@@ -14,6 +14,12 @@ use crate::save::{Access, ChangeLock, StillHeld};
 /// The list of windows in the file, with the one that changed last at the end.
 const WINDOWS: &str = "window";
 
+/// The name in an entry that says which window it is. The main window has none.
+const WHICH: &str = "is";
+
+/// What [`WHICH`] says for the About window.
+const ABOUT: &str = "about";
+
 /// The windows of this many projects are remembered.
 const MOST: usize = 200;
 
@@ -22,6 +28,8 @@ const MOST: usize = 200;
 pub enum WindowOwner<'a> {
     /// The app without a project.
     App,
+    /// The About window, which belongs to no project.
+    About,
     /// A project, which is known by its folder.
     Project(&'a ProjectRoot),
 }
@@ -31,6 +39,7 @@ impl WindowOwner<'_> {
     fn name(self) -> Option<Name> {
         match self {
             Self::App => Some(Name::App),
+            Self::About => Some(Name::About),
             Self::Project(root) => {
                 root.folder().to_str()?;
                 Some(Name::Folder(root.readable()))
@@ -43,6 +52,7 @@ impl WindowOwner<'_> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum Name {
     App,
+    About,
     Folder(String),
 }
 
@@ -202,8 +212,12 @@ fn write(document: &mut DocumentMut, name: &Name, place: &WindowPlace) {
     *windows = kept;
 }
 
-/// Returns the owner of an entry. The one of the app has no `project`.
+/// Returns the owner of an entry. The one of the app has no `project`. A window that this
+/// version does not know has no owner, so its entry stays as it is.
 fn owner(table: &Table) -> Option<Name> {
+    if let Some(which) = table.get(WHICH) {
+        return (which.as_str() == Some(ABOUT)).then_some(Name::About);
+    }
     match table.get("project") {
         None => Some(Name::App),
         Some(project) => project.as_str().map(|name| Name::Folder(name.to_owned())),
@@ -226,8 +240,14 @@ fn read_place(table: &Table) -> Option<WindowPlace> {
 }
 
 fn write_place(table: &mut Table, name: &Name, place: &WindowPlace) {
-    if let Name::Folder(folder) = name {
-        table.insert("project", value(folder.as_str()));
+    match name {
+        Name::App => {}
+        Name::About => {
+            table.insert(WHICH, value(ABOUT));
+        }
+        Name::Folder(folder) => {
+            table.insert("project", value(folder.as_str()));
+        }
     }
     table.insert(
         "mode",

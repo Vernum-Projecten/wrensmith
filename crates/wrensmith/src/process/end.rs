@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The orderly end of the app.
+//!
+//! GPUI calls [`end`] for every such end: Quit in the menu, the last window, and log out or
+//! shutdown. macOS reports the last two with `applicationWillTerminate`, Windows with
+//! `WM_ENDSESSION`, and Linux with a signal or the loss of its display server.
+
+use std::process;
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::{App, Global};
+use wrensmith_desktop::logs::Logs;
+use wrensmith_desktop::run::Run;
+use wrensmith_desktop::start::First;
+
+use super::parts;
+use crate::preferences;
+use crate::window::places;
+
+/// How long the end waits for the last choices to be saved. Windows gives an app five
+/// seconds at shutdown.
+const LAST_SAVES: Duration = Duration::from_secs(2);
+
+/// How long a failed run waits for its log.
+const LAST_LINES: Duration = Duration::from_secs(1);
+
+/// What has to live as long as the app.
+#[derive(Default)]
+pub(super) struct Kept {
+    pub(super) first: Option<First>,
+    pub(super) run: Option<Arc<Run>>,
+    pub(super) logs: Option<Logs>,
+}
+
+impl Global for Kept {}
+
+pub(super) fn connect(kept: Kept, cx: &mut App) {
+    cx.set_global(kept);
+    cx.on_app_quit(|cx| {
+        end(Ending::Wanted, cx);
+        async {}
+    })
+    .detach();
+}
+
+/// Why the app ends.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Ending {
+    /// A person or the system asked for it.
+    Wanted,
+    /// The app cannot go on, so the next start has to tell about it.
+    Failed,
+}
+
+/// Saves what is left and notes how this run ends. A second call does nothing.
+///
+/// The process can be gone right after GPUI calls this, so it finishes everything itself.
+pub(super) fn end(ending: Ending, cx: &mut App) {
+    if !cx.has_global::<Kept>() {
+        return;
+    }
+    let Kept { first, run, logs } = cx.remove_global::<Kept>();
+    let last = [preferences::save_the_rest(cx), places::save_the_rest(cx)];
+    let saved = cx
+        .foreground_executor()
+        .block_with_timeout(LAST_SAVES, async {
+            for save in last.into_iter().flatten() {
+                save.await;
+            }
+        });
+    if saved.is_err() {
+        tracing::warn!("the last changes were not saved in time");
+    }
+    let noted = match run {
+        Some(run) if ending == Ending::Failed => {
+            run.fail();
+            Ok(())
+        }
+        Some(run) if parts::has_untold(cx) => run.end_with_problem(),
+        Some(run) => run.end(),
+        None => Ok(()),
+    };
+    if let Err(error) = noted {
+        tracing::warn!(%error, "the next start will call this a crash");
+    }
+    tracing::info!("the app ends");
+    // A start that comes now becomes the first, and reads what was just saved.
+    drop(first);
+    // This writes the last lines.
+    drop(logs);
+}
+
+/// Someone asked for the end, and GPUI did not get to it yet.
+struct Quitting;
+
+impl Global for Quitting {}
+
+/// Ends the app in an orderly way, soon after this returns.
+pub(crate) fn quit(cx: &mut App) {
+    cx.set_global(Quitting);
+    cx.quit();
+}
+
+/// Whether the app is about to end, so that nothing new may begin in it.
+pub(super) fn is_quitting(cx: &App) -> bool {
+    cx.has_global::<Quitting>()
+}
+
+/// Does everything that an end needs, for a run that failed, and says whether it has a log. The
+/// process goes on, so that it can tell the person. The next start tells it too.
+pub(crate) fn fail(cx: &mut App) -> bool {
+    let kept = cx.try_global::<Kept>();
+    let logs = kept.and_then(|kept| kept.logs.as_ref());
+    let has_log = logs.is_some_and(|logs| logs.is_saved(LAST_LINES));
+    end(Ending::Failed, cx);
+    has_log
+}
+
+/// Ends the process as failed, with a code that a person or script can see.
+#[expect(
+    clippy::exit,
+    reason = "quitting would report success on macOS, whatever happened"
+)]
+pub(crate) fn quit_with(code: i32, cx: &mut App) -> ! {
+    end(Ending::Failed, cx);
+    process::exit(code)
+}

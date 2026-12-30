@@ -15,8 +15,9 @@ use gpui_kit::{
 use crate::app::logo;
 use crate::menus::{Menus, SYSTEM, WINDOW_CONTEXT};
 use crate::theme::{self, TextSizes};
+use crate::window::places::{self, Remembered, Which};
 use crate::window::{closes_window, sizes_window};
-use crate::{APP_NAME, StartError, window};
+use crate::{APP_NAME, StartError, messages, preferences, window};
 
 /// The window that holds one project. It has its menus, and is empty below them for now.
 #[derive(Debug)]
@@ -26,7 +27,9 @@ pub struct MainWindow {
     menu_bar: Option<MenuBar>,
     /// The menus act on what has the focus, so something always has it.
     focus: FocusHandle,
-    _subscriptions: [Subscription; 3],
+    /// Follows where the window goes, when the app keeps that.
+    _place: Option<Entity<Remembered>>,
+    _subscriptions: [Subscription; 5],
 }
 
 struct MenuBar {
@@ -41,10 +44,10 @@ impl std::fmt::Debug for MenuBar {
 }
 
 impl MainWindow {
-    /// Opens a main window in the middle of the screen.
+    /// Opens a main window where it was the last time, or else in the middle of the screen.
     #[must_use = "the window opens later, and only the task knows whether it did"]
     pub fn open(cx: &mut App) -> Task<Result<(), StartError>> {
-        let options = Self::options(cx);
+        let options = places::restore(Which::Main, Self::options(cx), cx);
         let opening =
             gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Self::new(window, cx)));
         cx.spawn(async move |_| match opening.await {
@@ -57,15 +60,19 @@ impl MainWindow {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let keeps_focus = window::keep_focus(&focus, window, cx);
+        let messages = messages::show_in(&focus, window, cx);
         Self {
             menu_bar: (SYSTEM != OperatingSystem::Mac).then(|| MenuBar {
                 logo: logo::small(),
                 menus: AppMenuBar::new(cx),
             }),
             focus,
+            _place: Remembered::new(Which::Main, window, cx),
             _subscriptions: [
                 keeps_focus,
+                messages,
                 theme::follow_system(window, cx),
+                preferences::look_again_with(window, cx),
                 cx.observe_global::<Menus>(|this, cx| {
                     if let Some(bar) = &this.menu_bar {
                         // The feature that adds the items is still busy with them.

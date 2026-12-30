@@ -7,6 +7,7 @@ use gpui_kit::{App, actions};
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
+use crate::process;
 
 actions!(
     wrensmith,
@@ -23,7 +24,7 @@ actions!(
 );
 
 pub(crate) fn connect(cx: &mut App) {
-    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Quit, cx| process::quit(cx));
     if cfg!(target_os = "macos") {
         cx.on_action(|_: &Hide, cx| cx.hide());
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());

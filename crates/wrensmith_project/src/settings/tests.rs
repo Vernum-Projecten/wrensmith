@@ -92,15 +92,17 @@ fn the_last_level_with_a_good_value_wins() {
 /// These names stand in files of users. Add to the list, and never change it.
 #[test]
 fn the_names_and_reach_of_settings_are_permanent() {
-    use super::{CHECK_FOR_UPDATES, LANGUAGE, THEME};
+    use super::{CHECK_FOR_UPDATES, CONTRAST, LANGUAGE, THEME};
     let named = [
         (THEME.name(), THEME.reach()),
+        (CONTRAST.name(), CONTRAST.reach()),
         (TEXT_SIZE.name(), TEXT_SIZE.reach()),
         (LANGUAGE.name(), LANGUAGE.reach()),
         (CHECK_FOR_UPDATES.name(), CHECK_FOR_UPDATES.reach()),
     ];
     let permanent = [
         ("interface.theme", Reach::EveryLevel),
+        ("interface.contrast", Reach::EveryLevel),
         ("interface.text_size", Reach::EveryLevel),
         ("interface.language", Reach::UserOnly),
         ("updates.check", Reach::UserOnly),

@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::fmt;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io;
 use std::path::PathBuf;
+
+use toml_edit::Item;
 
 use super::Level;
 use crate::document::BrokenReason;
@@ -34,6 +38,8 @@ pub enum ProblemKind {
         /// Why the value does not count.
         #[source]
         reason: ValueProblem,
+        /// Differs for another wrong value.
+        mark: ValueMark,
     },
     /// A project sets something that only the user may decide.
     #[error("`{setting}` can only be set in the settings of the user")]
@@ -53,6 +59,31 @@ pub enum ProblemKind {
     /// The file is a link that leads out of the project, or cannot be looked up.
     #[error(transparent)]
     Path(PathError),
+}
+
+/// Tells two wrong values apart. It does not show the value, so it can be logged.
+///
+/// Compare marks of one run only.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct ValueMark(u64);
+
+impl ValueMark {
+    pub(super) fn of(item: &Item) -> Self {
+        let mut item = item.clone();
+        // A space or a comment beside the value makes no other value.
+        if let Some(value) = item.as_value_mut() {
+            value.decor_mut().clear();
+        }
+        let mut hasher = DefaultHasher::new();
+        item.to_string().hash(&mut hasher);
+        Self(hasher.finish())
+    }
+}
+
+impl fmt::Debug for ValueMark {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ValueMark")
+    }
 }
 
 /// Why a value does not count. It never holds the value itself, so it can be logged.

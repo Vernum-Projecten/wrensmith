@@ -11,10 +11,11 @@
 mod report;
 
 use std::backtrace::Backtrace;
+use std::fmt;
 use std::fs::OpenOptions;
 use std::io::{self, Write as _};
 use std::panic::{self, PanicHookInfo};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::Duration;
@@ -33,8 +34,10 @@ const MOST_REPORTS: u32 = 10;
 /// How long a panic waits for the last lines of the log.
 const LAST_LINES: Duration = Duration::from_millis(500);
 
+/// Hears about a panic, with the report when there is one.
+type Listener = Box<dyn Fn(Option<&Path>) + Send + Sync>;
+
 /// Writes a report for each panic of this run.
-#[derive(Debug)]
 pub struct CrashReports {
     folder: PathBuf,
     run: RunId,
@@ -42,7 +45,16 @@ pub struct CrashReports {
     hider: HomeHider,
     clock: Clock,
     logs: Option<LogFlusher>,
+    listener: Option<Listener>,
     written: AtomicU32,
+}
+
+impl fmt::Debug for CrashReports {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CrashReports")
+            .field("run", &self.run)
+            .finish_non_exhaustive()
+    }
 }
 
 impl CrashReports {
@@ -56,6 +68,7 @@ impl CrashReports {
             hider: HomeHider::new(folders),
             clock,
             logs: None,
+            listener: None,
             written: AtomicU32::new(0),
         }
     }
@@ -69,6 +82,17 @@ impl CrashReports {
         }
     }
 
+    /// Also tells about each panic, because the app goes on when only a thread stops.
+    ///
+    /// The listener runs in the thread that panics, so it may not wait or panic itself.
+    #[must_use]
+    pub fn with_listener(self, listener: impl Fn(Option<&Path>) + Send + Sync + 'static) -> Self {
+        Self {
+            listener: Some(Box::new(listener)),
+            ..self
+        }
+    }
+
     /// Writes a report for every panic from now on, in every thread.
     ///
     /// A development build also prints the panic as Rust always does. A release prints only
@@ -76,13 +100,16 @@ impl CrashReports {
     pub fn install(self) {
         let before = panic::take_hook();
         panic::set_hook(Box::new(move |panic| {
-            let report = self.write(panic);
+            let report = self.write(panic).ok().flatten();
             if let Some(logs) = &self.logs {
                 logs.flush(LAST_LINES);
             }
+            if let Some(listener) = &self.listener {
+                listener(report.as_deref());
+            }
             match self.about.build {
                 Build::Development => before(panic),
-                Build::Release => tell(report.ok().flatten()),
+                Build::Release => tell(report),
             }
         }));
     }

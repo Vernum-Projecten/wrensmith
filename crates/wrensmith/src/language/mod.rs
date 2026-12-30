@@ -20,7 +20,7 @@ pub(crate) use test_language::TestLanguage;
 pub use text::Text;
 
 /// The language of the app, and of every text that another language lacks.
-const ENGLISH: &str = "en";
+pub(crate) const ENGLISH: &str = "en";
 
 /// Tells who observes it that the language changed.
 pub(crate) struct LanguageChanged;
@@ -39,6 +39,17 @@ pub(crate) fn connect(cx: &mut App) {
     gpui_component::set_locale(ENGLISH);
     // GPUI Kit would follow the language of the system, which our texts may not have.
     LayoutDirection::from_locale(ENGLISH).set_global(cx);
+}
+
+/// Returns the languages that have texts.
+pub(crate) fn known() -> Vec<String> {
+    let known = rust_i18n::available_locales!();
+    known.into_iter().map(Into::into).collect()
+}
+
+/// Returns the language that the app has now.
+pub(crate) fn current() -> String {
+    gpui_component::locale().to_string()
 }
 
 /// Changes the language of the whole app at once: our texts and those of GPUI Kit, the

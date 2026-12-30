@@ -280,6 +280,14 @@ jobs:
           else
             cargo run --locked -p wrensmith --example open_window
           fi
+      - name: Start, end and crash the real app
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum cargo run --locked -p wrensmith --example whole_app
+          else
+            cargo run --locked -p wrensmith --example whole_app
+          fi
 
   # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
   # until every part has its place and every change that can break a project has a rule.

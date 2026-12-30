@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use wrensmith_desktop::crash::CrashReports;
 use wrensmith_desktop::logs::{LogOptions, Logs};
@@ -16,6 +17,9 @@ use crate::other_process::{Other, log_files, tell};
 use crate::{Outcome, about, clock};
 
 const SECRET: &str = "hunter2";
+
+/// Whether the app heard about a panic with a report.
+static HEARD: AtomicBool = AtomicBool::new(false);
 
 /// Uses the test folder as the home folder.
 fn folders(home: &Path) -> Result<Folders, wrensmith_project::FolderError> {
@@ -39,12 +43,17 @@ pub(crate) fn panics_with_a_secret(home: &Path) -> Outcome {
     );
     CrashReports::new(&folders, run.id(), about(Build::Release), clock)
         .with_logs(logs.flusher())
+        .with_listener(|report| {
+            HEARD.fetch_or(report.is_some(), Ordering::Relaxed);
+        })
         .install();
     tell(&run.id().to_string())?;
     // A thread that panics does not end the app, and has a report too.
     let name = home.join("thread").display().to_string();
     let thread = std::thread::Builder::new().name(name);
     assert!(thread.spawn(repeat_the_secret)?.join().is_err());
+    // The app goes on here, so it can tell about the thread.
+    assert!(HEARD.load(Ordering::Relaxed));
     repeat_the_secret();
     Ok(())
 }
