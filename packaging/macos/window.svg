@@ -1,0 +1,4 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- Lies behind the two icons in the .dmg. docs/design/install-macos.jpg is the drawing. -->
+<svg viewBox="0 0 660 400" xmlns="http://www.w3.org/2000/svg"><rect width="660" height="400" fill="#edf3f3"/><polygon points="120,306 330,338 250,361 0,357" fill="#cfdfda"/><polygon points="0,357 120,306 250,361 0,398" fill="#d7e6e1"/><polygon points="480,290 560,300 660,343 480,320" fill="#c8dbd6"/><polygon points="250,361 480,290 660,343 660,378" fill="#dbe8e3"/><polygon points="0,400 0,398 250,361 660,378 660,400" fill="#c3d8d2"/><path d="M276 177H374M356 163L376 177L356 191" fill="none" stroke="#c4632d" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><text x="330" y="55" text-anchor="middle" font-family="Helvetica Neue" font-weight="bold" font-size="20" fill="#14303c">Drag Wrensmith to Applications</text></svg>

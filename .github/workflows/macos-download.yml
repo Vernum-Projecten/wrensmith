@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Makes the .dmg for macOS (ADR 0008, ADR 0030). It publishes nothing. Without the secrets it still
+# works, and the name of the file says that it is not signed.
+name: macOS download
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Code of others runs while this builds, so no secret is near.
+  build:
+    name: build
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      - name: Build
+        run: cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-programs
+          path: |
+            target/release/wrensmith
+            target/release/wrensmith_engine
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: package
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 60
+    # Holds the secrets, and the owner approves each use.
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-programs
+          path: programs
+      - name: Certificate and sign-in at Apple, when they are there
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: packaging/macos/keychain.sh make
+      - name: Package
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          packaging/macos/package.sh --self-test
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          packaging/macos/package.sh "$version" programs made
+      - name: Forget the certificate
+        if: always()
+        run: packaging/macos/keychain.sh delete
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-download
+          path: made/*.dmg
+          if-no-files-found: error
+          retention-days: 7
