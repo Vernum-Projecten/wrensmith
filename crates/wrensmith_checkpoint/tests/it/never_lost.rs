@@ -75,8 +75,8 @@ enum Phase {
         stops_after: Option<u64>,
         is_fresh: bool,
     },
-    /// The computer goes out at a step.
-    Crash(&'static str, u64),
+    /// The app ends at a step. Another program can have a file open and write to it after that.
+    Crash(&'static str, u64, Option<&'static str>),
     Finish(Way),
     /// The disk damages what the store has of the content at a name.
     Damage(&'static str),
@@ -124,8 +124,12 @@ fn phase() -> impl Strategy<Value = Phase> {
                 stops_after,
                 is_fresh,
             }),
-        1 => (select(&["preparing", "changing", "changing"][..]), 0..5_u64)
-            .prop_map(|(step, at)| Phase::Crash(step, at)),
+        2 => (
+            select(&["preparing", "changing", "changing"][..]),
+            0..5_u64,
+            prop::option::of(select(&NAMES[..])),
+        )
+            .prop_map(|(step, at, held)| Phase::Crash(step, at, held)),
         1 => prop_oneof![Just(Way::On), Just(Way::Back)].prop_map(Phase::Finish),
         2 => select(&NAMES[..]).prop_map(Phase::Damage),
         1 => Just(Phase::LosePack),
@@ -410,9 +414,15 @@ fn run(phases: &[Phase]) -> Answer {
                 };
                 let _answer = checkpoints.restore(to.id, now, &Work::new(&progress, &goes_on));
             }
-            Phase::Crash(step, at) => {
+            Phase::Crash(step, at, held) => {
+                if let Some(held) = held {
+                    guard.act(Do::Hold(held), &recorded);
+                }
                 // It can refuse to begin, for example while an earlier one is unfinished.
                 let _answer = restore_and_end(world.around(), &format!("{step} {at}"));
+                if held.is_some() {
+                    guard.act(Do::WriteHeld, &recorded);
+                }
             }
             Phase::Finish(way) => {
                 let _answer = world.open()?.finish(*way, SystemTime::now(), &quiet());
