@@ -80,6 +80,7 @@ What is in the code today:
   game in a window of its own.
 - The frame of the main window: a place for panels that you can move, resize and hide, layouts
   that come back after a restart, and a command palette. No panel fills it yet.
+- An engine of its own, on Bevy, that opens a scene and draws it. The window does not show it yet.
 - Your theme and size are kept, and windows open where they were.
 - After a crash, the next start says so and offers the report. Nothing is sent.
 - One running app at a time: a second start brings the first one to the front.

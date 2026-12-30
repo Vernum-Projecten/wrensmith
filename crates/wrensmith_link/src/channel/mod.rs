@@ -13,7 +13,7 @@ mod unix;
 mod windows;
 
 use std::fmt;
-use std::io::{self, Read};
+use std::io::{self, Read, Write as _};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,18 @@ impl Address {
 impl fmt::Debug for Address {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Address")
+    }
+}
+
+impl Stream {
+    /// Tells the engine on the connection for pictures that the app is gone. It hears that also
+    /// when nobody takes the messages on the other one.
+    ///
+    /// Closing says the same on Unix. A pipe of Windows stays open while a thread of this process
+    /// still waits at it, or while something in it is unread.
+    pub(crate) fn say_gone(&self) {
+        // Nothing else goes this way, so there is room. It fails when the engine is gone.
+        drop((&*self).write_all(&[0]));
     }
 }
 

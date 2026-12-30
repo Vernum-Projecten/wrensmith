@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_engine"
+description = "The engine of Wrensmith: a Bevy process without a window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+# These four are the ones that Bevy reads models and pictures with.
+base64.workspace = true
+image = { workspace = true, features = ["hdr", "jpeg", "png"] }
+ktx2.workspace = true
+percent-encoding.workspace = true
+jackdaw_bsn.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wgpu.workspace = true
+wrensmith_link.workspace = true
+wrensmith_project.workspace = true
+
+# Only what the view of a scene needs. Left out are windows, sound, gamepads, the clipboard, the
+# interface of games and the web server of the Remote Protocol.
+[dependencies.bevy]
+workspace = true
+features = [
+  "std",
+  "async_executor",
+  "multi_threaded",
+  # `jackdaw_bsn` needs it and does not ask for it.
+  "bevy_log",
+  # The log names the system that failed. Without this it only says that one did.
+  "debug",
+  "2d_bevy_render",
+  "3d_bevy_render",
+  # The game draws its texts with this font when it names none.
+  "default_font",
+  # A glTF model may hold JPEG pictures.
+  "jpeg",
+  # The parts of scenes are found by their name.
+  "reflect_auto_register",
+  # Models are scenes of Bevy.
+  "scene",
+  "bevy_picking",
+]
+
+# `sysinfo` leaves out what macOS has packed or moved to the disk.
+[target.'cfg(target_os = "macos")'.dependencies]
+libproc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

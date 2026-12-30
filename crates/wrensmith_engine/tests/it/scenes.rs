@@ -1,0 +1,284 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Projects and scenes over the real connection.
+
+use std::fs;
+
+use wrensmith_link::app::{AskError, News};
+use wrensmith_link::message::{
+    CloseProject, CloseScene, Event, LoadScene, OpenProject, Reason, ReasonCode, Refusal,
+};
+
+use crate::ENGINE;
+use crate::app_side::{
+    LONG, Outcome, Process, Running, is_green, is_red, let_in, middle, start, view,
+};
+use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
+
+/// Whether a pixel has the colour of a project.
+type Fits = fn([u8; 3]) -> bool;
+
+fn refusal<T: std::fmt::Debug>(answer: Result<T, AskError>) -> Refusal {
+    match answer {
+        Err(AskError::Refused(refusal)) => refusal,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn close(running: &Running, path: &str) -> Result<(), AskError> {
+    let question = CloseScene { scene: scene(path) };
+    running.engine.ask(question, LONG).wait().map(|_| ())
+}
+
+#[test]
+fn a_scene_needs_a_project() -> Outcome {
+    let running = start(ENGINE)?;
+    assert_eq!(refusal(running.load("assets/a.bsn")), Refusal::NoProject);
+    assert_eq!(
+        refusal(close(&running, "assets/a.bsn")),
+        Refusal::SceneNotOpen
+    );
+    running.engine.ask(CloseProject {}, LONG).wait()?;
+    let gone = Project::new()?;
+    let folder = (&gone.root()?).into();
+    drop(gone);
+    let opened = running.engine.ask(OpenProject { folder }, LONG).wait();
+    assert!(matches!(
+        refusal(opened),
+        Refusal::ProjectNotReadable { .. }
+    ));
+    assert_eq!(refusal(running.load("assets/a.bsn")), Refusal::NoProject);
+    Ok(())
+}
+
+#[test]
+fn the_view_shows_the_scene_that_was_opened_last() -> Outcome {
+    let project = Project::new()?;
+    project.write("assets/red.bsn", flat_scene([0.9, 0.0, 0.0]))?;
+    project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
+    project.write("assets/broken.bsn", "#A\nbevy::Thing {")?;
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/red.bsn")?;
+    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+    running.load("assets/green.bsn")?;
+    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
+    let refused = refusal(running.load("assets/broken.bsn"));
+    assert!(
+        matches!(refused, Refusal::SceneNotReadable { line: Some(2), .. }),
+        "{refused:?}"
+    );
+    assert_eq!(
+        refusal(running.load("assets/none.bsn")),
+        Refusal::SceneNotFound
+    );
+    let same = running.engine.input(view(65, 65, 1.0));
+    let picture = running.wait_for_picture(same, |_| true)?;
+    assert!(
+        is_green(middle(&picture)),
+        "the good scene stays after a bad one"
+    );
+    // It is open, so its file is not needed any more.
+    fs::remove_file(project.path("assets/red.bsn"))?;
+    running.load("assets/red.bsn")?;
+    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+    close(&running, "assets/red.bsn")?;
+    running.wait_for_picture(size, |picture| !is_red(middle(picture)))?;
+    close(&running, "assets/green.bsn")?;
+    assert_eq!(
+        refusal(close(&running, "assets/green.bsn")),
+        Refusal::SceneNotOpen
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
+    let (first, second) = (Project::new()?, Project::new()?);
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(64, 64, 1.0));
+    for (project, colour) in [(&first, [0.8, 0.05, 0.05]), (&second, [0.05, 0.6, 0.05])] {
+        write_cube(&project.path("assets"), colour)?;
+        project.write("assets/deep.bsn", deep_scene(1)?)?;
+    }
+    running.open(&first)?;
+    running.load("assets/deep.bsn")?;
+    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+    let turns: [(&Project, Fits); 2] = [(&second, is_green), (&first, is_red)];
+    for _ in 0..3 {
+        for (project, fits) in turns {
+            // Nobody waits between these two.
+            let folder = (&project.root()?).into();
+            let opened = running.engine.ask(OpenProject { folder }, LONG);
+            let question = LoadScene {
+                scene: scene("assets/deep.bsn"),
+            };
+            let loaded = running.engine.ask(question, LONG);
+            opened.wait()?;
+            loaded.wait()?;
+            running.wait_for_picture(size, |picture| fits(middle(picture)))?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn what_is_wrong_with_the_files_of_a_scene_is_told() -> Outcome {
+    let project = Project::new()?;
+    let model =
+        |path: &str| format!("bevy_world_serialization::components::WorldAssetRoot(\"{path}\")");
+    let things = [
+        model("models/none.gltf#Scene0"),
+        model("models/bad.gltf#Scene0"),
+        model("models/cube.gltf#Scene7"),
+        model("../secret.gltf#Scene0"),
+        "village::Goblin { hunger: 3 }".to_owned(),
+    ];
+    let text = things.join("\n--\n");
+    project.write(
+        "assets/a.bsn",
+        format!("bevy_ecs::hierarchy::Children [ {text} ]"),
+    )?;
+    project.write("assets/models/bad.gltf", "no model")?;
+    write_cube(&project.path("assets"), [1.0, 0.0, 0.0])?;
+    // Whoever looks for a fault may have turned on the lines of Bevy, which hold such content.
+    let process = Process::start(ENGINE, |engine| {
+        engine.env_remove("WRENSMITH_ENGINE_LOG");
+    })?;
+    let running = let_in(process)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let parts = [
+        "village::Goblin",
+        "not there",
+        "cannot be read",
+        "Scene7",
+        "outside",
+    ];
+    let mut told = Vec::new();
+    while told.len() < parts.len() {
+        let heard = running.hear_problem("");
+        let Ok(Event::Problem { file, text, .. }) = heard else {
+            return Err(format!("only {told:#?}").into());
+        };
+        let file = file.map_or_else(String::new, |file| file.as_str().to_owned());
+        // A computer that draws with its processor says that too.
+        if !text.as_str().contains("processor") {
+            told.push(format!("{file}: {}", text.as_str()));
+        }
+    }
+    let told = told.join("\n");
+    for part in parts {
+        assert!(told.contains(part), "nothing about {part:?} in\n{told}");
+    }
+    for file in [
+        "assets/a.bsn: ",
+        "assets/models/none.gltf: ",
+        "assets/models/bad.gltf: ",
+    ] {
+        assert!(told.contains(file), "nothing about {file:?} in\n{told}");
+    }
+    running
+        .engine
+        .ask(wrensmith_link::message::End {}, LONG)
+        .wait()?;
+    let (_, log) = running.process.finish()?;
+    let log = log.join("\n");
+    for content in ["Goblin", "bad.gltf", "secret"] {
+        assert!(
+            !log.contains(content),
+            "{content} of the project is in the log:\n{log}"
+        );
+    }
+    Ok(())
+}
+
+/// Dropping an answer takes the question back, and the next question gets its own.
+#[test]
+fn a_question_that_is_taken_back_does_not_hold_up_the_next() -> Outcome {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    project.write("assets/large.bsn", deep_scene(5000)?)?;
+    project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    let question = LoadScene {
+        scene: scene("assets/large.bsn"),
+    };
+    drop(running.engine.ask(question, LONG));
+    running.load("assets/green.bsn")?;
+    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
+    Ok(())
+}
+
+/// The app takes back `CloseProject` while the engine still reads a scene for another question.
+#[test]
+fn a_question_that_is_taken_back_while_it_waits_changes_nothing() -> Outcome {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    project.write("assets/large.bsn", deep_scene(5000)?)?;
+    project.write("assets/green.bsn", flat_scene([0.0, 0.8, 0.0]))?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    let question = LoadScene {
+        scene: scene("assets/large.bsn"),
+    };
+    let large = running.engine.ask(question, LONG);
+    drop(running.engine.ask(CloseProject {}, LONG));
+    large.wait()?;
+    running.load("assets/green.bsn")?;
+    Ok(())
+}
+
+/// The reader of scenes says this only in the log of its library, which has to reach the user.
+#[test]
+fn what_the_reader_of_scenes_warns_of_reaches_the_user() -> Outcome {
+    let project = Project::new()?;
+    project.write("assets/a.bsn", format!("#Bent {TRANSFORM} {{ size: 3 }}"))?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { reason, .. } = running.hear_problem("size")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(
+        reason.map(|reason| reason.code),
+        Some(ReasonCode::ValueRefused)
+    );
+    Ok(())
+}
+
+#[test]
+fn what_is_no_component_is_told_and_changes_nothing() -> Outcome {
+    let project = Project::new()?;
+    let scene = format!(
+        "#A {TRANSFORM} glam::Vec3 {{ x: 1.0 }}
+        bevy_camera::clear_color::ClearColor(bevy_color::color::Color::Srgba(
+            bevy_color::srgba::Srgba {{ red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0 }}))"
+    );
+    project.write("assets/a.bsn", scene)?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { reason, .. } = running.hear_problem("no components")? else {
+        return Err("no problem".into());
+    };
+    let expected = Reason::new(ReasonCode::NotComponents)
+        .with("bevy_camera::clear_color::ClearColor")
+        .with("glam::Vec3");
+    assert_eq!(reason, Some(expected));
+    let input = running.engine.input(view(64, 64, 1.0));
+    let picture = running.wait_for_picture(input, |_| true)?;
+    assert!(!is_red(middle(&picture)), "it changed the background");
+    running.settle();
+    while let Some(news) = running.news() {
+        // Without a graphics card the engine tells that too, and names no file.
+        let is_about_file = matches!(news, News::Event(Event::Problem { file: Some(_), .. }));
+        assert!(!is_about_file, "it is told once: {news:?}");
+    }
+    Ok(())
+}

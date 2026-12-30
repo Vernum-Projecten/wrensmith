@@ -13,7 +13,8 @@ use wrensmith_project::ProjectRoot;
 
 use super::{
     AnyQuestion, Event, Input, Key, LoadScene, MOST_PIXELS, NamedKey, PathInProject,
-    PathInProjectError, PixelSize, Point, ProjectFolder, Question as _, Refusal, Text, ViewSize,
+    PathInProjectError, PixelSize, Point, ProjectFolder, Question as _, Reason, ReasonCode,
+    Refusal, Text, ViewSize,
 };
 use crate::handshake::{Greeting, Welcome};
 use crate::wire::{read_body, write_body};
@@ -261,4 +262,41 @@ proptest! {
         }
         (sample.try_read)(&bytes);
     }
+}
+
+/// An app from before the reasons still reads the text.
+#[test]
+fn an_older_app_reads_a_problem_with_a_reason() -> Outcome {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    enum OldEvent {
+        Problem {
+            file: Option<PathInProject>,
+            text: Text,
+        },
+    }
+    let event = Event::Problem {
+        file: None,
+        text: Text::new("too large")?,
+        reason: Some(Reason::new(ReasonCode::FileTooLarge).with("16")),
+    };
+    let OldEvent::Problem { file, text } = read_as(&event).ok_or("not readable")?;
+    assert_eq!((file, text.as_str()), (None, "too large"));
+    Ok(())
+}
+
+#[test]
+fn a_reason_from_a_newer_engine_keeps_its_values() -> Outcome {
+    #[derive(serde::Serialize)]
+    struct NewReason {
+        code: &'static str,
+        values: [&'static str; 1],
+    }
+    let new = NewReason {
+        code: "moon_too_bright",
+        values: ["11"],
+    };
+    let reason: Reason = read_as(&new).ok_or("not readable")?;
+    assert_eq!(reason, Reason::new(ReasonCode::Unknown).with("11"));
+    Ok(())
 }

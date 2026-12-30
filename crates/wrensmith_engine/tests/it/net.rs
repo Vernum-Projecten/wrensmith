@@ -1,0 +1,316 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The net below the limits, with files that no limit knows.
+
+use std::fs;
+use std::io;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bevy::asset::io::Reader;
+use bevy::asset::{AssetLoader, LoadContext};
+use bevy::image::Image;
+use bevy::reflect::TypePath;
+use bevy::tasks::block_on;
+use image::{GrayImage, ImageFormat};
+use wrensmith_link::app::{Gone, News};
+use wrensmith_link::message::{Event, Reason, ReasonCode};
+
+use crate::ENGINE;
+use crate::app_side::{
+    LONG, Outcome, Running, is_green, is_red, let_in, middle, pointer, start, view,
+};
+use crate::ending::start_part;
+use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, scene, write_cube};
+
+/// Never gets to the end of a file, and cannot be stopped.
+#[derive(TypePath)]
+pub(crate) struct Endless;
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "it keeps its thread, as a loader without an end does"
+)]
+impl AssetLoader for Endless {
+    type Asset = Image;
+    type Settings = ();
+    type Error = io::Error;
+
+    async fn load(
+        &self,
+        _: &mut dyn Reader,
+        (): &(),
+        _: &mut LoadContext<'_>,
+    ) -> io::Result<Image> {
+        loop {
+            thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["stuck"]
+    }
+}
+
+/// Is not done for a while, as a reader of large files on a slow computer.
+#[derive(TypePath)]
+pub(crate) struct Slow;
+
+impl Slow {
+    /// More than a file without an end gets.
+    const TIME: Duration = Duration::from_secs(15);
+}
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "it keeps its thread, as the loaders of Bevy do"
+)]
+impl AssetLoader for Slow {
+    type Asset = Image;
+    type Settings = ();
+    type Error = io::Error;
+
+    async fn load(
+        &self,
+        _: &mut dyn Reader,
+        (): &(),
+        _: &mut LoadContext<'_>,
+    ) -> io::Result<Image> {
+        thread::sleep(Self::TIME);
+        Ok(Image::default())
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["slow"]
+    }
+}
+
+/// Takes ever more memory, up to 4 GiB, so the computer stays well when the net has a hole.
+#[derive(TypePath)]
+pub(crate) struct Hungry;
+
+#[expect(
+    clippy::unused_async_trait_impl,
+    reason = "it works without a pause, as a loader does"
+)]
+impl AssetLoader for Hungry {
+    type Asset = Image;
+    type Settings = ();
+    type Error = io::Error;
+
+    async fn load(
+        &self,
+        _: &mut dyn Reader,
+        (): &(),
+        _: &mut LoadContext<'_>,
+    ) -> io::Result<Image> {
+        let mut all = Vec::new();
+        for part in 0..400_u32 {
+            all.push(vec![part.to_le_bytes()[0] | 1; 10 * 1024 * 1024]);
+            thread::sleep(Duration::from_millis(5));
+        }
+        Err(io::Error::other(format!("{} parts", all.len())))
+    }
+
+    fn extensions(&self) -> &[&str] {
+        &["hungry"]
+    }
+}
+
+/// A project with a red cube in `assets/good.bsn`, and in `assets/a.bsn` the same with so many
+/// pictures of this kind.
+fn project(kind: &str, pictures: usize) -> Outcome<Project> {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    let cube = deep_scene(1)?;
+    // It waits for a file that the other scene does not have.
+    fs::copy(
+        project.path("assets/models/cube.gltf"),
+        project.path("assets/models/good.gltf"),
+    )?;
+    project.write("assets/good.bsn", cube.replace("cube.gltf", "good.gltf"))?;
+    let mut text = cube.trim_end_matches(']').to_owned();
+    for number in 0..pictures {
+        let file = format!("{number}.{kind}");
+        project.write(&format!("assets/{file}"), "text")?;
+        let sprite = format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
+        text = format!("{text} -- {sprite} {TRANSFORM}");
+    }
+    project.write("assets/a.bsn", format!("{text} ]"))?;
+    Ok(project)
+}
+
+/// The app starts the next engine and opens everything again but the scene that is to blame.
+fn starts_again(running: &Running) -> Outcome {
+    let News::Gone { how, state } = running.hear_end()? else {
+        return Err("no end".into());
+    };
+    assert_eq!(how, Gone::Lost, "a goodbye would mean that all is well");
+    let suspects: Vec<_> = state.suspects().cloned().collect();
+    assert_eq!(suspects, [scene("assets/a.bsn")]);
+    let next = start(ENGINE)?;
+    let size = next.engine.input(view(64, 64, 1.0));
+    let opened = block_on(next.engine.open_again(&state, &suspects, LONG));
+    opened.project.ok_or("no project")??;
+    let [(good, answer)] = opened.scenes.as_slice() else {
+        return Err("only the other scene".into());
+    };
+    assert_eq!(*good, scene("assets/good.bsn"));
+    answer.clone()?;
+    next.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+    Ok(())
+}
+
+#[test]
+fn a_file_without_an_end_is_told_and_the_rest_goes_on() -> Outcome {
+    let project = project("stuck", 1)?;
+    let running = let_in(start_part("never reads to the end", |_| {})?)?;
+    let input = running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    let Event::Problem { file, reason, .. } = running.hear_problem("is not done")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(file, Some(scene("assets/0.stuck")));
+    let slow = Reason::new(ReasonCode::FileTakesLong).with("10");
+    assert_eq!(reason, Some(slow));
+    running.load("assets/good.bsn")?;
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    Ok(())
+}
+
+#[test]
+fn files_without_an_end_do_not_keep_the_next_scene_waiting() -> Outcome {
+    let project = project("stuck", 6)?;
+    let running = let_in(start_part("never reads to the end", |_| {})?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    running.settle();
+    running.load("assets/good.bsn")?;
+    let asked = Instant::now();
+    let Event::Problem { file, reason, .. } = running.hear_problem("start again")? else {
+        return Err("no problem".into());
+    };
+    let took = asked.elapsed();
+    assert!(took < Duration::from_secs(40), "it took {took:?}");
+    assert_eq!(file, Some(scene("assets/a.bsn")));
+    let reason = reason.ok_or("a reason")?;
+    assert_eq!(reason.code, ReasonCode::FileNeverEnds);
+    assert!((1..=4).contains(&reason.values.len()), "{reason:?}");
+    starts_again(&running)
+}
+
+/// A disk or a computer may be slow. Only a scene that waits for it is a reason to start again.
+#[test]
+fn slow_files_of_another_scene_do_not_end_the_engine() -> Outcome {
+    let project = project("slow", 6)?;
+    project.write("assets/small.bsn", flat_scene([0.0, 0.8, 0.0]))?;
+    let running = let_in(start_part("never reads to the end", |_| {})?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    running.settle();
+    running.load("assets/small.bsn")?;
+    let until = Instant::now() + Slow::TIME;
+    while Instant::now() < until {
+        match running.news() {
+            Some(News::Gone { state, .. }) => return Err(format!("it ended: {state:?}").into()),
+            Some(News::Event(Event::Problem { text, reason, .. }))
+                if reason != Some(Reason::new(ReasonCode::DrawnByTheProcessor)) =>
+            {
+                return Err(text.as_str().into());
+            }
+            _ => thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
+    Ok(())
+}
+
+/// Together they would take twice the limit, and more than one of them fits.
+#[test]
+#[cfg_attr(
+    windows,
+    ignore = "without a graphics card the pictures stay in the memory of the engine, so it ends (#147)"
+)]
+fn files_that_do_not_fit_in_memory_are_left_out() -> Outcome {
+    const LIMIT: &str = "3000";
+    const PICTURES: usize = 12;
+    let project = project("png", 0)?;
+    let mut picture = io::Cursor::new(Vec::new());
+    GrayImage::new(8192, 8192).write_to(&mut picture, ImageFormat::Png)?;
+    let mut text = deep_scene(1)?.trim_end_matches(']').to_owned();
+    for number in 0..PICTURES {
+        let file = format!("{number}.png");
+        project.write(&format!("assets/{file}"), picture.get_ref())?;
+        let sprite = format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
+        text = format!("{text} -- {sprite} {TRANSFORM}");
+    }
+    project.write("assets/a.bsn", format!("{text} ]"))?;
+    let running = let_in(start_part("never reads to the end", |engine| {
+        engine.env("WRENSMITH_ENGINE_MEMORY", LIMIT);
+    })?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { file, reason, .. } = running.hear_problem("may not take so much")? else {
+        return Err("no problem".into());
+    };
+    let file = file.ok_or("a file")?;
+    assert!(file.as_str().contains("png"), "{file:?}");
+    let reason = reason.ok_or("a reason")?;
+    assert_eq!(reason.code, ReasonCode::NoMemoryForFile);
+    running.load("assets/good.bsn")?;
+    let input = running.engine.input(view(65, 65, 1.0));
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    Ok(())
+}
+
+#[test]
+fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
+    // Drawing without a graphics card takes more than 1000 on Windows.
+    const LIMIT: &str = "3000";
+    let project = project("hungry", 1)?;
+    let running = let_in(start_part("is hungry", |engine| {
+        engine.env("WRENSMITH_ENGINE_MEMORY", LIMIT);
+    })?)?;
+    let input = running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/good.bsn")?;
+    running.wait_for_picture(input, |picture| is_red(middle(picture)))?;
+    running.load("assets/a.bsn")?;
+    let Event::Problem { file, reason, .. } = running.hear_problem("memory of this computer")?
+    else {
+        return Err("no problem".into());
+    };
+    assert_eq!(file, Some(scene("assets/a.bsn")));
+    let full = Reason::new(ReasonCode::MemoryFull)
+        .with(LIMIT)
+        .with("assets/0.hungry");
+    assert_eq!(reason, Some(full));
+    starts_again(&running)
+}
+
+#[test]
+fn the_scene_that_the_graphics_card_refuses_is_named() -> Outcome {
+    let project = project("none", 0)?;
+    let running = let_in(start_part("asks too much of the card", |_| {})?)?;
+    running.engine.input(view(64, 64, 1.0));
+    running.open(&project)?;
+    running.load("assets/good.bsn")?;
+    running.load("assets/a.bsn")?;
+    // The first pictures came long ago, so nothing but the name tells which scene it is.
+    running.settle();
+    running.engine.input(pointer(5.0, 5.0));
+    let Event::Problem { file, reason, .. } = running.hear_problem("graphics card refused")? else {
+        return Err("no problem".into());
+    };
+    assert_eq!(file, Some(scene("assets/a.bsn")));
+    assert_eq!(reason, Some(Reason::new(ReasonCode::GraphicsFailed)));
+    starts_again(&running)
+}

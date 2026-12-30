@@ -12,11 +12,12 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use wrensmith_project::{Build, Folders};
 
-use super::{Drawing, FromApp, Gone, Link, PixelFormat};
+use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat};
 use crate::app::MOST_QUESTIONS;
 use crate::app::tests::{LONG, Outcome, introduction};
 use crate::channel::{Listener, Stream};
 use crate::handshake::{Invitation, Token, Welcome};
+use crate::in_time::{finish, in_time};
 use crate::message::{Asked, Done, InputNumber, PixelSize, Question as _, Refusal};
 use crate::message::{CloseProject, Event, Input, Leaving, Text};
 use crate::wire::{Kind, LARGEST_MESSAGE, Reader, Rubbish, Writer, read_body};
@@ -59,7 +60,7 @@ fn meet() -> Result<(Link, Puppet), Box<dyn Error>> {
     };
     let messages = accept(&welcome)?;
     let pictures = accept(&Welcome::Pictures {})?;
-    let link = link.join().expect("no panic")?;
+    let link = finish("the engine joins", link)?;
     Ok((link, Puppet { messages, pictures }))
 }
 
@@ -233,7 +234,7 @@ fn an_app_that_reads_nothing_stops_nobody() -> Outcome {
         tell.send(()).expect("the test waits");
     });
     told.recv_timeout(LONG)?;
-    engine.join().expect("no panic");
+    finish("the engine leaves", engine);
     drop((app.messages, app.pictures));
     Ok(())
 }
@@ -256,7 +257,14 @@ fn draw_and_tell(link: &Link) -> Outcome {
             )?);
         }
         let (file, text) = (None, text.clone());
-        if link.tell(Event::Problem { file, text }).is_err() {
+        if link
+            .tell(Event::Problem {
+                file,
+                text,
+                reason: None,
+            })
+            .is_err()
+        {
             refused += 1;
         }
     }
@@ -269,24 +277,128 @@ fn inputs_that_nobody_takes_wait_in_the_app_and_none_is_lost() -> Outcome {
     // Far more than the queue and the connection hold.
     const MANY: u64 = 20_000;
     let (link, app) = meet()?;
-    thread::scope(|scope| {
-        let sender = scope.spawn(|| {
-            let input = Input::Focus { has: true };
-            (0..MANY).all(|number| app.say(Kind::Input, number, &input).is_ok())
-        });
-        let mut most = 0;
-        for expected in 0..MANY {
-            let next = link.next_within(LONG);
-            let Some(FromApp::Input { number, .. }) = next else {
-                panic!("input {expected}, not {next:?}");
-            };
-            assert_eq!(number, InputNumber(expected));
-            link.shared
-                .inbox
-                .change(|waiting| most = most.max(waiting.len()));
-        }
-        assert!(most <= 1024, "{most} waited");
-        assert!(sender.join().expect("no panic"));
+    let sender = thread::spawn(move || {
+        let input = Input::Focus { has: true };
+        let sent = (0..MANY).all(|number| app.say(Kind::Input, number, &input).is_ok());
+        // The connection stays until the last one is taken.
+        (sent, app)
     });
+    let mut most = 0;
+    for expected in 0..MANY {
+        let next = link.next_within(LONG);
+        let Some(FromApp::Input { number, .. }) = next else {
+            panic!("input {expected}, not {next:?}");
+        };
+        assert_eq!(number, InputNumber(expected));
+        link.shared
+            .inbox
+            .change(|waiting| most = most.max(waiting.len()));
+    }
+    assert!(most <= 1024, "{most} waited");
+    let (sent, _app) = finish("the app sends", sender);
+    assert!(sent);
+    Ok(())
+}
+
+#[test]
+fn another_thread_ends_the_wait_of_the_main_loop_once() -> Outcome {
+    let (link, app) = meet()?;
+    let handle = link.handle();
+    // Before the wait it counts too, and many times as once.
+    for _ in 0..10 {
+        handle.wake();
+    }
+    assert!(link.next_within(LONG).is_none());
+    let short = Duration::from_millis(50);
+    let start = Instant::now();
+    assert!(link.next_within(short).is_none());
+    assert!(start.elapsed() >= short, "it woke twice");
+    let waker = thread::spawn(move || {
+        thread::sleep(short);
+        handle.wake();
+    });
+    assert!(link.next_within(LONG).is_none());
+    finish("the waker", waker);
+    // Nothing that comes from the app is lost by that.
+    let input = Input::Focus { has: true };
+    link.handle().wake();
+    app.say(Kind::Input, 1, &input)?;
+    assert!(link.next_within(LONG).is_none());
+    assert!(matches!(
+        link.next_within(LONG),
+        Some(FromApp::Input { .. })
+    ));
+    link.handle().wake();
+    app.say(Kind::Input, 2, &input)?;
+    let start = Instant::now();
+    while start.elapsed() < LONG {
+        if let Some(message) = link.next() {
+            assert!(matches!(message, FromApp::Input { .. }));
+            return Ok(());
+        }
+    }
+    Err("the wake hides the input".into())
+}
+
+/// Nobody calls `next` here, as in an engine that is stuck in a long round.
+fn end_of_a_busy(link: &Link) -> Ended {
+    let handle = link.handle();
+    in_time("the engine hears of the end", move || {
+        handle.wait_for_the_end()
+    })
+}
+
+#[test]
+fn a_busy_engine_hears_who_ended_the_connection() -> Outcome {
+    let (link, app) = meet()?;
+    drop(app);
+    assert_eq!(end_of_a_busy(&link), Ended::ByTheApp);
+    let (link, app) = meet()?;
+    let handle = link.handle();
+    let waiting = thread::spawn(move || handle.wait_for_the_end());
+    in_time("the engine leaves", || link.leave(Leaving::Asked));
+    assert_eq!(finish("the end is heard", waiting), Ended::ByTheEngine);
+    drop(app);
+    Ok(())
+}
+
+/// The engine does not read as far as the goodbye, and on Windows the connections stay open as
+/// long as the process of the app.
+#[test]
+fn a_busy_engine_hears_that_an_app_left_that_still_runs() -> Outcome {
+    let (link, app) = meet()?;
+    // More than the engine takes in.
+    for number in 0..1100 {
+        app.say(Kind::Input, number, &Input::Focus { has: true })?;
+    }
+    app.say(Kind::Goodbye, 0, &())?;
+    app.pictures.say_gone();
+    assert_eq!(end_of_a_busy(&link), Ended::ByTheApp);
+    drop(app);
+    Ok(())
+}
+
+#[test]
+fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
+    let (link, app) = meet()?;
+    let flush = |link: Link, what, limit| {
+        let (flushed, link) = in_time(what, move || (link.flush(limit), link));
+        (flushed, link)
+    };
+    let (nothing_waits, link) = flush(link, "nothing waits", LONG);
+    assert!(nothing_waits);
+    // The app reads nothing, so in the end the engine cannot get rid of its news.
+    let text = Text::new("x".repeat(4000))?;
+    let (file, reason) = (None, None);
+    let event = Event::Problem { file, text, reason };
+    while link.tell(event.clone()).is_ok() {}
+    let short = Duration::from_millis(50);
+    let (read, link) = flush(link, "nobody reads", short);
+    assert!(!read);
+    let reader = thread::spawn(move || all_said(&app.messages).len());
+    let (read, link) = flush(link, "the app reads", LONG);
+    assert!(read);
+    in_time("the goodbye", move || drop(link));
+    assert!(finish("the app reads as far as the goodbye", reader) > 1);
     Ok(())
 }

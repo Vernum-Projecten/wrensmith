@@ -1,0 +1,357 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! What a glTF model asks for, before Bevy makes anything of it.
+//!
+//! The numbers in such a file can stand for far more than its size: a part that stands in many
+//! places, values that no data stands behind, one picture for many textures. Bevy believes them.
+
+#[cfg(test)]
+mod tests;
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use bevy::gltf::gltf::Glb;
+use bevy::gltf::gltf::json::accessor::{Accessor, ComponentType, Type};
+use bevy::gltf::gltf::json::mesh::{Primitive, Semantic};
+use bevy::gltf::gltf::json::validation::Checked;
+use bevy::gltf::gltf::json::{Index, Root, deserialize};
+use percent_encoding::percent_decode_str;
+
+use super::limits::{Beyond, MEBIBYTE};
+use super::picture::check_picture;
+
+/// The deepest that the parts of a model stand inside each other. Bevy calls itself for each one.
+const DEEPEST: usize = 256;
+
+/// The most that a whole model unpacks to, 8 GiB. That is a hundred textures of 4096 by 4096 with
+/// room for shapes, and more than most graphics cards hold.
+const LARGEST_MODEL: u64 = 8192 * MEBIBYTE;
+
+/// The most that values without data of their own take, 256 MiB. A model may say that everything
+/// is zero but for a few values, which is meant for small changes of a shape.
+const MOST_WITHOUT_DATA: u64 = 256 * MEBIBYTE;
+
+/// About what a part takes in the world, in the scene that Bevy makes and on the way to the
+/// graphics card, 4 KiB.
+const ONE_PART: u64 = 4096;
+
+/// What a change of a shape takes for each of its points. Bevy keeps nine numbers of four bytes,
+/// also for the ones that the file leaves out.
+const ONE_CHANGE: u64 = 36;
+
+/// The files beside the model.
+pub(super) trait Beside {
+    /// Returns how large a file is, if it can be found.
+    fn size(&self, name: &str) -> Option<u64>;
+    /// Reads a file.
+    fn read(&self, name: &str) -> Option<Vec<u8>>;
+}
+
+/// What a model takes.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct Sizes {
+    /// The data in it and beside it, which its reader holds until it is done.
+    pub(super) data: u64,
+    /// The things, shapes and pictures that are made of it.
+    pub(super) made: u64,
+}
+
+/// Refuses a model that asks for too much.
+///
+/// Every file comes here, because the settings beside it can call any file a model. What is no
+/// model, or a broken one, is for its reader to judge.
+pub(super) fn check_model(
+    bytes: &[u8],
+    longest: u32,
+    beside: &impl Beside,
+) -> Result<Sizes, Beyond> {
+    let binary = Glb::from_slice(bytes).ok();
+    let text = binary.as_ref().map_or(bytes, |binary| &*binary.json);
+    if text.trim_ascii_start().first() != Some(&b'{') {
+        return Ok(Sizes::default());
+    }
+    // The same reader as in Bevy, so both see the same model.
+    let Ok(root) = deserialize::from_slice::<Root>(text) else {
+        return Ok(Sizes::default());
+    };
+    let data = binary.as_ref().and_then(|binary| binary.bin.as_deref());
+    let model = Model { root, data, beside };
+    let parts = model.check_tree()?.saturating_mul(ONE_PART);
+    let sizes = Sizes {
+        data: model.check_buffers()?,
+        made: [parts, model.check_values()?, model.check_pictures(longest)?]
+            .into_iter()
+            .fold(0, u64::saturating_add),
+    };
+    if sizes.data.saturating_add(sizes.made) > LARGEST_MODEL {
+        return Err(Beyond::Model {
+            most: LARGEST_MODEL,
+        });
+    }
+    Ok(sizes)
+}
+
+/// It counts more than its data holds.
+const MISFIT: Beyond = Beyond::ModelMisfit {
+    most: LARGEST_MODEL,
+};
+
+struct Model<'a, B> {
+    root: Root,
+    /// The data in the same file, which only a `.glb` file has.
+    data: Option<&'a [u8]>,
+    beside: &'a B,
+}
+
+impl<B: Beside> Model<'_, B> {
+    /// Checks that each part stands in one place, as glTF asks for, and not too deep. Returns how
+    /// many parts all scenes of the model make.
+    fn check_tree(&self) -> Result<u64, Beyond> {
+        let nodes = &self.root.nodes;
+        let children = |node: usize| {
+            let children = nodes.get(node).and_then(|node| node.children.as_ref());
+            let children = children.into_iter().flatten().map(Index::value);
+            children.filter(|child| *child < nodes.len())
+        };
+        let mut is_inside = vec![false; nodes.len()];
+        for child in (0..nodes.len()).flat_map(children) {
+            if let Some(is_inside) = is_inside.get_mut(child)
+                && std::mem::replace(is_inside, true)
+            {
+                return Err(Beyond::NoTree);
+            }
+        }
+        // With one place for each, every part comes once. A circle has no part outside.
+        let outside = is_inside.iter().enumerate();
+        let outside = outside.filter_map(|(node, inside)| (!inside).then_some(node));
+        let mut order: Vec<usize> = outside.collect();
+        let (mut start, mut depth) = (0, 0_usize);
+        while start < order.len() {
+            depth = depth.saturating_add(1);
+            if depth > DEEPEST {
+                return Err(Beyond::Depth { most: DEEPEST });
+            }
+            let level = order.get(start..).unwrap_or_default();
+            let below: Vec<usize> = level.iter().copied().flat_map(children).collect();
+            start = order.len();
+            order.extend(below);
+        }
+        if order.len() < nodes.len() {
+            return Err(Beyond::NoTree);
+        }
+        let mut parts = vec![0_u64; nodes.len()];
+        for node in order.into_iter().rev() {
+            let below = children(node).filter_map(|child| parts.get(child));
+            let below = below.copied().fold(0, u64::saturating_add);
+            if let Some(parts) = parts.get_mut(node) {
+                *parts = below.saturating_add(self.parts_of(node));
+            }
+        }
+        let mut all = 0_u64;
+        for scene in &self.root.scenes {
+            let mut seen = BTreeSet::new();
+            for root in scene.nodes.iter().map(Index::value) {
+                if is_inside.get(root) == Some(&true) || !seen.insert(root) {
+                    return Err(Beyond::NoTree);
+                }
+                all = all.saturating_add(parts.get(root).copied().unwrap_or(0));
+            }
+        }
+        Ok(all)
+    }
+
+    /// Returns how many things Bevy makes for a node: one for itself and one for each piece of its
+    /// shape.
+    fn parts_of(&self, node: usize) -> u64 {
+        let shape = self.root.nodes.get(node).and_then(|node| node.mesh);
+        let shape = shape.and_then(|shape| self.root.get(shape));
+        shape.map_or(1, |shape| length(&shape.primitives).saturating_add(1))
+    }
+
+    /// Returns how much the data takes. Bevy reads a file again for each buffer that names it.
+    fn check_buffers(&self) -> Result<u64, Beyond> {
+        let mut all = 0_u64;
+        for buffer in &self.root.buffers {
+            let real = match buffer.uri.as_deref().map(Source::of) {
+                None => self.data.map(length),
+                Some(Source::Here(bytes)) => bytes.as_deref().map(length),
+                Some(Source::Beside(name)) => self.beside.size(&name),
+            };
+            // Its reader says when a file is missing.
+            if real.is_some_and(|real| real < buffer.byte_length.0) {
+                return Err(MISFIT);
+            }
+            all = all.saturating_add(real.unwrap_or(0));
+        }
+        for view in &self.root.buffer_views {
+            let start = view.byte_offset.map_or(0, |start| start.0);
+            let end = start.saturating_add(view.byte_length.0);
+            let buffer = self.root.get(view.buffer);
+            if buffer.is_some_and(|buffer| end > buffer.byte_length.0) {
+                return Err(MISFIT);
+            }
+        }
+        Ok(all)
+    }
+
+    /// Returns how much memory all shapes, movements and skins take.
+    fn check_values(&self) -> Result<u64, Beyond> {
+        let mut without_data = 0_u64;
+        for accessor in &self.root.accessors {
+            let (count, one) = (accessor.count.0, size_of_one(accessor));
+            let sparse = accessor.sparse.as_ref().map_or(0, |sparse| sparse.count.0);
+            if sparse > count {
+                return Err(MISFIT);
+            }
+            let view = accessor.buffer_view.and_then(|view| self.root.get(view));
+            let Some(view) = view else {
+                without_data = without_data.saturating_add(count.saturating_mul(one));
+                continue;
+            };
+            let step = view.byte_stride.map(|step| u64::try_from(step.0));
+            let step = step.and_then(Result::ok).unwrap_or(one);
+            let start = accessor.byte_offset.map_or(0, |start| start.0);
+            let last = count.saturating_sub(1).saturating_mul(step);
+            let end = start.saturating_add(last).saturating_add(one);
+            // Without a step every value would be the same few bytes.
+            if count > 0 && (end > view.byte_length.0 || step < one) {
+                return Err(MISFIT);
+            }
+        }
+        if without_data > MOST_WITHOUT_DATA {
+            return Err(Beyond::Model {
+                most: MOST_WITHOUT_DATA,
+            });
+        }
+        // Bevy reads the values again for each part that names them.
+        let shapes = self.root.meshes.iter().flat_map(|mesh| &mesh.primitives);
+        let shapes = shapes.map(|shape| self.size_of_shape(shape));
+        let samplers = self.root.animations.iter();
+        let samplers = samplers.flat_map(|animation| &animation.samplers);
+        let samplers = samplers.flat_map(|sampler| [sampler.input, sampler.output]);
+        let skins = self.root.skins.iter();
+        let skins = skins.filter_map(|skin| skin.inverse_bind_matrices);
+        let others = samplers.chain(skins).map(|values| self.size_of(values));
+        Ok(shapes.chain(others).fold(0, u64::saturating_add))
+    }
+
+    fn size_of(&self, values: Index<Accessor>) -> u64 {
+        let accessor = self.root.get(values);
+        accessor.map_or(0, |accessor| {
+            accessor.count.0.saturating_mul(size_of_one(accessor))
+        })
+    }
+
+    fn size_of_shape(&self, shape: &Primitive) -> u64 {
+        let values = shape.attributes.values().chain(&shape.indices);
+        let values = values.map(|values| self.size_of(*values));
+        let points = shape.attributes.get(&Checked::Valid(Semantic::Positions));
+        let points = points.and_then(|points| self.root.get(*points));
+        let changes = shape.targets.as_ref().map_or(0, |changes| length(changes));
+        let changes = changes
+            .saturating_mul(points.map_or(0, |points| points.count.0))
+            .saturating_mul(ONE_CHANGE);
+        values.fold(changes, u64::saturating_add)
+    }
+
+    /// Returns how much the pictures inside the model unpack to. Bevy unpacks one again for each
+    /// texture that shows it. A picture in a file of its own is checked when that file is read.
+    fn check_pictures(&self, longest: u32) -> Result<u64, Beyond> {
+        let mut shown: BTreeMap<usize, u64> = BTreeMap::new();
+        for texture in &self.root.textures {
+            let times = shown.entry(texture.source.value()).or_default();
+            *times = times.saturating_add(1);
+        }
+        // By buffer, so that each one is read once and only one at a time is in memory.
+        let mut inside: BTreeMap<usize, Vec<(usize, usize, u64)>> = BTreeMap::new();
+        let mut all = 0_u64;
+        for (at, picture) in self.root.images.iter().enumerate() {
+            let times = shown.get(&at).copied().unwrap_or(0);
+            if let Some(Source::Here(Some(bytes))) = picture.uri.as_deref().map(Source::of) {
+                let unpacked = check_picture(&bytes, longest)?;
+                all = all.saturating_add(unpacked.saturating_mul(times));
+            }
+            let view = picture.buffer_view.and_then(|view| self.root.get(view));
+            if let Some(view) = view {
+                let start = view.byte_offset.map_or(0, |start| start.0);
+                let end = start.saturating_add(view.byte_length.0);
+                if let (Ok(start), Ok(end)) = (usize::try_from(start), usize::try_from(end)) {
+                    let inside = inside.entry(view.buffer.value()).or_default();
+                    inside.push((start, end, times));
+                }
+            }
+        }
+        for (buffer, pictures) in inside {
+            let Some(bytes) = self.bytes_of(buffer) else {
+                continue;
+            };
+            for (start, end, times) in pictures {
+                let picture = bytes.get(start..end).unwrap_or_default();
+                let unpacked = check_picture(picture, longest)?;
+                all = all.saturating_add(unpacked.saturating_mul(times));
+            }
+        }
+        Ok(all)
+    }
+
+    fn bytes_of(&self, buffer: usize) -> Option<Cow<'_, [u8]>> {
+        let uri = self.root.buffers.get(buffer)?.uri.as_deref();
+        match uri.map(Source::of) {
+            None => self.data.map(Cow::Borrowed),
+            Some(Source::Here(bytes)) => bytes.map(Cow::Owned),
+            Some(Source::Beside(name)) => self.beside.read(&name).map(Cow::Owned),
+        }
+    }
+}
+
+/// Returns the bytes of one value.
+fn size_of_one(accessor: &Accessor) -> u64 {
+    let number = match &accessor.component_type {
+        Checked::Valid(kind) => match kind.0 {
+            ComponentType::I8 | ComponentType::U8 => 1,
+            ComponentType::I16 | ComponentType::U16 => 2,
+            ComponentType::U32 | ComponentType::F32 => 4,
+        },
+        Checked::Invalid => 4,
+    };
+    let numbers = match &accessor.type_ {
+        Checked::Valid(Type::Scalar) => 1,
+        Checked::Valid(Type::Vec2) => 2,
+        Checked::Valid(Type::Vec3) => 3,
+        Checked::Valid(Type::Vec4 | Type::Mat2) => 4,
+        Checked::Valid(Type::Mat3) => 9,
+        Checked::Valid(Type::Mat4) | Checked::Invalid => 16,
+    };
+    number * numbers
+}
+
+/// Where the data of a buffer or a picture is.
+enum Source {
+    /// In the text of the model, if it can be read.
+    Here(Option<Vec<u8>>),
+    /// In a file with this name.
+    Beside(String),
+}
+
+impl Source {
+    fn of(uri: &str) -> Self {
+        let uri = percent_decode_str(uri).decode_utf8_lossy();
+        let inside = uri.strip_prefix("data:");
+        let Some((about, text)) = inside.and_then(|data| data.split_once(',')) else {
+            return Self::Beside(uri.into_owned());
+        };
+        Self::Here(if about.ends_with(";base64") {
+            STANDARD.decode(text).ok()
+        } else {
+            Some(text.as_bytes().to_owned())
+        })
+    }
+}
+
+fn length<T>(list: &[T]) -> u64 {
+    u64::try_from(list.len()).unwrap_or(u64::MAX)
+}

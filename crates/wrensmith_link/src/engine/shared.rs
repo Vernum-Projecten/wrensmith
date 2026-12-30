@@ -3,19 +3,19 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use semver::Version;
 use serde::Serialize;
 
-use super::Gone;
+use super::{Ended, Gone};
 use crate::alarm::Alarm;
 use crate::app::MOST_QUESTIONS;
 use crate::channel::Stream;
 use crate::message::{AnyQuestion, Event, Input, InputNumber, Leaving, Refusal};
 use crate::picture::Numbered;
-use crate::queue::Queue;
+use crate::queue::{Next, Queue};
 use crate::wire::{Rubbish, write_body};
 
 /// The most messages that wait for the main loop. After that, the app has to wait.
@@ -49,15 +49,25 @@ pub(super) enum Incoming {
         number: InputNumber,
     },
     Ping(u64),
+    /// Something else happened that the main loop has to look at.
+    Woken,
     Gone(Gone),
 }
 
 /// What goes to the app.
 pub(super) enum Outgoing {
-    Answer { number: u64, answer: Box<dyn Body> },
-    Refusal { number: u64, refusal: Refusal },
+    Answer {
+        number: u64,
+        answer: Box<dyn Body>,
+    },
+    Refusal {
+        number: u64,
+        refusal: Refusal,
+    },
     Event(Event),
     Pong(u64),
+    /// Goes nowhere. The writer closes it when everything before it is out.
+    Mark(Arc<Queue<()>>),
     Goodbye(Leaving),
 }
 
@@ -84,7 +94,27 @@ pub(crate) struct Shared {
     pub(super) last_picture: AtomicU64,
     /// Closed when the last message was written.
     pub(super) written: Queue<()>,
+    /// Whether [`Incoming::Woken`] is in the inbox.
+    woken: AtomicBool,
+    pub(super) over: Over,
     open: Mutex<BTreeMap<u64, Arc<AtomicBool>>>,
+}
+
+/// Knows who ended the connection.
+#[derive(Default)]
+pub(super) struct Over {
+    pub(super) how: Mutex<Option<Ended>>,
+    pub(super) changed: Condvar,
+}
+
+impl Over {
+    /// Notes the end. The first one counts.
+    pub(super) fn note(&self, by: Ended) {
+        let mut how = self.how.lock().unwrap_or_else(PoisonError::into_inner);
+        how.get_or_insert(by);
+        drop(how);
+        self.changed.notify_all();
+    }
 }
 
 impl Shared {
@@ -97,12 +127,26 @@ impl Shared {
             pictures: Queue::new(1),
             last_picture: AtomicU64::new(0),
             written: Queue::new(1),
+            woken: AtomicBool::new(false),
+            over: Over::default(),
             open: Mutex::new(BTreeMap::new()),
         }
     }
 
     fn open(&self) -> MutexGuard<'_, BTreeMap<u64, Arc<AtomicBool>>> {
         self.open.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Lets the main loop come round now.
+    pub(super) fn wake(&self) {
+        if !self.woken.swap(true, Ordering::AcqRel) {
+            self.inbox.put_always(Incoming::Woken);
+        }
+    }
+
+    /// Notes that the main loop came round. From here on it can be woken again.
+    pub(super) fn is_awake(&self) {
+        self.woken.store(false, Ordering::Release);
     }
 
     /// Notes a question, and returns what says whether it was taken back.
@@ -132,8 +176,16 @@ impl Shared {
         self.outbox.put_always(answer);
     }
 
+    /// Waits until everything that was said so far is with the app. Returns whether it is.
+    pub(super) fn flush(&self, limit: Duration) -> bool {
+        let mark = Arc::new(Queue::new(1));
+        self.outbox.put_always(Outgoing::Mark(Arc::clone(&mark)));
+        matches!(mark.take_within(limit), Next::Item(()))
+    }
+
     /// Says goodbye, and waits until that is written.
     pub(super) fn leave(&self, why: Leaving, limit: Duration) {
+        self.over.note(Ended::ByTheEngine);
         self.pictures.close();
         self.outbox.put_always(Outgoing::Goodbye(why));
         self.outbox.close();
@@ -143,6 +195,7 @@ impl Shared {
 
     /// Ends the connection as it is.
     pub(super) fn give_up(&self) {
+        self.over.note(Ended::ByTheEngine);
         self.alarm.close();
         self.outbox.close();
         self.pictures.close();
@@ -152,6 +205,7 @@ impl Shared {
 
     /// Tells the main loop that the app is gone.
     pub(super) fn end(&self, how: Gone) {
+        self.over.note(Ended::ByTheApp);
         self.inbox.put_always(Incoming::Gone(how));
         self.inbox.close();
         self.outbox.close();

@@ -101,6 +101,8 @@ mod awake;
 pub mod channel;
 pub mod engine;
 mod handshake;
+#[cfg(test)]
+mod in_time;
 pub mod message;
 mod picture;
 mod queue;

@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Measures the real engine, and saves the pictures that it makes.
+//!
+//! ```text
+//! WRENSMITH_PICTURES=<folder> cargo test --release -p wrensmith_engine --test it -- \
+//!     --ignored --nocapture measure::
+//! ```
+//!
+//! The numbers belong to the computer, so it does not judge them.
+
+use std::env;
+use std::fs;
+use std::path::Path;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bevy::asset::RenderAssetUsages;
+use bevy::image::Image;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use wrensmith_link::app::Picture;
+use wrensmith_link::message::{End, Input, Key, NamedKey};
+
+use crate::ENGINE;
+use crate::app_side::{LONG, Outcome, Running, SETTLES, is_red, middle, press, start, view};
+use crate::project::{Project, deep_scene, flat_scene, write_cube};
+
+const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
+
+#[test]
+#[ignore = "it takes minutes and has nothing to fail for"]
+fn the_engine_on_this_computer() -> Outcome {
+    let folder = env::var_os("WRENSMITH_PICTURES").ok_or("where do the pictures go?")?;
+    let folder = Path::new(&folder);
+    fs::create_dir_all(folder)?;
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.3, 0.1])?;
+    project.write("assets/deep.bsn", deep_scene(400)?)?;
+    project.write("assets/many.bsn", deep_scene(5000)?)?;
+    project.write("assets/flat.bsn", flat_scene([0.1, 0.7, 0.3]))?;
+    first_pictures(&project)?;
+    let running = start(ENGINE)?;
+    running.open(&project)?;
+    for (width, height) in SIZES {
+        for scene in ["deep", "many"] {
+            running.engine.input(view(width, height, 2.0));
+            running.load(&format!("assets/{scene}.bsn"))?;
+            save(
+                &running,
+                &folder.join(format!("{scene}-{width}x{height}.png")),
+            )?;
+            println!("\n{scene}, {width} by {height}");
+            measure(&running)?;
+        }
+    }
+    running.engine.input(view(640, 400, 1.0));
+    running.load("assets/flat.bsn")?;
+    save(&running, &folder.join("flat-640x400.png"))?;
+    running.engine.ask(End {}, LONG).wait()?;
+    Ok(())
+}
+
+/// From the start of the process to a whole picture of a scene. The checks print it on each system.
+#[test]
+#[ignore = "it has nothing to fail for"]
+fn the_first_whole_picture() -> Outcome {
+    let project = Project::new()?;
+    write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
+    project.write("assets/deep.bsn", deep_scene(9)?)?;
+    for number in 1..=2 {
+        let began = Instant::now();
+        let running = start(ENGINE)?;
+        let size = running.engine.input(view(320, 200, 1.0));
+        running.open(&project)?;
+        running.load("assets/deep.bsn")?;
+        running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+        let scene = began.elapsed();
+        running.settle();
+        // It settles for a moment after the last picture.
+        let whole = began.elapsed().saturating_sub(SETTLES);
+        println!("start {number}: the scene after {scene:.1?}, whole after {whole:.1?}");
+    }
+    Ok(())
+}
+
+/// Measures from the start of the process, ten times.
+fn first_pictures(project: &Project) -> Outcome {
+    let (mut joined, mut empty, mut scene) = (Vec::new(), Vec::new(), Vec::new());
+    for _ in 0..10 {
+        let began = Instant::now();
+        let running = start(ENGINE)?;
+        joined.push(began.elapsed());
+        let first = running.engine.input(view(1280, 800, 2.0));
+        running.wait_for_picture(first, |_| true)?;
+        empty.push(began.elapsed());
+        running.open(project)?;
+        running.load("assets/deep.bsn")?;
+        running.wait_for_picture(first, |picture| red_parts(picture) > 1000)?;
+        scene.push(began.elapsed());
+    }
+    println!("from the start of the process, the middle one and the slowest of 10");
+    println!("  the engine is in       {}", spread(&mut joined));
+    println!("  an empty picture       {}", spread(&mut empty));
+    println!("  a picture of the scene {}", spread(&mut scene));
+    Ok(())
+}
+
+fn red_parts(picture: &Picture) -> usize {
+    let is_red = |pixel: &&[u8]| matches!(pixel, [blue, _, red, _] if *red > 60 && *blue < red / 2);
+    picture.pixels().chunks(4).filter(is_red).count()
+}
+
+fn measure(running: &Running) -> Outcome {
+    running.settle();
+    let still = processor(running, Duration::from_secs(5), |_| {});
+    println!("  processor, still       {still}");
+    let mut times = Vec::new();
+    for number in 0..200_u8 {
+        let sent = Instant::now();
+        let input = running.engine.input(press(number % 2 == 0));
+        running.wait_for_picture(input, |_| true)?;
+        times.push(sent.elapsed());
+        thread::sleep(Duration::from_millis(20));
+    }
+    println!("  input to picture       {}", spread(&mut times));
+    // Sixty inputs a second, each of which asks for a picture.
+    let mut pictures = 0.0_f64;
+    let moving = processor(running, Duration::from_secs(5), |running| {
+        let key = Key::Named(NamedKey::Space);
+        let again = true;
+        running.engine.input(Input::Key {
+            key,
+            down: true,
+            again,
+        });
+        let next = Instant::now() + Duration::from_micros(16_667);
+        while Instant::now() < next {
+            pictures += f64::from(running.engine.picture().is_some());
+            thread::sleep(Duration::from_micros(500));
+        }
+    });
+    println!(
+        "  processor, moving      {moving}, {:.0} pictures a second",
+        pictures / 5.0
+    );
+    println!("  memory                 {}", ps(running, "rss=")?);
+    Ok(())
+}
+
+/// Returns how much of one core the engine uses during this time.
+fn processor(running: &Running, during: Duration, mut each: impl FnMut(&Running)) -> String {
+    let used = || ps(running, "time=").map_or(f64::NAN, |time| seconds(&time));
+    let (before, start) = (used(), Instant::now());
+    while start.elapsed() < during {
+        each(running);
+        thread::sleep(Duration::from_millis(1));
+    }
+    let share = (used() - before) / start.elapsed().as_secs_f64() * 100.0;
+    format!("{share:.1}% of one core")
+}
+
+/// Asks the system about the process of the engine. Windows has no `ps`.
+#[expect(clippy::disallowed_types, reason = "a measurement asks the system")]
+fn ps(running: &Running, what: &str) -> Outcome<String> {
+    let id = running.process.child.id().to_string();
+    let answer = std::process::Command::new("ps")
+        .args(["-o", what, "-p", &id])
+        .output()?;
+    Ok(String::from_utf8(answer.stdout)?.trim().to_owned())
+}
+
+/// Reads a time such as `1:02.34`.
+fn seconds(time: &str) -> f64 {
+    time.split(':')
+        .filter_map(|part| part.parse::<f64>().ok())
+        .fold(0.0, |all, part| all * 60.0 + part)
+}
+
+fn spread(times: &mut [Duration]) -> String {
+    times.sort_unstable();
+    let at = |share: usize| times.get((times.len() * share).div_ceil(100).max(1) - 1);
+    format!(
+        "{:.1?}, {:.1?} for the slowest 5%, {:.1?} at most",
+        at(50).copied().unwrap_or_default(),
+        at(95).copied().unwrap_or_default(),
+        times.last().copied().unwrap_or_default()
+    )
+}
+
+/// Saves the picture when nothing changes any more.
+fn save(running: &Running, file: &Path) -> Outcome {
+    running.settle();
+    let input = running.engine.input(press(false));
+    let picture = running.wait_for_picture(input, |_| true)?;
+    let size = Extent3d {
+        width: picture.size().width(),
+        height: picture.size().height(),
+        depth_or_array_layers: 1,
+    };
+    let format = TextureFormat::Bgra8UnormSrgb;
+    let usage = RenderAssetUsages::default();
+    let dimension = TextureDimension::D2;
+    let image = Image::new(size, dimension, picture.into_pixels(), format, usage);
+    image.try_into_dynamic()?.save(file)?;
+    Ok(())
+}

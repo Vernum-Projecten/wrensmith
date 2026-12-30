@@ -182,7 +182,10 @@ fn what_the_engine_tells_arrives_in_order() -> Outcome {
         engine.input(Input::Text { text });
     }
     for expected in &texts {
-        let News::Event(Event::Problem { text, file: None }) = hear(&engine)? else {
+        let News::Event(Event::Problem {
+            text, file: None, ..
+        }) = hear(&engine)?
+        else {
             return Err("a problem".into());
         };
         assert_eq!(text.as_str(), expected);

@@ -76,9 +76,7 @@ fn play() -> Outcome {
                         project = Some(root);
                         reply.give(Done::new());
                     }
-                    Err(error) => reply.refuse(Refusal::ProjectNotReadable {
-                        problem: Text::shortened(&error.to_string()),
-                    }),
+                    Err(error) => reply.refuse(not_readable(&error)),
                 }
             }
             FromApp::Asked(Asked::CloseProject(_, reply)) => {
@@ -145,7 +143,11 @@ fn play() -> Outcome {
                         link.leave(Leaving::NoGraphics);
                         return Ok(());
                     }
-                    Input::Text { text } => link.tell(Event::Problem { file: None, text })?,
+                    Input::Text { text } => link.tell(Event::Problem {
+                        file: None,
+                        text,
+                        reason: None,
+                    })?,
                     _ => link.show(drawing(size, number)?),
                 }
             }
@@ -297,5 +299,12 @@ pub(crate) fn within<T>(limit: Duration, wait: impl Future<Output = T>) -> Optio
         }
         let left = limit.checked_sub(start.elapsed())?;
         thread::park_timeout(left);
+    }
+}
+
+fn not_readable(error: &dyn std::error::Error) -> Refusal {
+    Refusal::ProjectNotReadable {
+        problem: Text::shortened(&error.to_string()),
+        reason: None,
     }
 }

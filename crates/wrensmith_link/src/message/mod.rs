@@ -30,6 +30,7 @@ mod key;
 mod path;
 mod place;
 mod question;
+mod reason;
 mod refusal;
 #[cfg(test)]
 mod tests;
@@ -45,6 +46,7 @@ pub(crate) use question::{AnyQuestion, reply_to};
 pub use question::{
     Asked, CloseProject, CloseScene, Done, End, LoadScene, OpenProject, QUESTIONS, Question,
 };
+pub use reason::{Reason, ReasonCode};
 pub use refusal::Refusal;
 pub use text::{Text, TextTooLong};
 pub use view::{MOST_PIXELS, PixelSize, Point, ViewSize};
