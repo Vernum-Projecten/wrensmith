@@ -475,7 +475,7 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
 window and prints every registered type. It is on the branch
-[`test/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/test/bevy-values/spikes/bevy-values).
+[`spike/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/spike/bevy-values/spikes/bevy-values).
 
 - 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
   components.

@@ -32,19 +32,19 @@ decide() {
       *) rust=1 bevy=1 engine=1 ;;
     esac
   done
-  if [ "$any" = 0 ]; then rust=1 bevy=1 engine=1; fi
-  if [ "$rust" = 1 ]; then echo "rust=true"; else echo "rust=false"; fi
-  if [ "$bevy" = 1 ]; then echo "bevy=true"; else echo "bevy=false"; fi
-  if [ "$engine" = 1 ]; then echo "engine=true"; else echo "engine=false"; fi
+  if [[ "$any" = 0 ]]; then rust=1 bevy=1 engine=1; fi
+  if [[ "$rust" = 1 ]]; then echo "rust=true"; else echo "rust=false"; fi
+  if [[ "$bevy" = 1 ]]; then echo "bevy=true"; else echo "bevy=false"; fi
+  if [[ "$engine" = 1 ]]; then echo "engine=true"; else echo "engine=false"; fi
 }
 
-if [ "${1:-}" = "--self-test" ]; then
+if [[ "${1:-}" = "--self-test" ]]; then
   expect() {
     local rust="$1" bevy="$2" engine="$3" got want
     shift 3
     want="$(printf 'rust=%s\nbevy=%s\nengine=%s' "$rust" "$bevy" "$engine")"
     got="$(printf '%s\n' "$@" | decide)"
-    [ "$got" = "$want" ] || { echo "self-test: $* gave $got" >&2; exit 1; }
+    [[ "$got" = "$want" ]] || { echo "self-test: $* gave $got" >&2; exit 1; }
   }
   expect false false false docs/roadmap.md site/index.html README.md
   expect true false false docs/roadmap.md crates/wrensmith/src/lib.rs
@@ -60,7 +60,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect false false false data/gpui-kit/pages.txt scripts/checks/gpui-kit-pages.sh
   expect true true true .github/workflows/ci.yml
   expect true true true something/new.txt
-  [ "$(decide < /dev/null)" = "$(printf 'rust=true\nbevy=true\nengine=true')" ] ||
+  [[ "$(decide < /dev/null)" = "$(printf 'rust=true\nbevy=true\nengine=true')" ]] ||
     { echo "self-test: no files" >&2; exit 1; }
   echo "changed: self-test passed"
   exit 0

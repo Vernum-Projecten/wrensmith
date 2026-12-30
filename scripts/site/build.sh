@@ -13,12 +13,12 @@ repo="https://github.com/Vernum-Projecten/wrensmith/blob/main"
 missing=0
 while IFS= read -r file; do
   name="${file#docs/}"
-  if [ "$name" != "SUMMARY.md" ] && ! grep -qF "]($name)" "$root/docs/SUMMARY.md"; then
+  if [[ "$name" != "SUMMARY.md" ]] && ! grep -qF "]($name)" "$root/docs/SUMMARY.md"; then
     echo "docs/SUMMARY.md does not name $name" >&2
     missing=1
   fi
 done < <(cd "$root" && git ls-files --cached --others --exclude-standard 'docs/*.md')
-[ "$missing" -eq 0 ] || exit 1
+[[ "$missing" -eq 0 ]] || exit 1
 
 cp -R "$root/docs" "$work/docs"
 cp "$root/site/book/book.toml" "$root/site/book/wrensmith.css" "$work/"
