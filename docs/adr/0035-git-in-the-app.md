@@ -67,6 +67,9 @@ to sign in to GitHub and GitLab.
       tells it, unless that commit ends after our last look. Ours stays in the history and its files on the
       disk. Only a lock on the index would prevent it, for as long as all hooks run, and it would stay when
       the app is killed.
+    - A guard against malware can hold up every move of a file. So a folder in which every file goes for good
+      moves in one step, and the others move side by side. What somebody made in that folder in the last
+      moment goes back. A folder to which a file comes back stays, because a terminal can be open in it.
     - Leaving a merge or a rebase is one command of Git that writes over files. The app compares right before
       it, and what is written in that short moment can be lost.
     - Everything that comes back is written into that folder first. A full disk and a filter that fails show
@@ -84,6 +87,43 @@ to sign in to GitHub and GitLab.
       through a link. The app deletes nothing there, so a second crash loses nothing either.
     - The person sees each file that goes, also ones that nobody chose, as in a folder that has the place of a
       file. A file on another disk inside the project is not thrown away, because moving it is not one step.
+17. **Every state that Git can be in has a way on.** The app goes on with a merge, a rebase, patches and
+    picked commits, or leaves them. A bisect goes on in a terminal, and the app can leave it.
+    - A conflict from a stash belongs to nothing that goes on. Its files are committed or thrown away one by
+      one, and Git keeps the stash.
+    - No file with the marks of a conflict is committed without a question. The app reads the version that the
+      commit gets, which can be another one in the index than on the disk.
+    - Leaving names every commit that no branch, tag or server has afterwards, also those that the person made
+      in between. A new one after the question stops it. Git itself does not go back over a commit that was
+      made in between, and says that all went well. The app goes back after the yes, and looks afterwards
+      whether it is there. For patches only Git knows the way, so there the commits stay.
+    - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
+      and also after `git reset --hard`. The app makes such a commit by itself only when nothing was
+      committed since Git looked last (`sequencer/abort-safety`, and `rewritten-list` in a rebase). It goes on
+      by itself when the commit is certainly there: made in the app, or by the same author at the same second
+      and after Git began with it. A title or an author alone proves nothing, because an AI tool can make
+      several commits in one second with one title.
+    - In all other cases the app asks whether the step is done, and shows its commit
+      (`Problem::IsItDone`). Making it a second time could undo what the person decided, and passing over it
+      could lose it. So there is one more question after a commit in a terminal with a message of its own, and
+      after `git reset --hard` in a conflict of a rebase.
+    - After a kill, the changes of a step can lie in the files or the index. Git goes on only without them, so
+      the app names them (`Problem::HasChanges`). When they are thrown away, the app makes the step again.
+      Git 2.34 that was ended in the last moment of a rebase cannot end it any more. Leaving works, and the
+      branch is as it was before.
+    - Another program can commit in the moment in which Git goes back. That commit is on no branch then.
+      `leave` returns it, so the person can make a branch for it.
+    - With a conflict in `.gitmodules`, the question about trust reads what both sides name, and the settings
+      for submodules come from both versions in the index. A mark that is part of a value still stops it, and so does
+      a list where nobody knows what Git reads.
+    - A Git that is ended hard leaves its lock, such as `index.lock`, and then every later command says that
+      another Git works there. The app never removes a lock by itself. It shows the file with its age, and
+      offers to remove it when the Git that made it is gone. Our commands set `core.lockfilePid`, so a Git that
+      knows it (2.54 does, and 2.34 does not) writes its number beside the lock. Without that number, the offer
+      comes only when the lock is older than a minute and no Git runs on this computer, as Git itself advises.
+      The app cannot see a Git on another computer or in a virtual machine, so the question says that.
+    - A normal end of the app waits for a step that would leave files of two versions. When the app is killed
+      in a switch, both kinds of files stay, and the app shows them as changes.
 
 The order: getting a project, commits, branches, pull and push in phase 1. History, stash, LFS
 and lists of projects in phase 2. Merging and pull requests in phase 3.

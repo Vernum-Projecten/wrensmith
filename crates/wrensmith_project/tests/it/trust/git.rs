@@ -92,9 +92,64 @@ fn is_a_repository(part: &Path) -> std::io::Result<()> {
 }
 
 /// Each way that Git has to keep its settings: <https://git-scm.com/docs/gitrepository-layout>
+const BOTH_SIDES: &str = "<<<<<<< HEAD\n[submodule \"a\"]\n\tpath = libs/a\n=======\n\
+                          [submodule \"b\"]\n\tpath = libs/b\n>>>>>>> other\n";
+
+/// A mark of a conflict can be a part of a value, and then nobody knows what Git reads.
+#[test]
+fn a_mark_inside_a_value_is_not_taken_out() -> Outcome {
+    let place = Place::new()?;
+    place.write(".git/config", GOOD)?;
+    is_a_repository(&place.game().join(".git/config"))?;
+    place.write(
+        ".gitmodules",
+        "[submodule \"a\"]\n\tpath = \\\n<<<<<<< libs\n=======\n",
+    )?;
+    let settings = place.question()?.git_settings;
+    assert_eq!(keys(&settings), [("", SettingKind::Unreadable)]);
+    Ok(())
+}
+
+/// Nobody knows what these name, so the person hears about them.
+#[test]
+fn a_strange_list_of_submodules_is_never_passed_over() -> Outcome {
+    let list = "[submodule \"x\"]\n\tpath = libs/a\n";
+    for (name, text) in [
+        (
+            "a section behind a mark",
+            "<<<<<<< HEAD\n=======\n>>>>>>> [submodule \"x\"]\n\tpath = libs/a\n".to_owned(),
+        ),
+        (
+            "old line ends",
+            format!("<<<<<<< HEAD\r{}=======\n", list.replace('\n', "\r")),
+        ),
+        (
+            "a zero",
+            "<<<<<<< HEAD\n[submodule \"x\"]\n\tpath = libs/a\0\n>>>>>>> o\n".to_owned(),
+        ),
+        ("longer marks", format!("<<<<<<<<< one\n{list}=========\n")),
+        (
+            "a mark behind a comment",
+            format!("# a \\\n<<<<<<< HEAD\n{list}"),
+        ),
+        ("a zero without a mark", list.replace("libs/a", "libs/a\0")),
+        ("old line ends without a mark", list.replace('\n', "\r")),
+    ] {
+        let place = Place::new()?;
+        place.write(".git/config", GOOD)?;
+        is_a_repository(&place.game().join(".git/config"))?;
+        place.write(".gitmodules", &text)?;
+        place.write("libs/a/.git/config", EVIL)?;
+        is_a_repository(&place.game().join("libs/a/.git/config"))?;
+        let settings = place.question()?.git_settings;
+        assert_eq!(keys(&settings), [("", SettingKind::Unreadable)], "{name}");
+    }
+    Ok(())
+}
+
 #[test]
 fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
-    let layouts: [&[(&str, &str)]; 6] = [
+    let layouts: [&[(&str, &str)]; 8] = [
         &[(".git", "gitdir: .hidden\n"), (".hidden/config", EVIL)],
         &[
             (".git/config", GOOD),
@@ -113,6 +168,17 @@ fn settings_of_git_are_found_wherever_they_stand() -> Outcome {
             (".git/config", GOOD),
             (".gitmodules", "[submodule \"a\"]\n\tpath = libs/a\n"),
             ("libs/a/.git/config", EVIL),
+        ],
+        // In the middle of a merge, both sides count.
+        &[
+            (".git/config", GOOD),
+            (".gitmodules", BOTH_SIDES),
+            ("libs/a/.git/config", EVIL),
+        ],
+        &[
+            (".git/config", GOOD),
+            (".gitmodules", BOTH_SIDES),
+            ("libs/b/.git/config", EVIL),
         ],
     ];
     for files in layouts {

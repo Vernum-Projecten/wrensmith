@@ -225,8 +225,10 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
-| [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Tells that a settings file changed. The `notify-rs` project | One file, `preferences/watch.rs` |
+| [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Begins a watch on files in a test of `wrensmith_process`, because macOS then ends a copy made by `fork`. The app itself does not use it, see below. The `notify-rs` project | One test |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
+| [`libproc`](https://docs.rs/libproc/0.15.0/libproc/) | 0.15.0 | MIT | Says on macOS which signals the app was told to ignore. The engine uses it too. Andrew Mackenzie | One function |
+| [`url`](https://docs.rs/url/2.5.9/url/) | 2.5.9 | MIT or Apache-2.0 | Turns the address that macOS hands over into a path, and reads links in the terminal. The Servo project, and GPUI brings it along | One function in each of two crates |
 | [`sys-locale`](https://docs.rs/sys-locale/0.3.2/sys_locale/) | 0.3.2 | MIT or Apache-2.0 | The language of the system. 1Password | One line |
 | [`winsafe`](https://docs.rs/winsafe/0.0.29/winsafe/) | 0.0.29 | MIT | `AllowSetForegroundWindow` and `MessageBox` without `unsafe` in our code. One person | Two lines |
 | [`objc2-app-kit`](https://docs.rs/objc2-app-kit/0.3.2/objc2_app_kit/), [`objc2-foundation`](https://docs.rs/objc2-foundation/0.3.2/objc2_foundation/), [`objc2`](https://docs.rs/objc2/0.6.5/objc2/) | 0.3.2, 0.3.2, 0.6.5 | MIT; `objc2-app-kit` also Zlib or Apache-2.0 | `NSAlert` without `unsafe` in our code. GPUI has them already, so they add no crate to the build. The `objc2` project | One function in `app/alert.rs` |
@@ -283,8 +285,19 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
     other two we have the calls already.
 - `nohup` starts a program with SIGHUP ignored, and
   [POSIX.1-2024](https://pubs.opengroup.org/onlinepubs/9799919799/functions/exec.html) keeps an
-  ignored signal ignored in a program that is started. Asking the system for it needs `unsafe`
-  code. So we start `/bin/sh`, which inherits the same, and let it send itself the signal.
+  ignored signal ignored in a program that is started. The call for it is `sigaction`, which
+  `nix` 0.32.0 and `signal-hook` 0.4.7 do not offer as safe code. The system also says it about
+  a process: Linux in the line `SigIgn` of
+  [`/proc/self/status`](https://man7.org/linux/man-pages/man5/proc_pid_status.5.html), and macOS
+  in `p_sigignore` of `sysctl` with `KERN_PROC_PID`, which `libproc` 0.15.0 reads with
+  [`kproc_info_raw`](https://docs.rs/libproc/0.15.0/libproc/libproc/proc_pid/fn.kproc_info_raw.html).
+  So nothing has to be started. Tried on macOS 27.2 on 2026-12-30.
+- macOS starts no second process for a folder that somebody opens with the app. It calls
+  [`application(_:open:)`](https://developer.apple.com/documentation/appkit/nsapplicationdelegate/application(_:open:)),
+  which GPUI 0.3.0 passes on with `Application::on_open_urls` as texts such as
+  `file:///Users/ann/My%20game/`. It only does so for an app whose `Info.plist` names folders in
+  [`CFBundleDocumentTypes`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundledocumenttypes),
+  with the type `public.folder`. The package of the app has to have that. Read on 2026-12-30.
 - A panic in the background of GPUI 0.3.0, read in its source on 2026-12-30: macOS and Windows end
   the process, because the panic reaches a function of the system. On Linux only that thread
   ends, and on every system the same holds for a thread that we start.
@@ -846,6 +859,9 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   `notify` 9.0.1 and a load of about 40: of 60 new files, one each quarter of a second, 9 were told
   the first time and 7 the second, up to 4 seconds late. So the list of scenes reads the folders
   itself. Reading the names of 10,000 files took 157 ms at that load.
+- It loses the same with one file, and `notify` asks for no new look then. With a load of 32 to 60, one file changed every 10
+  seconds, 20 times: 3 changes were told in time when it was written in place, and 5 when a new file
+  took its place. So the app looks at the time, the size and the number of its settings files itself.
 - The standard library of Rust 1.101.0 uses `posix_spawn`, also with a folder. It goes back to
   `fork` for `pre_exec`, which `process-wrap` 11.1 and `alacritty_terminal` 0.26 use for the
   session, and on macOS for its own `setsid`, which is not stable either.
@@ -1315,6 +1331,19 @@ Git 2.54:
   manual of macOS, and `MoveFileExW` without a flag on Windows
   (<https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw>). The standard
   library has only `std::fs::rename`, which replaces.
+- Git 2.34.1 and 2.98.0 write the list `sequencer/todo` for the next commit before they write
+  `sequencer/abort-safety`, so after a kill the two can disagree. `cherry-pick --continue` always passes over
+  the first line of that list, and `rebase --continue` over the last line of `rebase-merge/done`. Read in
+  `sequencer.c` on 2026-12-30 (<https://github.com/git/git/blob/v2.98.0/sequencer.c>), and tried with Git
+  2.34.1 and 2.54.0: the commit of the killed step is missing in the end.
+- `core.lockfilePid` writes the number of the process beside a lock, as `index~pid.lock`. Git 2.54.0 and
+  2.98.0 have it, and 2.34.1 does not. Read on 2026-12-30.
+  <https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid>
+- Tried on macOS 27.2 on 2026-12-30 with Git 2.54.0: a commit signed with an SSH key, a project from a real
+  OpenSSH 10.5 server on the same computer with a new server and a key with a passphrase, and Git LFS 3.8.1
+  for looking, committing and throwing away. Not tried: a signature
+  with GPG, a hardware key, a real sign-in program such as the key store of a system, a server on the internet,
+  and SSH and Git LFS on Windows and Linux. The test of the signature runs on all three systems.
 - With `GIT_DIR` Git looks for no repository, and takes the current folder as the working one unless
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
@@ -1623,6 +1652,25 @@ and [the reference](https://docs.github.com/en/pull-requests/reference/pull-requ
   public preview and can change. Each person turns it on under Feature preview.
 - `github/gh-pr-artifact` 0.5.1 is GitHub's own extension (MIT), and works with `gh` 2.0 and later.
 - An artifact has nothing to do with the artifacts of GitHub Actions, which are files of a run.
+
+## Names for settings
+
+Read on 2026-12-30.
+
+- Godot 4.8: [EditorSettings](https://docs.godotengine.org/en/stable/classes/class_editorsettings.html)
+  "holds the project-independent editor settings", in the menu "Editor Settings".
+  [Project Settings](https://docs.godotengine.org/en/stable/tutorials/editor/project_settings.html)
+  stand in `project.godot`.
+- Unreal Engine 5.9:
+  [Editor Preferences](https://dev.epicgames.com/documentation/en-us/unreal-engine/cinematic-editor-and-project-settings-in-unreal-engine)
+  count on your own computer only. Project Settings count for everybody.
+- Unity 6.7:
+  [Preferences](https://docs.unity.com/en-us/engine/current/manual/unity-editor/editor-settings-reference/preferences)
+  are personal and "apply to your computer across all projects". On macOS the item is "Settings".
+  Project Settings are a window of their own.
+- [Apple](https://developer.apple.com/design/human-interface-guidelines/settings): the item is
+  "Settings" in the menu of the app, people expect Command and comma, and options of one document go
+  in another menu.
 
 ## Still to verify
 

@@ -24,8 +24,6 @@ pub(super) struct Found {
 pub(super) enum Trouble {
     /// One value is wrong. The mark makes another wrong value another trouble.
     Value(&'static str, ValueProblem, ValueMark),
-    /// A project sets what only the person may decide.
-    NotAllowed(&'static str),
     /// The setting is right, and we have no texts in that language.
     NoTexts(String),
     /// Nothing in the file counts because of a mistake in this line.
@@ -41,7 +39,7 @@ impl Trouble {
     /// Whether nothing in the file counts.
     pub(super) fn is_whole_file(&self) -> bool {
         match self {
-            Self::Value(..) | Self::NotAllowed(_) | Self::NoTexts(_) => false,
+            Self::Value(..) | Self::NoTexts(_) => false,
             Self::Line(_) | Self::Broken | Self::Newer | Self::Unreadable(_) => true,
         }
     }
@@ -50,7 +48,6 @@ impl Trouble {
     pub(super) fn name(&self) -> &'static str {
         match self {
             Self::Value(..) => "value",
-            Self::NotAllowed(_) => "not allowed",
             Self::NoTexts(_) => "no texts",
             Self::Line(_) | Self::Broken => "broken",
             Self::Newer => "newer",
@@ -98,11 +95,10 @@ fn trouble(problem: &Problem) -> Trouble {
             reason,
             mark,
         } => Trouble::Value(setting, *reason, *mark),
-        ProblemKind::NotAllowed { setting } => Trouble::NotAllowed(setting),
         ProblemKind::Broken(BrokenReason::Syntax { line, .. }) => Trouble::Line(*line),
         ProblemKind::Newer(_) => Trouble::Newer,
         ProblemKind::Unreadable(error) => Trouble::Unreadable(error.kind()),
-        // The other reasons, and what a later version of the crate adds.
+        // The other reasons, those of a project, and what a later version of the crate adds.
         _ => Trouble::Broken,
     }
 }
