@@ -69,3 +69,4 @@
   - [0040: The compiler for DirectX 12](adr/0040-directx-compiler.md)
   - [0041: No parts of another editor in our engine](adr/0041-no-jackdaw.md)
   - [0042: A scene is a document that keeps every byte](adr/0042-scene-document.md)
+  - [0045: Many small releases up to a stable 1.0.0](adr/0045-many-small-releases.md)

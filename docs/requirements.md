@@ -3,8 +3,9 @@
 
 # Requirements
 
-"Must" marks what the first public release needs. "Should" marks what follows
-it. Each requirement has an id that issues and tests refer to. An id is never used
+Release 1.0.0 needs every "Must" and every "Should". A "Must" is something that no game
+can do without, and a "Should" makes the work better. The [roadmap](roadmap.md) says in which
+release each subject comes. Each requirement has an id that issues and tests refer to. An id is never used
 again for something else.
 
 ## Who it is for
@@ -303,7 +304,7 @@ proves wrong is changed here with the measurement.
 
 | Id | Requirement |
 | --- | --- |
-| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first public release. |
+| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first release. |
 | Q-2 | The macOS app is signed with a Developer ID and notarized, so it opens without an unidentified developer warning. The Windows installer is signed with the publisher's name. |
 | Q-3 | Every download has a published checksum and a signature that the updater verifies. |
 | Q-4 | The app opens to the project list within 3 seconds on an M1 Mac. |
@@ -326,7 +327,7 @@ proves wrong is changed here with the measurement.
 ## Checking the requirements
 
 Every "Must" requirement has at least one test or a written manual check before
-the first public release. The issue that builds it names the id. A requirement
+release 1.0.0. The issue that builds it names the id. A requirement
 that turns out wrong is changed here in the same pull request as the code.
 
 ## The example game
