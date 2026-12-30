@@ -101,6 +101,12 @@ to sign in to GitHub and GitLab.
     - With a conflict in `.gitmodules`, the question about trust reads what both sides name, and the settings
       for submodules come from both versions in the index. A mark that is part of a value still stops it, and so does
       a list where nobody knows what Git reads.
+    - A Git that is ended hard leaves its lock, such as `index.lock`, and then every later command says that
+      another Git works there. The app never removes a lock by itself. It shows the file with its age, and
+      offers to remove it when the Git that made it is gone. Our commands set `core.lockfilePid`, so a Git that
+      knows it (2.54 does, and 2.34 does not) writes its number beside the lock. Without that number, the offer
+      comes only when the lock is older than a minute and no Git runs on this computer, as Git itself advises.
+      The app cannot see a Git on another computer or in a virtual machine, so the question says that.
     - A normal end of the app waits for a step that would leave files of two versions. When the app is killed
       in a switch, both kinds of files stay, and the app shows them as changes.
 

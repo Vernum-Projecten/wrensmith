@@ -84,7 +84,7 @@ mod request;
 
 pub use ending::Ended;
 pub use environment::{Environment, EnvironmentProblem, Origin, ShellError, Source};
-pub use find::{FindError, FoundProgram};
+pub use find::{FindError, FoundProgram, running_programs};
 pub use launch::{EndError, Input, Kept, KeptText, Output, Pipe, PipeWriter};
 pub use programs::{
     Adopted, ForTerminal, Programs, Protection, Running, Setup, StartError, TerminalError,

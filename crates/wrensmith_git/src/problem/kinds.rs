@@ -225,8 +225,9 @@ pub enum Problem {
     /// The disk is full.
     #[error("the disk is full")]
     DiskFull,
-    /// Another program works in the repository, or one ended there without cleaning up.
-    #[error("another program works in the repository")]
+    /// Something in the repository is locked. Another program works there, or a Git was ended there and could
+    /// not clean up. [`Repository::locks`](crate::Repository::locks) says which.
+    #[error("the repository is locked")]
     Locked,
     /// A filter for files did not work.
     #[error("a filter for files did not work")]
@@ -285,6 +286,9 @@ pub enum NextStep {
     CheckNetwork,
     /// Make room on the disk.
     MakeRoom,
+    /// Show what [`Repository::locks`](crate::Repository::locks) finds, and offer to remove a lock that was
+    /// left behind. When it finds none, try again.
+    LookAtLocks,
     /// Wait for the other program and try again.
     TryAgain,
     /// Nothing special helps.
@@ -338,7 +342,8 @@ impl Problem {
             }
             Self::Unreachable | Self::ConnectionBroke => NextStep::CheckNetwork,
             Self::DiskFull => NextStep::MakeRoom,
-            Self::Locked | Self::TookTooLong => NextStep::TryAgain,
+            Self::Locked => NextStep::LookAtLocks,
+            Self::TookTooLong => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,
             Self::NoFiles
             | Self::Stopped

@@ -64,6 +64,7 @@ mod branches;
 mod changes;
 mod commit;
 mod index;
+mod locks;
 mod names;
 mod on_disk;
 mod problem;
@@ -81,6 +82,7 @@ pub use changes::{
     Sizes, Version,
 };
 pub use commit::{Committed, LastCommit, NewCommit, Person};
+pub use locks::{HeldBy, Lock};
 pub use names::{
     Address, AddressKind, AddressProblem, BranchName, CommitId, NameProblem, RemoteName, RepoPath,
 };

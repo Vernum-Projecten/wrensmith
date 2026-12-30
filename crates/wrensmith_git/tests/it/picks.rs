@@ -416,6 +416,16 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
             "{rebases} {skips}: {:?}",
             listed(&state)
         );
+        // A Git that was ended hard leaves its lock, and the person agrees to remove it.
+        for lock in repository.locks()? {
+            // An older Git does not say who held it, and then a minute has to go by.
+            let file = fs::File::options().write(true).open(&lock.file)?;
+            file.set_modified(lock.since - Duration::from_mins(2))?;
+        }
+        for lock in repository.locks()? {
+            let removed = repository.remove_lock(&lock);
+            removed.map_err(|error| format!("{lock:?}: {}", told(&error)))?;
+        }
         // What Git had written of `Two` can stand in the way.
         drop(fs::remove_file(game.folder.join("two")));
         let went_on = go_on(&repository).map_err(|error| format!("{rebases} {skips}: {error}"))?;

@@ -450,6 +450,9 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   a terminal.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
+- **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
+  `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
+  `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
 - **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
   reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way

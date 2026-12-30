@@ -32,7 +32,7 @@ const MOST_LEFT: usize = 32;
 /// Settings for every command. They count for this command only, and none is written anywhere.
 ///
 /// <https://git-scm.com/docs/git-config>
-const SETTINGS: [&str; 9] = [
+const SETTINGS: [&str; 10] = [
     // Otherwise some commands ask each repository in the project what changed there, and so start the
     // programs that its settings name.
     "diff.ignoreSubmodules=dirty",
@@ -45,6 +45,9 @@ const SETTINGS: [&str; 9] = [
     "protocol.ext.allow=never",
     // Git would make up an address from the name of the computer.
     "user.useConfigOnly=true",
+    // Beside a lock Git writes its own number then. `Repository::locks` reads it.
+    // https://git-scm.com/docs/git-config#Documentation/git-config.txt-corelockfilePid
+    "core.lockfilePid=true",
     "i18n.commitEncoding=UTF-8",
     "i18n.logOutputEncoding=UTF-8",
 ];

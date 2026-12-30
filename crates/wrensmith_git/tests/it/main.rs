@@ -19,6 +19,7 @@ mod copy;
 mod disks;
 mod killed;
 mod left;
+mod locks;
 mod names;
 mod nested;
 mod odd;

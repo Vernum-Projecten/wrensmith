@@ -4,11 +4,15 @@
 //! Finds a program without ever taking one from the project or the current folder.
 //!
 //! - `names`: which files a name can stand for, which differs on Windows
+//! - `running`: programs that run now, by their name
 
 mod names;
+mod running;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub use running::running_programs;
 
 use crate::environment::Environment;
 use crate::request::Which;

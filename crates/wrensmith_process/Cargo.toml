@@ -41,6 +41,7 @@ sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 process-wrap = { workspace = true, features = ["creation-flags", "job-object", "kill-on-drop"] }
+sysinfo.workspace = true
 win32job.workspace = true
 windows-registry.workspace = true
 
