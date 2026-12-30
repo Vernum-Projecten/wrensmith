@@ -110,17 +110,53 @@ fn the_view_shows_each_edit_and_what_changed_outside() -> Outcome {
         scene: scene(SCENE),
     })?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-    // Something else moves over it, and then goes.
-    let above = format!(
-        "#Above {} {}",
-        sprite(GREEN, 50.0, 50.0),
-        place(0.0, 0.0, 1.0)
+    running.edit(SCENE, paint(square, GREEN))?;
+    let state = running.ask(SaveScene {
+        scene: scene(SCENE),
+    })?;
+    assert!(!state.is_unsaved);
+    let text = fs::read_to_string(project.path(SCENE))?;
+    assert!(text.contains("green: 0.9"), "{text}");
+
+    project.write(SCENE, flat_scene(RED))?;
+    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
+    assert!(!running.state()?.is_unsaved);
+    Ok(())
+}
+
+/// A cube comes in front of another one, and then goes to the side.
+#[test]
+fn what_an_edit_adds_and_moves_is_in_the_view() -> Outcome {
+    let project = Project::new()?;
+    let models = project.path("assets/models");
+    // The sun makes a bright green almost white.
+    write_cube(&project.path("assets"), [0.0, 0.2, 0.0])?;
+    fs::rename(models.join("cube.gltf"), models.join("green.gltf"))?;
+    write_cube(&project.path("assets"), RED)?;
+    let cube = |name: &str, model: &str, place: String| {
+        format!(
+            "#{name} {place} \
+             bevy_world_serialization::components::WorldAssetRoot(\"models/{model}.gltf#Scene0\")"
+        )
+    };
+    let camera = "#Camera bevy_camera::components::Camera3d";
+    let sun = "#Sun bevy_light::directional_light::DirectionalLight";
+    let first = format!(
+        "{camera} {} -- {sun} -- {}",
+        place(0.0, 0.0, 6.0),
+        cube("Red", "cube", TRANSFORM.to_owned())
     );
+    project.write(SCENE, first)?;
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(200, 200, 1.0));
+    running.open(&project)?;
+    running.load(SCENE)?;
+    running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     let added = running.edit(
         SCENE,
         SceneEdit::Add {
             place: ThingPlace::LastIn(ThingHolder::Top),
-            things: above.into(),
+            things: cube("Green", "green", place(0.0, 0.0, 2.0)).into(),
         },
     )?;
     running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
@@ -134,20 +170,14 @@ fn the_view_shows_each_edit_and_what_changed_outside() -> Outcome {
         },
     )?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
-
-    let state = running.ask(SaveScene {
+    running.ask(SaveScene {
         scene: scene(SCENE),
     })?;
-    assert!(!state.is_unsaved);
     let text = fs::read_to_string(project.path(SCENE))?;
     assert!(
-        text.contains("#Above") && text.contains("x: 500.0"),
+        text.contains("#Green") && text.contains("x: 500.0"),
         "{text}"
     );
-
-    project.write(SCENE, flat_scene(GREEN))?;
-    running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
-    assert!(!running.state()?.is_unsaved);
     Ok(())
 }
 
