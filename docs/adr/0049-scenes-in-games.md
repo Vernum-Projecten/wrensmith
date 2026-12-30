@@ -60,6 +60,22 @@ in the wrong place in both, and what a file shows is what the game shows. The en
 relationship, such as `village::Riders [...]`, into their owner as children. In a game they stand on their
 own, and now in the view too. The user hears it (`OwnRelationships`).
 
+### Two libraries of ours, for two times
+
+A game will know a second library, `wrensmith_game`, which shows the game in the editor. They stay two, because
+one is in the finished game and the other never is:
+
+| | `wrensmith_loader` | `wrensmith_game` |
+| --- | --- | --- |
+| What it does | Reads the scenes of the game | Shows the game in the editor, with our engine |
+| In the game that others get | Yes. Without it the game has no scenes | Never |
+| How the game names it | An ordinary dependency | An optional one, behind the feature `wrensmith` |
+| What it brings along | Our reader for text, and nothing that draws | The engine and the link to the app |
+| Until when | Until Bevy reads `.bsn` files itself | As long as the person uses the editor |
+
+A check that no part of the editor is in a finished game therefore has to allow `wrensmith_loader` and
+`wrensmith_bsn`, and refuse every other crate of ours.
+
 ## Consequences
 
 - A component in Rust code behind a file, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, replaces the whole
