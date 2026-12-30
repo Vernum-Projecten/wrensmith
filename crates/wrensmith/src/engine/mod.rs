@@ -68,8 +68,8 @@ pub(crate) struct Engine {
     closed: Closed,
     /// Whether the scenes are known that ended an engine before the project was opened.
     knows_left_closed: bool,
-    /// The scene that ended an engine and that a person opened again. No picture showed it yet.
-    on_trial: Option<PathInProject>,
+    /// The scenes that ended an engine and that a person opened again. No picture showed them yet.
+    on_trial: BTreeSet<PathInProject>,
     ends: Ends,
     problems: Problems,
     tries: Tries,
@@ -132,8 +132,8 @@ enum Scene {
     },
     Refused(Refusal),
     TookTooLong,
-    /// The engine ends because of it, see [`blame`].
-    LeftClosed,
+    /// The engine ends because of it, see [`blame`]. It could sometimes say why.
+    LeftClosed(Option<Problem>),
 }
 
 /// What a tab can say about its scene now.
@@ -176,7 +176,7 @@ impl Engine {
             tabs: BTreeSet::new(),
             closed: Closed::new(),
             knows_left_closed: false,
-            on_trial: None,
+            on_trial: BTreeSet::new(),
             ends: Ends::default(),
             problems: Problems::default(),
             tries: Tries::default(),
@@ -223,7 +223,7 @@ impl Engine {
         self.stop(cx);
         self.scenes.clear();
         self.knows_left_closed = false;
-        self.on_trial = None;
+        self.on_trial.clear();
         self.ends = Ends::default();
         self.problems = Problems::default();
         cx.notify();
@@ -273,7 +273,7 @@ impl Engine {
     fn let_go(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.hide(scene, cx);
         // Only a person can open one that ended the engine, also in a new tab.
-        if !matches!(self.scenes.get(scene), Some(Scene::LeftClosed)) {
+        if !matches!(self.scenes.get(scene), Some(Scene::LeftClosed(_))) {
             self.scenes.remove(scene);
             self.problems.forget(scene);
         }
@@ -327,8 +327,8 @@ impl Engine {
 
     /// Opens the file of a scene once more. The person can have changed it, or wants another try.
     pub(crate) fn open_again(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
-        if matches!(self.scenes.remove(scene), Some(Scene::LeftClosed)) {
-            self.on_trial = Some(scene.clone());
+        if matches!(self.scenes.remove(scene), Some(Scene::LeftClosed(_))) {
+            self.on_trial.insert(scene.clone());
         }
         // The engine shows a scene that is open as it was.
         self.let_go(scene, cx);
@@ -351,9 +351,7 @@ impl Engine {
         }
         let state = self.scenes.get(scene);
         match (state, &self.stage) {
-            (Some(Scene::LeftClosed), _) => {
-                Status::LeftClosed(self.problems.of(scene).iter().rfind(|it| it.is_fatal()))
-            }
+            (Some(Scene::LeftClosed(why)), _) => Status::LeftClosed(why.as_ref()),
             (Some(Scene::Refused(why)), _) => Status::Refused(why),
             (Some(Scene::TookTooLong), _) => Status::TookTooLong,
             (_, Stage::GaveUp(why)) => Status::GaveUp(why.as_ref()),
@@ -380,7 +378,7 @@ impl Engine {
     fn is_wanted(&self) -> bool {
         self.front
             .as_ref()
-            .is_some_and(|scene| !matches!(self.scenes.get(scene), Some(Scene::LeftClosed)))
+            .is_some_and(|scene| !matches!(self.scenes.get(scene), Some(Scene::LeftClosed(_))))
     }
 
     /// Starts the engine when a scene waits for it.
@@ -397,7 +395,7 @@ impl Engine {
         self.stage = Stage::Rests;
         // The next engine opens them anew. What was wrong with a file stays wrong.
         self.scenes
-            .retain(|_, scene| matches!(scene, Scene::Refused(_) | Scene::LeftClosed));
+            .retain(|_, scene| matches!(scene, Scene::Refused(_) | Scene::LeftClosed(_)));
         self.screen.update(cx, |screen, _| screen.clear());
     }
 
@@ -462,7 +460,7 @@ impl Engine {
     fn take_left_closed(&mut self, found: BTreeSet<PathInProject>, cx: &mut Context<Self>) -> bool {
         self.knows_left_closed = true;
         for scene in found {
-            self.scenes.entry(scene).or_insert(Scene::LeftClosed);
+            self.scenes.entry(scene).or_insert(Scene::LeftClosed(None));
         }
         let is_wanted = self.is_wanted();
         if !is_wanted {
@@ -605,11 +603,10 @@ impl Engine {
                 }
                 let told = this.update(cx, |this, cx| {
                     this.ends.works();
-                    if this.on_trial.is_some() && this.on_trial == this.front {
-                        this.on_trial = None;
-                        if let Some(scene) = this.front.clone() {
-                            this.remember(&scene, false, cx);
-                        }
+                    if let Some(scene) = &this.front
+                        && let Some(scene) = this.on_trial.take(scene)
+                    {
+                        this.remember(&scene, false, cx);
                     }
                     this.screen.update(cx, |_, cx| cx.notify());
                 });
@@ -667,8 +664,12 @@ impl Engine {
         };
         if self.ends.add(with, worked) {
             let (With::Named(scene) | With::Opening(scene) | With::Drawing(scene)) = with;
-            self.scenes.insert(scene.clone(), Scene::LeftClosed);
-            self.remember(scene, true, cx);
+            let why = self.problems.why_it_ended(scene).cloned();
+            // Without a reason only the scene is left as one.
+            if why.as_ref().is_none_or(Problem::can_be_the_scene) {
+                self.remember(scene, true, cx);
+            }
+            self.scenes.insert(scene.clone(), Scene::LeftClosed(why));
             // The others get all their tries.
             self.tries = Tries::default();
         }

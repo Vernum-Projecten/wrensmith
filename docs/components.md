@@ -5,7 +5,7 @@
 
 Which ready part of [GPUI Kit](https://gpui-kit.com/component/) each part of our
 [designs](design/README.md) uses, and what we make ourselves. All 129 pages were
-read next to the 61 screens of the first design on 2026-12-29, for GPUI Kit 1.2.0. Read the page of a component before you use it.
+read next to the first 61 screens on 2026-12-29, for GPUI Kit 1.2.0. Read the page of a component before you use it.
 
 GPUI Kit has three layers:
 
@@ -97,7 +97,7 @@ Six things to know for every component:
 | --- | --- |
 | 3D view, with bars and messages over it | It shows the picture of the engine, with its own keyboard and screen reader support |
 | Handles, grid and shapes in the 3D view | The engine draws them (Bevy) |
-| Terminal | GPUI Kit has none (ADR 0003) |
+| Terminal | GPUI Kit has none (ADR 0003). Its search is an `Input` with `Button`, its bar is the `Scrollbar` of Base, its questions are `Dialog`, and its menu is the native menu (ADR 0043) |
 | One timeline for animation and cutscenes | GPUI Kit has none |
 | Curves and gradients that you change | `Plot` only shows. We add points that move |
 | Boxes with lines, for behaviour | GPUI Kit has none |

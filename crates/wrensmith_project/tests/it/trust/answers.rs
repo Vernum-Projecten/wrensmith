@@ -439,7 +439,7 @@ fn a_proof_says_when_the_answers_cannot_be_read() -> Outcome {
     let answers = place.around.path().join("app/data/trust.toml");
     let text = fs::read_to_string(&answers)?;
     let ended = Err(TrustEnded::NoAnswers);
-    for other in ["broken = ", &text.replace("version = 1", "version = 2")] {
+    for other in ["", "broken = ", &text.replace("version = 1", "version = 2")] {
         fs::write(&answers, other)?;
         assert_eq!(project.still_holds(), ended, "{other}");
     }

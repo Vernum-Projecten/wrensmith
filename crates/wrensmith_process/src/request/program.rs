@@ -17,6 +17,8 @@ pub(crate) enum Which {
     At(PathBuf),
     /// A program that is installed together with the app.
     BesideTheApp(&'static str),
+    /// The shell in which the user types commands.
+    Shell,
 }
 
 impl Program {
@@ -62,12 +64,21 @@ impl Program {
         })
     }
 
+    /// Names the shell in which the user types commands.
+    ///
+    /// On macOS and Linux that is the login shell. Windows has no such choice, so there it is the
+    /// newest `PowerShell` that is installed.
+    #[must_use]
+    pub fn shell_of_the_user() -> Self {
+        Self(Which::Shell)
+    }
+
     /// Says whether this is Git or one of its parts, such as `git-lfs`.
     pub(crate) fn is_git(&self) -> bool {
         match &self.0 {
             Which::Named(name) => is_git(Path::new(name)),
             Which::At(path) => is_git(path),
-            Which::BesideTheApp(_) => false,
+            Which::BesideTheApp(_) | Which::Shell => false,
         }
     }
 

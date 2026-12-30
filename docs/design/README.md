@@ -47,6 +47,24 @@ Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
 
 ![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
 
+### Install on macOS
+
+You open the download and drag the app to Applications. The app at the left and the folder at the right are real, and the rest is a picture behind them. Requirements: Q-2.
+
+![Install window on macOS: the app, an arrow and the Applications folder](install-macos.jpg)
+
+### Install on Windows
+
+One page, for the person who is signed in, so Windows does not ask for an administrator. Requirements: Q-2.
+
+![Install window on Windows: the logo, two choices and the button Install](install-windows.jpg)
+
+### Install on Linux
+
+The window belongs to the desktop. We give it the name, the logo, the pictures and the licence. Requirements: Q-3.
+
+![The software window of a Linux desktop with the page of Wrensmith](install-linux.jpg)
+
 ## Build the game
 
 ### Scene
@@ -223,11 +241,11 @@ The steps of the build, which you can hide. Requirements: SHP-1, DSK-10.
 
 ![The game is being built screen: the steps of the build, which you can hide](building.jpg)
 
-### Settings
+### Editor settings
 
 Theme, text size, language and privacy. Requirements: DSK-8, Q-7.
 
-![Settings screen: theme, text size, language and privacy](settings.jpg)
+![Editor settings screen: theme, text size, language and privacy](settings.jpg)
 
 ### AI tools
 
@@ -258,6 +276,20 @@ What stays when the window is 800 by 500 pixels. Requirements: DSK-7.
 The editor with its text at 200%. Requirements: DSK-15.
 
 ![Large text screen: the editor with its text at 200%](large-text.jpg)
+
+### The Wrensmith menu on macOS
+
+About stands first and alone, with "Check for updates…" below it. Requirements: DSK-1, Q-7.
+
+![The Wrensmith menu screen on macOS: About, Check for updates, Settings and the items of the system](app-menu.jpg)
+
+### About Wrensmith
+
+One window of our own on every system, with the title bar of that system. "Copy" takes the text without names or folders.
+
+![About screen on macOS: the logo, the versions, the system, the graphics card and links](about.jpg)
+
+![About screen on Windows: the same window with the title bar of Windows](about-windows.jpg)
 
 ## Set up the game
 
@@ -436,6 +468,26 @@ Another program changed a file you are working on. Requirements: SAV-4.
 Closing with changes that are not saved. Requirements: SAV-2.
 
 ![Unsaved work screen: closing with changes that are not saved](unsaved.jpg)
+
+### Update
+
+A new version of the app, and what changed since yours. The green button at the bottom opens it, and is there only when there is a new version. Requirements: Q-7.
+
+![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
+
+The button and the window show the download. You can go on working, and stop it.
+
+![Update screen while it downloads: 31 of 48 MB, with a button to stop](update-loading.jpg)
+
+Before the restart, the window names what is unsaved or still running.
+
+![Update screen when it is ready: a scene is not saved and an agent still works, with buttons to wait or to save and restart](update-ready.jpg)
+
+### Unfinished restore
+
+The app stopped while it went back to a checkpoint, so it asks before the project opens. Requirements: CHK-3.
+
+![Unfinished restore screen: 14 of 20 files are done, with buttons to finish it or to go back](unfinished-restore.jpg)
 
 ## Go deeper
 
@@ -641,3 +693,15 @@ macOS draws the menu, with our items as text. Requirements: DSK-1, GIT-1, GIT-5,
 Our own menu inside the window, with icons and counts. Requirements: DSK-2, GIT-1, GIT-5, GIT-7 to GIT-9, GIT-13.
 
 ![The Git menu on Windows and Linux screen: our own menu inside the window, with icons and counts](git-menu-windows.jpg)
+
+### Stop while commits are moved
+
+What nothing else keeps is named before you go back. Requirements: GIT-5.
+
+![Stop screen: two commits that no branch, tag or server keeps, with a button to keep them in a new branch](git-stop.jpg)
+
+### A lock that Git left behind
+
+Git was ended in the middle. The app says so, and removes the lock only after your yes. Requirements: GIT-1.
+
+![Git lock screen: the file, its age and a button to remove it](git-lock.jpg)

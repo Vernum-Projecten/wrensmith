@@ -12,6 +12,7 @@
 - [Settings and files](settings.md)
 - [Roadmap](roadmap.md)
 - [Compared with other engines](comparison.md)
+- [Lessons from another Bevy editor](lessons.md)
 - [All the screens](design/README.md)
 - [What the pictures do not show](design/notes.md)
 
@@ -69,5 +70,7 @@
   - [0040: The compiler for DirectX 12](adr/0040-directx-compiler.md)
   - [0041: No parts of another editor in our engine](adr/0041-no-jackdaw.md)
   - [0042: A scene is a document that keeps every byte](adr/0042-scene-document.md)
+  - [0043: What the terminal lets a program do](adr/0043-terminal.md)
+  - [0044: One small crate calls Windows for Ctrl+C](adr/0044-one-crate-with-unsafe.md)
   - [0045: Many small releases up to a stable 1.0.0](adr/0045-many-small-releases.md)
   - [0047: How downloads are made, and how an update takes their place](adr/0047-downloads-and-updates.md)

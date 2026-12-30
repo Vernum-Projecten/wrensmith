@@ -27,7 +27,7 @@ wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["event", "pty", "stdio", "termios"] }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
@@ -40,12 +40,16 @@ nix = { workspace = true, features = ["event", "process", "signal"] }
 sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+alacritty_terminal.workspace = true
+miow.workspace = true
+polling.workspace = true
 process-wrap = { workspace = true, features = ["creation-flags", "job-object", "kill-on-drop"] }
 win32job.workspace = true
 windows-registry.workspace = true
+winsafe.workspace = true
+wrensmith_console.workspace = true
 
 [dev-dependencies]
-alacritty_terminal.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

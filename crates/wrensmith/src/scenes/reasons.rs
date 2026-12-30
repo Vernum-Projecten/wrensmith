@@ -37,7 +37,11 @@ pub(super) fn words(reason: Option<&Reason>, english: &message::Text) -> String 
     let has_one = matches!(
         reason.code,
         // The values after the first one name what the sentence leaves out.
-        ReasonCode::MemoryFull | ReasonCode::ModelTooManyParts | ReasonCode::PictureOfWrongShape
+        ReasonCode::MemoryFull
+            | ReasonCode::ModelTooManyParts
+            | ReasonCode::PictureOfWrongShape
+            | ReasonCode::FileRefused
+            | ReasonCode::FileBroken
     );
     let count = if has_one { 1 } else { reason.values.len() };
     let values: Vec<String> = reason.values.iter().take(count).map(shown).collect();
@@ -109,7 +113,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
 mod tests {
     use wrensmith_link::message::{PathInProject, Reason, ReasonCode, Text};
 
-    use super::path_outside;
+    use super::{path_outside, words};
     use crate::engine::Problem;
 
     #[test]
@@ -123,6 +127,11 @@ mod tests {
         let refused = Reason::new(ReasonCode::FileRefused).with("It is locked.");
         assert_eq!(of(None, refused.clone()), None);
         let refused = refused.with("../a.png");
+        let said = words(Some(&refused), &Text::shortened(""));
+        assert!(
+            said.contains("It is locked.") && !said.contains("a.png"),
+            "{said}"
+        );
         assert_eq!(of(None, refused).as_deref(), Some("../a.png"));
         let file = PathInProject::try_from("assets/a.png".to_owned()).unwrap();
         assert_eq!(of(Some(file), outside), None);

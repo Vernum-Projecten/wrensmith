@@ -55,8 +55,10 @@ impl Environment {
         env::vars_os().collect()
     }
 
-    pub(crate) fn get(&self, name: &str) -> Option<&OsStr> {
-        self.0.get(&Name(name.into())).map(OsString::as_os_str)
+    pub(crate) fn get(&self, name: impl AsRef<OsStr>) -> Option<&OsStr> {
+        self.0
+            .get(&Name(name.as_ref().into()))
+            .map(OsString::as_os_str)
     }
 
     pub(crate) fn set(&mut self, name: impl Into<OsString>, value: impl Into<OsString>) {

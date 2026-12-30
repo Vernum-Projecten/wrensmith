@@ -141,8 +141,13 @@ line when it has the focus. With strong contrast every field has an edge of more
 | Changed elsewhere | Keep both | Nothing is written |
 | Connect an AI tool | Add and connect | Not now |
 | The game is being built | Hide | Hide, and never Stop |
+| Update | What changed | Later |
 
 "Throw away" in Git asks first, because it cannot be undone.
+
+- **Update:** the words, the arrow and the colour of the button say the same, so nobody has to see green.
+  The changes are Markdown in the `TextView` of GPUI Kit. No picture is loaded from the internet, HTML does
+  nothing, and a link opens the browser. An app from `apt`, winget or Homebrew says how to update there.
 
 ## 2D games
 

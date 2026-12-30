@@ -116,8 +116,10 @@ game maker finds things where they expect them. The
 project opens in it with these panels. A bar shows only what works.
 
 - **Scenes**, at the left, lists every `.bsn` file below `assets`. A click or Enter opens one in a
-  tab in the middle. The tabs open again with the project. `Mod+W` closes one while it has the
-  focus, and a middle click does too.
+  tab in the middle. A file that comes, goes or gets another name is in the list within two seconds
+  while the window is in front, and at once when the window comes back. In a very large game, or while
+  the computer is very busy, it takes longer. The tabs open again with the project. `Mod+W` closes one
+  while it has the focus, and a middle click does too.
 - **Game**, in the middle, has the [build](#from-the-first-start-to-a-built-game) and what to know
   about the project.
 - **Problems**, at the bottom, has what the compiler says, and what the 3D view says about the open
@@ -136,7 +138,7 @@ While there is no picture, a card in the tab says why:
 | --- | --- |
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
-| It stopped five times in a row, or cannot start | The reason, and "Start it again" |
+| It stopped five times in a row, said nothing for a minute at its start, or cannot start | The reason, and "Start it again" |
 | The engine says that it stopped because of this scene, it stopped twice in a row while it opened it, or it stopped three times while it was open and never worked for an hour | The reason when the engine knows it. The scene stays closed until "Open it again" |
 | Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
@@ -314,6 +316,33 @@ window, and the build starts when the tool is there. When your shell did not tel
 that an installed tool can count as missing, and to look at the start files first. A shell that takes
 longer than 3 seconds is named in a message.
 
+## The terminal
+
+The panel is built in `wrensmith_terminal`. The main window does not show it yet. `--example open` shows it with your own
+shell, and `--example pictures` draws every state.
+
+- **Nothing stands around the text.** The program has the whole panel. A bar comes only when there is
+  something to do: the search at the top, and at the bottom how the program ended or why it did not
+  start, with a button that starts it again.
+- **Colors.** The 16 colors come from the theme. Text gets the contrast of the look: 4.5 to 1, or 7 to 1
+  with strong contrast. A color that a program chose moves toward white or black until it is there.
+  Blocks and lines of a drawing keep their color.
+- **Lines and blocks** are drawn by us, so that a table has no gaps at any size.
+- **The cursor** is hollow without the focus. It stops blinking after ten seconds without a key, and
+  never blinks with reduced motion.
+- **Questions.** An address and a paste that runs show their full text first. `Enter` opens an address.
+  For a paste it says no. The list of all addresses on the screen leads to the same question.
+- **A program that does not read** is named in the bar at the bottom, once 32 MB of typed or pasted
+  text wait for it and new text is lost.
+- **Selecting with the keyboard** says its keys in the bar at the bottom.
+- **A screen reader** reads the lines on the screen. It hears new ones when the program pauses, or after
+  five seconds when it does not. What the person just typed is left out. When much text comes, only
+  its last lines are said.
+
+The text of a terminal can be read by a screen reader, but not walked through with its own cursor,
+because GPUI has no way to answer it for our own drawing. Lines above the screen have to be scrolled to first.
+Text from right to left stands in the order of the cells, and Arabic letters do not join.
+
 ## Values in the inspector
 
 A small program asked Bevy 0.20.1 on 2026-12-29 which values it offers to other programs. It
@@ -418,7 +447,7 @@ look different.
 | Recovery | Get work back after a crash | Bring my changes back |
 | Missing files | Repair broken references | Fix |
 | Build the game | Make a build to share | Build |
-| Settings | Change a preference | Applies at once |
+| Editor settings | Change what counts for you in every project, such as light or dark | Applies at once |
 
 ## Rules
 

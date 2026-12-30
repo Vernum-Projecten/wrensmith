@@ -23,19 +23,19 @@ mod start;
 mod text;
 
 pub(crate) use app::App;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) use app::AppProblem;
 pub(crate) use channel::Channel;
 pub use channel::{Input, Output, Pipe, PipeWriter};
 pub use kept::{Kept, KeptText};
 pub use life::EndError;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use life::collect;
 pub(crate) use life::{Life, Stage};
 #[cfg(unix)]
-pub(crate) use spawn::adopt;
+pub(crate) use spawn::spawn_in_terminal;
 #[cfg(all(test, unix))]
 pub(crate) use spawn::testing;
 pub(crate) use spawn::{Blueprint, Started, spawn};
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) use start::become_program;

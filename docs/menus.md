@@ -20,11 +20,12 @@ A feature that adds an action adds it here in the same pull request.
 
 ## Wrensmith (macOS only)
 
-On Windows and Linux, About stands in Help, Settings in Edit, and Quit in File.
+On Windows and Linux, About and Check for updates stand in Help, Settings in Edit, and Quit in File.
+About is alone in its group, as [Apple asks](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar).
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
-| About Wrensmith | | Version and system, to copy | 1 |
+| About Wrensmith | | Version, system and licences, to copy | 1 |
 | Check for updates… | | Q-3, Q-7 | 1 |
 | Settings… | `Mod+,` | DSK-8 | 1 |
 | Services, Hide, Hide others, Show all | System | DSK-1 | 1 |
@@ -139,6 +140,24 @@ shows them with their keys. They come with the first panel.
 | Make this panel taller or shorter | `Mod+Shift+F6`, `Mod+Shift+F5` | DSK-7 |
 | Use a layout, one command for each | | DSK-7 |
 
+### In the terminal
+
+A program gets every key that is not here or in the first three lines above. `Shift+F6` always leaves
+the terminal. The same commands are in its right-click menu.
+
+| Command | macOS | Windows and Linux |
+| --- | --- | --- |
+| Copy, Paste, Select all | `Command+C`, `Command+V`, `Command+A` | `Ctrl+Shift+C`, `Ctrl+Shift+V`, `Ctrl+Shift+A` |
+| Copy, Paste | `Ctrl+Insert`, `Shift+Insert` | The same |
+| Find | `Command+F` | `Ctrl+Shift+F` |
+| Next, previous | `Command+G`, `Command+Shift+G` | `Ctrl+Shift+G`, `Ctrl+Shift+H` |
+| Open an address of the screen | `Command+Shift+U` | `Ctrl+Shift+U` |
+| Select with the keyboard | `Command+Shift+M` | `Ctrl+Shift+M` |
+| Forget the lines above | `Command+K` | `Ctrl+Shift+K` |
+| A page up or down, the oldest and the newest line | `Shift+Page Up`, `Shift+Page Down`, `Shift+Home`, `Shift+End` | The same |
+
+In the terminal these win over Find in the project, Group and Ask about the selection.
+
 ## Game
 
 | Item | For | Phase |
@@ -218,7 +237,8 @@ has "Start using Git…".
 | Report a problem… (the list of known problems until DSK-16 works) | DSK-16 | 1 |
 | Website | | 1 |
 | Show the logs | Q-15 | 1 |
-| About Wrensmith (Windows and Linux) | Version and system, to copy | 1 |
+| Check for updates… (Windows and Linux) | Q-3, Q-7 | 1 |
+| About Wrensmith (Windows and Linux) | Version, system and licences, to copy | 1 |
 
 ## Keys of a part
 

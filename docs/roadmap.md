@@ -19,7 +19,7 @@ what it needs ([ADR 0045](adr/0045-many-small-releases.md)).
 | 0.8.0 | Use your own models from Blender, and set materials, light and sky |
 | 0.9.0 | Make the menus, languages, saved games and data of a game |
 | 0.10.0 | Make animation, sound and effects |
-| 0.11.0 | Make large worlds with terrain, paths, characters that decide, and cutscenes |
+| 0.11.0 | Make large worlds with terrain, simple blocks, paths, characters that decide, and cutscenes |
 | 0.12.0 | Make a finished game that others can download |
 | 0.13.0 | Work together, with history, pull requests, merging and several agents |
 | 0.14.0 | Install it with a signature on Windows, and learn it with a guide and a tour |
