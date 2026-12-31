@@ -34,6 +34,10 @@ enum Answer {
     WrongRest,
     /// Nothing, and the connection stays.
     Silent,
+    /// The file until here, and the connection stays.
+    SilentAfter(usize),
+    /// Far more than the file, and no word about how much comes.
+    TooMuch,
     /// Only a head with this first line and these fields.
     Head(&'static str),
 }
@@ -84,6 +88,17 @@ fn answer(
         }
         Answer::Silent => {
             thread::sleep(Duration::from_mins(1));
+            return Ok(());
+        }
+        Answer::SilentAfter(length) => {
+            write!(stream, "HTTP/1.1 200 OK\r\ncontent-length: {SIZE}\r\n\r\n")?;
+            stream.write_all(bytes.get(..length).unwrap_or(bytes))?;
+            thread::sleep(Duration::from_mins(1));
+            return Ok(());
+        }
+        Answer::TooMuch => {
+            write!(stream, "HTTP/1.1 200 OK\r\n\r\n")?;
+            stream.write_all(&vec![1; 3 * SIZE])?;
             return Ok(());
         }
         Answer::Head(head) => {
@@ -265,25 +280,58 @@ fn a_server_that_is_silent_or_says_no_is_no_answer() -> Tried {
     for (what, answers, asked) in [
         ("silent", vec![Answer::Silent; 3], 3),
         ("not there", vec![Answer::Head("404 Not Found")], 1),
+        ("silent in the middle", vec![Answer::SilentAfter(9); 3], 3),
+        // Who follows it gets the file.
         (
-            "a redirect to elsewhere",
-            vec![Answer::Head("302 Found\r\nlocation: http://127.0.0.1:9/")],
+            "a redirect of a server on this computer",
+            vec![
+                Answer::Head("302 Found\r\nlocation: /two"),
+                Answer::File("\"a\"", SIZE),
+            ],
             1,
         ),
         ("never further", vec![Answer::File("W/\"a\"", 9); 3], 3),
     ] {
         let world = World::new(answers)?;
-        // Only the silent one is waited for.
-        let silent = if what == "silent" { 1 } else { 10 };
+        // Only the silent ones are waited for.
+        let silent = if what.starts_with("silent") { 1 } else { 10 };
+        let begin = Instant::now();
         let end = world.fetch_from(Duration::from_secs(silent), &Stop::default(), |_| {});
         so(
             matches!(end, Err(Problem::NoAnswer(_))),
             &format!("{what}: {end:?}"),
         )?;
         so(world.asked.try_iter().count() == asked, what)?;
+        so(begin.elapsed() < Duration::from_secs(30), what)?;
         world.only(0)?;
     }
     Ok(())
+}
+
+/// A connection that breaks often is slow, and it is none that comes no further.
+#[test]
+fn each_try_that_comes_further_gives_new_ones() -> Tried {
+    let first = Answer::File("\"a\"", 9);
+    let more = [Answer::Rest("\"a\"", 9); 8];
+    let last = Answer::Rest("\"a\"", SIZE);
+    let answers = [&[first], &more[..], &[last]].concat();
+    let asked = World::new(answers)?.whole()?;
+    let from = |tries: usize| (tries > 0).then_some(tries * 9);
+    let wanted: Vec<_> = (0..10).map(from).collect();
+    so(asked == wanted, &format!("{asked:?}"))
+}
+
+#[test]
+fn a_server_that_gives_too_much_is_stopped_at_the_size() -> Tried {
+    let world = World::new(vec![Answer::TooMuch])?;
+    let mut most = 0;
+    let end = world.fetch(&Stop::default(), |done| most = most.max(done));
+    so(
+        matches!(&end, Err(Problem::NotTrusted(_))),
+        &format!("{end:?}"),
+    )?;
+    so(most <= world.package.size, &format!("{most} bytes"))?;
+    world.only(0)
 }
 
 #[test]

@@ -15,7 +15,9 @@ mod tests_of_keys;
 #[cfg(test)]
 mod tests_of_programs;
 
+use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::group_box::GroupBoxVariant;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::setting::{Settings, SettingsState};
 use gpui_kit::component::{ActiveTheme, StyledExt, v_flex};
 use gpui_kit::{
@@ -89,10 +91,12 @@ struct SettingsWindow {
     state: Entity<SettingsState>,
     /// Finds a command by its keys.
     find: Entity<KeyField>,
+    /// Finds a command by its name.
+    names: Entity<InputState>,
     programs: Entity<Programs>,
     focus: FocusHandle,
     _place: Option<Entity<Remembered>>,
-    _subscriptions: [Subscription; 9],
+    _subscriptions: [Subscription; 10],
 }
 
 impl SettingsWindow {
@@ -101,6 +105,8 @@ impl SettingsWindow {
         let state = cx.new(|cx| SettingsState::new(window, cx));
         state.focus_handle(cx).focus(window, cx);
         let find = cx.new(|cx| KeyField::new(Text::new("editor_settings.find_by_keys"), cx));
+        let names = Text::new("editor_settings.find_by_name");
+        let names = cx.new(|cx| InputState::new(window, cx).placeholder(names));
         let programs = cx.new(Programs::new);
         let seen = cx.weak_entity();
         // The window is still being made.
@@ -112,7 +118,7 @@ impl SettingsWindow {
                 window::follow_language(TITLE, window, cx),
                 // The button that puts a value back goes away with its own click.
                 window::keep_focus(&focus, window, cx),
-                messages::show_in(&focus, window, cx),
+                messages::show_beside(&focus, window, cx),
                 cx.observe_global::<Preferences>(|this, cx| {
                     this.are_seen(cx);
                     cx.notify();
@@ -122,11 +128,13 @@ impl SettingsWindow {
                     cx.notify();
                 }),
                 cx.observe(&find, |_, _, cx| cx.notify()),
+                cx.observe(&names, |_, _, cx| cx.notify()),
                 cx.observe(&programs, |_, _, cx| cx.notify()),
             ],
             _place: Remembered::new(Which::Settings, window, cx),
             state,
             find,
+            names,
             programs,
             focus,
         }
@@ -168,8 +176,8 @@ impl Render for SettingsWindow {
         let search = self.state.read(cx).query(cx);
         let is_searching = !search.trim().is_empty();
         let general = general::page(card, is_searching);
-        let shortcuts = shortcuts::page(&self.find, &search, cx);
-        let programs = programs::page(card, &self.programs, is_searching);
+        let shortcuts = shortcuts::page(&self.names, &self.find, &search, cx);
+        let programs = programs::page(card, &self.programs);
         let settings = Settings::new("editor-settings")
             .state(&self.state)
             .sidebar_width(list)
@@ -187,6 +195,14 @@ impl Render for SettingsWindow {
             .when(title_bar, |this| {
                 this.child(single::title_bar(TITLE, false, cx))
             })
-            .child(div().flex_1().min_h_0().child(settings))
+            .child(
+                div()
+                    .id("settings")
+                    .test_support()
+                    .flex_1()
+                    .min_h_0()
+                    .child(settings),
+            )
+            .children(messages::beside(window, cx))
     }
 }

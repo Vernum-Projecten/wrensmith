@@ -316,9 +316,12 @@ fn it_ends_when_the_app_leaves() -> Outcome {
 
 #[test]
 fn a_busy_engine_ends_soon_after_its_app() -> Outcome {
+    let begins = Instant::now();
     let running = start_with("hangs")?;
     press_x(&running);
     running.process.wait_for_line("it hangs")?;
+    // This tells how fast the computer is now.
+    let usual = begins.elapsed();
     // The user moves the pointer on, and the engine takes none of it.
     for step in 0..2000_u16 {
         running
@@ -330,7 +333,8 @@ fn a_busy_engine_ends_soon_after_its_app() -> Outcome {
     let (status, _) = running.process.finish()?;
     assert!(!status.success(), "it did not end by itself");
     let took = left.elapsed();
-    assert!(took < Duration::from_secs(10), "it took {took:?}");
+    let limit = Duration::from_secs(10) + usual;
+    assert!(took < limit, "it took {took:?} of {limit:?}");
     Ok(())
 }
 

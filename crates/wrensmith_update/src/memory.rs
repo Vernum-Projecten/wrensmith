@@ -40,6 +40,12 @@ impl Memory {
         !waits && self.skipped.as_ref() != Some(version)
     }
 
+    /// Forgets that a person did not want this version.
+    pub(crate) fn wants_again(&mut self, version: &Version) {
+        self.skipped.take_if(|skipped| skipped == version);
+        self.later.take_if(|(later, _)| later == version);
+    }
+
     pub(crate) fn is_due(&self, now: SystemTime) -> bool {
         self.checked.is_none_or(|checked| is_over(checked, now))
     }

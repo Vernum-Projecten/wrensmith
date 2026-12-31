@@ -8,6 +8,7 @@ use gpui_kit::{Context, IntoElement, Render, Window};
 use crate::language::Text;
 use crate::menus::WINDOW_CONTEXT;
 use crate::palette::OpenPalette;
+use crate::pieces::WithTip;
 
 /// The button that opens the command palette.
 pub(super) struct Search;
@@ -20,7 +21,7 @@ impl Render for Search {
             .small()
             .icon(IconName::Search)
             .accessibility_label(name)
-            .tooltip_with_action(name, &OpenPalette, Some(WINDOW_CONTEXT))
+            .with_tip_and_keys(name, &OpenPalette, WINDOW_CONTEXT)
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenPalette), cx))
     }
 }

@@ -175,7 +175,7 @@ pub(super) fn thing(full: &Path, found: &Metadata) -> Result<Thing, Why> {
         return Err(Why::NotAFile);
     }
     Ok(Thing::File {
-        stamp: Stamp::of(found),
+        stamp: Stamp::at(full, found),
         rights: Rights::of(found),
     })
 }

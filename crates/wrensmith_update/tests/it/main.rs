@@ -19,6 +19,7 @@ mod full;
 #[cfg(windows)]
 mod installing;
 mod keeping;
+mod kept;
 mod package;
 #[cfg(unix)]
 mod placing;

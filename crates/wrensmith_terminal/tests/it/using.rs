@@ -3,8 +3,10 @@
 
 //! What a person does with the text on the screen.
 
+use std::time::Duration;
+
 use gpui_kit::component::input::{Copy, SelectAll};
-use gpui_kit::test::{ClickOptions, TestWindowExt as _};
+use gpui_kit::test::{ClickOptions, TestEventExt as _, TestWindowExt as _};
 use gpui_kit::{Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point};
 use wrensmith_terminal::{Find, FindPrevious, OpenLink, SelectWithKeyboard};
 
@@ -172,4 +174,93 @@ fn older_lines_come_back_with_the_keyboard_and_the_wheel(cx: &mut TestAppContext
     // Typing goes back to where the text goes.
     cx.simulate_input("a");
     terminal.has(cx, "line 499.");
+}
+
+/// Rests the pointer on a button, and returns how wide its tip is.
+fn tip(id: &'static str, cx: &mut VisualTestContext) -> f32 {
+    let mut boxes = |at: Option<Point<Pixels>>| {
+        cx.update(|window, cx| {
+            window.render_frame(cx);
+            let place = at.unwrap_or_else(|| window.find(id).bounds().center());
+            window.pointer_move(place, None, cx);
+        });
+        cx.executor().advance_clock(Duration::from_secs(2));
+        draw(cx);
+        cx.update(|window, _| window.painted_quads())
+    };
+    let far = Pixels::from(1.);
+    let before = boxes(Some(point(far, far)));
+    let after = boxes(None).into_iter();
+    // The button itself can get another colour, and a tip is wider than any of these.
+    let new = after.filter(|it| before.iter().all(|old| old.bounds != it.bounds));
+    new.map(|it| it.bounds.size.width.as_f32())
+        .fold(0., f32::max)
+}
+
+/// The words of a tip are in no tree, so its width tells the reason from the name.
+#[gpui_kit::test]
+fn an_arrow_without_a_place_to_go_says_why(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, |folder| show(folder, "one two\r\n"));
+    terminal.has(cx, "one two");
+    cx.dispatch_action(Find);
+    draw(cx);
+    let arrows = ["terminal-find-previous", "terminal-find-next"];
+    let is_off = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| arrows.map(|id| window.find(id).disabled() == Some(true)))
+    };
+    assert_eq!(is_off(cx), [true, true]);
+    let reasons = arrows.map(|id| tip(id, cx));
+    cx.simulate_input("two");
+    terminal.until(cx, "one place", |cx| {
+        cx.update(|window, _| window.find("terminal-found").label() == Some("1 of 1"))
+    });
+    assert_eq!(is_off(cx), [false, false]);
+    let names = arrows.map(|id| tip(id, cx));
+    for (reason, name) in reasons.into_iter().zip(names) {
+        assert!(name > 20., "a tip with the name came: {name}");
+        assert!(reason > name * 1.5, "{reason} says more than {name}");
+    }
+}
+
+/// macOS and Windows show their own menu, which can go past the window.
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn the_menu_stays_in_the_window_at_every_corner(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestQueryExt as _;
+    use gpui_kit::{MouseButton, Role};
+
+    let (terminal, cx) = open(cx, |folder| show(folder, "one two\r\n"));
+    terminal.has(cx, "one two");
+    let (room, panel) = cx.update(|window, cx| {
+        window.render_frame(cx);
+        (window.viewport_size(), window.find("terminal").bounds())
+    });
+    let edge = Pixels::from(4.);
+    for at in [
+        panel.origin + point(edge, edge),
+        panel.top_right() + point(-edge, edge),
+        panel.bottom_left() + point(edge, -edge),
+        panel.bottom_right() - point(edge, edge),
+    ] {
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        draw(cx);
+        let menus: Vec<_> = cx.update(|window, _| {
+            let menus = window.find_all_by_role(Role::Menu).into_iter();
+            menus.map(|menu| menu.bounds()).collect()
+        });
+        let [menu] = menus.as_slice() else {
+            panic!("at {at:?}: {menus:?}");
+        };
+        let nothing = Pixels::ZERO;
+        assert!(menu.left() >= nothing && menu.top() >= nothing, "{menu:?}");
+        assert!(
+            menu.right() <= room.width && menu.bottom() <= room.height,
+            "at {at:?}: {menu:?} in {room:?}"
+        );
+        press(cx, "escape");
+        draw(cx);
+        let is_open = cx.update(|window, _| !window.find_all_by_role(Role::Menu).is_empty());
+        assert!(!is_open, "at {at:?}");
+    }
 }

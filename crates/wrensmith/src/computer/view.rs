@@ -6,7 +6,7 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::ButtonVariants;
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme, Disableable, StyledExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
@@ -16,7 +16,7 @@ use wrensmith_build::computer::{Help, State};
 
 use super::{Computer, Row, the, words};
 use crate::language::Text;
-use crate::pieces::{button, card, command, heading, link, mark, muted, text};
+use crate::pieces::{WithTip, button, card, command, heading, link, mark, muted, text};
 use crate::theme::TextSizes;
 use crate::window::reading;
 
@@ -100,7 +100,9 @@ impl Render for Page {
                         .child(
                             button("check-again", Text::new("computer.check_again"))
                                 .when(lacks_something, ButtonVariants::primary)
-                                .disabled(is_checking)
+                                .off_because(
+                                    is_checking.then(|| Text::new("computer.still_checking")),
+                                )
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.computer.update(cx, super::Computer::check);
                                 })),

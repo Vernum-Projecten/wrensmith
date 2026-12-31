@@ -179,10 +179,17 @@ for the web.
 23. **A package has to be what the signed file about versions says.** That file names its address, size, hash and
     signature, and a package without one of them is refused. The signature has to come from the key for packages and
     to name the version on offer. The app reads each byte again after the download, before anything opens the file.
+    **It also reads what it uses later:** the copy beside the app on Linux, and the `.msi` once more right before the
+    app ends on Windows, because it can have waited for days. There nobody can write to it or remove it from that
+    check until the app has ended, and `msiexec` starts right after that. On macOS the seal of the unpacked app counts.
+    The download stands in a folder that only this user can open, whatever the umask is. One that others could
+    change is emptied first. A program of the same user can still change files between a check and
+    their use. It could as well change the installed app itself, which belongs to that user, so we do not promise
+    anything against it.
 24. **A download goes on only in the same file.** When the connection breaks, the app asks for the rest with
     [`If-Range`](https://www.rfc-editor.org/rfc/rfc9110.html#name-if-range) and the `ETag` of the first answer. When
-    the server names another file or no such tag, it begins again. It gives up after four tries that come no
-    further, and when a server says nothing for 20 seconds that is one try. Half a file has another name, and goes
+    the server names another file or no such tag, it begins again. It gives up after four tries in a row that
+    come no further, and when a server says nothing for 20 seconds that is one try. Half a file has another name, and goes
     away. All addresses are HTTPS, also after a redirect. A proxy has to stand in the environment, such as in
     `HTTPS_PROXY`. The proxy in the settings of Windows or macOS is not read.
 25. **The app replaces itself only where it knows that it came in a form of ours.** So no list of package managers has
@@ -199,7 +206,15 @@ for the web.
     An app that still runs from its `.dmg` says that it has to move to Applications first.
 26. **A version that was ready stays ready.** When the app ends without putting it in place, such as when the
     system ends the session, the next start checks the kept package and tries it again, without the internet.
-    It is forgotten when it is not right any more, or when the file about versions has ended.
+    It goes away when it is not right any more, when the file about versions has ended, and when the app is as new
+    already, such as after a person installed the package by hand.
+
+    **The app still asks for a newer one,** once a day and also after each start with such a version. When the server
+    names another version, or the same one with another package, the ready one is removed and never installed, and the
+    other one is on offer. So a version that we took back goes away as soon as the app hears it. Without an
+    answer, such as offline, the ready one takes its place when the app ends. It was right when it came, and the
+    signed file about versions counts for 30 days at most. A version that was taken back can so still be installed by
+    who is offline, or turned the daily question off.
 27. **What managers do with our own forms**, read on 31 December 2026:
     - **winget** and **Chocolatey** run our `.msi` as it is
       ([winget](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest),

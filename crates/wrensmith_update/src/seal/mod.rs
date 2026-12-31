@@ -8,6 +8,8 @@
 
 use std::fs::File;
 use std::io::{self, Read as _};
+#[cfg(windows)]
+use std::os::windows::fs::OpenOptionsExt as _;
 use std::path::Path;
 
 use minisign_verify::{PublicKey, Signature};
@@ -20,7 +22,13 @@ use crate::{Keys, Problem};
 /// The words before the version in the signature of a package.
 const VERSION: &str = "version:";
 
+/// Lets others read a file, and neither write to it nor remove it:
+/// <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>
+#[cfg(windows)]
+const FILE_SHARE_READ: u32 = 1;
+
 /// Says what a package has to be, before anybody downloads it.
+#[derive(Clone)]
 pub(crate) struct Seal {
     size: u64,
     sha256: [u8; 32],
@@ -77,9 +85,15 @@ impl Seal {
         })
     }
 
-    /// Checks each byte of a file, and the words in the signature.
-    pub(crate) fn check(&self, file: &Path) -> Result<(), Problem> {
-        let mut file = File::open(file).map_err(Problem::of_the_system)?;
+    /// Checks each byte of a file, and the words in the signature. It returns the open file.
+    ///
+    /// On Windows nobody can write to the file or remove it until that one is closed.
+    pub(crate) fn check(&self, file: &Path) -> Result<File, Problem> {
+        let mut options = File::options();
+        options.read(true);
+        #[cfg(windows)]
+        options.share_mode(FILE_SHARE_READ);
+        let mut file = options.open(file).map_err(Problem::of_the_system)?;
         let size = file.metadata().map_err(Problem::of_the_system)?.len();
         if size != self.size {
             return Err(not_ours(format!(
@@ -104,6 +118,20 @@ impl Seal {
         if hash.finalize()[..] != self.sha256 {
             return Err(not_ours("the package has another hash"));
         }
-        signed.finalize().map_err(not_ours)
+        signed.finalize().map_err(not_ours)?;
+        Ok(file)
     }
 }
+
+/// The parts of a signature have no text of their own.
+impl std::fmt::Debug for Seal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Seal")
+            .field("size", &self.size)
+            .field("signed", &self.signature.trusted_comment())
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests;

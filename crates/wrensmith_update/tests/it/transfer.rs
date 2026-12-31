@@ -94,12 +94,14 @@ fn a_download_that_always_breaks_or_is_not_there_is_no_answer() -> Answer {
 fn a_package_that_we_did_not_sign_for_this_version_is_refused() -> Answer {
     let world = World::empty()?;
     let package = vec![7; 1000];
-    let refused = |signature: Option<String>, served: &[u8]| -> Answer {
+    // `Seal` has a test for each of them alone. Here they go the whole way.
+    let refused = |signature: Option<String>, served: &[u8], wanted: &str| -> Answer {
         let asset = json!({
             "name": format!("a.{}", package::FORMAT),
             "url": format!("{}/{PACKAGE}", world.server.address),
             "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
             "format": package::FORMAT, "signature": signature, "sha256": hex(served),
+            "size": served.len(),
         });
         world.publish(&asset, &json!({}))?;
         world.server.serve(PACKAGE, File::Whole(served.to_vec()));
@@ -113,19 +115,21 @@ fn a_package_that_we_did_not_sign_for_this_version_is_refused() -> Answer {
         };
         let (_, problem) = failed(state)?;
         assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
+        assert!(problem.whole().contains(wanted), "{problem:?}");
         Ok(())
     };
     let comment = "version:0.2.0 file:package";
-    refused(None, &package)?;
-    refused(Some(Key::new()?.sign(&package, comment)?), &package)?;
+    refused(None, &package, "without a signature")?;
+    let stranger = Key::new()?.sign(&package, comment)?;
+    refused(Some(stranger), &package, "none of our keys")?;
     let ours = world.packages.sign(&package, comment)?;
-    refused(Some(ours), &[8; 1000])?;
+    refused(Some(ours), &[8; 1000], "ignature")?;
     let old = world
         .packages
         .sign(&package, "version:0.1.5 file:package")?;
-    refused(Some(old), &package)?;
+    refused(Some(old), &package, "for version \"0.1.5\"")?;
     let without = world.packages.sign(&package, "file:package")?;
-    refused(Some(without), &package)
+    refused(Some(without), &package, "does not name one version")
 }
 
 #[test]
@@ -137,6 +141,59 @@ fn a_folder_for_downloads_that_cannot_be_made_says_so() -> Answer {
     let (step, _) = failed(world.start(OLD)?.fetch()?)?;
     assert_eq!(step, Step::Download);
     assert_eq!(world.server.asked_for(PACKAGE), 0);
+    Ok(())
+}
+
+/// It is another folder than the one of the app, so the message has to name it.
+#[cfg(unix)]
+#[test]
+fn a_folder_for_downloads_of_somebody_else_has_its_own_message() -> Answer {
+    use std::fs::{Permissions, set_permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new()?;
+    let cache = world.folders().cache().to_owned();
+    fs::create_dir_all(&cache)?;
+    set_permissions(&cache, Permissions::from_mode(0o500))?;
+    let state = world.start(OLD)?.fetch();
+    set_permissions(&cache, Permissions::from_mode(0o700))?;
+    let (step, problem) = failed(state?)?;
+    assert_eq!(step, Step::Download);
+    assert!(
+        matches!(&*problem, Problem::NoFolder { folder, .. } if *folder == cache.join("update")),
+        "{problem:?}"
+    );
+    Ok(())
+}
+
+/// Also when the folder was there before, or somebody else in the group can write what this user makes.
+#[cfg(unix)]
+#[test]
+fn only_this_user_can_change_a_download() -> Answer {
+    use std::fs::{Permissions, set_permissions};
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new()?;
+    let folder = world.folders().cache().join("update");
+    fs::create_dir_all(folder.join("theirs"))?;
+    fs::write(folder.join("Wrensmith.part"), "theirs")?;
+    set_permissions(&folder, Permissions::from_mode(0o775))?;
+    let state = world.start(OLD)?.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    let rights = |path: &std::path::Path| -> std::io::Result<u32> {
+        Ok(fs::metadata(path)?.permissions().mode() & 0o777)
+    };
+    assert_eq!(rights(&folder)?, 0o700);
+    let mut files = 0;
+    for entry in fs::read_dir(&folder)? {
+        let path = entry?.path();
+        assert_eq!(rights(&path)?, 0o600, "{}", path.display());
+        files += 1;
+    }
+    assert_eq!(files, 3);
+    // Whoever opens it to others lets the next start trust nothing in it.
+    set_permissions(&folder, Permissions::from_mode(0o770))?;
+    let app = world.start(OLD)?;
+    assert!(matches!(app.updates.state(), State::Unknown));
+    assert!(!folder.exists());
     Ok(())
 }
 

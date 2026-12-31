@@ -24,6 +24,7 @@ use crate::panels::{
     CloseTab, Content, FillWindow, Hide, MoveDown, MoveLeft, MoveRight, MoveToMiddle, Narrower,
     NextTab, PanelKind, PreviousTab, Shorter, Side, Taller, Wider,
 };
+use crate::pieces::WithTip;
 
 /// What stands in a place for a panel.
 pub(super) enum What {
@@ -225,7 +226,7 @@ impl Panel for Slot {
                     IconName::Maximize
                 })
                 .accessibility_label(text)
-                .tooltip_with_action(text, &FillWindow, Some("Panel"))
+                .with_tip_and_keys(text, &FillWindow, "Panel")
                 .selected(is_filling)
                 .on_click(move |_, window, cx| {
                     // Fails when the window is closing.
@@ -238,7 +239,7 @@ impl Panel for Slot {
         let menu = Button::new("panel-menu")
             .icon(IconName::Ellipsis)
             .accessibility_label(more.clone())
-            .tooltip(more);
+            .with_tip(more);
         // The palette has the same commands, so the Tab key does not stop here.
         let look = |button: Button| button.xsmall().ghost().tab_stop(false);
         Some(
