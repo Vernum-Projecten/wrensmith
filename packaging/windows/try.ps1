@@ -370,16 +370,28 @@ function Wait-Page([int] $Seconds) {
   }
   $false
 }
-# Returns what a screen reader hears of the page: each part with its kind, its name and whether it can be used.
+# Returns what Windows tells a screen reader of the page: each part with its kind, its name, and whether it is on and
+# can be used. https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow
 function Get-Heard {
-  $all = [Windows.Automation.AutomationElement]
-  $named = [Windows.Automation.PropertyCondition]::new($all::NameProperty, 'Install Wrensmith')
-  $page = $all::RootElement.FindFirst('Children', $named)
-  foreach ($part in $page.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) {
-    $now = $part.Current
-    $text = $null
-    $words = if ($part.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref] $text)) { $text.DocumentRange.GetText(-1) }
-    "$($now.ControlType.ProgrammaticName -replace '.*\.') | $($now.Name) | $($now.IsEnabled) | $($now.IsKeyboardFocusable) | $words"
+  if (-not ('Try.Page' -as [type])) {
+    Add-Type -Namespace Try -Name Page -MemberDefinition @'
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr page, IntPtr last, string kind, string title);
+[DllImport("oleacc.dll")] public static extern int AccessibleObjectFromWindow(IntPtr part, uint what, ref Guid kind, [MarshalAs(UnmanagedType.IDispatch)] out object found);
+'@
+  }
+  $kinds = @{ 41 = 'text'; 42 = 'field'; 43 = 'button'; 44 = 'box' }
+  $page = [Try.Page]::FindWindow([NullString]::Value, 'Install Wrensmith')
+  $part = [IntPtr]::Zero
+  while (($part = [Try.Page]::FindWindowEx($page, $part, [NullString]::Value, [NullString]::Value)) -ne [IntPtr]::Zero) {
+    $found = $null
+    $kind = [guid]'618736e0-3c3d-11cf-810c-00aa00389b71'
+    # -4 is the inside of a window.
+    if ([Try.Page]::AccessibleObjectFromWindow($part, [uint32]4294967292, [ref] $kind, [ref] $found) -ne 0) { continue }
+    $ask = { param($what) [__ComObject].InvokeMember($what, [Reflection.BindingFlags]::GetProperty, $null, $found, @(0)) }
+    $state = [int](& $ask accState)
+    $role = [int](& $ask accRole)
+    "$($kinds[$role] ?? $role) | $(& $ask accName) | $(if ($state -band 0x10) { 'on' } else { 'off' }) | $(if ($state -band 1) { 'closed' } else { 'open' })"
   }
 }
 # Agrees to the terms with the keyboard alone, and installs. Without the tick the button does nothing.
@@ -387,15 +399,16 @@ function Send-Agreement([string] $Picture) {
   Check 'the page shows something' True ((Save-Screen $Picture) -gt 100)
   $heard = @(Get-Heard)
   $heard | ForEach-Object { Write-Host "   heard: $($_ -replace '\s+', ' ')" }
-  Check 'without the tick, Install' 1 (@($heard | Where-Object { $_ -like 'Button | Install | False*' })).Count
-  Check 'the box has its words' 1 (@($heard | Where-Object { $_ -like 'CheckBox | I agree to these terms | True | True*' })).Count
-  Check 'the terms have a name, and can be read' 1 (@($heard | Where-Object { $_ -like '*Terms for the parts of Microsoft in it*| True | True |*as part of Wrensmith*' })).Count
+  foreach ($wanted in 'button | Install | off | closed', 'box | I agree to these terms | off | open', 'field | Terms for the parts of Microsoft in it: | off | open') {
+    Check "a screen reader hears `"$wanted`"" True ($heard -contains $wanted)
+  }
   $null = $keys.AppActivate('Install Wrensmith')
   $keys.SendKeys('{ENTER}')
   Start-Sleep 3
   Check 'Enter without the tick installs nothing' True ($keys.AppActivate('Install Wrensmith'))
   $keys.SendKeys('%a')
   Start-Sleep 1
+  Check 'and then the box is on, and Install can be used' 2 @(Get-Heard | Where-Object { $_ -in 'button | Install | off | open', 'box | I agree to these terms | on | open' }).Count
   $null = Save-Screen "$Picture-agreed"
   $keys.SendKeys('{ENTER}')
 }
@@ -440,7 +453,7 @@ function Test-Page([string] $Package) {
   Check-Removed $Package
 }
 
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 $keys = New-Object -ComObject WScript.Shell
 $Work = (New-Item -ItemType Directory $Work).FullName
 $Tools = (Resolve-Path $Tools).Path
