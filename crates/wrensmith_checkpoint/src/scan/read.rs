@@ -134,7 +134,7 @@ fn read_file(
     let mut before = None;
     for pause in PAUSES {
         let read = read_once(place, &full, keeps, work)?;
-        let now = Stamp::of(&full.symlink_metadata()?);
+        let now = Stamp::at(&full, &full.symlink_metadata()?);
         if now == read.stamp && read.size == read.stamp.size {
             // Two changes in one moment have the same stamp, so a fresh file is read twice. Both can fall
             // into the moment in which a program emptied the file to save it, so that has to be over.
@@ -170,7 +170,7 @@ fn read_once(
     if found.is_symlink() || found.is_dir() {
         return Err(NotRead::LeftOut(Why::Unreadable));
     }
-    let stamp = Stamp::of(&found);
+    let stamp = Stamp::at(full, &found);
     if stamp.size < LARGE {
         let mut bytes = Vec::new();
         open_real_file(full, Links::Refuse)?

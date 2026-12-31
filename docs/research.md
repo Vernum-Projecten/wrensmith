@@ -1498,6 +1498,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://developer.apple.com/forums/thread/133063> (2026-12-31)
 - minisign 2.0.1 makes SLH-DSA keys unless it gets `-E`. We signed a file with such a key and
   `gpui-updater-release` 0.5.3, and minisign accepted it. <https://jedisct1.github.io/minisign/> (2026-12-31)
+- Windows Installer cannot check a cabinet inside an `.msi`. It checks the signature of a cabinet beside one, and
+  that needs a certificate. The hash in the table `MsiFileHash` only saves copying a file that is there already. So
+  the signature of the whole package has to do it (issue 31).
+  <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
+  deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
+- GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
+  before, no way to prevent it, and not what counts as activity. `gh workflow enable` turns one on again.
+  <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows> (2026-12-31)
 - GitHub's API allows 60 requests an hour for one address without a login.
   <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.
@@ -2062,6 +2072,27 @@ Read on 2026-12-31, for the copy of a store of checkpoints.
   <https://man7.org/linux/man-pages/man2/link.2.html>
 - **macOS 27.2:** `link(2)` makes a second name for the same file, and deleting the first one leaves the
   second.
+
+### The number of a file on Windows
+
+Read and tried on 2026-12-31, on `windows-latest` of GitHub with Defender on and off, for the question whether a
+file changed.
+
+- `GetFileInformationByHandle` gives 64 bits. On NTFS a file keeps them until it is deleted. ReFS has 128 bits, and
+  the 64 are "not guaranteed to be unique" there. On FAT they are the place of the entry in the folder, and can
+  change with a new name.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+- A disk without such a number says 0. All ones stand for a file for which there is no unique one. Both have to
+  be ignored.
+  <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fscc/2d3333fe-fc98-4a6f-98a2-4bb805aff407>
+- On a network the answer can fail or have only a part.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileinformationbyhandle>
+- **Tried:** two files with the same size and times on NTFS, ReFS, FAT32, exFAT, and a share of the same computer
+  that lies on NTFS and on FAT32. On NTFS, ReFS and the share on NTFS each file kept its number when it got
+  the name of the other. On FAT32 and exFAT it got a new one. A share says which kind of disk it lies on.
+- **Not tried:** a share of another computer or of Samba, and a file on ReFS without a unique number.
+- Asking for the number of 20,000 files took 0.3 seconds, with Defender on and off: a checkpoint without any
+  change took 1.55 seconds in place of 1.25.
 
 ## The text of scenes
 

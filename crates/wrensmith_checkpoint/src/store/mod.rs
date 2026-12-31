@@ -27,8 +27,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::{IgnoreRules, Marks, OwnFolders};
+use wrensmith_project::{ProjectRoot, has_numbers_of_files};
 
 use about::About;
 pub use about::OldPlace;
@@ -397,10 +397,10 @@ impl Checkpoints {
 
     /// Returns the files that nobody has to read again.
     ///
-    /// Another disk can stand in the place of one whose mark is not sure. A file there with the same name,
-    /// size and time is another one, so everything is read again.
+    /// Another disk can stand in the place of one whose mark is not sure, and without numbers of files two of
+    /// the same size and time look the same. So there every one is read.
     fn known_files(&self) -> Seen {
-        if Marks::of(&self.root).is_sure {
+        if Marks::of(&self.root).is_sure && has_numbers_of_files(self.root.folder()) {
             Seen::open(&self.seen())
         } else {
             Seen::default()

@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use wrensmith_project::{Build, Folders};
 
-use super::shared::Incoming;
+use super::shared::{Incoming, LastPicture};
 use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat};
 use crate::app::MOST_QUESTIONS;
 use crate::app::tests::{LONG, Outcome, introduction};
@@ -481,4 +481,22 @@ fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
     in_time("the goodbye", move || drop(link));
     assert!(finish("the app reads as far as the goodbye", reader) > 1);
     Ok(())
+}
+
+#[test]
+fn the_engine_knows_which_picture_shows_an_input_first() {
+    let mut last = LastPicture::default();
+    let seen = [0, 0, 3, 3, 3, 7].map(|input| {
+        last.follow(InputNumber(input));
+        (last.number, last.first, last.input.get())
+    });
+    let expected = [
+        (1, 1, 0),
+        (2, 1, 0),
+        (3, 3, 3),
+        (4, 3, 3),
+        (5, 3, 3),
+        (6, 6, 7),
+    ];
+    assert_eq!(seen, expected);
 }

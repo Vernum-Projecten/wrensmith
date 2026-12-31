@@ -550,10 +550,12 @@ fn fetch(guard: &Guard<'_>) -> Answer {
     Ok(())
 }
 
-/// The folder of a disk got another name after the app stopped, and nobody finished in between.
+/// The folder of a disk got another name after the app stopped, and nobody finished in between. Our folder
+/// with the held text lies in it.
 #[test]
 fn a_folder_with_another_name_after_a_crash_loses_nothing() -> Answer {
-    for name in ["g", "A"] {
+    // `e` is a file. Only Windows lets a folder take its place.
+    for name in ["e", "g", "A"] {
         for way in [Way::On, Way::Back] {
             let stopped = Around {
                 during: Vec::new(),

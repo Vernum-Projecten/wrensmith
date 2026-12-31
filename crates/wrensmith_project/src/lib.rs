@@ -37,7 +37,7 @@ pub use save::{
     flush_folder, move_folder, move_into_place, move_to_free_place, numbered, open_real_file, save,
     save_if, save_in_project, swap,
 };
-pub use stamp::Stamp;
+pub use stamp::{Stamp, has_numbers_of_files};
 pub use wrensmith_place::{
     About, Kind, PathError, ProjectPath, ProjectRoot, WrongFolder, readable,
 };

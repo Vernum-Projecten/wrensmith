@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fs::Metadata;
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -26,8 +27,8 @@ pub struct Stamp {
     /// The same for any change, also of the name or the rights. On Windows this is when the file was
     /// made, because the standard library does not tell the other moment there.
     changed: i128,
-    /// The number of the file on its disk. It is 0 on Windows, which tells it only for a file that is
-    /// open.
+    /// The number of the file on its disk, or 0 when it is not known. On Windows only [`Stamp::at`] asks
+    /// for it.
     number: u64,
 }
 
@@ -63,6 +64,26 @@ impl Stamp {
         }
     }
 
+    /// Takes the stamp of the file at a path, with what the system said about it.
+    ///
+    /// It notices that another file got this name. On Windows that costs opening the file once more, and
+    /// [`Stamp::of`] cannot tell two files that were made and changed in one moment apart.
+    #[must_use]
+    pub fn at(path: &Path, found: &Metadata) -> Self {
+        Self {
+            number: number(path, found),
+            ..Self::of(found)
+        }
+    }
+
+    /// Says whether this is still the same file, and nobody changed it since `before`.
+    ///
+    /// Without a number nobody knows, so the answer is no.
+    #[must_use]
+    pub fn is_unchanged_since(&self, before: &Self) -> bool {
+        self.number != 0 && self == before
+    }
+
     /// Says whether a later change of the file would show in the stamp.
     ///
     /// A change in the same moment as the last one does not. Git has the same problem:
@@ -85,6 +106,57 @@ impl Stamp {
     }
 }
 
+/// Says whether the disk of a folder gives each file a number that no other one gets.
+///
+/// Windows has none for FAT and exFAT. It tells the place of the entry in the folder there, and a file that
+/// moves over another one gets the place of that one:
+/// <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+#[cfg(windows)]
+#[must_use]
+pub fn has_numbers_of_files(folder: &Path) -> bool {
+    let Some(disk) = folder
+        .to_str()
+        .and_then(|folder| winsafe::GetVolumePathName(folder).ok())
+    else {
+        return false;
+    };
+    let mut kind = String::new();
+    let asked = winsafe::GetVolumeInformation(Some(&disk), None, None, None, None, Some(&mut kind));
+    asked.is_ok() && ["NTFS", "ReFS"].contains(&kind.as_str())
+}
+
+/// Says whether the disk of a folder gives each file a number that no other one gets.
+///
+/// Every disk has numbers on macOS and Linux.
+#[cfg(unix)]
+#[must_use]
+pub const fn has_numbers_of_files(_folder: &Path) -> bool {
+    true
+}
+
+#[cfg(unix)]
+fn number(_path: &Path, found: &Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(found)
+}
+
+/// Opens the file without the right to read it, so that nothing is in the way, and follows no link:
+/// <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew>
+#[cfg(windows)]
+fn number(path: &Path, _found: &Metadata) -> u64 {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let file = std::fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path);
+    let found = file.and_then(|file| winapi_util::file::information(&file));
+    // NOTE: Microsoft, MS-FSCC 2.1.9; a disk without numbers says 0, and all ones stand for a file that has
+    // none of its own, which ReFS can say.
+    let number = found.map_or(0, |found| found.file_index());
+    if number == u64::MAX { 0 } else { number }
+}
+
 fn nanoseconds(moment: SystemTime) -> i128 {
     let count = |time: Duration| i128::try_from(time.as_nanos()).unwrap_or(i128::MAX);
     match moment.duration_since(UNIX_EPOCH) {
@@ -94,8 +166,39 @@ fn nanoseconds(moment: SystemTime) -> i128 {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "a test may fail with an assertion or with an error"
+)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_a_number_is_never_unchanged() {
+        let stamp = |number| Stamp {
+            size: 1,
+            modified: 1,
+            changed: 1,
+            number,
+        };
+        assert!(stamp(7).is_unchanged_since(&stamp(7)));
+        assert!(!stamp(7).is_unchanged_since(&stamp(8)));
+        assert!(!stamp(0).is_unchanged_since(&stamp(0)));
+    }
+
+    #[test]
+    fn two_files_have_two_numbers() -> std::io::Result<()> {
+        let folder = tempfile::tempdir()?;
+        let stamp = |name: &str| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, name)?;
+            Ok::<_, std::io::Error>(Stamp::at(&path, &path.symlink_metadata()?))
+        };
+        let (one, other) = (stamp("a")?, stamp("b")?);
+        assert!(has_numbers_of_files(folder.path()));
+        assert!(one.number != 0 && other.number != 0 && one.number != other.number);
+        Ok(())
+    }
 
     /// A program can change a file twice in one moment, and the stamp stays the same.
     #[test]

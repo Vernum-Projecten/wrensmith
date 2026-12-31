@@ -370,7 +370,9 @@ fn halt(path: &Path, source: io::Error) -> Halt {
 
 /// Says whether a file is what was recorded, and reads it only when the system says that it changed.
 fn is_same(found: &fs::Metadata, full: &Path, old: &Old) -> io::Result<bool> {
-    let is_untouched = !found.is_symlink() && old.stamp == Some(Stamp::of(found));
+    let now = Stamp::at(full, found);
+    let is_unchanged = old.stamp.is_some_and(|then| now.is_unchanged_since(&then));
+    let is_untouched = !found.is_symlink() && is_unchanged;
     Ok(is_untouched || is_recorded(full, &old.entry)?)
 }
 

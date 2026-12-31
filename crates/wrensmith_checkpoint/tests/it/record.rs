@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{StoreError, Why, Work};
 
@@ -220,5 +221,36 @@ fn a_link_out_of_the_project_is_recorded_and_not_followed() -> Answer {
     world.restore(made.id)?;
     assert_eq!(fs::read(world.path("elsewhere/private"))?, b"private");
     assert_eq!(fs::read(world.game().join("folder/private"))?, b"ours");
+    Ok(())
+}
+
+/// Git and archives make many files in one moment. On Windows the number of a file is then the only thing
+/// that tells two of the same size apart.
+#[test]
+fn a_file_that_takes_the_name_of_a_like_one_is_noticed() -> Answer {
+    let world = World::new()?;
+    world.write(".gitignore", "/ignored/\n")?;
+    let moment = SystemTime::now() - Duration::from_hours(1);
+    let times = fs::FileTimes::new().set_modified(moment);
+    #[cfg(windows)]
+    let times = std::os::windows::fs::FileTimesExt::set_created(times, moment);
+    let places = ["a", "beside", "ignored/one"].map(|name| world.game().join(name));
+    for (path, text) in places.iter().zip(["first", "other", "third"]) {
+        fs::create_dir_all(path.parent().ok_or("no folder")?)?;
+        fs::write(path, text)?;
+        fs::File::options()
+            .write(true)
+            .open(path)?
+            .set_times(times)?;
+    }
+    let checkpoints = world.open()?;
+    checkpoints.record(asked("one"), &quiet())?;
+    let [at, beside, ignored] = &places;
+    for (from, text) in [(beside, "other"), (ignored, "third")] {
+        fs::rename(from, at)?;
+        let made = checkpoints.record(asked(text), &quiet())?.id;
+        let recorded = checkpoints.file(made, "a".as_ref(), 99, &quiet())?;
+        assert_eq!(recorded.as_deref(), Some(text.as_bytes()));
+    }
     Ok(())
 }

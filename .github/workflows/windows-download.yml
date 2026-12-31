@@ -86,7 +86,10 @@ jobs:
         run: rustup toolchain install
       - name: Try it
         shell: pwsh
-        run: packaging\windows\try.ps1 C:\wix C:\try "made\Wrensmith-$env:VERSION-windows-x86_64.msi"
+        run: |
+          $made = cargo test --locked -p wrensmith_update --test it --no-run --message-format=json | ConvertFrom-Json
+          $updater = ($made | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'it' }).executable
+          packaging\windows\try.ps1 C:\wix C:\try $updater "made\Wrensmith-$env:VERSION-windows-x86_64.msi"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

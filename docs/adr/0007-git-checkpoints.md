@@ -212,6 +212,10 @@ others.
   Linux. On Windows it keeps its access list and streams, unless it was read-only. Such a file, and one that
   comes back new, gets the access list of the folder of the project. A copy on APFS brings some attributes along by itself.
 - A file that is locked in the Finder is recorded, and a restore leaves it and says so.
+- A file that did not change is not read again. Its size, its times and its number on the disk tell that. The
+  times are not enough on Windows, because Git and archives make many files in one moment, and one that takes the
+  name of another then looks the same. FAT and exFAT keep no number on Windows, and a file on a network can come
+  without one. There the app reads every file again for each checkpoint.
 - On Windows and FAT a program can change a file and give it its old time and size. A checkpoint then has the
   earlier content. A restore compares contents, so it notices this and records the file again.
 - Comparing takes reading everything that goes, in the project and in the store, before a restore begins.

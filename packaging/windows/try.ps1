@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
 # Installs, updates, breaks and removes packages of package.ps1, on a computer that is thrown away.
-#   try.ps1 <folder of tools.ps1> <new folder> [<the real .msi>]
+#   try.ps1 <folder of tools.ps1> <new folder> <the tests of wrensmith_update> [<the real .msi>]
 # Small programs stand for the app and the engine, in two versions. Each case is a new user who is no
 # administrator, because a failure can leave something behind. It needs an administrator itself.
-param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $Work, [string] $Real, [string] $Case)
+param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $Work, [Parameter(Mandatory)] [string] $Updater, [string] $Real, [string] $Case)
 $ErrorActionPreference = 'Stop'
 $old = '1.0.0'
 $new = '1.1.0'
@@ -58,6 +58,20 @@ function Check-Removed([string] $Package) {
   Check 'what is left' '' "$left$(Get-Entry)"
 }
 
+# Lets our updater install a package as the app does, and returns what started after it. $script:ended is the
+# code of msiexec, which the app does not see.
+function Update-Itself([string] $Package, [string] $Next) {
+  $env:WRENSMITH_PACKAGE = $Package
+  $env:WRENSMITH_NEXT = $Next
+  $env:STAND_IN_TRACE = Join-Path $env:TEMP "started-$([guid]::NewGuid()).txt"
+  $said = & (Join-Path $Work 'updater.exe') --ignored --exact installing::the_app_installs_a_real_package --nocapture 2>&1
+  $trace = $env:STAND_IN_TRACE
+  $env:STAND_IN_TRACE = $null
+  if ($LASTEXITCODE -ne 0) { $said | Out-Host; return 'an error' }
+  $script:ended = "$said" -replace '(?s).*msiexec ended with (\d+).*', '$1'
+  if (Test-Path $trace) { (Get-Content $trace) -join ' and ' } else { 'nothing' }
+}
+
 function Invoke-Case {
   $package = Msi $new
   Check 'installing the old one' 0 (Install "/i $(Msi $old)$(if ($Case -eq 'plain') { ' WRENSMITH_DESKTOP=0' })")
@@ -96,11 +110,24 @@ function Invoke-Case {
     'last' {
       Check 'an update that fails at the very end' 1603 (Install "/i $(Msi $new '-last')")
       Check 'after it, the programs' "$old and $old" (Get-Programs)
-      $null = Install "/i $(Msi $newest)"
+      # It ends with 1603, because that entry cannot be removed, and the app has to start all the same.
+      Check 'what starts after the version after that' "wrensmith $newest" (Update-Itself (Msi $newest) again)
       Check 'the version after that, the programs' "$newest and $newest" (Get-Programs)
       Check 'removing it' 0 (Install "/x $(Msi $newest)")
       Check 'its folder is gone' False (Test-Path $place)
       Write-Host "   Windows still knows: $(Get-Entry)"
+      return
+    }
+    'itself' {
+      $once = Msi $new '-early'
+      Check 'after an update that fails' "wrensmith $old" (Update-Itself $once again)
+      Check 'what msiexec says then' 1603 $script:ended
+      Check-Version 'after it' $old
+      Check 'after an update that works' "wrensmith $new" (Update-Itself $once again)
+      Check-Version 'after it' $new
+      Check 'after an update at the end of the app' 'nothing' (Update-Itself (Msi $newest) end)
+      Check-Version 'after it' $newest
+      Check-Removed (Msi $newest)
       return
     }
     'cut' {
@@ -195,7 +222,8 @@ function Start-Case([string] $Name) {
   $word = 'Aa1!' + [guid]::NewGuid().ToString('N')
   Write-Host "::add-mask::$word"
   $secret = ConvertTo-SecureString $word -AsPlainText -Force
-  $user = "try-$Name"
+  # Many people have a space or a letter outside ASCII in their name, and so in every path.
+  $user = if ($Name -eq 'itself') { "J$([char]0xfc)rgen Try" } else { "try-$Name" }
   New-LocalUser -Name $user -Password $secret | Out-Null
   Add-LocalGroupMember -Group Users -Member $user
   $folder = (New-Item -ItemType Directory (Join-Path $Work $user)).FullName
@@ -210,9 +238,9 @@ set TEMP=C:\Users\$user\AppData\Local\Temp
 set TMP=C:\Users\$user\AppData\Local\Temp
 set USERNAME=$user
 whoami /groups | findstr "S-1-5-32-544" && exit 99
-pwsh -NoProfile -File "$Work\try.ps1" "$Tools" "$Work" -Case $Name
-"@ | Set-Content "$folder\run.cmd"
-  $run = Start-Process cmd.exe -ArgumentList "/c $folder\run.cmd" -Credential ([pscredential]::new($user, $secret)) `
+pwsh -NoProfile -File "$Work\try.ps1" "$Tools" "$Work" "$Work\updater.exe" -Case $Name
+"@ | Set-Content -Encoding oem "$folder\run.cmd" # as cmd reads it
+  $run = Start-Process cmd.exe -ArgumentList "/c `"$folder\run.cmd`"" -Credential ([pscredential]::new($user, $secret)) `
     -LoadUserProfile -WorkingDirectory $folder -PassThru `
     -RedirectStandardOutput "$folder\out.txt" -RedirectStandardError "$folder\err.txt"
   $null = $run.Handle
@@ -291,6 +319,7 @@ $Work = (New-Item -ItemType Directory $Work).FullName
 $Tools = (Resolve-Path $Tools).Path
 New-Item -ItemType Directory "$Work\pictures" | Out-Null
 Copy-Item $PSCommandPath $Work
+Copy-Item $Updater (Join-Path $Work 'updater.exe')
 # Windows Server refuses packages for one user from a normal user, and Windows 11 does not:
 # https://learn.microsoft.com/en-us/windows/win32/msi/disablemsi
 $policy = 'HKLM:\Software\Policies\Microsoft\Windows\Installer'
@@ -298,7 +327,7 @@ New-Item $policy -Force | Out-Null
 New-ItemProperty $policy -Name DisableMSI -Value 0 -PropertyType DWord -Force | Out-Null
 New-Packages
 icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
-foreach ($name in 'update', 'plain', 'running', 'early', 'late', 'last', 'cut', 'full6', 'full30') { Start-Case $name }
+foreach ($name in 'update', 'plain', 'running', 'itself', 'early', 'late', 'last', 'cut', 'full6', 'full30') { Start-Case $name }
 Test-Kill
 Test-Page $(if ($Real) { (Resolve-Path $Real).Path } else { Msi $new })
 if ($script:wrong) { throw "$script:wrong went wrong" }
