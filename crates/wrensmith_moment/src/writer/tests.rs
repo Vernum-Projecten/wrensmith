@@ -11,8 +11,9 @@ fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap()
 }
 
+/// Takes only the language of a tag for the app, because the rest comes from the system.
 fn writer(tag: &str) -> Writer {
-    let language = tag.split("-u-").next().unwrap();
+    let language = tag.split('-').next().unwrap();
     Writer::new(language, &Wishes::like(tag).unwrap())
 }
 
@@ -251,6 +252,20 @@ fn an_unknown_language_still_gives_a_day() {
             "{language}: {day}"
         );
     }
+}
+
+/// Portuguese of Brazil is a language of its own, and the person can live anywhere.
+#[test]
+fn the_region_of_the_person_is_stronger_than_the_one_of_the_language() {
+    let clock = |language, person| {
+        let wishes = Wishes::like(person).unwrap();
+        let writer = Writer::new(language, &wishes);
+        let then = at("2027-01-30T14:05:00Z");
+        writer.when(then, then, &TimeZone::UTC).full
+    };
+    assert_eq!(clock("pt-BR", "en-US"), "30 de janeiro de 2027 às 14:05");
+    assert_eq!(clock("en-US", "nl-NL"), "30 January 2027 at 14:05");
+    assert_eq!(clock("en-US", "nl"), "January 30, 2027 at 2:05\u{202f}PM");
 }
 
 #[test]
