@@ -405,8 +405,14 @@ fn told_rightly(guard: &Guard<'_>, given: &[GivenBack]) -> Answer {
                     format!("a checkpoint has the text, and nobody says so: {one:?}").into(),
                 );
             }
-        } else if !lock(&guard.deleted).contains(one.now.raw()) {
-            return Err(format!("it is gone, and the test did not delete it: {one:?}").into());
+        } else {
+            let recorded = guard.recorded()?;
+            let deleted = lock(&guard.deleted);
+            let mut deleted = deleted.iter().filter(|(_, at)| at == one.now.raw());
+            if !deleted.any(|(text, _)| !recorded.contains(text)) {
+                let error = format!("it is gone, and the test did not delete it: {one:?}");
+                return Err(error.into());
+            }
         }
     }
     Ok(())

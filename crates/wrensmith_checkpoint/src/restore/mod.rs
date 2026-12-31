@@ -84,7 +84,7 @@ pub struct GivenBack {
     pub file: Foreign<PathBuf>,
     /// Where it stands now. That is another name when something else took its place.
     pub now: Foreign<PathBuf>,
-    /// The checkpoint that has it under that name. Without one it stands only in the project. With
+    /// The first checkpoint that has it under that name. Without one it stands only in the project. With
     /// [`Way::Back`] it can be the other way round, because the state before had no such file.
     pub checkpoint: Option<CheckpointId>,
     /// Whether it still stands there. An earlier try can have given it back, and somebody changed or deleted it
@@ -283,6 +283,7 @@ impl Checkpoints {
             journal.take_moved(root, &places);
             // A checkpoint has the rest, and nobody writes to a file whose disk was away.
             let given = self.give_back(&open, journal, &|_| Ok(()), work);
+            self.name_checkpoints(&open, journal);
             back.extend(journal.given(root));
             if let Err(error) = given {
                 // The next time tells what this one gave back.
@@ -383,6 +384,7 @@ impl Checkpoints {
             leave_damaged(&mut plan, wanted.damaged);
             let kept = self.last_look(&journal, &rest)?;
             let missing = journal.close(self.folder(), root)?;
+            self.name_checkpoints(open, &mut journal);
             return Ok(restored(root, &journal, &plan, &kept, missing, present_id));
         }
         let held = change::in_use(root, &plan);
@@ -430,7 +432,27 @@ impl Checkpoints {
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
         let missing = journal.close(self.folder(), root)?;
+        self.name_checkpoints(open, &mut journal);
         Ok(restored(root, &journal, &plan, &kept, missing, present_id))
+    }
+
+    /// Finds the checkpoint that really has each text that stands again, for the answer.
+    ///
+    /// The restore is over by then, so nothing here stops it. A checkpoint that cannot be read is not named.
+    fn name_checkpoints(&self, open: &Open, journal: &mut Journal) {
+        if !journal.gave_back() {
+            return;
+        }
+        let ids = Kept::all(self.folder()).unwrap_or_default().into_iter();
+        let before = journal.before;
+        let later = ids.filter(|id| *id > before).filter_map(|id| {
+            let state = Kept::open(self.folder(), id).and_then(|kept| self.state(open, &kept));
+            Some((id, state.ok()?.entries))
+        });
+        let to_the_end = Work::new(&|_| {}, &|| true);
+        journal.ask_again(later, |hash| {
+            open.contents.is_whole(hash, &to_the_end).unwrap_or(false)
+        });
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.

@@ -231,6 +231,25 @@ fn a_text_that_no_checkpoint_has_is_told_as_it_is() -> Answer {
     Ok(())
 }
 
+/// A person makes a checkpoint while the restore is unfinished, and then deletes the text. The store can lose
+/// that checkpoint too.
+#[test]
+fn a_checkpoint_of_a_person_with_the_text_is_named() -> Answer {
+    for is_lost in [false, true] {
+        let mut phases = vec![
+            held("f/x.log", 2, Some(4)),
+            Phase::Damage("a"),
+            Phase::Record { is_fresh: false },
+            Phase::Act(vec![Do::Remove("f/x.log")]),
+        ];
+        if is_lost {
+            phases.push(Phase::LosePack);
+        }
+        run(&phases).map_err(|error| format!("{is_lost}: {error}"))?;
+    }
+    Ok(())
+}
+
 /// The note is damaged, and nobody may look into the folder that the text lies in.
 #[test]
 fn a_text_in_a_closed_folder_without_a_note_is_not_lost() -> Answer {

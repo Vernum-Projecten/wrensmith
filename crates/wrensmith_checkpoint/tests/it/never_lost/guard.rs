@@ -42,8 +42,8 @@ pub(super) struct Guard<'a> {
     pub(super) disk: Mutex<Option<Disk>>,
     /// What the test itself could not do in the middle of a restore. It is told with the steps.
     pub(super) failed: Mutex<Option<String>>,
-    /// Where the test itself deleted or wrote over a content, before a checkpoint had it.
-    pub(super) deleted: Mutex<BTreeSet<PathBuf>>,
+    /// Which contents the test itself deleted or wrote over, and where they stood.
+    pub(super) deleted: Mutex<BTreeSet<(String, PathBuf)>>,
     /// The contents that have to be somewhere.
     pub(super) needed: Mutex<BTreeSet<String>>,
 }
@@ -190,9 +190,9 @@ impl Guard<'_> {
         for gone in before.difference(&after) {
             if !recorded.contains(gone) {
                 needed.remove(gone);
-                let places = stood.iter().filter(|(content, _)| content == gone);
-                lock(&self.deleted).extend(places.map(|(_, path)| path.clone()));
             }
+            let places = stood.iter().filter(|(content, _)| content == gone);
+            lock(&self.deleted).extend(places.cloned());
         }
     }
 

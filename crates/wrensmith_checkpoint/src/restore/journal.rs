@@ -209,15 +209,29 @@ impl Journal {
 
     /// Notes which checkpoint has the texts that stand again. Says whether that is news.
     pub(super) fn has_given(&mut self, id: CheckpointId, has: &BTreeMap<PathBuf, Entry>) -> bool {
+        self.has_given_whole(id, has, |_| true)
+    }
+
+    /// Does [`Self::has_given`] with the contents that the store still has.
+    fn has_given_whole(
+        &mut self,
+        id: CheckpointId,
+        has: &BTreeMap<PathBuf, Entry>,
+        is_whole: impl Fn(Hash) -> bool,
+    ) -> bool {
         let mut is_news = false;
         // Somebody can change a file later, so the first checkpoint that has it counts.
         for one in self.given.iter_mut().filter(|one| one.checkpoint.is_none()) {
-            let is_it = |entry: &Entry| match entry {
-                Entry::File { hash, .. } => one.hash == Some(*hash),
-                Entry::Link { .. } | Entry::Folder { .. } => false,
+            let is_it = |entry: &Entry| match (entry, one.hash) {
+                (Entry::File { hash, .. }, Some(given)) => given == *hash && is_whole(given),
+                // Without the content only the name tells it.
+                (Entry::File { .. } | Entry::Link { .. }, None) => true,
+                (Entry::Link { .. } | Entry::Folder { .. }, _) => false,
             };
-            let is_there = read(&one.now).is_some_and(|now| has.contains_key(&now));
-            let moved = has.iter().find(|(_, entry)| !is_there && is_it(entry));
+            let now = read(&one.now);
+            let is_there = now.is_some_and(|now| has.get(&now).is_some_and(is_it));
+            let is_moved = !is_there && one.hash.is_some();
+            let moved = has.iter().find(|(_, entry)| is_moved && is_it(entry));
             if let Some((now, _)) = moved {
                 one.now = written(now);
             }
@@ -227,6 +241,29 @@ impl Journal {
             }
         }
         is_news
+    }
+
+    /// Asks the store again which checkpoint has each text. Somebody can have made one since the crash, and
+    /// the disk can have damaged another one.
+    pub(super) fn ask_again(
+        &mut self,
+        checkpoints: impl Iterator<Item = (CheckpointId, BTreeMap<PathBuf, Entry>)>,
+        is_whole: impl Fn(Hash) -> bool,
+    ) {
+        for one in &mut self.given {
+            one.checkpoint = None;
+        }
+        for (id, has) in checkpoints {
+            self.has_given_whole(id, &has, &is_whole);
+            if self.given.iter().all(|one| one.checkpoint.is_some()) {
+                return;
+            }
+        }
+    }
+
+    /// Says whether a text stands in the project again, so that somebody has to hear of it.
+    pub(super) const fn gave_back(&self) -> bool {
+        !self.given.is_empty()
     }
 
     /// Lists what stands in the project again since the first try.
