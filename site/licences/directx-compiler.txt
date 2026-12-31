@@ -1,4 +1,4 @@
-The DirectX Shader Compiler (dxcompiler.dll), only in Wrensmith for Windows.
+The DirectX Shader Compiler (dxcompiler.dll), as Wrensmith builds it for Windows.
 https://github.com/microsoft/DirectXShaderCompiler, version 1.10.2611,
 commit b6a4228f970e6900a4caaf54e8ba95bf0d22f939.
 

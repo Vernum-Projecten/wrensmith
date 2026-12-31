@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Makes a release of the compiler for DirectX 12, which the app for Windows brings along (ADR 0040), from a tag
+# Makes a release of the compiler for DirectX 12, for the app for Windows (ADR 0040), from a tag
 # such as dxc-1.10.2611-1. So a normal check never waits for this build. docs/releasing.md has the steps. It is no
 # version of the app: the website and installed apps only know tags such as v1.2.3.
 # Started by hand it builds and tests, and publishes nothing.
@@ -88,6 +88,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/dxc-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Nobody can take a release back, so a person approves it first. This job uses no key of the environment.
+    environment: release
     permissions:
       contents: write # Makes the release.
       attestations: read

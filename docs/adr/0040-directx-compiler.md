@@ -45,7 +45,7 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
    stand in a reusable workflow, which GitHub calls SLSA build level 3.
 3. **It has a release of its own**, such as `dxc-1.10.2611-1`. That is a prerelease, so GitHub never calls
    it the latest. The app and the website only know tags such as `v1.2.3`. The installer and the checks take
-   the file by its hash.
+   the file by its hash, as soon as the first one is there. A person approves each release before it is public.
 4. **The file says that we built it**, with our name and version, because Microsoft did not. The page with
    the licences names all its makers.
 5. **The engine uses it when it lies beside its own program**, by its whole path. Without it, it uses FXC. When
@@ -54,7 +54,8 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
 6. **It never looks in the current folder.** Only the variable `WGPU_DX12_COMPILER` stands above
    this, as in every Bevy game.
 7. **The checks on Windows measure and test what people get**, as soon as the installer brings the file along. Until then that is FXC, and
-   they measure the file of Microsoft beside it.
+   they measure the file of Microsoft beside it. Where a check has such a file, the first picture has to come in less than
+   three quarters of the time that FXC takes on the same computer.
 8. **The wait for a picture stays as it is.** Some of the programs belong to things that a scene
    may not use, such as the atmosphere. Leaving them out of the wait saves nothing, because Bevy
    makes the ones of the scene after all of them, and it has no switch to leave them out. We tried
@@ -81,6 +82,9 @@ this and is no lawyer. What could be done:
 
 - The proof alone does not say that a file came from `main`: it holds for each commit that somebody tags. So the check names the commit too,
   and only the rules of the repository for tags can stop another tag. They cover `v*` and not `dxc-*` yet, which is a setting of the owner.
+- The release waits for an approval in the environment `release`, which lets in `main` and the tags `v*`. Until the owner adds `dxc-*`
+  there, GitHub refuses to publish. The rule for tags comes first: a tag on another commit brings its own workflow, and after an
+  approval that could read the keys of this environment.
 - An update is a new commit in the workflow, a new number in `version.inc`, one run, and a look at the
   licences. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the steps. The makers published five
   versions in 2026 that were no preview.

@@ -2021,6 +2021,12 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
   DirectX-Headers goes into it. We compared this with the list of files that the build read. `include/dxc/DxilHash/DxilHash.h` says "Derived from: RSA Data
   Security, Inc." and names its MD5, `lib/DxilHash/DxilHash.cpp` names the same algorithm without "derived", and neither list of
   licences names RSA.
+- **Who signed a tag.** GitHub calls a signature verified only when the address in it belongs to an account that has the key
+  (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
+  <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
+- **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
+  Ours, `release`, has `main` and `v*`, and asks the owner. We read that from GitHub on 31 December 2026.
+  <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
 
 ### The C++ libraries of Microsoft in our programs
 

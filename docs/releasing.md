@@ -65,7 +65,9 @@ question in that record.** Look for a new version when wgpu or Bevy goes up, or 
 2. Compare `LICENSE.TXT` and `ThirdPartyNotices.txt` with the version before, and change
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
 3. After the merge, give that commit on `main` a signed tag with the same version, and push it. The workflow "DirectX compiler"
-   takes less than an hour. It looks at the version, the signature and `main` before it builds, and publishes only when two computers made the same file and all tests of the engine pass with it.
+   takes less than an hour. It looks at the version, who signed it and `main` before it builds. When two computers made the same file and all tests of
+   the engine pass with it, it waits for an approval, and then publishes. Before the first one, `dxc-*` has to stand in the ruleset "release tags",
+   and after that in the tags of the environment `release`.
 
    ```sh
    git tag -s dxc-1.10.2611-1 -m "DirectX compiler 1.10.2611-1" && git push origin dxc-1.10.2611-1

@@ -205,14 +205,20 @@ compiler_only() {
   starts="$(sed -n '/^on:/,/^$/p' "$1")"
   [[ "$starts" = "$(printf 'on:\n  push:\n    tags: ["dxc-*"]\n  workflow_dispatch:')" ]] || return 1
   [[ "$(grep -c '^on:' "$1")" = 1 ]] || return 1
-  ! grep -qE 'GITHUB_REF_NAME=|GITHUB_REF_NAME:' "$1" || return 1
-  ! grep -E "$2" "$1" | grep -qvE '^ *gh release (create|edit) "[$]GITHUB_REF_NAME" '
+  # It only reads the name of the tag, and nothing gives it another one.
+  ! sed 's/[$]{*GITHUB_REF_NAME//g' "$1" | grep -q GITHUB_REF_NAME || return 1
+  # Word for word, with the line after each, because an option such as --tag or --latest changes what it does.
+  # shellcheck disable=SC2016 # These are the words of the workflow.
+  [[ "$(grep -E -A1 "$2" "$1")" = '          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
+            --title "DirectX compiler ${GITHUB_REF_NAME#dxc-}" --notes-file notes.md made/dxcompiler.dll made/licences.txt
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+          sha256sum made/dxcompiler.dll' ]]
 }
 
 # publishing <root>   prints each workflow that publishes a release, or starts a script that does, and does not
 # call released.yml. GitHub starts no workflow for what a workflow publishes.
 publishing() {
-  local changes='gh release (create|edit|delete)|gh-release@|repos\.(create|update|delete)Release|repos/[^ "]*/releases' script file words
+  local changes='gh ([^|;&]* )?release (create|edit|delete)|gh-release@|repos\.(create|update|delete)Release|repos/[^ "]*/releases' script file words
   words="$changes"
   while IFS= read -r script; do
     # This script and its test only read them.
@@ -286,7 +292,7 @@ self_test() {
   [[ -z "$change" ]] || fail "this publishes a release and does not call released.yml: $change"
   mkdir -p "$work/.github/workflows" "$work/packaging" "$work/scripts"
   echo 'gh release create v1.0.0' > "$work/scripts/let-go.sh"
-  for change in 'gh release edit v1 --draft=false' 'uses: a/action-gh-release@1' 'gh api -X POST repos/a/b/releases' \
+  for change in 'gh release edit v1 --draft=false' 'gh -R a/b release create v1' 'uses: a/action-gh-release@1' 'gh api -X POST repos/a/b/releases' \
     'await github.rest.repos.createRelease({' 'run: scripts/let-go.sh'; do
     echo "$change" > "$work/.github/workflows/one.yml"
     [[ -n "$(publishing "$work")" ]] || fail "it does not find: $change"
@@ -304,7 +310,11 @@ self_test() {
   for change in 's/"\x24GITHUB_REF_NAME" --draft/"v9.9.9" --draft/' 's/^  workflow_dispatch:/$&\n  release:/' \
     's/dxc-\*/v*/' 's/^          set -euo pipefail/$&\n          GITHUB_REF_NAME=v9.9.9/' \
     's/^          set -euo pipefail/$&\n          gh api -X POST repos\/a\/b\/releases -f tag_name=v9.9.9/' \
-    's/^          set -euo pipefail/$&\n          scripts\/let-go.sh/'; do
+    's/^          set -euo pipefail/$&\n          scripts\/let-go.sh/' \
+    's/made\/licences.txt$/$& && gh release create v9.9.9/' 's/--draft=false/$& --tag v9.9.9/' \
+    's/--draft=false/$& --prerelease=false --latest/' \
+    's/^          set -euo pipefail/$&\n          gh -R a\/b release create v9.9.9/' \
+    's/^          set -euo pipefail/$&\n          read -r GITHUB_REF_NAME <<< v9.9.9/'; do
     # Perl, because the sed of macOS knows no \n.
     perl -pe "$change" "$good" > "$compiler"
     if cmp -s "$good" "$compiler"; then fail "this changes nothing: $change"; fi
