@@ -8,7 +8,7 @@
 
 use std::path::PathBuf;
 
-use gpui_kit::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString, Styled};
+use gpui_kit::{AnyElement, App, Entity, IntoElement, ParentElement, SharedString};
 use wrensmith_project::Foreign;
 use wrensmith_project::trust::{GitRefuses, GitTrust, Owner, SettingKind};
 

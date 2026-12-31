@@ -154,7 +154,7 @@ pub(super) fn draw(
         .id("details")
         .test_support()
         .w_full()
-        .when(!is_alone, |this| this.gap_2())
+        .when(!is_alone, Styled::gap_2)
         .children(rows.map(|(place, detail)| {
             let name = (!detail.name.is_empty()).then(|| {
                 Label::new(detail.name)
