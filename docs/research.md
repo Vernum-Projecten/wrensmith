@@ -1507,15 +1507,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
   - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
     Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
-- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30.
+  Mesa of Fedora, of openSUSE and of the first Ubuntu 24.04 was read on 2026-12-31:
 
   | System | glibc | Mesa | |
   | --- | --- | --- | --- |
   | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
-  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 24.0.5 at first, now 25.2.8 | Runs, tried on Ubuntu |
   | Debian 13 | 2.41 | 25.0.7 | New enough |
-  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
-  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | 25.2.4 and 26.0.3 at first, now 25.3.6 and 26.3.3 | New enough |
+  | openSUSE Leap 16.0 | 2.40 | 24.3.3 | New enough |
   | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
   | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
   | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
