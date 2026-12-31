@@ -46,7 +46,9 @@ is the plan, and the [README](../README.md#where-it-stands) says what is built.
 | Add-ons | A shop in each | After it, as the first thing. All Bevy crates of crates.io can be found, added and used in scenes, and there is no shop |
 | Multiplayer | All three | No tools planned. Bevy libraries can be used in code |
 | Debugger that stops at a line | All three | No tools planned. Another editor can connect to the game |
-| Phones, web and consoles | All three to some degree | Windows, macOS and Linux only. The game is a Bevy project, so other targets can be built outside Wrensmith |
+| Games in the browser and on phones | All three to some degree | After it: the browser, then Android, then iPhone and iPad, see [ADR 0052](adr/0052-games-for-web-and-phones.md) |
+| Headsets (XR) | All three | After 1.0.0, with an add-on |
+| Consoles, Apple TV and visionOS | Unreal and Unity. Godot plans consoles for 2027 | Left out. Bevy does not support them, and the makers of consoles ask for a confidential contract |
 | Visual scripting | Unreal and Unity | Left out |
 | Drawing on a picture for the AI tool | None | Left out. A selected thing says exactly what you mean, and a drawing has to be guessed |
 
