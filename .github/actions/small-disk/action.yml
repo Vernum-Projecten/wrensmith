@@ -6,18 +6,25 @@
 name: A small disk
 description: Gives the tests of updates a disk that they can fill. On macOS they make one themselves.
 
+outputs:
+  place:
+    description: The folder of the disk, for WRENSMITH_SMALL_DISK. Nothing on macOS.
+    value: ${{ steps.linux.outputs.place || steps.windows.outputs.place }}
+
 runs:
   using: composite
   steps:
     - name: On Linux
+      id: linux
       if: runner.os == 'Linux'
       shell: bash
       run: |
         set -euo pipefail
         mkdir "$RUNNER_TEMP/small"
         sudo mount -t tmpfs -o "size=40m,uid=$(id -u)" small "$RUNNER_TEMP/small"
-        echo "WRENSMITH_SMALL_DISK=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
+        echo "place=$RUNNER_TEMP/small" >> "$GITHUB_OUTPUT"
     - name: On Windows
+      id: windows
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
@@ -34,4 +41,4 @@ runs:
         ) | Set-Content $script
         diskpart /s $script
         if ($LASTEXITCODE -ne 0) { throw 'no small disk' }
-        "WRENSMITH_SMALL_DISK=$place" | Add-Content $env:GITHUB_ENV
+        "place=$place" | Add-Content $env:GITHUB_OUTPUT
