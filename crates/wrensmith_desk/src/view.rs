@@ -177,11 +177,12 @@ impl View {
         self.next.push_back(Outgoing::Change(change));
     }
 
-    /// Takes the answers of the engine, and gives it the whole scene when it needs that.
-    pub(crate) fn work(&mut self, front: Option<&Document>, bell: &Waker) -> Option<News> {
-        let mut news = None;
+    /// Takes the answers of the engine, and gives it the whole scene when it needs that. Returns all news in its
+    /// order, because a fast engine can answer about two scenes in one call.
+    pub(crate) fn work(&mut self, front: Option<&Document>, bell: &Waker) -> Vec<News> {
+        let mut news = Vec::new();
         loop {
-            news = self.take_answers(bell).or(news);
+            self.take_answers(bell, &mut news);
             self.plan_whole(front);
             // An answer rings only after somebody looked at it once.
             if !self.send_more() {
@@ -190,8 +191,7 @@ impl View {
         }
     }
 
-    fn take_answers(&mut self, bell: &Waker) -> Option<News> {
-        let mut news = None;
+    fn take_answers(&mut self, bell: &Waker, news: &mut Vec<News>) {
         let mut context = Context::from_waker(bell);
         while let Some(first) = self.waiting.front_mut() {
             let Poll::Ready(answer) = first.answer.poll(&mut context) else {
@@ -206,7 +206,7 @@ impl View {
                     self.lost = 0;
                     let is_empty = loaded.is_empty;
                     let scene = done.scene;
-                    news = Some(News::InView { scene, is_empty });
+                    news.push(News::InView { scene, is_empty });
                 }
                 (Ok(_), _) => {}
                 (Err(AskError::Gone), _) => self.set_engine(None),
@@ -245,11 +245,12 @@ impl View {
                         self.next.clear();
                     }
                     let scene = done.scene;
-                    news = Some(News::NotInView { scene, error });
+                    // The other pieces on their way get the same answer, and nobody has to hear it again.
+                    self.whole = self.whole.saturating_add(1);
+                    news.push(News::NotInView { scene, error });
                 }
             }
         }
-        news
     }
 
     /// Forgets what is on its way, and plans the whole scene.
