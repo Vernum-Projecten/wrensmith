@@ -602,3 +602,18 @@ fn what_the_game_does_when_a_scene_is_ready_is_not_code_around_the_file() -> Ans
     }
     Ok(())
 }
+
+/// The file said how the house is, and now a roof brings one. The game had no say in either.
+#[test]
+fn a_part_that_the_file_no_longer_writes_comes_from_what_brings_it() -> Answer {
+    let mut game = Game::new(&[(
+        "a.bsn",
+        &scene(&format!("#Top {WALL} HOUSE {{ rooms: 2 }}")),
+    )])?;
+    game.app.register_type::<Wall>().register_type::<Roof>();
+    let top = game.spawn("a.bsn")?;
+    assert_eq!(rooms(&mut game, top)?, 2);
+    save(&mut game, top, &format!("#Top {ROOF}"))?;
+    assert_eq!(rooms(&mut game, top)?, 0);
+    Ok(())
+}
