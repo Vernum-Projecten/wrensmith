@@ -3,15 +3,20 @@
 
 //! The game that the person trusts, and the mark of its folder for the engine.
 
+use std::io;
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
+use gpui_kit::{BackgroundExecutor, FutureExt as _, Task};
 use semver::Version;
 use wrensmith_link::message::ProjectFolder;
 use wrensmith_project::trust::{TrustEnded, TrustedProject};
 
 use super::Why;
+
+/// How long the disk may take to say whether the folder of the game is there.
+const DISK: Duration = Duration::from_secs(60);
 
 /// How long to wait before each new look at a folder that the system does not open now.
 const LOOKS: [Duration; 4] = [
@@ -33,17 +38,165 @@ pub(super) struct Trusted {
 impl Trusted {
     /// Marks the folder for the engine, or says why the engine cannot have it.
     pub(super) fn folder(&self) -> Result<ProjectFolder, Why> {
-        // The error has the path of the folder, which says who the person is.
+        look_again(|| self.mark(), thread::sleep)
+    }
+
+    fn mark(&self) -> Result<ProjectFolder, Why> {
+        // It knows best what is wrong with the folder, and a path says only that it does not work.
+        self.project.is_the_folder().map_err(Why::Trust)?;
         let place = self.project.root().resolve(&self.place);
         let place = place.map_err(|error| Why::project(&error))?;
-        let mut pauses = LOOKS.into_iter();
-        let mark = loop {
-            match (self.project.mark_of(&place), pauses.next()) {
-                // The system can know more in a moment, such as the name of a disk that just came.
-                (Err(TrustEnded::Closed), Some(pause)) => thread::sleep(pause),
-                (mark, _) => break mark.map_err(Why::Trust)?,
-            }
-        };
+        if let Err(error) = place.about()
+            && error.kind() == io::ErrorKind::NotFound
+        {
+            return Err(Why::project(&error));
+        }
+        let mark = self.project.mark_of(&place).map_err(Why::Trust)?;
         ProjectFolder::new(&self.place, mark).map_err(|error| Why::project(&error))
+    }
+}
+
+/// Looks again after a pause while the system does not open the folder. It can know more in a moment, such
+/// as the name of a disk that just came.
+fn look_again<T>(
+    mut look: impl FnMut() -> Result<T, Why>,
+    mut pause: impl FnMut(Duration),
+) -> Result<T, Why> {
+    for wait in LOOKS {
+        match look() {
+            Err(Why::Trust(TrustEnded::Closed)) => pause(wait),
+            seen => return seen,
+        }
+    }
+    look()
+}
+
+/// Waits for the folder, and gives up on a disk that says nothing. The thread that asks it goes on, and
+/// nobody hears of it.
+pub(super) async fn asked(
+    folder: Task<Result<ProjectFolder, Why>>,
+    clock: &BackgroundExecutor,
+) -> Result<ProjectFolder, Why> {
+    let folder = folder.with_timeout(DISK, clock).await;
+    folder.unwrap_or(Err(Why::SilentDisk))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::Path;
+
+    use gpui_kit::TestAppContext;
+    use tempfile::TempDir;
+    use wrensmith_project::look::look_at;
+    use wrensmith_project::trust::{OwnFolders, TrustFile, TrustQuestion};
+    use wrensmith_project::{Build, Folders};
+
+    use super::*;
+
+    /// A trusted project with its game in a subfolder.
+    fn trusted(around: &TempDir) -> Trusted {
+        let project = around.path().join("project");
+        fs::create_dir_all(project.join("game")).unwrap();
+        let (workspace, game) = (
+            "[workspace]\nmembers = [\"game\"]\n",
+            "[package]\nname = \"game\"\n",
+        );
+        fs::write(project.join("Cargo.toml"), workspace).unwrap();
+        fs::write(project.join("game/Cargo.toml"), game).unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let question = TrustQuestion::about(&look_at(&project).unwrap(), &OwnFolders::default());
+        let project = file.user_trusts(&question).unwrap().project;
+        let place = project.root().folder().join("game");
+        Trusted {
+            project,
+            place,
+            bevy: Version::new(0, 20, 0),
+        }
+    }
+
+    fn why(game: &Trusted) -> Option<Why> {
+        look_again(|| game.mark(), |_| ()).err()
+    }
+
+    fn moved(folder: &Path) -> PathBuf {
+        let away = folder.with_file_name("away");
+        fs::rename(folder, &away).unwrap();
+        away
+    }
+
+    #[test]
+    fn the_reason_says_what_is_wrong_with_the_folder() {
+        let around = tempfile::tempdir().unwrap();
+        let game = trusted(&around);
+        let folder = game.project.root().folder().to_owned();
+        assert_eq!(why(&game), None);
+        let away = moved(&folder);
+        assert_eq!(why(&game), Some(Why::Trust(TrustEnded::Away)));
+        fs::write(&folder, "a file").unwrap();
+        assert_eq!(why(&game), Some(Why::Trust(TrustEnded::AnotherFolder)));
+        fs::remove_file(&folder).unwrap();
+        fs::create_dir_all(folder.join("game")).unwrap();
+        fs::write(folder.join("Cargo.toml"), "").unwrap();
+        assert_eq!(why(&game), Some(Why::Trust(TrustEnded::AnotherFolder)));
+        fs::remove_dir_all(&folder).unwrap();
+        fs::rename(&away, &folder).unwrap();
+        assert_eq!(why(&game), None, "it is the same one again");
+        moved(&folder.join("game"));
+        assert_eq!(why(&game), Some(Why::Project), "only the game is gone");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_that_a_moved_project_left_is_another_folder() {
+        let around = tempfile::tempdir().unwrap();
+        let game = trusted(&around);
+        let folder = game.project.root().folder().to_owned();
+        let away = moved(&folder);
+        std::os::unix::fs::symlink(&away, &folder).unwrap();
+        assert_eq!(why(&game), Some(Why::Trust(TrustEnded::AnotherFolder)));
+    }
+
+    #[test]
+    fn a_folder_that_is_closed_for_a_moment_gets_more_looks() {
+        for opens_after in [0, 1, 4, 5] {
+            let (mut looks, mut pauses) = (0, Vec::new());
+            let look = || {
+                looks += 1;
+                if looks > opens_after {
+                    Ok(looks)
+                } else {
+                    Err(Why::Trust(TrustEnded::Closed))
+                }
+            };
+            let seen = look_again(look, |pause| pauses.push(pause));
+            let is_too_late = opens_after == 5;
+            let closed = Err(Why::Trust(TrustEnded::Closed));
+            let wanted = if is_too_late {
+                closed
+            } else {
+                Ok(opens_after + 1)
+            };
+            assert_eq!(seen, wanted);
+            assert_eq!(pauses, LOOKS[..opens_after.min(4)]);
+        }
+        let mut looks = 0;
+        let look = || {
+            looks += 1;
+            Err::<(), _>(Why::Trust(TrustEnded::Away))
+        };
+        let seen = look_again(look, |_| panic!("nothing changes that"));
+        assert_eq!(seen, Err(Why::Trust(TrustEnded::Away)));
+        assert_eq!(looks, 1);
+    }
+
+    #[gpui_kit::test]
+    async fn a_disk_that_never_answers_ends_the_start(cx: &mut TestAppContext) {
+        let clock = cx.executor();
+        let never = clock.spawn(std::future::pending());
+        assert_eq!(asked(never, &clock).await.err(), Some(Why::SilentDisk));
+        let refused = Task::ready(Err(Why::Trust(TrustEnded::Away)));
+        let why = asked(refused, &clock).await.err();
+        assert_eq!(why, Some(Why::Trust(TrustEnded::Away)));
     }
 }

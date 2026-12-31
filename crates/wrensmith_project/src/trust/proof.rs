@@ -332,6 +332,7 @@ impl TrustedGit {
 mod tests {
     use super::*;
     use crate::look::look_at;
+    use crate::save::move_folder;
     use crate::trust::{AnswerLasts, AskBecause, Trust, TrustFile};
     use crate::{Build, Folders};
 
@@ -382,7 +383,8 @@ mod tests {
         let place = project.root().resolve("").unwrap();
         assert!(project.mark_of(&place).is_ok());
         let marked = project.mark_with(&place, |folder, is_doubted| {
-            std::fs::rename(&game, around.path().join("ours")).unwrap();
+            // A virus scanner can hold the new file on Windows for a moment.
+            move_folder(&game, &around.path().join("ours")).unwrap();
             std::fs::create_dir_all(&game).unwrap();
             std::fs::write(game.join("Cargo.toml"), "").unwrap();
             FolderMark::of(folder, is_doubted)

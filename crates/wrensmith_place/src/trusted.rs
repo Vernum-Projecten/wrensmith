@@ -275,6 +275,8 @@ pub(crate) fn open_path(path: &Path) -> io::Result<File> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
 
     const FILE: About = About {
@@ -310,6 +312,15 @@ mod tests {
         assert_eq!(refused, Some(io::ErrorKind::IsADirectory));
     }
 
+    /// A virus scanner can hold a new file on Windows for a moment, and its folder cannot move then.
+    fn move_folder(from: &Path, to: &Path) {
+        let begun = Instant::now();
+        while let Err(error) = fs::rename(from, to) {
+            assert!(begun.elapsed() < Duration::from_secs(30), "{error}");
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     #[test]
     fn the_same_news_waits_only_once() {
         let around = tempfile::tempdir().unwrap();
@@ -320,12 +331,12 @@ mod tests {
             fs::write(folder.join("a"), "").unwrap();
         }
         let trusted = Trusted::new(place.clone(), FolderMark::of(&place, false).unwrap());
-        fs::rename(&place, &ours).unwrap();
+        move_folder(&place, &ours);
         for _ in 0..3 {
             assert!(trusted.enter().is_err());
-            fs::rename(&other, &place).unwrap();
+            move_folder(&other, &place);
             assert!(trusted.enter().is_err());
-            fs::rename(&place, &other).unwrap();
+            move_folder(&place, &other);
         }
         assert_eq!(
             trusted.take_seen(),

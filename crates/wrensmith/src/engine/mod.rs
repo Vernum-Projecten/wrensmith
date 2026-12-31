@@ -48,9 +48,6 @@ pub(crate) use problems::Problem;
 pub(crate) use process::Why;
 pub(crate) use screen::Screen;
 
-/// How long the disk may take to say whether the folder of the game is there.
-const DISK: Duration = Duration::from_secs(60);
-
 /// How long the engine may take for a question. A large scene waits for the disk.
 const ANSWERS: Duration = Duration::from_secs(120);
 
@@ -429,9 +426,7 @@ impl Engine {
                 drop(this.update(cx, |this, cx| this.gave_up(Some(Why::NoPrograms), cx)));
                 return;
             };
-            let limit = cx.background_executor().timer(DISK);
-            let folder = tasks::within(limit, folder).await;
-            let folder = match folder.unwrap_or(Err(Why::SilentDisk)) {
+            let folder = match trusted::asked(folder, cx.background_executor()).await {
                 Ok(folder) => folder,
                 Err(why) => {
                     drop(this.update(cx, |this, cx| this.did_not_join(why, cx)));
