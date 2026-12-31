@@ -511,8 +511,9 @@ fn a_drag_with_its_edit_changes_nothing_when_it_ends() {
     both.select(&["One"]);
     let (start, press) = both.grab(Vec3::ZERO);
     both.drag_on(start, 40.0);
-    both.let_go();
     let (last, _) = places(both.ask(press, false, None));
+    both.let_go();
+    assert!(both.x("One") > 0.1);
     both.edit(edit_of(&last[0]));
     // A system of the game moves the thing on before the app says that the drag is done.
     let world = both.table.app.world_mut();
