@@ -466,6 +466,14 @@ impl Engine {
                 return;
             }
             while let Some(news) = link.next_news().await {
+                if matches!(news, News::Gone { .. }) {
+                    // The link ends each question before it says this, so what the engine still told about
+                    // the scene comes first, such as a mistake in it.
+                    let loading = this.update(cx, |this, _| this.loading.take());
+                    if let Ok(Some(loading)) = loading {
+                        loading.await;
+                    }
+                }
                 if this.update(cx, |this, cx| this.hear(news, cx)).is_err() {
                     return;
                 }

@@ -114,8 +114,9 @@ fn a_shader_that_is_refused_later_each_time_has_an_end(cx: &mut TestAppContext) 
     let window = open_and_trust(&folder, cx);
     choose("island.bsn", window, cx);
     for times in 1..=3 {
+        // The last picture of the engine before stands there until the app hears of its end.
+        wait_so("the start", cx, |_| starts(&desk).len() == times);
         wait_for("the picture", cx, draws("island.bsn"));
-        assert_eq!(starts(&desk).len(), times);
         refuse_a_shader_later(&desk, window, cx);
     }
     wait_words("This scene stays closed", cx);
@@ -191,7 +192,9 @@ fn two_scenes_whose_shaders_are_refused_stay_closed_after_a_picture_in_between(
     choose("island.bsn", window, cx);
     wait_words("This scene stays closed", cx);
     choose("good.bsn", window, cx);
-    for _ in 0..3 {
+    // The first five were for the other scene.
+    for times in 6..=8 {
+        wait_so("the start", cx, |_| starts(&desk).len() == times);
         wait_for("the picture", cx, draws("good.bsn"));
         refuse_a_shader_later(&desk, window, cx);
     }
