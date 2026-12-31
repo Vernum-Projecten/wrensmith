@@ -88,7 +88,13 @@ def cargo(*words, program=("cargo",)):
     return done.stdout
 
 
-def libraries(cargo=cargo, least=LEAST):
+def is_ours(package, crates):
+    """Says whether we wrote it. A copy of somebody else's library can have two of these three."""
+    place = Path(package["manifest_path"]).resolve().parent.parent
+    return not package["source"] and place == crates.resolve() and OURS.match(package["name"])
+
+
+def libraries(cargo=cargo, least=LEAST, crates=ROOT / "crates"):
     """Returns the folder of each library in the programs, and all their features that are built."""
     words = ["tree", "--locked", "--prefix", "none"]
     for program in PROGRAMS:
@@ -103,11 +109,14 @@ def libraries(cargo=cargo, least=LEAST):
     features = {found.groups() for found in map(FEATURE.match, lines) if found}
     folders, known = {}, {}
     for package in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]:
-        if (package["name"], package["version"]) in built and not OURS.match(package["name"]):
+        if (package["name"], package["version"]) in built and not is_ours(package, crates):
             folder = Path(package["manifest_path"]).parent
             # Cargo takes a copy in the project for one of ours, and cargo-about leaves those out.
             if not package["source"]:
-                fail(f"{package['name']} comes from {folder}, and the page can miss its licence then. Take it from a registry or from Git")
+                fail(
+                    f"{package['name']} comes from {folder}, and the page can miss its licence then. "
+                    "Take it from a registry or from Git"
+                )
             if not folder.is_dir():
                 fail(f"the source of {package['name']} is not in {folder}")
             folders[f"{package['name']} {package['version']}"] = folder
@@ -285,8 +294,9 @@ def write(file, folders):
         fail("not one notice was found")
     parts = [
         "Notices inside the files of the libraries in Wrensmith\n\n"
-        "Each one names somebody whom the licence of the library itself does not name. A program made them from\n"
-        "the source, for Windows, macOS and Linux. Some stand in files that your system does not use."
+        "Most name somebody whom the licence of the library itself does not name. The files COPYRIGHT and AUTHORS\n"
+        "of a library are here as a whole, also when they name nobody. A program made this list from the source,\n"
+        "for Windows, macOS and Linux. Some notices stand in files that your system does not use."
     ]
     for text, holders in sorted(found.items(), key=lambda item: item[1]):
         parts.append(f"{', '.join(holders)}\n\n{text}")
@@ -326,6 +336,8 @@ def self_test():
             "// https://github.com/bevyengine/bevy\n// from Them (MIT-licensed)\n",
             "AUTHORS": "Kim\n",
             "part/COPYRIGHT": "Copyright 2019 Ann Maker\nand others\n",
+            "part/copyright.txt": "Under two licences.\n",
+            "part/deep/AUTHORS.md": "Lee and Mia\n",
             "part/LICENSE.txt": "Copyright 2017 Eve\nAll of it.\n",
             "tests/a.rs": "// Copyright 2022 Nobody\n",
         }.items():
@@ -341,6 +353,8 @@ def self_test():
                 "Copyright (C) 1999 Cara\nKeep this too.": ["one 1.0", "two 1.0"],
                 "Kim": ["one 1.0", "two 1.0"],
                 "Copyright 2019 Ann Maker\nand others": ["one 1.0", "two 1.0"],
+                "Under two licences.": ["one 1.0", "two 1.0"],
+                "Lee and Mia": ["one 1.0", "two 1.0"],
                 "Copyright 2016 Gus\nThis part.": ["one 1.0", "two 1.0"],
                 "SPDX-FileCopyrightText: Hal": ["one 1.0", "two 1.0"],
                 "Copyright: Jo Moss": ["one 1.0", "two 1.0"],
@@ -369,24 +383,37 @@ def self_test():
             },
         )
 
-        def answer(*words):
-            if words[0] == "tree":
-                return f"lib v1.0\n\nlib v1.0 (*)\nwrensmith_a v0.0.0 ({folder})\n"
-            there = {"name": "lib", "version": "1.0", "source": "a registry", "features": ["more"]}
-            ours = {"name": "wrensmith_a", "version": "0.0.0", "source": None, "features": []}
-            place = str(folder / "Cargo.toml")
-            return json.dumps({"packages": [{**package, "manifest_path": place} for package in (there, ours)]})
+        library = {"name": "lib", "version": "1.0", "source": "a registry", "features": ["more"], "place": "lib"}
+        own = {"name": "wrensmith_a", "version": "1.0", "source": None, "features": [], "place": "crates/a"}
+        for place in ("lib", "crates/a", "crates/b", "vendor/a"):
+            (folder / place).mkdir(parents=True)
 
-        found = libraries(answer, 1)
-        expect(f"other libraries were found: {found}", found == ({"lib 1.0": folder}, set(), {"lib": {"more"}}))
-        stops("only 1 libraries", lambda: libraries(answer, 2))
+        def listed(*packages, least=1):
+            """Reads the libraries of a Cargo that knows only these packages."""
+
+            def answer(*words):
+                if words[0] == "tree":
+                    return "\n\n".join(f"{package['name']} v1.0 (*)" for package in packages)
+                place = lambda package: str(folder / package["place"] / "Cargo.toml")
+                return json.dumps({"packages": [{**package, "manifest_path": place(package)} for package in packages]})
+
+            return libraries(answer, least, folder / "crates")
+
+        found = listed(library, own)
+        expect(f"other libraries were found: {found}", found == ({"lib 1.0": folder / "lib"}, set(), {"lib": {"more"}}))
+        stops("only 1 libraries", lambda: listed(library, own, least=2))
         expect("a few libraries are enough", LEAST > 700)
+        expect("one with our name was left out", "wrensmith_a 1.0" in listed({**own, "source": "a registry"})[0])
+        for copy in (
+            {**library, "source": None},
+            {**library, "source": None, "place": "crates/b"},
+            {**own, "place": "vendor/a"},
+            {**own, "name": "wrensmithy"},
+        ):
+            stops(f"{copy['name']} comes from", lambda: listed(copy))
+        stops("the source of lib is not in", lambda: listed({**library, "place": "gone"}))
         stops("has no answer: github.com/a/b", lambda: check({"bevy 1.0": folder}, set(), {}, ""))
         stops("not one notice", lambda: write(folder / "out", {}))
-        gone = lambda *words: answer(*words).replace("Cargo.toml", "gone/Cargo.toml")
-        stops("the source of lib is not in", lambda: libraries(gone, 1))
-        copied = lambda *words: answer(*words).replace('"a registry"', "null")
-        stops("lib comes from", lambda: libraries(copied, 1))
         expect("source outside of src was not read", named(folder / "src/docs") == {"© 2020 Ida"})
     stops("it broke", lambda: cargo("import sys; sys.exit('it broke')", program=(sys.executable, "-c")))
     good = "# text\na | page | a.txt\nb | about | word\nc | off | lib more\nd | link | an idea\n"
