@@ -8,8 +8,10 @@ use std::{fmt, thread};
 
 use toml_edit::DocumentMut;
 
+use super::FolderMark;
 use super::file::{Entry, FOLDER, find, table};
 use super::id::hex;
+use super::proof::TrustEnded;
 use crate::document::{self, ChangeError, Changed};
 use crate::kept::{self, FIRST, ListError};
 use crate::save::{Access, ChangeLock, StillHeld};
@@ -97,10 +99,20 @@ impl Book {
         Ok(self.name(root).and_then(|name| find(&document, &name)))
     }
 
-    /// Says whether somebody noted that the disk of a folder was away since the last answer.
-    pub(super) fn was_away(&self, root: &ProjectRoot) -> bool {
-        matches!((self, self.name(root)), (Self::Memory(all), Some(name))
-            if find(&lock(all), &name).is_some_and(|entry| entry.folder.is_none()))
+    /// Says whether the answers here are still about the folder with this mark.
+    ///
+    /// Another disk can have been in its place in the meantime, and the user can have agreed to that one. In a
+    /// file only the answers themselves say so, because their marks last.
+    pub(super) fn is_about(&self, root: &ProjectRoot, mark: &FolderMark) -> Result<(), TrustEnded> {
+        let Self::Memory(all) = self else {
+            return Ok(());
+        };
+        let entry = self.name(root).and_then(|name| find(&lock(all), &name));
+        match entry {
+            Some(entry) if entry.folder.as_ref() == Some(mark) => Ok(()),
+            Some(_) => Err(TrustEnded::DiskWasAway),
+            None => Err(TrustEnded::TakenBack),
+        }
     }
 
     /// Notes that the disk of a folder was away, so that the answers about it end in every window.

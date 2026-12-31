@@ -1639,27 +1639,37 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
 Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The rest is from the pages named.
 
 - On FAT and exFAT the first folder of a disk always has the same number, and no real moment when it was made.
-  The next folder had the number 2 on both disks with FAT and 6 on both with exFAT, and only the moment
-  differed. On HFS+ and APFS the same project on another disk had another mark, and the same disk had the
-  same mark when it came back.
-- Two disks with ext4 that `mkfs.ext4` made in the same second had the same number and the same moment for
-  their first folder, with Ubuntu 26.04 on a computer of GitHub. The moment there is a whole second.
-- `f_fsid` of `statfs(2)` holds the folded UUID on
-  [ext4](https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c) and
-  [Btrfs](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c). On FAT, f2fs and others it is the
-  number of the device, which another disk can get. Nobody needs rights for it. `FS_IOC_GETFSUUID` tells the
-  UUID too, from Linux 6.9, and needs unsafe code. `/dev/disk/by-uuid` needs `udev`, and lists the names of
-  FAT as well.
-- macOS gives such a disk a UUID, and two disks had two:
+  The next folder had the number 2 on both disks with FAT and 6 on both with exFAT.
+- On APFS and HFS+ a project that `ditto`, `cp -Rp` or `rsync -a` copied to a new disk had the same number on
+  both disks, and the same moment with its fractions. Plain `cp -R` makes a new moment.
+- macOS gives each disk a UUID:
   [`NSURLVolumeUUIDStringKey`](https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey).
-  `objc2-foundation` has a safe call for it.
-- macOS can give the number of a disk (`st_dev`) to the next one after the first is gone.
-- Linux makes up the numbers on [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
-  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) each time that it connects the disk.
+  `objc2-foundation` has a safe call for it. On FAT it follows from the 32-bit number of the disk, which
+  anybody can set, and with the number 0 there is none.
+- macOS can give the number of a disk (`st_dev`) to the next one after the first is gone. The file of the disk
+  in `/dev` got another number of its own each time that a disk was connected: 42073, 42077 and 42081, always
+  as `/dev/disk8`. No page of Apple promises it.
+- `f_fsid` of `statfs(2)` holds the folded UUID on
+  [ext4](https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c),
+  [Btrfs](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c) and
+  [tmpfs](https://github.com/torvalds/linux/blob/v6.12/mm/shmem.c). On
+  [XFS](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/xfs_super.c), f2fs and FAT it is the number of the
+  device, which another disk can get. Nobody needs rights to ask. `/dev/disk/by-uuid` has the UUID of XFS and
+  f2fs, and needs `udev`. With Linux 7.0 on a computer of GitHub two disks with XFS had the same `f_fsid`, two
+  with f2fs too, and each had its own name in that list. Two with Btrfs had their own `f_fsid`. `FS_IOC_GETFSUUID` tells it from Linux 6.9 on, and needs unsafe code.
+- `mkfs.ext4` gives the first folder a moment in whole seconds, so two new disks can look the same without the
+  UUID. That happened on a computer of GitHub with Ubuntu 26.04.
+- Linux makes up the number of a folder on
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
+  can happen while the disk stays connected. It tells the moment on FAT, and not on exFAT.
 - Linux 6.8 has `STATX_MNT_ID_UNIQUE`, a number for each time that a disk is connected, which it never uses
-  twice while the computer runs. An older one can give the number of `STATX_MNT_ID` to another disk later.
-  There the name in `/dev/disk/by-uuid` has to come with it.
+  twice while the computer runs. An older one gives the number of `STATX_MNT_ID` to the next disk.
   <https://man7.org/linux/man-pages/man2/statx.2.html>
+- Windows shows a whole disk at a folder as a link to `\\?\Volume{GUID}\`.
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
+- The 64-bit number of a folder on Windows may not be unique on ReFS.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
 
 ## Pictures and reports with a pull request
 

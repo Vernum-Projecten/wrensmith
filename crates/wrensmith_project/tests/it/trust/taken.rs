@@ -7,7 +7,8 @@ use std::fs;
 
 use wrensmith_project::look::look_at;
 use wrensmith_project::trust::{
-    AskBecause, FolderMark, FolderNow, OwnFolders, Trust, TrustEnded, TrustFile, TrustQuestion,
+    AnswerLasts, AskBecause, FolderMark, FolderNow, OwnFolders, Trust, TrustEnded, TrustFile,
+    TrustQuestion,
 };
 use wrensmith_project::{Build, Folders};
 
@@ -85,7 +86,10 @@ fn a_part_of_the_project_has_a_mark_of_its_own() -> Outcome {
 #[test]
 fn an_answer_about_a_disk_that_says_little_ends_with_the_app() -> Outcome {
     let place = Place::new()?;
-    assert_eq!(asks(&place.file, &place)?, AskBecause::DiskSaysLittle);
+    let question = doubted(&place)?;
+    assert_eq!(question.answer_lasts(), AnswerLasts::UntilTheDiskGoes);
+    assert_eq!(place.question()?.answer_lasts(), AnswerLasts::Always);
+    assert_eq!(asks(&place.file, &place)?, AskBecause::NeverAsked);
     let granted = place.file.user_trusts(&doubted(&place)?)?;
     granted.remembered?;
     assert_eq!(granted.project.still_holds(), Ok(()));
@@ -97,11 +101,12 @@ fn an_answer_about_a_disk_that_says_little_ends_with_the_app() -> Outcome {
     assert!(!place.around.path().join("app/data/trust.toml").exists());
     let folders = Folders::inside(&place.around.path().join("app"), Build::Release);
     let next = TrustFile::new(&folders);
-    assert_eq!(asks(&next, &place)?, AskBecause::DiskSaysLittle);
+    assert_eq!(asks(&next, &place)?, AskBecause::NeverAsked);
     // The user can take it back, as any other.
     place.file.forget(granted.project.root())?;
+    assert_eq!(granted.project.is_the_folder(), Err(TrustEnded::TakenBack));
     assert_eq!(granted.project.still_holds(), Err(TrustEnded::TakenBack));
-    assert_eq!(asks(&place.file, &place)?, AskBecause::DiskSaysLittle);
+    assert_eq!(asks(&place.file, &place)?, AskBecause::NeverAsked);
     Ok(())
 }
 
@@ -118,7 +123,7 @@ fn an_answer_about_a_disk_that_says_little_ends_when_it_was_away() -> Outcome {
         assert_eq!(window.is_the_folder(), Err(TrustEnded::DiskWasAway));
         assert_eq!(window.still_holds(), Err(TrustEnded::DiskWasAway));
     }
-    assert_eq!(asks(&place.file, &place)?, AskBecause::DiskSaysLittle);
+    assert_eq!(asks(&place.file, &place)?, AskBecause::DiskWasAway);
     // A new answer counts again.
     let again = place.file.user_trusts(&doubted(&place)?)?.project;
     assert_eq!(again.still_holds(), Ok(()));
@@ -126,5 +131,70 @@ fn an_answer_about_a_disk_that_says_little_ends_when_it_was_away() -> Outcome {
     fs::rename(place.game(), &away)?;
     place.write("Cargo.toml", GAME)?;
     assert_eq!(again.still_holds(), Err(TrustEnded::AnotherFolder));
+    // The question says so too, and not only something about the disk.
+    assert_eq!(asks(&place.file, &place)?, AskBecause::AnotherProject);
+    Ok(())
+}
+
+/// The engine rests on such a mark, so it has to be as strict as the answer of the user.
+#[test]
+fn a_mark_for_another_process_ends_with_the_answer() -> Outcome {
+    let place = Place::new()?;
+    let away = place.around.path().join("away");
+    let project = place.file.user_trusts(&doubted(&place)?)?.project;
+    let folder = project.root().resolve("")?;
+    let mark = String::from(project.mark_of(&folder)?);
+    // It has the connection of the disk, because the answer has it.
+    assert!(mark.contains('@'), "{mark}");
+    fs::rename(place.game(), &away)?;
+    // Asking for a mark is enough to see that the disk was away.
+    assert_eq!(project.mark_of(&folder), Err(TrustEnded::Away));
+    fs::rename(&away, place.game())?;
+    assert_eq!(project.mark_of(&folder), Err(TrustEnded::DiskWasAway));
+    assert_eq!(project.still_holds(), Err(TrustEnded::DiskWasAway));
+
+    let project = place.file.user_trusts(&place.question()?)?.project;
+    let mark = String::from(project.mark_of(&folder)?);
+    assert!(!mark.contains('@'), "{mark}");
+    fs::rename(place.game(), &away)?;
+    place.write("Cargo.toml", GAME)?;
+    assert_eq!(project.mark_of(&folder), Err(TrustEnded::AnotherFolder));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_nobody_may_read_is_not_away() -> Outcome {
+    use std::os::unix::fs::PermissionsExt as _;
+    let place = Place::new()?;
+    let project = place.file.user_trusts(&doubted(&place)?)?.project;
+    let rights = |mode| fs::set_permissions(place.game(), fs::Permissions::from_mode(mode));
+    for mode in [0o000, 0o300] {
+        rights(mode)?;
+        let closed = project.is_the_folder();
+        // The administrator may read everything.
+        let may_read = fs::read_dir(place.game()).is_ok();
+        rights(0o700)?;
+        assert!(may_read || closed == Err(TrustEnded::Closed), "{closed:?}");
+        // It was there all the time, so the answer goes on.
+        assert_eq!(project.still_holds(), Ok(()));
+    }
+    Ok(())
+}
+
+/// The engine can see that the folder is missing, and it is back when the app looks.
+#[test]
+fn what_another_process_saw_ends_the_answer_too() -> Outcome {
+    let place = Place::new()?;
+    let project = place.file.user_trusts(&doubted(&place)?)?.project;
+    assert_eq!(project.is_the_folder(), Ok(()));
+    project.note_that_it_was_away();
+    assert_eq!(project.is_the_folder(), Err(TrustEnded::DiskWasAway));
+    assert_eq!(asks(&place.file, &place)?, AskBecause::DiskWasAway);
+    // On a disk that says enough the same folder is known again.
+    let project = place.file.user_trusts(&place.question()?)?.project;
+    project.note_that_it_was_away();
+    assert_eq!(project.still_holds(), Ok(()));
+    place.trusted()?;
     Ok(())
 }
