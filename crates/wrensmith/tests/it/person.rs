@@ -201,14 +201,14 @@ pub(crate) fn assert_is_drawn(window: AnyWindowHandle, cx: &mut TestAppContext) 
 
 /// Brings a window to the front, as a click does. A command can go to the window in front, and that one is busy
 /// with the click.
+///
+/// The only window was in front all the time. Here it would hear of it now, and look at its project again.
 fn work_in(window: AnyWindowHandle, cx: &mut TestAppContext) {
-    cx.update_window(window, |_, window, _| {
-        if !window.is_window_active() {
-            window.activate_window();
-        }
-    })
-    .unwrap();
-    cx.run_until_parked();
+    if cx.windows().len() < 2 || cx.update(|cx| cx.active_window()) == Some(window) {
+        return;
+    }
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
 }
 
 /// Clicks the first thing with this id in the window that has it.
