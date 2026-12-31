@@ -61,10 +61,10 @@ pub(crate) fn installation(setup: &Setup) -> (Keeper, Option<PathBuf>) {
         }
     };
     match check(&app) {
+        // On macOS that is its disk image, and a person only has to move the app.
+        Err(Problem::WrongPlace(_)) if cfg!(target_os = "macos") => (Keeper::Unmoved, None),
         // Who put it there has to update it.
-        Err(Problem::NotAllowed(_)) => (Keeper::Elsewhere, None),
-        Err(Problem::WrongPlace(_)) if !cfg!(target_os = "macos") => (Keeper::Elsewhere, None),
-        // On macOS a person only has to move the app out of its disk image, and the download says so.
+        Err(Problem::NotAllowed(_) | Problem::WrongPlace(_)) => (Keeper::Elsewhere, None),
         _ => (Keeper::App, Some(app)),
     }
 }

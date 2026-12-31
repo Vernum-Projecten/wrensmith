@@ -110,9 +110,19 @@ fn goes_on_in(world: &World, steps: &[(&str, &[u64])]) -> Answer {
             }
             assert_eq!(present, "0.1.0", "{at}");
             let app = world.start(OLD)?;
-            assert_eq!(world.beside()?, Vec::<String>::new(), "{at}");
-            let state = app.fetch()?;
+            let mut state = app.updates.state();
+            if state.is_busy() {
+                // It was ready, so it becomes that again.
+                state = app.rest()?;
+            } else if !matches!(state, State::Ready(_)) {
+                assert_eq!(world.beside()?, Vec::<String>::new(), "{at}");
+            }
+            if !matches!(state, State::Ready(_)) {
+                state = app.fetch()?;
+            }
             assert!(matches!(state, State::Ready(_)), "{at}: {state:?}");
+            // The next round begins without a version that is ready.
+            std::fs::remove_dir_all(world.folders().cache().join("update"))?;
         }
     }
     assert!(ended > 0, "no program ended in the middle");
@@ -178,14 +188,16 @@ fn an_app_that_had_moved_away_comes_back() -> Answer {
 /// The installer of Windows works after the app has ended, so only the next start can see a failure.
 #[test]
 fn the_next_start_says_that_a_version_did_not_take_its_place() -> Answer {
-    let world = World::empty()?;
+    let world = World::new()?;
+    let state = world.start(OLD)?.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
     let data = world.folders().data().to_owned();
     std::fs::create_dir_all(&data)?;
     std::fs::write(data.join("updates.json"), r#"{"placing":"0.2.0"}"#)?;
     let (step, problem) = failed(world.start(OLD)?.updates.state())?;
     assert_eq!(step, Step::PutInPlace);
     assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
-    // It says so once.
+    // It says so once, and a person decides whether it tries again.
     assert!(matches!(world.start(OLD)?.updates.state(), State::Unknown));
     Ok(())
 }

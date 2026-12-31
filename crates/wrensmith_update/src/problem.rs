@@ -33,7 +33,7 @@ pub enum Problem {
     /// This user may not change the folder of the app.
     #[error("this user may not change the folder of the app")]
     NotAllowed(#[source] Cause),
-    /// The app runs from a place where nothing can be replaced, such as a disk image.
+    /// Nobody can write in the place of the app any more, although that worked when it started.
     #[error("the app runs from a place where it cannot be replaced")]
     WrongPlace(#[source] Cause),
     /// The new version did not arrive whole beside the app.

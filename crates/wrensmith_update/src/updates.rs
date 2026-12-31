@@ -15,7 +15,7 @@ use crate::keeper::Keeper;
 use crate::memory::{Memory, MemoryFile};
 use crate::place::{self, Prepared};
 use crate::seal::Seal;
-use crate::versions::Release;
+use crate::versions::{Release, Signed};
 use crate::{Amount, Fits, Offer, Problem, Setup, State, Step, system, versions, web};
 
 /// So many bytes come between two reports of a download.
@@ -65,7 +65,7 @@ struct Now {
     /// Counts the jobs. What an older one says no longer counts.
     job: u64,
     stop: Stop,
-    release: Option<Release>,
+    release: Option<(Release, Signed)>,
     prepared: Option<Prepared>,
 }
 
@@ -86,6 +86,9 @@ impl Updates {
     /// Finds out who looks after this installation, and cleans up after an update that ended in the
     /// middle. It asks the disk, so call it outside the interface thread.
     ///
+    /// A version that was [`State::Ready`] when the app ended without [`Updates::put_in_place`] is
+    /// [`State::Preparing`] now, and becomes ready again without a download. When that fails, nobody hears of it.
+    ///
     /// `tell` hears each new state, one after the other, from any thread. It may ask for
     /// [`Updates::state`], and it has to return at once.
     #[must_use]
@@ -103,6 +106,8 @@ impl Updates {
         if let Some(version) = now.memory.placing.take() {
             file.write(&now.memory);
             if version > setup.version {
+                // A person decides whether it tries again.
+                Signed::forget(&place::downloads(&setup.folders));
                 now.state = State::Failed {
                     step: Step::PutInPlace,
                     problem: Arc::new(Problem::NotInPlace(version)),
@@ -112,7 +117,14 @@ impl Updates {
                 remove_downloads(&setup);
             }
         }
-        Self(Arc::new(Inner {
+        let was_ready = match &now.state {
+            State::Unknown if keeper == Keeper::App => ready_before(&setup, &now.memory),
+            _ => None,
+        };
+        if let Some((offer, _)) = &was_ready {
+            now.state = State::Preparing(Arc::clone(offer));
+        }
+        let updates = Self(Arc::new(Inner {
             setup,
             keeper,
             installed,
@@ -121,7 +133,11 @@ impl Updates {
             telling: Mutex::default(),
             working: Mutex::default(),
             now: Mutex::new(now),
-        }))
+        }));
+        if let Some((offer, seal)) = was_ready {
+            updates.0.make_ready_again(offer, seal);
+        }
+        updates
     }
 
     /// Returns the present state.
@@ -283,6 +299,38 @@ impl Updates {
     }
 }
 
+/// Returns the version that an earlier start had ready, and what its package has to be.
+fn ready_before(setup: &Setup, memory: &Memory) -> Option<(Arc<Offer>, Seal)> {
+    let signed = Signed::kept(&place::downloads(&setup.folders)).ok()?;
+    let now = SystemTime::now();
+    let found = signed
+        .newest(&setup.source, Keeper::App, now)
+        .and_then(|release| {
+            let package = release.package.as_ref();
+            let package = package.ok_or_else(|| Problem::NothingFits("no package".into()))?;
+            let seal = Seal::of(package, &release.version, &setup.source.packages)?;
+            Ok((release, seal))
+        });
+    let (release, seal) = match found {
+        Ok(found) => found,
+        Err(problem) => {
+            tracing::info!(problem = problem.whole(), "a version is not ready any more");
+            return None;
+        }
+    };
+    if release.version <= setup.version || !memory.wants(&release.version, now) {
+        return None;
+    }
+    // It started on this computer before.
+    let offer = Offer::new(&release, Keeper::App, &setup.version, Fits::Yes);
+    Some((Arc::new(offer), seal))
+}
+
+/// The package in our folder. The name is ours, and never one that a server gives.
+fn package_file(setup: &Setup) -> PathBuf {
+    place::downloads(&setup.folders).join(format!("Wrensmith.{}", place::PACKAGE))
+}
+
 /// Removes folders in which a new version was tried on Windows. One stays when the installer still wrote there.
 fn remove_trials(setup: &Setup) {
     for entry in in_downloads(setup) {
@@ -376,8 +424,8 @@ impl Inner {
     }
 
     fn look(&self, job: u64, asked: Asked, now: SystemTime, before: &State) {
-        let release = match versions::newest(&self.setup.source, self.keeper, now) {
-            Ok(release) => release,
+        let (release, signed) = match versions::newest(&self.setup.source, self.keeper, now) {
+            Ok(newest) => newest,
             Err(error) if asked == Asked::ByApp => {
                 tracing::info!(
                     problem = error.whole(),
@@ -407,7 +455,33 @@ impl Inner {
         } else {
             State::Declined(offer)
         };
-        self.change(job, &state, |now| now.release = Some(release));
+        self.change(job, &state, |now| {
+            now.release = Some((release, signed));
+        });
+    }
+
+    /// Lays the version beside the app once more. Without it the app is as if it had never heard of it.
+    fn make_ready_again(self: &Arc<Self>, offer: Arc<Offer>, seal: Seal) {
+        let job = lock(&self.now).job;
+        self.in_background(job, Step::Prepare, None, move |inner| {
+            let Some(app) = &inner.installed else { return };
+            let package = package_file(&inner.setup);
+            let prepared = seal
+                .check(&package)
+                .and_then(|()| Prepared::new(&package, app, &offer.version, &inner.setup));
+            match prepared {
+                Ok(prepared) => {
+                    inner.change(job, &State::Ready(offer), |now| {
+                        now.prepared = Some(prepared);
+                    });
+                }
+                Err(problem) => {
+                    tracing::warn!(problem = problem.whole(), "a version is not ready any more");
+                    remove_downloads(&inner.setup);
+                    inner.change(job, &State::Unknown, |_| {});
+                }
+            }
+        });
     }
 
     fn fetch(&self, job: u64, offer: &Arc<Offer>) {
@@ -420,7 +494,7 @@ impl Inner {
             (now.release.clone(), now.stop.clone())
         };
         // The app is the keeper, so it has a place, and its offer comes with a release.
-        let (Some(release), Some(app)) = (release, &self.installed) else {
+        let (Some((release, signed)), Some(app)) = (release, &self.installed) else {
             return;
         };
         let package = match self.download(job, offer, &release, app, &stop) {
@@ -433,6 +507,9 @@ impl Inner {
         }
         match Prepared::new(&package, app, &offer.version, &self.setup) {
             Ok(prepared) => {
+                if let Err(error) = signed.keep(&place::downloads(&self.setup.folders)) {
+                    tracing::warn!(%error, "the next start will not know that a version is ready");
+                }
                 self.change(job, &State::Ready(Arc::clone(offer)), |now| {
                     now.prepared = Some(prepared);
                 });
@@ -459,8 +536,7 @@ impl Inner {
         place::check(app)?;
         let folder = place::downloads(&self.setup.folders);
         std::fs::create_dir_all(&folder).map_err(Problem::of_the_system)?;
-        // The name is ours, and never one that a server gives.
-        let file = folder.join(format!("Wrensmith.{}", place::PACKAGE));
+        let file = package_file(&self.setup);
         self.remove_other_downloads(&file);
         let mut told = 0;
         let report = |done: u64| {
