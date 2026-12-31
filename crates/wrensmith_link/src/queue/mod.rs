@@ -80,15 +80,18 @@ impl<T> Queue<T> {
         Ok(())
     }
 
-    /// Adds an item without looking at the limit, unless the queue is closed.
+    /// Adds an item without looking at the limit, unless the queue is closed. Returns whether the
+    /// queue took it.
     ///
     /// Only for items whose number has a limit of its own, such as answers to questions.
-    pub(crate) fn put_always(&self, item: T) {
+    pub(crate) fn put_always(&self, item: T) -> bool {
         let mut state = self.lock();
-        if !state.closed {
-            state.items.push_back(item);
-            self.tell(state);
+        if state.closed {
+            return false;
         }
+        state.items.push_back(item);
+        self.tell(state);
+        true
     }
 
     /// Adds an item, and waits for a place. Returns whether the queue took it.

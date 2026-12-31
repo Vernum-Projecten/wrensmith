@@ -107,6 +107,23 @@ impl Problems {
         is_new
     }
 
+    /// Forgets what is over, and says whether there was any.
+    pub(super) fn is_over(&mut self, scene: Option<&PathInProject>, code: ReasonCode) -> bool {
+        // Two that this version does not know can be different ones.
+        if code == ReasonCode::Unknown {
+            return false;
+        }
+        let list = match scene {
+            Some(scene) => self.scenes.get_mut(scene),
+            None => Some(&mut self.engine),
+        };
+        list.is_some_and(|list| {
+            let before = list.len();
+            list.retain(|problem| problem.reason.as_ref().is_none_or(|it| it.code != code));
+            list.len() < before
+        })
+    }
+
     /// Forgets a scene that closed, or that opens anew and then says it again.
     pub(super) fn forget(&mut self, scene: &PathInProject) {
         self.scenes.remove(scene);
@@ -186,5 +203,31 @@ mod tests {
         assert_eq!((of(one), of(two)), (1, 2));
         all.forget_the_engine();
         assert_eq!(all.of_all(&open).count(), 1);
+    }
+
+    #[test]
+    fn only_the_kind_that_is_over_goes_and_only_in_its_scene() {
+        let scene = |name: &str| PathInProject::try_from(name.to_owned()).unwrap();
+        let (one, two) = (scene("a.bsn"), scene("b.bsn"));
+        let of = |code| Problem {
+            reason: Some(Reason::new(code)),
+            ..missing("a thing")
+        };
+        let mut all = Problems::default();
+        for scene in [&one, &two] {
+            for code in [
+                ReasonCode::WrongWithDirectX12,
+                ReasonCode::FileMissing,
+                ReasonCode::Unknown,
+            ] {
+                all.add(Some(scene.clone()), of(code));
+            }
+        }
+        assert!(all.is_over(Some(&one), ReasonCode::WrongWithDirectX12));
+        assert!(!all.is_over(Some(&one), ReasonCode::WrongWithDirectX12));
+        assert!(!all.is_over(Some(&one), ReasonCode::Unknown));
+        assert!(!all.is_over(None, ReasonCode::FileMissing));
+        let count = |scene| all.of_all(&BTreeSet::from([scene])).count();
+        assert_eq!((count(one), count(two)), (2, 3));
     }
 }
