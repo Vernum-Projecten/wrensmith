@@ -12,8 +12,8 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::point_to_viewport;
 use alacritty_terminal::term::search::Match;
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Rgb};
+use wrensmith_ui_open::Address;
 
-use super::address::Address;
 use super::frame::{Cursor, Frame, Place, Row, Shown};
 use super::{COUNT_AGAIN, Screen, mend};
 use crate::look::{Palette, contrast};

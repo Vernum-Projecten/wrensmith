@@ -12809,8 +12809,8 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "unicode-width",
- "url",
  "wrensmith_process",
+ "wrensmith_ui_open",
 ]
 
 [[package]]
@@ -12818,6 +12818,15 @@ name = "wrensmith_test_disks"
 version = "0.0.0"
 dependencies = [
  "tempfile",
+]
+
+[[package]]
+name = "wrensmith_ui_open"
+version = "0.0.0"
+dependencies = [
+ "gpui-kit",
+ "tracing",
+ "url",
 ]
 
 [[package]]

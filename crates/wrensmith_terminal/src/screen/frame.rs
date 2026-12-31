@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{CursorShape, Rgb};
+use wrensmith_ui_open::Address;
 
-use super::address::{self, Address};
+use super::address;
 use super::modes::Modes;
 
 /// Is one place on the screen as a person sees it: the line and the column, from 0.

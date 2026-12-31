@@ -3,7 +3,7 @@
 
 //! What a program wrote, as signs on a screen. Nothing here knows the interface or a process.
 //!
-//! - `address`: which links may be offered, and where one really goes
+//! - `address`: finds the links in a line of text
 //! - `budget`: how much a program can make the app keep
 //! - `draw`: makes a picture of the screen for the interface
 //! - `frame`: that picture
@@ -46,7 +46,6 @@ use limit::Limiter;
 use replies::{Listener, Replies};
 use search::Search;
 
-pub(crate) use address::Address;
 #[cfg(test)]
 pub(crate) use frame::Found;
 pub(crate) use frame::{Cursor, Frame, Place, Row, Shown, is_rest};

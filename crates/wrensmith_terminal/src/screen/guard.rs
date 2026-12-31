@@ -11,8 +11,8 @@ use alacritty_terminal::vte::ansi::{
     Rgb, StandardCharset, TabulationClearMode,
 };
 use unicode_width::UnicodeWidthChar as _;
+use wrensmith_ui_open::Address;
 
-use super::address::Address;
 use super::budget::Budget;
 use super::keyboard::Keyboards;
 use super::mend;
