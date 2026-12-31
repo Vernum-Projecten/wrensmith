@@ -67,7 +67,8 @@ folder. It left open what happens when the files change afterwards.
    that Cargo or the app moves into it (`docs/research.md`). A folder that is watched is never forgotten, so the app
    watches it from before the look that the question shows, until the answer ends. That is one watch for each
    answer. The engine watches the folder that it got too. An open folder would do the same, and then nobody
-   could take the stick out. The app opens the folder only when the system gives it no watch. When the folder
+   could take the stick out. The app opens the folder only when the system gives it no watch, and then the
+   question says that the disk has to stay until the app ends. When the folder
    is deleted or its disk goes, the watch ends and the answer with it, because another folder can get the
    number then. The app does this for every disk whose answer stays in its memory, also for kinds that we did not
    try. A disk with something else that moves asks once more, and never trusts another folder.
@@ -76,6 +77,10 @@ folder. It left open what happens when the files change afterwards.
    asked. An empty folder counts as away too, because Linux leaves one where a disk was connected. For a
    moment after that, Linux can still not know which disk it is. Nothing starts then either, and the
    earlier answer holds again as soon as Linux knows it.
+
+   **What passes in a moment ends nothing.** A virus scanner or too many open files can close a folder, or a file
+   that names programs, for a moment. The app and the engine look up to seven times in two thirds of a second
+   before they say that something cannot be read. They share that rule in `wrensmith_place`.
 
    **Your answer writes nothing in the project.** A new project gets its id from its template. Any other
    one is known by the number of its folder until you save a setting of the project. Then the file
