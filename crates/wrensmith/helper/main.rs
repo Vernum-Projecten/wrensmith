@@ -48,6 +48,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut project = None;
     // These get no answer.
     let mut open = Vec::new();
+    let mut unreadable = 0;
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
@@ -62,16 +63,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     File::create(program.with_file_name("asked"))?;
                     wait(&program.with_file_name("goes-on"));
                 }
-                if scene.contains("crash") && !program.with_file_name("repaired").exists() {
-                    crash();
-                }
-                if scene.contains("once") {
-                    let before = program.with_file_name("once");
-                    if !before.exists() {
-                        File::create(before)?;
-                        crash();
-                    }
-                }
+                crash_because_of(scene, &program)?;
                 if scene.contains("waits") {
                     open.push(reply);
                     continue;
@@ -95,7 +87,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 match load(project.as_ref(), question.scene.as_str()) {
                     Ok(is_empty) => reply.give(Loaded::new(is_empty)),
-                    Err(why) => reply.refuse(why),
+                    Err(why) => {
+                        reply.refuse(why);
+                        unreadable += 1;
+                        if unreadable == 2 {
+                            end_as_wanted(&link, &program, Moment::SecondMistake)?;
+                        }
+                    }
                 }
             }
             FromApp::Asked(Asked::CloseScene(_, reply)) => reply.give(Done::new()),
@@ -162,6 +160,19 @@ fn end_with(link: &Link, why: Event) -> Result<(), Box<dyn Error>> {
     crash()
 }
 
+/// Crashes with some scenes: until a test repairs it, or the first time only.
+fn crash_because_of(scene: &str, program: &Path) -> io::Result<()> {
+    if scene.contains("crash") && !program.with_file_name("repaired").exists() {
+        crash();
+    }
+    let before = program.with_file_name("once");
+    if scene.contains("once") && !before.exists() {
+        File::create(before)?;
+        crash();
+    }
+    Ok(())
+}
+
 /// When it can end.
 #[derive(Clone, Copy)]
 enum Moment {
@@ -171,11 +182,13 @@ enum Moment {
     Scene,
     /// The key x goes down.
     Key,
+    /// It said a second time that it cannot read a scene, so nothing is in the view.
+    SecondMistake,
 }
 
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
 /// graphics card, and `shader` got one refused by the driver. `early` gets that while it opens the project,
-/// and `later` when the key x goes down.
+/// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project.
 fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn Error>> {
     let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
         return Ok(());
@@ -183,11 +196,11 @@ fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn
     let starts = fs::read_to_string(program.with_file_name("starts"))?;
     let before = starts.lines().count().saturating_sub(1);
     let code = match (now, words.split_whitespace().nth(before)) {
-        (Moment::Scene, Some("crash")) => crash(),
+        (Moment::Scene, Some("crash")) | (Moment::Project, Some("away")) => crash(),
         (Moment::Scene, Some("card")) => ReasonCode::GraphicsNotOpened,
         (Moment::Project, Some("early"))
         | (Moment::Scene, Some("shader"))
-        | (Moment::Key, Some("later")) => ReasonCode::ShaderRefused,
+        | (Moment::Key | Moment::SecondMistake, Some("later")) => ReasonCode::ShaderRefused,
         _ => return Ok(()),
     };
     let why = Event::Problem {

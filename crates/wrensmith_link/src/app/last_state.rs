@@ -122,21 +122,25 @@ impl LastState {
     /// was loading. It worked on none before its project was open.
     #[must_use]
     pub fn reached(&self) -> Option<&PathInProject> {
-        let mut steps = self.steps.iter();
-        let is_open = !steps.any(|step| {
-            let question = match step {
-                Step::Asked {
-                    question,
-                    ended: None,
-                    ..
-                } => Some(question),
-                _ => None,
-            };
-            matches!(question, Some(AnyQuestion::OpenProject(_)))
-        });
         let mut scenes = self.after.scenes.iter().rev();
         let scene = scenes.find(|scene| !scene.is_planned());
-        scene.filter(|_| is_open).map(|scene| &scene.path)
+        let scene = scene.filter(|_| !self.waits_for_the_project());
+        scene.map(|scene| &scene.path)
+    }
+
+    /// Whether the engine did not say yet that a project is open.
+    fn waits_for_the_project(&self) -> bool {
+        self.steps.iter().any(|step| {
+            let Step::Asked {
+                question,
+                ended: None,
+                ..
+            } = step
+            else {
+                return false;
+            };
+            matches!(question, AnyQuestion::OpenProject(_))
+        })
     }
 
     /// Returns the scenes that may be the reason when the engine crashed just now.
@@ -148,15 +152,17 @@ impl LastState {
     /// a crash in there only one is left.
     ///
     /// When the engine could still say which scene it was, that is the only one, also long after its
-    /// first picture. Any other scene that crashes the engine later is not in here.
+    /// first picture. Any other scene that crashes the engine later is not in here, and no scene is
+    /// before the project is open.
     pub fn suspects(&self) -> impl Iterator<Item = &PathInProject> {
+        let is_early = self.waits_for_the_project();
         let is_fresh = |path: &PathInProject| self.fresh.iter().any(|fresh| fresh.scene == *path);
         self.after
             .scenes
             .iter()
             .filter(move |scene| match &self.blamed {
                 Some(blamed) => scene.path == *blamed,
-                None => scene.loading || is_fresh(&scene.path),
+                None => !is_early && (scene.loading || is_fresh(&scene.path)),
             })
             .map(|scene| &scene.path)
     }

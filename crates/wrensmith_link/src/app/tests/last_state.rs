@@ -195,9 +195,10 @@ fn a_scene_is_reached_when_the_project_is_open() {
     // The app asks for the first scene before it knows that the project is open.
     state.asks(1, &open("game"));
     state.asks(2, &load("a"));
-    assert_eq!(reached(&state), None);
+    assert_eq!((reached(&state), suspects(&state)), (None, vec![]));
     answered(&mut state, 1, Ended::Worked);
     assert_eq!(reached(&state).as_deref(), Some("a"));
+    assert_eq!(suspects(&state), ["a"]);
     answered(&mut state, 2, Ended::Worked);
     assert_eq!(reached(&state).as_deref(), Some("a"));
 

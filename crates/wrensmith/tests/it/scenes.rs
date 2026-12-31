@@ -298,17 +298,86 @@ fn a_shader_that_is_refused_later_each_time_has_an_end(cx: &mut TestAppContext) 
     for times in 1..=3 {
         wait_for("the picture", cx, draws("island.bsn"));
         assert_eq!(starts(&desk).len(), times);
-        cx.executor().advance_clock(Duration::from_secs(90));
-        activate(window, cx);
-        let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
-        let inside = view.origin + point(px(10.), px(20.));
-        VisualTestContext::from_window(window, cx).simulate_click(inside, Modifiers::default());
-        key_down("x", window, cx);
-        let last = starts(&desk).pop().unwrap();
-        wait_so("the end of the engine", cx, |_| !is_running(last));
+        refuse_a_shader_later(&desk, window, cx);
     }
     wait_words("This scene stays closed", cx);
     assert_eq!(starts(&desk).len(), 3);
+}
+
+/// Lets the engine work for a while, and then its driver refuses something.
+fn refuse_a_shader_later(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(90));
+    activate(window, cx);
+    let view = look(window, cx, |window| window.find("view").bounds()).unwrap();
+    let inside = view.origin + point(px(10.), px(20.));
+    VisualTestContext::from_window(window, cx).simulate_click(inside, Modifiers::default());
+    key_down("x", window, cx);
+    let last = starts(desk).pop().unwrap();
+    wait_so("the end of the engine", cx, |_| !is_running(last));
+}
+
+/// Nothing is in the view, so there is no scene to close.
+#[gpui_kit::test]
+fn a_shader_that_is_refused_later_without_a_scene_has_an_end_too(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["mistake.bsn"]);
+    write(&desk.path("programs/ends"), &"later ".repeat(9)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("mistake.bsn", window, cx);
+    // The app sends this one right after each question for a scene.
+    let questions = || {
+        let inputs = fs::read_to_string(desk.path("programs/inputs")).unwrap_or_default();
+        inputs.matches("AllReleased").count()
+    };
+    for times in 1..=3 {
+        let before = questions();
+        // Until then the card is still the one from the engine before.
+        wait_so("the question", cx, |_| {
+            starts(&desk).len() == times && questions() > before
+        });
+        wait_words("a bracket is missing", cx);
+        cx.executor().advance_clock(Duration::from_secs(90));
+        click("open-again", cx);
+        let last = starts(&desk).pop().unwrap();
+        wait_so("the end of the engine", cx, |_| !is_running(last));
+    }
+    // The card tells the mistake in the scene first.
+    click("open-again", cx);
+    wait_words("The 3D view does not run", cx);
+    assert_eq!(starts(&desk).len(), 3);
+}
+
+/// A picture came between the two scenes, so the driver can do its work, and each scene has its own fault.
+#[gpui_kit::test]
+fn two_scenes_whose_shaders_are_refused_stay_closed_after_a_picture_in_between(
+    cx: &mut TestAppContext,
+) {
+    let (desk, folder) = prepare(&["island.bsn", "good.bsn"]);
+    let ends = "shader ".repeat(5) + &"later ".repeat(3);
+    write(&desk.path("programs/ends"), &ends).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("This scene stays closed", cx);
+    choose("good.bsn", window, cx);
+    for _ in 0..3 {
+        wait_for("the picture", cx, draws("good.bsn"));
+        refuse_a_shader_later(&desk, window, cx);
+    }
+    wait_words("This scene stays closed", cx);
+}
+
+/// It ended twice in a row without a word, and it never came to the scene.
+#[gpui_kit::test]
+fn an_engine_that_ends_before_its_project_is_open_closes_no_scene(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), "away away").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 3);
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
 }
 
 /// The scene ends the engine twice, and in between it was the graphics card.

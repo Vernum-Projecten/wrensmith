@@ -752,9 +752,8 @@ impl Engine {
         }
         let scene = state.reached();
         let scene = scene.filter(|_| fault.is_a_refused_shader());
-        let is_late = Tries::is_steady(worked);
-        let is_too_often =
-            is_late && scene.is_some_and(|scene| self.refusals.add_late(scene, worked));
+        // A late one gives the engine all its tries again, so it has a count of its own.
+        let is_too_often = Tries::is_steady(worked) && self.refusals.add_late(scene, worked);
         if !is_too_often && let Some(pause) = self.tries.next() {
             return self.begin(pause, true, cx);
         }

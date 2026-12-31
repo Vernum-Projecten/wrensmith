@@ -139,7 +139,8 @@ While there is no picture, a card in the tab says why:
 | The 3D view starts, or opens the scene | Nothing. It goes on by itself |
 | It stopped unexpectedly | Nothing. It starts again with the same scene, after pauses of 0, 1, 4 and 15 seconds |
 | It stopped five times in a row, said nothing for a minute at its start, or cannot start | The reason, and "Start it again" |
-| The graphics card did not open, or its driver refused a shader, five times in a row | That reason, and "Start it again". No scene is closed or counted for it |
+| The graphics card did not open five times in a row, or its driver refused a shader and no scene was open | That reason, and "Start it again". No scene is closed or counted for it |
+| Its driver refused a shader five times in a row with this scene, or three times after a minute of work | That reason. The scene stays closed until "Open it again", and the others open |
 | The engine says that it stopped because of this scene, it stopped twice in a row while it opened it, or it stopped three times while it was open and never worked for an hour | The reason when the engine knows it. The scene stays closed until "Open it again" |
 | Nothing stands in the scene | That it is empty, and "Open it again" for after a change of its file |
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
