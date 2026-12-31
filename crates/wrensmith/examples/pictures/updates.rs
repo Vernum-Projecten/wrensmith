@@ -21,7 +21,12 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     let not_ours = failed(Step::Prepare, Problem::NotTrusted("other".into()));
     let no_start = failed(Step::Prepare, Problem::DoesNotStart("no".into()));
     let no_answer = failed(Step::Check, Problem::NoAnswer("no".into()));
+    let theirs = Problem::NoFolder {
+        folder: "/Users/ann/Library/Caches/eu.wrensmith.Wrensmith".into(),
+        cause: "no".into(),
+    };
     for (name, state, keeper) in [
+        ("no-folder", failed(Step::Download, theirs), Keeper::App),
         ("checking", State::Checking { offer: None }, Keeper::App),
         ("newest", State::Newest { checked }, Keeper::App),
         ("new", offered(), Keeper::App),

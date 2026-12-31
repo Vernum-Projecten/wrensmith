@@ -50,7 +50,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         ("app", [folder, guard, program]) => app(folder, guard, Some(program))?,
         #[cfg(windows)]
         ("after", [script]) => {
-            wrensmith_process::run_after_this(script)?;
+            wrensmith_process::run_after_this(script, std::fs::File::open(script)?)?;
             thread::sleep(Duration::from_secs(2));
         }
         _ => return Ok(ExitCode::from(99)),

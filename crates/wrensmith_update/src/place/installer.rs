@@ -9,6 +9,7 @@ use winsafe::{GetSystemMetrics, co};
 use wrensmith_process::{Ended, Folder, Program, Start, run_after_this};
 
 use crate::problem::Cause;
+use crate::seal::Seal;
 use crate::trial::Trouble;
 use crate::{Next, Problem, Setup, Trial, trial};
 
@@ -16,6 +17,7 @@ use crate::{Next, Problem, Setup, Trial, trial};
 #[derive(Debug)]
 pub(crate) struct Prepared {
     package: PathBuf,
+    seal: Seal,
     app: PathBuf,
 }
 
@@ -40,27 +42,36 @@ pub(crate) fn clean(_app: &Path) {}
 impl Prepared {
     pub(crate) fn new(
         package: &Path,
+        seal: &Seal,
         app: &Path,
         version: &Version,
         setup: &Setup,
     ) -> Result<Self, Problem> {
+        let held = seal.check(package)?;
         try_out(package, version, setup)?;
+        drop(held);
         Ok(Self {
             package: package.to_owned(),
+            seal: seal.clone(),
             app: app.to_owned(),
         })
     }
 
     /// Lets a script wait for the end of this program. It installs the package without a window of its own,
     /// so there is nothing for the caller to start.
+    ///
+    /// The package can have waited for days, so each byte is checked again, and nobody can write to it until this
+    /// program ends. `msiexec` starts right after that.
     pub(crate) fn put_in_place(self, next: Next) -> Result<Option<PathBuf>, Problem> {
+        let held = self.seal.check(&self.package)?;
         let data = env::var_os("LOCALAPPDATA").unwrap_or_default();
         let text = script_for(&self.package, &self.app, Path::new(&data), next)?;
         // Security software blocks a script with more than one dot in its name:
         // https://github.com/AprilNEA/gpui-updater/commit/344b13bd
         let script = self.package.with_file_name("install.cmd");
-        fs::write(&script, text).map_err(Problem::of_the_system)?;
-        run_after_this(&script).map_err(Problem::of_the_system)?;
+        let around = script.parent().unwrap_or(&script);
+        fs::write(&script, text).map_err(Problem::of_downloads(around))?;
+        run_after_this(&script, held).map_err(Problem::of_the_system)?;
         Ok(None)
     }
 }
@@ -80,7 +91,7 @@ fn try_out(package: &Path, version: &Version, setup: &Setup) -> Result<(), Probl
     let around = package
         .parent()
         .ok_or_else(|| Problem::NotWhole("no folder".into()))?;
-    let folder = tempfile::tempdir_in(around).map_err(Problem::of_the_system)?;
+    let folder = tempfile::tempdir_in(around).map_err(Problem::of_downloads(around))?;
     // Beside the package, because `msiexec` does not take a path with `..` in it.
     let script = package.with_file_name("unpack.cmd");
     let new = plain(folder.path().file_name().map(Path::new))?;
@@ -89,7 +100,7 @@ fn try_out(package: &Path, version: &Version, setup: &Setup) -> Result<(), Probl
         "@echo off\r\n\"%SystemRoot%\\System32\\msiexec.exe\" /a \"%~dp0{name}\" /qn \
          /l*v \"%~dp0unpack.log\" TARGETDIR=\"%~dp0{new}\"\r\n"
     );
-    fs::write(&script, text).map_err(Problem::of_the_system)?;
+    fs::write(&script, text).map_err(Problem::of_downloads(around))?;
     let start = || -> Result<Start, Cause> {
         Ok(Start::new(
             Program::of_the_system(&script)?,

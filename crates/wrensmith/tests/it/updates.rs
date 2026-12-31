@@ -260,7 +260,7 @@ fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_problem_says_what_helps(cx: &mut TestAppContext) {
-    let (_desk, updater) = begin(StandIn::new(offered()), cx);
+    let (desk, updater) = begin(StandIn::new(offered()), cx);
     click("update", cx);
     wait_id(WINDOW, cx);
     updater.becomes(&failed(Step::Download, Problem::DiskFull("full".into())));
@@ -268,6 +268,15 @@ fn a_problem_says_what_helps(cx: &mut TestAppContext) {
     wait_words("Your Wrensmith works as before.", cx);
     wait_words("The disk is full. Make room, and try again.", cx);
     wait_words("Update failed", cx);
+    click("try-again", cx);
+    wait_wanted(&updater, &["download"], cx);
+    let theirs = Problem::NoFolder {
+        folder: desk.home().join("downloads"),
+        cause: "no".into(),
+    };
+    updater.becomes(&failed(Step::Download, theirs));
+    wait_words("Wrensmith may not write in", cx);
+    wait_words("downloads, where it keeps the download.", cx);
     click("try-again", cx);
     wait_wanted(&updater, &["download"], cx);
     updater.becomes(&failed(Step::Prepare, Problem::DoesNotStart("no".into())));

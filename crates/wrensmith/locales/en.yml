@@ -576,6 +576,7 @@ updates:
     not_trusted: "The file is not from us, or somebody changed it. It was not installed. Try again, or [tell us](%{page}) when it happens again."
     disk_full: "The disk is full. Make room, and try again."
     not_allowed: "You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself."
+    no_folder: "Wrensmith may not write in %{folder}, where it keeps the download. Make sure that this folder is yours, and try again."
     not_in_applications: "Move Wrensmith to Applications first, and then update."
     wrong_place: "Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update."
     not_whole: "The new version did not arrive whole. Try again."

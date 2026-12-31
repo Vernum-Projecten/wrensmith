@@ -577,6 +577,7 @@ Every other problem looks the same, with these words:
 | No file for this system | There is no download for this computer. |
 | The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
 | No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
+| No right to write in the folder for downloads | Wrensmith may not write in ~/Library/Caches/eu.wrensmith.Wrensmith, where it keeps the download. Make sure that this folder is yours, and try again. |
 | Still in the disk image, on macOS | Move Wrensmith to Applications first, and then update. |
 | A folder where nothing can be replaced | Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update. |
 | Not all of it arrived | The new version did not arrive whole. Try again. |

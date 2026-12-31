@@ -5,10 +5,11 @@
 
 use std::time::SystemTime;
 
-use gpui_kit::SharedString;
+use gpui_kit::{App, SharedString};
 use wrensmith_update::{Amount, Offer, Problem};
 
 use crate::language::Text;
+use crate::projects;
 
 /// The version that runs.
 pub(super) const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -82,13 +83,17 @@ pub(super) const fn says_more_in_the_log(problem: &Problem) -> bool {
 }
 
 /// Says what went wrong and what helps.
-pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString {
+pub(super) fn problem(problem: &Problem, offer: Option<&Offer>, cx: &App) -> SharedString {
     let text = match problem {
         Problem::NoAnswer(_) => Text::new("updates.problem.no_answer"),
         Problem::NothingFits(_) => Text::new("updates.problem.nothing_fits"),
         Problem::WrongDate(_) => Text::new("updates.problem.wrong_date"),
         Problem::DiskFull(_) => Text::new("updates.problem.disk_full"),
         Problem::NotAllowed(_) => Text::new("updates.problem.not_allowed"),
+        Problem::NoFolder { folder, .. } => {
+            let folder = projects::folder_words(folder, cx);
+            return Text::new("updates.problem.no_folder").with(&[("folder", &folder)]);
+        }
         Problem::WrongPlace(_) if cfg!(target_os = "macos") => {
             Text::new("updates.problem.not_in_applications")
         }

@@ -658,7 +658,7 @@ fn why(problem: Option<&Problem>, offer: Option<&Offer>, cx: &App) -> AnyElement
                 .on_link_click(|_, _, _, cx| cx.open_url(SECURITY))
                 .into_any_element()
         }
-        Some(problem) => text("why", words::problem(problem, offer)).into_any_element(),
+        Some(problem) => text("why", words::problem(problem, offer, cx)).into_any_element(),
         None => text("why", Text::new("updates.problem.not_known")).into_any_element(),
     };
     let words = v_flex().flex_1().min_w_0().child(words);
