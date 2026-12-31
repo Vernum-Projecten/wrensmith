@@ -368,7 +368,7 @@ function Test-Starts {
   $keys.SendKeys('%n')
   Check 'a start with a window sets the count back' True (Test-Count 0)
   $run.Refresh()
-  Check 'the app goes on' False $run.HasExited
+  Check 'the app goes on' True (-not $run.HasExited)
   $null = Save-Screen third-start-after
   Stop-Process -Id $run.Id -Force
   Start-Sleep 3
