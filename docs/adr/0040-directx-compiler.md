@@ -4,7 +4,7 @@
 # 0040: We build the compiler for DirectX 12 ourselves, and it lies beside the engine
 
 Status: accepted, 2026-12-31. The owner decided that we build it from its source (issue 276), and accepted the terms of Microsoft
-for the parts of its libraries that are linked in, see the end. He also decided that the tags and releases of this repository show only versions of
+for the parts of its libraries that are linked in, see the end. The owner also decided that the tags and releases of this repository show only versions of
 Wrensmith. **So nobody pushes a tag `dxc-*`.** Issue 276 moves the build into the release of the app, and changes points 2 and 3 below. Until then
 the app goes without the file and uses FXC.
 
