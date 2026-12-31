@@ -146,7 +146,7 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
     running.load("assets/deep.bsn")?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
     let turns: [(&Project, Fits); 2] = [(&second, is_green), (&first, is_red)];
-    for waits in [true, false, false, true, false] {
+    for _ in 0..3 {
         for (project, fits) in turns {
             // Nobody waits between these two.
             let folder = (&project.root()?).into();
@@ -163,11 +163,42 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
             let loaded = running.engine.ask(question, LONG);
             opened.wait()?;
             loaded.wait()?;
-            // Without waiting the model is still read when the next project comes.
-            if waits || project.root()? == first.root()? {
-                running.wait_for_picture(size, |picture| fits(middle(picture)))?;
-            }
+            running.wait_for_picture(size, |picture| fits(middle(picture)))?;
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_model_that_is_still_read_stays_out_of_the_next_project() -> Outcome {
+    /// Reading this takes longer than closing a project.
+    const LARGE: u64 = 64 << 20;
+    let (first, second) = (Project::new()?, Project::new()?);
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(64, 64, 1.0));
+    // One of its lines is red too.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
+    for (project, colour) in [(&first, [0.8, 0.05, 0.05]), (&second, [0.05, 0.6, 0.05])] {
+        write_cube(&project.path("assets"), colour)?;
+        project.write("assets/deep.bsn", deep_scene(1)?)?;
+    }
+    // The model of the first one names a large file too, which is all zeros.
+    fs::File::create(first.path("assets/models/large.bin"))?.set_len(LARGE)?;
+    let model = first.path("assets/models/cube.gltf");
+    let text = fs::read_to_string(&model)?;
+    let (before, _) = text.rsplit_once(']').ok_or("a list of files")?;
+    let text = format!("{before}, {{ \"uri\": \"large.bin\", \"byteLength\": {LARGE} }}] }}");
+    fs::write(&model, text)?;
+    for _ in 0..3 {
+        running.open(&first)?;
+        running.load("assets/deep.bsn")?;
+        // Nobody waits for its model.
+        running.open(&second)?;
+        running.load("assets/deep.bsn")?;
+        running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
     }
     Ok(())
 }
