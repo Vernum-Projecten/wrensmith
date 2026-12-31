@@ -17,10 +17,10 @@ use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
 use wrensmith_link::Invitation;
-use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
+use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat, Reply};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Key, Loaded, PathInProject, PixelSize, Reason,
-    ReasonCode, Refusal, Text,
+    Asked, Done, Event, Input, InputNumber, Key, Loaded, OpenProject, PathInProject, PixelSize,
+    Reason, ReasonCode, Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -53,10 +53,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
-                if wanted(&program)?.as_deref() == Some("refuses") {
-                    reply.refuse(Refusal::FolderAway);
+                let Some(reply) = may_open(&link, reply, &program)? else {
                     crash();
-                }
+                };
                 end_as_wanted(&link, &program, Moment::Project)?;
                 project = Some(question.folder.open()?);
                 reply.give(Done::new());
@@ -130,6 +129,28 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Hands the question back, or refuses the project when the test lets it go on. The answer about the scene
+/// and some news go before that.
+fn may_open(
+    link: &Link,
+    reply: Reply<OpenProject>,
+    program: &Path,
+) -> Result<Option<Reply<OpenProject>>, Box<dyn Error>> {
+    if wanted(program)?.as_deref() != Some("refuses") {
+        return Ok(Some(reply));
+    }
+    while let Some(message) = link.next_within(LONG) {
+        if let FromApp::Asked(Asked::LoadScene(_, scene)) = message {
+            scene.refuse(Refusal::SceneNotFound);
+            break;
+        }
+    }
+    wait(&program.with_file_name("goes-on"));
+    link.tell(Event::Preparing { goes_on: true })?;
+    reply.refuse(Refusal::FolderAway);
+    Ok(None)
 }
 
 /// Does what a test wants with a key.

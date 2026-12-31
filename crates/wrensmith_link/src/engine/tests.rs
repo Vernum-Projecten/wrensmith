@@ -534,6 +534,36 @@ fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
     Ok(())
 }
 
+/// The engine then still has unsaved edits to keep, and only a second for it.
+#[test]
+fn the_engine_does_not_wait_for_an_app_that_is_gone() -> Outcome {
+    const SOON: Duration = Duration::from_secs(20);
+    let news = || Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened(&"n".repeat(4000)),
+        reason: None,
+    };
+    for goes_before in [true, false] {
+        let (link, app) = meet()?;
+        while link.tell(news()).is_ok() {}
+        let start = Instant::now();
+        let goes = thread::spawn(move || {
+            if !goes_before {
+                thread::sleep(Duration::from_millis(300));
+            }
+            drop(app);
+        });
+        if goes_before {
+            finish("the app goes", goes);
+            while !matches!(link.next_within(LONG), Some(FromApp::Gone(_)) | None) {}
+        }
+        assert!(!link.flush(LONG));
+        assert!(start.elapsed() < SOON, "{goes_before}");
+    }
+    Ok(())
+}
+
 #[test]
 fn the_engine_knows_which_picture_shows_an_input_first() {
     let mut last = LastPicture::default();

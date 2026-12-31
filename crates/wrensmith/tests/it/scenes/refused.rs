@@ -250,13 +250,27 @@ fn an_engine_that_never_opens_its_project_has_an_end(cx: &mut TestAppContext) {
 }
 
 /// The engine crashes right after it said so. Without the reason, the app would start it again and again.
+///
+/// The answer about the scene is there, so the app waits for nothing else. Then some news wake it, and it
+/// finds the end right behind them, before it comes to the answer about the project.
 #[gpui_kit::test]
 fn a_project_that_an_engine_refused_before_its_end_is_told(cx: &mut TestAppContext) {
-    let (desk, folder) = prepare(&["island.bsn"]);
+    let (desk, folder) = prepare(&["island.bsn", "other.bsn"]);
     write(&desk.path("programs/ends"), "refuses").unwrap();
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     choose("island.bsn", window, cx);
+    wait_words("Its file is gone", cx);
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    let engine = starts(&desk)[0];
+    while is_running(engine) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The threads of the connection hear both, while the app does nothing.
+    std::thread::sleep(Duration::from_millis(100));
+    cx.run_until_parked();
+    // The first tab shows its own answer.
+    choose("other.bsn", window, cx);
     wait_words("The folder of the game cannot be read", cx);
     assert_eq!(starts(&desk).len(), 1);
 }
