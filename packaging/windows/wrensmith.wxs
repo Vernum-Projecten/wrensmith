@@ -40,7 +40,8 @@
       <Component>
         <File Id="App" Source="$(Programs)\wrensmith.exe" />
       </Component>
-      <Component>
+      <!-- A component with two files needs an id of its own, which never changes. -->
+      <Component Guid="CE2FBC38-A180-4087-9352-E25C875B9877">
         <File Id="Engine" Source="$(Programs)\wrensmith_engine.exe" KeyPath="yes" />
         <!-- The compiler for DirectX 12 (ADR 0040). The old version of the app goes last, so Windows Installer would keep
              a compiler with the same or a higher version. It comes whenever the engine comes:
