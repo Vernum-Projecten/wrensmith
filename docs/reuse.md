@@ -49,6 +49,7 @@ holds what Bevy does not have.
 | --- | --- | --- | --- |
 | The reader for `.bsn` | [Bevy](https://github.com/bevyengine/bevy) `81f4402854f2e427bcf88b110123ba84e07c5457`, `crates/bevy_bsn` | MIT or Apache-2.0 | `crates/wrensmith_bsn/tests/it/bevy_bsn`, only in tests. Paths to modules, the form and two notes. It goes when Bevy 0.21 has the crate |
 | 46 scenes | [#24233](https://github.com/bevyengine/bevy/pull/24233) of Bevy at `1eee5d4630f2e1d50380f00c32e15b39b779529b` | MIT or Apache-2.0 | `crates/wrensmith_bsn/tests/scenes`, unchanged |
+| The grid on the ground | [Bevy](https://github.com/bevyengine/bevy) 0.20.1, `crates/bevy_dev_tools/src/infinite_grid.wesl` | MIT or Apache-2.0 | `crates/wrensmith_engine/src/show/grid.wesl`. It is a material, its lines follow the height of the camera, and a view from the side gets an upright grid |
 
 ## Looked at for scenes
 

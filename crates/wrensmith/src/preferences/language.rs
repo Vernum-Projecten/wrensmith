@@ -32,6 +32,7 @@ pub(super) fn trouble(asked: &Language, file: &Path) -> Option<Found> {
         Language::Tag(tag) if find(tag.as_str()).is_none() => Some(Found {
             file: file.to_owned(),
             trouble: Trouble::NoTexts(tag.as_str().to_owned()),
+            text: None,
         }),
         Language::System | Language::Tag(_) => None,
     }

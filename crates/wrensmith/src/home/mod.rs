@@ -140,6 +140,11 @@ pub(crate) fn is_there(did_open: bool, cx: &mut App) {
 pub(crate) fn close(cx: &mut App) {
     if let Some(window) = window(cx) {
         cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));
+        return;
+    }
+    let home = cx.default_global::<TheHome>();
+    if home.is_opening {
+        home.then.push(Box::new(close));
     }
 }
 

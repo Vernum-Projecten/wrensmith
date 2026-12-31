@@ -22,7 +22,7 @@ fn beat(folder: &Path) -> String {
 }
 
 /// Waits until the game stands still for many times as long as one beat.
-fn wait_for_the_end(folder: &Path, cx: &TestAppContext) {
+pub(crate) fn wait_for_the_end(folder: &Path, cx: &TestAppContext) {
     let ended = wait_until(
         LONG,
         || step(cx),

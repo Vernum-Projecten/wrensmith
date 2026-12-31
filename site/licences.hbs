@@ -7,13 +7,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Licences of what we use, Wrensmith</title>
 <meta name="description" content="The libraries and fonts in Wrensmith, with their licences.">
-<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
 </head>
 <body>
 <main class="band licences">
   <h1>Licences of what we use</h1>
-  <p><a href="/">Wrensmith</a> is made with the work of many people. Here are their licences, for the newest source on Windows, macOS and Linux.</p>
+  <p><a href="https://wrensmith.eu/">Wrensmith</a> is made with the work of many people. Here are their licences, for Windows, macOS and Linux.</p>
+  <p>Wrensmith itself is under the <a href="LICENSE-MIT.txt">MIT licence</a> or <a href="LICENSE-APACHE.txt">Apache 2.0</a>, as you choose.</p>
   <h2>Fonts and icons</h2>
   <ul>
     <li>Inter, under the <a href="Inter-LICENSE.txt">SIL Open Font License 1.1</a></li>
@@ -48,6 +49,7 @@
   <ul>
     <li>The names of the keys and of the mouse pointers, with their descriptions, by the World Wide Web Consortium, under the <a href="w3c.txt">W3C licence</a></li>
     <li>The colours of <a href="https://tailwindcss.com/docs/customizing-colors">Tailwind CSS</a> by Tailwind Labs, under the <a href="tailwind.txt">MIT licence</a></li>
+    <li>The camera that turns around a point, from <a href="https://github.com/aevyrie/bevy_editor_cam">bevy_editor_cam</a> by Aevyrie, under the <a href="bevy-editor-cam.txt">MIT licence</a></li>
     <li>A list in memory from <a href="https://github.com/rkyv/rkyv">rkyv</a> by David Koloski, under the <a href="rkyv.txt">MIT licence</a></li>
     <li>Two structures for graphs from <a href="https://github.com/petgraph/petgraph">petgraph</a>, under Apache 2.0</li>
     <li>The cube root of <a href="https://github.com/rust-lang/libm">libm</a> by Jorge Aparicio and Sun Microsystems, under the <a href="libm.txt">MIT licence and the one of Sun</a></li>
@@ -72,6 +74,14 @@
   <p>The library <code>freetype-sys</code> can build FreeType into the app. Portions of this software are copyright 1996-2023 The FreeType Project (<a href="https://freetype.org">freetype.org</a>). All rights reserved. Its licence is in the notices below.</p>
   <h2>Notices inside all libraries</h2>
   <p>Files of a library can name somebody whom its licence does not name. <a href="notices.txt">These are the notices that a program found</a> in the source of all libraries below. Work that somebody took over without a word about it is not in there.</p>
+  <h2>Rust</h2>
+  <p>Every program holds the library of Rust itself. Its makers wrote <a href="rust-library.html">a page with its licences</a>.</p>
+  <h2>Only in the AppImage for Linux</h2>
+  <ul>
+    <li><a href="https://xkbcommon.org">libxkbcommon</a> and libxkbcommon-x11 for the keyboard, under the <a href="libxkbcommon.txt">MIT licence and older ones like it</a></li>
+    <li><a href="https://xcb.freedesktop.org">libxcb-xkb</a> for the keyboard, under a <a href="libxcb.txt">licence like that of MIT</a></li>
+    <li>The first part of the file, which opens it, by the <a href="https://github.com/AppImage/type2-runtime/tree/20251108">AppImage project</a>. It holds libfuse under the LGPL 2.1, squashfuse, musl, Zstandard, zlib and mimalloc. <a href="appimage-runtime.txt">All their licences</a></li>
+  </ul>
   <h2>Libraries</h2>
   <p>These name nobody who holds the copyright, in their package or in their repository: <code>block2</code>, <code>objc-sys</code>, <code>objc2</code>, <code>objc2-app-kit</code> 0.2.2, <code>objc2-encode</code> and <code>objc2-foundation</code>, made by Mads Marquart and Steven Sheldon, and <code>seahash</code>, made by ticki and Tom Almeida. Their licence below has an empty place for the name.</p>
   <p>On Linux, <code>wayland-protocols-plasma</code> makes its code from the <a href="https://invent.kde.org/libraries/plasma-wayland-protocols">descriptions of KDE</a>. The library says MIT. 17 of the descriptions say LGPL 2.1 or later, and others have other licences. It is not clear which of these holds for the code that is made from them, so all their texts are below. <a href="kde-wayland.txt">The makers of each description</a></p>

@@ -3,7 +3,7 @@
 
 # 0030: Updates through GitHub Releases, checked with our own key
 
-Status: proposed, 2026-12-29. A test on Windows, macOS and Linux decides (issue 50).
+Status: replaced by [0047](0047-downloads-and-updates.md), 2026-12-30. Proposed on 2026-12-29.
 
 ## Context
 

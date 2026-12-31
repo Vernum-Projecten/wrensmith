@@ -20,16 +20,16 @@ use bevy::window::{
 };
 use wrensmith_link::message::{InputNumber, ViewSize};
 
+use crate::gaze::Journey;
 use crate::input;
-#[cfg(test)]
-pub(crate) use camera::ViewCamera;
-pub(crate) use camera::{Stand, first_stand, look};
+use crate::tools;
+pub(crate) use camera::{Kind, Stand, ViewCamera, first_stand, look};
 
 pub(crate) struct ViewPlugin;
 
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<View>();
+        app.init_resource::<View>().init_resource::<Journey>();
         camera::add_to(app);
     }
 }
@@ -44,6 +44,12 @@ pub(crate) struct View {
 }
 
 impl View {
+    /// Returns how many pixels one unit of the interface is.
+    pub(crate) fn scale(&self) -> f32 {
+        let target = self.target.as_ref();
+        target.map_or(1.0, |target| target.scale_factor)
+    }
+
     pub(crate) fn image(&self) -> Option<AssetId<Image>> {
         self.target.as_ref().map(|target| target.handle.id())
     }
@@ -67,6 +73,17 @@ pub(crate) fn note_input(world: &mut World, number: InputNumber) {
 pub(crate) fn window(world: &mut World) -> Option<Entity> {
     let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
     windows.single(world).ok()
+}
+
+/// Returns how many pixels one unit of the interface is.
+pub(crate) fn scale(world: &World) -> f32 {
+    world.resource::<View>().scale()
+}
+
+/// Returns how high the view is, in units of the interface.
+pub(crate) fn height(world: &mut World) -> f32 {
+    let window = window(world).and_then(|window| world.get::<Window>(window));
+    window.map_or(1.0, |window| window.resolution.height().max(1.0))
 }
 
 /// Makes the picture before anything is drawn into it.
@@ -105,7 +122,13 @@ pub(crate) fn resize(world: &mut World, size: ViewSize) {
         handle,
         scale_factor: size.scale(),
     };
-    world.resource_mut::<View>().target = Some(target);
+    let before = world.resource_mut::<View>().target.replace(target);
+    // Where the pointer was means another place now, so nothing can follow it from there.
+    if old != Some(extent)
+        || before.is_none_or(|before| before.scale_factor.to_bits() != size.scale().to_bits())
+    {
+        tools::let_go(world);
+    }
     resize_window(world, size);
     camera::follow_view(world);
 }

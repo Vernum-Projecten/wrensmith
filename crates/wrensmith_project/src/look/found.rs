@@ -11,7 +11,7 @@ use super::members::{self, MANIFEST, Member, Members};
 use super::read::{self, FileProblem, FileProblemKind, LOCK, WRITTEN};
 use super::version::{self, BevyInUse, Locked};
 use crate::Foreign;
-use crate::path::{ProjectPath, ProjectRoot};
+use wrensmith_place::{ProjectPath, ProjectRoot};
 
 /// What stands in a folder.
 #[derive(Clone, Debug)]

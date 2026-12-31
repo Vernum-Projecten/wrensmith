@@ -22,7 +22,7 @@ use wrensmith_project::window_place::{
 use super::remembered::QUIET;
 use super::{Before, Remembered, Which, connect, restore, screens};
 use crate::process::tests::{folders, start_app};
-use crate::{About, CloseWindow};
+use crate::{About, CloseWindow, EditorSettings};
 
 fn saved(around: &Path) -> WindowPlaces {
     WindowFile::new(&folders(around)).read().unwrap()
@@ -75,15 +75,23 @@ fn a_move_is_saved_when_the_window_stands_still(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn both_windows_open_where_they_were(cx: &mut TestAppContext) {
+fn every_window_opens_where_it_was(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let main = rect(100., 120., 1000., 700.);
     let about = rect(300., 320., 500., 450.);
     save(around.path(), &Which::Main, main, WindowMode::Normal, cx);
     save(around.path(), &Which::About, about, WindowMode::Normal, cx);
+    let settings = rect(200., 220., 800., 600.);
+    let which = Which::Settings;
+    save(around.path(), &which, settings, WindowMode::Normal, cx);
     let before = fs::read(around.path().join("data/windows.toml")).unwrap();
     let window = start_app(around.path(), cx);
     assert_eq!(bounds(window, cx), screens::bounds(&main));
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    cx.run_until_parked();
+    assert_eq!(bounds(cx.windows()[1], cx), screens::bounds(&settings));
+    cx.dispatch_action(cx.windows()[1], CloseWindow);
+    cx.run_until_parked();
     cx.update(|cx| cx.dispatch_action(&About));
     cx.run_until_parked();
     let other = cx.windows().into_iter().find(|one| *one != window).unwrap();

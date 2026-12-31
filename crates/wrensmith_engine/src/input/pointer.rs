@@ -12,6 +12,7 @@ use bevy::window::{CursorEntered, CursorLeft, CursorMoved, Window, WindowEvent};
 use wrensmith_link::message::{Button, Scroll};
 
 use super::{Held, write};
+use crate::tools;
 use crate::view::{self, View};
 
 /// Moves the pointer. `to` is in pixels of the picture, and Bevy counts in units of the interface.
@@ -97,6 +98,7 @@ pub(super) fn release_buttons(world: &mut World) {
     if held.is_empty() {
         return;
     }
+    tools::let_go(world);
     for button in held {
         write_button(world, button, false);
     }

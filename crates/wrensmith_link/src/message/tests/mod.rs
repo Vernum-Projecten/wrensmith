@@ -3,6 +3,7 @@
 
 mod recorded;
 mod recorded_scenes;
+mod recorded_viewing;
 
 use std::error::Error;
 use std::path::Path;
@@ -11,6 +12,7 @@ use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 
 use super::{
     AnyQuestion, Event, Input, Key, LoadScene, MOST_PIXELS, NamedKey, PathInProject,
@@ -93,10 +95,14 @@ fn a_link_out_of_the_project_is_found_by_the_one_who_reads() -> Outcome {
 fn the_folder_of_a_project_is_a_complete_path() -> Outcome {
     let folder = tempfile::tempdir()?;
     let project = ProjectRoot::open(folder.path())?;
-    let arrived: ProjectFolder = read_as(&ProjectFolder::from(&project)).ok_or("a folder")?;
+    let mark = FolderMark::of(project.folder(), false).ok_or("a mark")?;
+    let arrived: ProjectFolder =
+        read_as(&ProjectFolder::new(project.folder(), mark.clone())?).ok_or("a folder")?;
     assert_eq!(arrived.open()?.folder(), project.folder());
-    let relative = std::ffi::OsString::from("relative");
-    assert_eq!(read_as::<ProjectFolder>(&relative), None);
+    let sent = |path: &str| (std::ffi::OsString::from(path), mark.clone());
+    let whole = if cfg!(windows) { r"C:\a" } else { "/a" };
+    assert!(read_as::<ProjectFolder>(&sent(whole)).is_some());
+    assert_eq!(read_as::<ProjectFolder>(&sent("relative")), None);
     Ok(())
 }
 

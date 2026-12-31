@@ -12,12 +12,13 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use wrensmith_project::trust::FolderMark;
 
 use super::super::key::NAMED_KEYS;
 use super::super::{
-    Button, CloseProject, CloseScene, Done, End, Event, Input, Key, Leaving, LoadScene, Loaded,
-    Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point, ProjectFolder, Question,
-    Reason, ReasonCode, Refusal, Scroll, Text, UnsavedEdits, ViewSize,
+    Button, CloseProject, CloseScene, Done, End, Event, FolderFound, Input, Key, Leaving,
+    LoadScene, Loaded, Modifiers, NamedKey, OpenProject, PathInProject, PixelSize, Point,
+    ProjectFolder, Question, Reason, ReasonCode, Refusal, Scroll, Text, UnsavedEdits, ViewSize,
 };
 use super::{Outcome, bytes};
 use crate::channel::Address;
@@ -61,7 +62,7 @@ fn token(byte: u8) -> Token {
     read_body(&bytes(&[byte; 32])).expect("a token")
 }
 
-fn point(x: f32, y: f32) -> Point {
+pub(super) fn point(x: f32, y: f32) -> Point {
     Point::new(x, y).expect("a place")
 }
 
@@ -71,12 +72,15 @@ pub(super) fn text(text: &str) -> Text {
 
 pub(super) fn samples() -> Vec<Sample> {
     let scenes = super::recorded_scenes::samples();
+    let viewing = super::recorded_viewing::samples();
     [
         greetings(),
         questions(),
         inputs(),
         from_the_engine(),
+        about_the_folder(),
         scenes,
+        viewing,
     ]
     .into_iter()
     .flatten()
@@ -135,7 +139,11 @@ fn questions() -> Vec<Sample> {
         "/home/ann/game"
     }
     .into();
-    let folder = ProjectFolder::try_from(folder).expect("a complete path");
+    let folder = ProjectFolder::new(
+        folder,
+        FolderMark::try_from("12-34".to_owned()).expect("a mark"),
+    )
+    .expect("a complete path");
     let scene = path("assets/village.bsn");
     vec![
         question(OpenProject {
@@ -294,6 +302,17 @@ const REASONS: [ReasonCode; 65] = [
     ReasonCode::TextNotReadable,
     ReasonCode::SpritesMisplaced,
 ];
+
+fn about_the_folder() -> Vec<Sample> {
+    let refusal = |name, refusal: Refusal| sample(name, Kind::Refusal, &refusal);
+    let missing = |name, found| sample(name, Kind::Event, &Event::FolderMissing { found });
+    vec![
+        refusal("not_the_trusted_folder", Refusal::NotTheTrustedFolder),
+        refusal("folder_away", Refusal::FolderAway),
+        missing("folder_missing", FolderFound::Nothing),
+        missing("folder_missing_another", FolderFound::Another),
+    ]
+}
 
 fn from_the_engine() -> Vec<Sample> {
     let refusal = |name, refusal: Refusal| sample(name, Kind::Refusal, &refusal);

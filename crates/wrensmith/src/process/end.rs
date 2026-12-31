@@ -111,7 +111,7 @@ pub(crate) fn quit(cx: &mut App) {
 }
 
 /// Whether the app is about to end, so that nothing new may begin in it.
-pub(super) fn is_quitting(cx: &App) -> bool {
+pub(crate) fn is_quitting(cx: &App) -> bool {
     cx.has_global::<Quitting>()
 }
 

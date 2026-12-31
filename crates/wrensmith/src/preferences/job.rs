@@ -61,7 +61,7 @@ impl Files {
                     }
                 }
             }
-            let (values, found) = trouble::sort(&self.settings.read(None));
+            let (values, found) = trouble::sort(&self.settings.read(None), &self.file());
             let reading = Reading::of(&found, &self.file());
             Round {
                 values,

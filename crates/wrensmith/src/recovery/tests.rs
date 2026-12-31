@@ -11,7 +11,9 @@ use gpui_kit::TestAppContext;
 use wrensmith_desktop::run::{Run, RunId};
 
 use crate::messages::Topic;
-use crate::messages::tests::{click, open_topics, settle, watch_file_manager, words_of};
+use crate::messages::tests::{
+    click, file_shown, open_topics, settle, watch_file_manager, words_of,
+};
 use crate::process::tests::{folders, start_app};
 
 /// Leaves what a run leaves that never came to its end, and returns its name.
@@ -27,7 +29,7 @@ fn crashed(around: &Path, minutes: u64, files: &[&str]) -> String {
 }
 
 #[gpui_kit::test]
-async fn two_crashes_and_a_broken_file_are_told_one_after_the_other(cx: &mut TestAppContext) {
+fn two_crashes_and_a_broken_file_are_told_one_after_the_other(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     crashed(around.path(), 1, &["0001.log"]);
     let newest = crashed(around.path(), 2, &["0001.log", "crash-1.txt"]);
@@ -48,7 +50,7 @@ async fn two_crashes_and_a_broken_file_are_told_one_after_the_other(cx: &mut Tes
     );
     click("show-report", window, cx);
     let report = around.path().join(format!("logs/{newest}.crash-1.txt"));
-    assert_eq!(shown.recv().await, Ok(report));
+    assert_eq!(file_shown(&shown, cx), report);
     click("close-message", window, cx);
     assert_eq!(open_topics(cx), []);
 }
@@ -79,7 +81,7 @@ fn a_crash_is_told_until_the_message_is_closed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-async fn a_file_that_is_gone_shows_its_folder(cx: &mut TestAppContext) {
+fn a_file_that_is_gone_shows_its_folder(cx: &mut TestAppContext) {
     let around = tempfile::tempdir().unwrap();
     let run = crashed(around.path(), 1, &["0001.log"]);
     let window = start_app(around.path(), cx);
@@ -87,7 +89,7 @@ async fn a_file_that_is_gone_shows_its_folder(cx: &mut TestAppContext) {
     settle(cx);
     fs::remove_file(around.path().join(format!("logs/{run}.0001.log"))).unwrap();
     click("show-log", window, cx);
-    assert_eq!(shown.recv().await, Ok(around.path().join("logs")));
+    assert_eq!(file_shown(&shown, cx), around.path().join("logs"));
 }
 
 #[gpui_kit::test]

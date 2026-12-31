@@ -37,7 +37,7 @@ What is installed and what is missing. Requirements: PRJ-3, AI-3.
 
 ### Trust
 
-Decide before running someone else's code. Requirements: PRJ-4.
+Decide before running someone else's code. When another folder waits for the same question, its name stands below. Requirements: PRJ-4.
 
 ![Trust screen: decide before running someone else's code](trust.jpg)
 
@@ -562,6 +562,12 @@ Every shortcut, with a conflict. Requirements: DSK-3, DSK-8, DSK-11.
 When another action has the keys already, you see which one before anything is saved. Requirements: DSK-11.
 
 ![A window that asks for new keys and says that another action has them already](shortcut-taken.jpg)
+
+### Shortcuts for commands that do not exist
+
+When your settings file has keys for a command that the app does not know, the page says so above the list. You can look at the file or take the line out. Requirements: DSK-11.
+
+![The page Shortcuts with a warning above the list: no command has this name](shortcut-lost.jpg)
 
 ## Shape an idea together
 

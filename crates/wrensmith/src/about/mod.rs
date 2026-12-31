@@ -14,23 +14,21 @@ use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::description_list::DescriptionList;
 use gpui_kit::component::label::Label;
-use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    Action, AnyWindowHandle, App, AppContext, Axis, Bounds, ClickEvent, ClipboardItem, Context,
-    Div, Entity, FocusHandle, Global, Image, InteractiveElement, IntoElement, OperatingSystem,
-    ParentElement, Rems, Render, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, WindowBounds, WindowId, WindowOptions, actions, div, img,
-    prelude::FluentBuilder, px, rems, size,
+    Action, App, AppContext, Axis, Bounds, ClickEvent, ClipboardItem, Context, Div, Entity,
+    FocusHandle, Image, InteractiveElement, IntoElement, OperatingSystem, ParentElement, Rems,
+    Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
+    WindowBounds, WindowOptions, actions, div, img, prelude::FluentBuilder, px, rems, size,
 };
 
 use crate::app::{OpenLicence, OpenLicences, OpenSource, OpenWebsite, logo};
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place, SYSTEM};
 use crate::pieces::at_start;
-use crate::tasks;
 use crate::theme::{self, TextSizes, scaled};
 use crate::window::places::{self, Remembered, Which};
+use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
 use crate::{APP_NAME, preferences, window};
 use computer::Computer;
@@ -71,64 +69,10 @@ const SHOWS_COPIED: Duration = Duration::from_secs(2);
 /// A window narrower than this puts each fact below its name.
 const NARROW: Rems = Rems(26.);
 
-/// Whether the About window is there. There is at most one.
-#[derive(Default)]
-enum Shown {
-    #[default]
-    No,
-    Opening,
-    Yes(AnyWindowHandle),
-}
-
-impl Global for Shown {}
-
-/// Opens the About window, or brings the open one to the front.
 fn open(cx: &mut App) {
-    match cx.default_global::<Shown>() {
-        Shown::Opening => return,
-        Shown::Yes(handle) => {
-            let handle = *handle;
-            let front = handle.update(cx, |_, window, _| window.activate_window());
-            if front.is_ok() {
-                return;
-            }
-        }
-        Shown::No => {}
-    }
-    cx.set_global(Shown::Opening);
     let options = places::restore(&Which::About, options(SYSTEM, cx), cx);
-    let opening = gpui_kit::open_window(options, cx, |window, cx| {
-        cx.set_global(Shown::Yes(window.window_handle()));
-        cx.new(|cx| AboutWindow::new(window, cx))
-    });
-    let task = cx.spawn(async move |cx| {
-        if opening.await.is_err() {
-            cx.update(failed);
-        }
-    });
-    tasks::keep(task, cx);
-}
-
-/// Returns the id of the About window while it is open.
-pub(crate) fn window_id(cx: &App) -> Option<WindowId> {
-    match cx.try_global::<Shown>()? {
-        Shown::Yes(handle) => Some(handle.window_id()),
-        Shown::No | Shown::Opening => None,
-    }
-}
-
-fn failed(cx: &mut App) {
-    cx.set_global(Shown::No);
-    let place = cx
-        .active_window()
-        .or_else(|| cx.windows().into_iter().next());
-    if let Some(place) = place {
-        // NOTE: no specification governs this: our own design. A window that has just
-        // closed has nobody left to tell.
-        drop(place.update(cx, |_, window, cx| {
-            window.push_notification(Notification::error(Text::new("about.failed")), cx);
-        }));
-    }
+    let failed = Text::new("about.failed");
+    single::open(Single::About, options, failed, AboutWindow::new, cx);
 }
 
 #[expect(
@@ -146,16 +90,10 @@ fn options(system: OperatingSystem, cx: &App) -> WindowOptions {
         .map(|it| it.bounds().size.map(|side| side * 0.9));
     let wanted = screen.map_or(wanted, |screen| wanted.min(&screen));
     let bounds = Bounds::centered(None, wanted, cx);
-    let options = if draws_bar {
-        window::options_with_title_bar(TITLE, cx)
-    } else {
-        window::options(TITLE, cx)
-    };
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(360.), px(320.))),
-        is_minimizable: false,
-        ..options
+        ..single::options(TITLE, system, cx)
     }
 }
 
@@ -208,24 +146,6 @@ impl AboutWindow {
                 window::follow_language(TITLE, window, cx),
             ],
         }
-    }
-
-    /// The bar that we draw, with only the button that this window needs.
-    fn title_bar(is_narrow: bool, cx: &App) -> impl IntoElement + use<> {
-        // Beside the button, large text can leave room for no letter at all.
-        let title = (!is_narrow).then(|| Label::new(TITLE).min_w_0().truncate());
-        window::title_bar(cx)
-            .window_controls(false)
-            .child(div().flex_1().min_w_0().children(title))
-            .child(
-                Button::new("close-window")
-                    .ghost()
-                    .icon(IconName::WindowClose)
-                    // As the button of Windows itself. Escape and the other button close too.
-                    .tab_stop(false)
-                    .accessibility_label(Text::new("about.close"))
-                    .on_click(close),
-            )
     }
 
     fn heading(&self, is_narrow: bool, cx: &App) -> Div {
@@ -327,7 +247,9 @@ impl Render for AboutWindow {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .text_normal()
-            .when(draws_bar, |this| this.child(Self::title_bar(is_narrow, cx)))
+            .when(draws_bar, |this| {
+                this.child(single::title_bar(TITLE, is_narrow, cx))
+            })
             .child(
                 v_flex()
                     .id("about")

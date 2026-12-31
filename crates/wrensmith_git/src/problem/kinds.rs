@@ -21,6 +21,10 @@ pub enum Problem {
     /// Git is not on this computer any more.
     #[error("Git is not installed")]
     NoGit,
+    /// The person chose this file for Git, and it is not there or is no program. No other Git is started
+    /// in its place.
+    #[error("the Git that the person chose is not there")]
+    ChosenGitIsNotThere(PathBuf),
     /// The settings or hooks of Git are not those that the person agreed to. Ask about Git again.
     #[error("the person has to answer about Git first")]
     AskAboutTrust(#[source] TrustEnded),
@@ -251,6 +255,8 @@ pub enum Problem {
 pub enum NextStep {
     /// Install Git. `wrensmith_build::computer` has the page for each system.
     InstallGit,
+    /// Choose another file for Git in the settings, or put the setting back.
+    ChooseGit,
     /// Show what Git would start, and ask.
     AskAboutTrust,
     /// Start a repository for the project.
@@ -319,6 +325,7 @@ impl Problem {
     pub const fn next_step(&self) -> NextStep {
         match self {
             Self::NoGit => NextStep::InstallGit,
+            Self::ChosenGitIsNotThere(_) => NextStep::ChooseGit,
             Self::AskAboutTrust(_) => NextStep::AskAboutTrust,
             Self::NoRepository => NextStep::MakeRepository,
             Self::GoingOn(_) => NextStep::FinishFirst,

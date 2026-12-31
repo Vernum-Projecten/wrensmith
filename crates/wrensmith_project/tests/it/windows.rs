@@ -158,7 +158,7 @@ fn a_broken_file_is_set_aside_and_a_newer_one_is_left() -> Outcome {
 }
 
 #[test]
-fn the_about_window_has_a_place_of_its_own() -> Outcome {
+fn the_windows_without_a_project_have_places_of_their_own() -> Outcome {
     let around = tempfile::tempdir()?;
     let file = WindowFile::new(&Folders::inside(around.path(), Build::Release));
     let (main, about) = (
@@ -167,14 +167,18 @@ fn the_about_window_has_a_place_of_its_own() -> Outcome {
     );
     file.save(WindowOwner::App, &main)?;
     assert_eq!(file.read()?.get(WindowOwner::About), None);
+    let settings = place(3.0, WindowMode::Normal);
+    file.save(WindowOwner::Settings, &settings)?;
     file.save(WindowOwner::About, &about)?;
     file.save(WindowOwner::About, &about)?;
     let places = file.read()?;
     assert_eq!(places.get(WindowOwner::App), Some(&main));
     assert_eq!(places.get(WindowOwner::About), Some(&about));
+    assert_eq!(places.get(WindowOwner::Settings), Some(&settings));
     let path = around.path().join("data/windows.toml");
     let text = fs::read_to_string(&path)?;
     assert_eq!(text.matches("is = \"about\"").count(), 1, "{text}");
+    assert_eq!(text.matches("is = \"settings\"").count(), 1, "{text}");
 
     // A window of a later version is neither one of ours nor lost.
     let later = text.replace("is = \"about\"", "is = \"later\"");

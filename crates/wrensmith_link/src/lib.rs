@@ -13,7 +13,7 @@
 //! use std::time::Duration;
 //! use wrensmith_link::app::{Door, Expected, News, Pulse};
 //! use wrensmith_link::message::{
-//!     Input, LoadScene, OpenProject, PixelSize, UnsavedEdits, ViewSize,
+//!     Input, LoadScene, OpenProject, PixelSize, ProjectFolder, UnsavedEdits, ViewSize,
 //! };
 //! # use wrensmith_link::message::PathInProject;
 //! # use wrensmith_project::{Folders, ProjectRoot};
@@ -21,6 +21,8 @@
 //! # fn run(
 //! #     folders: &Folders,
 //! #     project: &ProjectRoot,
+//! #     trusted: &wrensmith_project::trust::TrustedProject,
+//! #     game: wrensmith_project::ProjectPath,
 //! #     start_engine: impl Fn() -> std::io::Result<Box<dyn Write>>,
 //! # ) -> Result<(), Box<dyn std::error::Error>> {
 //! let door = Door::open(folders)?;
@@ -35,7 +37,8 @@
 //!     engine.input(Input::View { size });
 //! }
 //! let limit = Duration::from_secs(60);
-//! let (folder, unsaved) = (project.into(), UnsavedEdits::Keep);
+//! let mark = trusted.mark_of(&game)?;
+//! let (folder, unsaved) = (ProjectFolder::new(game.absolute(), mark)?, UnsavedEdits::Keep);
 //! let opened = engine.ask(OpenProject { folder, unsaved }, limit);
 //! let scene = PathInProject::new(&project.resolve("assets/village.bsn")?)?;
 //! let loaded = engine.ask(LoadScene { scene }, limit);
