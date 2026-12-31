@@ -9,6 +9,8 @@ use wrensmith_process::{Environment, Setup};
 use wrensmith_project::Folders;
 use wrensmith_project::trust::OwnFolders;
 
+use crate::updates::NewUpdater;
+
 /// What the app finds outside itself: how it starts programs, and where it looks for tools.
 ///
 /// The app takes [`Outside::usual`]. A check of the app can give it another computer.
@@ -22,6 +24,8 @@ pub struct Outside {
     pub cargo_home: Option<PathBuf>,
     /// The number of the user behind `sudo`, from `SUDO_UID`.
     pub user_behind_sudo: Option<u32>,
+    /// What looks for new versions of the app. Nothing means that nobody does.
+    pub updater: Option<NewUpdater>,
 }
 
 impl Outside {
@@ -37,6 +41,7 @@ impl Outside {
             places: Places::usual(folders.data().join("tools")),
             cargo_home: env::var_os("CARGO_HOME").map(PathBuf::from),
             user_behind_sudo: user(env::var("SUDO_UID").ok()),
+            updater: NewUpdater::of_wrensmith(folders),
         })
     }
 
@@ -81,6 +86,7 @@ mod tests {
                 places: Places::usual(PathBuf::new()),
                 cargo_home: None,
                 user_behind_sudo,
+                updater: None,
             };
             format!("{:?}", outside.own_folders(&folders))
         };

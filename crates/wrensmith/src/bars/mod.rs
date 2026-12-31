@@ -52,7 +52,9 @@ pub enum Spot {
     Work,
     /// Behind it: whether everything is saved.
     Saving,
-    /// At the bottom, at the end: the number of errors.
+    /// At the bottom, at the end: a new version of the app.
+    Update,
+    /// Behind it: the number of errors.
     Errors,
     /// Behind it: the number of warnings.
     Warnings,
@@ -234,7 +236,8 @@ impl Bars {
     /// Draws the bar at the bottom, or nothing while no feature has something for it. In a
     /// narrow window the end stays whole, because it says what is wrong.
     pub(crate) fn bottom(&self, cx: &App) -> Option<impl IntoElement + use<>> {
-        const END: [Spot; 4] = [
+        const END: [Spot; 5] = [
+            Spot::Update,
             Spot::Errors,
             Spot::Warnings,
             Spot::Branch,
