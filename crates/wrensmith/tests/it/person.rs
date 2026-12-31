@@ -189,6 +189,17 @@ pub(crate) fn drawn_words(window: AnyWindowHandle, cx: &mut TestAppContext) -> V
     texts.flatten().collect()
 }
 
+/// Fails when a window changed and did not draw itself again.
+pub(crate) fn assert_is_drawn(window: AnyWindowHandle, cx: &mut TestAppContext) {
+    // The first question turns the tree for a screen reader on.
+    words(window, cx);
+    step(cx);
+    let itself = drawn_words(window, cx);
+    cx.update_window(window, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    assert_eq!(itself, drawn_words(window, cx));
+}
+
 /// Clicks the first thing with this id in the window that has it.
 pub(crate) fn click(id: &'static str, cx: &mut TestAppContext) -> AnyWindowHandle {
     let window = wait_id(id, cx);

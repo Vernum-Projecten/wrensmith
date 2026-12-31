@@ -21,7 +21,8 @@ use gpui_kit::{
 
 use super::row::{Row, divided};
 use crate::language::Text;
-use crate::pieces::button;
+use crate::moments::{self, When};
+use crate::pieces::{WithTip, button};
 use crate::preferences::{self, Edit, Name};
 use crate::updates::{self, CheckForUpdates};
 
@@ -41,16 +42,30 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
         |_| concat!("Wrensmith ", env!("CARGO_PKG_VERSION")).into(),
         |cx| updates::update_button("update", updates::the(cx).read(cx)),
     );
-    let checked = line(
-        "last-checked",
-        Text::new("editor_settings.last_checked"),
-        !is_searching,
-        |cx| updates::checked(updates::the(cx).read(cx).last_checked(), SystemTime::now()),
-        |_| {
-            let check = button("check-now", Text::new("editor_settings.check_now"));
-            Some(check.on_click(|_, _, cx| cx.dispatch_action(&CheckForUpdates)))
-        },
-    );
+    let checked =
+        line(
+            "last-checked",
+            Text::new("editor_settings.last_checked"),
+            !is_searching,
+            |cx| match last_checked(cx) {
+                Some(when) => updates::checked(when.words),
+                None => Text::new("updates.checked.never").into(),
+            },
+            |cx| {
+                let check = button("check-now", Text::new("editor_settings.check_now"));
+                let check = match last_checked(cx) {
+                    Some(when) => {
+                        let whole = Text::new("editor_settings.last_checked_at");
+                        let whole = whole.with(&[("when", &when.full)]);
+                        check.described(whole.clone()).with_tip(whole)
+                    }
+                    None => check,
+                };
+                Some(check.on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(CheckForUpdates), cx)
+                }))
+            },
+        );
     let group = SettingGroup::new().variant(card);
     SettingPage::new(Text::new("editor_settings.updates"))
         .icon(IconName::ArrowDownToLine)
@@ -60,6 +75,11 @@ pub(super) fn page(card: GroupBoxVariant, is_searching: bool) -> SettingPage {
                 .item(looks.item(looks_by_itself))
                 .item(checked),
         )
+}
+
+fn last_checked(cx: &mut App) -> Option<When> {
+    let then = updates::the(cx).read(cx).last_checked()?;
+    Some(moments::when_by_the_system(then, SystemTime::now(), cx))
 }
 
 fn looks_by_itself(cx: &App) -> AnyElement {

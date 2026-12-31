@@ -4,12 +4,12 @@
 //! What the app says about a version, a download and a problem.
 
 use std::path::Path;
-use std::time::SystemTime;
 
 use gpui_kit::SharedString;
 use wrensmith_update::{Amount, Offer, Problem};
 
 use crate::language::Text;
+use crate::moments::Words;
 
 /// The version that runs.
 pub(super) const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -58,50 +58,27 @@ pub(super) fn about(offer: &Offer, has_download: bool) -> SharedString {
 }
 
 /// Says when the app last looked.
-pub(crate) fn checked(then: Option<SystemTime>, now: SystemTime) -> SharedString {
-    let Some(then) = then else {
-        return Text::new("updates.checked.never").into();
-    };
-    match passed(then, now) {
-        Passed::Moments => Text::new("updates.checked.now").into(),
-        Passed::Minutes(count) => Text::new("updates.checked.minutes").count(count, &[]),
-        Passed::Hours(count) => Text::new("updates.checked.hours").count(count, &[]),
-        Passed::Days(count) => Text::new("updates.checked.days").count(count, &[]),
+pub(crate) fn checked(words: Words) -> SharedString {
+    match words {
+        Words::JustNow => Text::new("updates.checked.now").into(),
+        Words::MinutesAgo(count) => Text::new("updates.checked.minutes").count(count, &[]),
+        Words::Today(time) => Text::new("updates.checked.today").with(&[("time", &time)]),
+        Words::Yesterday(time) => Text::new("updates.checked.yesterday").with(&[("time", &time)]),
+        Words::Day(day) => day.into(),
     }
 }
 
 /// Says that there is nothing newer, and when that was found out.
-pub(super) fn newest(checked: SystemTime, now: SystemTime) -> SharedString {
-    let values = [("version", VERSION)];
-    match passed(checked, now) {
-        Passed::Moments => Text::new("updates.newest.what").with(&values),
-        Passed::Minutes(count) => Text::new("updates.newest.minutes").count(count, &values),
-        Passed::Hours(count) => Text::new("updates.newest.hours").count(count, &values),
-        Passed::Days(count) => Text::new("updates.newest.days").count(count, &values),
-    }
-}
-
-enum Passed {
-    Moments,
-    Minutes(u64),
-    Hours(u64),
-    Days(u64),
-}
-
-/// Returns how long ago something was, in the largest unit.
-fn passed(then: SystemTime, now: SystemTime) -> Passed {
-    const MINUTE: u64 = 60;
-    const HOUR: u64 = 60 * MINUTE;
-    const DAY: u64 = 24 * HOUR;
-    // A clock that was set back gives a moment that did not come yet.
-    let seconds = now
-        .duration_since(then)
-        .map_or(0, |passed| passed.as_secs());
-    match seconds {
-        ..MINUTE => Passed::Moments,
-        MINUTE..HOUR => Passed::Minutes(seconds.div_euclid(MINUTE)),
-        HOUR..DAY => Passed::Hours(seconds.div_euclid(HOUR)),
-        _ => Passed::Days(seconds.div_euclid(DAY)),
+pub(super) fn newest(words: Words) -> SharedString {
+    let version = ("version", VERSION);
+    match words {
+        Words::JustNow => Text::new("updates.newest.what").with(&[version]),
+        Words::MinutesAgo(count) => Text::new("updates.newest.minutes").count(count, &[version]),
+        Words::Today(time) => Text::new("updates.newest.today").with(&[version, ("time", &time)]),
+        Words::Yesterday(time) => {
+            Text::new("updates.newest.yesterday").with(&[version, ("time", &time)])
+        }
+        Words::Day(day) => Text::new("updates.newest.on").with(&[version, ("day", &day)]),
     }
 }
 
@@ -162,11 +139,10 @@ pub(super) fn problem(problem: &Problem, offer: Option<&Offer>) -> SharedString 
 
 #[cfg(test)]
 pub(super) mod tests {
-    use std::time::{Duration, SystemTime};
-
     use wrensmith_update::{Amount, Change, Fits, Offer, Version};
 
-    use super::{about, checked, long_amount, megabytes, percent};
+    use super::{about, checked, long_amount, megabytes, newest, percent};
+    use crate::moments::Words;
 
     pub(crate) fn offer() -> Offer {
         Offer {
@@ -232,13 +208,16 @@ pub(super) mod tests {
 
     #[test]
     fn the_last_check_is_told_as_a_person_says_it() {
-        let then = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
-        let after = |seconds| checked(Some(then), then + Duration::from_secs(seconds));
-        assert_eq!(checked(None, then), "Never");
-        assert_eq!(checked(Some(then), SystemTime::UNIX_EPOCH), "Just now");
-        assert_eq!(after(59), "Just now");
-        assert_eq!(after(60), "1 minute ago");
-        assert_eq!(after(7200), "2 hours ago");
-        assert_eq!(after(200_000), "2 days ago");
+        for (when, words) in [
+            (Words::JustNow, "Just now"),
+            (Words::MinutesAgo(1), "1 minute ago"),
+            (Words::Today("14:05".to_owned()), "Today at 14:05"),
+            (Words::Yesterday("09:12".to_owned()), "Yesterday at 09:12"),
+            (Words::Day("12 December".to_owned()), "12 December"),
+        ] {
+            assert_eq!(checked(when), words);
+        }
+        let on = newest(Words::Day("12 December".to_owned()));
+        assert!(on.ends_with("Checked on 12 December."), "{on}");
     }
 }

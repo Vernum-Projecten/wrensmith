@@ -4,7 +4,7 @@
 //! The window about a new version. It lies over the window that a person works in.
 
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
@@ -18,7 +18,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Div, Entity, FocusHandle, Hsla,
     ImageSource, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role, ScrollHandle,
-    SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, rems,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
 };
 use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
@@ -32,14 +32,12 @@ use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
 use crate::window::single::{self, Single};
 use crate::window::{keep_focus, reading};
-use crate::{home, messages, projects, tools};
+use crate::{home, messages, moments, projects, tools};
 
 /// Every version with its files and its text.
 const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
 /// Says how to tell us about something dangerous.
 const SECURITY: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/security/policy");
-
-const MINUTE: Duration = Duration::from_mins(1);
 
 /// The width with the changes of a version, and with one or two sentences.
 const WIDE: f32 = 740.;
@@ -239,7 +237,9 @@ impl Heading {
             Shown::Newest(checked) => Self {
                 icon: IconName::Check,
                 title: Text::new("updates.newest.title").into(),
-                what: words::newest(*checked, SystemTime::now()),
+                what: words::newest(
+                    moments::when_by_the_system(*checked, SystemTime::now(), cx).words,
+                ),
                 colour: good,
             },
             Shown::New(offer, _) => {
@@ -314,8 +314,6 @@ struct UpdateWindow {
     safe: FocusHandle,
     /// What the new version changed, for the offer that it belongs to.
     notes: Option<(Arc<Offer>, Notes)>,
-    /// Counts the time again that has passed since the check.
-    _clock: Task<()>,
     _changes: [Subscription; 2],
 }
 
@@ -330,14 +328,6 @@ impl UpdateWindow {
             ],
             updating: updating.clone(),
             notes: None,
-            _clock: cx.spawn(async |this, cx| {
-                loop {
-                    cx.background_executor().timer(MINUTE).await;
-                    if this.update(cx, |_, cx| cx.notify()).is_err() {
-                        return;
-                    }
-                }
-            }),
             scroll: ScrollHandle::new(),
             focus,
             safe,

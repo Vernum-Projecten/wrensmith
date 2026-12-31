@@ -30,7 +30,7 @@ use crate::theme::{self, TextSizes, scaled};
 use crate::window::places::{self, Remembered, Which};
 use crate::window::single::{self, Single};
 use crate::window::{CloseWindow, closes_window};
-use crate::{APP_NAME, preferences, window};
+use crate::{APP_NAME, CheckForUpdates, moments, preferences, window};
 use computer::Computer;
 use facts::Facts;
 
@@ -181,7 +181,8 @@ impl AboutWindow {
             .layout(layout)
             .label_width(rems(8.));
         let muted = cx.theme().description_list_label_foreground;
-        let rows = self.facts.rows().into_iter().enumerate();
+        let rows = self.facts.rows(|day| moments::day(day, cx));
+        let rows = rows.into_iter().enumerate();
         rows.fold(list, |list, (row, (name, value))| {
             // Labels, because a screen reader does not read the plain text of a list.
             let name = Label::new(name).id(("name", row)).text_color(muted);
@@ -219,15 +220,23 @@ impl AboutWindow {
             .flex_row_dir(cx)
             .flex_shrink_0()
             .flex_wrap()
-            .justify_end()
+            .justify_between()
             .gap_2()
-            .child(copy)
             .child(
-                Button::new("close")
-                    .primary()
-                    .track_focus(&self.close)
-                    .label(Text::new("about.close"))
-                    .on_click(close),
+                Button::new("check-for-updates")
+                    .label(Text::new("about.check_for_updates"))
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(CheckForUpdates), cx)
+                    }),
+            )
+            .child(
+                h_flex().flex_row_dir(cx).gap_2().child(copy).child(
+                    Button::new("close")
+                        .primary()
+                        .track_focus(&self.close)
+                        .label(Text::new("about.close"))
+                        .on_click(close),
+                ),
             )
     }
 }

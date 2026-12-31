@@ -64,7 +64,11 @@ impl SceneView {
                 cx.observe_window_visibility(window, |this, _, window, cx| {
                     this.tell(window, cx);
                 }),
-                cx.on_focus_in(&focus, window, Self::tell),
+                // NOTE: gpui 0.3.0, `App::notify`: a view that is told while the window draws is not drawn again,
+                // and the window tells about the focus then.
+                cx.on_focus_in(&focus, window, |_, window, cx| {
+                    cx.defer_in(window, Self::tell)
+                }),
                 cx.on_focus_out(&focus, window, |this, _, window, cx| {
                     this.tell_focus(window, cx);
                 }),

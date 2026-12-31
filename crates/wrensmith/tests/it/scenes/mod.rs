@@ -305,6 +305,7 @@ fn of_two_scenes_beside_each_other_the_one_in_use_gives_the_size(cx: &mut TestAp
     activate(window, cx);
     for scene in ["beach.bsn", "island.bsn", "beach.bsn"] {
         go_to(scene, window, cx);
+        assert_is_drawn(window, cx);
         let label = format!("3D view of {scene}");
         wait_for("its size", cx, |window| {
             let views = window.find_all("view");

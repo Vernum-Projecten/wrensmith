@@ -24,8 +24,8 @@ use crate::process::{self, AlreadyOpen, Beginning};
 use crate::updates::ThisStart;
 use crate::{
     APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
-    language, messages, opening, palette, preferences, project, projects, scenes, tasks, theme,
-    tools, updates, window,
+    language, messages, moments, opening, palette, preferences, project, projects, scenes, tasks,
+    theme, tools, updates, window,
 };
 
 pub use icons::Icons;
@@ -112,7 +112,10 @@ fn begin_in(folders: &Folders, outside: Option<io::Result<Outside>>, cx: &mut Ap
 /// Lets the app start other programs, which it does after the first window.
 fn connect_tools(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) {
     match outside {
-        Ok(outside) => tools::connect(folders, outside, cx),
+        Ok(outside) => {
+            moments::open(outside.writing.clone(), cx);
+            tools::connect(folders, outside, cx);
+        }
         Err(error) => tools::cannot_connect(&error, cx),
     }
 }
@@ -195,6 +198,7 @@ pub fn start(cx: &mut App) {
     cx.set_app_identity(APP_ID, APP_NAME);
     language::connect(cx);
     gpui_kit::init(cx);
+    moments::connect(cx);
     theme::connect(cx);
     about::connect(cx);
     editor_settings::connect(cx);
