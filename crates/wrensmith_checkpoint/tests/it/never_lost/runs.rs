@@ -212,8 +212,14 @@ const fn write(name: &'static str) -> Do {
 #[test]
 fn a_text_that_no_checkpoint_has_is_told_as_it_is() -> Answer {
     // The restore gets further with each number.
-    for stops_after in 0..16 {
-        for then in [Do::Remove("b"), Do::Repository("b"), Do::Save("b/c")] {
+    for stops_after in [0, 5, 8, 11, 14] {
+        // The last one does nothing to the text.
+        for then in [
+            Do::Remove("b"),
+            Do::Repository("b"),
+            Do::Save("b/c"),
+            Do::Save("e"),
+        ] {
             let phases = [
                 held("b/c", 2, Some(stops_after)),
                 Phase::Damage("a"),

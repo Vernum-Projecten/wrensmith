@@ -392,7 +392,6 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
 /// checkpoint has.
 fn told_rightly(guard: &Guard<'_>, given: &[GivenBack]) -> Answer {
     let checkpoints = guard.world.open()?;
-    let mut gone = 0;
     for one in given {
         if let Some(id) = one.checkpoint {
             let there = checkpoints.file(id, one.now.raw(), 1_000_000, &quiet())?;
@@ -406,13 +405,9 @@ fn told_rightly(guard: &Guard<'_>, given: &[GivenBack]) -> Answer {
                     format!("a checkpoint has the text, and nobody says so: {one:?}").into(),
                 );
             }
-        } else {
-            gone += 1;
+        } else if !lock(&guard.deleted).contains(one.now.raw()) {
+            return Err(format!("it is gone, and the test did not delete it: {one:?}").into());
         }
-    }
-    let deleted = lock(&guard.deleted);
-    if gone > deleted.len() {
-        return Err(format!("{given:?} are gone, and the test deleted only {deleted:?}").into());
     }
     Ok(())
 }
