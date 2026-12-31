@@ -141,6 +141,50 @@ fn an_end_while_it_asks_or_downloads_changes_nothing() -> Answer {
     ])
 }
 
+/// The new version runs while it is tried, and nobody would see it when the app is gone. That each program of the app
+/// ends with it has its test in `wrensmith_process`, on Windows too.
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "the test ends a program of its own"
+)]
+#[test]
+fn a_version_that_is_tried_ends_with_the_app() -> Answer {
+    const LONG: Duration = Duration::from_mins(1);
+    let world = crate::trying::world()?;
+    let file = world.path().join("held");
+    let is_held = || {
+        let found = std::fs::File::open(&file).map(|file| file.try_lock());
+        matches!(found, Ok(Err(std::fs::TryLockError::WouldBlock)))
+    };
+    let wait_until = |wanted: bool| {
+        let begin = std::time::Instant::now();
+        while is_held() != wanted && begin.elapsed() < LONG {
+            thread::sleep(Duration::from_millis(20));
+        }
+        is_held() == wanted
+    };
+    let mut app = std::process::Command::new(std::env::current_exe()?)
+        .args(["--exact", "stopped::an_app_that_ends_in_the_middle"])
+        .env(AT, "nowhere 0")
+        .env(WORLD, world.description())
+        .env("WRENSMITH_TRIAL", "240")
+        .env("WRENSMITH_TEST_WISH", "hang")
+        .env("WRENSMITH_TEST_HELD", &file)
+        .stdout(std::process::Stdio::null())
+        .spawn()?;
+    let is_tried = wait_until(true);
+    app.kill()?;
+    app.wait()?;
+    assert!(is_tried, "the new version never ran");
+    assert!(wait_until(false), "it still runs");
+    assert_eq!(world.installed()?, "0.1.0");
+    let app = world.start(OLD)?;
+    assert!(matches!(app.updates.state(), State::Unknown));
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    Ok(())
+}
+
 /// On Windows there is no copy to prepare, so it takes no time in which the app can end.
 #[cfg(unix)]
 #[test]
