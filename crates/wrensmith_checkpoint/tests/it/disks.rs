@@ -136,7 +136,7 @@ fn a_move_never_replaces_a_file_on_any_disk() -> Answer {
         };
         world.write("new", "the new one")?;
         world.write("old", "the old one")?;
-        let swapped = swap(&game.join("new"), &game.join("old"), &game.join("aside"));
+        let swapped = swap(&game.join("new"), &game.join("old"), &game.join("aside")).old;
         let after = there()?;
         let at = swapped.map_err(|error| format!("{kind:?}: {error:?} {after:?}"))?;
         assert_eq!(fs::read(game.join("old"))?, b"the new one", "{kind:?}");
@@ -487,6 +487,15 @@ fn a_copy_of_a_whole_disk_gets_a_store_of_its_own() -> Answer {
         let three = Disk::connected(*kind, two.image(), &world.path("three"))?;
         let found = world.look_for(&three.at.join("game"))?.found;
         assert!(matches!(found, Found::Choose(_)), "{kind:?}: {found:?}");
+        // So it is too when the app never saw the second one, and has only one store with these marks.
+        three.take_away()?;
+        let world = World::new()?;
+        one.connect()?;
+        world.open_at(&games[0])?.record(asked("one"), &quiet())?;
+        one.take_away()?;
+        let four = Disk::connected(*kind, two.image(), &world.path("four"))?;
+        let found = world.look_for(&four.at.join("game"))?.found;
+        assert!(matches!(found, Found::Choose(_)), "{kind:?}: {found:?}");
     }
     Ok(())
 }
@@ -553,8 +562,10 @@ fn a_backup_on_another_disk_does_not_take_the_checkpoints() -> Answer {
             one.take_away()?;
         }
         match world.look_for(&two.at.join("game"))?.found {
-            Found::Ready(checkpoints) => assert_eq!(checkpoints.list()?.0, [], "{is_alone}"),
-            Found::Choose(_) => return Err("nobody has to choose".into()),
+            Found::Ready(checkpoints) if !is_alone => assert_eq!(checkpoints.list()?.0, []),
+            // It has the name of the first one, which is gone, so it can be the one that goes on.
+            Found::Choose(_) if is_alone => {}
+            _ => return Err(format!("the wrong answer, alone: {is_alone}").into()),
         }
     }
     // In the place of the first one only a person knows.

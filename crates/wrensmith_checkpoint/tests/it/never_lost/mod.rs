@@ -25,7 +25,7 @@ use guard::{Disk, Guard, contents, give, lock, name_of, names, open_below, read}
 
 use crate::repair::damage;
 use crate::stopped::{lies_on_a_disk, restore_and_end};
-use crate::support::{Answer, World, asked, has_time, later, quiet};
+use crate::support::{Answer, World, asked, has_time, later, quiet, without_hash};
 
 const NAMES: [&str; 13] = [
     "a",
@@ -447,7 +447,7 @@ fn crash_with_held(
 /// Leaves the note without the mark of its disk, as with FAT.
 fn forget_mark(world: &World) -> Answer {
     let note = world.store()?.join("restoring.json");
-    let mut text: serde_json::Value = serde_json::from_slice(&fs::read(&note)?)?;
+    let mut text: serde_json::Value = without_hash(&note)?;
     let mark = text.pointer_mut("/tries/0/folders/0/disk/mark");
     *mark.ok_or("no disk")? = serde_json::Value::Null;
     Ok(fs::write(note, serde_json::to_vec(&text)?)?)

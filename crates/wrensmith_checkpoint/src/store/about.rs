@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -28,12 +30,15 @@ pub(super) struct About {
     /// Whether no other folder can have that number. Two disks with FAT or exFAT have the same one for
     /// their first folder. It says this about the project now, and nothing about the past.
     #[serde(skip)]
-    is_sure: bool,
+    pub(super) is_sure: bool,
     /// The number of the last checkpoint, so that none gets the number of a deleted one.
     pub(super) last: u64,
     /// Whether the project uses another store, so that this one only counts when somebody chooses it.
     #[serde(default)]
     is_set_aside: bool,
+    /// The stores of which the user said that they belong to another project.
+    #[serde(default)]
+    pub(super) refused: BTreeSet<String>,
 }
 
 /// How a store fits a project.
@@ -71,6 +76,7 @@ impl About {
             is_sure: marks.is_sure,
             last: 0,
             is_set_aside: false,
+            refused: BTreeSet::new(),
         }
     }
 
@@ -127,14 +133,13 @@ impl About {
 
     /// Says whether nothing stands in the place of this project any more, and the one now has its name.
     ///
-    /// Only a disk without sure numbers needs this. Linux makes up new ones each time, so a stick that is
-    /// connected somewhere else would otherwise look like a new project.
+    /// Without an id nothing else is left of a project that somebody copied to a new computer, or whose disk
+    /// makes up new numbers each time.
     fn is_gone_with_this_name(&self, now: &Self) -> bool {
         let folders = self.folder().zip(now.folder());
-        !now.is_sure
-            && folders.is_some_and(|(before, now)| {
-                before.file_name() == now.file_name() && before.symlink_metadata().is_err()
-            })
+        folders.is_some_and(|(before, now)| {
+            before.file_name() == now.file_name() && before.symlink_metadata().is_err()
+        })
     }
 
     fn was_on_the_disk_of(&self, now: &Self) -> bool {
@@ -158,11 +163,7 @@ impl About {
     fn old_place(&self) -> Option<OldPlace> {
         let folder = self.folder()?;
         if folder.symlink_metadata().is_ok() {
-            let is_still_there = ProjectRoot::open(&folder).is_ok_and(|root| {
-                let marks = Marks::of(&root);
-                marks.is_sure && marks.folder == self.number
-            });
-            return (!is_still_there).then_some(OldPlace::AnotherFolder);
+            return (!self.is_still_there(&folder)).then_some(OldPlace::AnotherFolder);
         }
         let is_there = folder
             .parent()
@@ -172,6 +173,28 @@ impl About {
         } else {
             OldPlace::NotConnected
         })
+    }
+
+    fn is_still_there(&self, folder: &Path) -> bool {
+        ProjectRoot::open(folder).is_ok_and(|root| {
+            let marks = Marks::of(&root);
+            marks.is_sure && marks.folder == self.number
+        })
+    }
+
+    /// Says whether its project still stands in its place and uses this store.
+    pub(super) fn is_in_use(&self) -> bool {
+        let folder = self.folder().filter(|_| !self.is_set_aside);
+        folder.is_some_and(|folder| self.is_still_there(&folder))
+    }
+
+    pub(super) fn is_in_use_by_another(&self, now: &Self) -> bool {
+        self.folder != now.folder && self.is_in_use()
+    }
+
+    /// Says whether this is still the store of the project that opened it with this number.
+    pub(super) fn is_used_by(&self, number: Option<&str>) -> bool {
+        !self.is_set_aside && self.is_number(number)
     }
 
     pub(super) fn is_number(&self, number: Option<&str>) -> bool {
@@ -210,7 +233,11 @@ pub(super) fn place(store: &Path) -> PathBuf {
 /// Takes the project away from a store that is about to be deleted.
 pub(super) fn remove(store: &Path) -> Result<(), StoreError> {
     let path = place(store);
-    std::fs::remove_file(&path).map_err(|source| StoreError::at(&path, source))
+    match std::fs::remove_file(&path) {
+        // A damaged store can have lost it already.
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(StoreError::at(&path, error)),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]
@@ -230,6 +257,7 @@ mod tests {
             is_sure,
             last: 0,
             is_set_aside: false,
+            refused: BTreeSet::new(),
         }
     }
 
@@ -252,15 +280,15 @@ mod tests {
         }
     }
 
-    /// Linux gives such a disk new numbers each time.
+    /// A new computer, a copy, and a disk to which Linux gives new numbers each time.
     #[test]
-    fn a_disk_with_new_numbers_that_moved_is_a_question() {
+    fn a_project_with_a_new_mark_and_its_old_name_is_a_question() {
         let one = about("/none/one/game", Some("5-9"), None, false);
         for (folder, is_sure, expected) in [
             ("/none/two/game", false, true),
+            ("/none/two/game", true, true),
             ("/none/two/other", false, false),
-            // This disk would have kept its numbers.
-            ("/none/two/game", true, false),
+            ("/none/two/other", true, false),
         ] {
             let now = about(folder, Some("6-9"), None, is_sure);
             let question = Some(Match::Perhaps(OldPlace::NotConnected));

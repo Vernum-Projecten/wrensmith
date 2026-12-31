@@ -42,6 +42,10 @@ pub enum StoreError {
     /// A file with the checkpoints is broken or gone. Other checkpoints can still be whole.
     #[error("{} is damaged", .0.display())]
     Damaged(PathBuf),
+    /// The note about a restore that stopped, or that waits for a folder, is damaged. Nobody can finish that
+    /// one any more. `Checkpoints::recover` puts the note aside and gives back what the restore left.
+    #[error("the note {} about a restore is damaged", .0.display())]
+    DamagedNote(PathBuf),
     /// The list of the first folder of this checkpoint is damaged. The store can have every content of it,
     /// and nobody knows which file each one was. Other checkpoints can still be whole.
     #[error("the list of checkpoint {0} is damaged, so nobody knows which files it had")]

@@ -8,9 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
 use wrensmith_project::{
-    Links, Stamp, create_private_folder, flush_folder, move_to_free_place, open_real_file, swap,
+    Links, Stamp, Swapped, create_private_folder, flush_folder, move_to_free_place, open_real_file,
+    swap,
 };
 
+use super::give_back::give_back;
 use super::plan::{Old, Plan, Put, WhyKept};
 use super::stage::Stage;
 use crate::Work;
@@ -62,12 +64,20 @@ pub(super) struct Change<'a> {
     moved: Vec<Moved<'a>>,
     /// The folders in which a name changed.
     folders: BTreeSet<PathBuf>,
+    moves: Moves,
 }
 
 struct Moved<'a> {
     path: &'a Path,
     old: &'a Old,
     at: PathBuf,
+}
+
+/// How files move. A test has its own, because few disks let an editor save in the same moment.
+#[derive(Clone, Copy)]
+struct Moves {
+    to_free_place: fn(&Path, &Path) -> io::Result<Option<PathBuf>>,
+    swap: fn(&Path, &Path, &Path) -> Swapped,
 }
 
 /// What came of taking a file away.
@@ -86,6 +96,10 @@ impl<'a> Change<'a> {
             kept: BTreeMap::new(),
             moved: Vec::new(),
             folders: BTreeSet::new(),
+            moves: Moves {
+                to_free_place: move_to_free_place,
+                swap,
+            },
         }
     }
 
@@ -153,29 +167,59 @@ impl<'a> Change<'a> {
             Present::Something(_) => {}
         }
         let aside = self.stage.at(path, "-old")?;
-        match move_to_free_place(&full, &aside) {
+        match self.move_noting(path, &full, &aside) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Taken::Gone),
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
                 return Ok(Taken::Kept(WhyKept::Locked));
             }
-            moved => {
-                self.note_beside(path, moved?.as_deref());
-            }
+            moved => moved?,
         }
         if self.is_moved_whole(path, old, aside.clone())? {
             return Ok(Taken::Gone);
         }
         // Somebody wrote to it in the last moment.
-        drop(move_to_free_place(&aside, &full)?);
+        self.move_noting(path, &aside, &full)?;
         Ok(Taken::Kept(WhyKept::ChangedMeanwhile))
     }
 
-    /// Tells about an earlier version that an editor saved while the file moved, beside the last one.
-    fn note_beside(&mut self, path: &Path, earlier: Option<&Path>) {
-        if let Some(name) = earlier.and_then(Path::file_name) {
-            let beside = path.with_file_name(name);
-            self.kept.insert(beside, WhyKept::ChangedMeanwhile);
+    /// Moves a file, and tells what an editor saved in the same moment.
+    fn move_noting(&mut self, path: &Path, from: &Path, to: &Path) -> io::Result<()> {
+        let earlier = (self.moves.to_free_place)(from, to)?;
+        self.note_beside(path, earlier)
+    }
+
+    fn swap_noting(
+        &mut self,
+        path: &Path,
+        new: &Path,
+        target: &Path,
+        aside: &Path,
+    ) -> io::Result<PathBuf> {
+        let Swapped { old, beside } = (self.moves.swap)(new, target, aside);
+        self.note_beside(path, beside)?;
+        old
+    }
+
+    /// Tells about earlier versions that an editor saved while the file moved, beside the last one. One in
+    /// our folder gets a place in the project first, because our folder goes in the end.
+    fn note_beside(
+        &mut self,
+        path: &Path,
+        earlier: impl IntoIterator<Item = PathBuf>,
+    ) -> io::Result<()> {
+        for at in earlier {
+            let is_in_project = at.parent() == self.root.join(path).parent();
+            let beside = if is_in_project && let Some(name) = at.file_name() {
+                vec![path.with_file_name(name)]
+            } else {
+                let given = give_back(self.root, &at, path)?;
+                given.beside.into_iter().chain([given.path]).collect()
+            };
+            let beside = beside.into_iter();
+            self.kept
+                .extend(beside.map(|path| (path, WhyKept::ChangedMeanwhile)));
         }
+        Ok(())
     }
 
     /// Puts a file or link in its place.
@@ -195,7 +239,8 @@ impl<'a> Change<'a> {
             if !is_same(&found, &full, old)? {
                 return Ok(Taken::Kept(WhyKept::ChangedMeanwhile));
             }
-            match swap(&ready, &full, &self.stage.at(path, "-old")?) {
+            let aside = self.stage.at(path, "-old")?;
+            match self.swap_noting(path, &ready, &full, &aside) {
                 Ok(at) => {
                     if !self.is_moved_whole(path, old, at.clone())? {
                         self.move_back(path, put, &at)?;
@@ -215,11 +260,11 @@ impl<'a> Change<'a> {
                 Err(error) => return Err(error),
             }
         }
-        match move_to_free_place(&ready, &full) {
+        match self.move_noting(path, &ready, &full) {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 return Ok(Taken::Kept(WhyKept::InTheWay));
             }
-            moved => drop(moved?),
+            moved => moved?,
         }
         touch.at(&full, self.clock.now());
         Ok(Taken::Gone)
@@ -235,11 +280,12 @@ impl<'a> Change<'a> {
     }
 
     /// Gives a file of the user its place back, where one of ours stands by now.
-    fn move_back(&self, path: &Path, put: &Put, at: &Path) -> io::Result<()> {
+    fn move_back(&mut self, path: &Path, put: &Put, at: &Path) -> io::Result<()> {
         let full = self.root.join(path);
-        let ours = match swap(at, &full, &self.stage.at(path, "-new")?) {
+        let aside = self.stage.at(path, "-new")?;
+        let ours = match self.swap_noting(path, at, &full, &aside) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return move_to_free_place(at, &full).map(drop);
+                return self.move_noting(path, at, &full);
             }
             ours => ours?,
         };
@@ -256,7 +302,7 @@ impl<'a> Change<'a> {
     /// It reads each file again, because the time of a file that just moved is too fresh to say anything.
     fn look_again(&mut self) -> Result<(), Halt> {
         for moved in std::mem::take(&mut self.moved) {
-            let again = || -> io::Result<bool> {
+            let mut again = || -> io::Result<bool> {
                 if is_recorded(&moved.at, &moved.old.entry)? {
                     return Ok(true);
                 }
@@ -264,7 +310,7 @@ impl<'a> Change<'a> {
                     Some(put) if put.replaces.is_some() => {
                         self.move_back(moved.path, put, &moved.at)?;
                     }
-                    _ => drop(move_to_free_place(&moved.at, &self.root.join(moved.path))?),
+                    _ => self.move_noting(moved.path, &moved.at, &self.root.join(moved.path))?,
                 }
                 Ok(false)
             };
@@ -557,25 +603,85 @@ mod tests {
         Ok(())
     }
 
-    /// Only a disk that moves nothing in one step has such a version, so this tells about one by hand.
+    thread_local! {
+        static SAVES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Moves a file while an editor saves under its old name, on a disk that needs two steps for a move.
+    fn while_saving(from: &Path, to: &Path) -> io::Result<Option<PathBuf>> {
+        drop(move_to_free_place(from, to)?);
+        let number = SAVES.get() + 1;
+        SAVES.set(number);
+        let beside = from.with_file_name(format!("saved {number}"));
+        fs::write(&beside, format!("text {number}"))?;
+        Ok(Some(beside))
+    }
+
+    fn swap_while_saving(new: &Path, target: &Path, aside: &Path) -> Swapped {
+        let mut beside = Vec::new();
+        let mut step = |from: &Path, to: &Path| {
+            beside.extend(while_saving(from, to)?);
+            Ok(())
+        };
+        let old = step(target, aside).and_then(|()| step(new, target));
+        let old = old.map(|()| aside.to_owned());
+        Swapped { old, beside }
+    }
+
+    /// Our folder goes in the end, so each version has to stand in the project by then.
     #[test]
-    fn a_version_beside_the_file_is_told() -> Answer {
-        let folder = tempfile::tempdir()?;
-        let plan = plan(folder.path())?;
-        let stage = Stage::new(folder.path(), &plan)?;
-        let mut change = Change::new(
-            folder.path(),
-            &plan,
-            &stage,
-            Clock::starting(SystemTime::now()),
-        );
-        let path = Path::new("scenes/a.bsn");
-        change.note_beside(path, None);
-        assert!(change.kept.is_empty());
-        change.note_beside(path, Some(&folder.path().join("scenes/a 1.bsn")));
-        let told: Vec<_> = change.kept.into_iter().collect();
-        let beside = PathBuf::from("scenes/a 1.bsn");
-        assert_eq!(told, [(beside, WhyKept::ChangedMeanwhile)]);
+    fn every_version_beside_a_file_stays_and_is_told() -> Answer {
+        for (now, is_late, saves) in [
+            // Both are as recorded: two moves for the one, and one for the other.
+            (RECORDED, false, 3),
+            // Both go back at once, with as many moves.
+            ("too late", false, 6),
+            // Somebody writes to them in our folder, so they go back in the end.
+            (RECORDED, true, 6),
+        ] {
+            SAVES.set(0);
+            let folder = tempfile::tempdir()?;
+            let root = folder.path();
+            let mut plan = plan(root)?;
+            for name in ["replaced", "removed"] {
+                fs::write(root.join(name), now)?;
+            }
+            let stamp = |name: &str| -> io::Result<_> {
+                Ok(Some(Stamp::of(&root.join(name).symlink_metadata()?)))
+            };
+            for put in plan.put.values_mut() {
+                put.replaces.as_mut().ok_or("nothing to replace")?.stamp = stamp("replaced")?;
+            }
+            for old in plan.remove.values_mut() {
+                old.stamp = stamp("removed")?;
+            }
+            let stage = Stage::new(root, &plan)?;
+            let (replaced, removed) = (Path::new("replaced"), Path::new("removed"));
+            fs::write(stage.at(replaced, "")?, EARLIER)?;
+            let mut change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
+            change.moves = Moves {
+                to_free_place: while_saving,
+                swap: swap_while_saving,
+            };
+            let put = plan.put.get(replaced).ok_or("no file to put")?;
+            let old = plan.remove.get(removed).ok_or("no file to remove")?;
+            change.put(replaced, put)?;
+            change.remove(removed, old)?;
+            for moved in change.moved.iter().filter(|_| is_late) {
+                fs::write(&moved.at, "too late")?;
+            }
+            change
+                .look_again()
+                .map_err(|halt| format!("{}: {}", halt.path.display(), halt.source))?;
+            let told: BTreeSet<String> = change
+                .kept
+                .keys()
+                .filter_map(|path| fs::read_to_string(root.join(path)).ok())
+                .filter(|text| text.starts_with("text "))
+                .collect();
+            let expected = (1..=saves).map(|number| format!("text {number}"));
+            assert_eq!(told, expected.collect(), "{now} {is_late}");
+        }
         Ok(())
     }
 
@@ -594,7 +700,7 @@ mod tests {
             // A try goes back once for each path, so each case has a folder of its own.
             let aside = stage.at(path, "-old")?;
             fs::write(&aside, "of the user")?;
-            let change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
+            let mut change = Change::new(root, &plan, &stage, Clock::starting(SystemTime::now()));
             let put = plan.put.get(path).ok_or("no file to put")?;
             assert_eq!(change.move_back(path, put, &aside).is_err(), is_late);
             assert_eq!(fs::read_to_string(root.join(path))?, "of the user");

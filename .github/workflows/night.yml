@@ -188,6 +188,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Only xcode-27 has macOS 27 now. A macos-27 takes its place when it comes.
         os: [macos-15, macos-latest, xcode-27]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90

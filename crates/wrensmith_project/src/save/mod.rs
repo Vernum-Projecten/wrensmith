@@ -27,7 +27,7 @@ pub(crate) use aside::{Copied, copy_aside};
 pub use free::{move_to_free_place, numbered};
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
 pub use real::{Links, copy_to_new_file, open_real_file};
-pub use swap::swap;
+pub use swap::{Swapped, swap};
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";

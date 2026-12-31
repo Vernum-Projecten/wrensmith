@@ -43,7 +43,9 @@ fn no_file_is_lost_on_any_kind_of_disk() -> Outcome {
         let [new, target, aside] = ["new", "target", "aside"].map(|name| disk.at.join(name));
         fs::write(&new, "new")?;
         fs::write(&target, "old")?;
-        let old = swap(&new, &target, &aside).map_err(|error| format!("{kind:?}: {error:?}"))?;
+        let old = swap(&new, &target, &aside)
+            .old
+            .map_err(|error| format!("{kind:?}: {error:?}"))?;
         let text = fs::read(&old).map_err(|error| format!("{kind:?}: {error:?}"))?;
         assert_eq!(text, b"old", "{kind:?}");
         assert_eq!(fs::read(&target)?, b"new", "{kind:?}");

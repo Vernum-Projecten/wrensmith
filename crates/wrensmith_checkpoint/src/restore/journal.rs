@@ -284,7 +284,7 @@ impl Journal {
     }
 
     pub(crate) fn open(store: &Path) -> Result<Option<Self>, StoreError> {
-        read_json(&place(store))
+        read_json(&place(store)).map_err(note)
     }
 
     pub(super) fn save(&self, store: &Path) -> Result<(), StoreError> {
@@ -305,7 +305,8 @@ impl Journal {
 
     /// Lists the restores that ended before we could look into one of our folders on another disk.
     pub(super) fn waiting(store: &Path) -> Result<Vec<Self>, StoreError> {
-        Ok(read_json(&store.join(WAITING))?.unwrap_or_default())
+        let waiting = read_json(&store.join(WAITING)).map_err(note)?;
+        Ok(waiting.unwrap_or_default())
     }
 
     /// Forgets the folders that the user gives up. Those that nobody asked about go on waiting.
@@ -360,6 +361,30 @@ impl Journal {
             journal.given.clear();
         }
         Self::keep_rest(waiting, store)
+    }
+
+    /// Lists the notes of a store that are damaged.
+    pub(super) fn damaged(store: &Path) -> Result<Vec<PathBuf>, StoreError> {
+        let answers = [Self::open(store).err(), Self::waiting(store).err()];
+        let mut damaged = Vec::new();
+        for error in answers.into_iter().flatten() {
+            match error {
+                StoreError::DamagedNote(path) => damaged.push(path),
+                error => return Err(error),
+            }
+        }
+        Ok(damaged)
+    }
+
+    /// Lists the names of our folders that the notes of a store know, as far as they can be read.
+    pub(super) fn known_folders(store: &Path) -> BTreeSet<OsString> {
+        let open = Self::open(store).ok().flatten().into_iter();
+        let waiting = Self::waiting(store).unwrap_or_default();
+        let tries = open.chain(waiting).flat_map(|journal| journal.tries);
+        let folders = tries.flat_map(|one| one.folders);
+        folders
+            .filter_map(|folder| Some(read(&folder.path)?.file_name()?.to_owned()))
+            .collect()
     }
 
     /// Lists the paths of the project that the restore was about.
@@ -506,10 +531,27 @@ pub(super) fn search(
     wanted: &BTreeSet<OsString>,
     work: &Work<'_>,
 ) -> Result<Places, StoreError> {
-    let mut found = Places::new();
     if wanted.is_empty() {
-        return Ok(found);
+        return Ok(Places::new());
     }
+    search_by(root, &|name| wanted.contains(name), work)
+}
+
+/// Finds every folder of ours in a project, also those that no note knows.
+pub(super) fn search_all(root: &Path, work: &Work<'_>) -> Result<Places, StoreError> {
+    let is_ours = |name: &OsStr| {
+        name.to_str()
+            .is_some_and(|name| name.starts_with(RESTORING))
+    };
+    search_by(root, &is_ours, work)
+}
+
+fn search_by(
+    root: &Path,
+    is_wanted: &dyn Fn(&OsStr) -> bool,
+    work: &Work<'_>,
+) -> Result<Places, StoreError> {
+    let mut found = Places::new();
     let mut looked = 0_u64;
     let mut waiting = vec![PathBuf::new()];
     while let Some(folder) = waiting.pop() {
@@ -527,7 +569,7 @@ pub(super) fn search(
             }
             let name = entry.file_name();
             let path = folder.join(&name);
-            if wanted.contains(&name) {
+            if is_wanted(&name) {
                 found.entry(name).or_default().insert(path);
             } else {
                 waiting.push(path);
@@ -540,7 +582,7 @@ pub(super) fn search(
 /// Reads the number of a path of the project from a name in one of our folders, such as `7-old`.
 ///
 /// A disk that moves nothing in one step leaves names such as `7 1` in a crash.
-fn number_of(name: &str) -> Option<usize> {
+pub(super) fn number_of(name: &str) -> Option<usize> {
     let name = match name.split_once(' ') {
         Some((name, more)) if is_number(more) => name,
         Some(_) => return None,
@@ -556,7 +598,7 @@ fn is_number(text: &str) -> bool {
 }
 
 /// Says whether we gave something in our folder its name, when the folder is for so many paths.
-fn is_ours(name: &str, places: usize) -> bool {
+pub(super) fn is_ours(name: &str, places: usize) -> bool {
     // macOS keeps attributes in a file beside the first one, on a disk that has no place for them.
     let name = name.strip_prefix("._").unwrap_or(name);
     let probe = name.strip_prefix("probe").map(str::trim_start);
@@ -565,7 +607,7 @@ fn is_ours(name: &str, places: usize) -> bool {
         || number_of(name).is_some_and(|number| number < places)
 }
 
-fn names_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
+pub(super) fn names_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let names = folder.read_dir()?;
     names.map(|entry| entry.map(|entry| entry.path())).collect()
 }
@@ -598,6 +640,14 @@ fn read(path: &[Written]) -> Option<PathBuf> {
         .components()
         .all(|part| matches!(part, Component::Normal(_)));
     is_inside.then_some(path)
+}
+
+/// Says that it is a note that is damaged, because there is a way out of that.
+fn note(error: StoreError) -> StoreError {
+    match error {
+        StoreError::Damaged(path) => StoreError::DamagedNote(path),
+        error => error,
+    }
 }
 
 fn place(store: &Path) -> PathBuf {

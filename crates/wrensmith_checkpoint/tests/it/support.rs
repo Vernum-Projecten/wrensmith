@@ -176,6 +176,14 @@ impl World {
     }
 }
 
+/// Reads a small file of a store without its hash, as the first versions of the app wrote it. A test can
+/// change that and write it back.
+pub(crate) fn without_hash(file: &Path) -> Result<serde_json::Value, Box<dyn Error>> {
+    let mut text: serde_json::Value = serde_json::from_slice(&fs::read(file)?)?;
+    let content = text.get_mut("content").map(serde_json::Value::take);
+    Ok(content.unwrap_or(text))
+}
+
 /// Reads everything in a folder. The names have `/` on every system.
 pub(crate) fn there(folder: &Path) -> Result<BTreeMap<String, There>, Box<dyn Error>> {
     let mut found = BTreeMap::new();

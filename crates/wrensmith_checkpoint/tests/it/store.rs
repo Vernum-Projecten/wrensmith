@@ -9,7 +9,7 @@ use wrensmith_checkpoint::{
     Rule, Step, StoreError, Work,
 };
 
-use crate::support::{Answer, World, asked, later, quiet};
+use crate::support::{Answer, World, asked, later, quiet, without_hash};
 
 fn at(now: SystemTime) -> NewCheckpoint {
     NewCheckpoint {
@@ -270,7 +270,8 @@ fn a_store_is_private_and_can_be_deleted() -> Answer {
     let stores = world.stores();
     let list = stores.list()?;
     let store = list.first().ok_or("no store")?;
-    assert_eq!(*store.project.raw(), world.game().canonicalize()?);
+    let project = store.project.as_ref().ok_or("no place")?;
+    assert_eq!(*project.raw(), world.game().canonicalize()?);
     assert!(store.bytes > 400_000);
     stores.delete(store, &quiet())?;
     assert_eq!(stores.list()?, []);
@@ -307,17 +308,51 @@ fn a_broken_file_is_told() -> Answer {
     checkpoints.restore(second.id, later(), &quiet())?;
     assert_eq!(fs::read(world.game().join("a"))?, b"a");
     // One from a later version of the app is left alone.
-    let text = fs::read_to_string(files.join(format!("{:0>6}.json", second.id.to_string())))?;
-    let newer = text.replacen("\"version\": 1", "\"version\": 2", 1);
-    fs::write(
-        files.join(format!("{:0>6}.json", second.id.to_string())),
-        newer,
-    )?;
+    let two = files.join(format!("{:0>6}.json", second.id.to_string()));
+    let mut newer = without_hash(&two)?;
+    newer["version"] = 2.into();
+    fs::write(two, newer.to_string())?;
     let restored = checkpoints.changes_since(second.id, &quiet());
     assert!(
         matches!(restored, Err(StoreError::TooNew(_))),
         "{restored:?}"
     );
+    Ok(())
+}
+
+/// With an older date, cleaning up would remove a checkpoint too early.
+#[test]
+fn a_changed_date_name_or_number_is_noticed() -> Answer {
+    let world = World::new()?;
+    world.write("a", "a")?;
+    let made = world.open()?.record(asked("before"), &quiet())?.checkpoint;
+    let file = world.store()?.join("checkpoints/000001.json");
+    let right = fs::read_to_string(&file)?;
+    let content = without_hash(&file)?;
+    let checkpoints = world.open()?;
+    for key in ["made", "files", "bytes", "left_out", "label"] {
+        let value = &content[key];
+        let changed = if value.is_u64() {
+            format!("{}", value.as_u64().unwrap_or_default() ^ 1)
+        } else {
+            "\"behind\"".to_owned()
+        };
+        let line = |value: &str| format!("\"{key}\": {value}");
+        let wrong = right.replacen(&line(&value.to_string()), &line(&changed), 1);
+        assert_ne!(wrong, right, "{key}");
+        fs::write(&file, wrong)?;
+        assert_eq!(checkpoints.check(&quiet())?, [made.id], "{key}");
+        assert_eq!(checkpoints.list()?.1, [made.id], "{key}");
+        let cleaned = checkpoints.clean_up(Rule { days: 0, newest: 0 }, later(), &quiet());
+        assert!(matches!(cleaned, Err(StoreError::Damaged(_))), "{key}");
+    }
+    // The first versions of the app wrote no hash. The next write gives it one.
+    fs::write(&file, content.to_string())?;
+    assert_eq!(checkpoints.check(&quiet())?, []);
+    checkpoints.keep(made.id, NeededBy::User, &quiet())?;
+    assert!(fs::read_to_string(&file)?.contains("sha256"));
+    let kept = checkpoints.list()?.0;
+    assert_eq!(kept[0].label.as_deref(), Some("before"));
     Ok(())
 }
 
@@ -547,8 +582,9 @@ fn a_store_of_a_later_version_is_left_alone() -> Answer {
     world.write("a", "a")?;
     world.record()?;
     let about = world.store()?.join("project.json");
-    let text = fs::read_to_string(&about)?;
-    fs::write(&about, text.replacen("\"version\": 1", "\"version\": 2", 1))?;
+    let mut newer = without_hash(&about)?;
+    newer["version"] = 2.into();
+    fs::write(&about, newer.to_string())?;
     let later = fs::read(&about)?;
     assert_eq!(ids(&world.open()?)?, []);
     assert_eq!(fs::read(&about)?, later);

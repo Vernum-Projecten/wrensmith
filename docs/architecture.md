@@ -534,6 +534,10 @@ project names, and the repository of the project is never written to.
 - **`Stores::open`** finds the checkpoints of a project, also after its folder moved. With `Choose` it found
   some that only possibly belong to it. Show them, and answer with `Stores::choose`. `unread` names the
   stores that are damaged. One of them can be the store of a project that seems to have no checkpoint.
+- **`Stores::list`** has every store, with the place of its project, the number of checkpoints and the date of
+  the last one. A project without a checkpoint needs a way to it, for the case that the app does not know it
+  again. Show those with `is_in_use` without a button, and answer with `Choice::ByHand`. Say before that the
+  checkpoints then belong to this project. `StoreError::Taken` means that the list is old, so load it again.
 - **`Checkpoints::record`** keeps the present state, and names earlier checkpoints that are damaged.
   `left_out` says what is not in it and why, and `would_leave_out` says that before the first one.
 - **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show
@@ -553,6 +557,11 @@ project names, and the repository of the project is never written to.
   the disks that were away when a restore looked for them, and `not_found` our folders that are nowhere in
   the project. A text that somebody wrote there comes back with this. `waits_for` lists what is still missing,
   and `stop_waiting` gives it up. Only the user may ask for that.
+- **`recover`** is the offer after `DamagedNote`, from any call. The question says that a restore stopped, that
+  nobody can finish it, and that the project can be a mix of two states. The answer names the texts that got
+  a place in the project, and folders of ours that stay.
+- **`ProjectMoved` and `Taken`** can come from every call. Another folder stands in the place of the project,
+  or its checkpoints went to another one. Open the project again.
 - **`clean_up`** belongs after a new checkpoint. `keep` and `release` say who still needs one.
 
 Everything reads files, so it runs in the background. A `Work` gets the progress and can stop it, except

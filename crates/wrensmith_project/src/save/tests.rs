@@ -9,10 +9,11 @@
 use std::error::Error;
 use std::fs::{self, File, FileTimes};
 use std::io;
+use std::path::Path;
 use std::time::Duration;
 
 use super::flush::flush_with;
-use super::swap::set_aside;
+use super::swap::{Swapped, set_aside};
 use super::{
     Access, ChangeLock, LEFT_BEHIND, Links, PAUSES, SaveError, Saving, copy_aside,
     copy_to_new_file, look_and_try, move_to_free_place, open_real_file, save, save_if, swap,
@@ -237,26 +238,51 @@ fn the_time_limit_counts_for_everyone_who_waits_here() -> Outcome {
 /// A disk that cannot exchange two files goes the second way.
 #[test]
 fn two_files_change_places_and_none_is_lost() -> Outcome {
-    for way in [swap, set_aside] {
+    let two_steps =
+        |new: &Path, target: &Path, aside: &Path| set_aside(new, target, aside, move_to_free_place);
+    for way in [swap, two_steps] {
         let folder = tempfile::tempdir()?;
         let [new, target, aside] = ["new", "target", "aside"].map(|name| folder.path().join(name));
         fs::write(&new, "new")?;
         fs::write(&target, "old")?;
-        let old = way(&new, &target, &aside)?;
+        let old = way(&new, &target, &aside).old?;
         assert_eq!(fs::read(&target)?, b"new");
         assert_eq!(fs::read(&old)?, b"old");
         assert_eq!(folder.path().read_dir()?.count(), 2);
         // Without a new file the old one stays where it is.
         fs::remove_file(&old)?;
-        assert!(way(&new, &target, &aside).is_err());
+        assert!(way(&new, &target, &aside).old.is_err());
         assert_eq!(fs::read(&target)?, b"new");
         // And without an old one nothing moves.
         fs::write(&new, "newer")?;
         fs::remove_file(&target)?;
-        let nothing = way(&new, &target, &aside);
+        let nothing = way(&new, &target, &aside).old;
         let is_told = nothing.is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
         assert!(is_told);
         assert_eq!(fs::read(&new)?, b"newer");
+    }
+    Ok(())
+}
+
+/// Few disks let an editor save under the old name in that moment, so this stands for them.
+#[test]
+fn what_an_editor_saves_while_two_files_change_places_is_told() -> Outcome {
+    for has_new in [true, false] {
+        let folder = tempfile::tempdir()?;
+        let [new, target, aside] = ["new", "target", "aside"].map(|name| folder.path().join(name));
+        fs::write(&target, "old")?;
+        if has_new {
+            fs::write(&new, "new")?;
+        }
+        let Swapped { old, beside } = set_aside(&new, &target, &aside, |from, to| {
+            move_to_free_place(from, to)?;
+            Ok(Some(from.with_extension("saved")))
+        });
+        // Without a new file the old one goes back, and that is a move too.
+        assert_eq!(old.is_ok(), has_new);
+        let second = if has_new { &new } else { &aside };
+        let expected = [&target, second].map(|path| path.with_extension("saved"));
+        assert_eq!(beside, expected);
     }
     Ok(())
 }
@@ -315,7 +341,7 @@ fn a_read_only_file_goes_without_a_wait() -> Outcome {
     rights.set_readonly(true);
     fs::set_permissions(&target, rights)?;
     let start = std::time::Instant::now();
-    let old = swap(&new, &target, &aside)?;
+    let old = swap(&new, &target, &aside).old?;
     assert!(
         start.elapsed() < Duration::from_millis(500),
         "{:?}",

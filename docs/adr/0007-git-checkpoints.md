@@ -81,6 +81,14 @@ starts no program.
    project. When it is nowhere, nobody knows whether it was deleted or moved out of the project. The answer
    says so, and the app looks again each time the project opens, until you say that it does not come back.
    The answer also names the checkpoint with what you did after the crash.
+
+   **The note itself can be damaged.** Then nobody can go on or back any more, and restoring, cleaning up and
+   deleting stop with an answer that says so. `recover` is the way out, and you choose it. It looks for our
+   folders in the whole project, and gives each text that no checkpoint has a place there, as `recovered 1`,
+   because only the note had its name. A folder with something else in it stays, and the answer names it.
+   Then the note gets another name in the store, so somebody can still look at it. The checkpoint with the
+   state before that restore is in the list as before. A folder that the note of another project knows is
+   left alone. One on a disk that is away is found when you ask again with the disk.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:
@@ -95,7 +103,8 @@ starts no program.
      and going back both work, because the note has every place.
    - Some disks know no move that refuses a taken place, such as those of a network. When an editor saves
      twice in that moment, the first of both versions stands beside the last one, as `scene 1.ron`, and the
-     answer names it.
+     answer names it. That holds for each move of a restore. A version in our own folder gets a place in the
+     project first, because that folder goes in the end.
    - **One gap stays:** a program that still holds a file open and writes to it after that last look writes
      to a file that is gone. The same goes for one that has the file mapped into its memory, when the system
      does not show the change yet. The version before that is in the checkpoint.
@@ -121,6 +130,19 @@ starts no program.
       When the disk gets another place, it finds the checkpoints by the name of the folder, and asks too.
       It also reads every file on such a disk again for each checkpoint, because another disk can stand
       there.
+    - Nothing stands in the old place any more, and the new folder has its name: that is a question too. So a
+      project without an id is found after a copy to a new computer, also when your user name is another one
+      there.
+    - A store without a checkpoint hides no question. That is how a backup looks that you opened once while
+      the first project was still there. When you say that it is another project, the app writes that down
+      and asks no more about those checkpoints.
+    - **The app does not ask** about a project without an id that came to another disk or computer and also got
+      another name. Nothing is left to know it by. The list of all stores says for each one where its project
+      was, how many checkpoints it has and when the last one was made. You can choose one of them by hand,
+      unless its own project still uses it. The same goes for a store whose own note is damaged, so that it
+      no longer says whose it is.
+    - The app compares the folder again before each work with the checkpoints. When another one took its place
+      while the project was open, nothing is recorded or restored. A disk with FAT says too little for that.
     - A copy of a whole disk has the same numbers as the first one. When both are connected, each project
       has a store of its own. When the disk of a store is away and its numbers appear at another place, the
       app asks.
@@ -163,6 +185,11 @@ others.
 
 - Checkpoints work without Git, in a repository that Git refuses, and in a project that you do not trust.
 - The format is ours, so we have to keep reading old ones. Each file has a version.
+- The small files of a store, such as the one of a checkpoint and the notes, have the SHA-256 of their own
+  text since 2026-12-31. A damaged date would otherwise let cleaning up remove a checkpoint too early. A file
+  from before that is read as it is. Nothing tells whether it changed, and it gets its hash when it is written
+  again. An app from before that day calls the new files damaged and changes nothing in them. No release had
+  the old form.
 - On a disk that does not share room, the first checkpoint takes as much as the project: 3,063 MB for
   the 3,056 MB above. A changed file of 200 MB takes 200 MB again, because we keep no differences.
 - A file of 200 MB is copied in one step, so stopping waits for that copy.

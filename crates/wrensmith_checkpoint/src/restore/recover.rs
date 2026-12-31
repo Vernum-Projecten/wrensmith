@@ -1,0 +1,184 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Goes on without a note that is damaged, and loses nothing that the restore left.
+
+use std::collections::BTreeSet;
+use std::ffi::OsStr;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use wrensmith_project::{
+    Foreign, Links, flush_folder, move_to_free_place, numbered, open_real_file,
+};
+
+use super::give_back::give_back;
+use super::journal::{Journal, is_ours, names_in, number_of, search_all};
+use crate::contents::{Hash, entries};
+use crate::listing::Entry;
+use crate::store::{Kept, Open};
+use crate::work::Step;
+use crate::written::Written;
+use crate::{Checkpoints, RestoreError, StoreError, Work};
+
+/// The name of a text whose own name only the damaged note had. A number comes behind it.
+const NAME: &str = "recovered";
+
+/// So many damaged notes stay in a store.
+const MOST_NOTES: u32 = 1_000;
+
+/// What came of [`Checkpoints::recover`].
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Recovered {
+    /// Where the damaged notes are now. Nothing reads them any more, and somebody can still look at them.
+    pub notes: Vec<PathBuf>,
+    /// Texts that no checkpoint has, and that stand in the project again as `recovered 1` and so on. Only
+    /// the note had their own names. One can also be an earlier file that was only half ready.
+    pub given_back: Vec<Foreign<PathBuf>>,
+    /// Folders of ours that stay in the project, because something in them is not ours or cannot be read.
+    /// Their names begin with a dot, so show the user where they are.
+    pub stays: Vec<Foreign<PathBuf>>,
+}
+
+/// What the checkpoints of a project have.
+#[derive(Default)]
+struct Recorded {
+    files: BTreeSet<Hash>,
+    links: BTreeSet<Written>,
+}
+
+impl Checkpoints {
+    /// Puts damaged notes about restores aside, so that everything works again.
+    ///
+    /// Offer this after [`StoreError::DamagedNote`], and also when [`Checkpoints::left_out`] names a folder
+    /// of ours. The question has to say that a restore stopped and that nobody can finish it. The project is
+    /// possibly a mix of two states. The checkpoint with the state before the restore is in the list, with
+    /// [`Cause::Restore`](crate::Cause::Restore), and the user can go back to it.
+    ///
+    /// What the restore left in the project and no checkpoint has gets a place there. Nothing else changes.
+    /// A folder on a disk that is not connected is found when the user asks again with the disk.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RestoreError`] when a text cannot get a place. The notes stay as they are then.
+    pub fn recover(&self, work: &Work<'_>) -> Result<Recovered, RestoreError> {
+        let open = self.hold(work)?;
+        let root = self.root().folder();
+        let mut found = search_all(root, work)?;
+        // Another project can lie in this one, with a restore that goes on. Its note knows those folders.
+        for store in entries(self.all())?.iter().filter(|store| store.is_dir()) {
+            for name in Journal::known_folders(store) {
+                found.remove(&name);
+            }
+        }
+        let mut recovered = Recovered::default();
+        if !found.is_empty() {
+            let recorded = self.recorded(&open, work)?;
+            for folder in found.into_values().flatten() {
+                work.check()?;
+                let is_empty = empty(root, &folder, &open, &recorded, &mut recovered, work)?;
+                if !is_empty || fs::remove_dir(root.join(&folder)).is_err() {
+                    recovered.stays.push(folder.into());
+                }
+            }
+        }
+        // They go last, so after a crash the question comes again.
+        for note in Journal::damaged(self.folder())? {
+            recovered.notes.push(put_aside(&note)?);
+        }
+        flush_folder(self.folder());
+        Ok(recovered)
+    }
+
+    /// Collects what the checkpoints have. One that cannot be read makes us keep more, and never less.
+    fn recorded(&self, open: &Open, work: &Work<'_>) -> Result<Recorded, StoreError> {
+        let mut recorded = Recorded::default();
+        for id in Kept::all(self.folder())? {
+            work.check()?;
+            let kept = Kept::open(self.folder(), id);
+            let Ok(state) = kept.and_then(|kept| self.state(open, &kept)) else {
+                continue;
+            };
+            for entry in state.entries.into_values() {
+                match entry {
+                    Entry::File { hash, .. } => drop(recorded.files.insert(hash)),
+                    Entry::Link { target, .. } => drop(recorded.links.insert(target)),
+                    Entry::Folder { .. } => {}
+                }
+            }
+        }
+        Ok(recorded)
+    }
+}
+
+/// Takes everything of ours out of a folder of ours, and gives the rest a place in the project.
+///
+/// Says whether nothing is left in it.
+fn empty(
+    root: &Path,
+    folder: &Path,
+    open: &Open,
+    recorded: &Recorded,
+    recovered: &mut Recovered,
+    work: &Work<'_>,
+) -> Result<bool, RestoreError> {
+    let Ok(all) = names_in(&root.join(folder)) else {
+        return Ok(false);
+    };
+    let wanted = folder.with_file_name(NAME);
+    let mut is_empty = true;
+    for at in all {
+        work.tell(Step::Looking, 0, None);
+        let name = at.file_name().and_then(OsStr::to_str).unwrap_or_default();
+        if !is_ours(name, usize::MAX) {
+            is_empty = false;
+            continue;
+        }
+        // One without a number holds nothing of the project.
+        if number_of(name).is_some() && !is_recorded(&at, open, recorded, work)? {
+            let given = give_back(root, &at, &wanted).map_err(RestoreError::Prepare)?;
+            let paths = given.beside.into_iter().chain([given.path]);
+            recovered.given_back.extend(paths.map(Foreign::from));
+            if given.copied.is_none() {
+                continue;
+            }
+        }
+        // Windows removes a link to a folder only as a folder.
+        is_empty &= fs::remove_file(&at)
+            .or_else(|_| fs::remove_dir(&at))
+            .is_ok();
+    }
+    Ok(is_empty)
+}
+
+/// Says whether a checkpoint has this, or whether there is nothing in it.
+fn is_recorded(
+    at: &Path,
+    open: &Open,
+    recorded: &Recorded,
+    work: &Work<'_>,
+) -> Result<bool, StoreError> {
+    if let Ok(target) = at.read_link() {
+        return Ok(recorded.links.contains(&Written::from(target.as_os_str())));
+    }
+    let read = open_real_file(at, Links::Refuse).and_then(|file| Hash::reading(file, || true));
+    let Ok(Some((hash, size))) = read else {
+        return Ok(false);
+    };
+    Ok(size == 0 || (recorded.files.contains(&hash) && open.contents.is_whole(hash, work)?))
+}
+
+fn put_aside(note: &Path) -> Result<PathBuf, StoreError> {
+    let mut failed = io::Error::from(io::ErrorKind::AlreadyExists);
+    for number in 1..=MOST_NOTES {
+        let to = note.with_file_name(numbered(note, number));
+        match move_to_free_place(note, &to) {
+            Ok(_) => return Ok(to),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => failed = error,
+            Err(error) => return Err(StoreError::at(note, error)),
+        }
+    }
+    Err(StoreError::at(note, failed))
+}

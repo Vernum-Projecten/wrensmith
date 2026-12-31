@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use wrensmith_project::Foreign;
 
 use super::about::{About, OldPlace};
-use super::{Checkpoints, Kept};
+use super::{Checkpoints, Kept, StoreOf};
 
 use crate::StoreError;
 use crate::restore::Journal;
@@ -97,6 +97,10 @@ pub struct Candidate {
 pub enum Choice<'a> {
     /// It is the same project, so these checkpoints belong to it from now on.
     Use(&'a Candidate),
+    /// The user picked these checkpoints from [`Stores::list`](super::Stores::list), because the app does not
+    /// know the project again. Only those that no project uses can be chosen, and the answer is
+    /// [`StoreError::Taken`] for any other.
+    ByHand(&'a StoreOf),
     /// It is another project. It begins without a checkpoint, and the others stay as they are.
     StartNew,
 }

@@ -14,11 +14,13 @@
 //! - `change`: changes the project
 //! - `give_back`: gives what a crash left in our folder a place again
 //! - `journal`: the note
+//! - `recover`: goes on without a damaged note
 
 mod change;
 mod give_back;
 mod journal;
 mod plan;
+mod recover;
 mod stage;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +31,7 @@ use wrensmith_project::Foreign;
 
 pub(crate) use journal::Journal;
 pub use plan::WhyKept;
+pub use recover::Recovered;
 
 use change::{Change, Clock};
 use give_back::Given;
@@ -563,7 +566,9 @@ impl Checkpoints {
                 Some((_, entry)) => rest.push(Rest { found, entry }),
                 None => {
                     let given = give_back(root, journal, &found)?;
-                    journal.give(root, &found.path, &given.path);
+                    for now in given.beside.iter().chain([&given.path]) {
+                        journal.give(root, &found.path, now);
+                    }
                     keep(journal)?;
                     rest.extend(given.copied.map(|entry| Rest { found, entry }));
                 }
@@ -582,7 +587,8 @@ impl Checkpoints {
         for Rest { found, entry } in rest {
             if !change::is_recorded(&found.at, entry).unwrap_or(false) {
                 let given = give_back(self.root().folder(), journal, found)?;
-                kept.insert(given.path, WhyKept::ChangedMeanwhile);
+                let given = given.beside.into_iter().chain([given.path]);
+                kept.extend(given.map(|path| (path, WhyKept::ChangedMeanwhile)));
             }
         }
         Ok(kept)
@@ -601,7 +607,7 @@ fn leave_damaged(plan: &mut Plan, damaged: BTreeSet<PathBuf>) {
 }
 
 fn give_back(root: &Path, journal: &Journal, found: &Found) -> Result<Given, RestoreError> {
-    give_back::give_back(root, found).map_err(|source| RestoreError::Halted {
+    give_back::give_back(root, &found.at, &found.path).map_err(|source| RestoreError::Halted {
         before: journal.before,
         path: found.path.clone().into(),
         source,
