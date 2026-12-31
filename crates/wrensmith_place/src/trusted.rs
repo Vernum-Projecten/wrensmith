@@ -12,17 +12,15 @@ use std::hash::{Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use cap_std::fs::OpenOptions;
 
+use crate::again::look_again;
 use crate::folder::OpenFolder;
+use crate::mark::held::Held;
 use crate::mark::identity::hold;
 use crate::mark::{FolderMark, FolderNow};
-
-/// How long to wait before each new try, in milliseconds.
-const PAUSES: [u64; 5] = [10, 20, 40, 80, 160];
 
 /// Why nothing of a project can be opened: the folder that the person trusted is not in its place.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -49,6 +47,9 @@ impl WrongFolder {
 pub(crate) struct Trusted {
     folder: PathBuf,
     mark: FolderMark,
+    /// Holds a folder whose mark does not last, since it was first opened here. The process that made the
+    /// mark can let go then.
+    held: Mutex<Option<Held>>,
     seen: Mutex<Seen>,
 }
 
@@ -65,6 +66,7 @@ impl Trusted {
         Self {
             folder,
             mark,
+            held: Mutex::default(),
             seen: Mutex::default(),
         }
     }
@@ -92,34 +94,45 @@ impl Trusted {
     }
 
     fn compare(&self) -> io::Result<OpenFolder> {
-        for pause in PAUSES {
-            match self.compare_once() {
-                Err(Refused::ForNow(_)) => thread::sleep(Duration::from_millis(pause)),
-                Err(Refused::Now(error)) => return Err(error),
-                Ok(folder) => return Ok(folder),
-            }
-        }
-        self.compare_once().map_err(|refused| match refused {
+        let passes = |refused: &Refused| matches!(refused, Refused::ForNow(_));
+        let entered = look_again(|| self.compare_once(), passes);
+        entered.map_err(|refused| match refused {
             Refused::ForNow(error) | Refused::Now(error) => error,
         })
     }
 
+    /// Says whether the folder with this number is still the one that was there first.
+    fn is_held(&self, folder: &File) -> io::Result<bool> {
+        if self.mark.lasts() {
+            return Ok(true);
+        }
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(held) = &*held {
+            return Ok(held.goes_on());
+        }
+        *held = Some(Held::begin(folder)?);
+        Ok(true)
+    }
+
     fn compare_once(&self) -> Result<OpenFolder, Refused> {
         let opened = match hold(&self.folder) {
-            Ok(folder) if self.mark.fits(&folder) => {
-                return Ok(OpenFolder::new(folder, &self.folder));
-            }
+            Ok(folder) if self.mark.fits(&folder) => match self.is_held(&folder) {
+                Ok(true) => return Ok(OpenFolder::new(folder, &self.folder)),
+                Ok(false) => Ok(folder),
+                Err(error) => return Err(Refused::ForNow(error)),
+            },
             Err(error) if is_being_moved(&error) => return Err(Refused::ForNow(error)),
-            opened => opened.map(drop),
-        };
+            opened => opened,
+        }
+        .map(drop);
         let wrong = |wrong| Err(Refused::Now(io::Error::other(wrong)));
         match (self.mark.now(&self.folder), opened) {
             (FolderNow::Away, _) => wrong(WrongFolder::Away),
             (FolderNow::Another, _) | (FolderNow::Same, Ok(())) => wrong(WrongFolder::Another),
             // It can be the right one. Linux does not know the name of a disk right after it came.
             (FolderNow::Closed, Ok(())) => Err(Refused::ForNow(io::ErrorKind::ResourceBusy.into())),
-            // It came back meanwhile, or the system does not let us in and says why.
-            (FolderNow::Same | FolderNow::Closed, Err(error)) => Err(Refused::Now(error)),
+            // It came back meanwhile, or the system does not let us in now and says why.
+            (FolderNow::Same | FolderNow::Closed, Err(error)) => Err(Refused::ForNow(error)),
         }
     }
 }
@@ -275,7 +288,8 @@ pub(crate) fn open_path(path: &Path) -> io::Result<File> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::*;
 
@@ -343,5 +357,52 @@ mod tests {
             [WrongFolder::Away, WrongFolder::Another]
         );
         assert_eq!(trusted.take_seen(), []);
+    }
+
+    /// The folder is the right one, and the system does not let us in for a moment.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_closed_for_a_moment_is_opened() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let around = tempfile::tempdir().unwrap();
+        let place = around.path().canonicalize().unwrap().join("game");
+        fs::create_dir_all(&place).unwrap();
+        fs::write(place.join("a"), "").unwrap();
+        let trusted = Trusted::new(place.clone(), FolderMark::of(&place, false).unwrap());
+        let allow = |mode| fs::set_permissions(&place, fs::Permissions::from_mode(mode)).unwrap();
+        allow(0o000);
+        assert!(matches!(trusted.compare_once(), Err(Refused::ForNow(_))));
+        thread::scope(|scope| {
+            let enters = scope.spawn(|| trusted.enter().map(drop));
+            thread::sleep(Duration::from_millis(100));
+            allow(0o755);
+            assert!(enters.join().unwrap().is_ok());
+        });
+        assert_eq!(trusted.take_seen(), []);
+    }
+
+    /// The mark of another process holds nothing here, so this one notices itself that the folder went.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_new_folder_with_the_number_of_the_old_one_is_another() {
+        let around = tempfile::tempdir().unwrap();
+        let place = around.path().canonicalize().unwrap().join("game");
+        let make = || {
+            fs::create_dir_all(&place).unwrap();
+            fs::write(place.join("a"), "").unwrap();
+            let mark = FolderMark::of(&place, true).unwrap();
+            FolderMark::try_from(String::from(mark)).unwrap()
+        };
+        let mut trusted = Trusted::new(place.clone(), make());
+        assert!(trusted.enter().is_ok());
+        assert!(trusted.enter().is_ok());
+        fs::remove_dir_all(&place).unwrap();
+        // As if the system gave its number to the next one.
+        trusted.mark = make();
+        let wrong = trusted
+            .enter()
+            .err()
+            .and_then(|error| WrongFolder::of(&error));
+        assert_eq!(wrong, Some(WrongFolder::Another));
     }
 }

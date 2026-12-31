@@ -69,6 +69,7 @@ embed-resource.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
+wrensmith_test_disks.workspace = true
 
 [lints]
 workspace = true

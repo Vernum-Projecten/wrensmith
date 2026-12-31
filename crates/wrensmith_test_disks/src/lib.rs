@@ -507,6 +507,41 @@ impl Disk {
         ])
     }
 
+    /// Takes it away as a person does it in the menu of the system, which refuses while somebody uses it.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the tool of the system said.
+    #[cfg(unix)]
+    pub fn eject(&self) -> Answer {
+        let at = self.at.as_os_str();
+        #[cfg(target_os = "linux")]
+        run("sudo", &["-n".as_ref(), "umount".as_ref(), at])?;
+        #[cfg(target_os = "macos")]
+        {
+            // The folder is ours alone, and the name of the device is not. The holder sees that the disk is gone.
+            run("/usr/bin/hdiutil", &["detach".as_ref(), at])?;
+            self.take_away_now()?;
+        }
+        self.is_connected.store(false, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Lets Linux forget the folders that nobody uses, as it does when it needs the memory. It makes up the
+    /// numbers of some folders anew then.
+    /// <https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches>
+    ///
+    /// # Errors
+    ///
+    /// Returns what the tool of the system said.
+    pub fn forget(&self) -> Answer {
+        if cfg!(target_os = "linux") {
+            let write = "sync; echo 2 > /proc/sys/vm/drop_caches";
+            run("sudo", &["-n", "sh", "-c", write].map(OsStr::new))?;
+        }
+        Ok(())
+    }
+
     /// Copies the whole disk while it is away, as a person duplicates an image or a stick.
     ///
     /// # Errors

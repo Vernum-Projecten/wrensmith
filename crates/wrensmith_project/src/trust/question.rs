@@ -18,7 +18,7 @@ use crate::folders::Folders;
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, WRITTEN};
 use crate::look::{FileProblem, FileProblemKind, LocalCode, Look};
-use wrensmith_place::ProjectRoot;
+use wrensmith_place::{FolderNow, ProjectRoot};
 
 /// The folders of the user whose settings do not belong to a project.
 ///
@@ -166,6 +166,9 @@ pub enum AnswerLasts {
     /// Until the app ends or the disk goes away. The disk says too little about itself to be known again, as
     /// most with FAT and exFAT, or those of a network.
     UntilTheDiskGoes,
+    /// Until the app ends. The disk is one of those, and Linux can watch no more folders. So the app keeps the
+    /// folder open, and the disk cannot be removed before.
+    WhileItIsHeld,
     /// Not at all, because nothing tells the folder apart from another one. The project cannot be trusted
     /// on this disk. It can on another one.
     Never,
@@ -177,6 +180,7 @@ impl TrustQuestion {
     pub fn answer_lasts(&self) -> AnswerLasts {
         match &self.folder {
             Some(mark) if mark.lasts() => AnswerLasts::Always,
+            Some(mark) if mark.keeps_the_disk() => AnswerLasts::WhileItIsHeld,
             Some(_) => AnswerLasts::UntilTheDiskGoes,
             None => AnswerLasts::Never,
         }
@@ -209,12 +213,16 @@ impl TrustQuestion {
 
     fn within(look: &Look, own: &OwnFolders, budget: &Budget<'_>) -> Self {
         let root = look.root.clone();
+        let is = |mark: &FolderMark| mark.now(root.folder()) == FolderNow::Same;
+        let folder = FolderMark::of(root.folder(), own.doubts_disks);
         let programs = programs::read(&root, own, budget);
         let adapters = adapters(&root);
         let repository = git::look(&root, root.folder(), own, budget);
         let (ai_files, all_of_them) = ai_files::find(look, budget);
+        // Everything above has to be about one folder, also when somebody moves folders meanwhile.
+        let is_one = look.folder.as_ref().is_some_and(is) && folder.as_ref().is_some_and(is);
         Self {
-            folder: FolderMark::of(root.folder(), own.doubts_disks),
+            folder: folder.filter(|_| is_one),
             git: fingerprint_of_git(&repository),
             problems: look.problems.clone(),
             incomplete: look.incomplete || !all_of_them || budget.is_spent(),
@@ -376,7 +384,7 @@ fn fingerprint_of_git(repository: &Repository) -> Option<String> {
     for (path, text) in outside {
         all.add(b"outside");
         all.add(path.as_os_str().as_encoded_bytes());
-        all.add(text.as_bytes());
+        all.add(text);
     }
     Some(hex(&all.0.finalize()))
 }

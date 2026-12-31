@@ -595,13 +595,142 @@ fn a_new_hook_is_noticed_when_another_file_names_the_folder() -> Outcome {
 /// The folder for hooks can lie among the files that everyone shares.
 #[test]
 fn a_new_hook_in_another_folder_is_noticed() -> Outcome {
+    let layouts = [
+        (".husky", ".husky"),
+        // A newer Git takes the first word off, and an older one reads all of it.
+        (":(optional).husky", ".husky"),
+        // Windows allows no folder with a `:`.
+        #[cfg(unix)]
+        (":(optional).husky", ":(optional).husky"),
+    ];
+    for (named, folder) in layouts {
+        let place = Place::new()?;
+        place.write(".git/config", &format!("[core]\n\thooksPath = {named}\n"))?;
+        place.write(&format!("{folder}/pre-commit"), "")?;
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?), "{named}");
+        place.write(&format!("{folder}/post-checkout"), "")?;
+        assert!(asks_for_git(&place.trusted()?), "{named}");
+    }
+    Ok(())
+}
+
+/// Another project can fill a folder that this one names. It is compared as an included file is.
+#[test]
+fn a_change_in_a_folder_for_hooks_outside_is_noticed() -> Outcome {
     let place = Place::new()?;
-    place.write(".git/config", "[core]\n\thooksPath = .husky\n")?;
-    place.write(".husky/pre-commit", "")?;
+    let hooks = place.around.path().join("hooks");
+    place.write(".git/config", "[core]\nhooksPath = ../hooks\n")?;
     place.file.user_trusts(&place.question()?)?.remembered?;
+    assert!(!asks_for_git(&place.trusted()?), "there is no folder yet");
+    // A compiled hook is no text.
+    for (name, text) in [
+        ("pre-commit", &b"one"[..]),
+        ("pre-commit", b"two"),
+        ("post-checkout", b"\xff\xfe"),
+    ] {
+        fs::create_dir_all(&hooks)?;
+        fs::write(hooks.join(name), text)?;
+        assert!(asks_for_git(&place.trusted()?), "{name}");
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?), "{name}");
+    }
+    // Git runs none of these.
+    fs::write(hooks.join("pre-push.sample"), "")?;
+    fs::create_dir_all(hooks.join("more"))?;
     assert!(!asks_for_git(&place.trusted()?));
-    place.write(".husky/post-checkout", "")?;
-    assert!(asks_for_git(&place.trusted()?));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let hook = hooks.join("pre-commit");
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+        assert!(asks_for_git(&place.trusted()?), "Git runs it now");
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?));
+        // Nobody knows what is in it.
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o000))?;
+        assert!(asks_for_git(&place.trusted()?));
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755))?;
+    }
+    for number in 0..100 {
+        fs::write(hooks.join(format!("hook{number}")), "")?;
+    }
+    let question = place.question()?;
+    let mut kinds = question.git_settings.iter().map(|one| one.kind);
+    assert!(kinds.any(|kind| kind == SettingKind::TooMany));
+    place.file.user_trusts(&question)?.remembered?;
+    assert!(asks_for_git(&place.trusted()?), "that is too much to read");
+    Ok(())
+}
+
+/// Windows can sign the person in at a server as soon as somebody follows a link to it. Here this computer is
+/// the server, so the answer shows whether somebody did: only then a folder there is known as one.
+#[cfg(windows)]
+#[test]
+fn a_link_to_another_computer_is_not_followed_in_a_repository() -> Outcome {
+    use std::os::windows::fs::symlink_dir;
+
+    for (config, from) in [
+        ("[core]\nhooksPath = ../hooks\n", "../hooks/more"),
+        ("[core]\nhooksPath = far/hooks\n", "far"),
+        ("", ".git/objects"),
+        ("", ".git/refs"),
+    ] {
+        let place = Place::new()?;
+        let there = place.around.path().join("there");
+        fs::create_dir_all(&there)?;
+        let shared = there.display().to_string().replacen(':', "$", 1);
+        let shared = Path::new(r"\\localhost").join(shared);
+        assert!(shared.is_dir(), "this needs the share of an administrator");
+        place.write(".git/HEAD", "ref: refs/heads/main\n")?;
+        place.write(".git/config", config)?;
+        let link = place.game().join(from);
+        for folder in ["objects", "refs"].map(|name| place.game().join(".git").join(name)) {
+            if folder != link {
+                fs::create_dir_all(folder)?;
+            }
+        }
+        fs::create_dir_all(link.parent().ok_or("no parent")?)?;
+        symlink_dir(&shared, &link)?;
+        let question = place.question()?;
+        let mut kinds = question.git_settings.iter().map(|one| one.kind);
+        assert!(kinds.any(|kind| kind == SettingKind::Unreadable), "{from}");
+    }
+    let place = Place::new()?;
+    let there = place.around.path().join("there/sub");
+    fs::create_dir_all(&there)?;
+    let shared = there.parent().ok_or("no parent")?.display().to_string();
+    let shared = Path::new(r"\\localhost").join(shared.replacen(':', "$", 1));
+    place.write(".git/config", "")?;
+    place.write(".gitmodules", "[submodule \"a\"]\npath = far/sub\n")?;
+    symlink_dir(shared, place.game().join("far"))?;
+    let settings = place.question()?.git_settings;
+    assert_eq!(keys(&settings), [("", SettingKind::Unreadable)]);
+    Ok(())
+}
+
+/// What stands there is not shown, so the person has to hear that.
+#[test]
+fn a_setting_that_leads_out_of_the_repository_says_so() -> Outcome {
+    for (config, kind) in [
+        ("[include]\npath = ../more\n", SettingKind::Program),
+        ("[include]\npath = ../../more\n", SettingKind::Outside),
+        ("[include]\npath = ../../gone\n", SettingKind::Outside),
+        ("[core]\nhooksPath = hooks\n", SettingKind::Program),
+        ("[core]\nhooksPath = ../hooks\n", SettingKind::Outside),
+        (
+            "[core]\nhooksPath = %(prefix)/hooks\n",
+            SettingKind::Outside,
+        ),
+    ] {
+        let place = Place::new()?;
+        place.write(".git/config", config)?;
+        place.write("more", "")?;
+        write(&place.around.path().join("more"), "")?;
+        let question = place.question()?;
+        let kinds: Vec<_> = question.git_settings.iter().map(|one| one.kind).collect();
+        assert_eq!(kinds, [kind], "{config}");
+    }
     Ok(())
 }
 
