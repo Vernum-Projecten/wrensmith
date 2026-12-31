@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# What the linker needs for GPUI on Linux.
+libfontconfig-dev
+libxkbcommon-x11-dev

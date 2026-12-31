@@ -19,7 +19,8 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/"
+    # "/" is only the workflows, and our own actions use others too.
+    directories: ["/", "/.github/actions/*"]
     labels:
       - "dependencies"
     schedule:

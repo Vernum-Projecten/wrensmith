@@ -171,7 +171,8 @@ fn work(
         // This ends the watch, so it goes before the scope waits for that.
         let _working = Working(signals);
         let hand_over = move || {
-            let work = AssertUnwindSafe(|| picture::hand_over(&device, &pictures, link));
+            let work =
+                AssertUnwindSafe(|| picture::hand_over(&device, &pictures, |it| link.show(it)));
             match panic::catch_unwind(work) {
                 Ok(Ok(())) => {}
                 Ok(Err(why)) => crash(link, why, shown()),
@@ -271,10 +272,11 @@ fn crash(link: &Link, why: Trouble, scene: Option<PathInProject>) -> ! {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use wrensmith_link::message::{Event, PathInProject, ReasonCode};
 
     use super::{BEVY, last_words};
+    pub(crate) use crate::start::graphics::tests::open_card;
     use crate::trouble::Trouble;
 
     #[test]

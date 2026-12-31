@@ -420,12 +420,10 @@ fn the_engine_ends_before_it_takes_all_memory() -> Outcome {
     assert_eq!(file, Some(scene("assets/a.bsn")));
     let reason = reason.ok_or("a reason")?;
     assert_eq!(reason.code, ReasonCode::MemoryFull);
-    // On a slow disk another file can still be read beside it.
-    let values: Vec<&str> = reason.values.iter().map(Text::as_str).collect();
-    assert!(
-        values.first() == Some(&LIMIT) && values.contains(&"assets/0.hungry"),
-        "{values:?}"
-    );
+    let mut values: Vec<&str> = reason.values.iter().map(Text::as_str).collect();
+    // On a slow disk the cube of this scene can still be read beside it.
+    values.retain(|value| !value.starts_with("assets/models/cube."));
+    assert_eq!(values, [LIMIT, "assets/0.hungry"]);
     starts_again(&running)
 }
 
