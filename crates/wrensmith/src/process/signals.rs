@@ -16,7 +16,7 @@ use signal_hook::iterator::Signals;
 use signal_hook::low_level::{emulate_default_handler, signal_name};
 use wrensmith_desktop::run::Run;
 
-use super::end::quit;
+use super::end::quit_for_the_system;
 use crate::tasks;
 
 /// How long the interface gets to end the app in its own way.
@@ -55,7 +55,7 @@ pub(super) fn listen(run: Option<Arc<Run>>, cx: &mut App) {
         if let Ok(signal) = asked.recv().await {
             let signal = signal_name(signal).unwrap_or("of another kind");
             tracing::info!("the app ends by the signal {signal}");
-            cx.update(quit);
+            cx.update(quit_for_the_system);
         }
     });
     tasks::keep(task, cx);
