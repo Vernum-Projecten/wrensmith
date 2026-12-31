@@ -65,6 +65,20 @@ fn a_file_that_changed_outside_is_read_again() -> Outcome {
     Ok(())
 }
 
+/// The thread looks at both changes before the engine takes the first one. The second look knows too little then, so
+/// another one has to come.
+#[test]
+fn two_changes_while_the_engine_is_busy_are_both_seen() -> Outcome {
+    let room = Room::with(TEXT)?;
+    let mut desk = room.start()?;
+    desk.work_for(LOOKS);
+    for size in [5, 6] {
+        room.write(door(size))?;
+        thread::sleep(LOOKS);
+    }
+    desk.wait("the newest text", |desk| desk.text() == door(6))
+}
+
 #[test]
 fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     let room = Room::with(TEXT)?;

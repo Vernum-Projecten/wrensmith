@@ -14,7 +14,7 @@ use wrensmith_link::message::{
 use wrensmith_scene::OpenScene;
 use wrensmith_scene::file::{Recovery, SaveSceneError};
 
-use super::{App, Outcome, Place, scene};
+use super::{App, Outcome, Place, scene, wait};
 use crate::room::Room;
 use crate::{DeskError, Unsaved};
 
@@ -478,6 +478,25 @@ fn a_late_look_at_a_file_does_not_undo_a_save() -> Outcome {
     assert_eq!(app.text(), door(2));
     assert_eq!(app.state()?, before);
     Ok(())
+}
+
+/// The thread looks at both changes before the desk takes the first one. The second look knows too little then, so
+/// another one has to come.
+#[test]
+fn two_changes_while_the_desk_is_busy_are_both_seen() -> Outcome {
+    // Longer than the thread needs to look at a file that rests.
+    const LOOKS: Duration = Duration::from_millis(1500);
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    thread::sleep(LOOKS);
+    let file = place.file();
+    app.look(move |_| {
+        for size in [5, 6] {
+            fs::write(&file, door(size)).expect("the file");
+            thread::sleep(LOOKS);
+        }
+    });
+    wait("the newest text", || Ok(app.text() == door(6)))
 }
 
 /// Our edits always give a scene. If one does not, the file has to stay, and the person has to know.
