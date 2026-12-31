@@ -12669,6 +12669,7 @@ dependencies = [
  "unicode-width",
  "url",
  "wrensmith_process",
+ "zeroize",
 ]
 
 [[package]]
