@@ -141,10 +141,9 @@ fn a_drag_turns_around_what_is_under_the_pointer() {
     table.hear(&[alt(false)]);
     table.rest();
     let after = table.eye();
-    assert!(
-        before.rotation.angle_between(after.rotation) > 0.2,
-        "{after:?}"
-    );
+    // Bevy turns it by 0.005 for each point of the way.
+    let turned = before.rotation.angle_between(after.rotation);
+    assert!((turned - 0.6).abs() < 1e-3, "{turned}: {after:?}");
     let distance = |eye: Vec3| eye.distance(corner);
     let (before, after) = (distance(before.translation), distance(after.translation));
     assert!((before - after).abs() < 1e-2, "{before} {after}");
@@ -175,8 +174,7 @@ fn the_middle_button_holds_the_scene_under_the_pointer() {
     let end = start + Vec2::new(150.0, -70.0);
     table.hear(&[to(start), button(Button::Middle, true)]);
     table.hear(&[to(end)]);
-    // Bevy smooths the way over some rounds.
-    table.rounds(20);
+    table.hold();
     let there = table.in_view(corner);
     assert!(there.distance(end) < 2.0, "{there} is not at {end}");
     table.hear(&[button(Button::Middle, false)]);

@@ -3,6 +3,9 @@
 
 //! A whole engine without a graphics card, with a scene in its view, for tests.
 
+use std::thread;
+use std::time::Duration;
+
 use bevy::app::App;
 use bevy::asset::Assets;
 use bevy::ecs::entity::Entity;
@@ -92,7 +95,7 @@ impl Table {
             if !round(&mut self.app) {
                 break;
             }
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            thread::sleep(Duration::from_millis(1));
         }
         assert!(rests(&mut self.app), "the view never rests");
     }
@@ -186,7 +189,19 @@ impl Table {
         camera.world_to_viewport(eye, place).expect("in the view")
     }
 
-    /// Presses a button at one place, goes to the next ones and releases it.
+    /// Lets the pointer stand still until Bevy has moved the camera by the whole way of the hand.
+    ///
+    /// NOTE: `PanOrbitCamera` of Bevy 0.20.1 spreads the way over 30 ms of the system's clock, which no
+    /// `TimeUpdateStrategy` changes. A button that goes up earlier drops the rest, and the camera goes on
+    /// with the speed of the last 60 ms.
+    pub(crate) fn hold(&mut self) {
+        for _ in 0..2 {
+            thread::sleep(Duration::from_millis(70));
+            self.rounds(1);
+        }
+    }
+
+    /// Presses a button at one place, goes to the next ones, holds still and releases it.
     pub(crate) fn drag(&mut self, with: Button, places: &[Vec2]) {
         let Some((first, others)) = places.split_first() else {
             return;
@@ -197,6 +212,7 @@ impl Table {
         for place in others {
             self.hear(&[to(*place)]);
         }
+        self.hold();
         self.hear(&[button(with, false)]);
         self.rounds(1);
     }
