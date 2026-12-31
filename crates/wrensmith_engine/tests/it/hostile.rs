@@ -5,6 +5,7 @@
 
 use std::fmt::Write as _;
 use std::fs::File;
+use std::ops::Deref;
 use std::time::{Duration, Instant};
 
 use wrensmith_link::app::{AskError, News};
@@ -14,21 +15,43 @@ use crate::ENGINE;
 use crate::app_side::{Outcome, Running, is_green, is_red, middle, start, view};
 use crate::project::{Project, TRANSFORM, flat_scene};
 
-/// Opens a project and its scene `assets/a.bsn`, and then one that has to work as before.
-fn open(project: &Project) -> Outcome<Running> {
+/// Opens a project with `assets/good.bsn`, which has to work as before after each harm.
+fn open(project: &Project) -> Outcome<Victim> {
     project.write("assets/good.bsn", flat_scene([0.0, 0.8, 0.0]))?;
     let running = start(ENGINE)?;
     running.engine.input(view(64, 64, 1.0));
     running.open(project)?;
-    Ok(running)
+    let usual = show_the_good_one(&running)?;
+    Ok(Victim { running, usual })
 }
 
-fn still_works(running: &Running) -> Outcome {
+/// An engine, and how long it took to show a good scene before anything happened.
+struct Victim {
+    running: Running,
+    usual: Duration,
+}
+
+impl Deref for Victim {
+    type Target = Running;
+
+    fn deref(&self) -> &Running {
+        &self.running
+    }
+}
+
+fn show_the_good_one(running: &Running) -> Outcome<Duration> {
     let began = Instant::now();
     running.load("assets/good.bsn")?;
     let input = running.engine.input(view(65, 65, 1.0));
     running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
-    assert!(began.elapsed() < Duration::from_secs(10), "it is slow now");
+    Ok(began.elapsed())
+}
+
+fn still_works(victim: &Victim) -> Outcome {
+    let took = show_the_good_one(victim)?;
+    // The first time was the longest, because the graphics card got ready.
+    let limit = victim.usual.max(Duration::from_secs(5)) * 2;
+    assert!(took < limit, "it is slow now: {took:?}");
     Ok(())
 }
 
@@ -156,8 +179,8 @@ fn a_model_that_goes_too_deep_is_refused() -> Outcome {
     running.load("assets/b.bsn")?;
     running.settle()?;
     let is_problem = |news: &News| matches!(news, News::Event(Event::Problem { .. }));
-    let mut news = std::iter::from_fn(|| running.news());
-    assert_eq!(news.find(is_problem), None);
+    let news = running.all_news()?;
+    assert_eq!(news.iter().find(|news| is_problem(news)), None);
     still_works(&running)
 }
 

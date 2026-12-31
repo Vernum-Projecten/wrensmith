@@ -41,9 +41,10 @@ to sign in to GitHub and GitLab.
    packages and unchanged. The owner chose this. GitHub asks for permission to use its logo,
    so that is settled before the first public release.
 
-10. **Git 2.34 is the oldest one** that we use, from November 2021. Ubuntu 22.04 has it. With an older one
-    the check of the computer says so and shows how to get a newer one, and no command runs. We held the tests
-    against 2.34.1 and 2.54.
+10. **Git 2.34 is the oldest one** that we use, from November 2021, because we held the tests against
+    2.34.1 and 2.54. Every system that we support has a newer one: 2.39.5 in the tools of Apple for
+    macOS 15, and 2.43 in Ubuntu 24.04. With one before 2.34 the check of the computer says so and shows how
+    to get a newer one, and no command runs.
 11. **The app does not touch the index of the user** before a commit is there. It commits from a copy, so a
     hook that says no changes nothing, and what somebody put into the index with another tool stays.
 12. **The app is stricter than Git** where Git loses work without a word. A merge and a rebase write
@@ -100,9 +101,11 @@ to sign in to GitHub and GitLab.
     - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
       and also after `git reset --hard`. The app makes such a commit by itself only when nothing was
       committed since Git looked last (`sequencer/abort-safety`, and `rewritten-list` in a rebase). It goes on
-      by itself when the commit is certainly there: made in the app, or by the same author at the same second
-      and after Git began with it. A title or an author alone proves nothing, because an AI tool can make
-      several commits in one second with one title.
+      by itself when the commit is certainly there: made in the app, or by the same author at the same second,
+      and committed in a later second than the one in which Git began with it. A title or an author alone
+      proves nothing, because an AI tool can make several commits in one second with one title. The time of
+      the log of `HEAD` proves nothing either, because `git reset --hard` writes a line there. We used it at
+      first, and the app then passed over a commit without a word.
     - In all other cases the app asks whether the step is done, and shows its commit
       (`Problem::IsItDone`). Making it a second time could undo what the person decided, and passing over it
       could lose it. So there is one more question after a commit in a terminal with a message of its own, and

@@ -7,7 +7,7 @@ use std::env;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
@@ -17,7 +17,7 @@ use wrensmith_link::message::{
 };
 
 use crate::ENGINE;
-use crate::app_side::{Outcome, Running, pixel, pointer, start, view};
+use crate::app_side::{Outcome, QUIET, Running, pixel, pointer, start, view};
 use crate::measure::save;
 use crate::project::{Project, deep_scene, place, scene, write_cube};
 
@@ -226,7 +226,7 @@ fn the_app_hears_what_the_mouse_did() -> Outcome {
     running.click(410.0, 200.0);
     running.settle()?;
     let mut heard = Vec::new();
-    while let Some(news) = running.news() {
+    for news in running.all_news()? {
         if let News::Event(Event::SelectionChanged { selection, .. }) = news {
             heard.push(selection.things.len());
         }
@@ -241,18 +241,25 @@ fn the_view_rests_with_every_tool() -> Outcome {
     let project = Project::new()?;
     let running = two_cubes(&project)?;
     running.select(SelectWhat::All, SelectHow::Only)?;
+    let rests = || -> Outcome {
+        running.settle()?;
+        // It has every picture now, so each one that still comes is one too many.
+        std::thread::sleep(QUIET);
+        assert!(running.engine.picture().is_none(), "nothing changed");
+        Ok(())
+    };
     for tool in [HandleTool::Move, HandleTool::Turn, HandleTool::Scale] {
         running.change(vec![ViewChange::Tool(tool)])?;
-        running.settle()?;
+        rests()?;
     }
     running.change(vec![ViewChange::Shading(Shading::Unlit)])?;
-    running.settle()?;
+    rests()?;
     if running.ask(ReadView {})?.has_wireframe {
         running.change(vec![ViewChange::Shading(Shading::Wireframe)])?;
-        running.settle()?;
+        rests()?;
     }
     running.look(CameraMove::Side(ViewSide::Top))?;
-    running.settle()?;
+    rests()?;
     Ok(())
 }
 
@@ -333,8 +340,6 @@ fn a_tool_is_ready_when_the_scene_is() -> Outcome {
     let running = two_cubes(&project)?;
     let news = || -> Outcome<Vec<String>> {
         running.settle()?;
-        // The log comes over another way than the pictures.
-        std::thread::sleep(Duration::from_millis(100));
         let lines = running.process.new_lines();
         let news = lines
             .iter()
@@ -355,8 +360,7 @@ fn a_tool_is_ready_when_the_scene_is() -> Outcome {
     Ok(())
 }
 
-/// What each tool and each way to show costs when it is used for the first time. Of a number above five
-/// seconds a fifth is the first picture, and the rest is `touch`, which waits to see that all is still.
+/// What each tool and each way to show costs when it is used for the first time, until the view is still.
 #[test]
 #[ignore = "it has nothing to fail for"]
 fn the_first_time_of_each_tool() -> Outcome {
@@ -366,8 +370,6 @@ fn the_first_time_of_each_tool() -> Outcome {
     let mut tell = |step: &str| -> Outcome {
         running.settle()?;
         let took = began.elapsed();
-        // The log comes over another way than the pictures.
-        std::thread::sleep(Duration::from_millis(100));
         let lines = running.process.new_lines();
         let after = |start| lines.iter().filter_map(move |line| line.split_once(start));
         let count = after("a new pipeline ").count();

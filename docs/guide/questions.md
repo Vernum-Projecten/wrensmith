@@ -27,6 +27,10 @@ No. The editor is complete without it.
 Windows, macOS and Linux, all three from the first release. Each change is
 checked on all three. The 3D view and the terminal were tried on macOS only so far.
 
+On Linux you need Ubuntu 24.04 or newer, or another Linux with glibc 2.39 or newer, such as Debian 13,
+Linux Mint 22, Fedora or openSUSE Leap 16. Ubuntu 22.04, Linux Mint 21, Debian 12 and openSUSE Leap 15.6
+are too old, and the download says so there. Each package is tried on Ubuntu 24.04 and 26.04.
+
 ## Can I make games for phones or consoles?
 
 Wrensmith itself builds for Windows, macOS and Linux. Your game is a Bevy project, so you can

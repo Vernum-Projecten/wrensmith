@@ -925,6 +925,9 @@ Read on 29 December 2026, for [ADR 0035](adr/0035-git-in-the-app.md). Nothing wa
 Read in the documentation of [Git 2.98.0](https://github.com/git/git/tree/v2.98.0/Documentation) and tried
 on 30 December 2026 on macOS, with Git 2.54.0 of Apple and with 2.34.1 that we built.
 
+- The oldest Git on a system that we support, read on 2026-12-31: the source of Apple has
+  [2.39.5](https://github.com/apple-oss-distributions/Git/blob/Git-154/src/git/GIT-VERSION-GEN) from October 2024
+  and 2.50.1 from September 2025, and Ubuntu 24.04 has [2.43.0](https://launchpad.net/ubuntu/noble/+source/git).
 - `status --porcelain=v2 -z` keeps its form for programs, and `GIT_OPTIONAL_LOCKS=0` keeps it from writing the
   index. <https://git-scm.com/docs/git-status> and <https://git-scm.com/docs/git>
 - A repository inside the project with `core.fsmonitor` had its program started by `status`, `diff-index -p`,
@@ -1360,7 +1363,17 @@ Read on 30 December 2026.
   A licence that it does not know stops the build of the site.
 - `cargo deny` checks the same licences and writes no texts, so it cannot replace this.
 - [Packaging](https://gpui-kit.com/docs/packaging/) of GPUI Kit asks for the notices in each
-  package. It names no tool. The installers can make their file with the same `about.toml`.
+  package. It names no tool. `scripts/licences.sh` makes one folder, and the site and every package take
+  it as it is.
+- It misses the library of Rust, which is in every program. Rust writes a page for it,
+  `share/doc/rust/COPYRIGHT-library.html` in the toolchain.
+- The AppImage holds `libxkbcommon` 1.6.0, `libxkbcommon-x11` and `libxcb-xkb` 1.15 of Ubuntu 24.04.
+  The texts are the `copyright` files of those packages, and `packaging/linux/package.sh` compares them.
+- The [runtime of AppImage](https://github.com/AppImage/type2-runtime/blob/20251108/LICENSE) 20251108
+  holds libfuse 3.15.0 (LGPL 2.1), squashfuse 0.5.2, musl, Zstandard, zlib and mimalloc. Its own list
+  leaves mimalloc out, and its `Makefile` names it.
+- `codesign --test-requirement` proves the certificate of Apple, the team and the ticket of the notary.
+  <https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements>
 - GPUI Kit 1.2.0 gives a right click on a tab to nobody (`dock/tab_panel.rs`). An element of our own
   in the tab would hear it, and then the tab has no name for a screen reader. So the button beside
   the tabs has that menu.
@@ -1379,22 +1392,118 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 
 ## Updates
 
-Read on 2026-12-29 for ADR 0030.
+Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
-- `gpui-updater-core` 0.5.0 (2026-12-29, MIT or Apache-2.0) checks minisign signatures of
+- `gpui-updater-core` 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
-  signature. It forbids unsafe code. Signatures are optional until they are required in its
-  settings. <https://github.com/AprilNEA/gpui-updater>
+  signature. Signatures are optional until they are required in its settings. It has one call with
+  `unsafe`, on Windows. AprilNEA made 83 of its changes, and a second person several repairs.
+  <https://github.com/AprilNEA/gpui-updater>
+  When it is asked for a check of the app inside a package, it opens the `.dmg` with `hdiutil` and has no
+  limit for the time.
+- `hdiutil attach` leaves `diskimages-helper` behind, which holds the image. When that one is ended, the
+  files of the image are gone. An image that is open already fails with "Resource busy". On 2026-12-30 a
+  few helpers hung for more than an hour on macOS 27.2, and each new `hdiutil attach` waited for minutes.
+- `tar` 0.4.47 (MIT or Apache-2.0, begun by Alex Crichton, now kept by the `composefs` project) and `flate2` 1.2.0 (MIT or
+  Apache-2.0, the `rust-lang` project, already in the app through pictures) unpack the update on macOS.
+  <https://docs.rs/tar/0.4.47/tar/> <https://docs.rs/flate2/1.2.0/flate2/>
+- `ureq` 3.6.1 (MIT or Apache-2.0, Martin Algesten) fetches the file about versions. The library brings
+  it anyway, and has no reader that says which system a package needs.
+  <https://docs.rs/ureq/3.6.1/ureq/>
+- `minisign` 0.11.0 (MIT, Frank Denis) makes the keys and signatures of the tests. Its usual kind of key is
+  SLH-DSA now, and `minisign-verify` 0.2.5 in the updater only reads Ed25519. So our keys are made as
+  Ed25519.
+  <https://docs.rs/minisign/0.11.0/minisign/>
 - `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
   takes the version from a JSON file without a signature.
   [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)
-- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files.
+- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files. Its MSI is
+  for all users (`ALLUSERS = 1`), and it fetches three tools for the AppImage without a hash.
   <https://github.com/crabnebula-dev/cargo-packager>
 - Velopack 1.2.161 (2026-09-29) checks the size and hash of a download.
   [Source](https://raw.githubusercontent.com/velopack/velopack/1.2.161/src/lib-rust/src/manager.rs)
+- The real programs, built on 2026-12-30 for release: the app is 33 MB on macOS and 57 MB on Linux,
+  and the engine 81 MB, 91 MB and 99 MB on macOS, Windows and Linux. Packed they are 41 to 61 MB.
+  - macOS: they use only libraries of the system.
+  - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
+  - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
+    Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+
+  | System | glibc | Mesa | |
+  | --- | --- | --- | --- |
+  | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Debian 13 | 2.41 | 25.0.7 | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
+  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
+  | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
+  | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
+
+  Ubuntu 22.04 gets its normal support until May 2027 on one page of its makers and until June 2027 on another.
+  <https://ubuntu.com/about/release-cycle>
+  <https://documentation.ubuntu.com/project/release-team/list-of-releases/>
+  <https://www.linuxmint.com/download_all.php> <https://deb.debian.org/debian/dists/>
+  <https://dl.fedoraproject.org/pub/fedora/linux/releases/>
+  <https://download.opensuse.org/distribution/leap/>
+- On Ubuntu 22.04 with the software driver of Mesa 23.2.1 the window of the real app opens and stays black,
+  from the AppImage and from the `.deb`. `vkcube` draws there, and the app draws on the newest Ubuntu of
+  GitHub. The log of the app names no error. An empty window of GPUI 0.3.0 is black too. The same app on the
+  same system draws on Wayland (sway), on X11 when the server offers no transparent windows
+  (`Xvfb -extension Composite`), and with Mesa 24.0.9 that we built there. So it is what the open pull
+  request for GPUI says: the software driver of Mesa before 24.0 draws nothing in a window that can be
+  transparent, and GPUI always asks for one on X11. Its author tried a real card
+  only on another system. Tried on 2026-12-30. <https://github.com/zed-industries/gpui/pull/848>
+- `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
+  with an error.
+- On a disk of FAT or exFAT macOS keeps the attributes of `X` in a file `._X` beside it. `codesign` seals
+  nothing there, and accepts an app that was sealed before. `renameatx_np` with `RENAME_SWAP` answers for two
+  folders with files "Directory not empty" on FAT before 27.2, "Operation not supported" on HFS+, exFAT and
+  FAT of 27.2, and swaps on APFS. Tried on macOS 15.8.3, 26.7.3 and 27.2 on 2026-12-30.
+- `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
+- Apple: an app that was signed while its Developer ID certificate was valid can be downloaded and
+  started after the certificate ends. An app with a certificate that was withdrawn can no longer be
+  installed, and does not start when it is installed.
+  <https://developer.apple.com/support/developer-id/>
+- `notarytool` takes a Team API key of App Store Connect. Individual keys do not work with it.
+  <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
+- `dmgbuild` 2.0.0 (2026-11-16, MIT) writes the window of a `.dmg` without Finder.
+  <https://github.com/dmgbuild/dmgbuild>
+- Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
+  then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
+- Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
+  between two files leaves one of each version, which we measured on 2026-12-30.
+  <https://jrsoftware.org/ishelp/topic_setupcmdline.htm>
+- An attestation of GitHub gives SLSA 1.0 build level 2. An immutable release locks its files and its tag.
+  <https://docs.github.com/en/actions/concepts/security/artifact-attestations>
+- WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7.0.1 is of 26 October
+  2026. Its [terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) ask a fee only from who uses it in
+  work that earns money and has 10,000 US dollars or more of revenue in a year. Everybody has to accept them,
+  also without a fee: `-acceptEula wix7`. <https://docs.firegiant.com/wix/osmf/> (2026-12-31)
+- Apple allows five Developer ID Application certificates for a team, and only its Account Holder makes one.
+  <https://developer.apple.com/help/account/certificates/create-developer-id-certificates/> (2026-12-31)
+- `notarytool` takes a password or a key of App Store Connect. Apple's page about the keys says that an
+  individual key does not work with it, and the manual of the tool says that it does. We use a Team Key, which
+  both allow. No page of Apple names the smallest role. In Apple's forum people report that Developer is
+  enough. <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
+  <https://developer.apple.com/forums/thread/133063> (2026-12-31)
+- minisign 2.0.1 makes SLH-DSA keys unless it gets `-E`. We signed a file with such a key and
+  `gpui-updater-release` 0.5.3, and minisign accepted it. <https://jedisct1.github.io/minisign/> (2026-12-31)
+- Windows Installer cannot check a cabinet inside an `.msi`. It checks the signature of a cabinet beside one, and
+  that needs a certificate. The hash in the table `MsiFileHash` only saves copying a file that is there already. So
+  the signature of the whole package has to do it (issue 31).
+  <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
+  deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
+- GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
+  before, no way to prevent it, and not what counts as activity. `gh workflow enable` turns one on again.
+  <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows> (2026-12-31)
 - GitHub's API allows 60 requests an hour for one address without a login.
   <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.
@@ -1531,8 +1640,71 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
   <https://github.com/sobotka/AgX/issues/20>, <https://github.com/MrLixm/AgXc/issues/29>.
 - `bevy_anti_alias` 0.20.1 holds the tables of SMAA with `smaa_luts`. The features for the tables of blue
   noise, of area lights and of `F_AB` (`stbn`, `ltc`, `dfg`) are off, so those are not in the engine.
+- `scripts/checks/notices.py` holds the page to the source of Bevy, GPUI and GPUI Kit, and writes the notices
+  in the files of all 804 libraries into one text for the page. It found work of others that
+  the page did not name: the W3C (names of keys and pointers), Tailwind Labs, David Koloski (`rkyv`),
+  Björn Ottosson (`ok_color.h`), Playdead and MJP (the smoothing over time), Morten S. Mikkelsen, the
+  Vulkan Samples and `dirs-sys` in Bevy. In GPUI and GPUI Kit it found Microsoft, Eric Lengyel, Brainium,
+  Martin Gallagher, Stephen M. Coakley, shadcn, Mike Bostock and arboard. `libm` and `petgraph` are named in words only, so we found those by reading. There can be more.
 - 96 libraries had a licence without the name of a holder. Apache-2.0 asks for no such name, and 74 of them offer
   it. Thirteen others have the real text in their repository or package. Nine name nobody there either.
+
+### Two parts without a clear licence (2026-12-31)
+
+[ADR 0050](adr/0050-parts-without-a-clear-licence.md) keeps both. An AI read these pages and is no lawyer.
+
+**The tables of AgX and Filmic**
+
+- The repositories of [AgX](https://github.com/sobotka/AgX), of
+  [the table that Bevy took](https://github.com/MrLixm/AgXc) and of
+  [Filmic](https://github.com/sobotka/filmic-blender) have no licence. People asked:
+  [AgX](https://github.com/sobotka/AgX/issues/20) (closed, without an answer),
+  [the table](https://github.com/MrLixm/AgXc/issues/29) (open) and
+  [Filmic](https://github.com/sobotka/filmic-blender/issues/20) (open). MrLixm answered that the original
+  names none on purpose, and that he could not say which part of his work is his alone.
+- [`CREDITS.md`](https://github.com/bevyengine/bevy/blob/v0.20.1/CREDITS.md) of Bevy 0.20.1 does not name
+  AgX. Its shader `tonemapping.wesl` names both makers, and is there without the feature too.
+- [Blender](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/colormanagement/config.ocio)
+  names Troy Sobotka for both, and Zijun Eary Zhou, Mark Faderbauer and Sakari Kapanen for its version of
+  AgX. It points to a file `ocio-license.txt`, which we did not find.
+- [Godot](https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/shaders/effects/tonemap.glsl)
+  and [Filament](https://github.com/google/filament/blob/main/filament/src/ToneMapper.cpp) calculate the
+  colours with numbers from [the program for Blender's table](https://github.com/EaryChow/AgX_LUT_Gen),
+  which has no licence either.
+  [three.js](https://github.com/mrdoob/three.js/blob/dev/src/renderers/shaders/ShaderChunk/tonemapping_pars_fragment.glsl.js)
+  follows Filament.
+
+**More work inside Bevy 0.20.1**
+
+- `sectional_color_grading` in `tonemapping.wesl` follows the
+  [compositor of Blender 4.2](https://github.com/blender/blender/blob/v4.2.0/source/blender/compositor/realtime_compositor/shaders/library/gpu_shader_compositor_color_correction.glsl),
+  a file under GPL-2.0-or-later: three parts with a border of 0.1, and then saturation, contrast, gain, lift and
+  gamma. Three things differ. Between dark and middle, Bevy 0.20.1 gives the rest to the light part and Blender
+  to the dark one, a fault that [Bevy repaired](https://github.com/bevyengine/bevy/pull/26477) on 2026-11-10.
+  Bevy has no mask, and it adds the exposure. Bevy has this since 0.14.0, and its
+  [pull request](https://github.com/bevyengine/bevy/pull/13121) says that the source of Blender was a
+  reference. Blender 2.64 of 2012 has the steps already. The line with gain, lift and gamma is the formula of
+  the [ASC CDL](https://en.wikipedia.org/wiki/ASC_CDL). We found no other source for the three parts.
+- [XeGTAO](https://github.com/GameTechDev/XeGTAO/blob/0d177ce06bfa642f64d8af4de1197ad1bcb862d4/Source/Rendering/Shaders/XeGTAO.h)
+  has the function for the Hilbert curve that `bevy_pbr` has too, under MIT, with the address
+  `shadertoy.com/view/3tB3z3`. The terms of Shadertoy did not open for us.
+- The letters of the gizmos are the [Hershey set](https://paulbourke.net/dataformats/hershey/), which that page
+  calls public domain.
+- The fog has formulas from Microsoft, [Catlike Coding](https://catlikecoding.com/unity/tutorials/license/), whose
+  code is under MIT-0, and iquilezles.org, which did not open. A ray and a triangle meet as in
+  a paper of 1997, after scratchapixel.com, which did not open either. These are formulas and methods.
+- The code for `parallax_mapping.wesl` comes from sunandblackcat.com. Its page has a copyright and no licence.
+
+**The descriptions of KDE**
+
+- `wayland-protocols-plasma` 0.3.12 says MIT. Of its descriptions 17 say LGPL-2.1-or-later, and others
+  MIT-CMU, BSD-3-Clause or MIT. `fullscreen-shell.xml` says nothing. GPUI 0.3.0 uses only `blur.xml`.
+- [Debian](https://metadata.ftp-master.debian.org/changelogs/main/r/rust-wayland-protocols-plasma/stable_copyright)
+  and [Fedora](https://src.fedoraproject.org/rpms/rust-wayland-protocols-plasma/blob/rawhide/f/rust-wayland-protocols-plasma.spec)
+  ship it, and name each licence.
+- About the same question for `wayland-protocols-misc`, a maintainer
+  [says](https://github.com/Smithay/wayland-rs/issues/796) that such a file is only read while building,
+  and that nothing of it is in the program. The issue is open.
 
 `serde_json` 1.0.157 (MIT or Apache-2.0, by the Serde project) makes our theme in the form of
 a theme file of GPUI Kit. The colours of code have private fields, so there is no other way to

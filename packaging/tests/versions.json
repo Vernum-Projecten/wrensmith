@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "app_id": "eu.wrensmith.Wrensmith",
+  "channel": "0.x",
+  "version": "0.10.0",
+  "published_at": "2027-03-01T09:30:00Z",
+  "expires": "2027-03-31T00:00:00Z",
+  "release_url": "https://github.com/Vernum-Projecten/wrensmith/releases/tag/v0.10.0",
+  "notes": "# 0.10.0, 1 March 2027\n\n## New\n- **Two**\n\n# 0.9.1, 14 February 2027\n\n## Repaired\n- One\n",
+  "assets": [
+    {
+      "name": "Wrensmith-0.10.0-macos-arm64.tar.gz",
+      "url": "https://github.com/Vernum-Projecten/wrensmith/releases/download/v0.10.0/Wrensmith-0.10.0-macos-arm64.tar.gz",
+      "os": "macos",
+      "arch": "aarch64",
+      "format": "tar.gz",
+      "size": 1000,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "signature": "one\n",
+      "minimum_os_version": "15.0"
+    },
+    {
+      "name": "Wrensmith-0.10.0-windows-x86_64.msi",
+      "url": "https://github.com/Vernum-Projecten/wrensmith/releases/download/v0.10.0/Wrensmith-0.10.0-windows-x86_64.msi",
+      "os": "windows",
+      "arch": "x86_64",
+      "format": "msi",
+      "size": 1001,
+      "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "signature": "two\n",
+      "minimum_os_version": "22000"
+    },
+    {
+      "name": "Wrensmith-0.10.0-linux-x86_64.AppImage",
+      "url": "https://github.com/Vernum-Projecten/wrensmith/releases/download/v0.10.0/Wrensmith-0.10.0-linux-x86_64.AppImage",
+      "os": "linux",
+      "arch": "x86_64",
+      "format": "appimage",
+      "size": 1002,
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "signature": "three\n",
+      "minimum_os_version": "2.39"
+    }
+  ]
+}

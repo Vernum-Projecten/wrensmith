@@ -1,0 +1,116 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Makes the .dmg and the update for macOS (ADR 0008, ADR 0047). It publishes nothing. Without the secrets it
+# works, and the name of the file says that it is not signed.
+name: macOS download
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # GitHub makes an environment that a job names and that is not there, without protection. This job
+  # names none, and the others wait for it.
+  protected:
+    name: protected
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # Reads who has to approve.
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Somebody has to approve a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          packaging/protected.sh --self-test
+          packaging/protected.sh release
+
+  # Code of others runs while this builds, so no secret is near.
+  build:
+    name: build
+    needs: protected
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-about@0.9.3
+      # Two builds of one commit name the same day: https://reproducible-builds.org/specs/source-date-epoch/
+      - name: Build
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
+          mkdir programs
+          cp target/release/wrensmith target/release/wrensmith_engine programs/
+          packaging/version.sh --check programs
+          scripts/licences.sh programs/licences
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-programs
+          path: programs
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: package
+    needs: [protected, build]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    # Holds the secrets, and the owner approves each use.
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-programs
+          path: programs
+      # Before the certificate comes, so that nothing is fetched while it is there.
+      - name: Tools
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh --self-test
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --require-hashes --no-deps -r packaging/macos/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Certificate and sign-in at Apple, when they are there
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: packaging/macos/keychain.sh make
+      - name: Package
+        run: packaging/macos/package.sh programs made
+      - name: Forget the certificate
+        if: always()
+        run: packaging/macos/keychain.sh delete
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-download
+          path: |
+            made/*.dmg
+            made/*.tar.gz
+          if-no-files-found: error
+          # Everybody can download it, and it is signed.
+          retention-days: 1

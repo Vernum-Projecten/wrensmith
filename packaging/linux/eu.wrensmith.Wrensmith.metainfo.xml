@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- What the software window of a Linux desktop shows:
+     https://www.freedesktop.org/software/appstream/docs/sect-Metadata-Application.html -->
+<component type="desktop-application">
+  <id>eu.wrensmith.Wrensmith</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Wrensmith</name>
+  <summary>Make games with Bevy, by hand and with your own AI</summary>
+  <developer id="eu.wrensmith">
+    <name>Wrensmith contributors</name>
+  </developer>
+  <description>
+    <p>
+      Wrensmith is an editor for games in Rust with the Bevy engine. You build scenes by hand, or let the
+      AI tool that you already use work inside the editor. Both use the same commands, and every step can
+      be undone.
+    </p>
+  </description>
+  <launchable type="desktop-id">eu.wrensmith.Wrensmith.desktop</launchable>
+  <url type="homepage">https://wrensmith.eu</url>
+  <url type="help">https://wrensmith.eu/docs/</url>
+  <url type="bugtracker">https://github.com/Vernum-Projecten/wrensmith/issues</url>
+  <url type="vcs-browser">https://github.com/Vernum-Projecten/wrensmith</url>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+  </categories>
+  <branding>
+    <color type="primary" scheme_preference="light">#dce9e6</color>
+    <color type="primary" scheme_preference="dark">#1d4a5c</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>wrensmith</binary>
+  </provides>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

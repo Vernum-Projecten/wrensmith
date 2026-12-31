@@ -1,0 +1,10 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Wrensmith
+Source: https://github.com/Vernum-Projecten/wrensmith
+Comment: The licences of the libraries, fonts and icons inside are in licences/index.html beside this file.
+
+Files: *
+Copyright: 2026 Wrensmith contributors
+License: MIT or Apache-2.0
+ The texts are in licences/LICENSE-MIT.txt and licences/LICENSE-APACHE.txt beside this file.
+ On Debian systems, the Apache License 2.0 is also in /usr/share/common-licenses/Apache-2.0.

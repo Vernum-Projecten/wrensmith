@@ -25,6 +25,8 @@ fn the_engine_does_not_start_for_a_folder_that_took_the_place(cx: &mut TestAppCo
     start(&desk, cx);
     let window = open_and_trust(&folder, cx);
     wait_words("island.bsn", cx);
+    // Cargo writes in the folder until then.
+    wait_work("The game is built", cx);
     let ours = folder.with_file_name("ours");
     move_folder(&folder, &ours, cx);
     write(&folder.join("assets/island.bsn"), "").unwrap();

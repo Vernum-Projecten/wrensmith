@@ -31,7 +31,7 @@ environment. The updater verifies a signature made with a separate key.
   them in a hardened macOS app may need an entitlement that weakens library
   checks. The preferred start is to leave runtime extensions off.
 - Releases start with the owner's personal Developer ID, decided on 2026-12-29.
-  The certificate of today ends on 2027-02-01, so a new one is needed by then.
+  Wrensmith has a certificate of its own since 2026-12-31 ([ADR 0047](0047-downloads-and-updates.md)).
   macOS shows that person's name. The plan is to move to an organisation account
   of Vernum Projecten B.V. later.
 - That move changes the signing identity. The updater therefore trusts its own
