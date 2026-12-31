@@ -7,9 +7,9 @@ use gpui_kit::base::LogicalStyledExt;
 use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::{ActiveTheme, Theme, h_flex, v_flex};
 use gpui_kit::{
-    AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, Image, InteractiveElement,
-    IntoElement, ParentElement, Render, SharedString, Styled, Subscription, Task, Window,
-    WindowBounds, WindowOptions, div, img, px, rems, size,
+    Action, AnyView, App, AppContext, Bounds, Context, Entity, FocusHandle, Image,
+    InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
+    Task, Window, WindowBounds, WindowOptions, div, img, px, rems, size,
 };
 
 use wrensmith_project::ProjectRoot;
@@ -266,6 +266,15 @@ fn put_window_buttons(_: &mut Window, _: &App) {}
 impl Render for MainWindow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let home = self.focus.clone();
+        let project = self.project.as_ref().map(|shown| shown.project.clone());
+        let workspace = match &self.body {
+            Body::Panels(workspace) => Some(workspace.clone()),
+            Body::Start(_) => None,
+        };
+        let why_not = move |action: &dyn Action, cx: &App| {
+            let of_project = project.as_ref().and_then(|it| it.read(cx).why_not(action));
+            of_project.or_else(|| workspace.as_ref()?.read(cx).why_not(action, cx))
+        };
         let window = sizes_window(closes_window(v_flex()))
             .key_context(WINDOW_CONTEXT)
             .track_focus(&self.focus)
@@ -278,7 +287,9 @@ impl Render for MainWindow {
                     cx.stop_propagation();
                 }
             })
-            .on_action(move |_: &OpenPalette, window, cx| palette::open(&home, window, cx));
+            .on_action(move |_: &OpenPalette, window, cx| {
+                palette::open(&home, why_not.clone(), window, cx);
+            });
         let top = self.bars.top(cx);
         let window = match &self.menu_bar {
             Some(bar) => window

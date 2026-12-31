@@ -96,7 +96,10 @@ fn the_arrow_keys_reach_a_grey_command(cx: &mut TestAppContext) {
         window.find_all_by_role(Role::ListBoxOption)[0].selected()
     });
     assert_eq!(selected.unwrap(), Some(true));
-    assert_eq!(listed(window, cx), ["Next tab, not possible now"]);
+    assert_eq!(
+        listed(window, cx),
+        ["Next tab, not possible now. Click in a panel first."]
+    );
 }
 
 #[gpui_kit::test]
@@ -286,7 +289,7 @@ fn every_command_is_in_it_once_with_its_place_and_keys(cx: &mut TestAppContext) 
         .update_window(window, |_, window, cx| {
             window.render_frame(cx);
             let before = window.focused(cx).unwrap();
-            let found: Vec<_> = entries(&before, window, cx)
+            let found: Vec<_> = entries(&before, &|_, _| None, window, cx)
                 .into_iter()
                 .map(|entry| (entry.name, entry.place, entry.keys.is_some()))
                 .collect();
@@ -323,9 +326,9 @@ fn what_cannot_run_now_is_grey_and_does_nothing(cx: &mut TestAppContext) {
         cx.update_window(window, |_, window, cx| {
             window.render_frame(cx);
             let before = window.focused(cx).unwrap();
-            let entries = entries(&before, window, cx);
+            let entries = entries(&before, &|_, _| None, window, cx);
             let entry = entries.iter().find(|it| it.action.partial_eq(action));
-            entry.unwrap().is_available
+            entry.unwrap().now.is_available
         })
         .unwrap()
     };

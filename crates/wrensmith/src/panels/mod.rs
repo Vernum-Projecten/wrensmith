@@ -27,6 +27,7 @@ use crate::menus::{self, MenuName};
 use crate::project::Project;
 use crate::projects;
 
+pub(crate) use commands::why_not;
 pub(crate) use commands::{
     CloseTab, FillWindow, FocusNext, FocusPrevious, Hide, MoveDown, MoveLeft, MoveRight,
     MoveToMiddle, Narrower, NextTab, PreviousTab, Shorter, Taller, Toggle, ToggleBottom,

@@ -78,7 +78,7 @@ check = true
 **The places of programs.** `"system"` stands for the one that a terminal finds. A path on Windows is
 easiest between single quotes: `git = 'C:\Tools\git.exe'`. A change counts from the next start of the
 program. When your file is not there or does not start, the app says which file it is and starts no
-other one. When it is another program, the page says so, and a build with it fails. If you choose a Cargo, the `rustc` beside it is used too.
+other one. When it is another program, the page says so, and a build with it makes no game. If you choose a Cargo, the `rustc` beside it is used too.
 
 **Shortcuts** stand in the table `[shortcuts]`, by the name of the command:
 
@@ -91,7 +91,11 @@ other one. When it is another program, the page says so, and a build with it fai
 
 A command that is not in the table has the keys of the app. An empty list means that it has none. The
 menus show the first keys of a list. The names stand between quotes. Only the commands that the settings
-window lists can have other keys. Another name stays in the file and changes nothing.
+window lists can have other keys. Another name changes nothing, also with good keys. The page Shortcuts
+shows its line and can take it out of the file. A command that only macOS has stays in the file, and the
+page says so on other systems.
+
+A setting or a shortcut that goes out of the file leaves every comment in its place.
 
 Keys that no keyboard has do not count, and neither do keys that type something, such as `a` or
 `shift-a`. On a Mac that includes `alt-l` and every other sign with Option alone, because Option types

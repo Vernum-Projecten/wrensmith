@@ -17,6 +17,7 @@
 
 mod files;
 mod level;
+mod lines;
 mod problem;
 mod program;
 pub(crate) mod projects;

@@ -24,6 +24,9 @@ const ENDING: Duration = Duration::from_secs(5);
 /// a cache for the compiler, can hold it open for ever.
 const REST: Duration = Duration::from_secs(2);
 
+/// How long the last line of Cargo can take on a very busy computer, after Cargo ended well.
+const LAST_LINE: Duration = Duration::from_secs(60);
+
 /// Does all the work of a build in threads of its own.
 pub(super) fn in_the_background(
     programs: &Arc<Programs>,
@@ -133,19 +136,24 @@ fn wait(running: &mut Running, manifest: &Path, game: &Game, shared: &Shared) ->
         }
     };
     shared.wait_for_the_outputs(REST);
-    // Another program can end well too, and then there is no game.
-    let ended_well = ended.is_some_and(wrensmith_process::Ended::went_well);
-    if ended_well && shared.is_built() {
-        let program = shared.program(
-            manifest,
-            game.default_program
-                .as_ref()
-                .map(|name| name.raw().as_str()),
-        );
-        Outcome::Succeeded { program }
-    } else if shared.must_stop() {
-        Outcome::Stopped
-    } else {
-        Outcome::Failed(shared.failure())
+    if !ended.is_some_and(wrensmith_process::Ended::went_well) {
+        return if shared.must_stop() {
+            Outcome::Stopped
+        } else {
+            Outcome::Failed(shared.failure())
+        };
+    }
+    match shared.last_line(LAST_LINE) {
+        Some(true) => Outcome::Succeeded {
+            program: shared.program(
+                manifest,
+                game.default_program
+                    .as_ref()
+                    .map(|name| name.raw().as_str()),
+            ),
+        },
+        Some(false) => Outcome::Failed(shared.failure()),
+        None if shared.must_stop() => Outcome::Stopped,
+        None => Outcome::Unheard,
     }
 }

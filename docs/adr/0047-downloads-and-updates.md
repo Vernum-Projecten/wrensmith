@@ -107,14 +107,29 @@ real app were tried on Ubuntu 24.04 and 26.04.
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
     one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
     certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
-    Windows `msiexec` works after the app has ended. When the app only ends, the library starts it. When it starts
-    again, a script of ours does. That starts `msiexec` with its whole path and in the folder of Windows, so nothing
-    in the folder of a project can take its place (T-18). It starts the app after every end of `msiexec`, also
-    after a 1603, and it holds no part of a path that a person chose, because `cmd` reads a script in the code page
-    of the computer.
+    Windows `msiexec` works after the app has ended, started by a script of ours. That names `msiexec` with its whole
+    path and works in the folder of Windows, so nothing in the folder of a project can take its place (T-18). It
+    starts the app after every end of `msiexec`, also after a 1603, and it holds no part of a path that a person
+    chose, because `cmd` reads a script in the code page of the computer. `wrensmith_process` lets it wait for the
+    end of the app without a window
+    ([`CREATE_NO_WINDOW`](https://learn.microsoft.com/en-us/windows/win32/procthread/process-creation-flags)). GPUI
+    0.3.0 starts a program for a restart with `Start-Process`, and a script then shows a black window.
 15. **The app that people have stays working when an update fails.** A test on each system holds that for
-    a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
-    well and does not start is not covered yet, and is an open point.
+    a full disk, a cut download, a killed app and a package that is damaged. A new version that
+    does not start on a computer has two answers:
+    - **Before:** the new version starts once beside the old one. The old app calls it with `--self-check`. It
+      starts its engine with `--version`, says its own version and ends, without a window or a project. When it
+      fails, takes more than two minutes or names another version, it never takes the place. On Windows `msiexec /a`
+      unpacks the `.msi` for that without installing it. This finds a missing library and a file that a scanner
+      took away. It does not try the graphics card. The files that it writes for the moment lie in a folder that
+      the old app names and removes. An AppImage mounts itself in the usual temporary folder, because AppArmor on
+      Ubuntu 26.04 refuses that beside an app in `/opt`.
+    - **After:** the first lines of `main` count the starts, and a window sets the count back. The third start
+      after two without a window shows a message of the system. It names the newest version when that can start on
+      this system, and offers the page of that release, or of the present one. The help keeps nobody out: when
+      nobody can be asked, such as on a Linux desktop without `zenity` and `kdialog`, the page opens and the app
+      starts. The app gives nobody an older version by itself, because on Windows that means removing the new one
+      first. The word `--self-check` and its answer never change, because every older version uses them.
 16. **The file manager can hand a folder to the app** (DSK-14). The app takes it since issue 239. On
     macOS and Ubuntu the installed package got a folder while it was closed and while it ran. Windows
     follows with the `.msi`. Wrensmith stands in the list, and the app
@@ -269,7 +284,7 @@ The table of tests at the end of that page:
 | A new version while work is unsaved | With issue 225 |
 | Two checks at once, or a release in between | Two checks are one, in the tests of the crate. The hash belongs to the version that was chosen |
 | A folder that cannot be written, a locked file, a bad seal, a package manager | Yes. The locked file was tried on Windows in the spike, the others in the tests of the crate |
-| A cut installation, a failed start, a way back | A cut installation was tried. A new version that does not start is an open point |
+| A cut installation, a failed start, a way back | A cut installation was tried. A new version starts once before it takes its place, and there is no way back by itself |
 
 ## Alternatives
 
@@ -312,6 +327,3 @@ The table of tests at the end of that page:
 On 31 December 2026 the owner chose WiX 7, a certificate for Wrensmith alone, and the two environments at
 GitHub. The safe copies of the two keys stand in the owner's password manager. `packaging/owner-keys.sh`
 made the keys and put them at GitHub, and [Releasing](../releasing.md) says how to renew them.
-
-Open is what the app does when a new version does not start
-([issue 261](https://github.com/Vernum-Projecten/wrensmith/issues/261)).

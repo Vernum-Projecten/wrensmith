@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use toml_edit::{DocumentMut, Item, Table, TableLike, Value, value};
 
+use super::lines::take_out;
 use super::projects::{self, ProjectFile};
 use super::setting::{Check, Layer, Setting, Settings};
 use super::{
@@ -173,8 +174,7 @@ impl SettingsFiles {
             let is_table = |item: &Item| item.is_table_like();
             if !adds && !settings.get(shortcuts::TABLE).is_some_and(is_table) {
                 // Something else stands there, and nobody wants a shortcut in it any more.
-                settings.remove(shortcuts::TABLE);
-                return Ok(());
+                return take_out(document, &[shortcuts::TABLE]);
             }
             let table = settings
                 .entry(shortcuts::TABLE)
@@ -182,10 +182,12 @@ impl SettingsFiles {
             let table = table.as_table_like_mut();
             let table = table.ok_or_else(|| shortcuts::TABLE.to_owned())?;
             for (command, value) in &changes {
-                match value {
-                    Some(value) => put_here(table, command, value),
-                    None => drop(table.remove(command)),
+                if let Some(value) = value {
+                    put_here(table, command, value);
                 }
+            }
+            for (command, _) in changes.iter().filter(|(_, value)| value.is_none()) {
+                take_out(document, &[shortcuts::TABLE, command])?;
             }
             Ok(())
         })
@@ -225,7 +227,7 @@ impl SettingsFiles {
         };
         self.change_file(place, value.is_some(), &|document| match value {
             Some(value) => put(document.as_table_mut(), &name, value),
-            None => take(document.as_table_mut(), &name),
+            None => take_out(document, &name.split('.').collect::<Vec<_>>()),
         })
     }
 
@@ -345,19 +347,5 @@ fn put_here(table: &mut dyn TableLike, name: &str, value: &Value) {
         None => {
             table.insert(name, Item::Value(value.clone()));
         }
-    }
-}
-
-fn take(table: &mut dyn TableLike, name: &str) -> Result<(), String> {
-    let Some((first, rest)) = name.split_once('.') else {
-        table.remove(name);
-        return Ok(());
-    };
-    match table.get_mut(first) {
-        None => Ok(()),
-        Some(inner) => take(
-            inner.as_table_like_mut().ok_or_else(|| first.to_owned())?,
-            rest,
-        ),
     }
 }

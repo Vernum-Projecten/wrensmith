@@ -35,5 +35,8 @@ wrensmith_project.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+wrensmith_test_disks.workspace = true
+
 [lints]
 workspace = true

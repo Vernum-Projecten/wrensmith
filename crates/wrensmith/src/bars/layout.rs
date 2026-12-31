@@ -12,6 +12,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::panels::Side;
+use crate::pieces::WithTip;
 use crate::theme::scaled;
 use crate::workspace::Workspace;
 
@@ -44,7 +45,7 @@ impl Render for LayoutMenu {
             .small()
             .accessibility_label(text.clone());
         let button = if is_narrow {
-            button.icon(IconName::LayoutDashboard).tooltip(text)
+            button.icon(IconName::LayoutDashboard).with_tip(text)
         } else {
             button.label(text).dropdown_caret(true).max_w(rems(20.))
         };
@@ -78,14 +79,13 @@ fn fill(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
     let menu = menu
         .separator()
         .menu(Text::new("menu.view.save_layout"), Box::new(Save))
-        .menu(Text::new("menu.view.reset_layout"), Box::new(Reset))
-        .menu_with_disabled(
-            Text::new("menu.view.delete_layout"),
-            Box::new(Delete),
-            now.is_none(),
-        )
-        .separator()
-        .label(Text::new("bar.panels"));
+        .menu(Text::new("menu.view.reset_layout"), Box::new(Reset));
+    // An item that cannot do anything now has no place here. The View menu has it, in grey.
+    let menu = match now {
+        Some(_) => menu.menu(Text::new("menu.view.delete_layout"), Box::new(Delete)),
+        None => menu,
+    };
+    let menu = menu.separator().label(Text::new("bar.panels"));
     // The menus of the app show the window in front, and this one shows its own window.
     let panels = workspace.read(cx).panels(cx).into_iter();
     let menu = panels.fold(menu, |menu, (toggle, name, is_seen)| {
@@ -99,9 +99,11 @@ fn fill(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
     ];
     sides.into_iter().fold(menu, |menu, (side, name)| {
         let state = workspace.read(cx).side_state(side, cx);
-        let Some(action) = side.toggle() else {
-            return menu;
-        };
-        menu.menu_with_check_and_disabled(name, state.checked, action, state.disabled)
+        match side.toggle() {
+            Some(action) if state.off.is_none() => {
+                menu.menu_with_check(name, state.checked, action)
+            }
+            _ => menu,
+        }
     })
 }

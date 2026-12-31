@@ -15,9 +15,10 @@ use super::arrange::scale;
 use super::slot::Slot;
 use super::slots::id;
 use super::tree::focused;
+use crate::language::Text;
 use crate::layouts::shape::{self, Arrangement};
 use crate::layouts::{self, Delete, Reset, Save, Use};
-use crate::menus::{self, Menus, State};
+use crate::menus::{self, Menus, Off, State};
 use crate::panels::documents::Open;
 use crate::panels::{
     FocusNext, FocusPrevious, Side, Toggle, ToggleBottom, ToggleLeftSide, ToggleRightSide,
@@ -345,13 +346,27 @@ impl Workspace {
         panels.collect()
     }
 
-    /// Returns how a menu shows a side: checked when it is open, and grey when it is empty.
+    /// Returns how a menu shows a side: checked when it is open, and off when it is empty.
     pub(crate) fn side_state(&self, side: Side, cx: &App) -> State {
         let has_panels = self.has_panels(side, cx);
         State {
             checked: has_panels && self.is_open(side, cx),
-            disabled: !has_panels,
+            off: (!has_panels).then_some(Off::LeftOut),
         }
+    }
+
+    /// Returns why a command can do nothing now in this window, when nobody can guess it.
+    pub(crate) fn why_not(&self, action: &dyn Action, cx: &App) -> Option<Text> {
+        if action.partial_eq(&Delete) {
+            let is_ours = self.name.is_none();
+            return is_ours.then(|| Text::new("layout.delete.which"));
+        }
+        let mut sides = Side::ALL.into_iter();
+        let side = sides.find(|side| {
+            let toggle = side.toggle();
+            toggle.is_some_and(|toggle| toggle.partial_eq(action))
+        })?;
+        (!self.has_panels(side, cx)).then(|| Text::new("menu.view.no_panel_there"))
     }
 
     /// Lets the menus say which panels and sides this window shows.
@@ -361,13 +376,7 @@ impl Workspace {
         }
         let mut marks: Vec<(Box<dyn Action>, State)> = Vec::new();
         for (toggle, _, checked) in self.panels(cx) {
-            marks.push((
-                Box::new(toggle),
-                State {
-                    checked,
-                    disabled: false,
-                },
-            ));
+            marks.push((Box::new(toggle), State { checked, off: None }));
         }
         for side in Side::ALL {
             let state = self.side_state(side, cx);
@@ -375,7 +384,7 @@ impl Workspace {
         }
         let without_name = State {
             checked: false,
-            disabled: self.name.is_none(),
+            off: self.name.is_none().then_some(Off::LeftOut),
         };
         marks.push((Box::new(Delete), without_name));
         marks.retain(|(action, state)| {

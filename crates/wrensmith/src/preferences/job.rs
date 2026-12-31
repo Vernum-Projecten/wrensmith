@@ -9,8 +9,8 @@ use std::path::PathBuf;
 use wrensmith_project::Stamp;
 use wrensmith_project::settings::SettingsFiles;
 
-use super::trouble::{self, Failure, Found, Reading};
-use super::values::{Edit, Values};
+use super::trouble::{self, Failure, Reading, Sorted};
+use super::values::Edit;
 use crate::saving::Inbox;
 
 pub(super) struct Files {
@@ -21,8 +21,7 @@ pub(super) struct Files {
 
 /// What one job did, and what the files say after it.
 pub(super) struct Round {
-    pub(super) values: Values,
-    pub(super) found: Vec<Found>,
+    pub(super) sorted: Sorted,
     pub(super) reading: Reading,
     pub(super) saved: Vec<Edit>,
     pub(super) failed: Vec<(Edit, Failure)>,
@@ -61,11 +60,10 @@ impl Files {
                     }
                 }
             }
-            let (values, found) = trouble::sort(&self.settings.read(None), &self.file());
-            let reading = Reading::of(&found, &self.file());
+            let sorted = trouble::sort(&self.settings.read(None), &self.file());
+            let reading = Reading::of(&sorted.found, &self.file());
             Round {
-                values,
-                found,
+                sorted,
                 reading,
                 saved,
                 failed,

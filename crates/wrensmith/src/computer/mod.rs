@@ -257,6 +257,14 @@ impl Row {
         )
     }
 
+    /// Whether it is a program that the person chose, and that is gone or does not start.
+    pub(crate) fn is_chosen_and_gone(&self) -> bool {
+        matches!(
+            self.state(),
+            Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(_)))
+        )
+    }
+
     fn is_fine(&self) -> bool {
         matches!(self.state(), Some(State::Found(_) | State::NotUsed))
     }

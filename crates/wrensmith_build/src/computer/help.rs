@@ -36,8 +36,15 @@ pub(super) const LINUX_PAGE: &str =
 
 pub(super) fn for_part(part: Part, state: &State, places: &Places) -> Vec<Help> {
     match (part, state) {
-        // It is there, so nobody has to get it.
-        (_, State::Unknown(WhyUnknown::DidNotStart(_) | WhyUnknown::TookTooLong)) => Vec::new(),
+        // It is there, so nobody has to get it. One that the person chose has no other in its place either.
+        (
+            _,
+            State::Unknown(
+                WhyUnknown::ChosenDoesNotStart(_)
+                | WhyUnknown::DidNotStart(_)
+                | WhyUnknown::TookTooLong,
+            ),
+        ) => Vec::new(),
         (Part::Rust, State::TooOld { .. }) => vec![RUST_NEWER, RUST_PAGE],
         (Part::Rust, State::Unknown(WhyUnknown::NoToolchain)) => vec![RUST_CHOOSE, RUST_PAGE],
         (Part::Rust, _) => match places.system {

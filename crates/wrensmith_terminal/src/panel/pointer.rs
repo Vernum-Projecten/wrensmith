@@ -112,7 +112,11 @@ impl TerminalPanel {
                     }
                 });
             }
-            MouseButton::Right => self.menu(event.position, window, cx),
+            MouseButton::Right => {
+                // The menu gets the focus on Linux, so this press may not take it back.
+                window.prevent_default();
+                self.menu(event.position, window, cx);
+            }
             #[cfg(target_os = "linux")]
             MouseButton::Middle => {
                 self.paste(cx.read_from_primary().and_then(|item| item.text()));

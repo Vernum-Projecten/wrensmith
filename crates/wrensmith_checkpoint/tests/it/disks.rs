@@ -17,6 +17,8 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use wrensmith_checkpoint::{Progress, Rule, Step, StoreError, WhyKept, Work};
+#[cfg(target_os = "macos")]
+use wrensmith_test_disks::{Disk, Kind};
 
 use crate::support::{Answer, World, asked, differences, link, quiet};
 
@@ -207,62 +209,17 @@ fn a_full_disk_does_not_stay_full() -> Answer {
     Ok(())
 }
 
-/// A disk in a project that a test can take away.
-#[cfg(target_os = "macos")]
-struct Disk {
-    image: PathBuf,
-    at: PathBuf,
-}
-
-#[cfg(target_os = "macos")]
-impl Disk {
-    #[expect(clippy::disallowed_types, reason = "only the system makes disks")]
-    fn tool(arguments: &[&std::ffi::OsStr]) -> Answer {
-        let done = std::process::Command::new("/usr/bin/hdiutil")
-            .args(arguments)
-            .output()?;
-        if done.status.success() {
-            Ok(())
-        } else {
-            Err(format!("{arguments:?}: {done:?}").into())
-        }
-    }
-
-    fn make(world: &World) -> Result<Self, Box<dyn std::error::Error>> {
-        let (image, at) = (world.path("disk.dmg"), world.game().join("disk"));
-        let start = ["create", "-size", "20m", "-fs", "APFS"].map(AsRef::as_ref);
-        Self::tool(&[&start[..], &[image.as_os_str()]].concat())?;
-        fs::create_dir_all(&at)?;
-        let disk = Self { image, at };
-        disk.connect()?;
-        Ok(disk)
-    }
-
-    fn connect(&self) -> Answer {
-        let start = ["attach", "-nobrowse", "-mountpoint"].map(AsRef::as_ref);
-        let places = [self.at.as_os_str(), self.image.as_os_str()];
-        Self::tool(&[&start[..], &places[..]].concat())
-    }
-
-    fn take_away(&self) -> Answer {
-        let words = ["detach", "-force"].map(AsRef::as_ref);
-        Self::tool(&[&words[..], &[self.at.as_os_str()]].concat())
-    }
-}
-
-#[cfg(target_os = "macos")]
-impl Drop for Disk {
-    fn drop(&mut self) {
-        let _gone = self.take_away();
-    }
-}
-
 /// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
 #[cfg(target_os = "macos")]
 fn stopped_with_a_held_file() -> Result<(Disk, World), Box<dyn std::error::Error>> {
     use std::io::Write as _;
     let world = World::new()?;
-    let disk = Disk::make(&world)?;
+    let disk = Disk::make(
+        Kind::Usual,
+        20,
+        &world.path("disk"),
+        &world.game().join("disk"),
+    )?;
     for text in ["first", "second"] {
         world.write("disk/a", text)?;
         world.write("disk/z", text)?;
