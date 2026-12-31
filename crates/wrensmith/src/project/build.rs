@@ -6,20 +6,21 @@
 //! `wrensmith_build` works in threads of its own. This looks ten times a second what it has to
 //! tell, and never waits for it.
 
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use gpui_kit::{App, Context, SharedString, SystemNotification};
 use wrensmith_build::{
     Build, BuildEvent, BuildMessage, Failure, NotStarted, Outcome, Progress, Weight,
 };
-use wrensmith_process::StartError;
+use wrensmith_process::{FindError, StartError};
 use wrensmith_project::Foreign;
 use wrensmith_project::trust::TrustEnded;
 
 use super::Project;
 use super::play::Playing;
 use crate::language::Text;
-use crate::{tasks, tools};
+use crate::{computer, tasks, tools};
 
 /// How often to look what the build has to tell.
 pub(super) const LOOK: Duration = Duration::from_millis(100);
@@ -58,6 +59,8 @@ pub(crate) enum Stage {
 pub(crate) struct Running {
     /// Dropping it stops the build.
     build: Build,
+    /// The Cargo that the person had chosen at the start, or nothing for the usual one.
+    pub(super) cargo: Option<PathBuf>,
     pub(crate) progress: Progress,
     pub(crate) since: Instant,
     pub(crate) is_stopping: bool,
@@ -144,6 +147,7 @@ impl Project {
                 let (Some(agreed), Some(game)) = (&this.agreed, &this.game) else {
                     return false;
                 };
+                let cargo = programs.as_ref().and_then(tools::chosen_cargo);
                 let build = programs.map(|programs| Build::start(&programs, &agreed.project, game));
                 this.stage = match build {
                     None => Stage::NotStarted(Why::NoPrograms),
@@ -151,6 +155,7 @@ impl Project {
                     Some(Ok(build)) => Stage::Building(Running {
                         progress: build.progress(),
                         build,
+                        cargo,
                         since: cx.background_executor().now(),
                         is_stopping: false,
                     }),
@@ -235,6 +240,16 @@ impl Project {
         matches!(self.stage, Stage::Building(_) | Stage::Checking)
     }
 
+    /// Whether a build or a game runs that started with another Cargo than this one. Nothing stands for
+    /// the usual one.
+    pub(crate) fn runs_with_another_cargo(&self, now: Option<&Path>) -> bool {
+        match &self.stage {
+            Stage::Building(running) => running.cargo.as_deref() != now,
+            Stage::Playing(playing) => playing.cargo.as_deref() != now,
+            _ => false,
+        }
+    }
+
     /// Ends a build or the game without waiting for it, because its answer is not needed any more.
     pub(super) fn let_go_of_the_build(&mut self) {
         self.work = None;
@@ -309,6 +324,9 @@ pub(super) fn why_not(why: NotStarted, cx: &mut App) -> Why {
     match why {
         NotStarted::TrustEnded(why) => Why::Trust(why),
         NotStarted::FolderGone => Why::FolderGone,
+        NotStarted::Cargo(StartError::Find(FindError::ChosenIsNoProgram(file))) => {
+            Why::Other(computer::chosen_does_not_start(&file))
+        }
         NotStarted::Cargo(StartError::Find(_)) => Why::NoCargo,
         NotStarted::Cargo(
             error @ (StartError::AppMoved | StartError::NotAsked | StartError::Closing),

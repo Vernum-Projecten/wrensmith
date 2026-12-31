@@ -6,10 +6,11 @@
 //! The loader of a game reads them, so a scene in a scene is here what it is in the game. Its first
 //! thing is the thing that names it. The others are no things of the document, as with a model.
 
+use std::any::TypeId;
 use std::collections::HashSet;
 
 use bevy::app::{App, SpawnScene};
-use bevy::asset::{AssetApp as _, AssetEvent, AssetId, AssetPath, AssetServer, Assets, Handle};
+use bevy::asset::{AssetApp as _, AssetEvent, AssetId, AssetPath, Assets, Handle};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::message::MessageCursor;
@@ -26,6 +27,7 @@ use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
 use crate::scene::open::show_again;
+use crate::scene::source::Loader;
 
 /// Another scene that a thing starts from.
 #[derive(Debug)]
@@ -41,7 +43,9 @@ pub(super) struct Base {
 pub(super) const MOST: usize = if cfg!(test) { 10_000 } else { 1_000_000 };
 
 pub(super) fn add_to(app: &mut App) {
-    let loader = BsnLoader::from_world(app.world_mut()).keep_unknown_lists();
+    let loader = BsnLoader::from_world(app.world_mut())
+        .keep_unknown_lists()
+        .stay_in_the_source();
     app.register_asset_loader(loader).add_systems(
         SpawnScene,
         follow_files
@@ -104,7 +108,10 @@ impl ShownScene {
         let (Some(path), Some(entity)) = (path_of(view), self.things.get(&view.id())) else {
             return Ok(());
         };
-        let file: Handle<ScenePatch> = world.resource::<AssetServer>().load(path.clone());
+        let files = Loader::of(world).now();
+        let file = files
+            .load(TypeId::of::<ScenePatch>(), path.clone())
+            .typed::<ScenePatch>();
         self.add_files(HashSet::from([file.id().untyped()]));
         drop(old);
         let patches = world.resource::<Assets<ScenePatch>>();

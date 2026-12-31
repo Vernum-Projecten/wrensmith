@@ -25,7 +25,7 @@ About is alone in its group, as [Apple asks](https://developer.apple.com/design/
 
 | Item | Shortcut | For | Phase |
 | --- | --- | --- | --- |
-| About Wrensmith | | Version, system and licences, to copy | 1 |
+| About Wrensmith | | Version, system and licences, to copy | 1, in the app |
 | Check for updates… | | Q-3, Q-7 | 1 |
 | Settings… | `Mod+,` | DSK-8 | 1 |
 | Services, Hide, Hide others, Show all | System | DSK-1 | 1 |
@@ -238,7 +238,7 @@ has "Start using Git…".
 | Website | | 1 |
 | Show the logs | Q-15 | 1 |
 | Check for updates… (Windows and Linux) | Q-3, Q-7 | 1 |
-| About Wrensmith (Windows and Linux) | Version, system and licences, to copy | 1 |
+| About Wrensmith (Windows and Linux) | Version, system and licences, to copy | 1, in the app |
 
 ## Keys of a part
 
@@ -250,6 +250,7 @@ same. The name is that of the key context in the code.
 | `Message` | `Escape` | Closes the message |
 | `NewProject` | `Escape` | Goes back to the projects without making one |
 | `AboutWindow` | `Escape` | Closes the About window |
+| `SettingsWindow` | `Escape` | Empties the search, or closes the editor settings |
 | `AlreadyOpen` | `Escape` | Closes the window that says that the app is open already |
 
 The arrow and page keys scroll long text beside the buttons of a message.
@@ -259,8 +260,12 @@ The arrow and page keys scroll long text beside the buttons of a message.
 A right-click menu holds what fits the thing under the pointer, and never an action that
 exists nowhere else (SCN-23).
 
+macOS and Windows show their own menu, and on Linux GPUI Kit draws it. One list fills this menu and
+that of the button beside the thing, so the keyboard reaches the same choices.
+
 | On | Items |
 | --- | --- |
+| A project in the start screen | Open, Show the folder, Remove from the list. In the app |
 | A thing in the scene | Focus, Duplicate, Group, Hide, Lock, Add a component, Ask about this, Open its code, Delete |
 | The empty scene | Paste, Add, Play from here, Reset the view |
 | A value in the inspector | Copy, Paste, Set back to the default, Ask about this |

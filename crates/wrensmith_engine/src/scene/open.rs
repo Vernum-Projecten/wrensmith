@@ -18,7 +18,10 @@ use wrensmith_scene::{Changes, Done, OpenScene, ThingId};
 
 use super::problems::Problems;
 use super::shown;
+use crate::gaze::{self, Kept};
 use crate::pace::Redraw;
+use crate::select::Selected;
+use crate::tools;
 
 /// The most things that one event names. After more, the app reads the scene again.
 const MOST_NAMED: usize = 10_000;
@@ -50,6 +53,8 @@ impl Opened {
     pub(crate) fn state(&self) -> SceneState {
         let number = |step: wrensmith_scene::StepId| StepNumber(step.number());
         let mut state = SceneState::new(self.scene.revision());
+        let things = self.scene.document().all_things().len();
+        state.things = u32::try_from(things).unwrap_or(u32::MAX);
         state.is_unsaved = self.scene.has_unsaved_edits();
         state.undo = self.scene.next_undo().map(number);
         state.redo = self.scene.next_redo().map(number);
@@ -70,6 +75,11 @@ impl Scenes {
 
     pub(crate) fn get(&self, scene: &PathInProject) -> Option<&Opened> {
         self.all.iter().find(|opened| opened.path == *scene)
+    }
+
+    /// Returns the scene in the view.
+    pub(crate) fn shown(&self) -> Option<&PathInProject> {
+        self.shown.as_ref()
     }
 
     /// Returns the scene of a file, by whatever name it is open.
@@ -153,6 +163,8 @@ pub(super) fn show_again(world: &mut World, things: &[ThingId]) {
 }
 
 fn put_in_view(world: &mut World, path: &PathInProject) {
+    tools::let_go(world);
+    gaze::keep(world);
     let old = world.resource_mut::<Scenes>().shown.replace(path.clone());
     if old.is_some() {
         shown::take(world);
@@ -162,13 +174,21 @@ fn put_in_view(world: &mut World, path: &PathInProject) {
             shown::show(world, path, opened.scene.document());
         }
     });
+    gaze::bring_back(world, path);
 }
 
 /// Closes a scene with its unsaved edits, and returns it.
 pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
     let mut scenes = world.resource_mut::<Scenes>();
     let at = scenes.all.iter().position(|opened| opened.path == *path)?;
+    let is_shown = scenes.shown.as_ref() == Some(path);
     let closed = scenes.all.remove(at);
+    if is_shown {
+        tools::let_go(world);
+    }
+    world.resource_mut::<Selected>().close(path);
+    world.resource_mut::<Kept>().close(path);
+    let mut scenes = world.resource_mut::<Scenes>();
     scenes
         .waiting
         .retain(|event| !matches!(event, Event::SceneChanged { scene, .. } if scene == path));
@@ -181,7 +201,10 @@ pub(crate) fn close(world: &mut World, path: &PathInProject) -> Option<Opened> {
 
 /// Closes every scene, and returns them.
 pub(crate) fn close_all(world: &mut World) -> Vec<Opened> {
+    tools::let_go(world);
     let old = std::mem::take(&mut *world.resource_mut::<Scenes>());
+    *world.resource_mut::<Selected>() = Selected::default();
+    *world.resource_mut::<Kept>() = Kept::default();
     if old.shown.is_some() {
         shown::take(world);
     }
@@ -211,6 +234,11 @@ pub(crate) fn edit<T, E>(
         if is_shown && !changes.is_empty() {
             shown::follow(world, path, opened.scene.document(), &changes);
             world.resource_mut::<Redraw>().ask();
+        }
+        if !changes.removed.is_empty() {
+            world
+                .resource_mut::<Selected>()
+                .forget(path, &changes.removed);
         }
         if is_different || !changes.is_empty() {
             scenes.tell_later(path, to_message(changes));

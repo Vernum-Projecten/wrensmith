@@ -15,7 +15,7 @@ use tempfile::TempDir;
 
 use super::{ByHand, LoaderSource, PLUGIN, Proposal, Wish, WriteProblem, propose};
 use crate::look::{Found, Game, look_at};
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 type Outcome<T = ()> = Result<T, Box<dyn Error>>;
 

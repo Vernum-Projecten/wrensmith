@@ -23,6 +23,7 @@ use crate::compile::{Base, Source};
 use crate::flat::Flat;
 use crate::left_out::{LeftOut, Why};
 use crate::size::TooLarge;
+use crate::values::Files;
 
 /// Files stand at most so deep inside each other.
 const DEEPEST: usize = 64;
@@ -33,6 +34,7 @@ pub struct BsnLoader {
     registry: AppTypeRegistry,
     server: AssetServer,
     keeps_unknown_lists: bool,
+    stays_in_the_source: bool,
 }
 
 impl BsnLoader {
@@ -43,6 +45,24 @@ impl BsnLoader {
     pub const fn keep_unknown_lists(mut self) -> Self {
         self.keeps_unknown_lists = true;
         self
+    }
+
+    /// Takes a path without a source as one in the source of its scene.
+    ///
+    /// In a game it is one of the usual files, as everywhere in Bevy. An editor gives each project a source of
+    /// its own.
+    #[must_use]
+    pub const fn stay_in_the_source(mut self) -> Self {
+        self.stays_in_the_source = true;
+        self
+    }
+
+    fn files_of(&self, scene: &AssetPath<'static>) -> Files {
+        if self.stays_in_the_source {
+            Files::in_source(self.server.clone(), scene.source().clone_owned())
+        } else {
+            Files::new(self.server.clone())
+        }
     }
 }
 
@@ -58,6 +78,7 @@ impl FromWorld for BsnLoader {
             registry: world.resource::<AppTypeRegistry>().clone(),
             server: world.resource::<AssetServer>().clone(),
             keeps_unknown_lists: false,
+            stays_in_the_source: false,
         }
     }
 }
@@ -104,7 +125,7 @@ impl AssetLoader for BsnLoader {
         let no_loader = self.kinds_without_loader().await;
         let flat = {
             let registry = self.registry.read();
-            Flat::of(&path, &sources, &registry, &self.server, no_loader)?
+            Flat::of(&path, &sources, &registry, self.files_of(&path), no_loader)?
         };
         tell(&path, &flat.left_out);
         Ok(ScenePatch {
@@ -161,7 +182,7 @@ impl BsnLoader {
                 let left_out = LeftOut {
                     file,
                     line,
-                    what: base.to_string(),
+                    what: self.files_of(&base).as_written(&base).to_string(),
                     why: Why::Scene(problem),
                 };
                 Source {
@@ -218,6 +239,7 @@ impl BsnLoader {
             path,
             text,
             &registry,
+            &self.files_of(path),
             self.keeps_unknown_lists,
         )?)
     }

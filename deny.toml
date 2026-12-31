@@ -36,6 +36,8 @@ exceptions = [
   { crate = "cbindgen", allow = ["MPL-2.0"] },
   { crate = "dwrote", allow = ["MPL-2.0"] },
   { crate = "option-ext", allow = ["MPL-2.0"] },
+  # Asks for less than Apache-2.0 alone. It comes on Windows with cap-std.
+  { crate = "winx", allow = ["Apache-2.0 WITH LLVM-exception"] },
 ]
 
 [bans]

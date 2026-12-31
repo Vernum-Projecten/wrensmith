@@ -33,6 +33,7 @@ use wrensmith_scene::{Changes, Document, PartView, ThingId};
 use super::Files;
 use super::files::name_of;
 use super::problems::Problems;
+use super::source::Loader;
 use crate::view::{self, Stand};
 use base::Base;
 use build::Builder;
@@ -72,6 +73,29 @@ impl ShownScene {
     pub(crate) fn contains(&self, thing: Entity, parents: &Query<&ChildOf>) -> bool {
         let top = parents.iter_ancestors(thing).last().unwrap_or(thing);
         self.entities.contains_key(&top)
+    }
+
+    /// Returns the thing of the scene that something in the world belongs to, such as a part of a
+    /// model.
+    pub(crate) fn thing_of(&self, entity: Entity, parents: &Query<&ChildOf>) -> Option<ThingId> {
+        let all = std::iter::once(entity).chain(parents.iter_ancestors(entity));
+        let mut things = all.filter_map(|entity| self.entities.get(&entity));
+        things.next().copied()
+    }
+
+    /// Returns what stands for a thing in the world.
+    pub(crate) fn entity_of(&self, thing: ThingId) -> Option<Entity> {
+        self.things.get(&thing).copied()
+    }
+
+    /// Returns everything in the world that stands for a thing.
+    pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
+        self.entities.keys().copied()
+    }
+
+    /// Whether something in the world stands for a thing itself.
+    pub(crate) fn is_thing(&self, entity: Entity) -> bool {
+        self.entities.contains_key(&entity)
     }
 
     fn add_files(&self, files: HashSet<UntypedAssetId>) {
@@ -136,8 +160,8 @@ pub(super) fn make_again(
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         know_relationships(world, &registry);
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let files = Loader::of(world).now();
+        let mut builder = Builder::new(&registry, &files, document);
         for thing in things {
             builder.make_anew(world, &mut shown, *thing);
         }
@@ -156,8 +180,8 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         know_relationships(world, &registry);
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let files = Loader::of(world).now();
+        let mut builder = Builder::new(&registry, &files, document);
         for thing in document.all_things() {
             builder.look_at(world, &shown, thing);
         }
@@ -205,8 +229,8 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         know_relationships(world, &registry);
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let files = Loader::of(world).now();
+        let mut builder = Builder::new(&registry, &files, document);
         shown.names.follow(document, changes);
         let new = changes.added.iter().chain(&changes.moved);
         let new: Vec<ThingId> = new.copied().collect();

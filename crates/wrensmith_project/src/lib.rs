@@ -22,9 +22,6 @@ mod kept;
 pub mod layout;
 pub mod loader;
 pub mod look;
-mod nearby;
-mod path;
-mod readable;
 pub mod recent;
 mod save;
 pub mod scenes;
@@ -37,11 +34,12 @@ pub use document::{BrokenReason, ChangeError, Changed};
 pub use folders::{Build, FolderError, Folders, Surroundings, System};
 pub use foreign::Foreign;
 pub use kept::ListError;
-pub use path::{PathError, ProjectPath, ProjectRoot};
-pub use readable::readable;
 pub use save::{
     Access, Links, SaveError, Saving, copy_to_new_file, create_private_folder, flush_file,
     flush_folder, move_folder, move_into_place, move_to_free_place, open_real_file, save, save_if,
-    swap,
+    save_in_project, swap,
 };
 pub use stamp::Stamp;
+pub use wrensmith_place::{
+    About, Kind, PathError, ProjectPath, ProjectRoot, WrongFolder, readable,
+};

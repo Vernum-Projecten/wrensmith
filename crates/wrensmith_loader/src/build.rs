@@ -308,7 +308,6 @@ pub(crate) fn point(
     entities: &[Option<Entity>],
     is_wanted: impl Fn(usize, TypeId) -> bool,
 ) {
-    let server = world.resource::<AssetServer>().clone();
     let find = |at: usize| entities.get(at).copied().flatten();
     for at in things {
         let thing = flat.things.get(at).into_iter();
@@ -316,7 +315,7 @@ pub(crate) fn point(
             if let FlatValue::Points = &component.value
                 && is_wanted(at, component.kind)
                 && let Some(entity) = find(at)
-                && let Some(value) = flat.make(registry, &server, component, &find, &mut Vec::new())
+                && let Some(value) = flat.make(registry, component, &find, &mut Vec::new())
             {
                 put(world, registry, entity, component, &*value);
             }

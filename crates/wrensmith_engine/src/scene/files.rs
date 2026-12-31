@@ -5,17 +5,15 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
-use bevy::app::{App, Plugin};
-use bevy::asset::io::{
-    AssetReader, AssetReaderError, AssetSourceBuilder, AssetSourceId, PathStream, Reader, VecReader,
-};
-use bevy::asset::{AssetApp as _, AssetPath};
+use bevy::asset::AssetPath;
+use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader, VecReader};
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
-use wrensmith_project::{PathError, ProjectRoot};
+use wrensmith_project::{Kind, PathError, ProjectPath, ProjectRoot};
 
 use super::limits::{Beyond, LARGEST_FILE, LARGEST_SCENE, read_at_most};
 use super::loading::{Content, Loading, Underway};
@@ -36,6 +34,8 @@ pub(crate) struct Files(Arc<Shared>);
 #[derive(Default)]
 struct Shared {
     project: RwLock<Option<ProjectRoot>>,
+    /// How many projects were opened.
+    turn: AtomicUsize,
     /// Lets the main loop come round when something was read.
     main_loop: OnceLock<Handle>,
     longest_side: OnceLock<u32>,
@@ -58,20 +58,17 @@ impl Neighbours<'_> {
         AssetPath::from_path(self.path).resolve_embed_str(name).ok()
     }
 
-    fn find(&self, name: &str) -> Option<PathBuf> {
+    fn find(&self, name: &str) -> Option<(ProjectPath, u64)> {
         let path = self.follow(name)?;
-        let place = self.files.find(path.path()).ok()?;
-        if !place.is_file() {
-            return None;
-        }
+        let found = self.files.measure(path.path()).ok()?;
         self.data.borrow_mut().insert(name_of(path.path()));
-        Some(place)
+        Some(found)
     }
 }
 
 impl Beside for Neighbours<'_> {
     fn size(&self, name: &str) -> Option<u64> {
-        Some(self.find(name)?.metadata().ok()?.len())
+        Some(self.find(name)?.1)
     }
 
     fn note_picture(&self, name: &str) {
@@ -80,12 +77,14 @@ impl Beside for Neighbours<'_> {
     }
 
     fn read(&self, name: &str) -> Option<Vec<u8>> {
-        read_at_most(&self.find(name)?, LARGEST_FILE, || {}).ok()
+        read_at_most(self.find(name)?.0.open().ok()?, LARGEST_FILE, || {}).ok()
     }
 }
 
 impl Files {
     pub(crate) fn open(&self, project: ProjectRoot) {
+        // Before the project, so that nothing of it is read for the one before.
+        self.0.turn.fetch_add(1, Ordering::SeqCst);
         self.set(Some(project));
     }
 
@@ -120,6 +119,11 @@ impl Files {
         }
     }
 
+    /// Returns the number of the project that was opened last.
+    pub(super) fn turn(&self) -> usize {
+        self.0.turn.load(Ordering::SeqCst)
+    }
+
     pub(crate) fn project(&self) -> Option<ProjectRoot> {
         let project = self.0.project.read();
         let project = project.unwrap_or_else(PoisonError::into_inner);
@@ -129,12 +133,12 @@ impl Files {
     /// Finds a file below `assets`, after every link in its path is followed.
     ///
     /// A path that leads out of the project is refused.
-    fn find(&self, path: &Path) -> Result<PathBuf, AssetReaderError> {
+    fn find(&self, path: &Path) -> Result<ProjectPath, AssetReaderError> {
         let missing = || AssetReaderError::NotFound(path.to_owned());
         let project = self.project().ok_or_else(missing)?;
         let place = project.resolve(Path::new(ASSETS).join(path));
         match place {
-            Ok(place) => Ok(place.absolute().to_owned()),
+            Ok(place) => Ok(place),
             Err(PathError::Lookup { source, .. }) => Err(source.into()),
             Err(error) => {
                 let refused = io::Error::new(io::ErrorKind::PermissionDenied, error);
@@ -144,12 +148,12 @@ impl Files {
     }
 
     /// Finds a file as [`Self::find`] does, and returns its size too.
-    fn measure(&self, path: &Path) -> Result<(PathBuf, u64), AssetReaderError> {
+    fn measure(&self, path: &Path) -> Result<(ProjectPath, u64), AssetReaderError> {
         let place = self.find(path)?;
-        let about = place.metadata().map_err(|error| not_there(error, path))?;
+        let about = place.about().map_err(|error| not_there(error, path))?;
         // A pipe or a device would let the reader wait for ever.
-        if about.is_file() {
-            Ok((place, about.len()))
+        if about.kind == Kind::File {
+            Ok((place, about.length))
         } else {
             Err(AssetReaderError::NotFound(path.to_owned()))
         }
@@ -164,7 +168,8 @@ impl Files {
         } else {
             LARGEST_FILE
         };
-        let bytes = read_at_most(&place, largest, moves);
+        let file = place.open();
+        let bytes = file.and_then(|file| read_at_most(file, largest, moves));
         let bytes = bytes.map_err(|error| not_there(error, path))?;
         let longest = self.longest_side();
         let beside = Neighbours {
@@ -304,16 +309,18 @@ impl AssetReader for Files {
         path: &'a Path,
     ) -> Result<Box<PathStream>, AssetReaderError> {
         let folder = self.find(path)?;
-        let entries = std::fs::read_dir(folder).map_err(|error| not_there(error, path))?;
-        let names: Vec<PathBuf> = entries
-            .filter_map(|entry| Some(path.join(entry.ok()?.file_name())))
+        let names = folder.names().map_err(|error| not_there(error, path))?;
+        let names: Vec<PathBuf> = names
+            .into_iter()
+            .map(|name| path.join(name))
             .filter(|path| !is_hidden_or_settings(path))
             .collect();
         Ok(Box::new(stream::iter(names)))
     }
 
     async fn is_directory<'a>(&'a self, path: &'a Path) -> Result<bool, AssetReaderError> {
-        Ok(self.find(path)?.is_dir())
+        let about = self.find(path)?.about();
+        Ok(about.is_ok_and(|about| about.kind == Kind::Folder))
     }
 }
 
@@ -324,21 +331,6 @@ fn is_hidden_or_settings(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("meta"));
     let name = path.file_name().unwrap_or_default();
     is_settings || name.as_encoded_bytes().starts_with(b".")
-}
-
-/// Bevy asks for its sources of files when it is built, and a project opens later. So the source
-/// stays, and looks up the project each time.
-pub(super) struct SourcePlugin(pub(super) Files);
-
-impl Plugin for SourcePlugin {
-    fn build(&self, app: &mut App) {
-        let files = self.0.clone();
-        let source = files.clone();
-        app.insert_resource(files).register_asset_source(
-            AssetSourceId::Default,
-            AssetSourceBuilder::new(move || Box::new(source.clone())),
-        );
-    }
 }
 
 #[cfg(test)]

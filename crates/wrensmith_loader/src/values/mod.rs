@@ -7,6 +7,7 @@
 //! fields and its default, so nothing here knows a type of its own but the numbers of a range.
 //! A value that the file leaves out keeps what is there, which is the default at first.
 
+mod files;
 mod leaf;
 #[cfg(test)]
 mod tests;
@@ -18,7 +19,7 @@ use std::any::TypeId;
 use std::collections::HashSet;
 use std::fmt;
 
-use bevy::asset::{AssetPath, AssetServer, ReflectHandle, UntypedAssetId, UntypedHandle};
+use bevy::asset::{AssetPath, ReflectHandle, UntypedAssetId, UntypedHandle};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::ecs::resource::IsResource;
@@ -33,6 +34,7 @@ use bevy::reflect::{
 };
 use wrensmith_bsn::{Fields, ListedValue, NamedValue, Path, Value, ValueKind};
 
+pub use files::Files;
 pub use texts::texts_in;
 pub use types::{find_type, split};
 pub use write::write;
@@ -46,7 +48,7 @@ pub type Misfit = String;
 /// Turns the values of a scene into those of Bevy.
 pub struct Maker<'a> {
     registry: &'a TypeRegistry,
-    server: &'a AssetServer,
+    loads: &'a Files,
     /// Finds a thing by the name behind `#`.
     find: &'a dyn Fn(&str) -> Option<Entity>,
     /// The files that the values name.
@@ -75,12 +77,12 @@ impl<'a> Maker<'a> {
     /// Starts one that knows the types of a game. `find` knows the things in the same file.
     pub fn new(
         registry: &'a TypeRegistry,
-        server: &'a AssetServer,
+        loads: &'a Files,
         find: &'a dyn Fn(&str) -> Option<Entity>,
     ) -> Self {
         Self {
             registry,
-            server,
+            loads,
             find,
             files: HashSet::new(),
             misfits: Vec::new(),
@@ -457,7 +459,7 @@ impl<'a> Maker<'a> {
                 self.not_loaded.push(path.clone().into_owned());
                 UntypedHandle::default_for_type(asset)
             } else {
-                let made = self.server.load_builder().load_erased(asset, file);
+                let made = self.loads.load(asset, file);
                 self.files.insert(made.id());
                 made
             }

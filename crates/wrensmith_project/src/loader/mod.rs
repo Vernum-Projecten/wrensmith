@@ -19,8 +19,8 @@ use semver::Version;
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, FileProblemKind};
 use crate::look::{Game, Support};
-use crate::path::ProjectRoot;
 use crate::save::{Access, SaveError, Saving, save_if};
+use wrensmith_place::ProjectRoot;
 
 /// The name of the crate.
 pub const CRATE: &str = "wrensmith_loader";

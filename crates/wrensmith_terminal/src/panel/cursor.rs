@@ -65,9 +65,14 @@ impl TerminalPanel {
         }));
     }
 
+    /// Says whether the person is in this terminal now.
+    pub(super) fn is_here(&self, window: &Window) -> bool {
+        self.focus.is_focused(window) && window.is_window_active()
+    }
+
     /// Tells the program about the focus, and forgets that it wanted attention.
     pub(super) fn focus_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let has_focus = self.focus.is_focused(window) && window.is_window_active();
+        let has_focus = self.is_here(window);
         self.send(Command::Focus(has_focus));
         if has_focus {
             self.rang = false;

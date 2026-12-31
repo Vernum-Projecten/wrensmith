@@ -18,18 +18,24 @@
 mod files;
 mod level;
 mod problem;
+mod program;
 pub(crate) mod projects;
 mod setting;
+mod shortcuts;
 #[cfg(test)]
 mod tests;
+mod text;
 mod value;
 
 pub use files::{SetError, SettingsFiles};
 pub use level::{Level, Place, Reach};
 pub use problem::{Kind, Problem, ProblemKind, ValueMark, ValueProblem};
+pub use program::{FullPath, ProgramPlace};
 pub use projects::{ProjectFile, ProjectFolder};
 use setting::Check;
 pub use setting::{Setting, Settings};
+pub use shortcuts::{Shortcut, Shortcuts, WrongShortcut};
+pub use text::ValueText;
 pub use value::{Contrast, Language, LanguageTag, TextSize, Theme};
 
 /// Light or dark, or as the system is.
@@ -87,5 +93,36 @@ pub const CHECK_FOR_UPDATES: Setting<bool> = Setting::new(
     |check| (*check).into(),
 );
 
+/// Which Git the app starts.
+///
+/// A project cannot set it, because a downloaded one could then run anything.
+pub const GIT: Setting<ProgramPlace> = Setting::new(
+    "programs.git",
+    Reach::UserOnly,
+    || ProgramPlace::System,
+    program::read,
+    |place| place.name().into(),
+);
+
+/// Which Cargo the app starts. The compiler beside it counts too.
+///
+/// A project cannot set it, because a downloaded one could then run anything.
+pub const CARGO: Setting<ProgramPlace> = Setting::new(
+    "programs.cargo",
+    Reach::UserOnly,
+    || ProgramPlace::System,
+    program::read,
+    |place| place.name().into(),
+);
+
 /// Every setting, to look through a file for problems.
-const ALL: [&dyn Check; 5] = [&THEME, &CONTRAST, &TEXT_SIZE, &LANGUAGE, &CHECK_FOR_UPDATES];
+const ALL: [&dyn Check; 8] = [
+    &THEME,
+    &CONTRAST,
+    &TEXT_SIZE,
+    &LANGUAGE,
+    &CHECK_FOR_UPDATES,
+    &GIT,
+    &CARGO,
+    &shortcuts::CheckShortcuts,
+];

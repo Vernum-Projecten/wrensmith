@@ -15,6 +15,8 @@ publish.workspace = true
 build = "build.rs"
 
 [dependencies]
+# Saves from an open folder, so that nothing lands in another one that takes its place.
+cap-std.workspace = true
 getrandom.workspace = true
 gix-config = { workspace = true, features = ["sha1"] }
 glob.workspace = true
@@ -29,6 +31,7 @@ sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 toml_edit.workspace = true
+wrensmith_place.workspace = true
 
 # `nix` says who the user is, and gives the name of another one. `rustix` has the second way of macOS
 # to flush a file, a move that writes over nothing, an exchange of two files in one step and a copy
@@ -36,6 +39,8 @@ toml_edit.workspace = true
 [target.'cfg(unix)'.dependencies]
 nix.workspace = true
 rustix.workspace = true
+# Says when a folder is not flushed, which Windows never does.
+tracing.workspace = true
 
 # It asks the disk whether it can exchange two files. Apple documents that question.
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -50,6 +55,7 @@ winsafe.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+wrensmith_test_disks.workspace = true
 
 [lints]
 workspace = true

@@ -10,9 +10,9 @@ use super::place::{self, PlaceProblem};
 use super::template::{INSTRUCTIONS, Template};
 use super::{NameError, ProjectName};
 use crate::loader::LoaderSource;
-use crate::path::{PathError, ProjectRoot};
 use crate::save::{Access, SaveError, move_folder, save};
 use crate::trust::id::{self, ProjectId};
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// The start of the name of a folder in which a project is being made.
 const UNFINISHED: &str = ".wrensmith-new-";

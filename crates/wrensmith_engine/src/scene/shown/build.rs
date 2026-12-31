@@ -7,7 +7,6 @@ use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use bevy::asset::AssetServer;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
@@ -19,7 +18,7 @@ use bevy::reflect::{PartialReflect, TypePath as _, TypeRegistration, TypeRegistr
 use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstanceSpawner};
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_loader::host::{self, LoadedScene};
-use wrensmith_loader::values::{Maker, find_type, is_part_of_a_thing};
+use wrensmith_loader::values::{Files, Maker, find_type, is_part_of_a_thing};
 use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId, ThingView};
 
@@ -29,7 +28,7 @@ use super::left_out::LeftOut;
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
     registry: &'a TypeRegistry,
-    server: &'a AssetServer,
+    files: &'a Files,
     document: &'a Document,
     pub(super) left_out: LeftOut,
 }
@@ -52,12 +51,12 @@ enum Wanted<'w> {
 impl<'a> Builder<'a> {
     pub(super) fn new(
         registry: &'a TypeRegistry,
-        server: &'a AssetServer,
+        files: &'a Files,
         document: &'a Document,
     ) -> Self {
         Self {
             registry,
-            server,
+            files,
             document,
             left_out: LeftOut::default(),
         }
@@ -295,11 +294,11 @@ impl<'a> Builder<'a> {
             names.borrow_mut().push(name.to_owned());
             shown.things.get(&shown.names.find(name)?).copied()
         };
-        let mut maker = Maker::new(self.registry, self.server, &find);
+        let mut maker = Maker::new(self.registry, self.files, &find);
         let base = shown.bases.get(&thing);
         let start = base.and_then(|base| {
             let scene = base.scene.as_ref()?;
-            scene.component(kind.type_id(), self.registry, self.server, &base.inside)
+            scene.component(kind.type_id(), self.registry, &base.inside)
         });
         let made = maker.component(kind, parts, start);
         shown.add_files(maker.files);

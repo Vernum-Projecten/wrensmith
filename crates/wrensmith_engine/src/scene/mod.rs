@@ -22,6 +22,7 @@ mod read;
 mod refused;
 mod shapes;
 mod shown;
+mod source;
 mod sprites;
 #[cfg(test)]
 mod tests;
@@ -40,17 +41,20 @@ pub(crate) use open::{
 };
 pub(crate) use problems::Problems;
 pub(crate) use read::{
-    describe, explain_mistake, explain_path, find, read, refuse_file, too_large,
+    describe, explain_mistake, find, read, refuse_file, refuse_folder, refuse_project, too_large,
 };
 pub(crate) use shown::ShownScene;
 pub(crate) use types::KnownTypes;
+
+use crate::gaze::Kept;
+use crate::select::Selected;
 
 pub(crate) struct ScenePlugin;
 
 impl ScenePlugin {
     /// Makes the files of the project the ones that Bevy loads. Add it before [`AssetPlugin`].
     pub(crate) const fn sources(files: Files) -> impl Plugin {
-        files::SourcePlugin(files)
+        source::SourcePlugin(files)
     }
 
     pub(crate) fn assets() -> AssetPlugin {
@@ -68,7 +72,10 @@ impl ScenePlugin {
 
 impl Plugin for ScenePlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Scenes>().init_resource::<ShownScene>();
+        app.init_resource::<Scenes>()
+            .init_resource::<ShownScene>()
+            .init_resource::<Selected>()
+            .init_resource::<Kept>();
         problems::add_to(app);
         refused::add_to(app);
         shapes::add_to(app);

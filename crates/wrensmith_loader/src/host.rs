@@ -10,7 +10,6 @@ use std::any::TypeId;
 use std::fmt;
 use std::sync::Arc;
 
-use bevy::asset::AssetServer;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
@@ -111,14 +110,12 @@ impl LoadedScene {
         &self,
         kind: TypeId,
         registry: &TypeRegistry,
-        server: &AssetServer,
         inside: &Inside,
     ) -> Option<Box<dyn PartialReflect>> {
         let components = &self.0.things.first()?.components;
         let component = components.iter().find(|component| component.kind == kind)?;
         let find = |at: usize| inside.entities.get(at).copied().flatten();
         let mut told_already = Vec::new();
-        self.0
-            .make(registry, server, component, &find, &mut told_already)
+        self.0.make(registry, component, &find, &mut told_already)
     }
 }

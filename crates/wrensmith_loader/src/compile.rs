@@ -6,7 +6,7 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use bevy::asset::AssetPath;
+use bevy::asset::{AssetPath, ParseAssetPathError};
 use bevy::ecs::name::Name;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::reflect::{TypeRegistration, TypeRegistry};
@@ -15,6 +15,7 @@ use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 use crate::left_out::{LeftOut, Why};
 use crate::relation::Relation;
 use crate::size::Size;
+use crate::values::Files;
 use crate::values::find_type;
 
 /// The things of a file. Each one stands behind the one that it is in.
@@ -78,6 +79,7 @@ impl Source {
         path: &AssetPath<'static>,
         text: &str,
         registry: &TypeRegistry,
+        files: &Files,
         keeps_unknown_lists: bool,
     ) -> Result<Self, Mistake> {
         let scene = wrensmith_bsn::read(text)?;
@@ -85,6 +87,7 @@ impl Source {
             path,
             lines: Lines::of(text),
             registry,
+            files,
             source: Self {
                 is_blank: text.trim().is_empty(),
                 ..Self::default()
@@ -139,10 +142,16 @@ struct Reader<'a> {
     path: &'a AssetPath<'static>,
     lines: Lines,
     registry: &'a TypeRegistry,
+    files: &'a Files,
     source: Source,
 }
 
 impl Reader<'_> {
+    fn path_of(&self, file: &str) -> Result<AssetPath<'static>, ParseAssetPathError> {
+        let path = AssetPath::try_parse(file)?;
+        Ok(self.files.whole(path.into_owned()))
+    }
+
     fn thing(&mut self, thing: &Thing<'_>, owner: Option<(usize, Relation)>) {
         let mut made = SourceThing {
             owner,
@@ -155,7 +164,7 @@ impl Reader<'_> {
                     made.marks.push(Arc::clone(&name));
                     made.name = Some(name);
                 }
-                PartKind::Scene { file, .. } => match AssetPath::try_parse(file) {
+                PartKind::Scene { file, .. } => match self.path_of(file) {
                     Ok(_) if made.base.is_some() => {
                         self.leave_out(part.start, file, Why::SecondScene);
                     }
@@ -168,7 +177,7 @@ impl Reader<'_> {
                     }
                     Ok(base) => {
                         made.base = Some(Base {
-                            path: base.into_owned(),
+                            path: base,
                             line: self.lines.at(part.start),
                         });
                     }

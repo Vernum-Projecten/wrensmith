@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
-use bevy::asset::{AssetPath, AssetServer};
+use bevy::asset::AssetPath;
 use bevy::ecs::entity::Entity;
 use bevy::reflect::{PartialReflect, TypeRegistry};
 use wrensmith_bsn::{Limits, PartKind, read_part};
@@ -18,7 +18,7 @@ use crate::left_out::{LeftOut, Why};
 use crate::loader::Sources;
 use crate::relation::Relation;
 use crate::size::{Size, TooLarge, check_depth};
-use crate::values::Maker;
+use crate::values::{Files, Maker};
 
 /// A scene. The first thing is the one that the game spawns, and each other one stands behind the
 /// one that it is in.
@@ -34,6 +34,8 @@ pub(crate) struct Flat {
     pub(crate) missing: Vec<AssetPath<'static>>,
     /// Nothing at all stands in its own file.
     pub(crate) is_blank: bool,
+    /// Loads the files that its values name.
+    loads: Files,
     /// The kinds of files that nothing in this program loads.
     no_loader: HashSet<TypeId>,
     pub(crate) size: Size,
@@ -93,7 +95,7 @@ impl Flat {
         path: &AssetPath<'static>,
         sources: &Sources,
         registry: &TypeRegistry,
-        server: &AssetServer,
+        files: Files,
         no_loader: HashSet<TypeId>,
     ) -> Result<Self, TooLarge> {
         let mut flat = Self {
@@ -101,6 +103,7 @@ impl Flat {
             things: vec![FlatThing::default()],
             marks: HashMap::new(),
             files: 0,
+            loads: files,
             left_out: Vec::new(),
             missing: Vec::new(),
             is_blank: sources.get(path).is_some_and(|source| source.is_blank),
@@ -118,18 +121,21 @@ impl Flat {
         flat.left_out.extend(left_out.cloned());
         let missing = sources.iter().filter(|(_, source)| source.is_missing);
         flat.missing = missing.map(|(path, _)| path.clone()).collect();
-        flat.make_values(registry, server);
+        flat.make_values(registry);
+        for left_out in &mut flat.left_out {
+            left_out.file = flat.loads.as_written(&left_out.file);
+        }
         Ok(flat)
     }
 
     /// Makes what can be made before the scene is spawned, and notes what does not fit.
-    fn make_values(&mut self, registry: &TypeRegistry, server: &AssetServer) {
+    fn make_values(&mut self, registry: &TypeRegistry) {
         let mut things = std::mem::take(&mut self.things);
         // The things have no entities yet, and any one shows whether the rest fits.
         let nobody = |_: usize| Some(Entity::PLACEHOLDER);
         for component in things.iter_mut().flat_map(|thing| &mut thing.components) {
             let mut left_out = Vec::new();
-            let made = self.make(registry, server, component, &nobody, &mut left_out);
+            let made = self.make(registry, component, &nobody, &mut left_out);
             self.left_out.append(&mut left_out);
             let mut parts = component.layers.iter().flat_map(|layer| &layer.parts);
             // A `#` in a text only costs a little time.
@@ -168,7 +174,6 @@ impl Flat {
     pub(crate) fn make(
         &self,
         registry: &TypeRegistry,
-        server: &AssetServer,
         component: &FlatComponent,
         find: &dyn Fn(usize) -> Option<Entity>,
         left_out: &mut Vec<LeftOut>,
@@ -185,7 +190,7 @@ impl Flat {
                     continue;
                 };
                 let what = path.type_path().into_owned();
-                let mut maker = Maker::new(registry, server, &find);
+                let mut maker = Maker::new(registry, &self.loads, &find);
                 maker.no_loader = Some(&self.no_loader);
                 made = maker.component(kind, &[(path, fields)], made);
                 left_out.extend(maker.not_loaded.into_iter().map(|file| LeftOut {

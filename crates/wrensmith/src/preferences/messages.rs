@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use gpui_kit::SharedString;
 use gpui_kit::component::notification::NotificationType;
+use wrensmith_project::Foreign;
 use wrensmith_project::settings::{Kind, ValueProblem};
 
 use super::trouble::{Failure, Found, Trouble};
@@ -101,9 +102,13 @@ fn line(found: &Found) -> Words {
     Rc::new(move || say(&trouble))
 }
 
-fn say(trouble: &Trouble) -> SharedString {
+pub(super) fn say(trouble: &Trouble) -> SharedString {
     match trouble {
         Trouble::Value(setting, reason, _) => needs(setting, *reason),
+        Trouble::Keys(command) => {
+            let command = Foreign::<String>::from(command.as_str()).to_string();
+            Text::new("settings.needs.keys").with(&[("command", &command)])
+        }
         Trouble::NoTexts(language) => {
             Text::new("settings.problem.no_texts").with(&[("language", language)])
         }
@@ -139,6 +144,7 @@ fn needs(setting: &str, reason: ValueProblem) -> SharedString {
             ("lowest", &lowest.to_string()),
             ("highest", &highest.to_string()),
         ]),
+        ValueProblem::NotAFullPath => Text::new("settings.needs.program").with(&own),
         ValueProblem::NotALanguage => Text::new("settings.needs.language").with(&own),
         ValueProblem::WrongKind(Kind::Switch) => Text::new("settings.needs.switch").with(&own),
         ValueProblem::WrongKind(Kind::WholeNumber) => {

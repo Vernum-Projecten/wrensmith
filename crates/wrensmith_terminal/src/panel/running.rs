@@ -104,7 +104,8 @@ impl TerminalPanel {
                 cx.emit(TerminalEvent::Quiet);
             }
             Happening::Bell => {
-                self.rang = true;
+                // Nobody has to be called to the terminal that they are in.
+                self.rang = !self.is_here(window);
                 cx.emit(TerminalEvent::Bell);
             }
             Happening::Copied { text, is_marked } => {

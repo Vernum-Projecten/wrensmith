@@ -19,6 +19,7 @@ alacritty_terminal = "0.26"
 async-channel = "2.5"
 base64 = "0.23.1"
 bevy = { version = "=0.20.1", default-features = false }
+cap-std = "4.0.3"
 cargo_metadata = "0.23.1"
 dhat = "0.3.3"
 embed-resource = "3.0.12"
@@ -45,6 +46,7 @@ notify = "9.0.1"
 objc2 = { version = "0.6.5", default-features = false }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAlert", "NSResponder"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSError", "NSString", "NSURL", "NSValue"] }
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }
 percent-encoding = "2.3.2"
 polling = "3.12"
 proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
@@ -85,9 +87,11 @@ wrensmith_console = { path = "crates/wrensmith_console" }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_link = { path = "crates/wrensmith_link" }
 wrensmith_loader = { path = "crates/wrensmith_loader" }
+wrensmith_place = { path = "crates/wrensmith_place" }
 wrensmith_process = { path = "crates/wrensmith_process" }
 wrensmith_project = { path = "crates/wrensmith_project" }
 wrensmith_scene = { path = "crates/wrensmith_scene" }
+wrensmith_test_disks = { path = "crates/wrensmith_test_disks" }
 
 # ADR 0011 has the reasons. `all` and `pedantic` warn here, and CI turns every
 # warning into a failure.

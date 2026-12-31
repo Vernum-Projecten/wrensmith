@@ -5,7 +5,10 @@
 
 use std::fs;
 
-use wrensmith_build::computer::{Checked, Help, Part, Places, State, WhyUnknown, check};
+use wrensmith_build::computer::{
+    Checked, Help, Part, Places, State, WhyUnknown, check, use_places,
+};
+use wrensmith_project::settings::{FullPath, ProgramPlace};
 use wrensmith_project::{System, bevy};
 
 use crate::support::{Answer, App};
@@ -110,6 +113,66 @@ fn what_cannot_be_checked_is_unknown() -> Answer {
         assert_eq!(checked.state, State::Unknown(why), "{says}");
         assert_ne!(checked.help, []);
     }
+    Ok(())
+}
+
+/// A person can choose any file, and many programs say a version.
+#[test]
+fn a_version_of_another_program_is_no_answer() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    computer.tool("tools/rustc", RUSTC)?;
+    for says in ["echo hello", "echo 'Python 3.14.0'", "echo 'rustc 1.101.0'"] {
+        computer.tool("tools/cargo", says)?;
+        computer.tool("tools/git", says)?;
+        for part in [Part::Rust, Part::Git] {
+            let strange = State::Unknown(WhyUnknown::StrangeAnswer);
+            assert_eq!(computer.state(part)?, strange, "{part:?}: {says}");
+        }
+    }
+    Ok(())
+}
+
+fn at(app: &App, name: &str) -> Result<ProgramPlace, Box<dyn std::error::Error>> {
+    let path = FullPath::new(&app.path(name)).ok_or("no full path")?;
+    Ok(ProgramPlace::At(path))
+}
+
+#[test]
+fn a_program_that_the_user_chose_is_the_only_one_that_counts() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    computer.tool("tools/git", "echo 'git version 2.54.0'")?;
+    computer.tool("tools/cargo", "echo 'cargo 1.101.0'")?;
+    computer.tool("tools/rustc", RUSTC)?;
+    computer.tool("mine/git", "echo 'git version 2.60.0'")?;
+    computer.tool("mine/cargo", "echo 'cargo 1.102.0'")?;
+    computer.tool("mine/rustc", &RUSTC.replace("1.101.0", "1.102.0"))?;
+    let programs = computer.app.open()?;
+    let state = |part| check(&programs, &computer.places, part).state;
+    assert_eq!(state(Part::Git), found("2.54.0"));
+    use_places(
+        &programs,
+        &at(&computer.app, "mine/git")?,
+        &at(&computer.app, "mine/cargo")?,
+    );
+    assert_eq!(state(Part::Git), found("2.60.0"));
+    assert_eq!(state(Part::Rust), found("1.102.0"));
+
+    // One is not there, and the system does not start the other.
+    let broken = computer.app.path("broken/cargo");
+    computer.tool("broken/cargo", "")?;
+    fs::write(&broken, "#!/no/such/shell\n")?;
+    use_places(
+        &programs,
+        &at(&computer.app, "gone/git")?,
+        &at(&computer.app, "broken/cargo")?,
+    );
+    let gone = |place| State::Unknown(WhyUnknown::ChosenDoesNotStart(place));
+    assert_eq!(state(Part::Git), gone(computer.app.path("gone/git")));
+    assert_eq!(state(Part::Rust), gone(broken));
+
+    use_places(&programs, &ProgramPlace::System, &ProgramPlace::System);
+    assert_eq!(state(Part::Git), found("2.54.0"));
+    assert_eq!(state(Part::Rust), found("1.101.0"));
     Ok(())
 }
 

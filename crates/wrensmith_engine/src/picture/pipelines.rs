@@ -1,11 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use bevy::ecs::resource::Resource;
-use bevy::render::render_resource::{CachedPipelineState, PipelineCache, PipelineDescriptor};
-use tracing::{error, info};
+use bevy::render::render_resource::{
+    CachedPipeline, CachedPipelineState, PipelineCache, PipelineDescriptor,
+};
+use tracing::{debug, error, info};
 
 /// How long a picture may wait for its pipelines. After that the app gets what there is.
 const LONGEST: Duration = Duration::from_secs(2);
@@ -18,6 +21,8 @@ const LONGEST: Duration = Duration::from_secs(2);
 pub(crate) struct Pipelines {
     /// Since when a picture is not complete.
     since: Option<Instant>,
+    /// The ones that others make, and since when.
+    making: BTreeMap<usize, Instant>,
     /// How many pipelines were looked at for mistakes.
     looked_at: usize,
     told: bool,
@@ -51,6 +56,7 @@ impl Pipelines {
         let making = waiting_for()
             .filter(|pipeline| matches!(pipeline.state, CachedPipelineState::Creating(_)))
             .count();
+        self.note_ready(&all, now);
         let progress = self.judge(waiting, making, now);
         if progress == Progress::Late && !self.told {
             self.told = true;
@@ -60,6 +66,25 @@ impl Pipelines {
             info!(waiting, making, ?names, "the pipelines take long");
         }
         progress
+    }
+
+    /// Writes down how long each one took that another thread made.
+    fn note_ready(&mut self, all: &[&CachedPipeline], now: Instant) {
+        let states = all.iter().enumerate();
+        let making = states
+            .filter(|(_, pipeline)| matches!(pipeline.state, CachedPipelineState::Creating(_)));
+        for (id, _) in making.clone() {
+            self.making.entry(id).or_insert(now);
+        }
+        let making: BTreeSet<_> = making.map(|(id, _)| id).collect();
+        self.making.retain(|id, since| {
+            let is_ready = !making.contains(id);
+            if is_ready && let Some(pipeline) = all.get(*id) {
+                let name = name(&pipeline.descriptor);
+                debug!(name, took = ?now.duration_since(*since), "a pipeline is ready");
+            }
+            !is_ready
+        });
     }
 
     fn judge(&mut self, waiting: usize, making: usize, now: Instant) -> Progress {
@@ -91,6 +116,7 @@ impl Pipelines {
     fn find_mistakes(&mut self, cache: &PipelineCache) {
         for pipeline in cache.pipelines().skip(self.looked_at) {
             self.looked_at = self.looked_at.saturating_add(1);
+            debug!(name = name(&pipeline.descriptor), "a new pipeline");
             if let CachedPipelineState::Err(problem) = &pipeline.state {
                 error!(name = name(&pipeline.descriptor), %problem, "a pipeline is refused");
             }

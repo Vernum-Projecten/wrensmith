@@ -20,10 +20,11 @@ use wrensmith_link::Invitation;
 use wrensmith_link::app::{AskError, Door, Engine, Expected, News, Pulse};
 use wrensmith_link::engine::{Abilities, FromApp, Introduction, Link};
 use wrensmith_link::message::{
-    EditScene, Event, KeepWork, LoadScene, LookAtScene, OpenProject, PathInProject, ProjectFolder,
-    Question, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneState,
-    UnsavedEdits, WorkFolder,
+    EditScene, Event, FolderFound, KeepWork, LoadScene, LookAtScene, OpenProject, PathInProject,
+    ProjectFolder, Question, SceneAuthor, SceneChanges, SceneCommand, SceneEdit, SceneEdited,
+    SceneState, UnsavedEdits, WorkFolder,
 };
+use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 use wrensmith_scene::file::Recovery;
 
@@ -138,7 +139,8 @@ impl Room {
         let folder = WorkFolder::new(self.work())?;
         desk.ask(KeepWork { folder })?;
         let project = ProjectRoot::open(self.folder.path().join("game"))?;
-        let folder = ProjectFolder::from(&project);
+        let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
+        let folder = ProjectFolder::new(project.folder(), mark)?;
         desk.ask(OpenProject {
             folder,
             unsaved: UnsavedEdits::Keep,
@@ -263,6 +265,18 @@ impl Desk {
             _ => None,
         });
         changes.collect()
+    }
+
+    /// Returns what the app heard about the folder since the last call.
+    pub(crate) fn found(&mut self) -> Vec<FolderFound> {
+        self.round();
+        self.round();
+        let heard = std::mem::take(&mut self.heard).into_iter();
+        let found = heard.filter_map(|event| match event {
+            Event::FolderMissing { found } => Some(found),
+            _ => None,
+        });
+        found.collect()
     }
 
     /// Returns the problems that the app heard of since the last call.

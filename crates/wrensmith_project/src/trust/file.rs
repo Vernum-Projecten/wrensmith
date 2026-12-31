@@ -2,27 +2,29 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::Duration;
 
 use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table, value};
 
+use super::book::Book;
 use super::git::GitRefuses;
 use super::id::{self, FoundId, ProjectId};
-use super::identity;
 use super::proof::{Answers, TrustedGit, TrustedProject};
 use super::question::{OwnFolders, TrustQuestion};
+use super::{FolderMark, FolderNow};
 use crate::Foreign;
 use crate::create::Created;
-use crate::document::{self, ChangeError, Changed};
+use crate::document::{ChangeError, Changed};
 use crate::folders::Folders;
-use crate::kept::{self, FIRST, ListError};
+use crate::kept::ListError;
 use crate::look;
-use crate::path::{PathError, ProjectRoot};
-use crate::save::{Access, ChangeLock, StillHeld};
+use crate::save::ChangeLock;
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// The list of trusted projects in the file, with the last answer at the end.
 const PROJECTS: &str = "project";
+
+/// The mark of the folder in an entry. Without it the answers are about no folder.
+pub(super) const FOLDER: &str = "folder_id";
 
 /// The answers about this many projects are kept.
 const MOST: usize = 1_000;
@@ -85,6 +87,10 @@ pub enum AskBecause {
     Unreadable,
     /// The project names other programs than at each earlier answer.
     ProgramsChanged,
+    /// The disk was away since the answer, or it is another one, and it says too little about itself to know.
+    /// Right after it was connected that can be so for a moment only, and then the next look is right.
+    /// [`TrustQuestion::answer_lasts`] says so before each answer.
+    DiskWasAway,
 }
 
 /// What came of the answer of the user.
@@ -95,7 +101,8 @@ pub struct Granted {
     pub project: TrustedProject,
     /// Whether Git may run in it too, because the question showed its settings as well.
     pub git: GitTrust,
-    /// Whether the answer was kept. Otherwise the app asks again next time, so tell the user.
+    /// Whether the answer was kept. Otherwise the app asks again next time, so tell the user. For
+    /// [`AnswerLasts::UntilTheDiskGoes`](super::AnswerLasts::UntilTheDiskGoes) it is kept until the app ends, and the question has said so.
     pub remembered: Result<Changed, NotRemembered>,
 }
 
@@ -116,6 +123,9 @@ pub enum CannotTrust {
     /// the project opens as files.
     #[error("a file that names programs cannot be read")]
     Unreadable,
+    /// Nothing tells the folder apart from another one on this disk.
+    #[error("the disk says too little to know the folder again")]
+    NothingTellsItApart,
     /// Git itself does not work in this repository. [`TrustQuestion::git_refuses`] says why.
     #[error("Git does not work in this repository")]
     GitRefuses,
@@ -163,7 +173,9 @@ pub enum NoId {
 /// files, so make them in a background task.
 #[derive(Debug)]
 pub struct TrustFile {
-    path: PathBuf,
+    file: Book,
+    /// Answers that end with the app. They are in no file.
+    now: Book,
     lock: ChangeLock,
 }
 
@@ -171,7 +183,7 @@ pub struct TrustFile {
 #[derive(Debug, Default)]
 pub(super) struct Entry {
     id: Option<String>,
-    pub(super) folder: Option<String>,
+    pub(super) folder: Option<FolderMark>,
     /// Everything that the user agreed to, with the last answer at the end.
     pub(super) programs: Vec<String>,
     pub(super) git: Vec<String>,
@@ -183,7 +195,8 @@ impl TrustFile {
     #[must_use]
     pub fn new(folders: &Folders) -> Self {
         Self {
-            path: folders.data().join("trust.toml"),
+            file: Book::File(folders.data().join("trust.toml")),
+            now: Book::until_the_app_ends(),
             lock: ChangeLock::new(folders, "trust"),
         }
     }
@@ -194,29 +207,66 @@ impl TrustFile {
     ///
     /// Returns an error when the file cannot be used. Then show the question.
     pub fn look_up(&self, question: &TrustQuestion) -> Result<Trust, ListError> {
-        let Some(document) = kept::read(&self.path, FIRST)? else {
-            return Ok(Trust::Ask(AskBecause::NeverAsked));
-        };
-        let entry = name(&question.root).and_then(|name| find(&document, &name));
-        let Some(entry) = entry else {
-            return Ok(Trust::Ask(AskBecause::NeverAsked));
+        let book = self.book(question.folder.as_ref());
+        let document = book.read()?;
+        let name = book.name(&question.root);
+        let Some(entry) = document.zip(name).and_then(|(all, name)| find(&all, &name)) else {
+            return Ok(Trust::Ask(self.when_nothing_is_known(question)));
         };
         if !entry.is_about(question) {
-            return Ok(Trust::Ask(AskBecause::AnotherProject));
+            let is_here = |then: &FolderMark| {
+                let now = question.folder.as_ref();
+                now.is_some_and(|now| now.has_the_connection_of(then))
+            };
+            let is_kept = matches!(book, Book::File(_));
+            let is_here = is_kept || entry.folder.as_ref().is_some_and(is_here);
+            if is_here || !entry.is_the_project(question) {
+                return Ok(Trust::Ask(AskBecause::AnotherProject));
+            }
+            // This disk is another one, or it was away. So an answer in another window ends too. A question
+            // from before the last answer says nothing about that one.
+            let is_now = |now: &FolderMark| now.now(question.root.folder()) == FolderNow::Same;
+            if let Some(then) = entry.folder.as_ref()
+                && question.folder.as_ref().is_some_and(is_now)
+            {
+                book.note_that_it_was_away(&question.root, then);
+            }
+            return Ok(Trust::Ask(AskBecause::DiskWasAway));
         }
-        let Some(project) = TrustedProject::after(question, self.kept()) else {
+        let kept = || Answers::In(book.clone());
+        let Some(project) = TrustedProject::after(question, kept()) else {
             return Ok(Trust::Ask(AskBecause::Unreadable));
         };
         if !entry.programs.contains(&question.fingerprint) {
             return Ok(Trust::Ask(AskBecause::ProgramsChanged));
         }
         Ok(Trust::Trusted(Box::new(Trusted {
-            git: git(question, &project, &entry.git, self.kept()),
+            git: git(question, &project, &entry.git, kept()),
             project,
             new_ai_files: programs_for_ai(question)
                 .filter(|path| !entry.ai_files.contains(&text(path.raw())))
                 .collect(),
         })))
+    }
+
+    /// Says why to ask when no answer in the memory of the app is about this folder.
+    ///
+    /// Right after a disk is connected, Linux can need a moment until it knows the UUID. So the file can have
+    /// an answer for a disk that says nothing yet.
+    fn when_nothing_is_known(&self, question: &TrustQuestion) -> AskBecause {
+        let mark = question.folder.as_ref().filter(|mark| !mark.lasts());
+        let entry = mark.and_then(|mark| {
+            // NOTE: our own design; without the file nothing says more than that nobody was asked.
+            let document = self.file.read().ok().flatten()?;
+            let entry = find(&document, &self.file.name(&question.root)?)?;
+            let is_number = entry.folder.as_ref()?.has_the_number_of(mark);
+            Some(is_number && entry.is_the_project(question))
+        });
+        match entry {
+            Some(true) => AskBecause::DiskWasAway,
+            Some(false) => AskBecause::AnotherProject,
+            None => AskBecause::NeverAsked,
+        }
     }
 
     /// Keeps the answer of the user and returns the proofs, for the project and for Git.
@@ -226,8 +276,8 @@ impl TrustFile {
     ///
     /// # Errors
     ///
-    /// Returns [`CannotTrust`] when [`TrustQuestion::unreadable`] has a file. Turn the button off
-    /// then, and say why.
+    /// Returns [`CannotTrust`] when [`TrustQuestion::unreadable`] has a file, or when
+    /// [`TrustQuestion::answer_lasts`] says never. Turn the button off then, and say why.
     pub fn user_trusts(&self, question: &TrustQuestion) -> Result<Granted, CannotTrust> {
         self.trust(question, true)
     }
@@ -237,12 +287,17 @@ impl TrustFile {
         if !question.unreadable.is_empty() {
             return Err(CannotTrust::Unreadable);
         }
+        if question.folder.is_none() {
+            return Err(CannotTrust::NothingTellsItApart);
+        }
         // Without the file there are no earlier answers, and what is wrong with it is told below.
-        let earlier = kept::read(&self.path, FIRST).ok().flatten();
-        let entry = Entry::with_answer(earlier.as_ref(), question, saw_git);
-        let remembered = self.remember(question, saw_git);
+        let book = self.book(question.folder.as_ref());
+        let name = book.name(&question.root);
+        let earlier = book.read().ok().flatten();
+        let entry = Entry::with_answer(earlier.as_ref(), name.as_deref(), question, saw_git);
+        let remembered = self.remember(book, question, saw_git);
         let answers = |agreed: &[String]| match &remembered {
-            Ok(_) => self.kept(),
+            Ok(_) => Answers::In(book.clone()),
             Err(_) => Answers::OnlyNow(agreed.to_owned()),
         };
         let project = TrustedProject::after(question, answers(&entry.programs))
@@ -254,8 +309,13 @@ impl TrustFile {
         })
     }
 
-    fn kept(&self) -> Answers {
-        Answers::In(self.path.clone())
+    /// Returns where the answers about a folder with this mark are.
+    fn book(&self, folder: Option<&FolderMark>) -> &Book {
+        if folder.is_none_or(FolderMark::lasts) {
+            &self.file
+        } else {
+            &self.now
+        }
     }
 
     /// Keeps the answer of the user about Git in a project that is trusted, and returns the proof.
@@ -279,12 +339,13 @@ impl TrustFile {
             return Err(CannotTrust::GitRefuses);
         }
         let now = question.git.clone().ok_or(CannotTrust::Unreadable)?;
-        let name = name(&question.root).ok_or(NotRemembered::NameIsNoText);
+        let book = self.book(question.folder.as_ref());
+        let name = book.name(&question.root).ok_or(NotRemembered::NameIsNoText);
         let earlier = |document: &DocumentMut| {
             let entry = find(document, name.as_deref().ok()?)?;
             entry.is_about(question).then_some(entry)
         };
-        let document = kept::read(&self.path, FIRST).ok().flatten();
+        let document = book.read().ok().flatten();
         let entry = document.as_ref().and_then(earlier);
         let is_kept = entry.is_some();
         let mut agreed = entry.unwrap_or_default().git;
@@ -293,7 +354,7 @@ impl TrustFile {
             Err(_no_text) => Err(NotRemembered::NameIsNoText),
             Ok(_) if !is_kept => Err(NotRemembered::NoProject),
             Ok(name) => self
-                .change(&|document| {
+                .change(book, &|document| {
                     if let Some(mut entry) = earlier(document) {
                         add(&mut entry.git, now.clone(), MOST_AGREED);
                         put(document, name, &entry);
@@ -302,7 +363,7 @@ impl TrustFile {
                 .map_err(NotRemembered::from),
         };
         let answers = match &remembered {
-            Ok(_) => self.kept(),
+            Ok(_) => Answers::In(book.clone()),
             Err(_) => Answers::OnlyNow(agreed),
         };
         let git = TrustedGit::after(question, project, answers).ok_or(CannotTrust::Unreadable)?;
@@ -325,11 +386,13 @@ impl TrustFile {
         if !path.absolute().is_file() || id::read(root) != FoundId::None {
             return Ok(Changed::default());
         }
-        let name = name(root);
-        let document = kept::read(&self.path, FIRST)?;
+        let mark = project.folder_mark();
+        let book = self.book(mark);
+        let name = book.name(root);
+        let document = book.read()?;
         let entry = document.and_then(|document| find(&document, name.as_deref()?));
-        let entry = entry
-            .filter(|entry| entry.folder.is_some() && entry.folder == identity::of(root.folder()));
+        let is_the_folder = mark.is_some() && project.is_the_folder().is_ok();
+        let entry = entry.filter(|entry| is_the_folder && entry.folder.as_ref() == mark);
         let has_answer = entry.is_some();
         let known = entry.and_then(|entry| ProjectId::parse(&entry.id?));
         let is_known = known.is_some();
@@ -339,7 +402,7 @@ impl TrustFile {
         };
         let mut changed = id::give(&path, &id)?;
         if has_answer && !is_known {
-            let answers = self.change(&|document| {
+            let answers = self.change(book, &|document| {
                 if let Some(table) = name.as_deref().and_then(|name| table(document, name))
                     && !table.contains_key("id")
                 {
@@ -373,40 +436,44 @@ impl TrustFile {
     }
 
     /// Takes an answer back. Programs that run already keep running, and every proof that rests on the
-    /// answer ends at once, in every window and also in another app.
+    /// answer ends at once, in every window. An answer in the file also ends in another app.
     ///
     /// # Errors
     ///
     /// Returns an error when the file cannot be changed.
     pub fn forget(&self, root: &ProjectRoot) -> Result<Changed, ChangeError> {
-        let Some(name) = name(root) else {
-            return Ok(Changed::default());
+        let leave_out = |book: &Book| {
+            let Some(name) = book.name(root) else {
+                return Ok(Changed::default());
+            };
+            self.change(book, &|document| {
+                let projects = document.get_mut(PROJECTS);
+                if let Some(projects) = projects.and_then(Item::as_array_of_tables_mut) {
+                    projects.retain(|table| folder(table) != Some(&name));
+                }
+            })
         };
-        self.change(&|document| {
-            if let Some(projects) = document
-                .get_mut(PROJECTS)
-                .and_then(Item::as_array_of_tables_mut)
-            {
-                projects.retain(|table| folder(table) != Some(&name));
-            }
-        })
+        leave_out(&self.now)?;
+        leave_out(&self.file)
     }
 
-    fn remember(&self, question: &TrustQuestion, saw_git: bool) -> Result<Changed, NotRemembered> {
-        let name = name(&question.root).ok_or(NotRemembered::NameIsNoText)?;
-        Ok(self.change(&|document| {
-            let entry = Entry::with_answer(Some(document), question, saw_git);
+    fn remember(
+        &self,
+        book: &Book,
+        question: &TrustQuestion,
+        saw_git: bool,
+    ) -> Result<Changed, NotRemembered> {
+        let name = book
+            .name(&question.root)
+            .ok_or(NotRemembered::NameIsNoText)?;
+        Ok(self.change(book, &|document| {
+            let entry = Entry::with_answer(Some(document), Some(&name), question, saw_git);
             put(document, &name, &entry);
         })?)
     }
 
-    fn change(&self, edit: &dyn Fn(&mut DocumentMut)) -> Result<Changed, ChangeError> {
-        let held = self.lock.hold();
-        let _held = held.map_err(|StillHeld| ChangeError::Busy(self.path.clone()))?;
-        document::change(&self.path, FIRST, Access::OnlyUser, &|document| {
-            edit(document);
-            Ok(())
-        })
+    fn change(&self, book: &Book, edit: &dyn Fn(&mut DocumentMut)) -> Result<Changed, ChangeError> {
+        book.change(&self.lock, edit)
     }
 }
 
@@ -419,12 +486,7 @@ pub enum NewTrust {
     Ask(Box<TrustQuestion>),
 }
 
-/// Returns the folder as the file has it, or nothing when no text can hold it.
-fn name(root: &ProjectRoot) -> Option<String> {
-    root.unreadable().is_none().then(|| root.readable())
-}
-
-fn folder(table: &Table) -> Option<&str> {
+pub(super) fn folder(table: &Table) -> Option<&str> {
     table.get("folder")?.as_str()
 }
 
@@ -469,25 +531,29 @@ impl Entry {
     fn is_about(&self, question: &TrustQuestion) -> bool {
         // Anyone can copy an id, and nobody can choose the number of a folder on this disk.
         let is_the_folder = question.folder.is_some() && question.folder == self.folder;
-        let is_the_project = match (&question.id, &self.id) {
+        is_the_folder && self.is_the_project(question)
+    }
+
+    fn is_the_project(&self, question: &TrustQuestion) -> bool {
+        match (&question.id, &self.id) {
             (FoundId::Known(now), Some(then)) => now.as_str() == then,
             // A branch from before the file was committed has no id, and somebody can add one later.
             (FoundId::Known(_), None) | (FoundId::None, _) => true,
             (FoundId::Unreadable, _) => false,
-        };
-        is_the_folder && is_the_project
+        }
     }
 
     /// Adds the answer to the earlier ones about this project. Those about another project in the same
     /// place say nothing, so they go.
     fn with_answer(
         document: Option<&DocumentMut>,
+        name: Option<&str>,
         question: &TrustQuestion,
         saw_git: bool,
     ) -> Self {
         let earlier = document
-            .zip(name(&question.root))
-            .and_then(|(document, name)| find(document, &name))
+            .zip(name)
+            .and_then(|(document, name)| find(document, name))
             .filter(|entry| entry.is_about(question));
         let mut entry = earlier.unwrap_or_default();
         entry.folder.clone_from(&question.folder);
@@ -513,33 +579,7 @@ impl Entry {
     }
 }
 
-/// The file with the answers cannot be used.
-#[derive(Debug)]
-pub(super) struct NoFile;
-
-/// Reads the answers about a project again, or nothing when the user took them back.
-///
-/// A virus scanner can hold the file for a moment, and another program empties it before it writes, so
-/// this tries for a fifth of a second. An empty file never says that the user took something back.
-pub(super) fn kept_answers(file: &Path, root: &ProjectRoot) -> Result<Option<Entry>, NoFile> {
-    const TRIES: u32 = 10;
-    const PAUSE: Duration = Duration::from_millis(20);
-    let mut tries = 0;
-    let document = loop {
-        match kept::read(file, FIRST) {
-            Ok(Some(document)) if !document.is_empty() => break document,
-            // Waiting changes nothing about these.
-            Err(ListError::Broken { .. } | ListError::Newer { .. }) => return Err(NoFile),
-            Ok(_) | Err(ListError::Unreadable { .. }) if tries >= TRIES => return Err(NoFile),
-            Ok(_) | Err(ListError::Unreadable { .. }) => {}
-        }
-        tries = tries.saturating_add(1);
-        thread::sleep(PAUSE);
-    };
-    Ok(name(root).and_then(|name| find(&document, &name)))
-}
-
-fn find(document: &DocumentMut, name: &str) -> Option<Entry> {
+pub(super) fn find(document: &DocumentMut, name: &str) -> Option<Entry> {
     let projects = document.get(PROJECTS)?.as_array_of_tables()?;
     let table = projects.iter().find(|table| folder(table) == Some(name))?;
     let list = |key: &str| -> Vec<String> {
@@ -555,16 +595,16 @@ fn find(document: &DocumentMut, name: &str) -> Option<Entry> {
             Some(id) => Some(ProjectId::parse(id.as_str()?)?.as_str().to_owned()),
         },
         folder: table
-            .get("folder_id")
+            .get(FOLDER)
             .and_then(Item::as_str)
-            .map(ToOwned::to_owned),
+            .and_then(|text| FolderMark::try_from(text.to_owned()).ok()),
         programs: list("programs"),
         git: list("git"),
         ai_files: list("ai_files"),
     })
 }
 
-fn table<'a>(document: &'a mut DocumentMut, name: &str) -> Option<&'a mut Table> {
+pub(super) fn table<'a>(document: &'a mut DocumentMut, name: &str) -> Option<&'a mut Table> {
     let projects = document.get_mut(PROJECTS)?.as_array_of_tables_mut()?;
     projects
         .iter_mut()
@@ -579,7 +619,7 @@ fn put(document: &mut DocumentMut, name: &str, entry: &Entry) {
         table.insert("id", value(id.as_str()));
     }
     if let Some(folder) = &entry.folder {
-        table.insert("folder_id", value(folder.as_str()));
+        table.insert(FOLDER, value(folder.as_str()));
     }
     for (key, list) in [
         ("programs", &entry.programs),

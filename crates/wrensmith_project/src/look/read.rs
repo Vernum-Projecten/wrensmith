@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use toml_edit::DocumentMut;
 
 use crate::Foreign;
-use crate::nearby::leads_to_another_computer;
-use crate::path::{PathError, ProjectRoot};
+use wrensmith_place::leads_to_another_computer;
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// No file that a person writes comes near this.
 pub(crate) const WRITTEN: u64 = 1024 * 1024;
@@ -74,7 +74,7 @@ pub(crate) fn text(
         PathError::Lookup { source, .. } | PathError::Root { source, .. } => {
             FileProblemKind::Unreadable(source.kind())
         }
-        PathError::Outside(_) | PathError::NotAFolder(_) => FileProblemKind::Outside,
+        _ => FileProblemKind::Outside,
     });
     match path {
         Ok(path) => text_at(path.absolute(), limit),

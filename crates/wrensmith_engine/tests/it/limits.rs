@@ -10,7 +10,7 @@ use wrensmith_link::message::{Event, PathInProject, Reason, ReasonCode};
 
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, is_green, is_red, middle, start, view};
-use crate::project::{Project, TRANSFORM, deep_scene, flat_scene, write_cube};
+use crate::project::{Project, deep_scene, flat_scene, place, write_cube};
 
 /// Opens a project with a red cube and one more file, and shows both in one scene.
 fn show(file: &str, content: &[u8], thing: &str) -> Outcome<(Project, Running)> {
@@ -18,7 +18,9 @@ fn show(file: &str, content: &[u8], thing: &str) -> Outcome<(Project, Running)> 
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     project.write(&format!("assets/{file}"), content)?;
     let scene = deep_scene(1)?;
-    project.write("assets/a.bsn", format!("{scene} -- {thing} {TRANSFORM}"))?;
+    // What is refused has a mark, which would cover the cube at the same place.
+    let beside = place(1.6, 0.0, 0.0);
+    project.write("assets/a.bsn", format!("{scene} -- {thing} {beside}"))?;
     project.write("assets/good.bsn", flat_scene([0.0, 0.8, 0.0]))?;
     let running = start(ENGINE)?;
     let input = running.engine.input(view(64, 64, 1.0));

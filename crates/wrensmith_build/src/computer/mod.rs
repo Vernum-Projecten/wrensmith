@@ -19,7 +19,8 @@ mod windows;
 use std::path::{Path, PathBuf};
 
 use semver::Version;
-use wrensmith_process::{Folder, Program, Programs};
+use wrensmith_process::{FindError, Folder, Program, Programs, UserChoice};
+use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::{System, bevy};
 
 use crate::ask::{Answer, ask};
@@ -83,6 +84,9 @@ pub enum State {
 pub enum WhyUnknown {
     /// The tool did not start.
     DidNotStart,
+    /// The user chose this file for the tool, and it is not there or does not start. Nothing else is
+    /// started in its place.
+    ChosenDoesNotStart(PathBuf),
     /// The tool did not end in time.
     TookTooLong,
     /// The tool said something that this Wrensmith does not understand.
@@ -138,6 +142,28 @@ impl Places {
     }
 }
 
+/// Takes the places of Git and Cargo that the user chose. They count from the next start on.
+///
+/// Call it when the app opens [`Programs`], and each time that a choice changes, also one that could not be
+/// saved. It waits for nothing. The places come from [`GIT`] and [`CARGO`] or from the user in the app, and never
+/// from a project. Afterwards look at the parts again, because another Git can be too old, and ask again
+/// where Git keeps its settings.
+///
+/// [`GIT`]: wrensmith_project::settings::GIT
+/// [`CARGO`]: wrensmith_project::settings::CARGO
+pub fn use_places(programs: &Programs, git: &ProgramPlace, cargo: &ProgramPlace) {
+    for (name, place) in [("git", git), ("cargo", cargo)] {
+        let place = match place {
+            ProgramPlace::System => None,
+            ProgramPlace::At(path) => Some(UserChoice::made_by_the_user(path.to_path())),
+        };
+        if let Err(error) = programs.choose(name, place) {
+            // A place holds full paths only.
+            tracing::warn!(%error, "the place of a program does not count");
+        }
+    }
+}
+
 /// Returns the parts that count on a system, in the order to show them.
 #[must_use]
 pub const fn parts(system: System) -> &'static [Part] {
@@ -188,6 +214,9 @@ fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
         Answer::NotStarted => State::Unknown(WhyUnknown::DidNotStart),
+        Answer::ChosenDoesNotStart(place) => {
+            State::Unknown(WhyUnknown::ChosenDoesNotStart(place.clone()))
+        }
         Answer::TookTooLong => State::Unknown(WhyUnknown::TookTooLong),
         Answer::Said { .. } => State::Unknown(WhyUnknown::StrangeAnswer),
     }
@@ -248,7 +277,7 @@ fn rust(programs: &Programs, places: &Places) -> State {
     };
     // A Linux can have them in two packages.
     let cargo = ask_there(programs, places, Program::named("cargo"), &["--version"]);
-    if !matches!(&cargo, Answer::Said { ended, .. } if ended.went_well()) {
+    if !is_named(&cargo, "cargo ") {
         return without_text(&cargo, "cargo");
     }
     // A test version comes before the finished one, and has all that Bevy needs.
@@ -267,8 +296,11 @@ fn rust(programs: &Programs, places: &Places) -> State {
 ///
 /// macOS has a `git` that opens a window to install the tools of Apple when those are missing.
 pub(crate) fn may_start_git(programs: &Programs, places: &Places) -> bool {
-    let Ok(git) = programs.find(&Program::named("git"), None) else {
-        return false;
+    let git = match programs.find(&Program::named("git"), None) {
+        Ok(git) => git,
+        // Asking it says which file it is, and opens no window.
+        Err(FindError::ChosenIsNoProgram(_)) => return true,
+        Err(_) => return false,
     };
     places.system != System::MacOs
         || git.path().parent() != Some(&places.apple)
@@ -280,7 +312,11 @@ fn git(programs: &Programs, places: &Places) -> State {
         return State::Missing(vec!["git".to_owned()]);
     }
     let answer = ask_there(programs, places, Program::named("git"), &["--version"]);
-    let state = version_of(&answer, "git");
+    let state = if is_named(&answer, "git version ") {
+        version_of(&answer, "git")
+    } else {
+        without_text(&answer, "git")
+    };
     match &state {
         State::Found(Some(text)) => match whole_version(text) {
             Some(found) if found < OLDEST_GIT => State::TooOld {
@@ -291,6 +327,13 @@ fn git(programs: &Programs, places: &Places) -> State {
         },
         _ => state,
     }
+}
+
+/// Whether a program went well and began with these words, as the real one does.
+///
+/// A person can choose any file, and most programs have an answer to `--version`.
+fn is_named(answer: &Answer, words: &str) -> bool {
+    matches!(answer, Answer::Said { ended, text, .. } if ended.went_well() && text.starts_with(words))
 }
 
 /// Reads a version that can lack its last number, as in `2.55`.

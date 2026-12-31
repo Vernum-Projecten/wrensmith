@@ -44,7 +44,8 @@ deleted at any time.
    exception is an adapter for an AI tool, which counts only after the trust prompt has shown
    its command (threat T-16).
 
-The theme, the contrast, the text size, the language and the check for updates are editor settings.
+The theme, the contrast, the text size, the language, the check for updates, the places of Git and Cargo
+and the shortcuts are editor settings.
 They never count in a project, and all windows have one look. The owner decided this on 2026-12-30.
 No setting of today can stand in a project, so the app reads the editor settings only, and says
 nothing about a value in a project. `wrensmith_project` reads, checks and reports all four levels.

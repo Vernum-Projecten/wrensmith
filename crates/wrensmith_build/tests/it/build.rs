@@ -205,6 +205,25 @@ fn without_cargo_the_build_does_not_start() -> Answer {
     Ok(())
 }
 
+/// A person can choose a file that is another program.
+#[cfg(unix)]
+#[test]
+fn a_program_that_is_no_cargo_builds_nothing() -> Answer {
+    for says in ["hello", r#"{"reason":"build-finished","success":false}"#] {
+        let mut app = App::new()?;
+        app.script("tools/cargo", &format!("echo '{says}'"))?;
+        app.set("PATH", app.path("tools"));
+        let folder = app.game("fn main() {}")?;
+        let build = Build::start(&app.open()?, &app.trust(&folder)?, &the_game(&folder)?)?;
+        let told = listen(&build, LONG)?;
+        assert!(
+            matches!(told.outcome, Outcome::Failed(Failure::Other)),
+            "{says}: {told:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Stands for `rustup` and for a full disk, which a test cannot make on a real computer.
 #[cfg(unix)]
 #[test]
