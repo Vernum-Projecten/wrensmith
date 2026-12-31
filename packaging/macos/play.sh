@@ -12,7 +12,8 @@ set -euo pipefail
 image="$1" project="$(cd "$2" && pwd)/played" pictures="$3"
 app=/Applications/Wrensmith.app
 mkdir "$pictures"
-# The display of a Mac at GitHub goes to sleep after some minutes, and then there is nothing to take a picture of.
+# So that the display does not go to sleep while the game is built. A busy Mac at GitHub gives no picture now and then
+# all the same.
 caffeinate -d -u -w $$ &
 # Only a person looks at them, so one that fails says nothing about the app.
 picture() { screencapture -x "$pictures/play-$1.png" || echo "there is no picture \"$1\""; }
