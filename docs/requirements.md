@@ -38,6 +38,7 @@ far, and will sometimes need help.
   stays small.
 - A modelling or sculpting tool. Blender does that.
 - Visual scripting.
+- Games for consoles, Apple TV and visionOS.
 - An AI service, AI accounts or resold model access.
 
 ## Functional requirements
@@ -55,6 +56,7 @@ far, and will sometimes need help.
 | PRJ-7 | Must | Find, add, update and remove add-ons, with their maker, licence and Bevy support shown first, and use their parts in scenes. |
 | PRJ-8 | Must | Move a project to a new Bevy version in a copy: change known names in scenes and code, ask where a choice is needed, show add-ons that do not fit yet, and compare before and after. |
 | PRJ-9 | Should | Show how much space the build files of a project take, and clean them. |
+| PRJ-10 | Should | Choose the platforms of a game in the project settings, and see for each what is missing, what it costs and which computer can build it. |
 
 ### First use
 
@@ -258,6 +260,10 @@ The agent works inside the editor ([ADR 0017](adr/0017-full-editor.md)).
 | SHP-3 | Must | Explain how to sign and publish the result. |
 | SHP-4 | Must | Build the game for Windows, macOS and Linux through the person's own GitHub. |
 | SHP-5 | Must | Put the licences of all code in the finished game, and name each asset without a known origin. |
+| SHP-6 | Should | Play the game in the browser, and make a folder that runs on any web server. |
+| SHP-7 | Should | Play the game on a connected Android phone, with controls for fingers and a view of its shape, and make a package for the store. |
+| SHP-8 | Should | Play the game on a connected iPhone or iPad from a Mac, and make a package for the store on a Mac or through the person's own GitHub. |
+| SHP-9 | Must | Never ask for a signing key or its password, never open a file with one, and leave signing and uploading to the person. |
 
 ### AI tools
 
@@ -307,7 +313,7 @@ proves wrong is changed here with the measurement.
 
 | Id | Requirement |
 | --- | --- |
-| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first release. |
+| Q-1 | Windows 11 on x86-64, macOS on Apple Silicon and Linux on x86-64 are supported from the first release. Windows 11 and Linux on ARM64 follow with 0.17.0. Macs with Intel and a Raspberry Pi are not supported. |
 | Q-2 | The macOS app is signed with a Developer ID and notarized, so it opens without an unidentified developer warning. The Windows installer is signed with the publisher's name. |
 | Q-3 | Every download has a published checksum and a signature that the updater verifies. |
 | Q-4 | The app opens to the project list within 3 seconds on an M1 Mac. |
