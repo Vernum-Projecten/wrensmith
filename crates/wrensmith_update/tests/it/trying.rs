@@ -436,9 +436,10 @@ fn a_real_appimage_is_tried_wherever_the_app_lies() -> Answer {
     };
     let before = mounts()?;
     for place in env::split_paths(&places) {
-        let world = World::empty_in(&place)?;
-        world.offer(appimage(world.path(), HELPER)?, &json!({}))?;
         for (wish, limit) in [("", 60), ("hang", 5)] {
+            // Of its own, because the first version is ready again after the next start.
+            let world = World::empty_in(&place)?;
+            world.offer(appimage(world.path(), HELPER)?, &json!({}))?;
             let own = [("WRENSMITH_TEST_WISH".into(), wish.into())];
             let environment = env::vars_os().chain(own).collect();
             let state = update_in(&world, environment, Duration::from_secs(limit))?;
