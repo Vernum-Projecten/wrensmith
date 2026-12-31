@@ -9,6 +9,7 @@
 //! gets the memory that the graphics card wrote to.
 
 mod copy;
+mod marks;
 mod pipelines;
 mod pool;
 mod send;
@@ -38,6 +39,14 @@ impl Plugin for PicturePlugin {
             .insert_resource(Copier::new(to))
             .init_resource::<Pipelines>()
             .add_systems(ExtractSchedule, copy::note_view)
-            .add_systems(Render, copy::copy.after(RenderSystems::Render));
+            .add_systems(
+                Render,
+                (
+                    copy::mark
+                        .after(RenderSystems::Prepare)
+                        .before(RenderSystems::Render),
+                    copy::copy.after(RenderSystems::Render),
+                ),
+            );
     }
 }
