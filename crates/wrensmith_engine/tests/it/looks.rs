@@ -200,24 +200,13 @@ fn pictures_of_a_real_scene() -> Outcome {
         println!("{error:?} {}", fs::read_to_string(project.path(SCENE))?);
         return Err(error);
     }
-    let top = ListThings {
+    let all = ListThings {
         scene: scene(SCENE),
         of: ThingHolder::Top,
         from: 0,
-        most: 1,
-    };
-    let list = running.ask(top)?.things[0].thing;
-    let of = ThingHolder::Thing {
-        thing: list,
-        relationship: "bevy_ecs::hierarchy::Children".into(),
-    };
-    let inside = ListThings {
-        scene: scene(SCENE),
-        of,
-        from: 0,
         most: 100,
     };
-    let things = running.ask(inside)?.things.into_iter();
+    let things = running.ask(all)?.things.into_iter();
     let name = |name: Option<SceneText>| name.map_or_else(String::new, |name| name.as_str().into());
     let shooting = Shooting {
         running: &running,
