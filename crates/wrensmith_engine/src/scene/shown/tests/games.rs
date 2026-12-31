@@ -6,6 +6,7 @@
 use bevy::app::App;
 use bevy::ecs::change_detection::Mut;
 use bevy::ecs::hierarchy::ChildOf;
+use bevy::ecs::name::Name;
 use bevy::transform::components::Transform;
 use proptest::prelude::{ProptestConfig, prop, proptest};
 use wrensmith_scene::{Edit, Holder, Place, ThingId};
@@ -137,6 +138,76 @@ fn a_thing_that_a_game_removed_comes_back_with_the_next_edit_or_press() {
     }
 }
 
+/// Puts a thing of the scene into another one, as a system of a game does.
+fn plays_into(app: &mut App, thing: &str, owner: &str) {
+    let [thing, owner] = [thing, owner].map(|name| entity(app, named(app, name)));
+    app.world_mut().entity_mut(thing).insert(ChildOf(owner));
+}
+
+fn plays_away(app: &mut App, thing: &str) {
+    let thing = entity(app, named(app, thing));
+    app.world_mut().entity_mut(thing).despawn();
+}
+
+/// Returns the names of what a thing is in, from the inside to the outside.
+fn around(app: &App, thing: &str) -> Vec<String> {
+    let world = app.world();
+    let mut around = Vec::new();
+    let mut next = world.get::<ChildOf>(entity(app, named(app, thing)));
+    while let Some(of) = next.filter(|_| around.len() < 9) {
+        let name = world.get::<Name>(of.parent());
+        around.push(name.map_or_else(String::new, ToString::to_string));
+        next = world.get::<ChildOf>(of.parent());
+    }
+    around
+}
+
+/// The scene has Low in Middle, and Middle in High.
+fn deep() -> App {
+    let mut app = app();
+    let text = format!(
+        "#One {TRANSFORM}\n--\n#High {TRANSFORM} {CHILDREN} [ #Middle {TRANSFORM} {CHILDREN} [ #Low {TRANSFORM} ] ]"
+    );
+    add(app.world_mut(), opened(&path(), &text));
+    app
+}
+
+#[test]
+fn a_thing_waits_for_what_it_is_in_when_a_game_removed_that() {
+    for gone in [&["Middle"][..], &["High"], &["Middle", "High"]] {
+        for presses in [false, true] {
+            let mut app = deep();
+            plays_into(&mut app, "Low", "One");
+            for name in gone {
+                plays_away(&mut app, name);
+            }
+            let [one, low] = ["One", "Low"].map(|name| named(&app, name));
+            let inner = entity(&app, low);
+            assert!(run(&mut app, Edit::Remove { things: vec![one] }));
+            assert_eq!(around(&app, "Low"), Vec::<String>::new());
+            if presses {
+                press_on(&mut app, &[low]);
+            } else {
+                let name = Some("Lower".to_owned());
+                assert!(run(&mut app, Edit::Rename { thing: low, name }));
+            }
+            assert_eq!(entity(&app, low), inner, "it was there all the time");
+            check(&app, &mut super::app());
+        }
+    }
+}
+
+#[test]
+fn nothing_ends_up_in_itself_when_a_game_turned_the_order_around() {
+    let mut app = deep();
+    plays_into(&mut app, "High", "One");
+    let [one, low] = ["One", "Low"].map(|name| named(&app, name));
+    // The scene has One in Low from now on, and the world had High with Low in One.
+    move_into(&mut app, one, low);
+    assert_eq!(around(&app, "One"), ["Low", "Middle", "High"]);
+    check(&app, &mut super::app());
+}
+
 /// The scene gives it none, so a drag has nothing to begin with.
 #[test]
 fn a_place_from_a_game_is_no_place_of_the_scene() {
@@ -177,6 +248,18 @@ fn another_scene_that_is_read_again_does_not_need_the_thing() -> Outcome {
     both.check()
 }
 
+fn no_rings(app: &App) {
+    let shown = app.world().resource::<ShownScene>();
+    let world = app.world();
+    for thing in things(app) {
+        let mut seen = vec![shown.things[&thing]];
+        while let Some(of) = seen.last().and_then(|thing| world.get::<ChildOf>(*thing)) {
+            assert!(!seen.contains(&of.parent()), "something is in itself");
+            seen.push(of.parent());
+        }
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
@@ -193,6 +276,8 @@ proptest! {
         for (edit, game) in &steps {
             plays(&mut app, game);
             does(&mut app, edit);
+            no_rings(&app);
+            app.update();
         }
         let things = things(&app);
         press_on(&mut app, &things);

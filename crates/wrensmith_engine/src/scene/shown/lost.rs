@@ -60,8 +60,10 @@ pub(super) fn with_lost<'c>(
         let inside = lists.flat_map(|thing| thing.lists().collect::<Vec<_>>());
         let inside =
             inside.flat_map(|list| list.things().map(|thing| thing.id()).collect::<Vec<_>>());
-        // Bevy removed most of them with the thing that they are in.
-        lost.extend(inside.filter(|thing| shown.is_lost(world, *thing)));
+        // Bevy removed most of them with the thing that they are in. The others were elsewhere, and go back into it.
+        let (with_it, elsewhere) = inside.partition(|thing| shown.is_lost(world, *thing));
+        lost.extend::<Vec<_>>(with_it);
+        changes.moved.extend::<Vec<_>>(elsewhere);
     }
     Cow::Owned(changes)
 }

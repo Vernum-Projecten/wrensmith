@@ -35,7 +35,7 @@ impl ShownScene {
     }
 
     /// Whether a thing and what it is in are in the world, and the thing is somewhere else.
-    fn is_elsewhere(&self, world: &World, thing: ThingId) -> bool {
+    pub(super) fn is_elsewhere(&self, world: &World, thing: ThingId) -> bool {
         let Some(entity) = self
             .entity_of(thing)
             .filter(|thing| world.get_entity(*thing).is_ok())

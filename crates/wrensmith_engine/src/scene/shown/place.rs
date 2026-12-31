@@ -3,7 +3,7 @@
 
 //! Which thing is in which, and in what order.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bevy::ecs::entity::{Entity, EntityHashSet};
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -16,29 +16,33 @@ use super::build::is_children;
 /// Up to so many things find their place one by one. For more, the whole list is made again.
 const FEW: usize = 16;
 
-/// Puts things where they stand in the document.
+/// Puts things where they stand in the document, and what they are in too when a system of a game moved that.
 pub(super) fn place(
     world: &mut World,
     shown: &mut ShownScene,
     document: &Document,
     things: &[ThingId],
 ) {
-    let mut by_owner: BTreeMap<ThingId, Vec<ThingId>> = BTreeMap::new();
-    let mut leaving = Vec::new();
     for thing in things {
         // The order at the top means nothing to Bevy.
         let owner = document.thing(*thing).and_then(|thing| thing.owner());
         // What another list means is up to the game, and it moves nothing along by itself.
         let owner = owner.filter(|(_, list)| is_children(list.raw()));
-        let owner = owner.map(|(owner, _)| owner);
-        if let Some(owner) = owner {
-            by_owner.entry(owner).or_default().push(*thing);
+        if let Some((owner, _)) = owner {
             shown.parents.insert(*thing, owner);
         } else {
             shown.parents.remove(thing);
         }
+    }
+    let mut by_owner: BTreeMap<ThingId, Vec<ThingId>> = BTreeMap::new();
+    let mut leaving = Vec::new();
+    for thing in shown.with_moved_owners(world, things) {
+        let owner = shown.parent_of(thing);
+        if let Some(owner) = owner {
+            by_owner.entry(owner).or_default().push(thing);
+        }
         let parent = owner.and_then(|owner| shown.things.get(&owner)).copied();
-        if let Some(entity) = shown.things.get(thing)
+        if let Some(entity) = shown.things.get(&thing)
             && parent_of(world, *entity).is_some_and(|old| Some(old) != parent)
         {
             leaving.push(*entity);
@@ -60,6 +64,25 @@ pub(super) fn place(
         } else {
             place_all(world, shown, *parent, &owner);
         }
+    }
+}
+
+impl ShownScene {
+    /// Adds what some things are in, as far as it is somewhere else in the world. It could be in one of the things
+    /// there, and then they would be in themselves.
+    fn with_moved_owners(&self, world: &World, things: &[ThingId]) -> Vec<ThingId> {
+        let mut seen: HashSet<ThingId> = things.iter().copied().collect();
+        let mut all = things.to_vec();
+        for thing in things {
+            let mut next = self.parent_of(*thing);
+            while let Some(owner) = next.filter(|owner| seen.insert(*owner)) {
+                if self.is_elsewhere(world, owner) {
+                    all.push(owner);
+                }
+                next = self.parent_of(owner);
+            }
+        }
+        all
     }
 }
 
