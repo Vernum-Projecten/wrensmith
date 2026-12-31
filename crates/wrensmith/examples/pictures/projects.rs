@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestEventExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, Window, platform, px, size};
-use wrensmith::theme::{Brightness, InterfaceSize, Look, set_look};
+use wrensmith::theme::{self, Brightness, InterfaceSize, Look, set_look};
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, System};
 
@@ -44,7 +44,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     refusals(to)?;
     questions(to)?;
     builds(to)?;
-    not_clear(to)?;
+    chosen_cargo(to)?;
     games(to)
 }
 
@@ -192,9 +192,19 @@ impl Scene {
                 size: InterfaceSize::new(percent),
                 ..Look::default()
             };
-            self.cx.update(|cx| set_look(look_of, cx));
-            resize(&mut self.cx, window, of)?;
-            self.settle()?;
+            // The settings of the app count again after each look at their file. A person chooses
+            // through them, and this does not.
+            for _ in 0..50 {
+                self.cx.update(|cx| set_look(look_of, cx));
+                resize(&mut self.cx, window, of)?;
+                self.settle()?;
+                if self.cx.update(|cx| theme::look(cx)) == look_of {
+                    break;
+                }
+            }
+            if self.cx.update(|cx| theme::look(cx)) != look_of {
+                return Err("the look does not stay".into());
+            }
             picture(
                 &mut self.cx,
                 window,
@@ -459,22 +469,35 @@ fn builds(to: &Path) -> Made {
     scene.draw("project-parts-missing", to)
 }
 
-/// A program that ends well and is no Cargo.
-fn not_clear(to: &Path) -> Made {
-    let desk = new_desk()?;
-    let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
-    let other = if cfg!(windows) {
-        r"C:\Windows\System32\cmd.exe"
+/// A Cargo that the person chose: another program, one that says nothing, and one that is gone.
+fn chosen_cargo(to: &Path) -> Made {
+    let windows = cfg!(windows);
+    let cmd = r"C:\Windows\System32\cmd.exe";
+    let echo = if windows { cmd } else { "/bin/echo" };
+    let gone = if windows {
+        r"C:\gone\cargo.exe"
     } else {
-        "/bin/echo"
+        "/gone/cargo"
     };
-    let settings = desk.folders()?.settings().join("settings.toml");
-    desk::write(&settings, &format!("programs.cargo = '{other}'\n"))?;
-    let mut scene = Scene::open(desk)?;
-    scene.open_folder(&folder)?;
-    scene.click("trust")?;
-    scene.wait_for("build-again")?;
-    scene.draw("project-not-clear", to)
+    let mut all = vec![
+        ("project-not-clear", echo, "build-again"),
+        ("project-chosen-gone", gone, "open-settings"),
+    ];
+    if !windows {
+        all.push(("project-silent", "/usr/bin/false", "build-again"));
+    }
+    for (name, program, button) in all {
+        let desk = new_desk()?;
+        let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+        let settings = desk.folders()?.settings().join("settings.toml");
+        desk::write(&settings, &format!("programs.cargo = '{program}'\n"))?;
+        let mut scene = Scene::open(desk)?;
+        scene.open_folder(&folder)?;
+        scene.click("trust")?;
+        scene.wait_for(button)?;
+        scene.draw(name, to)?;
+    }
+    Ok(())
 }
 
 /// The game in a window of its own, and one that crashes.

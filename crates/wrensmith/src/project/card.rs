@@ -3,6 +3,8 @@
 
 //! The build on the page of a project, in each of its stages.
 
+use std::path::PathBuf;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -15,15 +17,19 @@ use gpui_kit::{
     AnyElement, App, Context, InteractiveElement, IntoElement, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, rems,
 };
+use wrensmith_build::Failure;
 use wrensmith_project::Foreign;
+use wrensmith_project::settings::ProgramPlace;
 
 use super::build::{Running, Stage};
 use super::page::Page;
 use super::words::{self, Way};
 use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame, problems};
 use crate::computer::{self, ShowComputer};
+use crate::editor_settings::EditorSettings;
 use crate::language::Text;
 use crate::pieces::{OffBecause, at_start, button, button_with_icon, card, command, muted, text};
+use crate::preferences;
 use crate::theme::TextSizes;
 
 /// So many lines of the words of Cargo stand on the page. The button copies more.
@@ -65,6 +71,11 @@ impl Page {
                     Way::BuildAgain,
                     cx,
                 )
+            }
+            // Without words of Cargo there are no details to point to.
+            Stage::Failed(Failure::Other) if project.details().raw().trim().is_empty() => {
+                let what = Text::new("build.failed.silent").into();
+                self.failed(Text::new("build.title.failed"), what, Way::BuildAgain, cx)
             }
             Stage::Failed(failure) => {
                 let (what, way) = words::failure(failure);
@@ -140,6 +151,14 @@ impl Page {
         let project = self.project.read(cx);
         let mut middle = vec![text("what", what).into_any_element()];
         middle.extend(counts(project, cx));
+        // Another program in its place gives these ends, and says nothing that helps.
+        let is_strange = matches!(
+            project.stage(),
+            Stage::Unheard | Stage::Failed(Failure::Other)
+        );
+        let chosen = is_strange.then(|| chosen_cargo(cx)).flatten();
+        let has_chosen = chosen.is_some();
+        middle.extend(chosen.map(|words| text("chosen-cargo", words).into_any_element()));
         let mut buttons = match way {
             Way::BuildAgain => vec![build_again(cx).primary()],
             Way::RunAgain => vec![
@@ -156,6 +175,7 @@ impl Page {
                 build_again(cx),
             ],
         };
+        buttons.extend(has_chosen.then(|| open_settings(cx)));
         buttons.extend(show_problems(project, cx));
         buttons.push(show_folder(cx));
         Parts {
@@ -263,29 +283,48 @@ fn checking(cx: &App) -> Parts {
     }
 }
 
+/// Names the Cargo that the person chose, when it is not the usual one.
+fn chosen_cargo(cx: &App) -> Option<SharedString> {
+    let ProgramPlace::At(file) = preferences::current(cx).cargo else {
+        return None;
+    };
+    let file = Foreign::<PathBuf>::from(file.to_path()).to_string();
+    Some(Text::new("build.chosen_cargo").with(&[("file", &file)]))
+}
+
+fn open_settings(cx: &App) -> Button {
+    let name = Text::new("build.open_settings");
+    button_with_icon("open-settings", IconName::Settings2, name, cx)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(EditorSettings), cx))
+}
+
 fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
+    // Nothing has to be installed when only a file that the person chose is gone.
+    let is_chosen = missing.iter().all(|row| row.is_chosen_and_gone());
+    let what = if is_chosen {
+        Text::new("build.chosen_is_gone")
+    } else {
+        Text::new("build.parts_missing")
+    };
     let rows = computer::rows(missing.into_iter().cloned().collect(), cx);
     let doubt = project.computer.read(cx).doubt();
-    let mut middle = vec![text("what", Text::new("build.parts_missing")).into_any_element()];
+    let mut middle = vec![text("what", what).into_any_element()];
     middle.extend(doubt.map(|words| computer::warning(words, cx)));
     middle.push(card(cx).children(rows).into_any_element());
+    let computer = project.computer.clone();
+    let again = Text::new("computer.check_again");
+    let again = button_with_icon("check-again", IconName::RefreshCw, again, cx)
+        .on_click(move |_, _, cx| computer.update(cx, crate::computer::Computer::check));
+    let buttons = if is_chosen {
+        vec![open_settings(cx).primary(), again]
+    } else {
+        vec![again.primary()]
+    };
     Parts {
         title: Text::new("build.title.parts_missing"),
         middle,
-        buttons: vec![
-            button_with_icon(
-                "check-again",
-                IconName::RefreshCw,
-                Text::new("computer.check_again"),
-                cx,
-            )
-            .primary()
-            .on_click({
-                let computer = project.computer.clone();
-                move |_, _, cx| computer.update(cx, super::super::computer::Computer::check)
-            }),
-        ],
+        buttons,
     }
 }
 

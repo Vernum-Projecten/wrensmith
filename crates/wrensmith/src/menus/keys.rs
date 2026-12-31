@@ -42,6 +42,8 @@ pub(crate) struct Command {
     pub(crate) id: &'static str,
     pub(crate) name: SharedString,
     pub(crate) menu: SharedString,
+    /// The key context in which its keys count.
+    pub(crate) context: &'static str,
     /// What runs it now. Each of them is one or more presses after each other.
     pub(crate) keys: Vec<Vec<Keystroke>>,
 }
@@ -221,6 +223,7 @@ impl Menus {
                 id,
                 name: item.name(),
                 menu: item.menu(),
+                context,
                 keys: keys.filter_map(|shortcut| read(&shortcut.keys)).collect(),
             })
         };

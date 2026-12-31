@@ -86,6 +86,9 @@ top it would cover the buttons of a page. It never takes the focus and never goe
 The list of GPUI Kit around the card is a stop of the Tab key that shows nothing. We take it out
 of the order, because it only helps when several notifications lie on each other.
 
+In the settings window the card has a place of its own below the pages, never much more than half of the
+height. There it would otherwise cover the buttons that repair what it names.
+
 A view gives a message with `messages::show`, and takes it back with `messages::withdraw`.
 
 ## Main window

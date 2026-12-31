@@ -36,6 +36,31 @@ impl Setup {
     }
 }
 
+/// A person can copy the line and put it back in the file.
+#[test]
+fn every_line_is_written_as_toml_writes_it() {
+    let text = "[shortcuts]\n\"app::One\" = \"cmd-d\"\nplain = []\n'a \"b\"' = ['f5', 'f6']\n\"app::Bad\" = 5\n'c\"d' = 6\n";
+    let settings = settings(&[(Level::User, text)]);
+    let shortcuts = settings.shortcuts();
+    let line = |name: &str| shortcuts.line(name).map(super::super::ValueText::to_show);
+    assert_eq!(
+        line("app::One").as_deref(),
+        Some("\"app::One\" = \"cmd-d\"")
+    );
+    assert_eq!(line("plain").as_deref(), Some("plain = []"));
+    assert_eq!(line("a \"b\"").as_deref(), Some("'a \"b\"' = ['f5', 'f6']"));
+    assert_eq!(line("app::Bad"), None, "that one is wrong");
+    let wrong = shortcuts.wrong().iter();
+    let wrong: Vec<_> = wrong.map(|wrong| wrong.text.to_show()).collect();
+    assert_eq!(wrong, ["\"app::Bad\" = 5", "'c\"d' = 6"]);
+    for line in wrong
+        .iter()
+        .chain(&[line("app::One").unwrap(), line("a \"b\"").unwrap()])
+    {
+        assert!(line.parse::<toml_edit::DocumentMut>().is_ok(), "{line}");
+    }
+}
+
 #[test]
 fn ours_none_one_and_several_are_told_apart() {
     let text = "[shortcuts]\n\"app::One\" = \"cmd-d\"\n\"app::Two\" = [\"f5\", \"ctrl-k ctrl-r\"]\n\"app::Gone\" = []\n";
@@ -72,7 +97,7 @@ fn a_wrong_shortcut_is_told_by_its_name_and_the_others_count() {
         };
         assert_eq!(bad.command, "app::Bad");
         assert_eq!(bad.reason, ValueProblem::NotKeys);
-        assert!(bad.text.to_show().starts_with("app::Bad = "), "{wrong}");
+        assert!(bad.text.to_show().starts_with("\"app::Bad\" = "), "{wrong}");
         let [problem] = settings.problems() else {
             panic!("one problem: {wrong}");
         };

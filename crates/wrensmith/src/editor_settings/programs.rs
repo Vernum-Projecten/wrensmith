@@ -6,24 +6,25 @@
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::alert::Alert;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
-use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
+use gpui_kit::component::{ActiveTheme, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    PathPromptOptions, SharedString, Styled, Subscription, Task, Window, div,
-    prelude::FluentBuilder,
+    PathPromptOptions, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Window, div, prelude::FluentBuilder, rems,
 };
 use wrensmith_build::computer::{Part, State, WhyUnknown};
 use wrensmith_process::{FindError, Program};
 use wrensmith_project::Foreign;
 use wrensmith_project::settings::{FullPath, ProgramPlace};
 
-use super::row::Row;
+use super::row::{problem, put_back};
 use crate::language::Text;
 use crate::pieces::button;
 use crate::preferences::{self, Edit, Name};
@@ -139,158 +140,224 @@ impl Programs {
     }
 }
 
-pub(super) fn page(
-    card: GroupBoxVariant,
-    programs: &Entity<Programs>,
-    is_searching: bool,
-) -> SettingPage {
-    let git = Row {
+/// One of the two programs, in a card of its own.
+#[derive(Clone, Copy)]
+struct Card {
+    setting: Name,
+    id: &'static str,
+    name: Text,
+    what: Text,
+}
+
+pub(super) fn page(card: GroupBoxVariant, programs: &Entity<Programs>) -> SettingPage {
+    let git = Card {
         setting: Name::Git,
         id: "git",
         name: Text::new("editor_settings.git"),
-        what: Some(Text::new("editor_settings.git_what")),
-        is_wide: false,
-        is_divided: false,
+        what: Text::new("editor_settings.git_what"),
     };
-    let cargo = Row {
+    let cargo = Card {
         setting: Name::Cargo,
         id: "cargo",
         name: Text::new("editor_settings.cargo"),
-        what: Some(Text::new("editor_settings.cargo_what")),
-        is_wide: false,
-        is_divided: !is_searching,
+        what: Text::new("editor_settings.cargo_what"),
     };
-    let rows = [git, cargo].map(|row| {
-        let (chooses, tells) = (programs.clone(), programs.clone());
-        let setting = row.setting;
-        let part = move |_: &App| {
-            let programs = chooses.clone();
-            let name = SharedString::from(row.name);
-            button("choose", Text::new("editor_settings.choose"))
-                .accessibility_label(
-                    Text::new("editor_settings.choose_name").with(&[("name", &name)]),
-                )
-                .on_click(move |_, window, cx| {
-                    programs.update(cx, |programs, cx| programs.choose(setting, window, cx));
-                })
-                .into_any_element()
-        };
-        row.item_with(part, move |cx| facts(setting, &tells, cx))
+    let groups = [git, cargo].map(|one| {
+        let programs = programs.clone();
+        let words = [one.name, one.what].map(SharedString::from);
+        let item = SettingItem::render(move |_, _, cx| one.draw(&programs, cx));
+        let item = item.keywords(words).id(one.id);
+        SettingGroup::new().variant(card).item(item)
     });
-    let names = [git, cargo].map(|row| SharedString::from(row.name));
-    let intro = SettingItem::render(|_, _, cx| {
-        let words = Text::new("editor_settings.programs_what");
+    // It is about both, so it stands above them. A search for one of them finds it too.
+    let words = Text::new("editor_settings.programs_what");
+    let names = [git.name, cargo.name].map(SharedString::from);
+    let intro = SettingItem::render(move |_, _, cx| {
         let muted = cx.theme().muted_foreground;
-        Label::new(words).id("programs-what").text_color(muted)
+        Label::new(words).id("intro").text_color(muted)
     });
     let intro = intro.keywords(names);
     SettingPage::new(Text::new("editor_settings.programs"))
         .icon(IconName::SquareTerminal)
         .group(SettingGroup::new().item(intro))
-        .group(SettingGroup::new().variant(card).items(rows))
+        .groups(groups)
 }
 
-/// Shows the file, its version, and what is wrong with it.
-fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement {
-    let values = preferences::current(cx);
-    let (place, found, part) = if setting == Name::Cargo {
-        let found = programs.read(cx).cargo.clone();
-        (values.cargo, found, Part::Rust)
-    } else {
-        (values.git, programs.read(cx).git.clone(), Part::Git)
-    };
-    let chosen = match &place {
-        ProgramPlace::System => None,
-        ProgramPlace::At(file) => Some(file.to_path()),
-    };
-    let is_chosen = chosen.is_some();
-    // Right after a choice the answers are still about the file before it.
-    let is_this = |file: &PathBuf| chosen.as_ref() == Some(file);
-    let is_gone = matches!(&found, Found::ChosenIsGone(file) if is_this(file));
-    let file = chosen.clone().or(match found {
-        Found::At(file) => Some(file),
-        Found::Nowhere | Found::ChosenIsGone(_) => None,
-    });
-    let computer = computer::the(cx);
-    let rows = computer.read(cx).rows().iter();
-    let row = rows.into_iter().find(|row| row.part == part).cloned();
-    let is_checking = row.as_ref().is_some_and(|row| row.is_checking);
-    let checked = row.and_then(|row| row.found);
-    let state = checked.as_ref().map(|checked| &checked.state);
-    let is_gone = is_gone
-        || matches!(
-            state,
-            Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(file))) if is_this(file)
-        );
-    let words = match (state, part) {
-        _ if is_checking => Some(Text::new("editor_settings.looking").into()),
-        (Some(State::Found(Some(version))), Part::Rust) => {
-            let version = Foreign::<String>::from(version.as_str()).to_string();
-            Some(Text::new("editor_settings.rust_version").with(&[("version", &version)]))
-        }
-        (Some(State::Found(Some(version))), _) => {
-            let version = Foreign::<String>::from(version.as_str()).to_string();
-            Some(Text::new("editor_settings.version").with(&[("version", &version)]))
-        }
-        _ => None,
-    };
-    let mut reason = None;
-    let trouble = if is_checking {
-        None
-    } else if is_gone && part == Part::Rust {
-        Some(Text::new("editor_settings.cargo_gone").into())
-    } else if is_gone {
-        Some(Text::new("editor_settings.git_gone").into())
-    } else if file.is_none() && matches!(state, Some(State::Missing(_))) {
-        Some(Text::new("editor_settings.not_found").into())
-    } else if let Some(checked) = &checked
-        && is_chosen
-        && !matches!(checked.state, State::Found(Some(_)) | State::NotUsed)
-    {
-        // It starts, and it is another program, too old or broken.
-        reason = Some(computer::state(checked));
-        Some(Text::new("editor_settings.wrong_program").into())
-    } else {
-        None
-    };
-    // A change waits for the next start, which matters only while something runs.
-    let now = file.as_deref().filter(|_| is_chosen);
-    let projects = projects::the(cx);
-    let runs = part == Part::Rust && projects.read(cx).runs_with_another_cargo(now, cx);
-    let muted = cx.theme().muted_foreground;
-    let mono = cx.theme().mono_font_family.clone();
-    v_flex()
-        .w_full()
-        .min_w_0()
-        .gap_1()
-        .when_some(file, |this, file| {
+impl Card {
+    fn draw(self, programs: &Entity<Programs>, cx: &mut App) -> AnyElement {
+        let facts = Facts::of(self.setting, programs, cx);
+        let is_chosen = preferences::current(cx).is_chosen(self.setting);
+        let muted = cx.theme().muted_foreground;
+        let mono = cx.theme().mono_font_family.clone();
+        let source = if is_chosen {
+            Some(Text::new("editor_settings.chosen_by_you"))
+        } else {
+            let is_found = facts.file.is_some();
+            is_found.then(|| Text::new("editor_settings.found_by_itself"))
+        };
+        let file = facts.file.map(|file| {
             let file = Foreign::<PathBuf>::from(file.as_path()).to_string();
-            this.child(Label::new(file).id("file").font_family(mono).min_w_0())
-                .when(!is_chosen, |this| {
-                    let words = Text::new("editor_settings.found_by_itself");
-                    this.child(Label::new(words).id("found").text_color(muted))
-                })
-        })
-        .when_some(words, |this, words: SharedString| {
-            this.child(Label::new(words).id("version").text_color(muted))
-        })
-        .when_some(trouble, |this, trouble: SharedString| {
+            Label::new(file).id("file").font_family(mono).min_w_0()
+        });
+        let version = facts.version;
+        let version = version.map(|it| Label::new(it).id("version").text_color(muted));
+        let name = h_flex()
+            .flex_row_dir(cx)
+            .flex_wrap()
+            .gap_x_2()
+            .child(Label::new(self.name).id("name").font_semibold())
+            .children(version);
+        let words = v_flex()
+            .flex_1()
+            .min_w(rems(12.))
+            .gap_1()
+            .child(name)
+            // Somebody new knows neither of the names.
+            .child(Label::new(self.what).id("what").text_color(muted))
+            .children(file)
+            .children(source.map(|it| Label::new(it).id("source").text_color(muted)))
+            .when(facts.runs_on, |this| {
+                let words = Text::new("editor_settings.runs_on");
+                this.child(Label::new(words).id("runs-on").text_color(muted))
+            });
+        let put_back = is_chosen.then(|| put_back(self.setting, self.name, cx));
+        let buttons = h_flex()
+            .flex_row_dir(cx)
+            .flex_wrap()
+            .gap_3()
+            .child(self.choose(programs))
+            .children(put_back);
+        v_flex()
+            .id(self.id)
+            .test_support()
+            .role(Role::Group)
+            .aria_label(self.name)
+            .w_full()
+            .min_w_0()
+            .gap_3()
+            .child(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .flex_wrap()
+                    .w_full()
+                    .min_w_0()
+                    .gap_3()
+                    .child(words)
+                    .child(buttons),
+            )
+            .children(facts.trouble)
+            .children(problem(self.setting, cx))
+            .into_any_element()
+    }
+
+    fn choose(self, programs: &Entity<Programs>) -> Button {
+        let programs = programs.clone();
+        let name = SharedString::from(self.name);
+        let label = Text::new("editor_settings.choose_name").with(&[("name", &name)]);
+        button("choose", Text::new("editor_settings.choose"))
+            .accessibility_label(label)
+            .on_click(move |_, window, cx| {
+                programs.update(cx, |it, cx| it.choose(self.setting, window, cx));
+            })
+    }
+}
+
+/// What the card of a program says about it.
+struct Facts {
+    file: Option<PathBuf>,
+    version: Option<SharedString>,
+    /// The box with what is wrong.
+    trouble: Option<AnyElement>,
+    /// Something still runs with the program that counted before.
+    runs_on: bool,
+}
+
+impl Facts {
+    /// Looks at the file, its version, and what is wrong with it.
+    fn of(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> Self {
+        let values = preferences::current(cx);
+        let (place, found, part) = if setting == Name::Cargo {
+            let found = programs.read(cx).cargo.clone();
+            (values.cargo, found, Part::Rust)
+        } else {
+            (values.git, programs.read(cx).git.clone(), Part::Git)
+        };
+        let chosen = match &place {
+            ProgramPlace::System => None,
+            ProgramPlace::At(file) => Some(file.to_path()),
+        };
+        let is_chosen = chosen.is_some();
+        // Right after a choice the answers are still about the file before it.
+        let is_this = |file: &PathBuf| chosen.as_ref() == Some(file);
+        let is_gone = matches!(&found, Found::ChosenIsGone(file) if is_this(file));
+        let file = chosen.clone().or(match found {
+            Found::At(file) => Some(file),
+            Found::Nowhere | Found::ChosenIsGone(_) => None,
+        });
+        let computer = computer::the(cx);
+        let rows = computer.read(cx).rows().iter();
+        let row = rows.into_iter().find(|row| row.part == part).cloned();
+        let is_checking = row.as_ref().is_some_and(|row| row.is_checking);
+        let checked = row.and_then(|row| row.found);
+        let state = checked.as_ref().map(|checked| &checked.state);
+        let is_gone = is_gone
+            || matches!(
+                state,
+                Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(file))) if is_this(file)
+            );
+        let words = match (state, part) {
+            _ if is_checking => Some(Text::new("editor_settings.looking").into()),
+            (Some(State::Found(Some(version))), Part::Rust) => {
+                let version = Foreign::<String>::from(version.as_str()).to_string();
+                Some(Text::new("editor_settings.rust_version").with(&[("version", &version)]))
+            }
+            (Some(State::Found(Some(version))), _) => {
+                let version = Foreign::<String>::from(version.as_str()).to_string();
+                Some(Text::new("editor_settings.version").with(&[("version", &version)]))
+            }
+            _ => None,
+        };
+        let mut reason = None;
+        let trouble = if is_checking {
+            None
+        } else if is_gone && part == Part::Rust {
+            Some(Text::new("editor_settings.cargo_gone").into())
+        } else if is_gone {
+            Some(Text::new("editor_settings.git_gone").into())
+        } else if file.is_none() && matches!(state, Some(State::Missing(_))) {
+            Some(Text::new("editor_settings.not_found").into())
+        } else if let Some(checked) = &checked
+            && is_chosen
+            && !matches!(checked.state, State::Found(Some(_)) | State::NotUsed)
+        {
+            // It starts, and it is another program, too old or broken.
+            reason = Some(computer::state(checked));
+            Some(Text::new("editor_settings.wrong_program").into())
+        } else {
+            None
+        };
+        // A change waits for the next start, which matters only while something runs.
+        let now = file.as_deref().filter(|_| is_chosen);
+        let projects = projects::the(cx);
+        let runs = part == Part::Rust && projects.read(cx).runs_with_another_cargo(now, cx);
+        let trouble = trouble.map(|trouble: SharedString| {
             let alert = Alert::error("trouble", trouble);
             let alert = match reason {
                 Some(reason) => alert.title(reason),
                 None => alert,
             };
-            this.child(
-                div()
-                    .id("does-not-work")
-                    .test_support()
-                    .w_full()
-                    .child(alert),
-            )
-        })
-        .when(runs, |this| {
-            let words = Text::new("editor_settings.runs_on");
-            this.child(Label::new(words).id("runs-on").text_color(muted))
-        })
-        .into_any_element()
+            let alert = div()
+                .id("does-not-work")
+                .test_support()
+                .w_full()
+                .child(alert);
+            alert.into_any_element()
+        });
+        Self {
+            file,
+            version: words,
+            trouble,
+            runs_on: runs,
+        }
+    }
 }

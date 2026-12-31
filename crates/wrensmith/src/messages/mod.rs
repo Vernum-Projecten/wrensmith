@@ -18,8 +18,8 @@ use std::rc::Rc;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::notification::NotificationType;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, FocusHandle, Global, SharedString, Subscription,
-    WeakFocusHandle, Window, WindowId,
+    AnyElement, AnyWindowHandle, App, Context, FocusHandle, Global, ScrollHandle, SharedString,
+    Subscription, WeakFocusHandle, Window, WindowId,
 };
 
 use crate::language::Text;
@@ -102,6 +102,8 @@ struct Showing {
     work: WeakFocusHandle,
     /// Whether the list around the card is out of the order of the Tab key.
     list_is_skipped: bool,
+    /// The window draws the message itself, below its content, where it covers nothing.
+    beside: Option<ScrollHandle>,
 }
 
 impl Board {
@@ -125,6 +127,24 @@ pub(crate) fn show_in<V: 'static>(
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> Subscription {
+    add_place(home, None, window, cx)
+}
+
+/// Lets a window show messages below its content, with [`beside`], so that no button is covered.
+pub(crate) fn show_beside<V: 'static>(
+    home: &FocusHandle,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Subscription {
+    add_place(home, Some(ScrollHandle::new()), window, cx)
+}
+
+fn add_place<V: 'static>(
+    home: &FocusHandle,
+    beside: Option<ScrollHandle>,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Subscription {
     let (window_id, place) = (
         window.window_handle().window_id(),
         Showing {
@@ -132,6 +152,7 @@ pub(crate) fn show_in<V: 'static>(
             card: cx.focus_handle(),
             work: home.downgrade(),
             list_is_skipped: false,
+            beside,
         },
     );
     cx.default_global::<Board>().places.push(place);
@@ -182,6 +203,16 @@ fn close(message: &Rc<Message>, cx: &mut App) {
 }
 
 /// Returns what has the focus inside it while a person uses the card of a window.
+/// Draws the message that this window has to show, for a window that called [`show_beside`].
+pub(crate) fn beside(window: &Window, cx: &App) -> Option<AnyElement> {
+    let id = window.window_handle().window_id();
+    let board = cx.try_global::<Board>()?;
+    let (_, message) = board.shown.as_ref().filter(|(shown, _)| *shown == id)?;
+    let mut places = board.places.iter();
+    let place = places.find(|place| place.window.window_id() == id)?;
+    Some(card::beside(message, place.beside.as_ref()?, window, cx))
+}
+
 fn card_in(window: &Window, cx: &App) -> Option<FocusHandle> {
     let id = window.window_handle().window_id();
     let mut places = cx.try_global::<Board>()?.places.iter();
@@ -211,6 +242,7 @@ fn refresh(cx: &mut App) {
     };
     let (window, id) = (place.window, place.window.window_id());
     let (card, work) = (place.card.clone(), place.work.clone());
+    let is_beside = place.beside.is_some();
     let first = board.open.values().next().cloned();
     let before = board.shown.take();
     board.shown = first.clone().map(|first| (id, first));
@@ -220,7 +252,10 @@ fn refresh(cx: &mut App) {
     {
         // NOTE: no specification governs this: our own design. A window that closes at this
         // moment takes its card with it.
-        drop(old.update(cx, |_, window, cx| window.remove_notification::<Card>(cx)));
+        drop(old.update(cx, |_, window, cx| {
+            window.remove_notification::<Card>(cx);
+            window.refresh();
+        }));
     }
     let before = before.filter(|(window, _)| *window == id);
     let same = match (&first, &before) {
@@ -240,6 +275,7 @@ fn refresh(cx: &mut App) {
         match first {
             // Only the number of the waiting ones changed.
             Some(_) if same => window.refresh(),
+            _ if is_beside => window.refresh(),
             Some(message) => window.push_notification(card::card(message), cx),
             None => window.remove_notification::<Card>(cx),
         }

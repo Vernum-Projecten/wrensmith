@@ -296,16 +296,28 @@ editor_settings:
   usage_data: "Usage data"
   usage_data_what: "Wrensmith does not collect any"
   shortcuts: "Shortcuts"
+  find_by_name: "Search by name"
   # A field that finds a command by the keys that you press in it.
   find_by_keys: "Find by keys"
   # Stands in a field until somebody presses keys, such as Ctrl and P together.
   press_keys: "Press the keys"
-  nothing_with_keys: "No command has these keys."
+  nothing_with_keys: "No command fits."
   put_all_back: "Put all back"
   all_back_title: "Put all shortcuts back?"
   all_back_text: "Every command gets the keys again that Wrensmith comes with. The ones that you chose are gone."
   # The command has no keys.
   no_keys: "None"
+  # The button of a command whose keys run another command too.
+  solve: "Solve…"
+  # The names of the columns: the command, its keys, the part of the window in which they count,
+  # and another command with the same keys.
+  command: "Action"
+  shortcut: "Shortcut"
+  works_in: "Works in"
+  also_used_by: "Also used by"
+  everywhere: "Everywhere"
+  # The keys count while an open scene or another file has the focus.
+  in_a_tab: "An open file"
   change: "Change…"
   change_name: "Change the shortcut: %{name}"
   # %{other} is the name of another command.
@@ -325,9 +337,13 @@ editor_settings:
   keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
   keys_refused: "This types something. Press a key together with Ctrl or Command, or a key such as F5."
   keys_in_fields: "A text field uses these keys itself, so there they may not work."
-  keys_taken: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” then has no shortcut."
-  keys_taken_one_of_more: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” keeps its other keys."
-  keys_taken_by_more: "These have the keys already: %{other}. Press other keys, or take them away from all of these."
+  keys_taken: "“%{other}” has these keys already."
+  # %{other} are the names of two or more commands, with commas between them.
+  keys_taken_by_more: "These have the keys already: %{other}."
+  # What a person can do then, below the sentence about the keys.
+  then_it_has_none: "Press other keys, or take them. “%{other}” then has no shortcut."
+  then_it_keeps_others: "Press other keys, or take them. “%{other}” keeps its other keys."
+  then_none_has_them: "Press other keys, or take them away from all of these."
   use_keys: "Use these keys"
   take_keys: "Take the keys"
   remove_keys: "No shortcut"
@@ -738,9 +754,14 @@ build:
     unheard: "It is not clear whether the game is built"
     not_started: "The build did not start"
   not_trusted: "Nothing of it runs, so it cannot be built or played. Look at what it can start, and then decide."
-  unheard: "Cargo ended and did not say how it went. That can happen on a very busy computer, or when you chose another program as Cargo in the settings. Build again. That takes seconds when everything was finished."
+  unheard: "Cargo ended and did not say how it went. That can happen on a very busy computer, or when you chose another program as Cargo in the settings. Build again. This is quick when everything was finished already."
   ask_about_trust: "Look and decide…"
   checking: "Looking at the tools on this computer"
+  # %{file} is the full path of a program that the person chose.
+  chosen_cargo: "You chose %{file} as Cargo, in the editor settings under Programs."
+  open_settings: "Open the settings"
+  # The program that the person chose is gone.
+  chosen_is_gone: "Choose another program, and the build starts by itself."
   parts_missing: "Install this, and the build starts by itself when you come back to this window."
   first: "Bevy and everything else the game needs is built once on this computer. That takes minutes, and on a slow computer more than half an hour. Later builds take seconds."
   later: "Only what changed is built again."
@@ -787,6 +808,8 @@ build:
     linking: "All parts were built, and putting them together failed. The details say why."
     library: "The library %{name} is missing on this computer. Setup shows how to get it."
     unclear: "The details show what Cargo said."
+    # Cargo gave an error, and not one word.
+    silent: "Cargo ended with an error and did not say why."
   not_started:
     folder_gone: "The folder of the project is gone. It was moved, renamed or deleted. Put it back and build again, or open it at its new place."
     no_cargo: "Cargo is not found on this computer. Setup shows how to get it."

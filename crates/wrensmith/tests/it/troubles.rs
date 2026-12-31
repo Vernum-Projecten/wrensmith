@@ -70,6 +70,55 @@ fn a_program_that_is_no_cargo_never_gives_a_built_game(cx: &mut TestAppContext) 
     click("trust", cx);
     wait_work("It is not clear whether the game is built", cx);
     wait_id("build-again", cx);
+    wait_words("You chose /bin/echo as Cargo", cx);
+    click("open-settings", cx);
+    wait_id("text-size", cx);
+}
+
+/// It ends with an error and says nothing, so there are no details to point to.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_program_that_fails_without_a_word_is_named_in_the_project(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(&settings, "programs.cargo = '/usr/bin/false'\n").unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work("Cargo ended with an error and did not say why.", cx);
+    assert!(says("You chose /usr/bin/false as Cargo", window, cx));
+    assert!(!says("The details show", window, cx));
+}
+
+/// Nothing that a person installs takes the place of the file that they chose.
+#[gpui_kit::test]
+fn a_chosen_cargo_that_is_gone_asks_for_no_installation(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let gone = desk.home().join("gone").join("cargo");
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", gone.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_work(
+        "Choose another program, and the build starts by itself.",
+        cx,
+    );
+    assert!(!says("Install this", window, cx));
+    assert!(!says("rustup", window, cx));
+    click("open-settings", cx);
+    let settings = wait_id("text-size", cx);
+    click_name("Programs", settings, cx);
+    wait_words("Put back: Cargo", cx);
+    click_name("Put back: Cargo", settings, cx);
+    // The usual one is there, and nobody had to press anything in the project.
+    wait_work("The game is built", cx);
 }
 
 /// The file is there and starts, and it is another program.

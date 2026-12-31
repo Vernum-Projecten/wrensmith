@@ -91,7 +91,8 @@ other one. When it is another program, the page says so, and a build with it mak
 
 A command that is not in the table has the keys of the app. An empty list means that it has none. The
 menus show the first keys of a list. The names stand between quotes. Only the commands that the settings
-window lists can have other keys. Another name stays in the file and changes nothing.
+window lists can have other keys. Another name changes nothing, also with good keys. The page Shortcuts
+shows its line and can take it out of the file.
 
 Keys that no keyboard has do not count, and neither do keys that type something, such as `a` or
 `shift-a`. On a Mac that includes `alt-l` and every other sign with Option alone, because Option types

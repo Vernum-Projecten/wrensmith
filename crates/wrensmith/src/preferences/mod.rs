@@ -30,15 +30,16 @@ use std::sync::Arc;
 use gpui_kit::{
     App, AppContext, BorrowAppContext, Context, Global, SharedString, Subscription, Task, Window,
 };
-use wrensmith_project::settings::{Settings, SettingsFiles, Shortcut, ValueText};
-use wrensmith_project::{Folders, Foreign};
+use wrensmith_project::Folders;
+use wrensmith_project::settings::{Settings, SettingsFiles, ValueText};
 
+use crate::language::Text;
 use crate::tasks::EVERY;
 use crate::theme::{self, Look};
 use crate::{menus, tools};
 use job::{Files, Round};
 use seen::Follows;
-use trouble::{Found, Reading, Trouble};
+use trouble::{Found, Reading, Sorted, Trouble};
 use values::Values;
 
 pub(crate) use values::{Edit, Name, NewKeys};
@@ -75,6 +76,8 @@ pub(crate) struct Preferences {
     files: Arc<Files>,
     /// What the file said last.
     values: Values,
+    /// How each shortcut stands in the file. Never log it.
+    lines: BTreeMap<String, ValueText>,
     /// What the file said when it could last be used. Only a difference with this is a change
     /// by someone.
     usable: Option<Values>,
@@ -109,18 +112,8 @@ impl Preferences {
     }
 
     /// Says what is wrong, for the place where the setting stands.
-    fn not_used(&self, found: &Found) -> NotUsed {
+    fn not_used(found: &Found) -> NotUsed {
         let text = found.text.as_ref().map(ValueText::to_show);
-        let text = text.or_else(|| match &found.trouble {
-            Trouble::Keys(command) => match self.values.shortcuts.get(command)? {
-                Shortcut::Keys(keys) => {
-                    let line = format!("{command} = {}", keys.join(", "));
-                    Some(Foreign::<String>::from(line.as_str()).to_string())
-                }
-                _ => None,
-            },
-            _ => None,
-        });
         NotUsed {
             file: found.file.clone(),
             words: messages::say(&found.trouble),
@@ -141,13 +134,18 @@ impl Preferences {
 
 /// Shows what the files said, before the first window opens, and follows them from now on.
 pub(crate) fn connect(before: Before, cx: &mut App) {
-    let (values, found) = trouble::sort(&before.settings, &before.files.file());
+    let Sorted {
+        values,
+        found,
+        lines,
+    } = trouble::sort(&before.settings, &before.files.file());
     let reading = Reading::of(&found, &before.files.file());
     let follows = Follows::begin(&before.files, cx);
     cx.set_global(Preferences {
         files: before.files,
         usable: (reading == Reading::Whole).then(|| values.clone()),
         values,
+        lines,
         choices: BTreeMap::new(),
         reading,
         found: Vec::new(),
@@ -164,8 +162,8 @@ pub(crate) fn connect(before: Before, cx: &mut App) {
 /// Shows the look and the language of the files, and changes nothing. For a process that
 /// only has something to say and ends.
 pub(crate) fn show(before: &Before, cx: &mut App) {
-    let (values, _) = trouble::sort(&before.settings, &before.files.file());
-    show_values(&values, cx);
+    let sorted = trouble::sort(&before.settings, &before.files.file());
+    show_values(&sorted.values, cx);
 }
 
 /// Changes the look as the person chose, and saves the choice.
@@ -221,7 +219,7 @@ pub(crate) struct NotUsed {
 pub(crate) fn problem(setting: Name, cx: &App) -> Option<NotUsed> {
     let this = cx.try_global::<Preferences>()?;
     let found = this.found.iter().find(|found| found.is_about(setting))?;
-    Some(this.not_used(found))
+    Some(Preferences::not_used(found))
 }
 
 /// Returns the keys in the file that do not count for a command, when there are any.
@@ -231,7 +229,7 @@ pub(crate) fn wrong_keys(command: &str, cx: &App) -> Option<NotUsed> {
         .found
         .iter()
         .find(|found| matches!(&found.trouble, Trouble::Keys(name) if name == command))?;
-    Some(this.not_used(found))
+    Some(Preferences::not_used(found))
 }
 
 /// Returns what is wrong with the shortcuts in the file and belongs to none of these commands, each
@@ -248,9 +246,29 @@ pub(crate) fn shortcuts_without(commands: &[&str], cx: &App) -> Vec<(Option<Stri
             Trouble::Keys(name) => Some(name.clone()),
             _ => None,
         };
-        Some((name, this.not_used(found)))
+        Some((name, Preferences::not_used(found)))
     });
-    lost.collect()
+    let mut lost: Vec<_> = lost.collect();
+    // Good keys do nothing either when no command has the name.
+    let values = this.current();
+    let unknown = values.shortcuts.keys().filter(|name| {
+        let is_told = lost.iter().any(|(told, _)| told.as_ref() == Some(*name));
+        !is_told && !commands.contains(&name.as_str())
+    });
+    let unknown: Vec<_> = unknown
+        .map(|name| {
+            let line = this.lines.get(name).map(ValueText::to_show);
+            let wrong = NotUsed {
+                file: this.files.file(),
+                words: Text::new("editor_settings.no_such_command").into(),
+                text: line.map(Into::into),
+                says_what_is_used: false,
+            };
+            (Some(name.clone()), wrong)
+        })
+        .collect();
+    lost.extend(unknown);
+    lost
 }
 
 /// Whether the file has a shortcut that does not count.
@@ -321,13 +339,17 @@ fn start_job(cx: &mut App) {
 /// Takes over what a job did and found.
 fn finish(round: Round, cx: &mut App) {
     let Round {
-        values,
-        found,
+        sorted,
         reading,
         saved,
         failed,
         set_aside,
     } = round;
+    let Sorted {
+        values,
+        found,
+        lines,
+    } = sorted;
     let this = cx.global_mut::<Preferences>();
     if let Some(job) = this.job.take() {
         // It runs this very function, and ends with it.
@@ -361,6 +383,7 @@ fn finish(round: Round, cx: &mut App) {
         }
     }
     this.reading = reading;
+    this.lines = lines;
     this.values = match (reading, &this.usable) {
         // It can last a moment only, and the look would jump there and back.
         (Reading::Refused, Some(usable)) => usable.clone(),
