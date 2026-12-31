@@ -115,6 +115,12 @@ fn from_words(words: &str) -> Problem {
     if words.contains("transport '") && words.contains("' not allowed") {
         return Problem::Address(crate::names::AddressProblem::NamesAProgram);
     }
+    // Another program moved the branch while this command worked, and Git changed nothing.
+    if words.contains("cannot lock ref '")
+        && (words.contains(" but expected ") || words.contains("reference already exists"))
+    {
+        return Problem::ChangedMeanwhile(Vec::new());
+    }
     let found = KNOWN.iter().find(|(text, _)| words.contains(text));
     match found.map(|(_, means)| means) {
         Some(Means::DiskFull) => Problem::DiskFull,
@@ -153,6 +159,14 @@ mod tests {
                 "Unreachable",
             ),
             ("fatal: Authentication failed for 'https://a.b/'", "SignIn"),
+            (
+                "fatal: cannot lock ref 'HEAD': is at acb2cc089ff6 but expected 9c67e29133ea.",
+                "ChangedMeanwhile([])",
+            ),
+            (
+                "fatal: cannot lock ref 'HEAD': reference already exists",
+                "ChangedMeanwhile([])",
+            ),
             (
                 "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote \
                  repository.",
