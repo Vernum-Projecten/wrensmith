@@ -1514,9 +1514,15 @@ checksum differs, so `scripts/site/build.sh` fails on that warning.
 
 **More work inside Bevy 0.20.1**
 
-- The [compositor of Blender 4.2](https://github.com/blender/blender/blob/v4.2.0/source/blender/compositor/realtime_compositor/shaders/library/gpu_shader_compositor_color_correction.glsl),
-  under GPL-2.0-or-later, has the same steps and numbers as `sectional_color_grading` in `tonemapping.wesl`:
-  the limits of dark, middle and light, and then saturation, contrast, gain, lift and gamma.
+- `sectional_color_grading` in `tonemapping.wesl` follows the
+  [compositor of Blender 4.2](https://github.com/blender/blender/blob/v4.2.0/source/blender/compositor/realtime_compositor/shaders/library/gpu_shader_compositor_color_correction.glsl),
+  a file under GPL-2.0-or-later: three parts with a border of 0.1, and then saturation, contrast, gain, lift and
+  gamma. Three things differ. Between dark and middle, Bevy 0.20.1 gives the rest to the light part and Blender
+  to the dark one, a fault that [Bevy repaired](https://github.com/bevyengine/bevy/pull/26477) on 2026-11-10.
+  Bevy has no mask, and it adds the exposure. Bevy has this since 0.14.0, and its
+  [pull request](https://github.com/bevyengine/bevy/pull/13121) says that the source of Blender was a
+  reference. Blender 2.64 of 2012 has the steps already. The line with gain, lift and gamma is the formula of
+  the [ASC CDL](https://en.wikipedia.org/wiki/ASC_CDL). We found no other source for the three parts.
 - [XeGTAO](https://github.com/GameTechDev/XeGTAO/blob/0d177ce06bfa642f64d8af4de1197ad1bcb862d4/Source/Rendering/Shaders/XeGTAO.h)
   has the function for the Hilbert curve that `bevy_pbr` has too, under MIT, with the address
   `shadertoy.com/view/3tB3z3`. The terms of Shadertoy did not open for us.

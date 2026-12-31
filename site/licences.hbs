@@ -41,7 +41,7 @@
     <li>A function for the order of a Hilbert curve. Bevy names <a href="https://www.shadertoy.com/view/3tB3z3">a page on Shadertoy</a> for it and no licence. As far as we know, Shadertoy has a licence for works that name none, and we could not open its terms. Intel's XeGTAO above has the same steps under the MIT licence and names the same page. Whether that is enough is not clear.</li>
     <li>The shapes of a <a href="https://behreajj.medium.com/making-a-capsule-mesh-via-script-in-five-3d-environments-c2214abf02db">capsule</a> and a <a href="http://apparat-engine.blogspot.com/2013/04/procedural-meshes-torus.html">ring</a> after two articles. Bevy names no licence for them.</li>
     <li>Depth on flat surfaces, with code after <a href="https://web.archive.org/web/20150419215321/http://sunandblackcat.com/tipFullView.php?l=eng&amp;topicid=28">an article on sunandblackcat.com</a>. We found no licence for it.</li>
-    <li>The colours of dark, middle and light parts, with formulas that Bevy <a href="https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/tonemapping.wesl">took from the compositor of Blender</a>. Blender is under the GPL 2 or later, and Bevy is not. What that means for these formulas is not clear.</li>
+    <li>The colours of dark, middle and light parts, after the compositor of Blender. Bevy says that it <a href="https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/tonemapping.wesl">took the formulas from there</a>. The <a href="https://github.com/blender/blender/blob/v4.2.0/source/blender/compositor/realtime_compositor/shaders/library/gpu_shader_compositor_color_correction.glsl">file of Blender 4.2</a> with these steps is under the GPL 2 or later, and Bevy is not. What that means for these formulas is not clear.</li>
     <li>Letters made of lines, by A. V. Hershey of the U.S. National Bureau of Standards. The <a href="https://paulbourke.net/dataformats/hershey/">page that Bevy names</a> calls them public domain.</li>
   </ul>
   <h2>More inside Bevy</h2>
@@ -65,8 +65,9 @@
     <li>How far a flick scrolls, from the Android Open Source Project, under Apache 2.0</li>
     <li>On Linux, the clipboard of X11 from <a href="https://github.com/1Password/arboard">arboard</a>, copyright 2022 The Arboard contributors, under Apache 2.0</li>
     <li>On Linux, how often a screen shows a new picture, from <a href="https://github.com/rust-windowing/winit">winit</a>, under Apache 2.0</li>
-    <li>Rules for the colours of code from <a href="https://github.com/nvim-treesitter/nvim-treesitter">nvim-treesitter</a>, under Apache 2.0, and from tree-sitter-rust and tree-sitter-proto, under the MIT licence</li>
   </ul>
+  <h2>Inside AccessKit</h2>
+  <p>Its model of what a screen shows comes from Chromium, under the <a href="chromium.txt">BSD licence of The Chromium Authors</a>.</p>
   <h2>FreeType, on Linux</h2>
   <p>The library <code>freetype-sys</code> can build FreeType into the app. Portions of this software are copyright 1996-2023 The FreeType Project (<a href="https://freetype.org">freetype.org</a>). All rights reserved. Its licence is in the notices below.</p>
   <h2>Notices inside all libraries</h2>

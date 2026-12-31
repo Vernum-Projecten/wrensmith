@@ -27,19 +27,28 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGETS = ("x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-unknown-linux-gnu")
 PROGRAMS = ("wrensmith", "wrensmith_engine")
 # The libraries that hold most work of others, with their many small packages.
-READ_BY_US = re.compile(r"(bevy|gpui)([_-]|$)")
+READ_BY_US = re.compile(r"(bevy|gpui)[ _-]")
 # An empty or broken answer of Cargo must not pass.
-LEAST = 500
+LEAST = 750
 
 LICENCE_FILE = re.compile(r"(licen[sc]e|copying|copyright|notice|authors|unlicense|ftl\.txt)", re.I)
+# cargo-about gives these to the page, and no others: the licences of the library itself.
+LICENCE_OF_ALL = re.compile(
+    r"((un)?licen[sc]e|copying|copyright|authors)"
+    r"([-_.](mit0?|apache[-_.0-9a-z]*|a2(llvm)?|zlib|bsd(-3-clause)?|0bsd|cc0|boost|gplv2))?(\.(md|txt))?$",
+    re.I,
+)
 NOT_IN_THE_PROGRAM = re.compile(
-    r"(^|/)(tests?|benches|examples|fuzz|docs?|testdata|\.github)/|(^|/)(readme|changelog|history|contributing)"
+    r"(^|/)(tests?|benches|fuzz|testdata|\.github)/|^(?!src/)(.*/)?(examples|docs?)/"
+    r"|(^|/)(readme|changelog|history|contributing)(\.(md|txt|rst|adoc))?$"
     # These only build a C library.
     r"|\.(m4|sh|py|cmake)$|(^|/)(install-sh|config\.(guess|sub))$",
     re.I,
 )
-COPYRIGHT = re.compile(r"copyright ?(©|\(c\)|\[?[0-9]{4}|by ).*", re.I)
-LICENSED = re.compile(r".*(-licensed|\(mit license\)|licensed under|adapted under|under the following license).*", re.I)
+COPYRIGHT = re.compile(
+    r"(copyright(text)?:? *(©|\(c\)|\[?[0-9]{4}|by )|© *[0-9]{4}|copyrighttext: *\S|(?<!\w)(?-i:Copyright: *[A-Z]\w+ [A-Z])).*", re.I
+)
+LICENSED = re.compile(r".*(-licensed|\((mit license|apache-2\.0)\)|licensed under|adapted under|under the following license).*", re.I)
 CAME_FROM = re.compile(
     r"(?:adapted|copied|ported|stolen|derived|transcribed|taken|forked|fork|source|based on)\b[^\n]{0,60}?"
     r"(https?://[^\s>)\"]+)",
@@ -65,14 +74,14 @@ def fail(why):
     sys.exit(f"notices: {why}")
 
 
-def cargo(*words):
-    done = subprocess.run(["cargo", *words], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+def cargo(*words, program=("cargo",)):
+    done = subprocess.run([*program, *words], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
     if done.returncode != 0:
         fail(done.stderr.strip())
     return done.stdout
 
 
-def libraries():
+def libraries(cargo=cargo, least=LEAST):
     """Returns the folder of each library in the programs, and all their features that are built."""
     words = ["tree", "--locked", "--prefix", "none"]
     for program in PROGRAMS:
@@ -88,16 +97,19 @@ def libraries():
     for package in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]:
         # Ours have no source of a registry.
         if (package["name"], package["version"]) in built and package["source"]:
-            folders[f"{package['name']} {package['version']}"] = Path(package["manifest_path"]).parent
+            folder = Path(package["manifest_path"]).parent
+            if not folder.is_dir():
+                fail(f"the source of {package['name']} is not in {folder}")
+            folders[f"{package['name']} {package['version']}"] = folder
             known.setdefault(package["name"], set()).update(package["features"])
-    if len(folders) < LEAST:
+    if len(folders) < least:
         fail(f"Cargo named only {len(folders)} libraries")
     return folders, features, known
 
 
-def files(folder):
+def files(folder, part=""):
     """Reads each text file of a library that can go into the program, with its path inside it."""
-    for place, folders, names in os.walk(folder):
+    for place, folders, names in os.walk(folder / part):
         folders.sort()
         for name in sorted(names):
             file = Path(place, name)
@@ -116,7 +128,7 @@ def is_licence(path):
 
 def holder(line):
     """Returns only the words of a name, to compare it."""
-    line = re.sub(r"copyright|\(c\)|©|all rights reserved|\bby\b|\bpresent\b|[^a-z ]", " ", line.lower())
+    line = re.sub(r"copyright(text)?|\(c\)|©|all rights reserved|\bby\b|\bpresent\b|[^a-z ]", " ", line.lower())
     return " ".join(line.split())
 
 
@@ -144,7 +156,7 @@ def notice_around(lines, at):
                 break
     last = min(last, first + LONGEST_NOTICE)
     text = "\n".join(without_marks(line) for line in lines[first : max(last, at) + 1])
-    text = re.sub(r"</?copyright>", "", text)
+    text = re.sub(r"</?copyright>|<!\[CDATA\[|\]\]>", "", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
@@ -153,11 +165,10 @@ def notices(folders):
     found = {}
     for library, folder in folders.items():
         read = list(files(folder))
-        # cargo-about gives the page the licence of the library, and not one of a part in a folder of it.
-        licences = holder(" ".join(text for path, text in read if LICENCE_FILE.match(path)))
+        licences = holder(" ".join(text for path, text in read if LICENCE_OF_ALL.match(path)))
         seen = set()
         for path, text in read:
-            if LICENCE_FILE.match(path) or not COPYRIGHT.search(text):
+            if LICENCE_OF_ALL.match(path) or not COPYRIGHT.search(text):
                 continue
             if is_licence(path):
                 if holder(text) not in licences:
@@ -179,8 +190,10 @@ def notices(folders):
 def named(folder):
     """Returns who the source of a library names."""
     names = set()
-    for path, text in files(folder / "src"):
-        if path.endswith("tests.rs"):
+    # Some keep their source beside Cargo.toml.
+    part = "src" if (folder / "src").is_dir() else ""
+    for path, text in files(folder, part):
+        if path.endswith("tests.rs") or LICENCE_OF_ALL.match(path):
             continue
         lines = [without_marks(line).strip() for line in text.splitlines()]
         for at, line in enumerate(lines):
@@ -235,13 +248,12 @@ def compare(names, answers, page, about, texts, features, known):
     return wrong
 
 
-def check():
-    folders, features, known = libraries()
+def check(folders, features, known, answers):
     ours = [folder for library, folder in folders.items() if READ_BY_US.match(library)]
     names = set().union(*map(named, ours))
     wrong = compare(
         names,
-        (ROOT / "scripts/checks/notices.txt").read_text("utf-8"),
+        answers,
         (ROOT / "site/licences.hbs").read_text("utf-8"),
         (ROOT / "about.toml").read_text("utf-8"),
         {file.name for file in (ROOT / "site/licences").iterdir()},
@@ -253,8 +265,7 @@ def check():
     print(f"notices: all {len(names)} names in {len(ours)} libraries of Bevy, GPUI and GPUI Kit have an answer")
 
 
-def write(file):
-    folders, _, _ = libraries()
+def write(file, folders):
     found = notices(folders)
     if not found:
         fail("not one notice was found")
@@ -274,20 +285,35 @@ def self_test():
         if not is_right:
             fail(f"self-test: {what}")
 
+    def stops(what, run):
+        """Holds that this ends the program with these words."""
+        try:
+            run()
+        except SystemExit as end:
+            expect(f"it ended with {end}, and not with {what}", what in str(end))
+        else:
+            fail(f"self-test: it went on without a word: {what}")
+
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         for path, text in {
             "LICENSE": "Copyright (c) 2019 Ann Maker",
+            "LICENSE-THIRD-PARTY": "Copyright 2016 Gus\nThis part.\n",
+            "src/history.rs": "// SPDX-FileCopyrightText: Hal\n",
+            "src/docs/a.rs": "// © 2020 Ida\n",
+            "docs/history.md": "Copyright 2020 Nobody\n",
             "src/a.rs": "// Copyright 2020 Ann Maker\nfn a() {}\n\n// Copyright (c) 2021 Bob\n//\n// Keep this.\nfn b() {}\n",
+            "src/d.rs": "const A: B = b; // no Copyright: Option<A>\n/// Copyright: Jo Moss\n",
             "src/b.c": "/* Copyright (C) 1999 Cara\n   Keep this too.\n */\nint a;\n",
             "src/b.xml": "<copyright>\n  Copyright 2018 Dan\n\n  And this.\n</copyright>\n<a/>\n",
             "src/c.wesl": "//! Formulas adapted from:\n//! https://example.org/one\n//! https://example.org/two\n\n"
             "// Source: https://example.com/no\n/// See https://github.com/a/b/blob/main/c.rs.\n"
-            "// Source: https://example.org/three\n// https://github.com/a/tracker/issues/3\n// https://github.com/bevyengine/bevy\n// from Them (MIT-licensed)\n",
+            "// Source: https://example.org/three\n// https://github.com/a/tracker/issues/3\n"
+            "// https://github.com/bevyengine/bevy\n// from Them (MIT-licensed)\n",
             "part/LICENSE.txt": "Copyright 2017 Eve\nAll of it.\n",
             "tests/a.rs": "// Copyright 2022 Nobody\n",
         }.items():
-            (folder / path).parent.mkdir(exist_ok=True)
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).write_text(text, "utf-8")
         (folder / "src/d.bin").write_bytes(b"\0Copyright 2020 Machine")
         found = notices({"one 1.0": folder, "two 1.0": folder})
@@ -297,6 +323,10 @@ def self_test():
             == {
                 "Copyright (c) 2021 Bob\n\nKeep this.": ["one 1.0", "two 1.0"],
                 "Copyright (C) 1999 Cara\nKeep this too.": ["one 1.0", "two 1.0"],
+                "Copyright 2016 Gus\nThis part.": ["one 1.0", "two 1.0"],
+                "SPDX-FileCopyrightText: Hal": ["one 1.0", "two 1.0"],
+                "Copyright: Jo Moss": ["one 1.0", "two 1.0"],
+                "© 2020 Ida": ["one 1.0", "two 1.0"],
                 "Copyright 2017 Eve\nAll of it.": ["one 1.0", "two 1.0"],
                 "Copyright 2018 Dan\n\nAnd this.": ["one 1.0", "two 1.0"],
             },
@@ -306,6 +336,9 @@ def self_test():
             f"other names were found: {sorted(names)}",
             names
             == {
+                "CopyrightText: Hal",
+                "Copyright: Jo Moss",
+                "© 2020 Ida",
                 "Copyright 2020 Ann Maker",
                 "Copyright (c) 2021 Bob",
                 "Copyright (C) 1999 Cara",
@@ -317,6 +350,25 @@ def self_test():
                 "from Them (MIT-licensed)",
             },
         )
+
+        def answer(*words):
+            if words[0] == "tree":
+                return f"lib v1.0\n\nlib v1.0 (*)\nours v0.0.0 ({folder})\n"
+            there = {"name": "lib", "version": "1.0", "source": "a registry", "features": ["more"]}
+            ours = {"name": "ours", "version": "0.0.0", "source": None, "features": []}
+            place = str(folder / "Cargo.toml")
+            return json.dumps({"packages": [{**package, "manifest_path": place} for package in (there, ours)]})
+
+        found = libraries(answer, 1)
+        expect(f"other libraries were found: {found}", found == ({"lib 1.0": folder}, set(), {"lib": {"more"}}))
+        stops("only 1 libraries", lambda: libraries(answer, 2))
+        expect("a few libraries are enough", LEAST > 700)
+        stops("has no answer: github.com/a/b", lambda: check({"bevy 1.0": folder}, set(), {}, ""))
+        stops("not one notice", lambda: write(folder / "out", {}))
+        gone = lambda *words: answer(*words).replace("Cargo.toml", "gone/Cargo.toml")
+        stops("the source of lib is not in", lambda: libraries(gone, 1))
+        expect("source outside of src was not read", named(folder / "src/docs") == {"© 2020 Ida"})
+    stops("it broke", lambda: cargo("import sys; sys.exit('it broke')", program=(sys.executable, "-c")))
     good = "# text\na | page | a.txt\nb | about | word\nc | off | lib more\nd | link | an idea\n"
 
     def answers(text, names=("a", "b", "c", "d"), page="see a.txt", texts=("a.txt",), known=("more",)):
@@ -341,10 +393,10 @@ def self_test():
 
 words = sys.argv[1:]
 if not words:
-    check()
+    check(*libraries(), (ROOT / "scripts/checks/notices.txt").read_text("utf-8"))
 elif words == ["--self-test"]:
     self_test()
 elif words[0] == "--write" and len(words) == 2:
-    write(Path(words[1]))
+    write(Path(words[1]), libraries()[0])
 else:
     fail(__doc__)

@@ -3,8 +3,8 @@
 # Who is named inside the source of Bevy, GPUI and GPUI Kit, for notices.py. Each line has three parts:
 #   what the source says | an answer | a word or a reason
 # The answers: `page` when site/licences.hbs has that word, `about` when about.toml puts the text on the
-# page, `off` when only that feature of a crate brings it, and `link` when no code of theirs is there. An
-# idea or a formula from an article is no copied code, and the reason says which of them it is.
+# page, `off` when only that feature of a crate brings it, and `link` when we saw only what the reason says,
+# such as a formula, a method or an explanation.
 Adapted under Apache 2.0, per https://github.com/KhronosGroup/ToneMapping/tree/main/LICENSES | page | KhronosGroup/ToneMapping
 Colors from [Tailwind CSS](https://tailwindcss.com/docs/customizing-colors) (MIT License). | page | tailwind.txt
 Copyright (C) 2011 by Morten S. Mikkelsen | page | mikktspace.txt
@@ -85,7 +85,7 @@ Copyright 2022 - 2025 Zed Industries, Inc. | link | the makers of GPUI
 Copyright 2022 The Arboard contributors | page | The Arboard contributors
 Derived from display-link crate under the following license: | page | display-link.txt
 Licensed under the MIT license. | page | slug.txt
-Protocol Buffers highlights, from tree-sitter-proto 0.2.0 (MIT License). | page | tree-sitter-proto
+Protocol Buffers highlights, from tree-sitter-proto 0.2.0 (MIT License). | off | gpui-component tree-sitter-proto
 The project to which this file belongs is licensed under either of | page | The Arboard contributors
 from http://www.brucelindbloom.com/index.html?Eqn_LCH_to_Lab.html | link | a formula
 from http://www.brucelindbloom.com/index.html?Eqn_Lab_to_LCH.html | link | a formula
@@ -129,3 +129,7 @@ github.com/sagebind/isahc | page | isahc.txt
 github.com/servo/html5ever | link | a library that the page has itself
 github.com/shadcn-ui/ui | page | shadcn.txt
 github.com/tree-sitter/tree-sitter | link | a library that the page has itself
+github.com/DioxusLabs/taffy | link | a library that the page has itself
+github.com/apple-oss-distributions/xnu | link | an explanation
+AOSP's `SplineOverScroller` (Apache-2.0). | page | Android Open Source Project
+transcribed from AOSP (Apache-2.0). `SPLINE_TIME`, which AOSP uses for | page | Android Open Source Project

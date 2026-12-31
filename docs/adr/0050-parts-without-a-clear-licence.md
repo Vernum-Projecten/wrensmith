@@ -44,9 +44,11 @@ each part stays as it is until the owner decided.
   licence as far as Bevy says.
 - **Depth on flat surfaces** (`bevy_pbr`, `parallax_mapping.wesl`), with code derived from an article on
   sunandblackcat.com. We found no licence on its page.
-- **The colours of dark, middle and light parts** (`bevy_core_pipeline`, `tonemapping.wesl`). Bevy says that it
-  took the formulas from the compositor of Blender. We compared it with Blender 4.2: the steps and the numbers
-  are the same, and that file says GPL-2.0-or-later. No feature of Bevy takes this part out.
+- **The colours of dark, middle and light parts** (`bevy_core_pipeline`, `tonemapping.wesl`). Bevy says that the
+  formulas are taken from the compositor of Blender. The file of Blender 4.2 with these steps says
+  GPL-2.0-or-later. The steps are the same but for three things: one line that Bevy got wrong and repaired
+  later, a mask that only Blender has, and the exposure that only Bevy has. No feature of Bevy takes this
+  part out.
 
 ## Why
 
