@@ -30,7 +30,6 @@ use crate::look::Palette;
 use crate::screen::{Frame, Motion, Place, Unit};
 
 /// Is what a person or the window wants from the terminal.
-#[derive(Debug)]
 pub(crate) enum Command {
     /// The last frame is on the screen, so the next one can come.
     Drawn,
@@ -85,7 +84,6 @@ pub(crate) enum Command {
 }
 
 /// Is something that the interface has to know.
-#[derive(Debug)]
 pub(crate) enum Happening {
     Started,
     CouldNotStart(StartError),
@@ -104,6 +102,32 @@ pub(crate) enum Happening {
     PasteTooLong,
     /// The program does not read, so typed text is lost. Or it is no longer lost.
     Deaf(bool),
+}
+
+/// Names what it is, without the text of a person, which can be a password.
+impl fmt::Debug for Command {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Key(_) => "Key",
+            Self::Text(_) => "Text",
+            Self::Paste { .. } => "Paste",
+            Self::Search(_) => "Search",
+            _ => "Command",
+        })
+    }
+}
+
+/// Names what it is, without the text of a person or of the program.
+impl fmt::Debug for Happening {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CouldNotStart(error) => f.debug_tuple("CouldNotStart").field(error).finish(),
+            Self::Ended(ended) => f.debug_tuple("Ended").field(ended).finish(),
+            Self::Copied { .. } => f.write_str("Copied"),
+            Self::PasteWouldRun(_) => f.write_str("PasteWouldRun"),
+            _ => f.write_str("Happening"),
+        }
+    }
 }
 
 /// Is what reaches the thread with the screen.
