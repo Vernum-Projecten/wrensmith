@@ -286,7 +286,7 @@ before can be read now: a value twice, `#Door` as a value, a range and a templat
 ### A game inside the engine, measured
 
 Read and run on 30 December 2026 for [#215](https://github.com/Vernum-Projecten/wrensmith/issues/215), with
-Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. The code stands at the tag `spike/game-code`. Decided in
+Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. Decided in
 [ADR 0046](adr/0046-engine-with-the-game.md).
 
 **What was measured.** A small game with parts of its own (a choice, one that draws, one that a system
@@ -891,8 +891,7 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
-window and prints every registered type. It is on the branch
-[`spike/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/spike/bevy-values/spikes/bevy-values).
+window and prints every registered type.
 
 - 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
   components.
@@ -2357,8 +2356,8 @@ Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
 
 ## Exchanging two files on macOS
 
-Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
-`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours.
+It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
 
 | macOS | FAT | exFAT | HFS+ | APFS |
 |---|---|---|---|---|
