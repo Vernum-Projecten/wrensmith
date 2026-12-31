@@ -117,8 +117,9 @@ impl Questions {
         self.open.is_some()
     }
 
-    pub(crate) fn are_left(&self) -> bool {
-        self.open.is_some() || self.closing.is_some() || !self.waiting.is_empty()
+    /// Whether a desk that closes still works on one. Others wait only behind that one or behind the end of a drag.
+    pub(crate) const fn are_left(&self) -> bool {
+        self.open.is_some() || self.closing.is_some()
     }
 
     /// Returns the moment when the desk has to come round for one that waits for the person.
