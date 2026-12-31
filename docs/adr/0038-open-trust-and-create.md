@@ -27,7 +27,8 @@ folder. It left open what happens when the files change afterwards.
    - the settings files that Cargo, `rustup` and `rust-analyzer` find in the folders above
    - a repository of Git in a folder above, or one elsewhere that names the project back
    - a file that the settings of Git include with `include.path`, also before you trust the project.
-     The app compares its text and does not show it.
+     The app compares its text and does not show it. The question says at the setting that it leads out of the
+     repository, and that the app does not show which programs can start from there.
 
    On Windows no link is followed to another computer.
 
@@ -133,6 +134,8 @@ folder. It left open what happens when the files change afterwards.
 
     **What is compared:** the settings that start programs, the names of the hooks, and the whole text of
     a file outside the project that the settings include. Of a file inside, only such settings count.
+    A folder for hooks outside the repository is not read, so a new hook there asks nothing. The question says
+    the same sentence at `core.hooksPath` then.
     The app does not compare whole files here, because Git writes into its settings with each new
     branch. It reads submodules by any name, and a worktree whose repository lies elsewhere when that
     repository names the worktree back. Your own settings of Git count where they name a folder for

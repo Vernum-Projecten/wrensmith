@@ -54,6 +54,8 @@ pub enum SettingKind {
     Environment,
     /// It changes where code is downloaded from.
     Downloads,
+    /// It leads Git to a file or folder outside the repository. The programs there are not listed.
+    Outside,
     /// It does something that this Wrensmith does not know.
     Other,
     /// The file is there and cannot be read here. Cargo may still use it.

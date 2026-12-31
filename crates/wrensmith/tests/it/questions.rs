@@ -234,6 +234,29 @@ fn an_answer_about_git_after_the_trust_ended_opens_the_project_anew(cx: &mut Tes
     wait_work("The game is built", cx);
 }
 
+/// Git reads that file, and the app does not show what is in it.
+#[gpui_kit::test]
+fn a_setting_of_git_that_leads_out_says_so(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    repository(&folder, "");
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_work("The game is built", cx);
+    let config = folder.join(".git/config");
+    let text = std::fs::read_to_string(&config).unwrap();
+    write(&config, &format!("{text}[include]\npath = ../../more\n")).unwrap();
+    let window = cx.windows()[0];
+    crate::scenes::activate(window, cx);
+    click("look-at-git", cx);
+    wait_words("include.path = ../../more", cx);
+    wait_words(
+        "Wrensmith does not show which programs can start from there",
+        cx,
+    );
+}
+
 /// Enter that no button hears agrees to nothing.
 #[gpui_kit::test]
 fn enter_beside_the_buttons_agrees_to_nothing(cx: &mut TestAppContext) {

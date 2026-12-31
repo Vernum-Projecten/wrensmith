@@ -595,13 +595,48 @@ fn a_new_hook_is_noticed_when_another_file_names_the_folder() -> Outcome {
 /// The folder for hooks can lie among the files that everyone shares.
 #[test]
 fn a_new_hook_in_another_folder_is_noticed() -> Outcome {
-    let place = Place::new()?;
-    place.write(".git/config", "[core]\n\thooksPath = .husky\n")?;
-    place.write(".husky/pre-commit", "")?;
-    place.file.user_trusts(&place.question()?)?.remembered?;
-    assert!(!asks_for_git(&place.trusted()?));
-    place.write(".husky/post-checkout", "")?;
-    assert!(asks_for_git(&place.trusted()?));
+    let mut layouts = vec![
+        (".husky", ".husky"),
+        // A newer Git takes the first word off, and an older one reads all of it.
+        (":(optional).husky", ".husky"),
+    ];
+    // Windows allows no folder with a `:`.
+    #[cfg(unix)]
+    layouts.push((":(optional).husky", ":(optional).husky"));
+    for (named, folder) in layouts {
+        let place = Place::new()?;
+        place.write(".git/config", &format!("[core]\n\thooksPath = {named}\n"))?;
+        place.write(&format!("{folder}/pre-commit"), "")?;
+        place.file.user_trusts(&place.question()?)?.remembered?;
+        assert!(!asks_for_git(&place.trusted()?), "{named}");
+        place.write(&format!("{folder}/post-checkout"), "")?;
+        assert!(asks_for_git(&place.trusted()?), "{named}");
+    }
+    Ok(())
+}
+
+/// What stands there is not shown, so the person has to hear that.
+#[test]
+fn a_setting_that_leads_out_of_the_repository_says_so() -> Outcome {
+    for (config, kind) in [
+        ("[include]\npath = ../more\n", SettingKind::Program),
+        ("[include]\npath = ../../more\n", SettingKind::Outside),
+        ("[include]\npath = ../../gone\n", SettingKind::Outside),
+        ("[core]\nhooksPath = hooks\n", SettingKind::Program),
+        ("[core]\nhooksPath = ../hooks\n", SettingKind::Outside),
+        (
+            "[core]\nhooksPath = %(prefix)/hooks\n",
+            SettingKind::Outside,
+        ),
+    ] {
+        let place = Place::new()?;
+        place.write(".git/config", config)?;
+        place.write("more", "")?;
+        write(&place.around.path().join("more"), "")?;
+        let question = place.question()?;
+        let kinds: Vec<_> = question.git_settings.iter().map(|one| one.kind).collect();
+        assert_eq!(kinds, [kind], "{config}");
+    }
     Ok(())
 }
 

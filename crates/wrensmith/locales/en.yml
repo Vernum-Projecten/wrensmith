@@ -678,6 +678,8 @@ trust:
   # What one setting does, and the file that has it.
   setting:
     program: "Names a program, in %{file}"
+    # A file or a folder for hooks that the settings of Git name.
+    outside: "Leads out of the repository. Wrensmith does not show which programs can start from there. In %{file}"
     arguments: "Changes how a program starts, in %{file}"
     environment: "Sets a variable for programs, in %{file}"
     downloads: "Changes where packages come from, in %{file}"

@@ -331,14 +331,16 @@ impl<'a> Reader<'a> {
             self.belongs.push(common.clone());
         }
         self.hooks(&common.join("hooks"));
-        self.hooks_of_the_user(tree);
+        // Without a working folder Git works in the repository itself.
+        let works_in = tree.unwrap_or(place);
+        self.hooks_of_the_user(works_in);
         let mut remotes = Vec::new();
-        let is_known = self.settings(&common.join("config"), tree, &mut remotes);
+        let is_known = self.settings(&common.join("config"), works_in, &mut remotes);
         // Git reads it only with `extensions.worktreeConfig`, which can come later.
         for folder in [&*common, place] {
             let file = folder.join("config.worktree");
             if file.symlink_metadata().is_ok() {
-                self.settings(&file, tree, &mut remotes);
+                self.settings(&file, works_in, &mut remotes);
             }
             self.modules.push(folder.join("modules"));
         }
@@ -360,7 +362,7 @@ impl<'a> Reader<'a> {
 
     /// Reads the settings that the user has for every project, only for their folder for hooks. The
     /// rest of them is known to the user, and a change there is no change in the project.
-    fn hooks_of_the_user(&mut self, tree: Option<&Path>) {
+    fn hooks_of_the_user(&mut self, works_in: &Path) {
         let mut waiting = self.own.git.clone();
         let mut seen = BTreeSet::new();
         while let Some(path) = waiting.pop() {
@@ -381,7 +383,8 @@ impl<'a> Reader<'a> {
                     return self.unknown(&path);
                 }
                 if section == "core" && key.eq_ignore_ascii_case("hookspath") {
-                    self.hooks_elsewhere(&path, tree, &value);
+                    // The user knows where their own setting leads.
+                    let _is_known = self.hooks_elsewhere(&path, works_in, &value);
                 } else if section.starts_with("include") && key.eq_ignore_ascii_case("path") {
                     match self.included(&path, &value) {
                         Some(file) => waiting.push(file),
@@ -392,23 +395,38 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Lists the hooks in a folder that a setting names, when it lies in the project. Git sees it from
-    /// the working folder, and it can come with a pull.
-    fn hooks_elsewhere(&mut self, setting: &Path, tree: Option<&Path>, named: &str) {
-        // The folder where Git is installed lies in no project.
-        let Some(tree) = tree.filter(|_| !named.is_empty() && !named.starts_with("%(")) else {
-            return;
-        };
-        match self.included(&tree.join(".git"), named) {
-            Some(folder)
-                if self.is_ours(&folder)
-                    || self.real(&folder).is_some_and(|real| self.is_ours(&real)) =>
-            {
-                self.hooks(&folder);
+    /// Lists the hooks in a folder that a setting names, when it lies in the project, where it can come with a
+    /// pull. Returns whether the setting leads somewhere else. Git sees the folder from `works_in`.
+    fn hooks_elsewhere(&mut self, setting: &Path, works_in: &Path, named: &str) -> bool {
+        // NOTE: `git_config_pathname` of Git 2.54 and 2.56 takes this word off. An older Git reads the whole
+        // value as a name, which Windows allows for no folder.
+        let optional = named.strip_prefix(":(optional)");
+        let whole = (optional.is_none() || !cfg!(windows)).then_some(named);
+        let mut leads_out = false;
+        for named in [whole, optional].into_iter().flatten() {
+            if named.is_empty() {
+                continue;
             }
-            Some(_elsewhere) => {}
-            None => self.unknown(setting),
+            let goes_up = Path::new(named)
+                .components()
+                .any(|part| part == Component::ParentDir);
+            if named.starts_with("%(prefix)/") && !goes_up {
+                // The folder where Git is installed lies in no project.
+                leads_out = true;
+                continue;
+            }
+            match self.included(&works_in.join(".git"), named) {
+                Some(folder)
+                    if self.is_ours(&folder)
+                        || self.real(&folder).is_some_and(|real| self.is_ours(&real)) =>
+                {
+                    self.hooks(&folder);
+                }
+                Some(_elsewhere) => leads_out = true,
+                None => self.unknown(setting),
+            }
         }
+        leads_out
     }
 
     /// Reads the repositories of submodules. The name of a submodule can be anything, and can have
@@ -501,7 +519,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads a settings file with all files that it includes, and says whether it can be read.
-    fn settings(&mut self, config: &Path, tree: Option<&Path>, remotes: &mut Vec<Remote>) -> bool {
+    fn settings(&mut self, config: &Path, works_in: &Path, remotes: &mut Vec<Remote>) -> bool {
         let mut waiting = vec![config.to_owned()];
         let mut is_known = true;
         while let Some(path) = waiting.pop() {
@@ -538,17 +556,21 @@ impl<'a> Reader<'a> {
                         key,
                         value: value.to_string(),
                     };
+                    let mut leads_out = false;
                     if setting.is("include", "path") || setting.is("includeif", "path") {
                         match self.included(&path, &setting.value) {
-                            Some(file) => waiting.push(file),
+                            Some(file) => {
+                                leads_out = !self.is_ours(&file);
+                                waiting.push(file);
+                            }
                             None => self.unknown(&path),
                         }
                     }
                     if setting.is("core", "hookspath") {
-                        self.hooks_elsewhere(&path, tree, &setting.value);
+                        leads_out = self.hooks_elsewhere(&path, works_in, &setting.value);
                     }
                     if may_show {
-                        self.take(&path, setting, remotes);
+                        self.take(&path, setting, leads_out, remotes);
                     }
                 }
             }
@@ -560,7 +582,13 @@ impl<'a> Reader<'a> {
         is_known
     }
 
-    fn take(&mut self, file: &Path, setting: Setting<'_>, remotes: &mut Vec<Remote>) {
+    fn take(
+        &mut self,
+        file: &Path,
+        setting: Setting<'_>,
+        leads_out: bool,
+        remotes: &mut Vec<Remote>,
+    ) {
         if setting.is("remote", "url") {
             remotes.push(Remote {
                 name: setting.part.unwrap_or_default().to_owned().into(),
@@ -571,6 +599,11 @@ impl<'a> Reader<'a> {
         let kind = kind_for_git(setting.section, setting.part, &key, &setting.value);
         let Some(kind) = kind else {
             return;
+        };
+        let kind = if leads_out {
+            SettingKind::Outside
+        } else {
+            kind
         };
         let part = setting.part.map_or_default(|part| format!("{part}."));
         let file = self.label(file).into();

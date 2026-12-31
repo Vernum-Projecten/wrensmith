@@ -342,11 +342,12 @@ fn programs(question: &TrustQuestion) -> Option<Told> {
 pub(super) fn sorted(mut settings: Vec<&ProgramSetting>) -> Vec<&ProgramSetting> {
     settings.sort_by_key(|setting| match setting.kind {
         SettingKind::Program => 0,
-        SettingKind::Arguments => 1,
-        SettingKind::Downloads => 2,
-        SettingKind::Environment => 3,
-        SettingKind::Other => 4,
-        SettingKind::Unreadable => 5,
+        SettingKind::Outside => 1,
+        SettingKind::Arguments => 2,
+        SettingKind::Downloads => 3,
+        SettingKind::Environment => 4,
+        SettingKind::Other => 5,
+        SettingKind::Unreadable => 6,
     });
     settings
 }
@@ -364,6 +365,7 @@ pub(super) fn setting(setting: &ProgramSetting) -> Detail {
 fn setting_words(setting: &ProgramSetting) -> (SharedString, SharedString) {
     let kind = match setting.kind {
         SettingKind::Program => Text::new("trust.setting.program"),
+        SettingKind::Outside => Text::new("trust.setting.outside"),
         SettingKind::Arguments => Text::new("trust.setting.arguments"),
         SettingKind::Environment => Text::new("trust.setting.environment"),
         SettingKind::Downloads => Text::new("trust.setting.downloads"),

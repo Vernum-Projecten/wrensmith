@@ -1854,6 +1854,14 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- Since Git 2.52.0 a setting with a path, such as `core.hooksPath`, can begin with `:(optional)`. Git takes the
+  word off, and passes over the setting when nothing stands there. Git 2.51.0 reads the whole value as a name.
+  `include.path` does not know the word. Read on 2026-12-31 in `config.c` of 2.43.0, 2.51.0, 2.52.0 and 2.98.0
+  (<https://github.com/git/git/blob/v2.98.0/config.c>), in `config.c` of Git for Windows 2.54.0 and 2.56.1, and
+  tried with Git 2.54 on macOS.
+- Git puts a relative `include.path` behind the folder of the file that names it, as text, and lets the system
+  follow it. This is the same in Git for Windows 2.54.0.windows.1 and 2.56.1.windows.2. The second one also has
+  `includeIf "worktree:..."`. We read an included file whatever its condition says.
 - `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
   `dirfd`, so we use `cap-std` until it is stable.
   <https://doc.rust-lang.org/std/fs/struct.Dir.html>
