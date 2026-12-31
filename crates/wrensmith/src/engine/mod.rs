@@ -629,11 +629,17 @@ impl Engine {
         Some(answer)
     }
 
-    /// Takes over why a look gave no folder. Without a reason, somebody has to look at the project.
-    fn has_no_folder(&mut self, why: Option<Why>, cx: &mut Context<Self>) {
+    /// Takes over why a look gave no folder.
+    fn has_no_folder(&mut self, why: Why, cx: &mut Context<Self>) {
         match why {
-            Some(why) => self.gave_up(Some(why), cx),
-            None => self.lack_the_folder(cx),
+            // The project says it, and possibly asks.
+            Why::Trust(_) => self.lack_the_folder(cx),
+            Why::SilentDisk => {
+                self.did_not_join(why, cx);
+                // The next look ends when the disk answers.
+                self.lack_the_folder(cx);
+            }
+            _ => self.did_not_join(why, cx),
         }
     }
 
@@ -662,6 +668,10 @@ impl Engine {
             }
             // The scene in front asks for the folder, and that shows whether its mark is still the same.
             Stage::Runs(_) => self.load(cx),
+            Stage::GaveUp(Some(Why::SilentDisk)) => {
+                self.stage = Stage::Rests;
+                self.go_on(cx);
+            }
             Stage::Starts { .. } | Stage::GaveUp(_) => {}
         }
         cx.notify();

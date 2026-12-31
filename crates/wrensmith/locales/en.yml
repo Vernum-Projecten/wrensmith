@@ -832,7 +832,7 @@ build:
     # Cargo gave an error, and not one word.
     silent: "Cargo ended with an error and did not say why."
   not_started:
-    folder_gone: "The folder of the project is gone. It was moved, renamed or deleted. Put it back and build again, or open it at its new place."
+    folder_gone: "The folder of the game is gone. It was moved, renamed or deleted. Put it back and build again, or open it at its new place."
     no_cargo: "Cargo is not found on this computer. Setup shows how to get it."
     no_programs: "Wrensmith cannot start other programs now. Quit Wrensmith, and start it again."
     # The reason comes from the system, in its own words.
@@ -920,6 +920,8 @@ scene:
   view: "3D view of %{name}"
   not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
   away: "Is its disk connected? The scene opens when the folder is back."
+  # Below the words that Wrensmith cannot look into the folder of the project.
+  closed: "Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
   starts: "Starting the 3D view"
   opens: "Opening the scene"
   busy:

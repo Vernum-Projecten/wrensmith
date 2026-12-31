@@ -10,6 +10,7 @@ use wrensmith_project::Foreign;
 use super::reasons;
 use crate::engine::Why;
 use crate::language::Text;
+use crate::project::words::trust_ended;
 
 /// Says why a scene does not open.
 pub(super) fn refusal(why: &Refusal) -> SharedString {
@@ -46,6 +47,7 @@ pub(super) fn gave_up(why: Option<&Why>) -> SharedString {
             ("found", &found.to_string()),
         ]),
         Why::Project => Text::new("scene.gave_up.project").into(),
+        Why::Trust(why) => trust_ended(*why).into(),
         Why::SilentDisk => Text::new("scene.gave_up.silent_disk").into(),
         Why::Ended => Text::new("scene.gave_up.ended").into(),
         Why::DidNotCome => Text::new("scene.gave_up.did_not_come").into(),

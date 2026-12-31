@@ -136,6 +136,22 @@ fn a_folder_that_is_away_asks_nothing_and_goes_on_when_it_is_back(cx: &mut TestA
     assert_eq!(starts(&desk).len(), 1);
 }
 
+/// Nobody looked before, so the build is the first that misses the folder.
+#[gpui_kit::test]
+fn a_build_that_finds_no_folder_goes_on_when_it_is_back(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_work("The game is built", cx);
+    let away = folder.with_file_name("away");
+    rename(&folder, &away);
+    click("build-again", cx);
+    wait_words("Bring it back, or connect its disk again", cx);
+    rename(&away, &folder);
+    wait_work("The game is built", cx);
+    assert!(!asks(window, cx));
+}
+
 #[gpui_kit::test]
 fn an_answer_that_was_taken_back_stops_everything_and_asks(cx: &mut TestAppContext) {
     let (desk, _, window) = open(cx);

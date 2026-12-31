@@ -12,6 +12,7 @@ use async_channel::{Receiver, Sender};
 use semver::Version;
 use wrensmith_link::app::{Door, Engine as Link, Expected, MeetError, Pulse, Stopper};
 use wrensmith_process::{Folder, Input, Output, Program, Programs, Running, Start, StartError};
+use wrensmith_project::trust::TrustEnded;
 use wrensmith_project::{Folders, create_private_folder};
 
 use super::problems::Problem;
@@ -36,7 +37,7 @@ const LONGEST_LINE: u64 = 1_000;
 const MOST_LINES: usize = 500;
 
 /// Why no engine came.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(crate) enum Why {
     /// The app can start nothing. A message says why.
     NoPrograms,
@@ -52,6 +53,8 @@ pub(crate) enum Why {
     OtherBevy { needed: Version, found: Version },
     /// The engine cannot open the folder of the project.
     Project,
+    /// The person does not trust the folder that is there now, or nobody can say which one it is.
+    Trust(TrustEnded),
     /// The disk of the project does not say whether the folder is there.
     SilentDisk,
     /// It was started and said nothing for a whole minute. The next one would do the same.

@@ -163,6 +163,24 @@ A compiler error, with the last working version still showing. Requirements: SCN
 
 ![Build error screen: a compiler error, with the last working version still showing](build-error.jpg)
 
+### 3D view does not run
+
+A card in the place of the picture, with the reason and the way to go on. Requirements: Q-12.
+
+![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
+
+### The folder of the project is away
+
+The folder was moved, or its disk is not connected. The app asks nothing and opens the scene when the folder is back. Requirements: PRJ-4.
+
+![A card in the place of the picture: the folder of this project is not there now, and the scene opens when it is back](view-folder-away.jpg)
+
+### The folder of the project cannot be opened
+
+The system does not let the app look into the folder. When it stays so, you look at the project and decide again. Requirements: PRJ-4.
+
+![A card in the place of the picture: Wrensmith cannot look into the folder of this project, with a button to look and decide](view-folder-closed.jpg)
+
 ## Make things for the game
 
 ### Material
@@ -486,6 +504,12 @@ Another program changed a file you are working on. Requirements: SAV-4.
 Somebody moved the project that you have open, and another folder has its name now. The app stops, opens nothing of the new folder, and lets you save your scenes somewhere else. Looking at the new folder asks for trust first. Requirements: PRJ-4, SAV-2.
 
 ![A question that says that the folder is not the one you trusted, with two scenes that are not saved](folder-replaced.jpg)
+
+### Wrensmith asks about a project again
+
+The trust can end for other reasons, for example because the project starts other programs now or its disk was away. The same window then says the reason. Everything has stopped before it comes. Requirements: PRJ-4.
+
+![A question that says why Wrensmith asks about this project again, with buttons to close the project or to look and decide](ask-again.jpg)
 
 ### Lines that the app adds to a project
 

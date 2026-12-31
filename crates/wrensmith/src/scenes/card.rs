@@ -64,7 +64,7 @@ impl Says {
                 // On some systems nobody can tell that it is another folder, so a person can look.
                 TrustEnded::Closed => Self::stands(
                     Text::new("project.closed"),
-                    Text::new("trust.ended.closed"),
+                    Text::new("scene.closed"),
                     Way::Decide,
                 ),
                 _ => Self {

@@ -278,7 +278,7 @@ fn a_project_whose_folder_is_gone_says_so(cx: &mut TestAppContext) {
     wait_work("The game is built", cx);
     fs::rename(&folder, desk.games().join("elsewhere")).unwrap();
     click("run-game", cx);
-    wait_work("The folder of the project is gone", cx);
+    wait_work("The folder of this project is not in its place now", cx);
 }
 
 #[cfg(unix)]

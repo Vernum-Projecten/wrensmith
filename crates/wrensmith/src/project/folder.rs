@@ -116,7 +116,7 @@ impl Project {
             }
             Err(why @ (TrustEnded::Away | TrustEnded::Closed)) => {
                 self.follows.gone = Some(why);
-                if self.is_busy() || self.is_playing() {
+                if self.is_busy() || self.is_playing() || self.misses_the_folder() {
                     self.let_go_of_the_build();
                     self.stage = Stage::NotStarted(Why::Gone(why));
                 }
@@ -133,9 +133,17 @@ impl Project {
         )
     }
 
+    /// Whether Cargo or the game found no folder. It can be that of the game alone.
+    fn misses_the_folder(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::NotStarted(Why::FolderGone) | Stage::GameNotStarted(Why::FolderGone)
+        )
+    }
+
     /// Looks again when Cargo or the game found no folder, because the last look possibly did.
     pub(super) fn follow_a_missing_folder(&mut self, cx: &mut Context<Self>) {
-        if self.waits_for_the_folder() {
+        if self.waits_for_the_folder() || self.misses_the_folder() {
             self.follow_the_folder(cx);
         }
     }
