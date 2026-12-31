@@ -11,7 +11,7 @@ Status: accepted, 2026-12-31. The owner answered the points that were open. Repl
 The first version that people download has to update itself (issues 223 and 50). The app and the
 engine are two programs of the same version, so an update replaces all files or none.
 
-We tried a small app with an engine beside it on the branch `spike/downloads`: on macOS 27.2 and 26,
+We tried a small app with an engine beside it: on macOS 27.2 and 26,
 Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator. The packages of the
 real app were tried on Ubuntu 24.04 and 26.04.
 
@@ -415,11 +415,12 @@ The table of tests at the end of that page:
 - When the version file is not signed again in time, each check fails until it is. The app works on.
 - An update on macOS has to come from our team at Apple. A move from the owner's account to one of
   the company (ADR 0008) needs a version in between that accepts both.
-- **In a virtual machine with an old Linux the window can stay black.** The software driver of Mesa before
-  24.0 draws nothing in a window that can be transparent, and GPUI asks for one on X11.
-  [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848). Ubuntu 24.04 has Mesa
-  25.2 and draws. [Issue 260](https://github.com/Vernum-Projecten/wrensmith/issues/260) makes the app say
-  it in words.
+- **The app has no words for a driver that opens a black window**, because we know none on a system that we
+  support. The one that we know is the software driver of Mesa before 24.0. It draws nothing in a window that can be
+  transparent, and GPUI asks for one on X11. [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848).
+  Each system with glibc 2.39 or newer that we looked up has Mesa 24.0 or newer, and both packages refuse an
+  older glibc in words. The numbers are in `docs/research.md`. Without any driver the app says so. A black window with
+  another cause stays without words, and gets an issue when somebody sees one.
 - macOS 15 is the oldest one, because
   [GPUI Kit](https://gpui-kit.com/docs/installation/) needs it. `Info.plist` says so.
 - `deny.toml` gets the licence `CDLA-Permissive-2.0`, for the list of root certificates.

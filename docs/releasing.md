@@ -47,12 +47,13 @@ says that our workflow built it, and from which commit:
 ```sh
 gh release verify-asset v0.1.0 Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith
 gh attestation verify Wrensmith-0.1.0-linux-x86_64.AppImage --repo Vernum-Projecten/wrensmith \
-  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/linux-download.yml
+  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/linux-download.yml \
+  --source-ref refs/tags/v0.1.0
 ```
 
 The files for macOS come from `macos-download.yml`, and the one for Windows from `windows-download.yml`. When a release
-was made again from an older tag, as below, the second command names the commit of the workflow, and the first the
-commit of the tag.
+was made again from an older tag, as below, the workflow ran on `main`. Then the second command needs
+`--source-ref refs/heads/main` and names the commit of the workflow, and the first the commit of the tag.
 
 ### A test release
 
@@ -76,7 +77,7 @@ the app at Apple. The files themselves stand on the page of the run for one to s
 | While it builds, packs or signs | Nothing | `gh run rerun <run> --failed`. Its files are kept for a day. After that, `gh run rerun <run>` |
 | The draft, or an app does not update itself | Nothing, because nobody else sees a draft | The same. The draft is made anew |
 | A fault in a workflow or a script of the tag | Nothing | Repair it on `main`. Then start it for the old tag. The app still comes from the tag |
-| Published, and the look as a stranger fails | The release. The apps hear nothing | Find out why before anything else. Nothing can be changed any more, so a repair is a new version |
+| Published, and the look as a stranger fails | The release. The apps hear nothing yet, but **the website tells them when it is made again**: on Monday, or after a merge that changes it | Find out why at once. When a file is wrong, delete the release before that. Nothing in it can be changed, so a repair is a new version |
 | Only the website | The release. The apps hear nothing | `gh workflow run pages.yml --ref main` |
 
 For a tag that is there already:
@@ -145,15 +146,15 @@ auto_updates true
 ## A new compiler for DirectX 12
 
 We build `dxcompiler.dll` ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has releases of its own, such as `dxc-1.10.2611-1`, and
-the app and the website do not see them. **There is none yet, and nobody pushes such a tag before the owner answered the open
-question in that record.** Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
+the app and the website do not see them. **There is none, and nobody pushes such a tag:** the owner wants only versions of Wrensmith among the
+tags, so issue 276 moves this build into the release of the app, and changes this part. Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
 
-Before the first tag, the owner sets this once, in this order:
+The owner set these three on 31 December 2026. They go away with that change:
 
-1. The ruleset "release tags" gets `refs/tags/dxc-*`. Then nobody can move or remove such a tag, and it needs a signature.
-2. A second ruleset for `refs/tags/dxc-*` has only "Restrict creations", with the owner as the one who may bypass it. It stands apart, because
+1. The ruleset "compiler tags stay" for `refs/tags/dxc-*`: nobody can move or remove such a tag, and it needs a signature.
+2. The ruleset "compiler tags are made by the owner" for the same tags has only "Restrict creations", with the owner as the one who may bypass it. It stands apart, because
    who may bypass a ruleset may bypass all of its rules, and the first one is for everybody.
-3. A new environment `directx-compiler` has the owner as the required reviewer, only the tags `dxc-*`, and no secret.
+3. The environment `directx-compiler` has the owner as the required reviewer, only the tags `dxc-*`, and no secret.
 
 The workflow refuses a tag while that environment is missing or open for more. A tag on another commit brings its own workflow without
 that check, so the rulesets come first. They do not stop a workflow on a branch, which can publish too. Only who can write to the

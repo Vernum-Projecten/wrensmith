@@ -63,7 +63,7 @@ The repository holds the design and the first code in `crates/`.
   see it.
 - Prose follows `.claude/rules/writing-style.md`.
 - After a merge the main session removes the branch, and the worktree when no agent needs it any
-  more. First it checks that every commit is on `main`. Code that is finished and does not go to
-  `main`, such as a spike, is kept as a signed tag `spike/<name>`.
+  more. First it checks that every commit is on `main`. A spike goes too: what it showed stands in
+  `docs/research.md` or a decision record. Tags are only for versions of the app.
 - Changes reach `main` through a pull request. Only the owner merges past a
   failing check.
