@@ -23,6 +23,8 @@ id=eu.wrensmith.Wrensmith
 glibc=2.39
 for name in wrensmith wrensmith_engine; do
   [[ "$(objdump -f "$programs/$name" 2> /dev/null)" = *elf64-x86-64* ]] || fail "$name is no program for x86-64"
+  said="$("$programs/$name" --version)"
+  [[ "$said" = "$name $version" ]] || fail "the program says '$said', and the package is for $version"
 done
 asks="$(objdump -T "$programs/wrensmith" "$programs/wrensmith_engine" | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)"
 [[ "$(printf '%s\n' "GLIBC_$glibc" "$asks" | sort -V | tail -1)" = "GLIBC_$glibc" ]] \

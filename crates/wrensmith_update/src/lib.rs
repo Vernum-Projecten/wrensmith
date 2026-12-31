@@ -27,7 +27,7 @@ pub use keeper::Keeper;
 pub use offer::{Change, Fits, Offer};
 pub use problem::{Cause, Problem};
 pub use semver::Version;
-pub use setup::{Keys, Setup, Source};
+pub use setup::{Keys, Setup, Source, TEAM};
 pub use state::{Amount, State, Step};
 pub use updates::{Asked, Next, Updates};
 pub use versions::VALID_DAYS;

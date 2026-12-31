@@ -60,7 +60,6 @@ function Check-Removed([string] $Package) {
 
 function Invoke-Case {
   $package = Msi $new
-  $end = $new
   Check 'installing the old one' 0 (Install "/i $(Msi $old)$(if ($Case -eq 'plain') { ' WRENSMITH_DESKTOP=0' })")
   Check-Version 'installed' $old
   switch ($Case) {
@@ -92,14 +91,17 @@ function Invoke-Case {
       Write-Host "   Windows knows: $(Get-Entry)"
       $package = Msi $new "-$Case"
     }
-    # Known, and we cannot change it: a normal user cannot undo what Windows wrote down at the very end. The app
-    # works, and that one version can never be installed. This looks whether the next version gets out of it.
+    # Known, and we cannot change it: a normal user cannot undo what Windows wrote down at the very end. So
+    # nothing of ours runs there. The app works, also the next version, and an old entry stays in the list.
     'last' {
       Check 'an update that fails at the very end' 1603 (Install "/i $(Msi $new '-last')")
       Check 'after it, the programs' "$old and $old" (Get-Programs)
-      Write-Host "   Windows knows: $(Get-Entry)"
-      $package = Msi $newest
-      $end = $newest
+      $null = Install "/i $(Msi $newest)"
+      Check 'the version after that, the programs' "$newest and $newest" (Get-Programs)
+      Check 'removing it' 0 (Install "/x $(Msi $newest)")
+      Check 'its folder is gone' False (Test-Path $place)
+      Write-Host "   Windows still knows: $(Get-Entry)"
+      return
     }
     'cut' {
       $said = Install "/i $(Msi $new "-$Case")"
@@ -120,7 +122,7 @@ function Invoke-Case {
     }
   }
   if ($Case -notin 'update', 'plain') { Check 'the next try' 0 (Install "/i $package") }
-  Check-Version 'at the end' $end
+  Check-Version 'at the end' $new
   Check-Removed $package
 }
 

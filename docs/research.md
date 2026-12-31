@@ -1106,7 +1106,7 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 
 ## Updates
 
-Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
+Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
@@ -1195,9 +1195,19 @@ Read on 2026-12-29 and 2026-12-30 for ADR 0030 and 0047.
   <https://jrsoftware.org/ishelp/topic_setupcmdline.htm>
 - An attestation of GitHub gives SLSA 1.0 build level 2. An immutable release locks its files and its tag.
   <https://docs.github.com/en/actions/concepts/security/artifact-attestations>
-- WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7
-  [asks for a fee](https://docs.firegiant.com/wix/osmf/) from who earns money with what it makes and
-  has a revenue of $10,000 a year or more.
+- WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7.0.1 is of 26 October
+  2026. Its [terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) ask a fee only from who uses it in
+  work that earns money and has 10,000 US dollars or more of revenue in a year. Everybody has to accept them,
+  also without a fee: `-acceptEula wix7`. <https://docs.firegiant.com/wix/osmf/> (2026-12-31)
+- Apple allows five Developer ID Application certificates for a team, and only its Account Holder makes one.
+  <https://developer.apple.com/help/account/certificates/create-developer-id-certificates/> (2026-12-31)
+- `notarytool` takes a password or a key of App Store Connect. Apple's page about the keys says that an
+  individual key does not work with it, and the manual of the tool says that it does. We use a Team Key, which
+  both allow. No page of Apple names the smallest role. In Apple's forum people report that Developer is
+  enough. <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
+  <https://developer.apple.com/forums/thread/133063> (2026-12-31)
+- minisign 2.0.1 makes SLH-DSA keys unless it gets `-E`. We signed a file with such a key and
+  `gpui-updater-release` 0.5.3, and minisign accepted it. <https://jedisct1.github.io/minisign/> (2026-12-31)
 - GitHub's API allows 60 requests an hour for one address without a login.
   <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.

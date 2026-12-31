@@ -3,7 +3,7 @@
 
 # 0047: How downloads are made, and how an update takes their place
 
-Status: proposed, 2026-12-30. The owner decides the points at the end. Replaces
+Status: accepted, 2026-12-31. The owner answered the points that were open. Replaces
 [ADR 0030](0030-updates.md).
 
 ## Context
@@ -24,7 +24,7 @@ real app were tried on Ubuntu 24.04 and 26.04.
    | System | Package | Made with |
    | --- | --- | --- |
    | macOS, Apple Silicon | `.dmg` | `codesign`, `notarytool`, `stapler`, and `dmgbuild` 2.0.0 for the window |
-   | Windows, x86-64 | `.msi` for one user, in `%LOCALAPPDATA%\Programs\Wrensmith` | WiX Toolset |
+   | Windows, x86-64 | `.msi` for one user, in `%LOCALAPPDATA%\Programs\Wrensmith` | WiX Toolset 7.0.1 and its windows, both by their hash |
    | Linux, x86-64 | AppImage | `appimagetool` 1.9.1 and its runtime 20251108, both by their hash |
    | Linux, x86-64 | `.deb` | `dpkg-shlibdeps` and `dpkg-deb` |
 
@@ -59,12 +59,20 @@ real app were tried on Ubuntu 24.04 and 26.04.
    the repository holds a name, a team or a key. Without one it still works, and the name of the file
    says `not-signed` or `not-notarized`. The version comes from `Cargo.toml`, a program for another
    processor is refused, and the seal is checked once more in the finished image and in a copy from it.
-8. **It stops when the certificate has ended, and warns in the last 30 days.** The present one ends on
-   1 February 2027. [Apple says](https://developer.apple.com/support/developer-id/) that people can
+8. **Wrensmith has a Developer ID certificate of its own.** Withdrawing one stops every app that it signed,
+   so no other app shares it. [Apple allows five](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/),
+   and only the Account Holder can make one. Ours exists since 31 December 2026, comes from the G2 Sub-CA and
+   counts until 29 January 2028. The older one of the owner's other apps is not used. `package.sh` stops when
+   a certificate has ended, and warns in the last 30 days. [Apple says](https://developer.apple.com/support/developer-id/) that people can
    install and start an app after that, when the certificate was valid at the moment of signing. A
    timestamp of Apple proves that moment. A new version needs a new certificate. The same page says what
    is different after a certificate was withdrawn: then an installed app does not start any more.
-9. **CI signs, with secrets in the protected environment `release`** (ADR 0008). The job that builds
+9. **CI signs, with secrets in the protected environment `release`** (ADR 0008). Each release waits for an
+   approval of the owner. An administrator of the repository can skip that, as with the checks of a pull
+   request, and the owner keeps it that way. Notarizing goes with a key of App Store Connect and never with a password. It is a
+   Team Key, because [Apple says](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api)
+   that an individual one does not work with `notarytool`. The script asks
+   for the role Developer. Apple's pages name no smallest role. `notarytool` accepted our key on 31 December 2026. The job that builds
    runs code of others and sees no secret. A job before it stops the run when nobody has to approve, or
    when more than `main` and the tags `v*` can use the environment, because GitHub makes a missing
    environment by itself, without protection.
@@ -78,11 +86,14 @@ real app were tried on Ubuntu 24.04 and 26.04.
     releases. The defaults accept a file without a signature. Each package names the oldest system that it
     runs on. The library reads that nowhere, so our crate, `wrensmith_update`, reads the version file
     itself: with the check of the signature that the library has, and with `ureq`, which it brings.
-12. **There are two keys.** One signs packages, and only a release that the owner approves can use it.
-    The other signs the version file, which has an end date and is signed again before it. Who steals
+12. **There are two keys.** One signs packages and stands in the environment `release`.
+    The other signs the version file and stands in the environment `versions`, where nobody approves and only
+    `main` can ask. The file counts for 30 days, and a workflow signs it again every week. That is our choice,
+    and the owner can change it. A job with that key builds nothing and runs no code of others beside the one
+    tool that signs, which comes by its hash. Who steals
     the second cannot make a package. They can offer any version that the first key ever signed, also a
     bad one that we withdrew, with any text and any end date. So the app accepts no end date that lies
-    further away than the time that we allow, which is one setting.
+    further away than the time that we allow, which is one setting. Both public keys stand in `wrensmith_update`.
 13. **The new version waits beside the old one until the app quits.** Then the app ends its programs,
     puts the new version in place and ends. So a running app never starts a program through the file of
     another version.
@@ -94,7 +105,7 @@ real app were tried on Ubuntu 24.04 and 26.04.
     place first, and for a moment no app stands there. When the computer stops in that moment, the old app
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
     one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
-    certificate to our team, and that Apple's notary looked at it. The version has to fit too. On
+    certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
     Windows the library starts `msiexec` after the app has ended.
 15. **The app that people have stays working when an update fails.** A test on each system holds that for
     a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
@@ -124,7 +135,7 @@ real app were tried on Ubuntu 24.04 and 26.04.
 | Refuse an old package under a new number, and offer no older version | Yes | Yes | Yes |
 | Work after a cut download, and after the app was killed | Yes | Yes | Yes |
 | Work after a full disk | Only with our own last step | Yes | Yes |
-| Work after a damaged package that we signed | Yes | Yes | No, so point 6 |
+| Work after a damaged package that we signed | Yes | When it is no package any more, see below | No, so point 6 |
 
 The spike used the last step of the library on Windows and Linux, and on macOS for all rows but the full
 disk. Our own step now does it on macOS and Linux. The tests of `wrensmith_update` go through it for an
@@ -139,8 +150,14 @@ update at quit, a full disk, a cut download, a damaged package and a kill at eac
 - **On Windows the order inside the package decides what a failure leaves.** With
   `afterInstallInitialize` a normal user kept a working app, and Windows forgot that it was installed,
   so nobody could remove it. With `afterInstallFinalize` the old version goes last, and the app works
-  and can be removed after a failure and after a full disk. We use that one. When the very last step
-  fails, a second entry stays in the list of apps, so our package does nothing there.
+  and can be removed after a failure and after a full disk. We use that one. When a step fails after
+  Windows wrote down what is installed, a normal user cannot undo that. The app works, that one version can
+  no longer be installed, and an old entry stays in the list of apps, also after the next version. So nothing
+  of ours runs that late.
+- **Windows does not see a few wrong bytes inside an `.msi`.** We changed 4 KB in the middle of one, and Windows
+  installed it with a damaged program and without a word. Half a package it refuses. An update is safe, because the app
+  checks our signature first. Who downloads by hand has only the checksum until the package is signed
+  (issue 31).
 
 ## The Windows installer: `.msi` or Inno Setup
 
@@ -155,12 +172,17 @@ both on Windows Server 2025, Inno Setup the way
 | A file cannot be written | Both programs are the old ones | **The app is new and the engine is old.** Setup says "Rolling back changes", and that does not bring back a file that it replaced |
 | The updater can run it | Yes | No, the library takes an `.exe` for the app itself, so we would start it ourselves |
 | One page as in the design | Needs a dialog of our own in WiX | Easier |
-| Price | WiX 3.14.1 is free and [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7 is maintained and [asks some companies for a fee](https://docs.firegiant.com/wix/osmf/) | Free, asks companies to buy a licence |
+| Price | WiX 7 is maintained and asks some companies for a fee. 3.14.1 is free and [archived](https://github.com/wixtoolset/wix3) since February 2025 | Free, asks companies to buy a licence |
 
 We choose `.msi`, because Windows then brings the old version back after a failure in the middle. That is
-the only strong reason. Inno Setup is easier and maintained, and is the choice when the owner wants
-neither form of WiX. Then the app has to notice two programs of different versions, which it already does
-when the engine connects, and has to run the installer again.
+the only strong reason.
+
+**It is made with WiX 7.** The owner accepted
+[its terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) for Wrensmith on 31 December 2026.
+The [fee](https://docs.firegiant.com/wix/osmf/) is only for who uses WiX in work that earns money and has
+10,000 US dollars or more of revenue in a year. Wrensmith is free and earns nothing. **Look at this again
+when Wrensmith earns money.** `package.ps1` accepts the terms with `-acceptEula wix7`, the way that its
+documentation gives. `try.ps1` runs what we tried with 3.14.1 again, with a new user for each case.
 
 ## The rules of GPUI Kit, one by one
 
@@ -240,7 +262,7 @@ The table of tests at the end of that page:
 - `gpui-updater-core` is young. Its repository began on 2026-05-31, one person wrote most of it, and
   it had four releases in two days. We read what changed before each upgrade. Its licence lets us go on
   with it ourselves.
-- The library also refuses an app of another team at Apple. A move from the owner's account to one of
+- An update on macOS has to come from our team at Apple. A move from the owner's account to one of
   the company (ADR 0008) needs a version in between that accepts both.
 - **In a virtual machine with an old Linux the window can stay black.** The software driver of Mesa before
   24.0 draws nothing in a window that can be transparent, and GPUI asks for one on X11.
@@ -253,12 +275,11 @@ The table of tests at the end of that page:
 - Windows warns about our installer until it is signed (issue 31), and macOS refuses an app that is not
   notarized.
 
-## Open for the owner
+## Decided by the owner, and what is open
 
-1. WiX 7 with its terms, or the archived 3.14.1.
-2. How long the version file is valid, and whether a workflow signs it again by itself.
-3. Where the safe copies of the two keys stand.
-4. Whether the certificate of Apple goes to GitHub as a secret, which CI needs. Who steals it there can
-   sign harmful programs in the owner's name. Withdrawing it then stops every installed copy of Wrensmith,
-   and of each other app that it signed.
-5. What the app does when a new version does not start.
+On 31 December 2026 the owner chose WiX 7, a certificate for Wrensmith alone, and the two environments at
+GitHub. The safe copies of the two keys stand in the owner's password manager. `packaging/owner-keys.sh`
+made the keys and put them at GitHub, and [Releasing](../releasing.md) says how to renew them.
+
+Open is what the app does when a new version does not start
+([issue 261](https://github.com/Vernum-Projecten/wrensmith/issues/261)).

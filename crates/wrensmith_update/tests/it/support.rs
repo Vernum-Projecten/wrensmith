@@ -196,6 +196,7 @@ pub(crate) fn setup(
         source,
         folders,
         installed: Some(installed),
+        team: None,
         programs: Arc::new(Programs::open(programs)?),
     })
 }

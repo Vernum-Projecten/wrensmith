@@ -8,6 +8,9 @@ use semver::Version;
 use wrensmith_process::Programs;
 use wrensmith_project::Folders;
 
+/// The team at Apple that signs Wrensmith. It stands in every signed app, and is no secret.
+pub const TEAM: &str = "A8S2486A44";
+
 /// Says where new versions are told, and whose word counts.
 #[derive(Clone, Debug)]
 pub struct Source {
@@ -68,6 +71,9 @@ pub struct Setup {
     pub folders: Folders,
     /// The app that an update replaces, or nothing to find it from the program that runs.
     pub installed: Option<PathBuf>,
+    /// The team at Apple that has to have signed a new version, such as [`TEAM`]. With nothing, it is the
+    /// team that signed the installed app, and an app without one takes every app with our signature.
+    pub team: Option<String>,
     /// Starts the tools of macOS that check an app.
     pub programs: Arc<Programs>,
 }

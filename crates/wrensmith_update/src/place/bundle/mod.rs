@@ -84,10 +84,13 @@ fn flush(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Checks the copy that will take the place of the app, and nothing that can still change.
+/// Checks the copy that will take the place of the app.
 ///
-/// Its seal names every file with its hash. It has to be the version on offer. When a team at Apple signed
-/// the installed app, Apple has to vouch for that team here too, and has to have looked at the app.
+/// Its seal names every file with its hash. It has to be the version on offer. Apple has to vouch for our
+/// team, or for the one that signed the installed app, and has to have looked at the app.
+///
+/// It is not checked again when it takes its place. No tool can start then, because the app has ended all
+/// its programs. Until that moment only this user can open the folder around it.
 pub(super) fn check(
     new: &Path,
     installed: &Path,
@@ -111,13 +114,17 @@ pub(super) fn check(
         ));
     }
 
-    let Some(ours) = team(programs, installed)? else {
-        return Ok(());
+    let ours = match &setup.team {
+        Some(team) => team.clone(),
+        None => match team(programs, installed)? {
+            Some(team) => team,
+            None => return Ok(()),
+        },
     };
     let words = vec![
         Word::fixed("--verify"),
         Word::fixed("--test-requirement"),
-        requirement(&ours)?,
+        Word::behind(REQUIREMENT, &quoted(&ours)?),
         path(new)?,
     ];
     run(programs, CODESIGN, words).map_err(|problem| match problem {
@@ -127,28 +134,34 @@ pub(super) fn check(
     Ok(())
 }
 
-/// Asks for a certificate of Apple with this team, and for the ticket of its notary.
+/// Asks for the ticket of Apple's notary and for a certificate of Apple with a team, which comes behind it.
 ///
 /// <https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements>
-fn requirement(team: &str) -> Result<Word, Problem> {
+const REQUIREMENT: &str = "=notarized and anchor apple generic and certificate leaf[subject.OU] = ";
+
+/// Puts a team between quotes. Anything but letters and numbers could change what is asked.
+fn quoted(team: &str) -> Result<Foreign<String>, Problem> {
     if team.is_empty() || !team.bytes().all(|letter| letter.is_ascii_alphanumeric()) {
         return Err(Problem::NotTrusted(
             "nobody knows which team signed the installed app".into(),
         ));
     }
-    Ok(Word::behind(
-        "=notarized and anchor apple generic and certificate leaf[subject.OU] = ",
-        &Foreign::from(format!("\"{team}\"")),
-    ))
+    Ok(Foreign::from(format!("\"{team}\"")))
 }
 
 /// Returns the team that signed an app, or nothing for one without a certificate.
 fn team(programs: &Programs, app: &Path) -> Result<Option<String>, Problem> {
     let words = vec![Word::fixed("-dv"), path(app)?];
-    let said = run(programs, CODESIGN, words)?.errors;
+    team_in(&run(programs, CODESIGN, words)?.errors)
+}
+
+/// Reads the team in an answer. The path of the app comes first there and can hold any text, so the last such
+/// line counts.
+fn team_in(said: &str) -> Result<Option<String>, Problem> {
     let team = said
         .lines()
-        .find_map(|line| line.strip_prefix("TeamIdentifier="))
+        .filter_map(|line| line.strip_prefix("TeamIdentifier="))
+        .next_back()
         .ok_or_else(|| Problem::NotTrusted("nobody knows who signed the app".into()))?;
     Ok((team != "not set").then(|| team.to_owned()))
 }
@@ -204,18 +217,4 @@ fn run(programs: &Programs, tool: &str, words: Vec<Word>) -> Result<Said, Proble
 }
 
 #[cfg(test)]
-mod tests {
-    use super::requirement;
-    use crate::Problem;
-
-    #[test]
-    fn a_team_is_letters_and_numbers() {
-        assert!(requirement("AB12CD34EF").is_ok());
-        for wrong in ["", "A\" or true", "not set", "A]"] {
-            assert!(
-                matches!(requirement(wrong), Err(Problem::NotTrusted(_))),
-                "{wrong}"
-            );
-        }
-    }
-}
+mod tests;

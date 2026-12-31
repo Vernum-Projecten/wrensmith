@@ -162,6 +162,7 @@ jobs:
           set -euo pipefail
           packaging/protected.sh --self-test
           packaging/version.sh --self-test
+          packaging/linux/start.sh
       - name: What a Linux desktop shows about the app
         run: |
           set -euo pipefail
@@ -250,6 +251,7 @@ jobs:
         run: |
           set -euo pipefail
           packaging/macos/package.sh --self-test
+          packaging/macos/keychain.sh --self-test
           packaging/owner-keys-test.sh
 
   test:

@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::ffi::OsString;
+#[cfg(not(target_os = "macos"))]
+use std::fs::File;
+use std::fs::Permissions;
 use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
-#[cfg(not(target_os = "macos"))]
-use std::{
-    fs::{File, Permissions},
-    os::unix::fs::PermissionsExt as _,
-};
 
 use rustix::fs::{Access, access};
 use semver::Version;
@@ -131,6 +130,7 @@ fn folder_beside(app: &Path) -> io::Result<TempDir> {
     let around = app.parent().ok_or(io::ErrorKind::InvalidInput)?;
     tempfile::Builder::new()
         .prefix(&prefix(app)?)
+        .permissions(Permissions::from_mode(0o700))
         .tempdir_in(around)
 }
 
@@ -166,10 +166,11 @@ fn remove_old(app: &Path) -> io::Result<()> {
 
 /// Copies the program and brings it to the disk, with the rights that the person gave the old one.
 ///
-/// An `AppImage` reads itself, so its owner can always read and start the new one.
+/// An `AppImage` reads itself, so its owner can always read and start the new one. Nobody outside the group can
+/// write it.
 #[cfg(not(target_os = "macos"))]
 fn copy(from: &Path, to: &Path, old: &Path) -> io::Result<()> {
-    let rights = fs::metadata(old)?.permissions().mode() & 0o777;
+    let rights = fs::metadata(old)?.permissions().mode() & 0o775;
     copy_to_new_file(from, to, || true)?;
     fs::set_permissions(to, Permissions::from_mode(rights | 0o500))?;
     flush_file(&File::open(to)?)

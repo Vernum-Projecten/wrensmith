@@ -8,15 +8,18 @@
 need=@GLIBC@
 have="$(getconf GNU_LIBC_VERSION 2> /dev/null)"
 have="${have#glibc }"
-if [ "$(printf '%s\n' "$need" "$have" | sort -V | head -n 1)" != "$need" ]; then
-  text="Wrensmith needs Ubuntu 24.04 or newer, or another Linux with glibc $need or newer. This computer has ${have:+glibc }${have:-no glibc}."
+oldest="$(printf '%s\n' "$need" "$have" | sort -V 2> /dev/null | head -n 1 2> /dev/null)"
+# Without a number nobody knows, and then the app tries.
+if [ -n "$have" ] && [ -n "$oldest" ] && [ "$oldest" != "$need" ]; then
+  text="Wrensmith needs Ubuntu 24.04 or newer, or another Linux with glibc $need or newer. This computer has glibc $have."
   echo "$text" >&2
   # Who clicked on the file has no terminal. Not every desktop has the same one of these.
   if [ -n "$DISPLAY$WAYLAND_DISPLAY" ]; then
-    zenity --error --title=Wrensmith --text="$text" 2> /dev/null ||
-      kdialog --title Wrensmith --error "$text" 2> /dev/null ||
-      xmessage "$text" 2> /dev/null ||
-      notify-send Wrensmith "$text" 2> /dev/null
+    if command -v zenity > /dev/null; then zenity --error --title=Wrensmith --text="$text" 2> /dev/null
+    elif command -v kdialog > /dev/null; then kdialog --title Wrensmith --error "$text" 2> /dev/null
+    elif command -v xmessage > /dev/null; then xmessage "$text" 2> /dev/null
+    elif command -v notify-send > /dev/null; then notify-send Wrensmith "$text" 2> /dev/null
+    fi
   fi
   exit 1
 fi

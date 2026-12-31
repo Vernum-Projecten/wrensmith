@@ -46,6 +46,9 @@ fn the_new_version_has_the_rights_of_the_old_one() -> Answer {
         (0o755, 0o755),
         (0o775, 0o775),
         (0o600, 0o700),
+        (0o777, 0o775),
+        // It would start as another user.
+        (0o4755, 0o755),
     ] {
         let world = World::new()?;
         fs::set_permissions(&world.app, Permissions::from_mode(old))?;
@@ -125,6 +128,24 @@ fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
     package::app(work.path(), "0.2.0")?;
     world.offer(macos::archive(work.path())?, &json!({}))?;
     failed(app.fetch()?)?;
+    assert_eq!(world.installed()?, "0.1.0");
+    assert_eq!(world.beside()?, Vec::<String>::new());
+    Ok(())
+}
+
+/// A key for packages that somebody stole is not enough on macOS, also when the installed app has no team.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_new_version_without_our_team_is_refused() -> Answer {
+    use crate::support::{App, setup};
+
+    let world = World::new()?;
+    let mut setup = setup(OLD, world.source(), world.folders(), world.app.clone())?;
+    setup.team = Some(wrensmith_update::TEAM.to_owned());
+    let app = App::open(setup);
+    let (step, problem) = failed(app.fetch()?)?;
+    assert_eq!(step, Step::Prepare);
+    assert!(matches!(*problem, Problem::NotTrusted(_)), "{problem:?}");
     assert_eq!(world.installed()?, "0.1.0");
     assert_eq!(world.beside()?, Vec::<String>::new());
     Ok(())
