@@ -6,6 +6,11 @@
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Role, TestAppContext, VisualTestContext};
 
+#[cfg(unix)]
+use std::path::Path;
+#[cfg(unix)]
+use wrensmith_process::{Folder, Program, Start, Word};
+
 use super::support::{open, press, show};
 
 fn news(cx: &mut VisualTestContext) -> String {
@@ -54,4 +59,39 @@ fn a_screen_reader_says_new_lines_once(cx: &mut TestAppContext) {
     press(cx, "enter");
     terminal.until(cx, "the answer", |cx| news(cx).contains("[abc"));
     assert!(!news(cx).contains("first"), "{}", news(cx));
+}
+
+/// A real shell shows each key itself, and brings a command back.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_command_of_a_shell_is_only_said_when_it_comes_back(cx: &mut TestAppContext) {
+    let (terminal, cx) = open(cx, |folder| {
+        let shell = Program::of_the_system(Path::new("/bin/bash"))?;
+        Ok(Start::new(shell, Folder::elsewhere(folder)?)
+            .argument(Word::fixed("--norc"))
+            .argument(Word::fixed("--noprofile"))
+            .argument(Word::fixed("-i"))
+            .set("PS1", Word::fixed("ask> ")))
+    });
+    terminal.until(cx, "the prompt", |cx| news(cx).ends_with("ask>"));
+    let mut said = Vec::new();
+    let command = "expr 20 + 3";
+    let mut shown = String::new();
+    for sign in command.chars() {
+        cx.simulate_input(&sign.to_string());
+        shown.push(sign);
+        // The pauses of a test pass faster than the shell writes, so this waits for each sign.
+        terminal.until(cx, &shown, |cx| {
+            said.push(news(cx));
+            terminal.lines(cx).join("\n").contains(shown.trim_end())
+        });
+    }
+    press(cx, "enter");
+    terminal.until(cx, "the answer", |cx| {
+        said.push(news(cx));
+        news(cx).contains("23")
+    });
+    assert!(!said.iter().any(|said| said.contains("expr")), "{said:?}");
+    press(cx, "up");
+    terminal.until(cx, "the command", |cx| news(cx) == command);
 }

@@ -6,9 +6,10 @@
 //! - `commands`: what a person can do with it, and the keys
 //! - `cursor`: blinking, and telling a program about the focus
 //! - `finding`: the bar that searches
+//! - `news`: what a screen reader says while a program writes
 //! - `pointer`: the mouse
 //! - `questions`: what a person has to agree with, before text is pasted or an address opens
-//! - `reading`: what a screen reader gets
+//! - `reading`: the text of the screen for a screen reader
 //! - `running`: starts the program and hears from it
 //! - `scrolling`: the bar at the right
 //! - `state`: what the terminal does now, in words
@@ -17,6 +18,7 @@
 mod commands;
 mod cursor;
 mod finding;
+mod news;
 mod pointer;
 mod questions;
 mod reading;
@@ -29,7 +31,6 @@ use std::sync::Arc;
 
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -122,7 +123,7 @@ pub struct TerminalPanel {
     pointer: pointer::Pointer,
     blink: cursor::Blink,
     finding: Option<finding::Finding>,
-    reader: reading::Reader,
+    reader: news::Reader,
     bar: scrolling::Bar,
     is_busy: bool,
     rang: bool,
@@ -161,7 +162,7 @@ impl TerminalPanel {
             pointer: pointer::Pointer::default(),
             blink: cursor::Blink::default(),
             finding: None,
-            reader: reading::Reader::default(),
+            reader: news::Reader::default(),
             bar: scrolling::Bar::default(),
             is_busy: false,
             rang: false,
@@ -284,13 +285,7 @@ impl Render for TerminalPanel {
                     ),
             )
             .children(self.note(cx))
-            .child(
-                // It shows nothing, and a screen reader says what is new.
-                LiveRegion::new("terminal-news", self.reader.news())
-                    .absolute()
-                    .size_0()
-                    .overflow_hidden(),
-            )
+            .child(self.reader.region())
     }
 }
 

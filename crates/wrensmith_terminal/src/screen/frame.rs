@@ -99,6 +99,8 @@ pub(crate) struct Frame {
     /// How many lines are above and below the part that is shown.
     pub(crate) above: usize,
     pub(crate) below: usize,
+    /// How many lines left the screen at its top since the start, also those that are not kept.
+    pub(crate) passed: usize,
     pub(crate) has_selection: bool,
     /// The person is selecting with the keyboard.
     pub(crate) is_marking: bool,

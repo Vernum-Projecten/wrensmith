@@ -77,6 +77,7 @@ impl Screen {
             modes: self.modes(),
             above: grid.history_size().saturating_sub(offset),
             below: offset,
+            passed: self.passed.count(&self.term),
             has_selection: content.selection.is_some(),
             is_marking: self.is_marking(),
             found: self.search.as_ref().map(super::Search::found),

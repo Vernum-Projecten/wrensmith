@@ -74,7 +74,7 @@ impl TerminalPanel {
         cx.notify();
     }
 
-    fn show(&mut self, frame: Arc<Frame>, cx: &mut Context<Self>) {
+    pub(super) fn show(&mut self, frame: Arc<Frame>, cx: &mut Context<Self>) {
         self.bar.follow(&frame, self.cells.as_ref());
         self.pointer.forget_the_link();
         self.frame = Some(frame);
@@ -122,9 +122,15 @@ impl TerminalPanel {
                 }
                 return;
             }
-            Happening::PasteWouldRun(text) => self.ask_to_paste(text, window, cx),
+            Happening::PasteWouldRun(text) => {
+                self.reader.was_not_written();
+                self.ask_to_paste(text, window, cx);
+            }
             Happening::Deaf(is_deaf) => self.typing.is_deaf = is_deaf,
-            Happening::PasteTooLong => questions::refuse_to_paste(window, cx),
+            Happening::PasteTooLong => {
+                self.reader.was_not_written();
+                questions::refuse_to_paste(window, cx);
+            }
         }
         cx.notify();
     }
