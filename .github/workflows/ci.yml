@@ -26,7 +26,7 @@ concurrency:
 permissions: {}
 
 env:
-  # Raise the number when the saved libraries grow (ADR 0029). Old builds of a library stay in them.
+  # Raise the number to begin again without what is saved (ADR 0029).
   CACHE: v1-rust
 
 jobs:
@@ -150,6 +150,8 @@ jobs:
           scripts/checks/gpui-kit-pages.sh --form
       - name: ai-statement
         run: bash scripts/checks/ai-statement.sh --self-test
+      - name: keep-used
+        run: scripts/checks/keep-used.sh --self-test
       - name: tracker helpers
         run: |
           set -euo pipefail
@@ -239,10 +241,13 @@ jobs:
           cache: true
       - name: Toolchain
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - id: cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # A step that fails says nothing about the libraries, and the next pull request needs them.
+          cache-on-failure: true
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -259,6 +264,7 @@ jobs:
           oldest="$(cargo metadata --no-deps --format-version 1 |
             jq -er '.packages[] | select(.name == "wrensmith_loader") | .rust_version')"
           rustup toolchain install "$oldest" --profile minimal
+          echo "OLDEST=$oldest" >> "$GITHUB_ENV"
           cargo "+$oldest" check --locked -p wrensmith_loader -p wrensmith_bsn
       - name: The answers of the script for the download
         if: runner.os == 'macOS'
@@ -267,6 +273,15 @@ jobs:
           packaging/macos/package.sh --self-test
           packaging/macos/keychain.sh --self-test
           packaging/owner-keys-test.sh
+      - name: Without the builds that nobody uses
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          oldest=()
+          # Empty on the other systems, and when an earlier step failed.
+          if [ -n "${OLDEST:-}" ]; then oldest=("+$OLDEST check -p wrensmith_loader -p wrensmith_bsn"); fi
+          scripts/checks/keep-used.sh "clippy --workspace --exclude wrensmith_engine --all-targets -- -D warnings" \
+            "doc --workspace --exclude wrensmith_engine --no-deps" ${oldest[@]+"${oldest[@]}"}
 
   test:
     name: test (${{ matrix.os }})
@@ -298,11 +313,12 @@ jobs:
           cache: true
       - name: Toolchain
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - id: cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          # A test that fails says nothing about the libraries, and the next pull request needs them.
+          # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
@@ -313,7 +329,11 @@ jobs:
       - name: Tests
         env:
           WRENSMITH_SMALL_DISK: ${{ steps.small.outputs.place }}
-        run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
+        # The job `system` runs the tests of these three. They are built here all the same, because Cargo would build
+        # some libraries differently without them, and the next steps would build those again.
+        run: |
+          cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast \
+            -E 'not (package(wrensmith_checkpoint) or package(wrensmith_git) or package(wrensmith_process))'
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # The step with the tests has built both programs.
@@ -333,11 +353,52 @@ jobs:
           else
             target/debug/examples/whole_app
           fi
+      - name: Without the builds that nobody uses
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: scripts/checks/keep-used.sh "test --no-run --workspace --exclude wrensmith_engine"
 
-  # What the system does with disks and between processes. This needs few small crates and no window, so
+  # What the system does with files and other programs. This needs a few small crates and no window, so
   # it runs beside the tests of the app, which are long enough (ADR 0029).
   system:
     name: system (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      # No cache: this builds little, and the caches of the other jobs fill the 10 GB that GitHub keeps.
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
+      # These start many programs and write many files, and they open no window.
+      - name: Checkpoints, Git and other programs
+        run: cargo nextest run --locked -p wrensmith_checkpoint -p wrensmith_git -p wrensmith_process --no-fail-fast
+      # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
+      # for 30 seconds.
+      - name: Pictures between two processes
+        run: cargo run --release --locked -p wrensmith_link --example speed -- 2
+
+  # The tests with real disks. They run one after the other and mostly wait for the system, so they have a
+  # computer of their own.
+  disks:
+    name: disks (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     strategy:
@@ -374,15 +435,10 @@ jobs:
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
       - name: Files, trust and checkpoints on disks of other kinds
-        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
             --no-fail-fast -E 'test(/^disks::/)'
-      # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
-      # for 30 seconds.
-      - name: Pictures between two processes
-        run: cargo run --release --locked -p wrensmith_link --example speed -- 2
 
   # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
   # and Windows with the processor.
@@ -416,11 +472,12 @@ jobs:
           cache: true
       - name: Toolchain
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - id: cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          # A test that fails says nothing about the libraries, and the next pull request needs them.
+          # A step that fails says nothing about the libraries, and the next pull request needs them.
           cache-on-failure: true
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
@@ -480,6 +537,11 @@ jobs:
           set -euo pipefail
           cargo doc --locked -p wrensmith_engine --no-deps
           cargo test --doc --locked -p wrensmith_engine
+      - name: Without the builds that nobody uses
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          scripts/checks/keep-used.sh "clippy -p wrensmith_engine --all-targets -- -D warnings" \
+            "test --no-run -p wrensmith_engine" "doc -p wrensmith_engine --no-deps"
 
   # Holds our list of components against Bevy (ADR 0036). A new version of Bevy fails here
   # until every part has its place and every change that can break a project has a rule.
@@ -507,17 +569,23 @@ jobs:
           cache: true
       - name: Toolchain
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - id: cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: tools/bevy-values
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # A step that fails says nothing about the libraries, and the next pull request needs them.
+          cache-on-failure: true
       - name: Format
         run: cargo fmt --check
       - name: Tests
         run: cargo test --locked
       - name: Our list against Bevy
         run: cargo run --locked -- check
+      - name: Without the builds that nobody uses
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: ../../scripts/checks/keep-used.sh "test --no-run" build
 
   # Licences and security notices (deny.toml), and the borders between the crates.
   dependencies:
@@ -580,6 +648,7 @@ jobs:
       - lint
       - test
       - system
+      - disks
       - bevy
       - engine
       - dependencies
