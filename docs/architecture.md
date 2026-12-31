@@ -348,17 +348,20 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   the app. On macOS and Linux each program leads its own session. The app collects a program
   only after everything in its session is gone, so the number of the session cannot go to
   another program. `ps` shows such a program as ended until then.
-- **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
-  own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as a watch on files. So `posix_spawn` starts the app as a new process, which reads an
-  order from a pipe and becomes the program. The order holds the arguments and variables,
-  because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
-  the same, and the app hears why it failed when it did. When the app is gone by then, nothing
-  starts. This costs the time that the app needs to load, about 10 ms. `main` has to begin with
-  `guard::stand_when_asked`, and `Programs::open` refuses to work in an app that forgot it.
-- **A moved app on macOS.** The app keeps its own file open, so it finds itself after a move.
-  When its file was deleted, or a version stands there that does not know the form of the order,
-  `StartError::AppMoved` says that the app has to be started again.
+- **Starting on macOS and Linux.** `posix_spawn` starts the app as a new process, which waits for an
+  order from a pipe and becomes the program. The app first tells the guard and the file about the
+  process, and gives the order after that. When the app is gone by then, the pipe closes and nothing
+  starts. So no program runs that nobody knows. The order holds the arguments and variables, because
+  macOS takes `DYLD_` variables away from a signed app. The number of the process stays the same, and
+  the app hears why it failed when it did. This costs the time that the app needs to load, about 10 ms
+  on macOS. `main` has to begin with `guard::stand_when_asked`, and `Programs::open` refuses to work in
+  an app that forgot it. The app never copies itself with `fork`. macOS runs code of its own in such a
+  copy, and ends it when another thread was just setting up a part of the system, such as a watch on
+  files.
+- **A moved app on macOS and Linux.** The app keeps its own file open, so it finds itself after a move.
+  Linux can also start that file after it was deleted. When it was deleted on macOS, or a version stands
+  there that does not know the form of the order, `StartError::AppMoved` says that the app has to be
+  started again.
 - **When the app is killed.** On macOS and Linux the app starts itself a second time as a
   guard, which ends the programs when the app is gone. A list on disk lets the next start find
   what was left when the guard was gone too. It shows them and ends nothing by itself. A
@@ -410,8 +413,8 @@ What it does not do:
   decision.
 - The list on disk can be 5 seconds old, so a process that came after it is not found when
   the app and its guard are both killed.
-- An app that is killed in the moment between a start and writing it down leaves that program
-  running.
+- A guard or a disk that does not answer holds up a start for a second at most. The program starts
+  then all the same, and `Programs::protection` says so.
 - On Windows, a program without a window does not hear that it is asked to end. A program in
   the terminal joins its job just after its start there. The app then looks for what it already
   started and puts that into the job too. Only something whose parent is gone by then stays outside. A

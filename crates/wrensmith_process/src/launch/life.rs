@@ -304,7 +304,7 @@ impl Life {
 
 /// Takes the message that a child of the app has ended, which frees its number.
 #[cfg(unix)]
-pub(super) fn collect(id: u32) -> Ended {
+fn collect(id: u32) -> Ended {
     use rustix::process::{Pid, WaitOptions, waitpid};
     let pid = i32::try_from(id).ok().and_then(Pid::from_raw);
     if pid.is_none() {
@@ -426,6 +426,8 @@ impl Life {
             // Windows starts it without help of the app.
             &super::App::at(std::path::Path::new("")),
             Box::new(|| {}),
+            // The job holds it, and the wait below ends it soon.
+            &|_| Ok(()),
         )?;
         asked.life.wait(Duration::from_secs(2));
         Ok(())
@@ -482,6 +484,7 @@ mod tests {
             },
             &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
+            &|_| Ok(()),
         )
         .expect("a program");
         let id = started.life.id();
@@ -541,6 +544,7 @@ mod tests {
             },
             &App::at(&testing::app().expect("a script")),
             Box::new(|| {}),
+            &|_| Ok(()),
         )
         .expect("a program");
         let life = &started.life;

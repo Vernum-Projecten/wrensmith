@@ -10,10 +10,11 @@
 //! app at the same moment, so the guard waits a short time for the app and does its work first.
 //! On Windows the system does this itself, and there is no guard.
 //!
-//! macOS also needs the app for each start. There the app starts in the new process, reads what
-//! it has to become and becomes that program. The new process then never runs code of the
-//! app that was copied while another thread was busy, which ends some of them. On Linux a program in
-//! a terminal starts this way too, because only the new process itself can take the terminal.
+//! macOS and Linux also need the app for each start. The app starts in the new process, waits for
+//! its order and becomes the program that this names. The order comes after the guard knows the
+//! process, and never when the app is gone, so no program runs that nobody knows. On macOS this also
+//! keeps code of the app out of a copy that `fork` made, which the system ends at times. And only
+//! the new process itself can take a terminal.
 //!
 //! The program of the app has to begin with this. Without it,
 //! [`Programs::open`](crate::Programs::open) refuses to work in the second one:

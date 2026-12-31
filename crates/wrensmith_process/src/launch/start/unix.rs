@@ -10,22 +10,30 @@ use std::process::ChildStdin;
 
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 
-use super::hand_over::hand_over;
+use super::hand_over::{Waiting, or_moved};
 use super::order::{IN_TERMINAL, VERSION, order};
 use super::starter::{ANSWER, ORDER};
 use super::{Process, boxed};
 use crate::guard::BECOMES;
-use crate::launch::{App, AppProblem, Blueprint, Input, Output, PipeWriter};
+use crate::launch::{App, Blueprint, Input, Output, PipeWriter};
 
-// From `sys/spawn.h` of the macOS SDK. `nix` and `libc` do not name them.
+// From `sys/spawn.h` of the macOS SDK, and `spawn.h` of Linux. `nix` does not name them.
 /// The process leads a session of its own.
-const SETSID: i32 = 0x0400;
+#[cfg(target_os = "macos")]
+const FLAGS: i32 = 0x0400 | CLOEXEC_DEFAULT;
 /// The process gets only the files that are given to it.
+#[cfg(target_os = "macos")]
 const CLOEXEC_DEFAULT: i32 = 0x4000;
+/// The process leads a session of its own. It gets no other file, because Rust opens each one so.
+#[cfg(not(target_os = "macos"))]
+const FLAGS: i32 = 0x80;
 
-/// Starts a process that leads a session of its own.
+/// Starts a process that leads a session of its own, and that waits for its order.
 ///
-/// The standard library makes a copy of the app for this, with `fork`. The parts of macOS then
+/// It becomes the program when it gets the order. When the app ends before that, the pipe closes and
+/// the process ends too. So the app can write the process down before there is a program.
+///
+/// The standard library makes a copy of the app for a session, with `fork`. The parts of macOS then
 /// run code in the copy, and end it when another thread of the app was busy to set one of them
 /// up, such as the watch on files. `posix_spawn` makes no copy. It cannot be told a folder
 /// without `unsafe` code of ours, so `app` starts first in the new process, reads its order from
@@ -76,15 +84,8 @@ pub(in crate::launch) fn start(
         actions.add_dup2(file.as_raw_fd(), number)?;
     }
     let mut attributes = PosixSpawnAttr::init()?;
-    attributes.set_flags(PosixSpawnFlags::from_bits_retain(SETSID | CLOEXEC_DEFAULT))?;
+    attributes.set_flags(PosixSpawnFlags::from_bits_retain(FLAGS))?;
     let place = app.place();
-    let or_moved = |problem: io::Error| {
-        if app.is_at(&place) {
-            problem
-        } else {
-            io::Error::other(AppProblem::Moved)
-        }
-    };
     let version = terminal.map_or(VERSION, |_| IN_TERMINAL);
     let arguments = [place.as_os_str(), BECOMES.as_ref(), version.as_ref()]
         .map(|argument| CString::new(argument.as_bytes()));
@@ -100,23 +101,21 @@ pub(in crate::launch) fn start(
         &arguments,
         &environment,
     )
-    .map_err(|error| or_moved(error.into()))?;
+    .map_err(|error| or_moved(error.into(), app, &place))?;
     drop(files);
 
     let id = u32::try_from(pid.as_raw()).map_err(io::Error::other)?;
-    hand_over(id, order, our_order, our_answer).map_err(|error| {
-        // A number of the system is about the program, and not about the app.
-        if error.raw_os_error().is_some() {
-            error
-        } else {
-            or_moved(error)
-        }
-    })?;
     Ok(Process {
         id,
         input: ours,
         output: our_output.map(boxed),
         errors: our_errors.map(boxed),
+        waiting: Waiting {
+            order,
+            to: our_order,
+            from: our_answer,
+            place,
+        },
     })
 }
 
@@ -143,7 +142,7 @@ fn above(file: &impl AsFd) -> io::Result<OwnedFd> {
 ///
 /// macOS sets up `FSEvents` once in a process. A copy that `fork` makes at that moment is ended
 /// by the system, so each round here needs a new process.
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use std::thread;
     use std::time::Duration;
@@ -167,7 +166,7 @@ mod tests {
         let me = std::env::current_exe().expect("this program");
         let round = || {
             let output = std::process::Command::new(&me)
-                .args(["--exact", "launch::start::macos::tests::one_round"])
+                .args(["--exact", "launch::start::unix::tests::one_round"])
                 .args(["--ignored", "--nocapture"])
                 .output()
                 .expect("a round");
@@ -220,8 +219,8 @@ mod tests {
                 .map(|_| {
                     scope.spawn(|| {
                         (0..2).all(|_| {
-                            let started =
-                                spawn(&blueprint, &app, Box::new(|| {})).expect("a program");
+                            let started = spawn(&blueprint, &app, Box::new(|| {}), &|_| Ok(()))
+                                .expect("a program");
                             let ended = started.life.wait(Duration::from_secs(60));
                             ended == Some(Ended::Code(0))
                         })

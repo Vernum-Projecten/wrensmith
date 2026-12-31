@@ -26,17 +26,14 @@ tracing.workspace = true
 wrensmith_project.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-nix.workspace = true
+nix = { workspace = true, features = ["process"] }
 rustix = { workspace = true, features = ["event", "pty", "stdio", "termios"] }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
-process-wrap = { workspace = true, features = ["process-session"] }
-
 [target.'cfg(target_os = "macos")'.dependencies]
-nix = { workspace = true, features = ["event", "process", "signal"] }
+nix = { workspace = true, features = ["event", "signal"] }
 sysinfo.workspace = true
 
 [target.'cfg(windows)'.dependencies]

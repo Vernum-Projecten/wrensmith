@@ -15,7 +15,7 @@ use super::Setup;
 use super::notebook::{Guard, Notebook};
 #[cfg(unix)]
 use crate::launch::spawn_in_terminal;
-use crate::launch::{App, Blueprint, EndError, Life, Stage, Started, spawn};
+use crate::launch::{App, Blueprint, EndError, Known, Life, Stage, Started, spawn};
 #[cfg(unix)]
 use crate::records::Recorded;
 
@@ -170,7 +170,9 @@ impl List {
         name: &str,
         blueprint: &Blueprint,
     ) -> io::Result<Option<Started>> {
-        self.launch_with(name, |on_change| spawn(blueprint, &self.app, on_change))
+        self.launch_with(name, |on_change, known| {
+            spawn(blueprint, &self.app, on_change, known)
+        })
     }
 
     /// Does the same for a program whose input and output is a terminal.
@@ -181,8 +183,8 @@ impl List {
         blueprint: &Blueprint,
         terminal: &std::os::fd::OwnedFd,
     ) -> io::Result<Option<Started>> {
-        self.launch_with(name, |on_change| {
-            spawn_in_terminal(blueprint, &self.app, terminal, on_change)
+        self.launch_with(name, |on_change, known| {
+            spawn_in_terminal(blueprint, &self.app, terminal, on_change, known)
         })
     }
 
@@ -195,15 +197,18 @@ impl List {
         }
     }
 
-    /// Counts the start, does it, and writes down what came of it.
+    /// Counts the start, writes it down, and lets it go.
+    ///
+    /// The guard and the file know the process before there is a program in it, so an app that is
+    /// killed at any moment leaves nothing that nobody knows.
     ///
     /// The list is free during the start itself, which can take long for a program on a disk
     /// that does not answer. [`List::end_all`] waits for the count, and a program that starts
-    /// too late is ended here before the count goes down.
+    /// too late is ended before the count goes down.
     fn launch_with(
         self: &Arc<Self>,
         name: &str,
-        start: impl FnOnce(OnChange) -> io::Result<Started>,
+        start: impl FnOnce(OnChange, Known<'_>) -> io::Result<Started>,
     ) -> io::Result<Option<Started>> {
         let starting = {
             let mut state = self.lock();
@@ -212,14 +217,20 @@ impl List {
             }
             self.starting(&mut state)
         };
-        let started = start(self.tells(starting.number))?;
-        if self.keep(starting.number, name, &started.life) {
-            started.life.end(Duration::ZERO).map_err(io::Error::other)?;
-            return Ok(None);
+        let number = starting.number;
+        let known = |life: &Arc<Life>| {
+            if self.keep(number, name, life) {
+                return Err(io::Error::other("the app is closing"));
+            }
+            self.wait_until_written();
+            Ok(())
+        };
+        match start(self.tells(number), &known) {
+            Ok(started) => Ok(Some(started)),
+            // Whoever closes the app ended it, or `known` did.
+            Err(_) if self.lock().closing => Ok(None),
+            Err(error) => Err(error),
         }
-        drop(starting);
-        self.wait_until_written();
-        Ok(Some(started))
     }
 
     /// Keeps a program that the terminal started.
@@ -473,6 +484,27 @@ mod tests {
         Ok((List::open(&setup)?, folder))
     }
 
+    /// The next start finds the program in this file, also when the app is killed right now.
+    #[test]
+    fn a_program_is_written_down_before_it_runs() {
+        let (list, folder) = list().expect("a list");
+        let looks = Blueprint {
+            program: "/bin/sh".into(),
+            arguments: vec![
+                "-c".into(),
+                "grep -q \"\\\"id\\\":$$,\" \"$0\"/*.json".into(),
+                folder.path().join("records").into(),
+            ],
+            environment: [("PATH".into(), "/usr/bin:/bin".into())]
+                .into_iter()
+                .collect(),
+            ..sleeps()
+        };
+        let started = list.launch("looks", &looks).expect("a start");
+        let ended = started.expect("a program").life.wait(LONG);
+        assert_eq!(ended, Some(crate::ending::Ended::Code(0)));
+    }
+
     /// Someone who starts a program every few seconds must not put off the look for children.
     #[test]
     fn many_starts_after_each_other_do_not_put_off_the_look() {
@@ -553,13 +585,14 @@ mod tests {
         let (tell, told) = mpsc::channel();
         let theirs = Arc::clone(&list);
         let slow = thread::spawn(move || {
-            theirs.launch_with("slow", |on_change| {
+            theirs.launch_with("slow", |on_change, known| {
                 begins.send(()).map_err(io::Error::other)?;
                 gate.recv_timeout(LONG).map_err(io::Error::other)?;
-                let started = spawn(&sleeps(), &theirs.app, on_change)?;
-                tell.send(Arc::clone(&started.life))
-                    .map_err(io::Error::other)?;
-                Ok(started)
+                let tells = |life: &Arc<Life>| {
+                    tell.send(Arc::clone(life)).map_err(io::Error::other)?;
+                    known(life)
+                };
+                spawn(&sleeps(), &theirs.app, on_change, &tells)
             })
         });
         begun.recv_timeout(LONG).expect("a start that hangs");
@@ -585,10 +618,10 @@ mod tests {
         let (go_on, gate) = mpsc::channel::<()>();
         let theirs = Arc::clone(&list);
         let slow = thread::spawn(move || {
-            theirs.launch_with("slow", |on_change| {
+            theirs.launch_with("slow", |on_change, known| {
                 begins.send(()).map_err(io::Error::other)?;
                 gate.recv_timeout(LONG).map_err(io::Error::other)?;
-                spawn(&sleeps(), &theirs.app, on_change)
+                spawn(&sleeps(), &theirs.app, on_change, known)
             })
         });
         begun.recv_timeout(LONG).expect("a start that hangs");

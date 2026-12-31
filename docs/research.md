@@ -1141,8 +1141,7 @@ Read on 29 December 2026, mostly through search summaries. Nothing was run on Wi
 Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on that day.
 
 - `process-wrap` 11.1.0 (2026-12-09, MIT or Apache-2.0, by the Watchexec project) starts a
-  program in its own session on Linux and in a job object on Windows. Without it we
-  would need `unsafe` code for both. Its source shows that the job gets
+  program in a job object on Windows. Without it we would need `unsafe` code. Its source shows that the job gets
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` together with `KillOnDrop`, and that the program is
   added to the job before it runs. <https://docs.rs/process-wrap/11.1.0/process_wrap/>
 - `rustix` 1.1.7 (2026-12-22, MIT, Apache-2.0 or Apache-2.0 with the LLVM exception, by the
@@ -1162,7 +1161,7 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
   a form of our own would need its own rules for quoting. Replacing them is one file.
 - `tracing` 0.1.45 (2026-12-14, MIT, by the Tokio project) writes the events for logs, as in
   the other crates. No event holds an argument, a variable or output of a program.
-- `nix` 0.32.0 (MIT, by the `nix` project) is already part of `process-wrap`. Its
+- `nix` 0.32.0 (MIT, by the `nix` project) starts programs on macOS and Linux. Its
   `User::from_uid` calls `getpwuid_r`, which also knows users that are not in `/etc/passwd`,
   such as those of a company network. It can wait for a server there, so our time limit covers
   it. `HOME` and `SHELL` still come first, as the manual advises for `HOME`.
@@ -1204,6 +1203,11 @@ Read on 2026-12-29 for `wrensmith_process`. The versions come from crates.io on 
 - `nix` 0.32.0 offers `posix_spawn` without `unsafe`, and no action for a folder. `rustix` 1.1.7
   has no `posix_spawn`. The header `sys/spawn.h` of the macOS SDK defines `POSIX_SPAWN_SETSID`
   as `0x0400` and `POSIX_SPAWN_CLOEXEC_DEFAULT` as `0x4000`.
+- Linux has `POSIX_SPAWN_SETSID` since glibc 2.26, and `libc` 0.2.192 names it with the value 128. Read
+  on 2026-12-31. <https://man7.org/linux/man-pages/man3/posix_spawn.3.html>
+- Linux can end a child when its parent dies (`PR_SET_PDEATHSIG`). It means the thread that started the
+  child, and the setting has to be made in the child, which needs `unsafe` code. So we do not use it.
+  Read on 2026-12-31. <https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html>
 - macOS takes `DYLD_` variables away from a program that is signed with the hardened runtime.
   We measured it on macOS 27.2 with `codesign --options runtime`. Apple's page about it could
   not be read without a browser, so its text is not checked here.

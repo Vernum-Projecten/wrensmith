@@ -3,32 +3,27 @@
 
 //! The start of one process, which each system does in its own way.
 //!
-//! - `linux`: a new session, with the standard library
-//! - `macos`: a new session, without a copy of the app in between
-//! - `order`: what the app tells the new process there, and on Linux for a terminal
+//! - `unix`: a new session on macOS and Linux, in a process that waits for its order
+//! - `order`: what the app tells the new process there
 //! - `hand_over`: gives it the order and waits for the answer
 //! - `starter`: the short part of that start that runs in the new process
 //! - `windows`: a job object
 
 #[cfg(unix)]
 mod hand_over;
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(unix)]
 mod order;
 #[cfg(unix)]
 mod starter;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(target_os = "linux")]
-pub(super) use linux::start;
-#[cfg(target_os = "macos")]
-pub(super) use macos::start;
 #[cfg(unix)]
 pub(crate) use starter::become_program;
+#[cfg(unix)]
+pub(super) use unix::start;
 #[cfg(windows)]
 pub(super) use windows::start;
 
@@ -42,6 +37,9 @@ pub(super) struct Process {
     pub(super) input: Option<PipeWriter>,
     pub(super) output: Option<Box<dyn Read + Send>>,
     pub(super) errors: Option<Box<dyn Read + Send>>,
+    /// The program starts when this gets its order.
+    #[cfg(unix)]
+    pub(super) waiting: hand_over::Waiting,
     #[cfg(windows)]
     pub(super) child: Box<dyn process_wrap::std::ChildWrapper>,
 }
@@ -51,7 +49,7 @@ fn boxed(pipe: impl Read + Send + 'static) -> Box<dyn Read + Send> {
 }
 
 /// Returns the command without what differs between the systems.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
 #[expect(
     clippy::disallowed_types,
     reason = "this is the one place that starts programs"
