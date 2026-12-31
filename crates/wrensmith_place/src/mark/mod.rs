@@ -224,13 +224,21 @@ impl FolderMark {
     }
 }
 
-/// Returns the identity of a folder, for what the app keeps about it outside its folder. When its disk says
-/// too little, it is only the number of the folder, which another disk can have too.
+/// Returns the identity of a folder, for what the app keeps about it outside its folder. It also says
+/// whether no other disk can have a folder with the same one, now and after the disk was away.
+///
+/// When the disk says too little, it is only the number of the folder.
 #[must_use]
-pub fn identity(folder: &Path) -> Option<String> {
+pub fn identity(folder: &Path) -> Option<(String, bool)> {
     let folder = identity::open(folder).ok()?;
-    let lasting = FolderMark::lasting(&folder).map(String::from);
-    lasting.or_else(|| identity::for_later(&folder))
+    let lasting = FolderMark::lasting(&folder).map(|mark| (mark.into(), true));
+    lasting.or_else(|| Some((identity::for_later(&folder)?, false)))
+}
+
+/// Returns the number of the disk that a folder lies on, as long as it is connected.
+#[must_use]
+pub fn number_of_disk(folder: &Path) -> Option<u64> {
+    identity::number_of_disk(folder)
 }
 
 fn is_empty(folder: &Path) -> bool {

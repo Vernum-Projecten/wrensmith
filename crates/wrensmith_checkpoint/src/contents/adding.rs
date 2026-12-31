@@ -169,7 +169,7 @@ impl Adding<'_> {
             flush_folder(&self.contents.folder);
         }
         let Some(pack) = self.pack.take() else {
-            return Ok(());
+            return self.contents.note();
         };
         let number = self.contents.next_pack;
         let place = self.contents.pack(number, "pack");
@@ -185,8 +185,9 @@ impl Adding<'_> {
                 size: line.size,
             };
             self.contents.small.insert(*hash, spot);
+            self.contents.broken.remove(hash);
         }
-        Ok(())
+        self.contents.note()
     }
 }
 

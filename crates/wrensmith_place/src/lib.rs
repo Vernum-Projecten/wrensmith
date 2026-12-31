@@ -20,7 +20,7 @@ mod trusted;
 
 pub use again::look_again;
 pub use folder::OpenFolder;
-pub use mark::{FolderMark, FolderNow, NotAMark, identity};
+pub use mark::{FolderMark, FolderNow, NotAMark, identity, number_of_disk};
 pub use nearby::leads_to_another_computer;
 pub use path::{PathError, ProjectPath, ProjectRoot};
 pub use readable::{is_clear, readable, without};

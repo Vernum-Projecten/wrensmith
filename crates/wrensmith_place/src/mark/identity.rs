@@ -221,6 +221,20 @@ fn uuid(folder: &File) -> Option<String> {
     })
 }
 
+/// Returns the number of the disk that a folder lies on, as long as it is connected.
+#[cfg(unix)]
+pub(super) fn number_of_disk(folder: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt as _;
+    Some(folder.metadata().ok()?.dev())
+}
+
+/// Returns the number of the disk that a folder lies on.
+#[cfg(windows)]
+pub(super) fn number_of_disk(folder: &Path) -> Option<u64> {
+    let found = winapi_util::file::information(open(folder).ok()?).ok()?;
+    Some(found.volume_serial_number())
+}
+
 /// NOTE: statfs(2) of Linux, `MSDOS_SUPER_MAGIC` and `EXFAT_SUPER_MAGIC`.
 #[cfg(target_os = "linux")]
 fn is_fat(folder: &File) -> bool {

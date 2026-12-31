@@ -19,6 +19,8 @@ use crate::support::{Answer, World, later, link, quiet};
 pub(super) struct Disk {
     /// The folder of the project where it belongs.
     pub(super) at: &'static str,
+    /// Where it stands when it is back.
+    pub(super) comes_to: &'static str,
     /// When it comes back, or only after the restore.
     pub(super) back: Option<(Step, u64)>,
 }
@@ -40,6 +42,8 @@ pub(super) struct Guard<'a> {
     pub(super) disk: Mutex<Option<Disk>>,
     /// What the test itself could not do in the middle of a restore. It is told with the steps.
     pub(super) failed: Mutex<Option<String>>,
+    /// Which contents the test itself deleted or wrote over, and where they stood.
+    pub(super) deleted: Mutex<BTreeSet<(String, PathBuf)>>,
     /// The contents that have to be somewhere.
     pub(super) needed: Mutex<BTreeSet<String>>,
 }
@@ -110,10 +114,6 @@ pub(super) fn contents(game: &Path) -> BTreeSet<(String, PathBuf)> {
     found
 }
 
-pub(super) fn names(contents: BTreeSet<(String, PathBuf)>) -> BTreeSet<String> {
-    contents.into_iter().map(|(name, _)| name).collect()
-}
-
 /// Gives back all rights that somebody took away from a folder and what is in it.
 pub(super) fn open_below(folder: PathBuf) {
     let mut waiting = vec![folder];
@@ -125,6 +125,23 @@ pub(super) fn open_below(folder: PathBuf) {
         let entries = path.read_dir().into_iter().flatten().flatten();
         waiting.extend(entries.map(|entry| entry.path()));
     }
+}
+
+/// Does something with a folder whatever its rights are, and gives them back at the place where it is then.
+/// The test plays the system here, which asks for no rights.
+pub(super) fn in_open_folder<E: From<std::io::Error>>(
+    folder: &Path,
+    afterwards: &Path,
+    what: impl FnOnce(&Path) -> Result<(), E>,
+) -> Result<(), E> {
+    let rights = folder.metadata()?.permissions();
+    give(folder, 0o700)?;
+    what(afterwards)?;
+    Ok(fs::set_permissions(afterwards, rights)?)
+}
+
+pub(super) fn names(contents: BTreeSet<(String, PathBuf)>) -> BTreeSet<String> {
+    contents.into_iter().map(|(name, _)| name).collect()
 }
 
 impl Guard<'_> {
@@ -147,7 +164,7 @@ impl Guard<'_> {
             for path in lock(&self.paths).iter() {
                 match checkpoints.file(one.id, path, 1_000_000, &quiet()) {
                     Ok(file) => found.extend(file.and_then(|bytes| name_of(&bytes))),
-                    Err(StoreError::Damaged(_)) => {}
+                    Err(StoreError::Damaged(_) | StoreError::NoList(_)) => {}
                     Err(error) => return Err(error.into()),
                 }
             }
@@ -165,6 +182,7 @@ impl Guard<'_> {
         let after = contents(&game);
         lock(&self.paths).extend(after.iter().map(|(_, path)| path.clone()));
         // A program can write to a file that it holds, also when we do not see the disk.
+        let stood = before.clone();
         let (before, after) = (names(before), names(after));
         let (before, after) = (&before | &on_disk, &after | &names(contents(&away)));
         let mut needed = lock(&self.needed);
@@ -173,6 +191,8 @@ impl Guard<'_> {
             if !recorded.contains(gone) {
                 needed.remove(gone);
             }
+            let places = stood.iter().filter(|(content, _)| content == gone);
+            lock(&self.deleted).extend(places.cloned());
         }
     }
 
@@ -180,7 +200,7 @@ impl Guard<'_> {
     pub(super) fn take_away(&self, disk: Disk) -> Answer {
         let at = self.world.game().join(disk.at);
         self.let_go_on_windows();
-        fs::rename(&at, self.world.path("disk"))?;
+        in_open_folder(&at, &self.world.path("disk"), |away| fs::rename(&at, away))?;
         fs::create_dir_all(at)?;
         *lock(&self.disk) = Some(disk);
         Ok(())
@@ -199,13 +219,16 @@ impl Guard<'_> {
             return;
         };
         let game = self.world.game();
-        let below = names(contents(&game.join(disk.at)));
-        let at = game.join(disk.at);
+        // The empty folder in its place goes in any case.
+        let _empty = fs::remove_dir(game.join(disk.at));
+        let at = game.join(disk.comes_to);
+        let below = names(contents(&at));
         // Whoever connects a disk does not ask for the rights of the folder in its place.
         open_below(at.clone());
         let _hidden = fs::remove_dir_all(&at).or_else(|_| fs::remove_file(&at));
         self.let_go_on_windows();
-        if let Err(error) = fs::rename(self.world.path("disk"), at) {
+        let away = self.world.path("disk");
+        if let Err(error) = in_open_folder(&away, &at, |at| fs::rename(&away, at)) {
             *lock(&self.failed) = Some(format!("the test could not connect the disk: {error:?}"));
         }
         let present = contents(&game);
@@ -338,7 +361,8 @@ impl Guard<'_> {
         let Some(error) = error else { return Ok(()) };
         let is_allowed = match &error {
             RestoreError::Before(StoreError::Stopped) => around.stops_after.is_some(),
-            RestoreError::Before(StoreError::Damaged(_)) => *lock(&self.is_damaged),
+            RestoreError::Before(StoreError::Damaged(_) | StoreError::NoList(_))
+            | RestoreError::Damaged(_) => *lock(&self.is_damaged),
             RestoreError::NoRights(_) => *lock(&self.is_closed),
             RestoreError::InUse(_) => cfg!(windows),
             // Somebody else changed something in the same moment.
