@@ -11,7 +11,7 @@ Status: accepted, 2026-12-31. The owner answered the points that were open. Repl
 The first version that people download has to update itself (issues 223 and 50). The app and the
 engine are two programs of the same version, so an update replaces all files or none.
 
-We tried a small app with an engine beside it on the branch `spike/downloads`: on macOS 27.2 and 26,
+We tried a small app with an engine beside it: on macOS 27.2 and 26,
 Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator. The packages of the
 real app were tried on Ubuntu 24.04 and 26.04.
 
