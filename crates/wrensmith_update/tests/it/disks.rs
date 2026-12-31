@@ -39,6 +39,30 @@ fn a_disk_in_the_place_of_the_folder_stays_as_it_is() -> Answer {
     Ok(())
 }
 
+/// Such a disk has no letter, so its path stays inside the profile. Another user could change the script there.
+#[cfg(windows)]
+#[test]
+#[ignore = "it makes a disk"]
+fn a_disk_on_the_way_to_the_folder_is_refused() -> Answer {
+    for is_the_cache in [false, true] {
+        let world = World::new()?;
+        let cache = world.folders().cache().to_owned();
+        let own = cache.parent().ok_or("no folder")?;
+        let place = if is_the_cache { cache.as_path() } else { own };
+        fs::create_dir_all(place.parent().ok_or("no folder")?)?;
+        let disk = Disk::make(Kind::Usual, 40, &world.path().join("one.dmg"), place)?;
+        let (step, problem) = failed(world.start(OLD)?.fetch()?)?;
+        assert_eq!(step, Step::Download);
+        let folder = cache.join("update");
+        assert!(
+            matches!(&*problem, Problem::OutsideOfTheProfile(at) if *at == folder),
+            "{problem:?}"
+        );
+        drop(disk);
+    }
+    Ok(())
+}
+
 /// The app never makes a disk there, so it is of a person.
 #[cfg(unix)]
 #[test]
