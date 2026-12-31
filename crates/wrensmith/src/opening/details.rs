@@ -6,9 +6,10 @@
 //! A project decides how many there are and how long they are. So they come in pages, and a
 //! button brings the next one until everything was on the screen. Nothing is left out in silence.
 
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::assets::IconName;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::label::Label;
-use gpui_kit::component::{ActiveTheme, IconName, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
@@ -169,8 +170,8 @@ pub(super) fn draw(
                 .sign
                 .map(|sign| mark(sign).text_color(cx.theme().warning));
             h_flex()
-                .id(("detail", place))
                 .flex_row_dir(cx)
+                .id(("detail", place))
                 .w_full()
                 .gap_3()
                 .when(is_alone, |this| this.px_4().py_3())
