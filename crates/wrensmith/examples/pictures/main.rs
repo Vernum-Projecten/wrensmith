@@ -11,7 +11,7 @@
 //!
 //! The second one times the frames of the main window and makes no pictures. With `projects`
 //! behind the folder, only the screens around opening a project are drawn, with `settings` only
-//! the editor settings, and with `scenes` only those with the 3D view. These need the engine:
+//! the editor settings, with `updates` only those about a new version, and with `scenes` only those with the 3D view. These need the engine:
 //! `cargo build -p wrensmith_engine`.
 
 mod desk;
@@ -29,6 +29,9 @@ mod projects;
 )]
 mod sample;
 mod scenes;
+#[expect(dead_code, reason = "the tests also ask what the app wanted")]
+mod stand_in;
+mod updates;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -77,6 +80,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some("projects") => return projects::draw_all(&folder),
         Some("scenes") => return scenes::draw_all(&folder),
         Some("settings") => return editor_settings::draw_all(&folder),
+        Some("updates") => return updates::draw_all(&folder),
         _ => {}
     }
     let text = platform::current_platform(true).text_system();
@@ -147,6 +151,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     frame::draw_all(&folder)?;
     messages::draw_all(&folder)?;
     editor_settings::draw_all(&folder)?;
+    updates::draw_all(&folder)?;
     projects::draw_all(&folder)
 }
 

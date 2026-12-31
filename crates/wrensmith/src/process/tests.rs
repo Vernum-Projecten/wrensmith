@@ -319,7 +319,7 @@ fn a_folder_that_macos_hands_over_at_the_end_opens_nothing(cx: &mut TestAppConte
     let game = url::Url::from_file_path(around.path().join("my game")).unwrap();
     hand.try_send(vec![game.to_string()]).unwrap();
     // GPUI ends the app a moment later, and the folder comes in between.
-    cx.update(|cx| cx.set_global(super::end::Quitting));
+    cx.update(|cx| cx.set_global(super::end::Quitting::Person));
     cx.run_until_parked();
     assert_eq!(
         cx.update(|cx| cx.active_window()),

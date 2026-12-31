@@ -23,7 +23,7 @@ use super::{picture, resize};
 pub(crate) type Made = Result<(), Box<dyn Error>>;
 
 /// Lets a build wait until the picture is made.
-const WAITS: &str = "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    \
+pub(crate) const WAITS: &str = "fn main() {\n    println!(\"cargo::rerun-if-changed=build.rs\");\n    \
                      for _ in 0..600 {\n        std::thread::sleep(std::time::Duration::from_millis(100));\n    }\n}\n";
 
 /// The app on a computer of its own.
@@ -164,7 +164,7 @@ impl Scene {
     }
 
     /// Lets everything find its place. The engine draws the new size in its own process.
-    fn settle(&mut self) -> Made {
+    pub(crate) fn settle(&mut self) -> Made {
         let window = self.window().ok_or("no window")?;
         for _ in 0..if self.has_view { 40 } else { 5 } {
             self.cx.advance_clock(Duration::from_millis(100));

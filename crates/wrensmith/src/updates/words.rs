@@ -56,23 +56,6 @@ pub(super) fn about(offer: &Offer, has_download: bool) -> SharedString {
     }
 }
 
-/// Says what the system of this computer lacks.
-pub(super) fn too_old(offer: &Offer, oldest: &str, present: &str) -> SharedString {
-    let text = if cfg!(target_os = "macos") {
-        Text::new("updates.too_old.macos")
-    } else if cfg!(windows) {
-        Text::new("updates.too_old.windows")
-    } else {
-        Text::new("updates.too_old.linux")
-    };
-    let version = offer.version.to_string();
-    text.with(&[
-        ("version", &version),
-        ("oldest", oldest),
-        ("present", present),
-    ])
-}
-
 /// Says when the app last looked.
 pub(crate) fn checked(then: Option<SystemTime>, now: SystemTime) -> SharedString {
     const MINUTE: u64 = 60;
@@ -91,6 +74,11 @@ pub(crate) fn checked(then: Option<SystemTime>, now: SystemTime) -> SharedString
         HOUR..DAY => Text::new("updates.checked.hours").count(seconds.div_euclid(HOUR), &[]),
         _ => Text::new("updates.checked.days").count(seconds.div_euclid(DAY), &[]),
     }
+}
+
+/// Whether the words about a problem send the person to the log.
+pub(super) const fn says_more_in_the_log(problem: &Problem) -> bool {
+    matches!(problem, Problem::Other(_))
 }
 
 /// Says what went wrong and what helps.

@@ -1,0 +1,462 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! A new version of the app: the button that tells it, the window with its changes, and the settings (Q-7).
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
+use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, Window};
+use wrensmith::{About, CheckForUpdates, EditorSettings};
+use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
+
+use crate::desk::{Desk, write};
+use crate::person::*;
+use crate::stand_in::{StandIn, failed, loading, offer, offered, preparing, ready};
+
+const WINDOW: &str = "update-window";
+
+/// Starts the app with something that knows this about new versions.
+fn begin(updater: StandIn, cx: &mut TestAppContext) -> (Desk, Arc<StandIn>) {
+    begin_with(updater, "", cx)
+}
+
+fn begin_with(updater: StandIn, settings: &str, cx: &mut TestAppContext) -> (Desk, Arc<StandIn>) {
+    let mut desk = new_desk();
+    let updater = Arc::new(updater);
+    desk.updater = Some(updater.updater());
+    write(
+        &desk.folders().unwrap().settings().join("settings.toml"),
+        settings,
+    )
+    .unwrap();
+    start(&desk, cx);
+    wait_id("home", cx);
+    (desk, updater)
+}
+
+fn check(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.dispatch_action(&CheckForUpdates));
+    cx.run_until_parked();
+}
+
+/// Waits until the app asked for this, and for nothing else.
+fn wait_wanted(updater: &StandIn, expected: &[&str], cx: &mut TestAppContext) {
+    let all = std::cell::RefCell::new(Vec::new());
+    wait_so(&format!("{expected:?}"), cx, |_| {
+        let mut all = all.borrow_mut();
+        all.extend(updater.wanted());
+        *all == expected
+    });
+}
+
+fn is_open(cx: &mut TestAppContext) -> bool {
+    cx.run_until_parked();
+    let windows = cx.windows();
+    windows
+        .into_iter()
+        .any(|window| look(window, cx, |window| !window.find_all(WINDOW).is_empty()) == Some(true))
+}
+
+/// Returns the id of what has the focus.
+fn focused(window: AnyWindowHandle, ids: &[&'static str], cx: &mut TestAppContext) -> String {
+    let is_focused = |window: &Window, id: &'static str| {
+        let found = window.find_all(id);
+        found
+            .first()
+            .is_some_and(|found| found.focused() == Some(true))
+    };
+    let found = look(window, cx, |window| {
+        ids.iter().find(|id| is_focused(window, id)).copied()
+    });
+    found.flatten().unwrap_or("nothing").to_owned()
+}
+
+#[gpui_kit::test]
+fn an_answer_always_comes_to_who_asked(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(State::Unknown), cx);
+    assert!(!is_open(cx));
+    check(cx);
+    wait_wanted(&updater, &["check"], cx);
+    wait_words("Looking for a new version", cx);
+    let checked = SystemTime::now();
+    updater.becomes(&State::Newest { checked });
+    let window = wait_words("You have the newest version", cx);
+    // A second question goes to the same window.
+    check(cx);
+    wait_wanted(&updater, &["check"], cx);
+    let windows = look(window, cx, |window| window.find_all(WINDOW).len());
+    assert_eq!(windows, Some(1));
+    press(window, "enter", cx);
+    assert!(!is_open(cx), "the button with the focus closes it");
+}
+
+#[gpui_kit::test]
+fn a_new_version_is_told_with_a_button_and_opens_nothing(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(State::Unknown), cx);
+    let window = cx.windows()[0];
+    assert_eq!(
+        look(window, cx, |window| window.find_all("update").len()),
+        Some(0)
+    );
+    updater.becomes(&offered());
+    wait_words("Update to 0.3.0", cx);
+    assert!(!is_open(cx));
+    click("update", cx);
+    let window = wait_words("Wrensmith 0.3.0 is here", cx);
+    let said = words(window, cx).join("\n");
+    for text in [
+        "The download is 48 MB.",
+        "30 January 2027",
+        "0.2.0",
+        "The 3D view goes on after the computer slept.",
+    ] {
+        assert!(said.contains(text), "{text} is missing: {said}");
+    }
+    assert!(updater.wanted().is_empty(), "looking asks for nothing");
+}
+
+#[gpui_kit::test]
+fn each_answer_does_what_it_says(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(offered()), cx);
+    for (button, wanted) in [("skip", "skip"), ("leave", "later")] {
+        click("update", cx);
+        wait_id(WINDOW, cx);
+        click(button, cx);
+        wait_wanted(&updater, &[wanted], cx);
+        assert!(!is_open(cx), "{button} closes the window");
+    }
+    click("update", cx);
+    wait_id(WINDOW, cx);
+    click("install", cx);
+    wait_wanted(&updater, &["download"], cx);
+    updater.becomes(&loading(31_000_000, Some(48_200_000)));
+    wait_words("Downloading, 31 of 48 MB.", cx);
+    wait_words("Downloading 64%", cx);
+    click("stop-download", cx);
+    wait_wanted(&updater, &["stop"], cx);
+    updater.becomes(&preparing());
+    wait_words("It starts once to see whether it works here.", cx);
+    updater.becomes(&ready());
+    wait_words("It is installed when you quit Wrensmith.", cx);
+}
+
+/// A focus that disappears with its button would leave the keyboard without the window.
+#[gpui_kit::test]
+fn the_keyboard_can_do_all_of_it(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(offered()), cx);
+    click("update", cx);
+    let window = wait_id(WINDOW, cx);
+    let buttons = ["skip", "leave", "install", "stop-download", "restart"];
+    assert_eq!(focused(window, &buttons, cx), "leave");
+    press(window, "tab", cx);
+    assert_eq!(focused(window, &buttons, cx), "install");
+    press(window, "enter", cx);
+    wait_wanted(&updater, &["download"], cx);
+    updater.becomes(&loading(1, None));
+    wait_words("Downloading, 1 MB so far.", cx);
+    for _ in 0..3 {
+        if focused(window, &buttons, cx) == "stop-download" {
+            break;
+        }
+        press(window, "tab", cx);
+    }
+    press(window, "space", cx);
+    wait_wanted(&updater, &["stop"], cx);
+    press(window, "escape", cx);
+    assert!(!is_open(cx));
+    assert!(updater.wanted().is_empty(), "escape decides nothing");
+}
+
+#[gpui_kit::test]
+fn a_ready_version_goes_in_at_the_end(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(ready()), cx);
+    wait_words("Restart to update", cx);
+    act(cx.windows()[0], "wrensmith::Quit", cx);
+    cx.quit();
+    assert_eq!(updater.wanted(), ["install"]);
+}
+
+/// The system gives the app only a moment at the end of a session.
+#[gpui_kit::test]
+fn a_ready_version_waits_when_the_system_ends_the_app(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(ready()), cx);
+    wait_words("Restart to update", cx);
+    cx.quit();
+    assert!(updater.wanted().is_empty());
+}
+
+#[gpui_kit::test]
+fn nothing_goes_in_that_is_not_ready(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(preparing()), cx);
+    wait_words("Preparing the update", cx);
+    act(cx.windows()[0], "wrensmith::Quit", cx);
+    cx.quit();
+    assert!(updater.wanted().is_empty());
+}
+
+#[gpui_kit::test]
+async fn a_restart_starts_what_took_the_place(cx: &mut TestAppContext) {
+    for takes_its_place in [true, false] {
+        let mut cx = cx.new_app();
+        let mut updater = StandIn::new(ready());
+        updater.installed = Some("/there/Wrensmith".into());
+        updater.takes_its_place = takes_its_place;
+        let (_desk, updater) = begin(updater, &mut cx);
+        let starts = cx.expect_restart();
+        click("update", &mut cx);
+        wait_id(WINDOW, &mut cx);
+        click("restart", &mut cx);
+        cx.run_until_parked();
+        assert_eq!(updater.wanted(), ["install and start"]);
+        let (program, _) = starts.await.unwrap();
+        // The old one starts again when the new one could not take its place.
+        assert_eq!(program, Some("/there/Wrensmith".into()));
+        cx.quit();
+        assert!(updater.wanted().is_empty(), "it is installed once");
+    }
+}
+
+#[gpui_kit::test]
+fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    write(&folder.join("build.rs"), TRAP).unwrap();
+    let updater = Arc::new(StandIn::new(ready()));
+    desk.updater = Some(updater.updater());
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    wait_so("the build", cx, |_| folder.join("ran").exists());
+    // The start screen goes once the project is there.
+    wait_so("one window", cx, |cx| cx.windows().len() == 1);
+    click("update", cx);
+    wait_words("Ready. One thing is still running:", cx);
+    let window = wait_words("The build of herd goes on.", cx);
+    assert!(updater.wanted().is_empty(), "only a yes restarts it");
+    write(&folder.join("go"), "").unwrap();
+    wait_work("It is installed when you quit Wrensmith.", cx);
+    assert!(cx.windows().contains(&window));
+}
+
+#[gpui_kit::test]
+fn a_problem_says_what_helps(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(offered()), cx);
+    click("update", cx);
+    wait_id(WINDOW, cx);
+    updater.becomes(&failed(Step::Download, Problem::DiskFull("full".into())));
+    wait_words("The update did not work", cx);
+    wait_words("Your Wrensmith works as before.", cx);
+    wait_words("The disk is full. Make room, and try again.", cx);
+    wait_words("Update failed", cx);
+    click("try-again", cx);
+    wait_wanted(&updater, &["download"], cx);
+    updater.becomes(&failed(Step::Prepare, Problem::DoesNotStart("no".into())));
+    wait_words("Wrensmith 0.3.0 does not start on this computer", cx);
+    click("skip", cx);
+    wait_wanted(&updater, &["skip"], cx);
+    // A check that failed tries the check again.
+    updater.becomes(&failed(Step::Check, Problem::NoAnswer("no".into())));
+    check(cx);
+    wait_wanted(&updater, &["check"], cx);
+    wait_words("Wrensmith could not look for a new version", cx);
+    click("try-again", cx);
+    wait_wanted(&updater, &["check"], cx);
+}
+
+/// Somebody who can put a file in the place of ours is the one that we have to hear of.
+#[gpui_kit::test]
+fn a_file_from_somebody_else_leads_to_us(cx: &mut TestAppContext) {
+    let (_desk, _updater) = begin(
+        StandIn::new(failed(Step::Prepare, Problem::NotTrusted("other".into()))),
+        cx,
+    );
+    click("update", cx);
+    wait_words("The file is not from us, or somebody changed it.", cx);
+    let window = wait_words("tell us", cx);
+    let buttons = ["leave", "try-again"];
+    press(window, "shift-tab", cx);
+    assert_eq!(focused(window, &buttons, cx), "nothing");
+    press(window, "enter", cx);
+    let opened = cx.opened_url();
+    assert!(
+        opened
+            .as_ref()
+            .is_some_and(|page| page.ends_with("/security/policy")),
+        "{opened:?}"
+    );
+}
+
+/// The person installed these in another way, so the app does not replace them.
+#[gpui_kit::test]
+fn a_copy_that_somebody_else_updates_has_no_install_button(cx: &mut TestAppContext) {
+    let page = "https://example.com/wrensmith.deb";
+    let too_old = Fits::Needs {
+        oldest: "15".to_owned(),
+        present: "14.6".to_owned(),
+    };
+    for (keeper, deb, fits, says, has) in [
+        (
+            Keeper::DebPackage,
+            Some(page),
+            Fits::Yes,
+            "as a .deb package",
+            "download",
+        ),
+        (
+            Keeper::Elsewhere,
+            None,
+            Fits::Yes,
+            "in another way",
+            "releases",
+        ),
+        (
+            Keeper::Unmoved,
+            None,
+            Fits::Yes,
+            "Move Wrensmith to Applications",
+            "skip",
+        ),
+        (Keeper::App, None, too_old, "14.6", "skip"),
+    ] {
+        let mut cx = cx.new_app();
+        let mut updater = StandIn::new(State::Offered(Arc::new(Offer {
+            deb: deb.map(ToOwned::to_owned),
+            fits,
+            ..offer()
+        })));
+        updater.keeper = keeper;
+        let (_desk, updater) = begin(updater, &mut cx);
+        click("update", &mut cx);
+        let window = wait_words(says, &mut cx);
+        let found = look(window, &mut cx, |window| {
+            (window.find_all("install").len(), window.find_all(has).len())
+        });
+        assert_eq!(found, Some((0, 1)), "{keeper:?}");
+        if has == "download" {
+            click(has, &mut cx);
+            assert_eq!(cx.opened_url().as_deref(), deb);
+        }
+        assert!(updater.wanted().is_empty());
+        cx.quit();
+    }
+}
+
+/// The text comes from the internet. It is signed, and it can still do nothing by itself.
+#[gpui_kit::test]
+fn the_text_of_a_version_does_nothing_by_itself(cx: &mut TestAppContext) {
+    let mut offer = offer();
+    offer.changes.truncate(1);
+    offer.changes[0].text = "<b onclick=\"x\">bold</b> ![a picture](https://example.com/a.png) \
+                             [bad](file:///etc/passwd) [worse](wrensmith://x) \
+                             [good](https://example.com/page)"
+        .to_owned();
+    let (_desk, _updater) = begin(StandIn::new(State::Offered(Arc::new(offer))), cx);
+    click("update", cx);
+    let window = wait_id(WINDOW, cx);
+    assert_eq!(cx.opened_url(), None);
+    let links = look(window, cx, |window| {
+        let links = window.find_all_by_role(Role::Link).into_iter();
+        links
+            .map(|link| {
+                (
+                    link.label().unwrap_or_default().to_owned(),
+                    link.bounds().center(),
+                )
+            })
+            .collect::<Vec<_>>()
+    });
+    let links = links.unwrap();
+    let names: Vec<_> = links.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["good", "All releases"]);
+    click_at(window, links[0].1, cx);
+    assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/page"));
+}
+
+#[gpui_kit::test]
+fn the_app_asks_by_itself_only_when_it_may(cx: &mut TestAppContext) {
+    for (settings, is_due, expected) in [
+        ("", true, vec!["check by the app"]),
+        ("", false, Vec::new()),
+        ("[updates]\ncheck = false\n", true, Vec::new()),
+    ] {
+        let mut cx = cx.new_app();
+        let mut updater = StandIn::new(State::Unknown);
+        updater.is_due = is_due;
+        let (_desk, updater) = begin_with(updater, settings, &mut cx);
+        // A second message shows that the first moment is over.
+        updater.becomes(&offered());
+        wait_words("Update to 0.3.0", &mut cx);
+        assert_eq!(updater.wanted(), expected, "{settings:?} {is_due}");
+        // It looks once an hour whether a day passed.
+        cx.executor().advance_clock(Duration::from_hours(1));
+        cx.run_until_parked();
+        assert_eq!(updater.wanted(), expected, "{settings:?} {is_due}");
+        cx.quit();
+    }
+}
+
+#[gpui_kit::test]
+fn the_settings_say_the_version_and_turn_the_question_off(cx: &mut TestAppContext) {
+    let mut updater = StandIn::new(offered());
+    updater.is_due = true;
+    updater.checked = SystemTime::now().checked_sub(Duration::from_mins(5));
+    let (desk, updater) = begin(updater, cx);
+    wait_wanted(&updater, &["check by the app"], cx);
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    let window = wait_id("text-size", cx);
+    let place = look(window, cx, |window| {
+        window.find_by_label("Updates").bounds().center()
+    });
+    click_at(window, place.unwrap(), cx);
+    wait_id("look-for-versions", cx);
+    let said = words(window, cx).join("\n");
+    for text in [
+        concat!("Wrensmith ", env!("CARGO_PKG_VERSION")),
+        "Update to 0.3.0",
+        "5 minutes ago",
+        "It is the only thing that Wrensmith asks the internet by itself.",
+    ] {
+        assert!(said.contains(text), "{text} is missing: {said}");
+    }
+    let file = desk.folders().unwrap().settings().join("settings.toml");
+    let has = |text: &str| std::fs::read_to_string(&file).unwrap().contains(text);
+    click("updates-check", cx);
+    wait_so("the setting", cx, |_| has("check = false"));
+    cx.executor().advance_clock(Duration::from_hours(2));
+    cx.run_until_parked();
+    assert!(updater.wanted().is_empty(), "it asks no more");
+    // It counts at once, and asks at once when it is time.
+    click("updates-check", cx);
+    wait_wanted(&updater, &["check by the app"], cx);
+    click("check-now", cx);
+    wait_wanted(&updater, &["check"], cx);
+    wait_words("Wrensmith 0.3.0 is here", cx);
+}
+
+/// About is too small to have the window over it.
+#[gpui_kit::test]
+fn the_window_opens_beside_about(cx: &mut TestAppContext) {
+    let (_desk, _updater) = begin(StandIn::new(offered()), cx);
+    let main = cx.windows()[0];
+    cx.update(|cx| cx.dispatch_action(&About));
+    cx.run_until_parked();
+    let about = cx.windows().into_iter().find(|window| *window != main);
+    cx.update_window(about.unwrap(), |_, window, _| window.activate_window())
+        .unwrap();
+    check(cx);
+    assert_eq!(wait_id(WINDOW, cx), main);
+}
+
+/// Nothing starts programs here, so nothing can install a version either.
+#[gpui_kit::test]
+fn an_app_that_cannot_look_says_so(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    wait_id("home", cx);
+    check(cx);
+    wait_words("Wrensmith could not look for a new version", cx);
+    click("leave", cx);
+    assert!(!is_open(cx));
+}

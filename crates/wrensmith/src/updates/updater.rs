@@ -41,6 +41,9 @@ pub trait Updater: Send + Sync {
     ///
     /// Returns a [`Problem`] when the system refuses.
     fn put_in_place(&self, next: Next) -> Result<Option<PathBuf>, Arc<Problem>>;
+    /// Returns where this copy of the app stands, to start it again. Only a copy that can replace itself
+    /// knows it.
+    fn installed(&self) -> Option<PathBuf>;
 }
 
 impl Updater for Updates {
@@ -82,6 +85,10 @@ impl Updater for Updates {
 
     fn put_in_place(&self, next: Next) -> Result<Option<PathBuf>, Arc<Problem>> {
         Self::put_in_place(self, next)
+    }
+
+    fn installed(&self) -> Option<PathBuf> {
+        Self::installed(self).map(ToOwned::to_owned)
     }
 }
 

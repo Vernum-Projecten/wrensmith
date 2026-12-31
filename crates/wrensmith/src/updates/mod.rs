@@ -9,9 +9,13 @@
 //! - `updater`: what does the work
 //! - `button`: the button in the bar at the bottom, and in the settings
 //! - `window`: the window with the changes, and what a person can do
+//! - `system`: the name of this system
+//! - `start`: the help for a person who sees no window at all
 //! - `words`: what the app says about a version and about a problem
 
 mod button;
+mod start;
+mod system;
 mod updater;
 mod window;
 mod words;
@@ -32,6 +36,8 @@ use crate::preferences::{self, Preferences};
 use crate::{process, tasks, tools};
 
 pub(crate) use button::{add as add_button, update_button};
+pub(crate) use start::ThisStart;
+use system::SystemName;
 pub use updater::{NewUpdater, Tell, Updater};
 pub(crate) use words::checked;
 
@@ -52,6 +58,7 @@ pub(crate) struct Updating {
     updater: Option<Arc<dyn Updater>>,
     is_opening: bool,
     state: State,
+    system: SystemName,
     /// A person asked before the updater was there.
     waits: bool,
     /// The app asks by itself.
@@ -90,6 +97,7 @@ pub(crate) fn the(cx: &mut App) -> Entity<Updating> {
         updater: None,
         is_opening: true,
         state: State::Unknown,
+        system: SystemName::default(),
         waits: false,
         may_ask: false,
         shown: None,
@@ -112,7 +120,8 @@ pub(crate) fn open(cx: &mut App) {
             // Fails when the app ends.
             drop(tells.try_send(state.clone()));
         };
-        Some(new.open(programs.await?, Box::new(tell)))
+        let updater = new.open(programs.await?, Box::new(tell));
+        Some((updater, SystemName::read()))
     });
     let hears = updating.update(cx, |_, cx| {
         cx.observe_global::<Preferences>(Updating::settings_changed)
@@ -151,12 +160,13 @@ impl Updating {
         cx.notify();
     }
 
-    fn opened(&mut self, updater: Option<Arc<dyn Updater>>, cx: &mut Context<Self>) {
+    fn opened(&mut self, opened: Option<(Arc<dyn Updater>, SystemName)>, cx: &mut Context<Self>) {
         self.is_opening = false;
-        if let Some(updater) = &updater {
+        if let Some((updater, system)) = opened {
             self.state = updater.state();
+            self.updater = Some(updater);
+            self.system = system;
         }
-        self.updater = updater;
         self.may_ask = preferences::current(cx).looks_for_updates();
         if std::mem::take(&mut self.waits) {
             self.check(cx);
@@ -236,9 +246,13 @@ pub(crate) fn put_in_place(next: Next, cx: &App) -> Option<PathBuf> {
     if !updating.is_ready() {
         return None;
     }
-    let installed = updating.updater.as_ref()?.put_in_place(next);
-    // It is in the log, and the next start tells it.
-    installed.ok().flatten()
+    let updater = updating.updater.as_ref()?;
+    // The next start tells about a problem. Until then the version that runs now starts again.
+    let starts = match updater.put_in_place(next) {
+        Ok(new) => new,
+        Err(_) => updater.installed(),
+    };
+    starts.filter(|_| next == Next::StartAgain)
 }
 
 /// Ends the app, installs the version that is ready, and starts it.

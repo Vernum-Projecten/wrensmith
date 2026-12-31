@@ -545,6 +545,59 @@ Every other copy is updated where it came from, such as in a package manager. Th
 
 ![Update screen for a copy that was installed in another way: a sentence that says to update it there, a link to all releases, and buttons to skip this version or to wait](update-elsewhere.jpg)
 
+"Check for updates…" always gives an answer, also when there is nothing new.
+
+![Update screen without a new version: you have the newest version, checked just now, with a link to all releases](update-newest.jpg)
+
+After the download the app checks the new version and starts it once. Nobody knows how long that takes, so the bar only moves.
+
+![Update screen while the app gets the new version ready: it starts once to see whether it works here](update-preparing.jpg)
+
+A version that is ready goes in when you quit, or at once when you restart.
+
+![Update screen when nothing runs: it is installed when you quit Wrensmith, with buttons to close or to restart now](update-on-quit.jpg)
+
+A game or a build that a restart ends has its name there.
+
+![Update screen when the game runs: one thing is still running, with buttons to wait or to end it and restart](update-running.jpg)
+
+A version that needs a newer system says which one, and which one you have.
+
+![Update screen for a system that is too old: the version that it needs and the one that you have, with buttons to skip this version or to close](update-old-system.jpg)
+
+When something goes wrong, your Wrensmith works as before, and the window says so first.
+
+![Update screen after a problem: the disk is full, with buttons to close or to try again](update-failed.jpg)
+
+Every other problem looks the same, with these words:
+
+| What happened | What the window says |
+|---|---|
+| No answer | The server did not answer. Check your connection to the internet, and try again. |
+| No file for this system | There is no download for this computer. |
+| The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
+| No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
+| Still in the disk image, on macOS | Move Wrensmith to Applications first, and then update. |
+| A folder where nothing can be replaced | Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update. |
+| Not all of it arrived | The new version did not arrive whole. Try again. |
+| It does not start here | Wrensmith 0.3.0 does not start on this computer, so it was not installed. You can skip it and wait for the next one. |
+| Windows installs something else | Windows installs something else at this moment. Try again when that is done. |
+| Unpacking took too long | This computer took too long to unpack the new version. Try again when it has less to do. |
+| It did not take its place | Wrensmith 0.3.0 did not take its place, so the old version started again. Try again. |
+| Anything else | Something went wrong. The log says more. |
+
+After "does not start", "Skip this version" is the main button. After "anything else" there is a button for the log. When only the check failed, the heading is "Wrensmith could not look for a new version", and the button at the bottom does not tell it.
+
+A file that is not from us can mean that somebody attacks you, so the words lead to the page that says how to tell us.
+
+![Update screen after a file that is not from us: it was not installed, with a link to tell us](update-not-from-us.jpg)
+
+### Updates in the settings
+
+Which version you have, whether the app looks for a new one by itself, and when it last did. Requirements: Q-7.
+
+![Updates page of the settings: the version with a button to update, a switch, and the last check with a button to check now](settings-updates.jpg)
+
 ### Unfinished restore
 
 The app stopped while it went back to a checkpoint, so it asks before the project opens. Requirements: CHK-3.

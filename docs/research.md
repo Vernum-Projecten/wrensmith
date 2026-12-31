@@ -1436,6 +1436,12 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
+- Windows 10 ended with build 19045, and Windows 11 began with 22000. So the app can name the system
+  behind a number. A Windows Server has builds of its own. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/release-health/release-information>
+  <https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information>
+- `PRETTY_NAME` in `os-release` is the name of a Linux for people, and a system can leave it out.
+  Read on 2026-12-31. <https://www.freedesktop.org/software/systemd/man/latest/os-release.html>
 - We used `gpui-updater-core` until 2026-12-31 (ADR 0047). Version 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
   signature. Signatures are optional until they are required in its settings. It has one call with

@@ -30,7 +30,7 @@ use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
 use crate::window::single::{self, Single};
 use crate::window::{keep_focus, reading};
-use crate::{home, projects};
+use crate::{home, messages, projects, tools};
 
 /// Every version with its files and its text.
 const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
@@ -75,8 +75,8 @@ fn open_in(window: &mut Window, updating: &Entity<Updating>, cx: &mut App) -> Di
     let before = window.focused(cx);
     let view = cx.new(|cx| UpdateWindow::new(updating, window, cx));
     let back = std::rc::Rc::new(give_back(before));
-    let updating = updating.clone();
-    window.open_dialog(cx, move |dialog, _, cx| {
+    let (updating, safe) = (updating.clone(), view.read(cx).safe.clone());
+    let dialog = window.open_dialog(cx, move |dialog, _, cx| {
         let is_wide = Shown::of(&Known::by(updating.read(cx))).is_wide();
         let (view, updating) = (view.clone(), updating.clone());
         let back = std::rc::Rc::clone(&back);
@@ -97,7 +97,17 @@ fn open_in(window: &mut Window, updating: &Entity<Updating>, cx: &mut App) -> Di
                 back(event, window, cx);
                 updating.update(cx, |updating, _| updating.shown = None);
             })
-    })
+    });
+    safe.focus(window, cx);
+    dialog
+}
+
+/// Closes the window. GPUI Kit tells `on_close` only about a close that did not come from the app.
+fn close(updating: &Entity<Updating>, window: &mut Window, cx: &mut App) {
+    let shown = updating.update(cx, |updating, _| updating.shown.take());
+    if let Some((_, dialog)) = shown {
+        window.close_dialog_by_id(dialog, cx);
+    }
 }
 
 /// What the app knows, as long as the window is drawn.
@@ -274,7 +284,6 @@ struct UpdateWindow {
 impl UpdateWindow {
     fn new(updating: &Entity<Updating>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (focus, safe) = (cx.focus_handle(), cx.focus_handle());
-        safe.focus(window, cx);
         let projects = projects::the(cx);
         Self {
             _changes: [
@@ -293,9 +302,10 @@ impl UpdateWindow {
 
     /// Makes the button that only closes the window.
     fn closes(&self, name: Text) -> Button {
+        let updating = self.updating.clone();
         button("leave", name)
             .track_focus(&self.safe)
-            .on_click(|_, window, cx| window.close_dialog(cx))
+            .on_click(move |_, window, cx| close(&updating, window, cx))
     }
 
     /// Makes a button that lets the updater do something.
@@ -319,7 +329,7 @@ impl UpdateWindow {
         let updating = self.updating.clone();
         button(id, name).on_click(move |_, window, cx| {
             updating.read(cx).act(&act);
-            window.close_dialog(cx);
+            close(&updating, window, cx);
         })
     }
 
@@ -359,6 +369,12 @@ impl UpdateWindow {
             Shown::Newest => row(Some(releases()), vec![self.closes(close)], cx),
             Shown::Failed(step, problem, offer) => {
                 let again = self.try_again(*step, offer.is_some());
+                let has_more = match problem {
+                    Some(problem) => words::says_more_in_the_log(problem),
+                    None => true,
+                };
+                let log = has_more.then(show_log);
+                let log = log.map(|button| v_flex().items_start().child(button));
                 let buttons = match problem {
                     // Nothing changes before the next start.
                     None => vec![self.closes(close)],
@@ -367,7 +383,7 @@ impl UpdateWindow {
                     }
                     Some(_) => vec![self.closes(close), again.primary()],
                 };
-                row(None, buttons, cx)
+                row(log, buttons, cx)
             }
             Shown::New(offer, foot) => match foot {
                 Foot::Install => {
@@ -398,14 +414,17 @@ impl UpdateWindow {
                     row(Some(words), vec![self.skip(), self.closes(close)], cx)
                 }
                 Foot::TooOld { oldest, present } => {
-                    let words = words::too_old(offer, oldest, present);
+                    let version = offer.version.to_string();
+                    let system = &self.updating.read(cx).system;
+                    let words = system.too_old(&version, oldest, present);
                     let words = v_flex().child(text("how", words));
                     row(Some(words), vec![self.skip(), self.closes(close)], cx)
                 }
                 Foot::Loading(amount) => {
                     let part = words::percent(*amount);
                     let bar = bar(words::long_amount(*amount), part, cx);
-                    let stop = self.acts("stop", Text::new("updates.stop"), |it| it.stop());
+                    let stop =
+                        self.acts("stop-download", Text::new("updates.stop"), |it| it.stop());
                     row(Some(bar), vec![stop], cx)
                 }
                 Foot::Preparing => {
@@ -490,6 +509,15 @@ fn row(words: Option<Div>, buttons: Vec<Button>, cx: &App) -> Div {
                     .children(buttons),
             )
         })
+}
+
+/// Makes the button for the folder with the log.
+fn show_log() -> Button {
+    button("show-log", Text::new("stopped.show_log")).on_click(|_, _, cx| {
+        if let Some(logs) = tools::folders(cx).map(|folders| folders.logs().to_owned()) {
+            messages::show_file(logs, cx);
+        }
+    })
 }
 
 /// Shows how far something is, or only that it goes on when nobody knows that.

@@ -15,12 +15,13 @@ use std::error::Error;
 use std::io;
 use std::time::Instant;
 
-use gpui_kit::{App, AsyncApp, OperatingSystem, SharedString, Task, application};
+use gpui_kit::{App, AppContext, AsyncApp, OperatingSystem, SharedString, Task, application};
 use wrensmith_project::{Build, Folders, Surroundings};
 
 use crate::language::Text;
 use crate::menus::{self, Menus};
 use crate::process::{self, AlreadyOpen, Beginning};
+use crate::updates::ThisStart;
 use crate::{
     APP_ID, APP_NAME, MainWindow, Outside, about, already_open, computer, editor_settings, home,
     language, messages, opening, palette, preferences, project, projects, scenes, tasks, theme,
@@ -46,9 +47,13 @@ pub fn run() {
     // NOTE: no specification governs this: our own design. Without a home folder nothing can
     // be kept, and a message says so.
     let folders = Folders::find(Build::current(), &Surroundings::current()).ok();
+    let this_start = ThisStart::begin(folders.as_ref());
+    if !this_start.goes_on(folders.as_ref()) {
+        return;
+    }
     match process::begin(folders.as_ref(), env::args_os().skip(1)) {
-        Beginning::HandedOver => {}
-        Beginning::AlreadyOpen(why) => explain(why, folders),
+        Beginning::HandedOver => this_start.opened(),
+        Beginning::AlreadyOpen(why) => explain(why, folders, this_start),
         Beginning::First(mut begun) => {
             begun.install();
             tracing::debug!(milliseconds = milliseconds(started), "the files are read");
@@ -63,7 +68,7 @@ pub fn run() {
                 begun.hear_signals(cx);
                 begun.connect(cx);
                 let opening = MainWindow::open(cx);
-                or_stop(opening, started, cx);
+                or_stop(opening, started, this_start, cx);
             });
         }
     }
@@ -112,7 +117,7 @@ fn connect_tools(folders: &Folders, outside: io::Result<Outside>, cx: &mut App) 
 }
 
 /// Says that the app is open already, in the look that the person chose.
-fn explain(why: AlreadyOpen, folders: Option<Folders>) {
+fn explain(why: AlreadyOpen, folders: Option<Folders>, this_start: ThisStart) {
     let started = Instant::now();
     let before = folders.map(|folders| preferences::Before::read(&folders));
     application().with_assets(Icons).run(move |cx| {
@@ -121,18 +126,26 @@ fn explain(why: AlreadyOpen, folders: Option<Folders>) {
             preferences::show(&before, cx);
         }
         let opening = already_open::open(why, cx);
-        or_stop(opening, started, cx);
+        or_stop(opening, started, this_start, cx);
     });
 }
 
 /// Stops the process when its first window does not open.
-fn or_stop(opening: Task<Result<(), StartError>>, started: Instant, cx: &mut App) {
+fn or_stop(
+    opening: Task<Result<(), StartError>>,
+    started: Instant,
+    this_start: ThisStart,
+    cx: &mut App,
+) {
     let task = cx.spawn(async move |cx| match opening.await {
         Ok(()) => {
             tracing::info!(
                 milliseconds = milliseconds(started),
                 "the first window is open"
             );
+            // It waits for the disk.
+            cx.background_spawn(async move { this_start.opened() })
+                .await;
         }
         Err(error) => stop(&error, cx).await,
     });
