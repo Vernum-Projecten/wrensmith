@@ -297,6 +297,11 @@ fn names_follow_the_rules_of_cargo_and_windows() {
         ("deps", NameError::Taken),
         ("bevy", NameError::Taken),
         ("Std", NameError::Taken),
+        ("wrensmith-loader", NameError::Taken),
+        ("Wrensmith_Loader", NameError::Taken),
+        // The code writes these without the sign at the end.
+        ("match-", NameError::WordOfRust),
+        ("core_", NameError::Taken),
         ("con", NameError::KeptByWindows),
         ("COM1", NameError::KeptByWindows),
     ] {
@@ -321,6 +326,23 @@ fn what_somebody_types_becomes_a_name() {
     ] {
         assert_eq!(ProjectName::suggested(text).as_deref(), name, "{text}");
     }
+}
+
+/// Rust warns about a library with a capital letter or two `_` in a row, at every build.
+#[test]
+fn the_code_writes_the_name_as_rust_wants_it() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let templates = templates()?;
+    let template = templates.first().ok_or("none")?;
+    for (name, in_code) in [("MyIsland", "myisland"), ("My--Island_2_", "my_island_2")] {
+        let created = new(name, around.path(), template)?.create()?;
+        let read = |file| fs::read_to_string(created.root().folder().join(file));
+        let manifest = read("Cargo.toml")?;
+        assert!(manifest.contains(&format!("name = \"{name}\"\n")));
+        assert!(manifest.contains(&format!("[lib]\nname = \"{in_code}\"\n")));
+        assert!(read("src/main.rs")?.contains(&format!("    {in_code}::main();\n")));
+    }
+    Ok(())
 }
 
 /// Cargo itself accepts every name that we accept.

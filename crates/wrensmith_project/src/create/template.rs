@@ -134,7 +134,7 @@ impl Template {
     ) -> Vec<(&'static str, Cow<'static, [u8]>)> {
         let words = [
             ("{{name}}", name.as_str().to_owned()),
-            ("{{crate}}", name.as_str().replace('-', "_")),
+            ("{{crate}}", name.in_code()),
             ("{{bevy}}", bevy::SUPPORTED.to_string()),
             ("{{rust}}", bevy::RUST.to_string()),
             ("{{loader}}", loader.value().to_string()),

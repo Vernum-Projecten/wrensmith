@@ -512,7 +512,7 @@ new_project:
     start: "The name has to begin with a letter."
     too_long: "The name can have at most 64 signs."
     word_of_rust: "This is a word of the Rust language. Choose another name."
-    taken_name: "Rust, Cargo or Bevy uses this name. Choose another one."
+    taken_name: "Rust, Cargo, Bevy or Wrensmith uses this name. Choose another one."
     windows: "Windows keeps this name for itself. Choose another one, so that the project opens on every system."
     not_absolute: "Write the whole path of the folder, from the start of the disk."
     taken: "There is something with this name in the folder already. Choose another name or folder."
