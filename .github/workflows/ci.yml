@@ -300,8 +300,12 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
-      - uses: ./.github/actions/small-disk
+      - name: A small disk
+        id: small
+        uses: ./.github/actions/small-disk
       - name: Tests
+        env:
+          WRENSMITH_SMALL_DISK: ${{ steps.small.outputs.place }}
         run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine

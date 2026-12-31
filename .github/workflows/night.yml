@@ -120,8 +120,12 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
-      - uses: ./.github/actions/small-disk
+      - name: A small disk
+        id: small
+        uses: ./.github/actions/small-disk
       - name: Tests in a release build, with much random input
+        env:
+          WRENSMITH_SMALL_DISK: ${{ steps.small.outputs.place }}
         run: cargo nextest run --release --locked --workspace --no-fail-fast
       # A pull request tries some of these moments. On Windows a hook cannot end the Git around it.
       - name: End Git at every moment while it copies, undoes and moves commits
