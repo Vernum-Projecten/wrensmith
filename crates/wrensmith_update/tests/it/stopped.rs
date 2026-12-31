@@ -257,10 +257,21 @@ fn the_next_start_says_that_a_version_did_not_take_its_place() -> Answer {
     let data = world.folders().data().to_owned();
     std::fs::create_dir_all(&data)?;
     std::fs::write(data.join("updates.json"), r#"{"placing":"0.2.0"}"#)?;
-    let (step, problem) = failed(world.start(OLD)?.updates.state())?;
-    assert_eq!(step, Step::PutInPlace);
-    assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
-    // It says so once, and a person decides whether it tries again.
+    // Each start says it until somebody has seen it, and a question of the app does not hide it.
+    let long_after = SystemTime::now() + Duration::from_hours(100);
+    for _ in 0..2 {
+        let app = world.start(OLD)?;
+        assert!(!app.updates.is_due(long_after));
+        app.updates.check(Asked::ByApp, long_after);
+        let (step, problem) = failed(app.updates.state())?;
+        assert_eq!(step, Step::PutInPlace);
+        assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
+    }
+    // A person decides whether it tries again.
+    let app = world.start(OLD)?;
+    app.updates.was_seen();
+    assert!(app.updates.is_due(long_after));
+    drop(app);
     assert!(matches!(world.start(OLD)?.updates.state(), State::Unknown));
     Ok(())
 }

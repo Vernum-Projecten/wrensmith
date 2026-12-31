@@ -83,7 +83,7 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
    - In CI, each template is built without the feature, and the program is searched for the names. The same search has to find the engine in the
      program with the feature, or the check fails.
 
-   A test proves both sides: a game with the two passes, and each other crate of ours is refused. `ours.sh` at the tag `spike/game-code` does it.
+   A test proves both sides: a game with the two passes, and each other crate of ours is refused. `ours.sh` in issue 238 does it.
 
 ### Versions
 
@@ -203,7 +203,7 @@ It asks which crates are built again when somebody builds the game with the feat
 
 - **One job on Linux,** for each template and each of the three systems, runs `cargo build --unit-graph
   -Z unstable-options --target <system>` with and without the feature. That prints what Cargo would build, and builds nothing.
-  `units.py` at the tag `spike/game-code` compares the two.
+  `units.py` in issue 238 compares the two.
 - **Only the game itself may be there twice.** The message names the crate, the feature that is too much, and who asks for it:
   `windows-sys 0.61.2 is built twice on Windows: Win32_System_Pipes, asked for by interprocess`.
 - **On Windows the 51 crates above stand on a list of exceptions.** A crate that is not on it fails the check.

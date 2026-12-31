@@ -56,7 +56,10 @@ struct Count {
 }
 
 impl Starts {
-    /// Counts this start. Call it in the first lines of `main`, with the folder of the app for its data.
+    /// Counts this start, with the folder of the app for its data. Call it as soon as it is known that no other app
+    /// runs or starts, and before anything that can fail.
+    ///
+    /// A person who starts a slow app three times has three starts, and only the first one opens a window.
     pub fn begin(data: &Path, version: Version) -> Self {
         let file = data.join("starts.json");
         // NOTE: our own design; a count that is lost only makes the message come later.
@@ -74,7 +77,7 @@ impl Starts {
         starts
     }
 
-    /// Sets the count back. Call it when a window shows, and when another app that runs took over.
+    /// Sets the count back. Call it when a window shows.
     pub fn opened(&self) {
         self.write(0);
     }

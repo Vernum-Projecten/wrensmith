@@ -11,7 +11,7 @@ Status: accepted, 2026-12-31. The owner answered the points that were open. Repl
 The first version that people download has to update itself (issues 223 and 50). The app and the
 engine are two programs of the same version, so an update replaces all files or none.
 
-We tried a small app with an engine beside it on the branch `spike/downloads`: on macOS 27.2 and 26,
+We tried a small app with an engine beside it: on macOS 27.2 and 26,
 Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator. The packages of the
 real app were tried on Ubuntu 24.04 and 26.04.
 
@@ -121,8 +121,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
       took away. It does not try the graphics card. The files that it writes for the moment lie in a folder that
       the old app names and removes. An AppImage mounts itself in the usual temporary folder, because AppArmor on
       Ubuntu 26.04 refuses that beside an app in `/opt`.
-    - **After:** the first lines of `main` count the starts, and a window sets the count back. The third start
-      after two without a window shows a message of the system. It names the newest version when that can start on
+    - **After:** the app counts its starts, and a window sets the count back. It counts as soon as it has the place of
+      the only app, so three clicks on a slow app are one start. The third start after two without a window shows a message of the system. It names the newest version when that can start on
       this system, and offers the page of that release, or of the present one. The help keeps nobody out: when
       nobody can be asked, such as on a Linux desktop without `zenity` and `kdialog`, the page opens and the app
       starts. The app gives nobody an older version by itself, because on Windows that means removing the new one
