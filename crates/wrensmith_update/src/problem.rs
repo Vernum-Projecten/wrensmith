@@ -33,7 +33,8 @@ pub enum Problem {
     /// This user may not change the folder of the app.
     #[error("this user may not change the folder of the app")]
     NotAllowed(#[source] Cause),
-    /// The app runs from a place where nothing can be replaced, such as a disk image.
+    /// The app on macOS still runs from its disk image, or from the copy that macOS makes of an app that nobody
+    /// moved yet. It has to say what to do: "Move Wrensmith to Applications first, and then update."
     #[error("the app runs from a place where it cannot be replaced")]
     WrongPlace(#[source] Cause),
     /// The new version did not arrive whole beside the app.
