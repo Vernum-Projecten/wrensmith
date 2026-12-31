@@ -54,7 +54,7 @@ pub(super) fn parts(
     let list = details::draw(settings, Row::GitAlone, pages, opening, cx);
     vec![
         text("what", what).into_any_element(),
-        card(cx).bg_field(cx).p_4().child(list).into_any_element(),
+        card(cx).bg_field(cx).child(list).into_any_element(),
     ]
 }
 

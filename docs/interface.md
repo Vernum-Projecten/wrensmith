@@ -95,7 +95,7 @@ A view gives a message with `messages::show`, and takes it back with `messages::
 
 The window follows what Unreal Engine, Unity, Godot and Roblox Studio share, so a
 game maker finds things where they expect them. The
-[screen designs](design/README.md) show 96 screens and the logo, and
+[screen designs](design/README.md) show every screen and the logo, and
 [the notes](design/notes.md) hold what a picture cannot show.
 
 ```text

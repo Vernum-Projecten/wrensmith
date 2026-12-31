@@ -375,15 +375,16 @@ fn compare(layout: &Layout) -> Result<bool, Box<dyn std::error::Error>> {
     for hook in hooks(&game)? {
         let name = hook.file_name().ok_or("no name")?;
         let is_shown = |file: &Path| file.file_name() == Some(name);
-        if places.has(&hook) {
-            if !shown.iter().any(|(file, ..)| is_shown(file)) {
-                return Err(format!("Git runs {}, and we show {shown:?}", hook.display()).into());
-            }
-        } else if !settings.iter().any(|one| one.kind == SettingKind::Outside) {
-            return Err(format!("nothing leads to {} in {shown:?}", hook.display()).into());
-        } else {
-            unnamed.push(hook);
+        if shown.iter().any(|(file, ..)| is_shown(file)) {
+            continue;
         }
+        if places.has(&hook) {
+            return Err(format!("Git runs {}, and we show {shown:?}", hook.display()).into());
+        }
+        if !settings.iter().any(|one| one.kind == SettingKind::Outside) {
+            return Err(format!("nothing leads to {} in {shown:?}", hook.display()).into());
+        }
+        unnamed.push(hook);
     }
     let folders = Folders::inside(&around.join("app"), Build::Release);
     let granted = TrustFile::new(&folders).user_trusts(&question)?;

@@ -434,7 +434,7 @@ impl<'a> Reader<'a> {
         setting: &Path,
         works_in: &[PathBuf],
         named: &str,
-        whose: Whose,
+        said_by: Whose,
     ) -> bool {
         // NOTE: `git_config_pathname` of Git 2.54 and 2.56 takes this word off. An older Git reads the whole
         // value as a name, which Windows allows for no folder.
@@ -463,7 +463,7 @@ impl<'a> Reader<'a> {
                     }
                     Some(folder) => {
                         leads_out = true;
-                        if whose == Whose::Project {
+                        if said_by == Whose::Project {
                             self.hooks_outside(&folder);
                         }
                     }

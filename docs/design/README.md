@@ -511,6 +511,12 @@ The trust can end for other reasons, for example because the project starts othe
 
 ![A question that says why Wrensmith asks about this project again, with buttons to close the project or to look and decide](ask-again.jpg)
 
+### What Git starts in this project changed
+
+You trusted the project before, and since then the settings of its repository name other programs. The app uses no Git there until you agree, and everything else works. A setting that leads out of the repository says that the app does not show what can start from there. Requirements: PRJ-4.
+
+![A question that asks if Wrensmith may use Git in this project, with a setting that names a program and one that leads out of the repository](git-allow.jpg)
+
 ### Lines that the app adds to a project
 
 A game needs a line in two files to load your scenes. The app shows both before it writes anything, and you can copy them, say no, or undo it later. The same question comes for every line that the app adds to your code. Requirements: GAM-7.
