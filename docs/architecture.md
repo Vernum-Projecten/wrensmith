@@ -613,6 +613,7 @@ sequenceDiagram
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
+| `wrensmith_update` | A new version of the app: the signed file about it, the download, and the swap when the app ends | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |

@@ -47,6 +47,11 @@ impl Pool {
         self.in_use < MOST
     }
 
+    /// Whether no picture is on its way.
+    pub(super) const fn is_idle(&self) -> bool {
+        self.in_use == 0
+    }
+
     /// Whether a picture was lost since the last call. The app then lacks the newest one.
     pub(super) fn lost_one(&mut self) -> bool {
         std::mem::take(&mut self.lost_one)

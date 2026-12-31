@@ -8,7 +8,7 @@ use std::error::Error;
 use std::time::Duration;
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext};
+use gpui_kit::{AnyWindowHandle, AppContext, Decorations, Role, TestAppContext, Tiling};
 use wrensmith::{About, CloseWindow, MainWindow};
 
 /// Opens the main window and the About window.
@@ -147,7 +147,15 @@ async fn the_links_work_with_the_keyboard(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert_eq!(cx.opened_url().as_deref(), Some(address));
     }
-    // Windows has another Close in the title bar. The Tab key never goes there.
+    // Windows and some desktops of Linux have another Close in the title bar.
+    let tiling = Tiling::default();
+    cx.simulate_window_decorations_change(about, Decorations::Client { tiling });
+    cx.update_window(about, |_, window, cx| {
+        window.render_frame(cx);
+        window.find("close-window");
+    })
+    .unwrap();
+    // The Tab key never goes there.
     for id in ["copy", "close", "website"] {
         cx.update_window(about, |_, window, cx| {
             window.press("tab", cx);

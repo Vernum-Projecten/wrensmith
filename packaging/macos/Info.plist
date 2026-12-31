@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Wrensmith</string>
+  <key>CFBundleDisplayName</key>
+  <string>Wrensmith</string>
+  <key>CFBundleIdentifier</key>
+  <string>eu.wrensmith.Wrensmith</string>
+  <key>CFBundleExecutable</key>
+  <string>wrensmith</string>
+  <key>CFBundleIconFile</key>
+  <string>Wrensmith</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>@VERSION@</string>
+  <key>CFBundleVersion</key>
+  <string>@VERSION@</string>
+  <!-- The oldest system that GPUI Kit 1.2 supports: https://gpui-kit.com/docs/installation/ -->
+  <key>LSMinimumSystemVersion</key>
+  <string>15.0</string>
+  <!-- Finder offers the app for a folder. Alternate keeps Finder itself the first choice (DSK-14). -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Folder</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.folder</string>
+      </array>
+    </dict>
+  </array>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>

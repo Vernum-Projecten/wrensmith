@@ -157,6 +157,18 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
           bash scripts/gh/uncovered.sh --self-test
+      - name: What a release has to know
+        run: |
+          set -euo pipefail
+          packaging/protected.sh --self-test
+          packaging/version.sh --self-test
+          packaging/linux/start.sh
+      - name: What a Linux desktop shows about the app
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
+          packaging/linux/check.sh
 
   # A pull request that cannot break the Rust code skips the Rust jobs. Every other
   # run does everything (ADR 0029).
@@ -234,6 +246,13 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
+      - name: The answers of the script for the download
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          packaging/macos/package.sh --self-test
+          packaging/macos/keychain.sh --self-test
+          packaging/owner-keys-test.sh
 
   test:
     name: test (${{ matrix.os }})
@@ -273,11 +292,89 @@ jobs:
         with:
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # A test that fails says nothing about the libraries, and the next pull request needs them.
+          cache-on-failure: true
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
+      # The tests of updates fill it. On macOS they make one themselves.
+      - name: A small disk on Linux
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o "size=40m,uid=$(id -u)" small "$RUNNER_TEMP/small"
+          echo "WRENSMITH_SMALL_DISK=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
+      - name: A small disk on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $place = Join-Path $env:RUNNER_TEMP 'small'
+          New-Item -ItemType Directory $place | Out-Null
+          $script = Join-Path $env:RUNNER_TEMP 'small.txt'
+          @(
+            "create vdisk file=`"$place.vhd`" maximum=48 type=fixed"
+            'attach vdisk'
+            'create partition primary'
+            'format fs=ntfs quick label=small'
+            "assign mount=`"$place`""
+          ) | Set-Content $script
+          diskpart /s $script
+          if ($LASTEXITCODE -ne 0) { throw 'no small disk' }
+          "WRENSMITH_SMALL_DISK=$place" | Add-Content $env:GITHUB_ENV
       - name: Tests
         run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
+      - name: Examples in the documentation
+        run: cargo test --doc --locked --workspace --exclude wrensmith_engine
+      # The step with the tests has built both programs.
+      - name: Open the real window
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum target/debug/examples/open_window
+          else
+            target/debug/examples/open_window
+          fi
+      - name: Start, end and crash the real app
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run --auto-servernum target/debug/examples/whole_app
+          else
+            target/debug/examples/whole_app
+          fi
+
+  # What the system does with disks and between processes. This needs two small crates and no window, so
+  # it runs beside the tests of the app, which are long enough (ADR 0029).
+  system:
+    name: system (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: rustup toolchain install
+      # No cache: this builds little, and the caches of the other jobs fill the 10 GB that GitHub keeps.
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
       # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep,
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
@@ -290,28 +387,10 @@ jobs:
           fi
           cargo nextest run --locked -p wrensmith_project --run-ignored only --no-fail-fast \
             -E 'test(/^disks::/)'
-      - name: Examples in the documentation
-        run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
       # for 30 seconds.
       - name: Pictures between two processes
         run: cargo run --release --locked -p wrensmith_link --example speed -- 2
-      - name: Open the real window
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run --auto-servernum cargo run --locked -p wrensmith --example open_window
-          else
-            cargo run --locked -p wrensmith --example open_window
-          fi
-      - name: Start, end and crash the real app
-        run: |
-          set -euo pipefail
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run --auto-servernum cargo run --locked -p wrensmith --example whole_app
-          else
-            cargo run --locked -p wrensmith --example whole_app
-          fi
 
   # The engine, which is the only part with Bevy in it. Its tests draw real pictures, on Linux
   # and Windows with the processor.
@@ -349,6 +428,8 @@ jobs:
         with:
           prefix-key: ${{ env.CACHE }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          # A test that fails says nothing about the libraries, and the next pull request needs them.
+          cache-on-failure: true
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
@@ -468,6 +549,11 @@ jobs:
           set -euo pipefail
           scripts/checks/crate-borders.sh --self-test
           scripts/checks/crate-borders.sh
+      - name: The notices of others inside our libraries
+        run: |
+          set -euo pipefail
+          scripts/checks/notices.py --self-test
+          scripts/checks/notices.py
 
   # The website of wrensmith.eu. pages.yml publishes the same build from main.
   site:
@@ -501,6 +587,7 @@ jobs:
       - changes
       - lint
       - test
+      - system
       - bevy
       - engine
       - dependencies
