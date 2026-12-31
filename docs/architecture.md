@@ -115,7 +115,7 @@ shows scenes, and has no screens for edits or the tools of the view yet.
 | The app asks for the end | An answer, then `Left(Asked)` | 0 |
 | The app is gone | Nothing. The engine ends by itself, at the latest after a second, also in the middle of its work | 1 |
 | Nothing can draw | `Left(NoGraphics)` | 1 |
-| A panic, a graphics card that refuses or is lost, too much memory, or files that never end | A `Problem` with the scene when it can still be sent, then `Lost` | 101 |
+| A panic, a graphics card that does not open, refuses or is lost, too much memory, or files that never end | A `Problem` with the scene when it can still be sent, then `Lost` | 101 |
 
 The app has to read the standard error of the engine all the time, or the engine stops when that
 is full.
@@ -163,9 +163,16 @@ sequenceDiagram
   while it opens. Any picture shows that the engine works, and then the counting begins anew, also
   after the tab closed or the person started the 3D view again. A scene that ends the engine after
   its first picture stays closed after the third time. An hour of work in between begins that
-  counting anew. `scenes.toml` in the data folder keeps these scenes, so the project opens the next
+  counting anew. When the engine says that the graphics card did not open, or that its driver refused
+  a shader, no scene is blamed. The app starts the engine again after each pause, and at the end it says
+  that reason. A shader that is refused each time can still be one that only the scene in front needs. So
+  that scene is then closed until a person opens it again, and the others open. When a second scene meets
+  the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
+  A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
+  `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next
   time without starting them, until a person opens one again and a picture shows it. A scene is not in
-  it when the engine named a lost graphics card, the system or its own mistake as the reason. Then the
+  it when the engine named a lost graphics card, a driver that built no shader, the system or its own
+  mistake as the reason. Then the
   pauses begin anew for the other scenes.
 - **When the engine hangs,** the app says so after 5 seconds, or after 2 minutes while the engine says that it
   works on a scene, and nothing in the app waits for it. The engine only counts as there when its main loop gets to its messages. The time that the

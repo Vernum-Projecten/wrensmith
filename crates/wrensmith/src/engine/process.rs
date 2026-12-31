@@ -14,6 +14,8 @@ use wrensmith_link::app::{Door, Engine as Link, Expected, MeetError, Pulse, Stop
 use wrensmith_process::{Folder, Input, Output, Program, Programs, Running, Start, StartError};
 use wrensmith_project::{Folders, create_private_folder};
 
+use super::problems::Problem;
+
 /// The program of the engine, which lies beside that of the app.
 const NAME: &str = "wrensmith_engine";
 
@@ -42,6 +44,8 @@ pub(crate) enum Why {
     Missing,
     /// No graphics card can draw, and there is no driver that draws without one.
     NoGraphics,
+    /// The graphics card or its driver failed each time, and the engine said how.
+    Card(Problem),
     /// The engine comes from another version of the app.
     OtherVersion,
     /// The engine has another Bevy than the game.

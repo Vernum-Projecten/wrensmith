@@ -27,3 +27,11 @@ disks = { max-threads = 1 }
 filter = "test(/^disks::/)"
 test-group = "disks"
 slow-timeout = { period = "2m", terminate-after = 5 }
+
+# https://nexte.st/docs/features/retries/
+# The driver of a virtual Mac sometimes builds no shader. The second try fails at once when the first
+# one failed for any other reason, see `second_try.rs` there.
+[[profile.default.overrides]]
+platform = 'cfg(target_os = "macos")'
+filter = "package(wrensmith_engine) and binary(it)"
+retries = 1

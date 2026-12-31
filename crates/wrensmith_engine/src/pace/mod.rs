@@ -106,7 +106,7 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
                         format!("Bevy ended by itself: {exit:?}"),
                     )
                 },
-                |why| why.0,
+                |why| card.check(why.0),
             );
             return Ended::Broken(why);
         }

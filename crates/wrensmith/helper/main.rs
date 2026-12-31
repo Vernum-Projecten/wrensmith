@@ -6,7 +6,8 @@
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
 //! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
-//! With `mute` it never joins, and `bevy` has another version of Bevy for it.
+//! With `mute` it never joins, and `bevy` has another version of Bevy for it. The file `ends` has a
+//! word for each start and says how that one ends when it gets a scene, see `end_as_wanted`.
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -55,6 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
+                end_as_wanted(&link, &program, false)?;
                 if scene.contains("slow") {
                     File::create(program.with_file_name("asked"))?;
                     wait(&program.with_file_name("goes-on"));
@@ -80,18 +82,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                     thread::sleep(LONG);
                 }
                 if scene.contains("guilty") {
-                    link.tell(blame(question.scene.clone()))?;
-                    if !link.flush(LONG) {
-                        return Err("the app did not hear it".into());
-                    }
-                    crash();
+                    end_with(&link, blame(question.scene.clone()))?;
                 }
                 if scene.contains("lost") {
-                    link.tell(lost())?;
-                    if !link.flush(LONG) {
-                        return Err("the app did not hear it".into());
-                    }
-                    crash();
+                    end_with(&link, lost())?;
                 }
                 if scene.contains("odd") {
                     for problem in odd(&question.scene) {
@@ -123,6 +117,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 {
                     wait(&program.with_file_name("goes-on"));
                 }
+                if matches!(input, Input::Key { key, down: true, .. } if Key::of("x") == Some(key))
+                {
+                    end_as_wanted(&link, &program, true)?;
+                }
             }
             FromApp::Gone(_) => break,
             _ => {}
@@ -152,6 +150,40 @@ fn join(program: &Path) -> Result<Link, Box<dyn Error>> {
     };
     let invitation = Invitation::get(io::stdin().lock())?;
     Ok(Link::join(invitation, introduction, LONG)?)
+}
+
+/// Says why, and ends when the app has heard it.
+fn end_with(link: &Link, why: Event) -> Result<(), Box<dyn Error>> {
+    link.tell(why)?;
+    if !link.flush(LONG) {
+        return Err("the app did not hear it".into());
+    }
+    crash()
+}
+
+/// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
+/// graphics card, and `shader` got one refused by the driver. `later` gets that when the key x goes down.
+fn end_as_wanted(link: &Link, program: &Path, is_later: bool) -> Result<(), Box<dyn Error>> {
+    let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
+        return Ok(());
+    };
+    let starts = fs::read_to_string(program.with_file_name("starts"))?;
+    let before = starts.lines().count().saturating_sub(1);
+    let code = match words.split_whitespace().nth(before) {
+        Some("later") if is_later => ReasonCode::ShaderRefused,
+        _ if is_later => return Ok(()),
+        Some("crash") => crash(),
+        Some("card") => ReasonCode::GraphicsNotOpened,
+        Some("shader") => ReasonCode::ShaderRefused,
+        _ => return Ok(()),
+    };
+    let why = Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened("The card has a fault."),
+        reason: Some(Reason::new(code)),
+    };
+    end_with(link, why)
 }
 
 /// Hangs until the test makes this file.

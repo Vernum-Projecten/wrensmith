@@ -37,7 +37,7 @@ use wrensmith_project::look::{BevyVersion, Game};
 use wrensmith_project::trust::TrustedProject;
 
 use crate::{tasks, tools};
-use blame::{Ends, With};
+use blame::{Ends, Refusals, With};
 use closed::Closed;
 use problems::Problems;
 use process::Process;
@@ -71,6 +71,7 @@ pub(crate) struct Engine {
     /// The scenes that ended an engine and that a person opened again. No picture showed them yet.
     on_trial: BTreeSet<PathInProject>,
     ends: Ends,
+    refusals: Refusals,
     problems: Problems,
     tries: Tries,
     screen: Entity<Screen>,
@@ -187,6 +188,7 @@ impl Engine {
             knows_left_closed: false,
             on_trial: BTreeSet::new(),
             ends: Ends::default(),
+            refusals: Refusals::default(),
             problems: Problems::default(),
             tries: Tries::default(),
             screen: cx.new(|_| Screen::default()),
@@ -230,6 +232,7 @@ impl Engine {
         self.knows_left_closed = false;
         self.on_trial.clear();
         self.ends = Ends::default();
+        self.refusals = Refusals::default();
         self.problems = Problems::default();
         cx.notify();
     }
@@ -271,6 +274,7 @@ impl Engine {
     /// Forgets a scene whose tab closed.
     pub(crate) fn close(&mut self, scene: &PathInProject, cx: &mut Context<Self>) {
         self.ends.forget(scene);
+        self.refusals.forget(scene);
         self.tabs.remove(scene);
         self.let_go(scene, cx);
     }
@@ -354,6 +358,7 @@ impl Engine {
         self.stop(cx);
         self.tries = Tries::default();
         self.ends = Ends::default();
+        self.refusals = Refusals::default();
         self.go_on(cx);
         cx.notify();
     }
@@ -632,6 +637,7 @@ impl Engine {
                 }
                 let told = this.update(cx, |this, cx| {
                     this.ends.works();
+                    this.refusals.works();
                     if let Some(scene) = &this.front
                         && let Some(scene) = this.on_trial.take(scene)
                     {
@@ -717,11 +723,48 @@ impl Engine {
             self.gave_up(Some(Why::NoGraphics), cx);
             return;
         }
-        self.find_the_guilty(state, worked, cx);
-        self.stop(cx);
-        if self.is_wanted() {
-            self.begin_after_a_pause(None, cx);
+        if let Some(fault) = self.problems.of_the_card().cloned() {
+            self.met_a_fault_of_the_card(fault, state, worked, cx);
+        } else {
+            self.find_the_guilty(state, worked, cx);
+            self.stop(cx);
+            if self.is_wanted() {
+                self.begin_after_a_pause(None, cx);
+            }
         }
         cx.notify();
+    }
+
+    /// Starts the engine again after a fault that can go away by itself, and blames no scene for it.
+    ///
+    /// When no try helps, a shader can still be one that only this scene needs. Then it stays closed,
+    /// and the others open. That is not remembered, because a new driver can change it.
+    fn met_a_fault_of_the_card(
+        &mut self,
+        fault: Problem,
+        state: &LastState,
+        worked: Duration,
+        cx: &mut Context<Self>,
+    ) {
+        self.stop(cx);
+        if !self.is_wanted() {
+            return;
+        }
+        let scene = state.scenes().last();
+        let scene = scene.filter(|_| fault.is_a_refused_shader());
+        let is_late = Tries::is_steady(worked);
+        let is_too_often =
+            is_late && scene.is_some_and(|scene| self.refusals.add_late(scene, worked));
+        if !is_too_often && let Some(pause) = self.tries.next() {
+            return self.begin(pause, true, cx);
+        }
+        match scene.filter(|scene| self.refusals.closes(scene)) {
+            Some(scene) => {
+                self.scenes
+                    .insert(scene.clone(), Scene::LeftClosed(Some(fault)));
+                self.tries = Tries::default();
+            }
+            None => self.gave_up(Some(Why::Card(fault)), cx),
+        }
     }
 }
