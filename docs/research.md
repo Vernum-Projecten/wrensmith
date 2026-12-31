@@ -162,6 +162,11 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
+  compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
+  from a file that was not open. Programs without a bundle share one such cache, the folder
+  `com.apple.metal` in the cache folder of the user, and many engines of our tests ran at that time.
+  **It is not proven that this is the reason.** For the app it is an end without a word, like any other.
 - Bevy makes a pipeline when something first needs it, so a refused shader can belong to one scene.
   When no try of the app helps, it closes that scene until the person opens it again, and the others
   open. A second scene with the same fault in between means that it belongs to none of them.
