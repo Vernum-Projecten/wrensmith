@@ -346,8 +346,10 @@ mod tests {
         let (theirs, ours) = (around.path().join("theirs"), around.path().join("ours"));
         fs::create_dir_all(&theirs)?;
         fs::write(theirs.join("one"), "one")?;
-        fs::create_dir_all(ours.join("old/deep"))?;
-        link(&theirs, &ours.join("old/deep/link"))?;
+        // `mklink` takes a slash for an option.
+        let deep = ours.join("old").join("deep");
+        fs::create_dir_all(&deep)?;
+        link(&theirs, &deep.join("link"))?;
         let folder = OpenFolder::of_the_app(&ours)?;
         folder.remove_folder(Path::new("old"))?;
         assert_eq!(folder.names()?.len(), 0);
