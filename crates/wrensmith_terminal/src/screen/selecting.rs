@@ -79,6 +79,10 @@ impl Screen {
             end,
             is_block,
         } = selection.to_range(&self.term)?;
+        // Columns between the two halves of the last one hold nothing, and begin behind it.
+        if start.column > self.term.last_column() {
+            return None;
+        }
         let text = if is_block {
             let lines = (start.line.0..=end.line.0).map(|line| {
                 let at = |column| Point::new(Line(line), column);
@@ -99,7 +103,10 @@ impl Screen {
         // A wide sign without room begins on the next line, and leaves an empty cell here.
         // `alacritty_terminal` 0.26.0 would add a sign of the line before it.
         let last = &self.term.grid()[end];
-        if last.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) && end > start {
+        if last.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+            if end == start {
+                return String::new();
+            }
             end.column = Column(end.column.0.saturating_sub(1));
         }
         self.term.bounds_to_string(start, end)

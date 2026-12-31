@@ -83,8 +83,9 @@ impl OurFolder {
 
     /// Says whether it is gone for good, and not with its disk.
     fn is_gone(&self, root: &Path) -> bool {
+        let is_not_there = || ours(root, &self.path).is_none() && !is_closed(root, &self.path);
         // The disk is there before and after the look, so it did not come back in between.
-        self.has_disk(root) && ours(root, &self.path).is_none() && self.has_disk(root)
+        self.has_disk(root) && is_not_there() && self.has_disk(root)
     }
 
     /// Says whether the disk that it lies on is there.
@@ -303,6 +304,17 @@ fn ours(root: &Path, path: &[Written]) -> Option<PathBuf> {
     let is_real =
         has_real_parents(root, &path) && full.symlink_metadata().is_ok_and(|found| found.is_dir());
     (is_ours && is_real).then_some(full)
+}
+
+/// Says whether the system does not tell what stands there, for example in a folder without rights.
+fn is_closed(root: &Path, path: &[Written]) -> bool {
+    let found = read(path).map(|path| root.join(path).symlink_metadata());
+    found.and_then(Result::err).is_some_and(|error| {
+        !matches!(
+            error.kind(),
+            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+        )
+    })
 }
 
 fn written(path: &Path) -> Vec<Written> {

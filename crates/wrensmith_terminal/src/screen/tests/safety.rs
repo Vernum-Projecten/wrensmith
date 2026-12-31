@@ -350,10 +350,79 @@ fn stream() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(part, 0..60).prop_map(|parts| parts.concat())
 }
 
+/// Another width leaves the mark of a line that goes on in the middle of the last one.
+#[test]
+fn the_keyboard_never_selects_below_the_last_line() {
+    let mut screen = Screen::new(size(2, 3), for_tests());
+    screen.feed("👍\r👍██日\x1b[P👍日a\x1b[H".as_bytes());
+    screen.resize(size(3, 1));
+    screen.mark(true);
+    screen.mark_to(Motion::Right, false);
+    let last = screen.term.bottommost_line();
+    assert!(screen.term.vi_mode_cursor.point.line <= last);
+    screen.mark_to(Motion::WordLeft, true);
+}
+
+/// An editor such as vim opens the other screen, which has no lines above.
+#[test]
+fn the_keyboard_goes_on_when_the_lines_above_are_gone() {
+    let gone: [fn(&mut Screen); 2] = [
+        |screen| screen.feed(b"\x1b[?1049h"),
+        Screen::forget_the_lines_above,
+    ];
+    for goes in gone {
+        let mut screen = after("line\r\n".repeat(300));
+        screen.mark(true);
+        screen.mark_to(Motion::Top, false);
+        goes(&mut screen);
+        assert!(screen.frame().is_marking);
+        screen.mark_to(Motion::WordLeft, true);
+        assert_eq!(screen.term.vi_mode_cursor.point.line, Line(0));
+    }
+}
+
+/// The cell before a wide sign without room is empty, and has no sign of the line above.
+#[test]
+fn an_empty_cell_before_a_wide_sign_copies_nothing() {
+    for line in 0..2 {
+        let mut screen = after(format!("{}{}日", "X\r\n".repeat(line), "a".repeat(19)));
+        let place = Place { line, column: 19 };
+        for unit in [Unit::Sign, Unit::Columns] {
+            screen.select(unit, place, false);
+            screen.select_to(place, true);
+            assert_eq!(screen.selected(), None);
+        }
+    }
+}
+
+/// From one half of the last column to the other half of it in another line.
+#[test]
+fn columns_behind_the_last_one_copy_nothing() {
+    let mut screen = after("X\r\n".repeat(3));
+    let last = |line| Place { line, column: 19 };
+    screen.select(Unit::Columns, last(1), false);
+    screen.select_to(last(0), true);
+    let _seen = screen.frame();
+    assert_eq!(screen.selected(), None);
+}
+
+/// A program can ask to wait, open another screen and never say that it is done.
+#[test]
+fn the_keyboard_goes_on_when_nobody_ends_the_wait() {
+    let mut screen = after("line\r\n".repeat(300));
+    screen.mark(true);
+    screen.mark_to(Motion::Top, false);
+    screen.feed(b"\x1b[?2026h\x1b[?1049h");
+    screen.wait_no_longer();
+    assert!(screen.frame().is_marking);
+    assert_eq!(screen.term.vi_mode_cursor.point.line, Line(0));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(400))]
 
-    /// Whatever a program writes, and whatever size the window has, the app goes on.
+    /// Whatever a program writes, and whatever size the window has, the app goes on. The lines above
+    /// can go while somebody selects in them.
     #[test]
     fn no_bytes_end_the_app(
         first in stream(),
@@ -362,18 +431,32 @@ proptest! {
         height in 0_u16..20,
         scroll in -30..30,
         text in "\\PC{0,4}|日|a|👍",
+        lines in 0_usize..100,
+        gone in 0..3,
+        unit in prop::sample::select(vec![Unit::Sign, Unit::Word, Unit::Line, Unit::Columns]),
+        from in 0_usize..70,
+        to in 0_usize..20,
     ) {
         let mut screen = Screen::new(size(columns, height), for_tests());
         screen.feed(&first);
+        screen.feed(&b"\r\n".repeat(lines));
         screen.scroll(scroll);
-        screen.select(Unit::Word, Place { line: 3, column: 9 }, true);
-        screen.select_to(Place { line: 300, column: 900 }, false);
+        screen.select(unit, Place { line: 3, column: from }, to % 2 == 0);
+        screen.select_to(Place { line: to, column: 900 }, from % 2 == 0);
         let _seen = screen.frame();
+        let _text = screen.selected();
         screen.resize(size(height, columns));
         screen.search(&text);
         screen.feed(&second);
         screen.search_further(true);
         screen.mark(true);
+        screen.mark_to(Motion::Top, true);
+        match gone {
+            0 => screen.feed(b"\x1b[?1049h"),
+            1 => screen.forget_the_lines_above(),
+            _ => {}
+        }
+        let _seen = screen.frame();
         screen.mark_to(Motion::PageUp, true);
         screen.mark_to(Motion::Down, true);
         let _text = screen.selected();
