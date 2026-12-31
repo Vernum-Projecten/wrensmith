@@ -586,7 +586,8 @@ fn a_drag_turns_and_scales_in_the_picture_too() {
         let (turn, scale) = (now.rotation.to_array(), now.scale.to_array());
         // It turns around its own middle, so it stays where it is.
         let place = before.translation.to_array();
-        assert_eq!(moved[0].translation, Some(place));
+        let place = (tool == HandleTool::Turn).then_some(place);
+        assert_eq!(moved[0].translation, place);
         if tool == HandleTool::Turn {
             assert_ne!(now.rotation, before.rotation);
             assert_eq!((moved[0].rotation, moved[0].scale), (Some(turn), None));

@@ -496,3 +496,17 @@ fn a_new_text_that_is_no_scene_is_refused_with_its_line() -> Outcome {
     assert_eq!(reason.values[0].as_str(), "2");
     Ok(())
 }
+
+/// The view of an empty scene shows nothing, and the app says why.
+#[test]
+fn a_scene_says_whether_anything_stands_in_it() -> Outcome {
+    for (text, is_empty) in [("// nothing yet\n", true), (TEXT, false)] {
+        let place = Place::with(text)?;
+        let app = place.start_empty()?;
+        // Both when it opens and when it comes to the front again.
+        for _ in 0..2 {
+            assert_eq!(app.ask(LoadScene { scene: scene() })?.is_empty, is_empty);
+        }
+    }
+    Ok(())
+}

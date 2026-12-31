@@ -479,3 +479,28 @@ fn news_that_nobody_reads_become_one_about_everything() -> Outcome {
     assert_eq!(last.1, app.state()?);
     Ok(())
 }
+
+/// Nothing rings when there is room again, and nobody edits either.
+#[test]
+fn a_scene_that_has_no_room_goes_again_by_itself() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    let other = PathInProject::try_from("assets/b.bsn".to_owned())?;
+    let mut held = Vec::new();
+    while_it_is_busy(&engine, &app, || {
+        for _ in 0..wrensmith_link::app::MOST_QUESTIONS {
+            let scene = other.clone();
+            held.push(engine.app.ask(ForgetScene { scene }, LONG));
+        }
+        app.ask(LoadScene { scene: scene() })?;
+        let rest = app.look(|room| room.rest());
+        assert!(rest <= Duration::from_millis(100), "{rest:?}");
+        Ok(())
+    })?;
+    wait("the scene once more", || {
+        Ok(engine.look(|copy| copy.whole) == 2)
+    })
+}
