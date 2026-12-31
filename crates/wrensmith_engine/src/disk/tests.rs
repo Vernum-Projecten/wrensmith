@@ -15,7 +15,11 @@ use wrensmith_link::message::{
     UnsavedEdits,
 };
 use wrensmith_project::trust::FolderMark;
+use wrensmith_scene::OpenScene;
+use wrensmith_scene::file::Look;
 
+use super::take_look;
+use super::watch::Seen;
 use crate::desk::{Desk, LONG, Outcome, Room, scene};
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
@@ -73,6 +77,25 @@ fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     // The other program can finish what it wrote.
     room.write(door(8))?;
     desk.wait("the end", |desk| desk.text() == door(8))
+}
+
+/// The scene can close and open again while the thread still reads the file.
+#[test]
+fn an_old_look_at_a_file_changes_nothing() -> Outcome {
+    let room = Room::with(TEXT)?;
+    let mut desk = room.start()?;
+    let old = OpenScene::from_file(&door(3))?;
+    let look = |known| Seen {
+        path: scene(),
+        known,
+        look: Ok(Look::Changed(door(4))),
+    };
+    take_look(desk.app.world_mut(), look(old.known()));
+    assert_eq!(desk.text(), TEXT);
+    let now = OpenScene::from_file(TEXT)?;
+    take_look(desk.app.world_mut(), look(now.known()));
+    assert_eq!(desk.text(), door(4));
+    Ok(())
 }
 
 /// As when somebody changes the branch in Git and goes back.

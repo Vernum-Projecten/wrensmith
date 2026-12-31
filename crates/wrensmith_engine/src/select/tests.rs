@@ -25,6 +25,7 @@ use wrensmith_link::message::{
     Button, CameraMove, HelperKind, NamedKey, Point, Refusal, Select, SelectHow, SelectWhat,
     ViewChange, ViewSide,
 };
+use wrensmith_scene::{Author, Command};
 
 use super::{Bodies, COLOUR, EDGE, Marks, Twin};
 use crate::pace::tests::round;
@@ -166,13 +167,23 @@ fn a_lamp_is_found_by_its_mark() {
     assert!(table.selected().is_empty(), "its mark is hidden");
 }
 
+/// The app can take it away, or another program in a file that the engine reads itself.
 #[test]
 fn what_is_gone_is_not_selected_any_more() {
-    let mut table = Table::held(&things(), &[]);
+    let edit = |table: &Table| wrensmith_scene::Edit::Remove {
+        things: vec![table.thing("Front")],
+    };
+    let mut held = Table::held(&things(), &[]);
+    held.select(&["Front", "Side"]);
+    held.edits(vec![edit(&held)]);
+    assert_eq!(held.selected(), ["Side"]);
+
+    let mut table = table();
     table.select(&["Front", "Side"]);
-    let front = table.thing("Front");
-    let things = vec![front];
-    table.edits(vec![wrensmith_scene::Edit::Remove { things }]);
+    let command = Command::new(Author::Person, vec![edit(&table)]);
+    scene::edit(table.app.world_mut(), &table.path, |scene| {
+        scene.run(&command).expect("an edit").changes
+    });
     assert_eq!(table.selected(), ["Side"]);
 }
 
