@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use std::{fs, thread};
 
 use serde_json::json;
-use wrensmith_update::{Asked, Next, State, Step, Version};
+use wrensmith_update::{Asked, Fits, Next, State, Step, Version};
 
 use crate::package;
 use crate::server::File;
@@ -181,18 +181,114 @@ fn an_end_while_the_app_asks_installs_it_and_the_answer_is_too_late() -> Answer 
     Ok(())
 }
 
-/// It is on offer after a check without an answer, and can be skipped then.
+/// Also after a check without an answer, when it is on offer with an error.
 #[test]
 fn a_ready_version_that_a_person_skips_is_not_installed() -> Answer {
+    for with_an_error in [false, true] {
+        let world = World::new()?;
+        let app = ready(&world)?;
+        if with_an_error {
+            world.server.remove("versions.json");
+            failed(app.check(Asked::ByPerson)?)?;
+        }
+        app.updates.skip();
+        assert!(matches!(app.updates.state(), State::Declined(offer) if offer.version == NEW));
+        let next = app.updates.put_in_place(Next::End);
+        assert_eq!(next.map_err(|problem| problem.whole())?, None);
+        assert_eq!(world.installed()?, "0.1.0");
+        drop(app);
+        assert!(matches!(world.start(OLD)?.updates.state(), State::Unknown));
+    }
+    Ok(())
+}
+
+/// The app can end before the package is gone, so what the person said counts too.
+#[test]
+fn a_skipped_version_is_not_ready_after_the_next_start() -> Answer {
+    let world = World::new()?;
+    drop(ready(&world)?);
+    let memory = world.folders().data().join("updates.json");
+    let mut said: serde_json::Value = serde_json::from_slice(&fs::read(&memory)?)?;
+    said["skipped"] = "0.2.0".into();
+    fs::write(&memory, said.to_string())?;
+    assert!(matches!(world.start(OLD)?.updates.state(), State::Unknown));
+    assert!(!file(&world).exists());
+    Ok(())
+}
+
+#[test]
+fn a_ready_version_for_later_is_quiet_and_still_installed() -> Answer {
     let world = World::new()?;
     let app = ready(&world)?;
-    world.server.remove("versions.json");
-    failed(app.check(Asked::ByPerson)?)?;
-    app.updates.skip();
-    assert!(matches!(app.updates.state(), State::Declined(_)));
-    let next = app.updates.put_in_place(Next::End);
-    assert_eq!(next.map_err(|problem| problem.whole())?, None);
-    assert_eq!(world.installed()?, "0.1.0");
+    let now = SystemTime::now();
+    let hours = |hours| now + Duration::from_hours(hours);
+    app.updates.remind_later(now);
+    assert!(matches!(app.updates.state(), State::Declined(offer) if offer.version == NEW));
+    app.until(|state| matches!(state, State::Declined(_)))?;
+    app.updates.check(Asked::ByApp, hours(23));
+    assert!(matches!(app.rest()?, State::Declined(_)));
+    app.updates.check(Asked::ByApp, hours(24));
+    is_ready(&app.rest()?, &NEW)?;
+    app.updates.remind_later(now);
+    app.until(|state| matches!(state, State::Declined(_)))?;
+    // It is as quiet after the next start.
+    drop(app);
+    let app = world.start(OLD)?;
+    assert!(matches!(app.rest()?, State::Declined(offer) if offer.version == NEW));
+    is_ready(&app.check(Asked::ByPerson)?, &NEW)?;
+    app.updates.remind_later(now);
+    end(&world, &app, "0.2.0")
+}
+
+/// A newer version that needs a newer system does not take the ready one away.
+#[test]
+fn a_version_that_cannot_run_here_stands_beside_the_one_that_is_ready() -> Answer {
+    let asset = |world: &World| {
+        json!({
+            "url": format!("{}/{PACKAGE}", world.server.address),
+            "os": std::env::consts::OS, "arch": std::env::consts::ARCH,
+            "format": package::FORMAT, "size": 7, "signature": "none", "sha256": "0".repeat(64),
+            "minimum_os_version": "99999.0",
+        })
+    };
+    let world = World::new()?;
+    let app = ready(&world)?;
+    let both = json!({"version": "0.3.0", "notes": "# 0.3.0\nNewer\n# 0.2.0\nNew\n"});
+    world.publish(&asset(&world), &both)?;
+    let state = app.check(Asked::ByPerson)?;
+    is_ready(&state, &NEW)?;
+    let newer = state.offer().and_then(|offer| offer.newer.clone());
+    let newer = newer.ok_or("nobody hears of the newer one")?;
+    assert_eq!(newer.version, NEWEST);
+    assert!(matches!(newer.fits, Fits::Needs { .. }), "{newer:?}");
+    // It is the same the next time, and after the next start.
+    is_ready(&app.check(Asked::ByApp)?, &NEW)?;
+    drop(app);
+    let app = world.start(OLD)?;
+    is_ready(&app.rest()?, &NEW)?;
+    end(&world, &app, "0.2.0")?;
+
+    // The text of the newer one no longer names the ready one, so that was taken back.
+    let world = World::new()?;
+    let app = ready(&world)?;
+    let alone = json!({"version": "0.3.0", "notes": "# 0.3.0\nNewer\n# 0.1.0\nFirst\n"});
+    world.publish(&asset(&world), &alone)?;
+    let offer = offered(app.check(Asked::ByPerson)?)?;
+    assert_eq!((&offer.version, &offer.newer), (&NEWEST, &None));
+    end(&world, &app, "0.1.0")
+}
+
+/// A file about versions counts for 30 days, so the newest one is kept.
+#[test]
+fn a_new_file_about_the_same_version_is_kept_for_the_next_start() -> Answer {
+    let world = World::new()?;
+    let app = ready(&world)?;
+    let kept = || fs::read_to_string(file(&world).with_file_name("versions.json"));
+    assert!(!kept()?.contains("a new word"));
+    let package = fs::read(file(&world))?;
+    world.offer(package, &json!({"notes": "# 0.2.0\na new word\n"}))?;
+    is_ready(&app.check(Asked::ByApp)?, &NEW)?;
+    assert!(kept()?.contains("a new word"));
     Ok(())
 }
 

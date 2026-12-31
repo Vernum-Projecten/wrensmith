@@ -17,6 +17,7 @@ use semver::Version;
 use wrensmith_process::{Ended, Environment, Folder, Output, Program, Programs, Start, Word};
 
 use crate::Problem;
+use crate::downloads::for_the_moment;
 use crate::problem::Cause;
 
 /// What the app is asked.
@@ -112,7 +113,7 @@ pub(crate) fn starts(
 ) -> Result<(), Problem> {
     // A new app that is stopped leaves its files, and they go away with this folder. When this app is stopped
     // too, its next start removes what lies in `around`.
-    let temporary = tempfile::tempdir_in(around).map_err(Problem::of_the_system)?;
+    let temporary = for_the_moment(around).map_err(Problem::of_the_system)?;
     let ask = || -> Result<String, Cause> {
         let folder = app.parent().ok_or("no folder")?;
         // `TMPDIR` stays as it is, because an AppImage mounts itself there. Ubuntu 26.04 allows that below the

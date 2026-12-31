@@ -174,7 +174,15 @@ impl World {
     ) -> Result<End, Problem> {
         let agent = web::for_large_files(true, silent);
         let file = self.file();
-        fetch(
+        // A download that never ends is stopped, and then it has another end than the test wants.
+        let (done, waits) = channel::<()>();
+        let late = stop.clone();
+        thread::spawn(move || {
+            if waits.recv_timeout(Duration::from_secs(60)) == Err(RecvTimeoutError::Timeout) {
+                late.stop();
+            }
+        });
+        let end = fetch(
             &self.package,
             &self.seal,
             &file,
@@ -182,7 +190,9 @@ impl World {
             QUICK,
             stop,
             report,
-        )
+        );
+        drop(done);
+        end
     }
 
     /// Fetches it well, and returns from where each question asked.
@@ -259,6 +269,21 @@ fn it_goes_on_only_in_the_same_file() -> Tried {
         so(found == asked, &format!("{what}: {found:?}"))?;
     }
     Ok(())
+}
+
+/// A killed app leaves it, and somebody else can still have it open.
+#[test]
+fn half_a_file_from_before_is_not_written_to() -> Tried {
+    let world = World::new(vec![Answer::File("\"a\"", SIZE)])?;
+    let (part, other) = (
+        world.file().with_extension("part"),
+        world.folder.path().join("other"),
+    );
+    fs::write(&part, "half")?;
+    fs::hard_link(&part, &other)?;
+    world.fetch(&Stop::default(), |_| {})?;
+    so(fs::read(&other)? == b"half", "it wrote to the old one")?;
+    so(fs::read(world.file())? == world.bytes, "not the file")
 }
 
 #[test]

@@ -181,8 +181,10 @@ for the web.
     **It also reads what it uses later:** the copy beside the app on Linux, and the `.msi` once more right before the
     app ends on Windows, because it can have waited for days. There nobody can write to it or remove it from that
     check until the app has ended, and `msiexec` starts right after that. On macOS the seal of the unpacked app counts.
-    The download stands in a folder that only this user can open, whatever the umask is. One that others could
-    change is emptied first. A program of the same user can still change files between a check and
+    The download stands in a folder that only this user can open, whatever the umask is. From one that others could
+    change, our own files go first. **The app follows no link in the place of that folder,** and removes only what has a
+    name of ours in it. A person can have moved the folder and left a link, and what lies behind it is theirs. A
+    download then says that a link or a file is in the way. A program of the same user can still change files between a check and
     their use. It could as well change the installed app itself, which belongs to that user, so we do not promise
     anything against it.
 24. **A download goes on only in the same file.** When the connection breaks, the app asks for the rest with
@@ -212,7 +214,10 @@ for the web.
     names another version, or the same one with another package, the ready one is removed and never installed, and the
     other one is on offer. So a version that we took back goes away as soon as the app hears it. Without an
     answer, such as offline, the ready one takes its place when the app ends. It was right when it came, and the
-    signed file about versions counts for 30 days at most. A version that was taken back can so still be installed by
+    signed file about versions counts for 30 days at most. A newer version that the system is too old for does not
+    take the place of the ready one. The person hears of both, and why the newer one cannot come. But when its text
+    no longer names the ready one, that was taken back, and goes. "Later" keeps a ready version, which is quiet for a
+    day and still comes when the app ends. "Skip" removes it at once. A version that was taken back can so still be installed by
     who is offline, or turned the daily question off.
 27. **What managers do with our own forms**, read on 31 December 2026:
     - **winget** and **Chocolatey** run our `.msi` as it is

@@ -8,6 +8,7 @@ use semver::Version;
 use winsafe::{GetSystemMetrics, co};
 use wrensmith_process::{Ended, Folder, Program, Start, run_after_this};
 
+use crate::downloads::for_the_moment;
 use crate::problem::Cause;
 use crate::seal::Seal;
 use crate::trial::Trouble;
@@ -91,7 +92,7 @@ fn try_out(package: &Path, version: &Version, setup: &Setup) -> Result<(), Probl
     let around = package
         .parent()
         .ok_or_else(|| Problem::NotWhole("no folder".into()))?;
-    let folder = tempfile::tempdir_in(around).map_err(Problem::of_downloads(around))?;
+    let folder = for_the_moment(around).map_err(Problem::of_downloads(around))?;
     // Beside the package, because `msiexec` does not take a path with `..` in it.
     let script = package.with_file_name("unpack.cmd");
     let new = plain(folder.path().file_name().map(Path::new))?;
