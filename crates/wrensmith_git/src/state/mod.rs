@@ -26,7 +26,7 @@ pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
 pub(crate) use lists::Expected;
 pub use lists::LostSteps;
-pub(crate) use plan::{Began, Step, began, present, rebase_list_with, still_to_come};
+pub(crate) use plan::{Began, Step, began, present, rebase_list_with, step_waits, still_to_come};
 pub use plan::{OpenStep, StepDoes};
 
 use crate::names::{BranchName, CommitId, RepoPath};

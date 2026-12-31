@@ -143,12 +143,15 @@ impl Repository {
 
     /// Says that a commit has to come first, such as of a file that had a conflict from a stash.
     fn nothing_waits_for_a_commit(&self, state: &State, watch: &Watch<'_>) -> Result<(), GitError> {
-        if !matches!(state.going_on, Some(GoingOn::MoreToCome { .. })) {
-            return Ok(());
-        }
+        let is_in_a_rebase = match state.going_on {
+            Some(GoingOn::MoreToCome { .. }) => false,
+            Some(GoingOn::Rebase { .. }) => true,
+            _ => return Ok(()),
+        };
         let now = self.plain_state(false, watch)?.files.into_iter();
+        // A rebase goes on with no change at all, and would take these for the changes of its step.
         let waits: Vec<RepoPath> = now
-            .filter(|file| file.index != InIndex::Nothing)
+            .filter(|file| file.index != InIndex::Nothing || is_in_a_rebase && file.is_known())
             .map(|file| file.path)
             .collect();
         if waits.is_empty() {
@@ -191,6 +194,7 @@ impl Repository {
             return Err(Problem::ChangedMeanwhile(Vec::new()).into());
         }
         self.put_solved(&state, &[], false, watch)?;
+        self.nothing_waits_for_a_commit(&state, watch)?;
         let (again, done) = match answer {
             StepIs::Missing => (Some(&line), None),
             StepIs::Done => (None, now.commit),

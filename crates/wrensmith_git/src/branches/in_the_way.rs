@@ -11,7 +11,7 @@ use crate::names::{CommitId, RepoPath};
 use crate::on_disk::OnDisk;
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
-use crate::run::{Order, Watch};
+use crate::run::{Order, SUBMODULES_TOO, Watch};
 
 impl Repository {
     /// Makes sure that Git writes over no file that it does not know, before it goes from here to another
@@ -39,6 +39,7 @@ impl Repository {
                 "--format=",
                 "--name-only",
                 "--no-renames",
+                SUBMODULES_TOO,
                 "-m",
             ]);
             let order = order.word(Word::name(&range.into())?);
@@ -62,6 +63,7 @@ impl Repository {
             "--format=",
             "--name-only",
             "--no-renames",
+            SUBMODULES_TOO,
             "-m",
             "--no-walk",
         ];

@@ -238,7 +238,10 @@ fn old_commits(
         order = order.fixed("--no-merges");
     }
     let both = Foreign::<String>::from(format!("{onto}...{old}"));
-    let answer = repository.ask(order.word(Word::name(&both)?), watch)?;
+    // With `ignore = all` in the project, Git takes two commits for the same one when they only give a submodule
+    // another version. It leaves ours out of the rebase then, and it has to be named.
+    let order = order.word(Word::name(&both)?);
+    let answer = repository.run_on_files(order, None, watch)?.well()?;
     let answer = String::from_utf8_lossy(&answer);
     Ok(answer.lines().filter_map(CommitId::read).collect())
 }

@@ -12,7 +12,7 @@ use crate::commit::commits_of_the_app;
 use crate::names::{CommitId, RepoPath};
 use crate::problem::GitError;
 use crate::repository::Repository;
-use crate::run::{Order, Watch};
+use crate::run::{Order, SUBMODULES_TOO, Watch};
 use crate::throwing::NamedCommit;
 
 /// The list of commits that are copied or undone, with the present one first.
@@ -25,7 +25,8 @@ pub(super) const BEGUN: &str = "rebase-merge/done";
 pub(super) const MADE: &str = "rebase-merge/rewritten-list";
 /// It is there when a rebase stopped in a commit by itself.
 const STOPPED: &str = "rebase-merge/stopped-sha";
-/// It is there when the commit was made, and the rebase stopped for the person to change it.
+/// It is there when the commit was made, and the rebase stopped for the person to change it. At a conflict of a
+/// step that joins commits Git writes it too, before anything of that step is in a commit.
 const TO_CHANGE: &str = "rebase-merge/amend";
 /// Every command of these lists. <https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE>
 const COMMANDS: [&str; 26] = [
@@ -255,9 +256,15 @@ pub(crate) fn present(
 }
 
 /// Returns a rebase list that begins with this step again.
+///
+/// A step that joins commits left half a message when it stopped, and Git would go on with that one. It would lose
+/// the message of a commit that came since, and Git 2.34 writes a wrong one. Git throws the half one away when the
+/// next step joins nothing, and only `noop` does not count for that.
+/// <https://github.com/git/git/blob/v2.54.0/sequencer.c>
 pub(crate) fn rebase_list_with(repository: &Repository, step: &Step) -> String {
     let rest = text(repository, REBASE).unwrap_or_default();
-    format!("{}\n{rest}", step.line)
+    let before = if step.joins() { "exec true\n" } else { "" };
+    format!("{before}{}\n{rest}", step.line)
 }
 
 /// Finds out how far the step came that Git began last.
@@ -268,7 +275,7 @@ pub(crate) fn rebase_list_with(repository: &Repository, step: &Step) -> String {
 /// `HEAD` stands where the last finished step left it. For the rest the person is asked.
 /// <https://github.com/git/git/blob/v2.98.0/sequencer.c>
 ///
-/// With `has_changes` the person is in the middle of the step of a rebase.
+/// With `has_changes` the person can be in the middle of the step of a rebase.
 pub(crate) fn began(
     repository: &Repository,
     has_changes: bool,
@@ -284,10 +291,14 @@ pub(crate) fn began(
         return Ok(Began::Lost(lost));
     }
     let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
-    let step = begun.into_iter().last().filter(|_| !has_changes);
-    let Some(step) = step else {
+    let Some(step) = begun.into_iter().last() else {
         return Ok(Began::Done);
     };
+    // A command or a name for a place has no changes of its own.
+    let has_none = step.commit.is_none() && !step.joins_branches();
+    if has_changes && (has_none || waits_for_its_commit(repository, &step)) {
+        return Ok(Began::Done);
+    }
     let how = in_a_rebase(repository, &step, watch)?;
     how.with(repository, step, watch)
 }
@@ -404,11 +415,34 @@ fn is_there(
     Ok(changes.is_disjoint(&differ))
 }
 
-/// Names files with an old and a new name both, whatever the settings say.
+/// Says whether the changes in the files are those of this step, and Git commits them when it goes on.
+///
+/// At a stop Git writes the message for the next commit. `git reset`, `git stash` and a commit remove it, in every
+/// version, and leave the list as it is. What the person changes after that is something else, and Git would
+/// commit it with the message of the step. There is no `CHERRY_PICK_HEAD` here, because `git rebase` takes it away.
+/// <https://github.com/git/git/blob/v2.34.1/branch.c>
+fn waits_for_its_commit(repository: &Repository, step: &Step) -> bool {
+    if step.joins_branches() {
+        return repository.inside().join("MERGE_HEAD").exists();
+    }
+    // The first one can have a list of the conflicts and a signature behind it.
+    let [next, own] = ["MERGE_MSG", "rebase-merge/message"].map(|name| text(repository, name));
+    next.zip(own)
+        .is_some_and(|(next, own)| next.starts_with(own.trim_end()))
+}
+
+/// Says whether the next commit in this rebase belongs to a step of Git.
+pub(crate) fn step_waits(repository: &Repository) -> bool {
+    let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
+    step.is_some_and(|step| waits_for_its_commit(repository, &step))
+}
+
+/// Names files with an old and a new name both, and also submodules, whatever the settings say. The project can
+/// hide a submodule with `ignore = all`.
 ///
 /// <https://git-scm.com/docs/git-diff-tree>
 fn files_between() -> Order {
-    Order::look(&["diff-tree", "-r", "-z", "--name-only", "--no-renames"])
+    Order::look(&["diff-tree", "-r", "-z", "--name-only", "--no-renames"]).fixed(SUBMODULES_TOO)
 }
 
 /// A rebase notes what it made of each commit that it is done with.
@@ -416,7 +450,7 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
     let has = |name: &str| repository.inside().join(name).exists();
     let rest = text(repository, REBASE).unwrap_or_default();
     // Git puts a step that it could not begin back into the list.
-    if has(TO_CHANGE)
+    if has(TO_CHANGE) && !step.joins()
         || steps_in(&rest)
             .first()
             .is_some_and(|next| next.is_same(step))
@@ -441,7 +475,9 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
             How::Unsure
         });
     };
-    if pairs.iter().any(|(old, _)| *old == whole.as_str()) {
+    // When the person wants a step once more, Git notes it before that. It stands in the step again then.
+    let stands_in_it = number(repository, STOPPED).as_ref() == Some(&whole);
+    if !stands_in_it && pairs.iter().any(|(old, _)| *old == whole.as_str()) {
         return Ok(How::Done);
     }
     let last = repository.last(watch)?;
@@ -520,6 +556,8 @@ fn files_of(
     let order = order
         .fixed("--first-parent")
         .fixed("--name-only")
+        .fixed("--no-renames")
+        .fixed(SUBMODULES_TOO)
         .fixed("--");
     let answer = repository.ask(order, watch)?;
     let names = answer.split(|byte| *byte == 0);

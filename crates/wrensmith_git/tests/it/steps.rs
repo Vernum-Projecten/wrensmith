@@ -227,6 +227,35 @@ pub(crate) fn rebase_with(game: &Game<'_>, list: &str) -> Answer {
     Ok(())
 }
 
+/// Moves three commits to another place. The one in the middle is a step of this kind and stops at a conflict.
+pub(crate) fn rebase_onto(game: &Game<'_>, what: &str) -> Answer {
+    game.git(&["switch", "--quiet", "--create", "other"])?;
+    game.write("one", "1\n")?;
+    game.save("First")?;
+    game.write("src/main.rs", "theirs\n")?;
+    game.write("two", "2\n")?;
+    game.save("Step")?;
+    game.write("three", "3\n")?;
+    game.save("Last")?;
+    game.git(&["switch", "--quiet", "main"])?;
+    game.write("src/main.rs", "ours\n")?;
+    game.save("Ours")?;
+    game.git(&["switch", "--quiet", "other"])?;
+    let numbers = game.git(&["log", "--reverse", "--format=%H", "-3"])?;
+    let whats = ["pick", what, "pick"];
+    let list = whats.iter().zip(numbers.lines());
+    let list: String = list
+        .flat_map(|(what, number)| [what, " ", number, "\n"])
+        .collect();
+    game.write(".git/my-list", list)?;
+    let editor = "sequence.editor=cp .git/my-list";
+    assert!(
+        game.git(&["-c", editor, "rebase", "--interactive", "main"])
+            .is_err()
+    );
+    Ok(())
+}
+
 /// Moves the next step to those that Git began, as right before a kill.
 fn begin_the_next(game: &Game<'_>) -> Answer {
     let (mut coming, mut done) = (lines(game, LIST)?, lines(game, DONE)?);

@@ -20,6 +20,7 @@ mod disks;
 // A hook ends the Git around it, and the shell of Git for Windows cannot do that.
 #[cfg(unix)]
 mod ended;
+mod gone;
 mod killed;
 mod left;
 mod locks;

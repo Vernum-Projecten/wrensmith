@@ -497,6 +497,9 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   - With `Problem::IsItDone` nobody knows whether the step is done. The state has that question too, as
     `unsure`. Show what the step does, its files and the commits `since` then, and give the answer of the
     person to `go_on_after`.
+  - With `Problem::HasChanges` in a rebase, changes are there that belong to no step. The person makes a commit of
+    them with `commit`, or throws them away. After that `go_on` asks about the step. While a step of Git waits for
+    its commit, `commit` answers with `Problem::GoingOn`, and `go_on` makes it.
   - With `Problem::StepsAreLost` no list has a step any more. The state has it as `lost`. Show both lists, and
     `stood_there` as what the list had when the rebase began. Offer `leave` first, and `go_on_without`.
   - `WentOn::ToTheEnd` names the commits that have no copy, with the reason when a list says it. Show them,

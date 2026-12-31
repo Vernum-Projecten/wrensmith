@@ -13,8 +13,8 @@ use crate::index::{Entry, PrivateIndex};
 use crate::names::{CommitId, RepoPath};
 use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
-use crate::run::{Order, Watch, Words};
-use crate::state::{Change, ChangedFile, GoingOn, InIndex, State};
+use crate::run::{Order, SUBMODULES_TOO, Watch, Words};
+use crate::state::{Change, ChangedFile, GoingOn, InIndex, State, step_waits};
 
 /// What a commit should be.
 #[derive(Clone, Debug)]
@@ -76,7 +76,8 @@ impl Repository {
     ///
     /// Returns a [`GitError`] when there is no commit. The files and the index are as they were, except for
     /// what a hook changed, and for files that were chosen in the middle of a merge. With
-    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours.
+    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours. With
+    /// [`Problem::GoingOn`] in a rebase the next commit is one of Git, and [`Repository::go_on`] makes it.
     pub fn commit(&self, new: &NewCommit, watch: &Watch<'_>) -> Result<Committed, GitError> {
         if new.message.trim().is_empty() {
             return Err(Problem::NoMessage.into());
@@ -89,6 +90,8 @@ impl Repository {
                 }
                 return self.commit_all(new, &state, watch);
             }
+            // The person can put commits of their own between two steps, and has to before Git goes on.
+            Some(GoingOn::Rebase { .. }) if new.replaces.is_none() && !step_waits(self) => {}
             Some(going_on @ (GoingOn::Rebase { .. } | GoingOn::Patches)) => {
                 return Err(Problem::GoingOn(going_on.clone()).into());
             }
@@ -189,14 +192,9 @@ impl Repository {
         self.person(watch)?;
         self.put_into_index(&entries, None, watch)?;
         let step = match state.going_on {
-            // Git writes it at a conflict of a rebase too.
-            Some(GoingOn::CherryPick | GoingOn::Rebase { .. }) => Some("CHERRY_PICK_HEAD"),
-            Some(GoingOn::Revert) => Some("REVERT_HEAD"),
+            Some(GoingOn::CherryPick) => self.commit_at(Word::fixed("CHERRY_PICK_HEAD"), watch)?,
+            Some(GoingOn::Revert) => self.commit_at(Word::fixed("REVERT_HEAD"), watch)?,
             _ => None,
-        };
-        let step = match step {
-            Some(name) => self.commit_at(Word::fixed(name), watch)?,
-            None => None,
         };
         // This is the index of the person, so it knows also what came in between.
         let made = self.make(commit_order(new), step.as_ref(), watch)?;
@@ -328,6 +326,7 @@ impl Repository {
     ) -> Result<Vec<RepoPath>, GitError> {
         let order = match old {
             Some(old) => Order::look(&["diff-tree", "-r", "-z", "--name-only", "--no-renames"])
+                .fixed(SUBMODULES_TOO)
                 .word(old.word()),
             None => Order::look(&["ls-tree", "-r", "-z", "--name-only"]),
         };

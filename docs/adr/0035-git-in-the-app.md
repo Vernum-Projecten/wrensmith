@@ -59,7 +59,9 @@ to sign in to GitHub and GitLab.
     between two steps of ours.
     - Files that are thrown away move into a folder of ours first, which is one step. Only then they are
       compared with the checkpoint, and what comes back takes a free place only. What somebody wrote in that
-      moment stays, or the app names the folder with it.
+      moment stays, or the app names the folder with it. Before the folder goes, the app compares the content
+      once more. Size and time say nothing there, because a program can write as much as before in the same
+      moment, and on a FAT disk that moment is two seconds long.
     - Our commit has a name of its own in the log of `HEAD` (`git reflog`). That says for certain whether it
       was made and which commit came before it. When that is another one than the person saw, the app takes its
       own commit away again.
@@ -111,6 +113,19 @@ to sign in to GitHub and GitLab.
       `git reset --hard` writes a line into the log, a FAT disk writes times that are up to two seconds old,
       and a clock can be wrong. Each of these made the app pass over a commit without a word. So after a
       commit in a terminal that solves a conflict, the app asks once.
+    - **Changes belong to a step of a rebase only while Git still has the message for them** (`MERGE_MSG`).
+      `git reset`, `git stash` and a commit remove it, and leave the list as it is. Git would then commit
+      whatever is staged with the message of the step, and note that as its copy. So the app names the files
+      first (`Problem::HasChanges`). The person commits them, also in the app, or throws them away, and then
+      comes the question about the step. `CHERRY_PICK_HEAD` says nothing here, because `git rebase` takes it
+      away. For a step that joins commits, `rebase-merge/amend` says nothing either, because Git writes it at
+      the conflict already.
+    - When such a step is made again, `exec true` stands before it in the list. Git throws its half message away
+      then. Otherwise it would lose the message of a commit that came since, and Git 2.34 would write a wrong one.
+    - **A project can hide a submodule** with `ignore = all`. Git then leaves it out of a comparison, and takes two
+      commits for the same one when only the version of a submodule differs. Each comparison of the app asks for
+      submodules with `--ignore-submodules=none`. A rebase that began in a terminal can leave such a commit out, and
+      the end names it.
     - **The app never makes a step that no list names.** Git takes a step out of `git-rebase-todo` first and
       adds it to `done` after that, so a kill in between leaves it in neither. The count in `rebase-merge/end`
       tells it. The app stops (`Problem::StepsAreLost`), shows both lists, and offers to leave the rebase, which
@@ -147,7 +162,9 @@ to sign in to GitHub and GitLab.
       offers to remove it when the Git that made it is gone. Our commands set `core.lockfilePid`, so a Git that
       knows it (2.54 does, and 2.34 does not) writes its number beside the lock. Without that number, the offer
       comes only when the lock is older than a minute and no Git runs on this computer, as Git itself advises.
-      The app cannot see a Git on another computer or in a virtual machine, so the question says that.
+      The app cannot see a Git on another computer or in a virtual machine, so the question says that. After the
+      yes it moves the file away in one step, and then looks at its content and asks again who holds it. When it
+      is another one, it goes back.
     - A normal end of the app waits for a step that would leave files of two versions. When the app is killed
       in a switch, both kinds of files stay, and the app shows them as changes.
 
