@@ -5,14 +5,13 @@
 //! settings of this user. `packaging/linux/play.sh` starts it. It takes the folder in which the project comes.
 
 use std::error::Error;
-use std::path::PathBuf;
 
 use wrensmith_project::create::{NewProject, ProjectName, templates};
 use wrensmith_project::settings::{SettingsFiles, Shortcut};
 use wrensmith_project::{Build, Folders, Surroundings};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let parent = PathBuf::from(std::env::args_os().nth(1).ok_or("no folder")?);
+    let parent = std::path::absolute(std::env::args_os().nth(1).ok_or("no folder")?)?;
     let templates = templates()?;
     let template = templates.iter().find(|one| one.id() == "empty-3d");
     NewProject {

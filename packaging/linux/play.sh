@@ -10,7 +10,7 @@ set -euo pipefail
 if [[ -z "${PLAY_INSIDE:-}" ]]; then
   PLAY_INSIDE=1 exec xvfb-run -a -s "-screen 0 1280x800x24" "$0" "$@"
 fi
-pictures="$1" project="$2/played"
+pictures="$1" project="$(cd "$2" && pwd)/played"
 shift 2
 fail() { import -window root "$pictures/play-failed.png" || true; echo "error: $*" >&2; exit 1; }
 windows() { xdotool search --onlyvisible --name '.' 2> /dev/null | sort -u || true; }
