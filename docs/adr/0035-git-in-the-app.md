@@ -137,8 +137,9 @@ to sign in to GitHub and GitLab.
     - The person can make a commit of their own in between. For a pick and a revert, `git commit` would take that
       for the end of the step. So the app takes `CHERRY_PICK_HEAD` or `REVERT_HEAD` away for that moment.
     - Git leaves out each line of a message that begins with `#` when it goes on after a conflict, and stops when
-      nothing is left, as with "#123 repair". Then the app makes the commit first, with the message of the
-      step (`git commit --reuse-message --cleanup=whitespace`).
+      nothing is left, as with "#123 repair". Then the app makes the commit first, with the whole
+      message (`git commit --cleanup=whitespace`). For a rebase that is the message of the step, and for a pick
+      and a revert the one in `MERGE_MSG`, without the names of the files that Git adds below it.
     - When such a step is made again, `exec true` stands before it in the list. Git throws its half message away
       then. Otherwise it would lose the message of a commit that came since, and Git 2.34 would write a wrong one.
     - **A project can hide a submodule** with `ignore = all`. Git then leaves it out of a comparison, and takes two

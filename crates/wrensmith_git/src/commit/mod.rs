@@ -14,6 +14,7 @@ mod log;
 mod make;
 mod marks;
 mod person;
+mod proposed;
 
 pub(crate) use chosen::{check, whole};
 pub(crate) use log::commits_of_the_app;

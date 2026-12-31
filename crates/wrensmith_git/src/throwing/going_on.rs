@@ -261,6 +261,12 @@ impl Repository {
                 {
                     self.commit_step(&commit, false, watch)?;
                 }
+                if matches!(state.going_on, Some(GoingOn::CherryPick | GoingOn::Revert))
+                    && self.commit_whole_message(watch)?
+                    && what_goes_on(self, watch)?.is_none()
+                {
+                    return Ok(WentOn::ToTheEnd(Vec::new()));
+                }
                 ("--continue", None)
             }
             // This one asks for a new commit, and has another word when there is none.

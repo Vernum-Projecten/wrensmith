@@ -221,6 +221,7 @@ fn a_message_with_the_sign_of_a_comment_stays() -> Answer {
             &["rebase", "--signoff", "main"],
             &["rebase", "--apply", "main"],
             &["cherry-pick", "main~1..other"],
+            &["cherry-pick", "-x", "other~1"],
         ] {
             // Only the lists of Git take a commit without a message.
             if message.is_empty() && words != ["rebase", "main"] {
@@ -237,8 +238,12 @@ fn a_message_with_the_sign_of_a_comment_stays() -> Answer {
             game.git(&["add", "--all"])?;
             assert_eq!(go_on(&game.open()?)?, WentOn::ToTheEnd(vec![]));
             let made = made_two(&game)?;
-            assert!(made.starts_with(&format!("Bea: {message}")), "{made}");
+            assert!(
+                made.starts_with(format!("Bea: {message}").trim_end()),
+                "{made}"
+            );
             assert_eq!(made.contains("Signed-off-by"), words.contains(&"--signoff"));
+            assert_eq!(made.contains("cherry picked from"), words.contains(&"-x"));
         }
     }
     Ok(())

@@ -146,7 +146,9 @@ mod on_macos {
     fn an_app_that_hangs_does_not_hold_up_the_start_for_ever() -> Answer {
         let app = App::new()?;
         let mut setup = app.setup();
-        setup.app = app.program("Wrensmith", "exec sleep 1000")?;
+        // Only the start hangs. A guard that hangs would stay behind after the test.
+        let hangs = "[ \"$1\" = --wrensmith-becomes-program ] && exec sleep 1000";
+        setup.app = app.program("Wrensmith", &format!("{hangs}\n{WAITS_FOR_THE_APP}"))?;
         setup.start_limit = Duration::from_secs(1);
         let programs = Programs::open(setup)?;
         let started = programs.start(app.start("/usr/bin/true")?);

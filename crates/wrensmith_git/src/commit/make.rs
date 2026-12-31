@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::collections::BTreeSet;
-use std::fs;
 
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
@@ -62,9 +61,6 @@ pub struct LastCommit {
     /// Whether a branch on a server has it already. Others can have built on it then.
     pub is_on_a_server: bool,
 }
-
-/// A message that Git proposes is short. More than this is no message.
-const LONGEST_MESSAGE: u64 = 1024 * 1024;
 
 impl Repository {
     /// Makes a commit from what the person chose.
@@ -420,27 +416,6 @@ impl Repository {
             message: message.trim_end().into(),
             is_on_a_server,
         })
-    }
-
-    /// Returns the message that Git proposes for the commit that ends a merge, or nothing.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Problem::Files`] when the file with it cannot be read.
-    pub fn proposed_message(&self) -> Result<Option<Foreign<String>>, GitError> {
-        let file = self.inside().join("MERGE_MSG");
-        match fs::metadata(&file) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
-            Ok(file) if file.len() > LONGEST_MESSAGE => return Ok(None),
-            Ok(_) => {}
-        }
-        let text = fs::read(&file)?;
-        let text = String::from_utf8_lossy(&text);
-        // Git adds the names of the files with a conflict as a comment.
-        let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with('#')).collect();
-        let text = lines.join("\n").trim().to_owned();
-        Ok((!text.is_empty()).then(|| text.into()))
     }
 }
 
