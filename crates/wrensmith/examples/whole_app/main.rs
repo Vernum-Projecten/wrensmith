@@ -13,6 +13,8 @@
 )]
 #![expect(clippy::print_stderr, reason = "a failed check says what went wrong")]
 
+#[cfg(windows)]
+mod hands;
 mod home;
 mod later;
 mod place;
@@ -83,6 +85,8 @@ fn check() -> Checked {
 
     place::check(&home)?;
     later::check(&home, PROJECT)?;
+    #[cfg(windows)]
+    hands::use_the_menus(&home, PROJECT)?;
 
     #[cfg(windows)]
     windows_can_end_it(&home)?;
