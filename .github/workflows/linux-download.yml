@@ -197,7 +197,7 @@ jobs:
       - name: Tools that look at a window, and a driver
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: display driver window
+          lists: display driver window manager
       - name: Install, open a new project and play it
         run: |
           set -euo pipefail

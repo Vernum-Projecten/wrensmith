@@ -4,7 +4,7 @@
 # Opens a new project in the installed app, trusts it, and plays it, all with the keys as a person can.
 #   play.sh <folder for the pictures> <folder with the project "played"> <program> [<argument>...]
 # crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
-# It needs xvfb, xdotool and imagemagick, a driver for Vulkan, Rust, and what a game of Bevy needs to build.
+# It needs xvfb, openbox, wmctrl, xdotool and imagemagick, a driver for Vulkan, Rust, and what a game of Bevy needs to build.
 set -euo pipefail
 
 if [[ -z "${PLAY_INSIDE:-}" ]]; then
@@ -18,15 +18,17 @@ picture() { import -window root "$pictures/play-$1.png"; }
 press() { # <window> <key>...
   local window="$1" key
   shift
-  xdotool windowfocus --sync "$window"
+  xdotool windowactivate --sync "$window"
   for key in "$@"; do xdotool key --clearmodifiers "$key"; sleep 1; done
 }
 
 [[ -f "$project/Cargo.toml" ]] || { echo "error: there is no project in $project" >&2; exit 1; }
 before="$(cd "$project" && find . -type f | sort)"
+openbox &
+manager=$!
 "$@" "$project" &
 app=$!
-trap 'kill "$app" 2> /dev/null && wait "$app" || true' EXIT
+trap 'kill "$app" 2> /dev/null && wait "$app" || true; kill "$manager" 2> /dev/null || true' EXIT
 
 for _ in $(seq 60); do
   kill -0 "$app" 2> /dev/null || fail "the app ended"
@@ -42,7 +44,10 @@ picture question
 press "$window" Tab Tab Return
 sleep 15
 picture trusted
-window="$(xdotool search --onlyvisible --class wrensmith | tail -1)"
+wmctrl -l -G -x
+# The project has a window of its own, and the manager gave it the keyboard.
+window="$(xdotool getactivewindow)"
+echo "the keys go to $window, $(xdotool getwindowname "$window")"
 known="$(windows)"
 game=""
 for minute in $(seq 40); do
@@ -65,12 +70,13 @@ import -window "$game" "$pictures/play-game-alone.png"
 colours="$(identify -format %k "$pictures/play-game-alone.png")"
 [[ "$colours" -gt 100 ]] || fail "the game shows nothing, only $colours colours"
 # As a click on the cross. The processor draws, so an answer can take a while.
-xdotool windowquit "$game"
-for _ in $(seq 60); do
+wmctrl -i -c "$game"
+for second in $(seq 60); do
   pgrep -x played > /dev/null || break
   sleep 1
 done
 if pgrep -x played > /dev/null; then fail "the game does not end"; fi
+echo "the game ended in second $second"
 sleep 5
 kill -0 "$app" 2> /dev/null || fail "the app ended with the game"
 picture after
