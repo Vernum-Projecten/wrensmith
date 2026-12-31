@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Takes old builds out of the folder target/debug before a job saves it, so that the cache does not grow (ADR 0029).
-#   keep-used.sh "<what Cargo built>"...   such as "test --no-run --workspace". Keep only what these use
+#   keep-used.sh lint|test|engine|bevy     keep only what this job of ci.yml uses, and build what is not there yet
 #   keep-used.sh --self-test
 # Cargo names every file of a build, also those that were there already:
 # https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages
@@ -32,13 +32,13 @@ folders() {
 
 keep() {
   local builds=target/debug/build work number=0 what build old=0
-  [[ -d "$builds" ]] || fail "$builds is not there"
   # Beside the target folder, so that moving costs nothing. The computer is gone after the job.
   work="$(mktemp -d ./old-builds-XXXXXX)"
   for what in "$@"; do
     number=$((number + 1))
     messages "$what" > "$work/$number.json" 2> "$work/log" || { cat "$work/log" >&2; fail "cargo $what"; }
   done
+  [[ -d "$builds" ]] || fail "$builds is not there"
   folders "$work"/*.json > "$work/used"
   (cd "$builds" && find . -mindepth 2 -maxdepth 2 -type d) | sed 's#^\./##' | { grep -E '/[0-9a-f]{16}$' || true; } | sort > "$work/there"
   if [[ ! -s "$work/used" || ! -s "$work/there" ]]; then
@@ -51,6 +51,32 @@ keep() {
     old=$((old + 1))
   done < <(comm -13 "$work/used" "$work/there")
   echo "$old old builds are gone, and $(wc -l < "$work/used" | tr -d ' ') are in use"
+}
+
+# job <name>   says what Cargo builds in a job
+job() {
+  local oldest
+  case "$1" in
+    lint)
+      echo "clippy --workspace --exclude wrensmith_engine --all-targets -- -D warnings"
+      echo "doc --workspace --exclude wrensmith_engine --no-deps"
+      # The job looks at the oldest Rust of a game only on Linux.
+      if [[ "$(uname)" = Linux ]]; then
+        oldest="$(cargo metadata --no-deps --format-version 1 |
+          jq -er '.packages[] | select(.name == "wrensmith_loader") | .rust_version')" || return 1
+        rustup toolchain install "$oldest" --profile minimal >&2 || return 1
+        echo "+$oldest check -p wrensmith_loader -p wrensmith_bsn"
+      fi
+      ;;
+    test) echo "test --no-run --workspace --exclude wrensmith_engine" ;;
+    engine)
+      echo "clippy -p wrensmith_engine --all-targets -- -D warnings"
+      echo "test --no-run -p wrensmith_engine"
+      echo "doc -p wrensmith_engine --no-deps"
+      ;;
+    bevy) printf '%s\n' "test --no-run" build ;;
+    *) fail "there is no job $1" ;;
+  esac
 }
 
 self_test() {
@@ -83,6 +109,13 @@ self_test() {
 
 case "${1:-}" in
   --self-test) self_test ;;
-  "" | -*) echo 'usage: keep-used.sh "<what Cargo built>"... | --self-test' >&2; exit 2 ;;
-  *) keep "$@" ;;
+  "" | -*) echo 'usage: keep-used.sh lint|test|engine|bevy | --self-test' >&2; exit 2 ;;
+  *)
+    cd "$(dirname "$0")/../.."
+    commands="$(job "$1")"
+    if [[ "$1" = bevy ]]; then cd tools/bevy-values; fi
+    built=()
+    while IFS= read -r line; do built+=("$line"); done <<< "$commands"
+    keep ${built[@]+"${built[@]}"}
+    ;;
 esac

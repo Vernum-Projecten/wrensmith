@@ -19,6 +19,13 @@ on:
         description: The version of the release, or 0.0.N for a test.
         type: string
         required: true
+    # Any job of a run can put another artifact in the place of one with a name. Its number then changes too, so each
+    # job here takes the number from the job that made it:
+    # https://github.com/actions/upload-artifact/blob/v7.0.2/README.md#overwriting-an-artifact
+    outputs:
+      artifact:
+        description: The number of the artifact with the packages.
+        value: ${{ jobs.package.outputs.artifact }}
 
 permissions: {}
 
@@ -33,6 +40,8 @@ jobs:
       # The C library of Microsoft goes into the programs:
       # https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,6 +77,7 @@ jobs:
         shell: pwsh
         run: packaging\windows\check-dlls.ps1 programs\wrensmith.exe programs\wrensmith_engine.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: windows-programs
           path: programs
@@ -82,6 +92,8 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +107,7 @@ jobs:
         run: packaging/source.sh "$COMMIT" "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-programs
+          artifact-ids: ${{ needs.build.outputs.artifact }}
           path: programs
       - name: Version
         id: version
@@ -112,6 +124,7 @@ jobs:
           packaging\windows\tools.ps1 C:\wix
           packaging\windows\package.ps1 programs made C:\wix $env:VERSION
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: artifact
         with:
           name: windows-download
           path: made/*.msi
@@ -139,7 +152,7 @@ jobs:
         run: packaging/source.sh "$COMMIT" "$VERSION"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-download
+          artifact-ids: ${{ needs.package.outputs.artifact }}
           path: made
       # The small programs of the test are built here.
       - name: Toolchain
@@ -203,7 +216,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: windows-download
+          artifact-ids: ${{ needs.package.outputs.artifact }}
           path: made
       # Everybody can read the proof for good, so a file of a test has a name that says so.
       - name: Hashes

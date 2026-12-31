@@ -4,6 +4,7 @@
 # Says what a change can break: prints rust=true or false for the app, bevy=true or false for
 # our list of what Bevy has, and engine=true or false for the engine.
 #   changed.sh <base> <head>  compare two commits
+#   changed.sh --builds <base> <head>   print true when the saved builds can get another name, else false
 #   changed.sh --self-test    prove the answers
 # Only files that are known to be harmless skip the Rust checks. Anything new or
 # unknown runs them. No specification governs this: our own design.
@@ -38,6 +39,16 @@ decide() {
   if [[ "$engine" = 1 ]]; then echo "engine=true"; else echo "engine=false"; fi
 }
 
+# What gives a saved build its name: https://github.com/Swatinem/rust-cache/blob/v2.9.3/README.md#cache-details
+# The variables of a job count too, and they are in ci.yml.
+builds() {
+  if grep -qE '(^|/)(Cargo\.(toml|lock)|rust-toolchain(\.toml)?|\.cargo/config\.toml)$|^\.github/workflows/ci\.yml$'; then
+    echo true
+  else
+    echo false
+  fi
+}
+
 if [[ "${1:-}" = "--self-test" ]]; then
   expect() {
     local rust="$1" bevy="$2" engine="$3" got want
@@ -62,7 +73,19 @@ if [[ "${1:-}" = "--self-test" ]]; then
   expect true true true something/new.txt
   [[ "$(decide < /dev/null)" = "$(printf 'rust=true\nbevy=true\nengine=true')" ]] ||
     { echo "self-test: no files" >&2; exit 1; }
+  for file in Cargo.lock crates/wrensmith/Cargo.toml tools/bevy-values/Cargo.lock rust-toolchain.toml .cargo/config.toml .github/workflows/ci.yml; do
+    [[ "$(printf 'README.md\n%s\n' "$file" | builds)" = true ]] || { echo "self-test: $file changes no build" >&2; exit 1; }
+  done
+  [[ "$(printf '%s\n' crates/wrensmith/src/lib.rs docs/Cargo.toml.md .github/workflows/night.yml | builds)" = false ]] ||
+    { echo "self-test: code changes the saved builds" >&2; exit 1; }
   echo "changed: self-test passed"
+  exit 0
+fi
+
+if [[ "${1:-}" = "--builds" ]]; then
+  # In a variable, because grep stops at the first one and git then fails.
+  files="$(git diff --name-only "${2:?usage: changed.sh --builds <base> <head>}...${3:?}")"
+  builds <<< "$files"
   exit 0
 fi
 
