@@ -31,6 +31,7 @@ tracing.workspace = true
 unicode-width.workspace = true
 wrensmith_process.workspace = true
 wrensmith_ui_open.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

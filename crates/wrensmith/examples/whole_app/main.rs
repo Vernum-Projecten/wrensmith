@@ -279,11 +279,11 @@ impl App {
     fn end_with_project(&mut self) -> Checked {
         #[cfg(windows)]
         {
-            let start = std::time::Instant::now();
+            let start = Instant::now();
             while self.0.try_wait()?.is_none() && start.elapsed() < LIMIT {
                 // Between two windows there can be none.
                 self.close_window()?;
-                std::thread::sleep(Duration::from_secs(1));
+                thread::sleep(Duration::from_secs(1));
             }
             let ended = wait(&mut self.0, "the end with a project")?;
             demand(ended, "the app ended with an error")

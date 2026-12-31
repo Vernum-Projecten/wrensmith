@@ -119,7 +119,8 @@ impl TerminalPanel {
             }
             #[cfg(target_os = "linux")]
             MouseButton::Middle => {
-                self.paste(cx.read_from_primary().and_then(|item| item.text()));
+                let text = cx.read_from_primary().and_then(|item| item.text());
+                self.paste(text, cx);
             }
             _ => {}
         }

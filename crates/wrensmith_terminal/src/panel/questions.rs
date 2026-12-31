@@ -50,7 +50,10 @@ impl TerminalPanel {
                         agreed: true,
                     };
                     // NOTE: a terminal that was closed gets no text.
-                    drop(this.update(cx, |this, _| this.send(command)));
+                    drop(this.update(cx, |this, cx| {
+                        this.reader.wrote(&whole, cx);
+                        this.send(command);
+                    }));
                     true
                 })
         });

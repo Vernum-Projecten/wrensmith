@@ -1614,6 +1614,39 @@ Read on 30 December 2026.
   maximize dimmed.
   <https://developer.apple.com/design/human-interface-guidelines/settings>
 
+### What a screen reader says in a terminal
+
+Read on 2026-12-31. The source of each program is that of its main branch on that day.
+
+| Terminal | How it finds what is new | Typed text | Pasted text |
+| --- | --- | --- | --- |
+| [xterm.js](https://github.com/xtermjs/xterm.js/blob/master/src/browser/AccessibilityManager.ts), in VS Code | Each sign that the program writes, up to 20 lines | Left out while the output equals the keys | Said |
+| [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/TerminalControl/TermControlAutomationPeer.cpp) | Each text that the program writes | Left out while the output equals the keys | Said |
+| [Alacritty](https://github.com/alacritty/alacritty/issues/5933) | Has no support for screen readers | | |
+
+- We compare the screen with the one before, as NVDA does for a terminal that it knows. A tool that draws
+  its screen again and again would otherwise be read out each time.
+  <https://github.com/nvaccess/nvda/blob/master/source/NVDAObjects/behaviors.py>
+- GPUI has no live region of its own. `LiveRegion` of GPUI Kit has one. The same text again is silent there, and a
+  new ID is said again. <https://gpui-kit.com/docs/accessibility/>
+- AccessKit makes an announcement of it on macOS and Linux, and the event `LiveRegionChanged` on Windows. Read in
+  the source of `accesskit_macos` 0.27.3, `accesskit_atspi_common` 0.21.2 and `accesskit_windows` 0.35.3.
+- `zeroize` 1.9.2 wipes memory. A text that grows leaves its old bytes behind, so we move it ourselves.
+  <https://docs.rs/zeroize/1.9.2/zeroize/>
+
+Heard at GitHub, from the logs of the real programs. Nobody listened to VoiceOver or Narrator yet.
+
+- **Orca** 46.1 on Ubuntu 24.04 and the one of Ubuntu 26.04 say what is new in a focused terminal by themselves.
+  With an announcement they say it twice.
+  <https://gitlab.gnome.org/GNOME/orca/-/blob/main/src/orca/scripts/terminal/script.py>
+- AccessKit compares the whole text from both ends. So a screen that scrolls is new from its first line, and Orca
+  reads all of it.
+- **NVDA** 2026.3.3 says our announcements. It does not say typed keys with its default setting "Only in edit
+  controls", because AccessKit reports the role `Terminal` as read-only. With the role of a text field it said
+  a hidden word letter by letter. So we keep the role of a terminal. With its setting "Always" it says typed
+  keys in our terminal too, and a hidden word with them.
+  <https://github.com/nvaccess/nvda/blob/release-2026.3.3/source/speech/speech.py>
+
 ## Languages
 
 Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>

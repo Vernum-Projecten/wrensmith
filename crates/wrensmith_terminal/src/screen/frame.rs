@@ -94,12 +94,18 @@ pub(crate) struct Frame {
     pub(crate) rows: Vec<Row>,
     /// `None` while the cursor is hidden or outside the part that is shown.
     pub(crate) cursor: Option<Cursor>,
+    /// The line of the cursor is full. The next sign begins a new one, and not at the cursor.
+    pub(crate) is_line_full: bool,
     pub(crate) links: Vec<Address>,
     pub(crate) ground: Rgb,
     pub(crate) modes: Modes,
     /// How many lines are above and below the part that is shown.
     pub(crate) above: usize,
     pub(crate) below: usize,
+    /// How many lines left the screen at its top since the start, also those that are not kept.
+    pub(crate) passed: usize,
+    /// How often the program cleared the screen since the start.
+    pub(crate) cleared: usize,
     pub(crate) has_selection: bool,
     /// The person is selecting with the keyboard.
     pub(crate) is_marking: bool,
