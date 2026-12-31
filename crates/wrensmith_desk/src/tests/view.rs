@@ -9,12 +9,14 @@ use std::time::Duration;
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
+    Event, ForgetScene, HandleSpace, ListSteps, LoadScene, MoveThings, PathInProject, Position,
     ReasonCode, Redo, Refusal, SceneAuthor, SceneChanges, SceneEdit, ThingMove, ThingNumber, Undo,
 };
+use wrensmith_scene::Broken;
 
 use super::engine::{FakeEngine, Manner};
 use super::{App, LONG, Outcome, Place, command, scene, wait};
+use crate::questions::travel;
 use crate::{DeskError, News, Unsaved};
 
 const TEXT: &str = "#Door // of oak\nTransform\n--\n#Wall Transform\n";
@@ -356,18 +358,32 @@ fn a_refused_scene_is_named_also_when_another_one_is_in_front() -> Outcome {
     Ok(())
 }
 
+/// No list of steps should ever do this, so the broken step comes from the test.
 #[test]
-fn a_scene_goes_again_when_nobody_knows_what_changed() -> Outcome {
+fn a_scene_goes_again_when_the_list_of_undo_is_broken() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let engine = FakeEngine::start(Manner::Good)?;
     app.project.draw_with(Some(Arc::clone(&engine.app)));
     engine.wait_for(Some(TEXT))?;
     let whole = engine.look(|copy| copy.whole);
-    app.look(|room| room.view.show_again(&scene()));
+    while app.news.now().is_some() {}
+    let refused = app.look(|room| travel(room, &scene(), |_| Err(Broken)));
+    let Err(Refusal::EditRefused { reason, .. }) = refused else {
+        return Err(format!("{refused:?}").into());
+    };
+    let lost = Some(ReasonCode::UndoLost);
+    assert_eq!(reason.map(|reason| reason.code), lost);
     wait("the whole scene", || {
         Ok(engine.look(|copy| copy.whole) == whole + 1)
-    })
+    })?;
+    let news: Vec<News> = std::iter::from_fn(|| app.news.now()).collect();
+    let everything = SceneChanges::everything();
+    let is_told = |news: &News| matches!(news, News::Event(Event::SceneChanged { changes, .. }) if *changes == everything);
+    assert!(news.iter().any(is_told), "{news:?}");
+    let is_lost = |news: &News| matches!(news, News::Event(Event::Problem { reason: Some(reason), .. }) if Some(reason.code) == lost);
+    assert!(news.iter().any(is_lost), "{news:?}");
+    Ok(())
 }
 
 /// Holds the engine up until `work` is done, so that nothing is answered in between.

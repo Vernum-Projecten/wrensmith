@@ -9,6 +9,9 @@ mod moving;
 mod reading;
 mod words;
 
+#[cfg(test)]
+pub(crate) use edits::travel;
+
 use std::collections::VecDeque;
 
 use wrensmith_link::message::{

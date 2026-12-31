@@ -153,7 +153,7 @@ fn view_has_to_run(edit: usize) -> Refusal {
 }
 
 /// Goes back or on in the list of undo of a scene.
-pub(super) fn travel(
+pub(crate) fn travel(
     room: &mut Room,
     path: &PathInProject,
     go: impl FnOnce(&mut OpenScene) -> Result<Option<Done>, Broken>,
