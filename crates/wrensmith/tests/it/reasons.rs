@@ -148,13 +148,13 @@ const SPEAKS_ON_A_WORD: &str = "#!/bin/sh
 case \"$*\" in
   *build*)
     while [ ! -e \"$(dirname \"$0\")/go\" ]; do /bin/sleep 0.1; done
-    echo 'Blocking waiting for file lock on build directory' >&2
+    echo 'The server does not answer yet' >&2
     while :; do /bin/sleep 1; done ;;
   *) echo 'cargo 1.101.0' ;;
 esac
 ";
 
-/// Cargo can say why it waits, and then no step of the build follows for a long time.
+/// Words that are no step of the build tell the page nothing by themselves, and the next step can take long.
 #[cfg(unix)]
 #[gpui_kit::test]
 fn the_words_of_cargo_show_without_another_step(cx: &mut TestAppContext) {
