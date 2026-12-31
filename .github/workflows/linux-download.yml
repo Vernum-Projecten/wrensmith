@@ -68,15 +68,13 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: package
-      - name: Tools
-        run: |
-          set -euo pipefail
-          packaging/linux/tools.sh "$RUNNER_TEMP/appimage" >> "$GITHUB_ENV"
       - name: Package
         run: |
           set -euo pipefail
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
+          tools="$(packaging/linux/tools.sh "$RUNNER_TEMP/appimage")"
+          while read -r one; do export "${one?}"; done <<< "$tools"
           packaging/linux/package.sh programs made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -122,6 +120,8 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           packaging/linux/try.sh pictures/appimage.png made/*.AppImage
           sudo apt-get install -y --no-install-recommends ./made/*.deb
+          # The app asks the same to know that it came as our .deb.
+          dpkg-query --search /usr/lib/wrensmith/deb-package
           packaging/linux/try.sh pictures/deb.png wrensmith
           [ -f /usr/share/doc/wrensmith/licences/index.html ]
           sudo apt-get remove -y wrensmith

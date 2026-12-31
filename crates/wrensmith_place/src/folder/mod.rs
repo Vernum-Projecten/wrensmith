@@ -3,6 +3,8 @@
 
 //! An open folder, and what is done from it.
 
+pub mod app;
+
 use std::ffi::OsString;
 use std::io;
 use std::path::{Component, Path};
