@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Installs packages of Ubuntu, also when its servers are slow. A job reads them from the cache of GitHub, and only a new list
+# needs the network. packages.sh says why this is as safe as a download.
+# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+name: Packages of Ubuntu
+description: Installs the packages of the named lists, from what an earlier run kept or from the servers of Ubuntu.
+
+inputs:
+  lists:
+    description: Names of files in the folder "lists", with a space between them.
+    required: true
+  keep:
+    description: Whether to use the cache of GitHub. A release takes everything from Ubuntu.
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: What the job needs
+      id: wanted
+      shell: bash
+      env:
+        LISTS: ${{ inputs.lists }}
+        HERE: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        packages="$("$HERE/packages.sh" read "$LISTS")"
+        hash="$(cat "$HERE/packages.sh" <(echo "$packages") | sha256sum | cut -c1-16)"
+        {
+          echo "packages=${packages//$'\n'/ }"
+          echo "key=ubuntu-packages-$ImageOS-$RUNNER_ARCH-$hash"
+          echo "image=$ImageVersion"
+        } >> "$GITHUB_OUTPUT"
+    # The newest one of this image, or else of an older one. When apt cannot use that, it comes from Ubuntu again.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.keep == 'true'
+      with:
+        path: /var/tmp/ubuntu-packages
+        key: ${{ steps.wanted.outputs.key }}-${{ steps.wanted.outputs.image }}-${{ github.run_id }}
+        restore-keys: |
+          ${{ steps.wanted.outputs.key }}-${{ steps.wanted.outputs.image }}-
+          ${{ steps.wanted.outputs.key }}-
+    - name: Install
+      id: install
+      shell: bash
+      env:
+        PACKAGES: ${{ steps.wanted.outputs.packages }}
+        HERE: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        xargs "$HERE/packages.sh" install /var/tmp/ubuntu-packages <<< "$PACKAGES"
+    # Only main keeps something, as with the libraries of Rust. A pull request can never write where main reads.
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.keep == 'true' && steps.install.outputs.fetched == 'true' && github.ref == 'refs/heads/main'
+      with:
+        path: /var/tmp/ubuntu-packages
+        key: ${{ steps.wanted.outputs.key }}-${{ steps.wanted.outputs.image }}-${{ github.run_id }}

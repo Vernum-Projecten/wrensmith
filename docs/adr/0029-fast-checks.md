@@ -33,6 +33,9 @@ slow one. The saved libraries took 5.5 GB of the 10 GB that are free.
    performance, and long tests with random input. A failure there opens an issue, and is
    fixed before new work.
 6. **Compiled libraries are saved** by `main` and reused by pull requests.
+7. **Packages of Ubuntu are saved too**, with the signed lists of Ubuntu beside them, so a job needs its servers only for a new
+   list of packages. `.github/actions/ubuntu-packages` makes a small mirror of both, and apt checks the signature and each hash every
+   time. When it has to fetch, a server that is too slow is left after two minutes. A release fetches everything itself.
 
 Three systems and strict lints stay. Speed never comes from checking less of what the change
 touches.

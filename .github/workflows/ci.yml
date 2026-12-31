@@ -157,6 +157,8 @@ jobs:
           bash scripts/gh/labels.sh --self-test
           bash scripts/gh/rel.sh --self-test
           bash scripts/gh/uncovered.sh --self-test
+      - name: Packages of Ubuntu
+        run: .github/actions/ubuntu-packages/packages.sh --self-test
       - name: What a release has to know
         run: |
           set -euo pipefail
@@ -167,12 +169,12 @@ jobs:
           packaging/windows/compiler/tag.sh --self-test
           scripts/gh/tell.sh --self-test
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
+      - name: Tools of a Linux desktop
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: desktop
       - name: What a Linux desktop shows about the app
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
-          packaging/linux/check.sh
+        run: packaging/linux/check.sh
 
   # A pull request that cannot break the Rust code skips the Rust jobs. Every other
   # run does everything (ADR 0029).
@@ -230,12 +232,9 @@ jobs:
           persist-credentials: false
       - name: Libraries for windows on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -291,14 +290,9 @@ jobs:
           persist-credentials: false
       - name: Libraries for windows on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
-            libssl-dev libzstd-dev libasound2-dev \
-            xvfb libvulkan1 mesa-vulkan-drivers \
-            fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: app display driver fonts
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -367,6 +361,11 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
+      - name: Tools that make disks on Linux
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: disks
       # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep,
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
@@ -374,9 +373,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get install -y --no-install-recommends dosfstools exfatprogs e2fsprogs
-          fi
           cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
             --no-fail-fast -E 'test(/^disks::/)'
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
@@ -410,10 +406,9 @@ jobs:
           persist-credentials: false
       - name: A driver that draws without a graphics card on Linux
         if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: driver
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -501,12 +496,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Libraries of Bevy on Linux
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev \
-            libvulkan1 mesa-vulkan-drivers
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: bevy driver
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
