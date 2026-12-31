@@ -20,7 +20,7 @@ fn make(kind: Kind) -> Result<(Disk, tempfile::TempDir), Box<dyn std::error::Err
     let around = tempfile::tempdir()?;
     let at = around.path().join("disk");
     Ok((
-        Disk::make(kind, &around.path().join("one.dmg"), &at)?,
+        Disk::make(kind, 40, &around.path().join("one.dmg"), &at)?,
         around,
     ))
 }
@@ -124,7 +124,7 @@ impl Two {
         write(&source.join("wrensmith.toml"), id)?;
         copy_whole(&source, &disk.at.join(at))?;
         let place = around.path().join("place of the other");
-        let other = Disk::make(kind, &around.path().join("two.dmg"), &place)?;
+        let other = Disk::make(kind, 40, &around.path().join("two.dmg"), &place)?;
         copy_whole(&source, &other.at.join(at))?;
         other.take_away()?;
         let folders = Folders::inside(&around.path().join("app"), Build::Release);
