@@ -4,7 +4,7 @@
 # Opens a new project in the installed app, trusts it, and plays it, all with the keys as a person can.
 #   play.sh <folder for the pictures> <folder with the project "played"> <program> [<argument>...]
 # crates/wrensmith_project/examples/new_project.rs makes the project, and gives "Run the game" the key F5.
-# It needs xvfb, openbox, wmctrl, xdotool and imagemagick, a driver for Vulkan, Rust, and what a game of Bevy needs to build.
+# It needs xvfb, openbox, xdotool and imagemagick, a driver for Vulkan, Rust, and what a game of Bevy needs to build.
 set -euo pipefail
 
 if [[ -z "${PLAY_INSIDE:-}" ]]; then
@@ -44,7 +44,7 @@ picture question
 press "$window" Tab Tab Return
 sleep 15
 picture trusted
-wmctrl -l -G -x
+for one in $(windows); do echo "window $one: $(xdotool getwindowname "$one")"; done
 # The project has a window of its own, and the manager gave it the keyboard.
 window="$(xdotool getactivewindow)"
 echo "the keys go to $window, $(xdotool getwindowname "$window")"
@@ -69,8 +69,8 @@ xdotool getwindowname "$game" > /dev/null 2>&1 || fail "the game ended by itself
 import -window "$game" "$pictures/play-game-alone.png"
 colours="$(identify -format %k "$pictures/play-game-alone.png")"
 [[ "$colours" -gt 100 ]] || fail "the game shows nothing, only $colours colours"
-# As a click on the cross. The processor draws, so an answer can take a while.
-wmctrl -i -c "$game"
+# The processor draws, so an answer can take a while.
+press "$game" alt+F4
 for second in $(seq 60); do
   pgrep -x played > /dev/null || break
   sleep 1
