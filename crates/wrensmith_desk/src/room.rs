@@ -161,14 +161,10 @@ impl Room {
     /// Does what can be done now.
     pub(crate) fn work(&mut self) {
         self.work_with_the_disk();
-        self.answer_questions();
         loop {
-            let before = self.drag.as_ref().map(Drag::number);
+            // Each time, because questions that came between two drags have their turn between them.
+            self.answer_questions();
             self.work_on_drag();
-            // Questions that came between this drag and the next one have their turn now.
-            if before.is_some() && before != self.drag.as_ref().map(Drag::number) {
-                self.answer_questions();
-            }
             let front = self.scenes.front();
             let front = front.map(|opened| opened.scene.document());
             if let Some(news) = self.view.work(front, &self.waker) {

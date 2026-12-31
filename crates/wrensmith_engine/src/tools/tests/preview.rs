@@ -477,6 +477,55 @@ fn the_end_of_a_drag_leaves_the_next_one_of_the_same_thing() {
     assert_eq!(both.x("One"), 0.0);
 }
 
+/// The app ends each drag that it knows. When it does not, the engine does not wait for all of them.
+#[test]
+fn several_drags_wait_for_their_edits_but_not_without_an_end() {
+    let mut both = both();
+    let drag = |both: &mut Both, name: &str| {
+        both.select(&[name]);
+        let (start, press) = both.grab(Vec3::new(both.x(name), 0.0, 0.0));
+        both.drag_on(start, 20.0);
+        places(both.ask(press, false, None));
+        both.let_go();
+        press
+    };
+    drag(&mut both, "One");
+    let there = both.x("One");
+    assert!(there > 0.05, "{there}");
+    let mut last = drag(&mut both, "Two");
+    for _ in 0..6 {
+        last = drag(&mut both, "Two");
+    }
+    assert_eq!(both.x("One"), there);
+    both.end(last);
+    drag(&mut both, "Two");
+    assert_eq!(both.x("One"), there, "there is room again");
+    drag(&mut both, "Two");
+    assert_eq!(both.x("One"), 0.0);
+}
+
+/// The scene has the thing where the drag left it, so nothing has to write that once more.
+#[test]
+fn a_drag_with_its_edit_changes_nothing_when_it_ends() {
+    let mut both = both();
+    both.select(&["One"]);
+    let (start, press) = both.grab(Vec3::ZERO);
+    both.drag_on(start, 40.0);
+    both.let_go();
+    let (last, _) = places(both.ask(press, false, None));
+    both.edit(edit_of(&last[0]));
+    // A system of the game moves the thing on before the app says that the drag is done.
+    let world = both.table.app.world_mut();
+    let mut things = world.query::<(&Name, &mut Transform)>();
+    let mut things = things.iter_mut(world);
+    let (_, mut one) = things
+        .find(|(name, _)| name.as_str() == "One")
+        .expect("one");
+    one.translation.x = 42.0;
+    both.end(press);
+    assert_eq!(both.x("One"), 42.0);
+}
+
 fn find(both: &mut Both, name: &str, version: u64) -> Result<Vec<ThingAt>, Refusal> {
     let thing = both.table.thing(name);
     let question = FindPlaces {

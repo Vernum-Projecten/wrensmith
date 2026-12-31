@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use tempfile::tempdir;
 use wrensmith_link::message::{
-    LoadScene, LookAtScene, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdit, ThingHolder,
-    ThingPlace, Undo,
+    LoadScene, LookAtScene, PathInProject, Reason, ReasonCode, Refusal, SaveScene, SceneEdit,
+    ThingHolder, ThingPlace, Undo,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -240,7 +240,8 @@ fn closing_names_the_edits_that_are_not_written() -> Outcome {
     // A file is in the way of the folder.
     fs::write(place.work(), "")?;
     let nowhere = Desk::open(None)?;
-    for desk in [Desk::open(Some(place.work()))?, nowhere] {
+    let no_folder = "there is no folder for them";
+    for (desk, has_folder) in [(Desk::open(Some(place.work()))?, true), (nowhere, false)] {
         let (project, news) = desk.open_project(place.project()?, Unsaved::Keep).wait()?;
         let app = App {
             desk,
@@ -252,7 +253,10 @@ fn closing_names_the_edits_that_are_not_written() -> Outcome {
         let missing = app.desk.close().wait()?;
         assert_eq!(missing.len(), 1);
         assert_eq!(missing[0].scene, scene());
-        assert_eq!(missing[0].reason.code, ReasonCode::WorkNotKept);
+        let reason = &missing[0].reason;
+        assert_eq!(reason.code, ReasonCode::WorkNotKept);
+        let why = Reason::new(ReasonCode::WorkNotKept).with(no_folder);
+        assert_eq!(*reason == why, !has_folder, "{reason:?}");
     }
     Ok(())
 }

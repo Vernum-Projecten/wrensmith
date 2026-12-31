@@ -87,10 +87,6 @@ impl std::fmt::Debug for Drag {
 }
 
 impl Drag {
-    pub(crate) const fn number(&self) -> u64 {
-        self.number
-    }
-
     pub(crate) const fn until(&self) -> Option<Instant> {
         self.until
     }
