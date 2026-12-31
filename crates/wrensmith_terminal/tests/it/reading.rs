@@ -22,8 +22,10 @@ fn news(cx: &mut VisualTestContext) -> String {
     let tree = cx.update(|window, _| window.debug_a11y_tree_json());
     let tree: serde_json::Value = serde_json::from_str(&tree.unwrap_or_default()).unwrap();
     let nodes = tree["nodes"].as_object().unwrap();
-    // The name of the element is only there in a debug build. No other status is on the screen here.
-    let live = nodes.values().find(|node| node["aria"]["role"] == "Status");
+    // The name of the element is only there in a debug build. The card of the start is a status too.
+    let live = nodes
+        .values()
+        .find(|node| node["aria"]["role"] == "Status" && node["aria"]["label"] != "Test starts…");
     live.and_then(|node| node["aria"]["label"].as_str())
         .unwrap_or_default()
         .to_owned()
