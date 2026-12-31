@@ -547,6 +547,8 @@ fn choices(folder: &SharedString) -> [(Text, Box<dyn Action>); 3] {
 
 /// Opens the menu of a project at the pointer: that of the system on macOS and Windows.
 fn open_menu(folder: &SharedString, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    // The menu gets the focus on Linux, so the press on the row may not take it back.
+    window.prevent_default();
     let [open, show, forget] = choices(folder);
     NativeMenu::new()
         .menu(open.0, open.1)

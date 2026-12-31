@@ -17,9 +17,7 @@ use gpui_kit::{
 use crate::desk::write;
 
 use crate::drawn::Drawn;
-use crate::person::{
-    MAIN, act, click, look, new_desk, open_folder, press, read, start, wait_id, words,
-};
+use crate::person::{MAIN, act, click, look, new_desk, open_folder, press, read, start, wait_id};
 
 /// Returns what a screen reader says about a button besides its name.
 fn description(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Option<String> {
@@ -136,7 +134,9 @@ fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
     assert_says(run, why, window, &drawn, cx);
     let waits = "Wrensmith waits for Cargo to end.";
     assert!(
-        words(window, cx).iter().any(|it| it == waits),
+        crate::person::words(window, cx)
+            .iter()
+            .any(|it| it == waits),
         "the page says it too"
     );
     let listed = in_the_list("stop the build", window, cx);

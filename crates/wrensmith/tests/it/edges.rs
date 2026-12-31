@@ -22,7 +22,7 @@ use wrensmith::theme::{InterfaceSize, Look, set_look};
 use crate::desk::{Desk, write};
 use crate::person::{
     MAIN, act, click, click_at, look, new_desk, open_folder, press, read, remember, start, wait_id,
-    wait_words, words,
+    wait_words, wait_work, words,
 };
 
 /// The keys of the list with every command.
@@ -232,8 +232,9 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     start(&desk, cx);
     open_folder(&folder, cx);
     click("trust", cx);
-    let window = wait_id("project", cx);
     wait_words("island.bsn", cx);
+    // The page changes until the build is over, and then every box in it is new.
+    let window = wait_work("The game is built", cx);
     let (mut menus, mut tips) = (0, 0);
     let has_menu =
         |name: &str| name.starts_with("What you can do with") || name.starts_with("Layout:");
