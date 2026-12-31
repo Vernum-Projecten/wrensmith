@@ -45,3 +45,12 @@ pub(super) fn the_last_line(term: &mut Term<Listener>) {
             .remove(Flags::LEADING_WIDE_CHAR_SPACER | Flags::WRAPLINE);
     }
 }
+
+/// Puts the place of the keyboard back into a line that is still there.
+///
+/// Another screen or an empty history takes lines away, and the place stays where it was.
+pub(super) fn the_keyboard(term: &mut Term<Listener>) {
+    let (first, last) = (term.topmost_line(), term.bottommost_line());
+    let line = &mut term.vi_mode_cursor.point.line;
+    *line = (*line).clamp(first, last);
+}

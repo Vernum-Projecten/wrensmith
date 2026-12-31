@@ -99,7 +99,10 @@ impl Screen {
         // A wide sign without room begins on the next line, and leaves an empty cell here.
         // `alacritty_terminal` 0.26.0 would add a sign of the line before it.
         let last = &self.term.grid()[end];
-        if last.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) && end > start {
+        if last.flags.contains(Flags::LEADING_WIDE_CHAR_SPACER) {
+            if end == start {
+                return String::new();
+            }
             end.column = Column(end.column.0.saturating_sub(1));
         }
         self.term.bounds_to_string(start, end)
