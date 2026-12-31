@@ -7,7 +7,6 @@ use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use bevy::asset::AssetServer;
 use bevy::camera::visibility::Visibility;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
@@ -23,6 +22,7 @@ use bevy::world_serialization::{WorldInstance, WorldInstanceReady, WorldInstance
 use wrensmith_bsn::{Fields, Part, PartKind, Path};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
+use super::super::source::Loader;
 use super::super::value::{Maker, find_type};
 use super::ShownScene;
 use super::left_out::LeftOut;
@@ -30,7 +30,7 @@ use super::left_out::LeftOut;
 /// Makes the components of things, and collects what is left out.
 pub(super) struct Builder<'a> {
     registry: &'a TypeRegistry,
-    server: &'a AssetServer,
+    loader: &'a Loader,
     document: &'a Document,
     pub(super) left_out: LeftOut,
 }
@@ -53,12 +53,12 @@ enum Wanted<'w> {
 impl<'a> Builder<'a> {
     pub(super) fn new(
         registry: &'a TypeRegistry,
-        server: &'a AssetServer,
+        loader: &'a Loader,
         document: &'a Document,
     ) -> Self {
         Self {
             registry,
-            server,
+            loader,
             document,
             left_out: LeftOut::default(),
         }
@@ -264,7 +264,7 @@ impl<'a> Builder<'a> {
             names.borrow_mut().push(name.to_owned());
             shown.things.get(&shown.names.find(name)?).copied()
         };
-        let mut maker = Maker::new(self.registry, self.server, &find);
+        let mut maker = Maker::new(self.registry, self.loader, &find);
         let made = maker.component(kind, parts);
         shown.add_files(maker.files);
         self.left_out.misfits.extend(maker.misfits);

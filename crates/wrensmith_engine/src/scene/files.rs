@@ -5,13 +5,11 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
-use bevy::app::{App, Plugin};
-use bevy::asset::io::{
-    AssetReader, AssetReaderError, AssetSourceBuilder, AssetSourceId, PathStream, Reader, VecReader,
-};
-use bevy::asset::{AssetApp as _, AssetPath};
+use bevy::asset::AssetPath;
+use bevy::asset::io::{AssetReader, AssetReaderError, PathStream, Reader, VecReader};
 use bevy::ecs::resource::Resource;
 use bevy::tasks::futures_lite::stream;
 use wrensmith_link::engine::Handle;
@@ -32,6 +30,8 @@ pub(crate) struct Files(Arc<Shared>);
 #[derive(Default)]
 struct Shared {
     project: RwLock<Option<ProjectRoot>>,
+    /// How many projects were opened.
+    turn: AtomicUsize,
     /// Lets the main loop come round when something was read.
     main_loop: OnceLock<Handle>,
     longest_side: OnceLock<u32>,
@@ -79,6 +79,8 @@ impl Beside for Neighbours<'_> {
 
 impl Files {
     pub(crate) fn open(&self, project: ProjectRoot) {
+        // Before the project, so that nothing of it is read for the one before.
+        self.0.turn.fetch_add(1, Ordering::SeqCst);
         self.set(Some(project));
     }
 
@@ -111,6 +113,11 @@ impl Files {
         if let Some(main_loop) = self.0.main_loop.get() {
             main_loop.wake();
         }
+    }
+
+    /// Returns the number of the project that was opened last.
+    pub(super) fn turn(&self) -> usize {
+        self.0.turn.load(Ordering::SeqCst)
     }
 
     pub(crate) fn project(&self) -> Option<ProjectRoot> {
@@ -295,21 +302,6 @@ fn is_hidden_or_settings(path: &Path) -> bool {
         .is_some_and(|extension| extension.eq_ignore_ascii_case("meta"));
     let name = path.file_name().unwrap_or_default();
     is_settings || name.as_encoded_bytes().starts_with(b".")
-}
-
-/// Bevy asks for its sources of files when it is built, and a project opens later. So the source
-/// stays, and looks up the project each time.
-pub(super) struct SourcePlugin(pub(super) Files);
-
-impl Plugin for SourcePlugin {
-    fn build(&self, app: &mut App) {
-        let files = self.0.clone();
-        let source = files.clone();
-        app.insert_resource(files).register_asset_source(
-            AssetSourceId::Default,
-            AssetSourceBuilder::new(move || Box::new(source.clone())),
-        );
-    }
 }
 
 #[cfg(test)]

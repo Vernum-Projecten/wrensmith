@@ -105,10 +105,10 @@ fn what_is_no_file_is_refused_and_stays() -> Outcome {
     #[cfg(unix)]
     {
         use std::os::unix::fs::FileTypeExt as _;
-        let made = std::process::Command::new("mkfifo").arg(&path).status()?;
-        assert!(made.success());
+        // A socket is no file either, like a pipe.
+        let _listener = std::os::unix::net::UnixListener::bind(&path)?;
         assert!(matches!(save(&place, true), Err(SaveError::Lookup { .. })));
-        assert!(path.symlink_metadata()?.file_type().is_fifo());
+        assert!(path.symlink_metadata()?.file_type().is_socket());
     }
     Ok(())
 }
