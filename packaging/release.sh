@@ -29,12 +29,14 @@ text() {
 # good_text   reads a text, and says what is wrong with it
 good_text() {
   awk '
-    /^```/ { code = !code }
+    # The same rule as in the app, and in versions.sh.
+    { line = $0; sub(/^[ \t]+/, "", line); mark = substr(line, 1, 3) }
+    mark == "```" || mark == "~~~" { if (!code) code = mark; else if (code == mark) code = ""; words++; next }
     code { next }
     /^# / { print "it has a heading with one #. The app writes the version there itself"; exit }
     /^## / { if ($0 !~ /^## (New|Better|Repaired)$/) { print "it has the part \"" $0 "\". Use New, Better and Repaired"; exit } parts++; next }
     /[^[:space:]]/ { if (!parts) { print "it has words before its first part"; exit } words++ }
-    END { if (!words) print "it says nothing" }' | head -1
+    END { if (!words) print "it says nothing"; else if (code) print "it has a code block without an end" }' | head -1
 }
 
 # newer <version> <than>

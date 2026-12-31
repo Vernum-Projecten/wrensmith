@@ -44,10 +44,28 @@ days() {
 
 # made <releases> <line> <seconds since 1970> <oldest systems> <signatures>   prints the file
 made() {
-  local expires
+  local expires file told wanted
   expires="$(jq -nr --argjson end "$(($3 + $(days) * 86400))" '$end | todate')"
-  jq --arg line "$2" --arg expires "$expires" --slurpfile oldest "$4" --slurpfile signatures "$5" \
-    '$oldest[0] as $oldest | $signatures[0] as $signatures | '"$(cat "$here/versions.jq")" "$1"
+  file="$(jq --arg line "$2" --arg expires "$expires" --slurpfile oldest "$4" --slurpfile signatures "$5" \
+    '$oldest[0] as $oldest | $signatures[0] as $signatures | '"$(cat "$here/versions.jq")" "$1")" || return 1
+  # The app takes a version for withdrawn when its heading is missing, and removes it although it is ready.
+  told="$(jq -r .notes <<< "$file" | headings | sort -V)"
+  wanted="$(jq -r --arg line "$2" '.[] | select((.draft or .prerelease) | not) | .tag_name
+    | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") | select(split(".")[0] + ".x" == $line)' "$1" | sort -V)"
+  if [[ "$told" != "$wanted" ]]; then
+    echo "error: the app would read other versions in the text than there are. Look for a code block without an end" >&2
+    diff <(echo "$wanted") <(echo "$told") >&2 || true
+    return 1
+  fi
+  printf '%s\n' "$file"
+}
+
+# headings   reads a text, and prints each version that the app finds in it, by the rule of offer.rs
+headings() {
+  awk '
+    { line = $0; sub(/^[ \t]+/, "", line); mark = substr(line, 1, 3) }
+    mark == "```" || mark == "~~~" { if (!open) open = mark; else if (open == mark) open = ""; next }
+    !open && /^# v?[0-9]/ { version = $2; sub(/,.*/, "", version); sub(/^v/, "", version); print version }'
 }
 
 # lines <releases>   prints each line that has a release
@@ -308,6 +326,16 @@ self_test() {
       fail "it takes a release after $change"
     fi
   done
+  # A text that hides the heading of another version would let the app take that one for withdrawn.
+  for change in '```\ncode' '~~~\n```\ncode\n```' '  ```\ncode' '# 0.9.7\nNew'; do
+    jq --arg text "$(printf '%b' "$change")" 'map(.body = $text)' "$given" > "$work/hides.json"
+    if made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null 2>&1; then
+      fail "it takes the text: $change"
+    fi
+  done
+  jq '.[1].body = "~~~\n# code\n~~~\n```\n# 1.0.0\n```"' "$given" > "$work/hides.json"
+  made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null \
+    || fail "it refuses a whole code block"
   # The packages say the same about the oldest systems.
   grep -A1 LSMinimumSystemVersion "$here/macos/Info.plist" | grep -qF "<string>$(jq -r .macos "$here/oldest.json")</string>" \
     || fail "Info.plist has another oldest macOS"
