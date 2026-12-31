@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use std::{fmt, thread};
 
-use toml_edit::DocumentMut;
+use toml_edit::{DocumentMut, value};
 
 use super::FolderMark;
 use super::file::{Entry, FOLDER, find, table};
@@ -23,7 +24,35 @@ pub(super) enum Book {
     /// In a file, for the next start too.
     File(PathBuf),
     /// In the memory of the app, for folders whose mark means nothing after the disk was away.
-    Memory(Arc<Mutex<DocumentMut>>),
+    Memory(Arc<Mutex<Kept>>),
+}
+
+/// Answers in the memory of the app.
+#[derive(Default)]
+pub(super) struct Kept {
+    document: DocumentMut,
+    /// The marks of the folders that the answers are about, each with its name. They hold the folders, because
+    /// only a held folder keeps its number on every disk.
+    held: BTreeMap<String, FolderMark>,
+}
+
+impl Kept {
+    /// Ends the answers about a folder that is gone, before another one can get its number.
+    fn end_what_is_over(&mut self) {
+        for (name, mark) in self.held.extract_if(.., |_, mark| mark.is_over()) {
+            if let Some(table) = table(&mut self.document, &name) {
+                table.insert(FOLDER, value(mark.of_no_folder().as_str()));
+            }
+        }
+    }
+
+    /// Lets go of the folders without an answer.
+    fn let_go(&mut self) {
+        let Self { document, held } = self;
+        held.retain(|name, mark| {
+            find(document, name).is_some_and(|entry| entry.folder.as_ref() == Some(mark))
+        });
+    }
 }
 
 /// The answers cannot be read.
@@ -47,7 +76,7 @@ impl Book {
     pub(super) fn read(&self) -> Result<Option<DocumentMut>, ListError> {
         match self {
             Self::File(path) => kept::read(path, FIRST),
-            Self::Memory(all) => Ok(Some(lock(all).clone())),
+            Self::Memory(all) => Ok(Some(lock(all).document.clone())),
         }
     }
 
@@ -67,9 +96,18 @@ impl Book {
                 })
             }
             Self::Memory(all) => {
-                edit(&mut lock(all));
+                let mut all = lock(all);
+                edit(&mut all.document);
+                all.let_go();
                 Ok(Changed::default())
             }
+        }
+    }
+
+    /// Holds the folder with this mark until the answer about it ends.
+    pub(super) fn hold(&self, name: &str, mark: &FolderMark) {
+        if let Self::Memory(all) = self {
+            lock(all).held.insert(name.to_owned(), mark.clone());
         }
     }
 
@@ -107,7 +145,9 @@ impl Book {
         let Self::Memory(all) = self else {
             return Ok(());
         };
-        let entry = self.name(root).and_then(|name| find(&lock(all), &name));
+        let entry = self
+            .name(root)
+            .and_then(|name| find(&lock(all).document, &name));
         match entry {
             Some(entry) if entry.folder.as_ref() == Some(mark) => Ok(()),
             Some(_) => Err(TrustEnded::DiskWasAway),
@@ -123,15 +163,19 @@ impl Book {
         };
         let mut all = lock(all);
         let is_about_it =
-            find(&all, &name).is_some_and(|entry| entry.folder.as_ref() == Some(mark));
-        if is_about_it && let Some(table) = table(&mut all, &name) {
+            find(&all.document, &name).is_some_and(|entry| entry.folder.as_ref() == Some(mark));
+        if is_about_it && let Some(table) = table(&mut all.document, &name) {
             table.remove(FOLDER);
         }
+        all.let_go();
     }
 }
 
-fn lock(all: &Mutex<DocumentMut>) -> MutexGuard<'_, DocumentMut> {
-    all.lock().unwrap_or_else(PoisonError::into_inner)
+/// Returns the answers that still count.
+fn lock(all: &Mutex<Kept>) -> MutexGuard<'_, Kept> {
+    let mut all = all.lock().unwrap_or_else(PoisonError::into_inner);
+    all.end_what_is_over();
+    all
 }
 
 impl PartialEq for Book {

@@ -58,7 +58,11 @@ impl Project {
                 };
                 this.build.details = Foreign::default();
                 cx.notify();
-                matches!(this.stage, Stage::Playing(_))
+                let runs = matches!(this.stage, Stage::Playing(_));
+                if runs {
+                    this.runs_in_the_folder();
+                }
+                runs
             });
             // The window can close at any moment, and the game ends with it.
             let mut goes_on = begun.unwrap_or(false);
@@ -97,6 +101,7 @@ impl Project {
         };
         self.tell_about_a_crash(cx);
         self.work = None;
+        self.follow_the_folder(cx);
         cx.notify();
         false
     }

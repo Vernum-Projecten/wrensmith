@@ -6,9 +6,11 @@
 //! A project decides how many there are and how long they are. So they come in pages, and a
 //! button brings the next one until everything was on the screen. Nothing is left out in silence.
 
-use gpui_kit::base::TestSupportExt;
+use gpui_kit::assets::IconName;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::label::Label;
-use gpui_kit::component::{ActiveTheme, v_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
     div,
@@ -17,7 +19,7 @@ use gpui_kit::{
 use super::Opening;
 use super::question::Row;
 use crate::language::Text;
-use crate::pieces::{at_start, button, muted};
+use crate::pieces::{at_start, button, mark, muted};
 use crate::theme::TextSizes;
 
 /// So many names stand on one page.
@@ -34,6 +36,8 @@ const PIECE: usize = 4 * 1024;
 pub(super) struct Detail {
     pub(super) name: SharedString,
     pub(super) text: Option<SharedString>,
+    /// Shows what it is about before a person reads it. The words say the same.
+    pub(super) sign: Option<IconName>,
 }
 
 impl Detail {
@@ -41,6 +45,14 @@ impl Detail {
         Self {
             name: name.into(),
             text: None,
+            sign: None,
+        }
+    }
+
+    pub(super) fn with(name: impl Into<SharedString>, text: impl Into<SharedString>) -> Self {
+        Self {
+            text: Some(text.into()),
+            ..Self::name(name)
         }
     }
 
@@ -56,11 +68,12 @@ impl Detail {
         }
         let names = cut(&self.name).into_iter().map(Self::name);
         let texts = self.text.iter().flat_map(|text| cut(text));
-        let texts = texts.map(|text| Self {
-            name: SharedString::default(),
-            text: Some(text),
-        });
-        names.chain(texts).collect()
+        let texts = texts.map(|text| Self::with("", text));
+        let mut pieces: Vec<_> = names.chain(texts).collect();
+        if let Some(first) = pieces.first_mut() {
+            first.sign = self.sign;
+        }
+        pieces
     }
 }
 
@@ -112,11 +125,14 @@ pub(super) fn draw(
     let shown = on_pages(&details, pages);
     let hidden = details.len().saturating_sub(shown);
     let is_last = on_pages(&details, pages.saturating_add(1)) >= details.len();
+    // It fills its card, and each name has a row there.
+    let is_alone = row == Row::GitAlone;
     let more = (hidden > 0).then(|| {
         let count = u64::try_from(hidden).unwrap_or(u64::MAX);
         let opening = opening.clone();
         v_flex()
             .gap_2()
+            .when(is_alone, |this| this.px_4().pb_3())
             .child(
                 muted("more", Text::new("trust.more").count(count, &[]), cx)
                     .text_small()
@@ -133,11 +149,12 @@ pub(super) fn draw(
             ))
     });
     let rows = details.into_iter().take(shown).enumerate();
+    let line = cx.theme().border;
     v_flex()
         .id("details")
         .test_support()
         .w_full()
-        .gap_2()
+        .when(!is_alone, Styled::gap_2)
         .children(rows.map(|(place, detail)| {
             let name = (!detail.name.is_empty()).then(|| {
                 Label::new(detail.name)
@@ -149,12 +166,20 @@ pub(super) fn draw(
             let text = detail
                 .text
                 .map(|words| muted("text", words, cx).text_small());
-            div()
+            let sign = detail
+                .sign
+                .map(|sign| mark(sign).text_color(cx.theme().warning));
+            h_flex()
+                .flex_row_dir(cx)
                 .id(("detail", place))
                 .w_full()
-                .min_w_0()
-                .children(name)
-                .children(text)
+                .gap_3()
+                .when(is_alone, |this| this.px_4().py_3())
+                .when(is_alone && place > 0, |this| {
+                    this.border_t_1().border_color(line)
+                })
+                .children(sign)
+                .child(div().flex_1().min_w_0().children(name).children(text))
         }))
         .children(more)
         .into_any_element()
