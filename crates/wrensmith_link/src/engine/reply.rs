@@ -5,9 +5,14 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use super::shared::{Outgoing, Shared};
-use crate::message::{Question, Refusal};
+use crate::message::{AnyQuestion, Question, Refusal};
+
+/// The longest time that the answer about a project waits for the app. It takes that long only when the
+/// app does not read, and then the engine goes on.
+const HEARD: Duration = Duration::from_secs(1);
 
 /// The one answer to a question. Dropping it tells the app that there is none.
 #[must_use = "the app waits for the answer"]
@@ -25,10 +30,20 @@ impl<Q: Question> Reply<Q> {
     }
 
     /// Gives the result.
+    ///
+    /// For an [`OpenProject`](crate::message::OpenProject) this waits until the app has it. An engine
+    /// that crashes at the first scene would take it along, and the app would blame no scene.
     pub fn give(self, answer: Q::Answer) {
         let number = self.slip.number;
         let answer = Box::new(answer);
+        let shared = self
+            .slip
+            .opens_project
+            .then(|| Arc::clone(&self.slip.shared));
         self.slip.send(Outgoing::Answer { number, answer });
+        if let Some(shared) = shared {
+            let _is_heard = shared.flush(HEARD);
+        }
     }
 
     /// Says why there is no result.
@@ -58,15 +73,22 @@ pub(crate) struct ReplySlip {
     number: u64,
     cancelled: Arc<AtomicBool>,
     shared: Arc<Shared>,
+    opens_project: bool,
     used: bool,
 }
 
 impl ReplySlip {
-    pub(super) fn new(number: u64, cancelled: Arc<AtomicBool>, shared: Arc<Shared>) -> Self {
+    pub(super) fn new(
+        number: u64,
+        question: &AnyQuestion,
+        cancelled: Arc<AtomicBool>,
+        shared: Arc<Shared>,
+    ) -> Self {
         Self {
             number,
             cancelled,
             shared,
+            opens_project: matches!(question, AnyQuestion::OpenProject(_)),
             used: false,
         }
     }
