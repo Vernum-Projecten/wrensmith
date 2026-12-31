@@ -90,12 +90,18 @@ other one. If you choose a Cargo, the `rustc` beside it is used too.
 ```
 
 A command that is not in the table has the keys of the app. An empty list means that it has none. The
-menus show the first keys of a list. The names stand between quotes, and a name that the app does not
-know stays in the file.
+menus show the first keys of a list. The names stand between quotes. Only the commands that the settings
+window lists can have other keys. Another name stays in the file and changes nothing.
 
-Keys that no keyboard has do not count, and neither do keys that only type something, such as `a` or
-`shift-a`. The command then has the keys of the app, and the settings window shows what stands in the
-file. When two commands have the same keys, only one of them works, and the window says which two.
+Keys that no keyboard has do not count, and neither do keys that type something, such as `a` or
+`shift-a`. On a Mac that includes `alt-l` and every other sign with Option alone, because Option types
+signs there, such as `@` on a German keyboard. On Windows and Linux `alt-l` counts. On Windows AltGr is the
+same as Control with Alt. The window refuses such a press when it types a sign, and the file cannot know
+that: a shortcut such as `ctrl-alt-q` does not work in a text field on a keyboard that types `@` with it.
+
+When keys do not count, the command has those of the app, and the settings window shows what stands in the
+file. When two commands have the same keys, only one of them works, and the window says which two. A text
+field has keys of its own, such as Option with an arrow. The window says so before you use them.
 A command for one thing out of several, such as a panel or a recent project, has no keys of its own.
 
 A file for a project on this computer says which project it belongs to:

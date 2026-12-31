@@ -5,7 +5,10 @@
 
 use std::collections::BTreeMap;
 
-use gpui_kit::{App, BorrowAppContext, KeyBinding, KeyBindingMetaIndex, Keystroke, SharedString};
+use gpui_kit::{
+    App, BorrowAppContext, KeyBinding, KeyBindingMetaIndex, KeyContext, Keystroke, OperatingSystem,
+    SharedString,
+};
 use wrensmith_project::settings::Shortcut as Chosen;
 
 use super::{Item, Menus, Name, SYSTEM, Shortcut, WINDOW_CONTEXT, show};
@@ -70,19 +73,62 @@ pub(crate) fn read(keys: &str) -> Option<Vec<Keystroke>> {
     strokes.first().is_some_and(is_free).then_some(strokes)
 }
 
+/// Whether a text field uses these keys itself, such as Ctrl-A, so that they run nothing else there.
+pub(crate) fn belong_to_fields(keys: &[Keystroke], cx: &App) -> bool {
+    let field = KeyContext::parse("Input").into_iter().collect::<Vec<_>>();
+    let menus = cx.global::<Menus>();
+    let bound = cx.key_bindings();
+    let bound = bound.borrow();
+    bound.bindings().any(|key| {
+        let own: Vec<_> = key
+            .keystrokes()
+            .iter()
+            .map(|one| one.inner().clone())
+            .collect();
+        // Those of a command, such as Copy, are told as that command.
+        key.meta() != Some(OURS)
+            && !menus.can_have_keys(key.action().name())
+            && key.predicate().is_some_and(|there| there.eval(&field))
+            && collide(&own, keys)
+    })
+}
+
 /// Whether a press can run a command, and does not type or move in a text.
 pub(crate) fn is_free(stroke: &Keystroke) -> bool {
     let with = &stroke.modifiers;
     let is_alone = !(with.platform || with.control || with.alt);
     let key = stroke.key.as_str();
     let is_with_shift = with.shift && matches!(key, "escape" | "insert");
-    !stroke.is_modifier_key() && (!is_alone || is_function_key(key) || is_with_shift)
+    !stroke.is_modifier_key()
+        && !types_with_alt(stroke, SYSTEM)
+        && (!is_alone || is_function_key(key) || is_with_shift)
+}
+
+/// Whether Alt makes a sign out of this press, which a person then could not type any more.
+///
+/// On a Mac it does so with nearly every key of a text, such as `@` with L on a German keyboard, and GPUI
+/// looks at the shortcuts first. Windows tells `AltGr` as Control with Alt, and only a real press knows its
+/// sign. On Linux `AltGr` is no Alt.
+fn types_with_alt(stroke: &Keystroke, system: OperatingSystem) -> bool {
+    let with = &stroke.modifiers;
+    let key = stroke.key.as_str();
+    match system {
+        OperatingSystem::Mac => {
+            let types = is_one_sign(key) || matches!(key, "space" | "tab" | "enter");
+            with.alt && !with.control && !with.platform && types
+        }
+        OperatingSystem::Windows => with.alt && with.control && stroke.key_char.is_some(),
+        _ => false,
+    }
 }
 
 fn is_a_key(key: &str) -> bool {
+    is_one_sign(key) || NAMED.contains(&key) || is_function_key(key)
+}
+
+fn is_one_sign(key: &str) -> bool {
     let mut signs = key.chars();
-    let is_one_sign = signs.next().is_some() && signs.next().is_none();
-    is_one_sign || NAMED.contains(&key) || is_function_key(key)
+    signs.next().is_some() && signs.next().is_none()
 }
 
 fn is_function_key(key: &str) -> bool {
@@ -96,14 +142,20 @@ fn collide(one: &[Keystroke], other: &[Keystroke]) -> bool {
     both.all(|(one, other)| one.modifiers == other.modifiers && one.key == other.key)
 }
 
+fn is_same(one: &[Keystroke], other: &[Keystroke]) -> bool {
+    one.len() == other.len() && collide(one, other)
+}
+
 impl Menus {
     /// Returns the shortcuts that count: those of the app, and over them what the person chose.
     pub(super) fn counting(&self) -> Vec<Shortcut> {
         let ours = self.shortcuts.iter().filter(|shortcut| {
             let name = shortcut.action.name();
-            !self.chosen.contains_key(name) || shortcut.context != self.context_of(name)
+            self.chosen_for(name).is_none() || shortcut.context != self.context_of(name)
         });
-        let own = self.chosen.iter().flat_map(|(name, keys)| {
+        let own = self.chosen.iter();
+        let own = own.filter(|(name, _)| self.can_have_keys(name));
+        let own = own.flat_map(|(name, keys)| {
             let action = self.commands_with(name).next().and_then(Item::action);
             let context = self.context_of(name);
             let one = move |keys: &String| {
@@ -140,19 +192,32 @@ impl Menus {
         items.filter(move |item| item.action().is_some_and(|action| action.name() == name))
     }
 
-    /// Returns every command that can have keys, in the order of the menus.
+    /// Whether a person can give keys to the command with this name.
     ///
-    /// A command for one thing out of several, such as a recent project, has no name of its own.
+    /// One for one thing out of several, such as a recent project, has no name of its own. Everything
+    /// else that has keys, such as Backspace in a text field, keeps them.
+    fn can_have_keys(&self, name: &str) -> bool {
+        let mut items = self.commands_with(name);
+        let first = items.next().map(|item| &item.name);
+        matches!(first, Some(Name::Text(_))) && items.next().is_none()
+    }
+
+    /// Returns the keys that the person chose for a command.
+    fn chosen_for(&self, name: &str) -> Option<&Vec<String>> {
+        let keys = self.chosen.get(name)?;
+        self.can_have_keys(name).then_some(keys)
+    }
+
+    /// Returns every command that can have keys, in the order of the menus.
     pub(crate) fn commands(&self) -> Vec<Command> {
         let counting = self.counting();
         let of = |item: &Item| {
             let action = item.action()?;
             let id = action.name();
-            let is_one = matches!(item.name, Name::Text(_)) && self.commands_with(id).count() == 1;
             let context = self.context_of(id);
             let keys = counting.iter();
             let keys = keys.filter(|it| it.action.partial_eq(action) && it.context == context);
-            is_one.then(|| Command {
+            self.can_have_keys(id).then(|| Command {
                 id,
                 name: item.name(),
                 menu: item.menu(),
@@ -166,14 +231,29 @@ impl Menus {
     ///
     /// Two commands of the app can have the same keys, where one is only for a part of the window.
     pub(crate) fn also_run_by(&self, id: &str, keys: &[Keystroke]) -> Vec<Command> {
-        let is_ours = |id: &str| !self.chosen.contains_key(id);
-        let is_same = |command: &Command| {
-            let is_meant = is_ours(id) && is_ours(command.id);
+        self.others_with(id, keys, self.chosen_for(id).is_some())
+    }
+
+    /// Returns every other command that these keys run, when a person gives them to this one.
+    pub(crate) fn taken_from(&self, id: &str, keys: &[Keystroke]) -> Vec<Command> {
+        self.others_with(id, keys, !self.has_by_itself(id, keys))
+    }
+
+    /// Whether the app itself gives these keys to a command, and the person chose no others.
+    pub(crate) fn has_by_itself(&self, id: &str, keys: &[Keystroke]) -> bool {
+        let mut commands = self.commands().into_iter();
+        self.chosen_for(id).is_none()
+            && commands.any(|own| own.id == id && own.keys.iter().any(|own| is_same(own, keys)))
+    }
+
+    fn others_with(&self, id: &str, keys: &[Keystroke], is_chosen: bool) -> Vec<Command> {
+        let is_other = |command: &Command| {
+            let is_meant = !is_chosen && self.chosen_for(command.id).is_none();
             command.id != id
                 && !(is_meant && self.context_of(id) != self.context_of(command.id))
                 && command.has(keys)
         };
-        self.commands().into_iter().filter(is_same).collect()
+        self.commands().into_iter().filter(is_other).collect()
     }
 }
 
@@ -212,7 +292,7 @@ pub(super) fn bind(cx: &mut App) {
         // GPUI Kit binds some commands too, such as Copy in a field. The choice counts there too.
         let (hidden, others): (Vec<_>, Vec<_>) = hidden
             .chain(others)
-            .partition(|key| menus.chosen.contains_key(key.action().name()));
+            .partition(|key| menus.chosen_for(key.action().name()).is_some());
         menus.hidden = hidden;
         let counting = menus.counting().into_iter();
         // NOTE: no specification governs this: our own design. Misspelt keys leave an item
@@ -226,7 +306,9 @@ pub(super) fn bind(cx: &mut App) {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use gpui_kit::{Keystroke, OperatingSystem};
+
+    use super::{read, types_with_alt};
 
     #[test]
     fn only_keys_that_exist_and_type_nothing_count() {
@@ -236,7 +318,9 @@ mod tests {
             "f6",
             "shift-f35",
             "shift-escape",
-            "alt--",
+            "alt-f4",
+            "alt-left",
+            "ctrl-alt-l",
             "ctrl-k ctrl-m",
             "ctrl-k m",
             "ctrl-pagedown",
@@ -263,6 +347,31 @@ mod tests {
             "m ctrl-k",
         ] {
             assert!(read(bad).is_none(), "{bad}");
+        }
+        let is_mac = cfg!(target_os = "macos");
+        for option in ["alt--", "alt-l", "alt-shift-l", "alt-space", "alt-enter"] {
+            assert_eq!(read(option).is_none(), is_mac, "{option}");
+        }
+    }
+
+    #[test]
+    fn a_press_with_alt_that_types_a_sign_is_known_on_each_system() {
+        use OperatingSystem::{Linux, Mac, Windows};
+        for (keys, sign, types) in [
+            // Option with L is @ on a German Mac. Linux and Windows tell the letter, and type nothing.
+            ("alt-l", Some("@"), [true, false, false]),
+            // A key that waits for the next one, such as Option with U, has no sign yet.
+            ("alt-u", None, [true, false, false]),
+            // AltGr with Q on a German Windows.
+            ("ctrl-alt-q", Some("@"), [false, true, false]),
+            ("ctrl-alt-q", None, [false, false, false]),
+            ("cmd-alt-l", None, [false, false, false]),
+            ("alt-left", None, [false, false, false]),
+        ] {
+            let mut stroke = Keystroke::parse_with_os(keys, Linux).unwrap();
+            stroke.key_char = sign.map(Into::into);
+            let found = [Mac, Windows, Linux].map(|system| types_with_alt(&stroke, system));
+            assert_eq!(found, types, "{keys} {sign:?}");
         }
     }
 }

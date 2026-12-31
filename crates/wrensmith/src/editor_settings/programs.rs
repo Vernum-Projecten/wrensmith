@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::TestSupportExt;
 use gpui_kit::component::alert::Alert;
 use gpui_kit::component::group_box::GroupBoxVariant;
 use gpui_kit::component::label::Label;
@@ -13,11 +14,12 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::component::setting::{SettingGroup, SettingItem, SettingPage};
 use gpui_kit::component::{ActiveTheme, WindowExt, v_flex};
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, ParentElement, PathPromptOptions, SharedString,
-    Styled, Subscription, Task, Window, prelude::FluentBuilder,
+    AnyElement, App, Context, Entity, InteractiveElement, IntoElement, ParentElement,
+    PathPromptOptions, SharedString, Styled, Subscription, Task, Window, div,
+    prelude::FluentBuilder,
 };
 use wrensmith_build::computer::{Part, State, WhyUnknown};
-use wrensmith_process::Program;
+use wrensmith_process::{FindError, Program};
 use wrensmith_project::Foreign;
 use wrensmith_project::settings::{FullPath, ProgramPlace};
 
@@ -33,20 +35,30 @@ const CARGO: &str = "cargo";
 
 /// What the app knows about the two programs.
 pub(super) struct Programs {
-    /// Where the system has them, when the person chose none.
-    git: Option<PathBuf>,
-    cargo: Option<PathBuf>,
+    git: Found,
+    cargo: Found,
     looks: Option<Task<()>>,
     asks: Option<Task<()>>,
     _changes: Subscription,
+}
+
+/// Where one of them is.
+#[derive(Clone, Default)]
+enum Found {
+    /// Nowhere, or nobody looked yet.
+    #[default]
+    Nowhere,
+    At(PathBuf),
+    /// The person chose a file, and that is not there or is no program.
+    ChosenIsGone,
 }
 
 impl Programs {
     pub(super) fn new(cx: &mut Context<Self>) -> Self {
         let computer = computer::the(cx);
         let mut this = Self {
-            git: None,
-            cargo: None,
+            git: Found::Nowhere,
+            cargo: Found::Nowhere,
             looks: None,
             asks: None,
             // It looks again after every choice, and when a person installed something.
@@ -75,9 +87,12 @@ impl Programs {
             };
             let find = move || {
                 [GIT, CARGO].map(|name| {
-                    let found = programs.find(&Program::named(name), None);
-                    // NOTE: a missing one is a normal answer, and the check of the computer says it.
-                    found.ok().map(|found| found.path().to_owned())
+                    match programs.find(&Program::named(name), None) {
+                        Ok(found) => Found::At(found.path().to_owned()),
+                        Err(FindError::ChosenIsNoProgram(_)) => Found::ChosenIsGone,
+                        // NOTE: a missing one is a normal answer, and the check of the computer says it.
+                        Err(_) => Found::Nowhere,
+                    }
                 })
             };
             let finding = cx.update(|cx| tasks::on_own_thread("programs", find, cx));
@@ -185,20 +200,26 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
         (values.git, programs.read(cx).git.clone(), Part::Git)
     };
     let is_chosen = place != ProgramPlace::System;
+    let is_gone = is_chosen && matches!(found, Found::ChosenIsGone);
     let file = match &place {
-        ProgramPlace::System => found,
+        ProgramPlace::System => match found {
+            Found::At(file) => Some(file),
+            Found::Nowhere | Found::ChosenIsGone => None,
+        },
         ProgramPlace::At(file) => Some(file.to_path()),
     };
-    let checked = computer::the(cx);
-    let rows = checked.read(cx).rows().iter();
+    let computer = computer::the(cx);
+    let rows = computer.read(cx).rows().iter();
     let row = rows.into_iter().find(|row| row.part == part).cloned();
     let is_checking = row.as_ref().is_some_and(|row| row.is_checking);
-    let state = row.and_then(|row| row.found).map(|found| found.state);
-    let is_gone = matches!(
-        state,
-        Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(_)))
-    );
-    let words = match (&state, part) {
+    let checked = row.and_then(|row| row.found);
+    let state = checked.as_ref().map(|checked| &checked.state);
+    let is_gone = is_gone
+        || matches!(
+            state,
+            Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(_)))
+        );
+    let words = match (state, part) {
         _ if is_checking => Some(Text::new("editor_settings.looking").into()),
         (Some(State::Found(Some(version))), Part::Rust) => {
             let version = Foreign::<String>::from(version.as_str()).to_string();
@@ -210,19 +231,29 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
         }
         _ => None,
     };
+    let mut reason = None;
     let trouble = if is_checking {
         None
     } else if is_gone && part == Part::Rust {
-        Some(Text::new("editor_settings.cargo_gone"))
+        Some(Text::new("editor_settings.cargo_gone").into())
     } else if is_gone {
-        Some(Text::new("editor_settings.git_gone"))
+        Some(Text::new("editor_settings.git_gone").into())
     } else if file.is_none() && matches!(state, Some(State::Missing(_))) {
-        Some(Text::new("editor_settings.not_found"))
+        Some(Text::new("editor_settings.not_found").into())
+    } else if let Some(checked) = &checked
+        && is_chosen
+        && !matches!(checked.state, State::Found(Some(_)) | State::NotUsed)
+    {
+        // It starts, and it is another program, too old or broken.
+        reason = Some(computer::state(checked));
+        Some(Text::new("editor_settings.wrong_program").into())
     } else {
         None
     };
     // A change waits for the next start, which matters only while something runs.
-    let runs = part == Part::Rust && is_chosen && projects::the(cx).read(cx).is_one_busy(cx);
+    let now = file.as_deref().filter(|_| is_chosen);
+    let projects = projects::the(cx);
+    let runs = part == Part::Rust && projects.read(cx).runs_with_another_cargo(now, cx);
     let muted = cx.theme().muted_foreground;
     let mono = cx.theme().mono_font_family.clone();
     v_flex()
@@ -240,8 +271,19 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
         .when_some(words, |this, words: SharedString| {
             this.child(Label::new(words).id("version").text_color(muted))
         })
-        .when_some(trouble, |this, trouble| {
-            this.child(Alert::error("trouble", SharedString::from(trouble)))
+        .when_some(trouble, |this, trouble: SharedString| {
+            let alert = Alert::error("trouble", trouble);
+            let alert = match reason {
+                Some(reason) => alert.title(reason),
+                None => alert,
+            };
+            this.child(
+                div()
+                    .id("does-not-work")
+                    .test_support()
+                    .w_full()
+                    .child(alert),
+            )
         })
         .when(runs, |this| {
             let words = Text::new("editor_settings.runs_on");

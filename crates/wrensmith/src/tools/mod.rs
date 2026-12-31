@@ -19,7 +19,7 @@ use async_channel::{Receiver, Sender};
 use gpui_kit::{App, AppContext, Global, Task};
 use wrensmith_build::computer::{Places, use_places as use_programs};
 use wrensmith_build::{FilesUnknown, files_of_git};
-use wrensmith_process::{Leftovers, Programs, StartError};
+use wrensmith_process::{Leftovers, Program, Programs, StartError};
 use wrensmith_project::Folders;
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::trust::OwnFolders;
@@ -168,6 +168,11 @@ pub(crate) fn use_places(git: &ProgramPlace, cargo: &ProgramPlace, cx: &mut App)
         use_programs(programs, git, cargo);
         computer::the(cx).update(cx, computer::Computer::check_anew);
     }
+}
+
+/// Returns the Cargo that the person chose, for what starts now. Nothing stands for the usual one.
+pub(crate) fn chosen_cargo(programs: &Arc<Programs>) -> Option<PathBuf> {
+    programs.chosen_place(&Program::named("cargo"))
 }
 
 /// Returns what starts programs, as soon as it is there. Nothing means that the app cannot start

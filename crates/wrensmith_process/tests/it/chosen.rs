@@ -11,6 +11,10 @@ use crate::support::{Answer, App};
 #[cfg(unix)]
 use crate::support::{LONG, said};
 
+/// No system has it. Windows also looks in the folders of its registry, and there before the `PATH` of
+/// the app, as a new terminal does.
+const NAME: &str = "wrensmith-test-tool";
+
 fn mine(place: PathBuf) -> UserChoice<PathBuf> {
     UserChoice::made_by_the_user(place)
 }
@@ -31,20 +35,20 @@ fn program(app: &App, name: &str) -> std::io::Result<PathBuf> {
 #[test]
 fn a_chosen_program_counts_from_the_next_start_on() -> Answer {
     let mut app = App::new()?;
-    let usual = program(&app, "usual/git")?;
-    let other = program(&app, "other place/my-git")?;
+    let usual = program(&app, &format!("usual/{NAME}"))?;
+    let other = program(&app, "other place/mine")?;
     app.set("PATH", app.path("usual").as_os_str());
     let programs = app.open()?;
-    let git = Program::named("git");
-    assert_eq!(programs.find(&git, None)?.path(), usual);
-    programs.choose("git", Some(mine(other.clone())))?;
-    assert_eq!(programs.find(&git, None)?.path(), other);
-    assert_eq!(programs.chosen_place(&git), Some(other.clone()));
-    let refused = programs.choose("git", Some(mine("my-git".into())));
-    assert_eq!(refused, Err(RequestError::NotAbsolute("my-git".into())));
-    assert_eq!(programs.find(&git, None)?.path(), other);
-    programs.choose("git", None)?;
-    assert_eq!(programs.find(&git, None)?.path(), usual);
+    let named = Program::named(NAME);
+    assert_eq!(programs.find(&named, None)?.path(), usual);
+    programs.choose(NAME, Some(mine(other.clone())))?;
+    assert_eq!(programs.find(&named, None)?.path(), other);
+    assert_eq!(programs.chosen_place(&named), Some(other.clone()));
+    let refused = programs.choose(NAME, Some(mine("mine".into())));
+    assert_eq!(refused, Err(RequestError::NotAbsolute("mine".into())));
+    assert_eq!(programs.find(&named, None)?.path(), other);
+    programs.choose(NAME, None)?;
+    assert_eq!(programs.find(&named, None)?.path(), usual);
     Ok(())
 }
 

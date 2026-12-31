@@ -36,7 +36,7 @@ pub(super) fn purpose(part: Part) -> Text {
 }
 
 /// Says what the check found, in one or two sentences.
-pub(super) fn state(found: &Checked) -> SharedString {
+pub(crate) fn state(found: &Checked) -> SharedString {
     match &found.state {
         State::Found(Some(version)) => {
             Text::new("computer.state.found_version").with(&[("version", &shown(version))])

@@ -6,6 +6,7 @@
 //! A build always comes first, so that a person sees how far it is, and a mistake in the code
 //! is never told as a crash of the game.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui_kit::{App, Context, SystemNotification};
@@ -22,6 +23,8 @@ use crate::tools;
 pub(crate) struct Playing {
     /// Dropping it ends the game.
     game: RunningGame,
+    /// As [`Running::cargo`](super::build::Running).
+    pub(super) cargo: Option<PathBuf>,
     pub(super) is_stopping: bool,
 }
 
@@ -41,6 +44,7 @@ impl Project {
                 let (Some(agreed), Some(game)) = (&this.agreed, &this.game) else {
                     return false;
                 };
+                let cargo = programs.as_ref().and_then(tools::chosen_cargo);
                 let game =
                     programs.map(|programs| RunningGame::start(&programs, &agreed.project, game));
                 this.stage = match game {
@@ -48,6 +52,7 @@ impl Project {
                     Some(Err(error)) => Stage::GameNotStarted(Why::Other(error.to_string().into())),
                     Some(Ok(game)) => Stage::Playing(Playing {
                         game,
+                        cargo,
                         is_stopping: false,
                     }),
                 };

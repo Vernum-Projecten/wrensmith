@@ -108,6 +108,27 @@ impl Preferences {
         self.files.wanted.add(edit);
     }
 
+    /// Says what is wrong, for the place where the setting stands.
+    fn not_used(&self, found: &Found) -> NotUsed {
+        let text = found.text.as_ref().map(ValueText::to_show);
+        let text = text.or_else(|| match &found.trouble {
+            Trouble::Keys(command) => match self.values.shortcuts.get(command)? {
+                Shortcut::Keys(keys) => {
+                    let line = format!("{command} = {}", keys.join(", "));
+                    Some(Foreign::<String>::from(line.as_str()).to_string())
+                }
+                _ => None,
+            },
+            _ => None,
+        });
+        NotUsed {
+            file: found.file.clone(),
+            words: messages::say(&found.trouble),
+            text: text.map(Into::into),
+            says_what_is_used: matches!(found.trouble, Trouble::NoTexts(_)),
+        }
+    }
+
     /// Returns what counts now: the file, and over it the choices that it does not have yet.
     fn current(&self) -> Values {
         let mut values = self.values.clone();
@@ -200,12 +221,7 @@ pub(crate) struct NotUsed {
 pub(crate) fn problem(setting: Name, cx: &App) -> Option<NotUsed> {
     let this = cx.try_global::<Preferences>()?;
     let found = this.found.iter().find(|found| found.is_about(setting))?;
-    Some(NotUsed {
-        file: found.file.clone(),
-        words: messages::say(&found.trouble),
-        text: found.text.as_ref().map(|text| text.to_show().into()),
-        says_what_is_used: matches!(found.trouble, Trouble::NoTexts(_)),
-    })
+    Some(this.not_used(found))
 }
 
 /// Returns the keys in the file that do not count for a command, when there are any.
@@ -215,17 +231,31 @@ pub(crate) fn wrong_keys(command: &str, cx: &App) -> Option<NotUsed> {
         .found
         .iter()
         .find(|found| matches!(&found.trouble, Trouble::Keys(name) if name == command))?;
-    let text = found.text.as_ref().map(ValueText::to_show);
-    let text = text.or_else(|| match this.values.shortcuts.get(command)? {
-        Shortcut::Keys(keys) => Some(Foreign::<String>::from(keys.join(", ").as_str()).to_string()),
-        _ => None,
+    Some(this.not_used(found))
+}
+
+/// Returns what is wrong with the shortcuts in the file and belongs to none of these commands, each
+/// with its name there. One without a name stands in the place of the whole table.
+pub(crate) fn shortcuts_without(commands: &[&str], cx: &App) -> Vec<(Option<String>, NotUsed)> {
+    let Some(this) = cx.try_global::<Preferences>() else {
+        return Vec::new();
+    };
+    let found = this.found.iter();
+    let found = found.filter(|found| found.is_about(Name::Shortcuts));
+    let lost = found.filter_map(|found| {
+        let name = match &found.trouble {
+            Trouble::Keys(name) if commands.contains(&name.as_str()) => return None,
+            Trouble::Keys(name) => Some(name.clone()),
+            _ => None,
+        };
+        Some((name, this.not_used(found)))
     });
-    Some(NotUsed {
-        file: found.file.clone(),
-        words: messages::say(&found.trouble),
-        text: text.map(Into::into),
-        says_what_is_used: false,
-    })
+    lost.collect()
+}
+
+/// Whether the file has a shortcut that does not count.
+pub(crate) fn has_wrong_shortcuts(cx: &App) -> bool {
+    problem(Name::Shortcuts, cx).is_some()
 }
 
 /// Tries to save every choice again that could not be saved.

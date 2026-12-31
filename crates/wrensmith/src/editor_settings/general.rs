@@ -12,7 +12,7 @@ use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::setting::{SettingGroup, SettingPage};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme, h_flex};
+use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::{
     Anchor, AnyElement, App, IntoElement, ParentElement, SharedString, Styled, div, rems,
 };
@@ -113,8 +113,14 @@ fn themes(cx: &App) -> AnyElement {
             .border_1()
             .border_color(edge)
             .rounded(cx.theme().radius_lg)
-            .child(Label::new(name))
-            .child(picture)
+            .child(
+                v_flex()
+                    .w_0()
+                    .min_w_full()
+                    .gap_2()
+                    .child(Label::new(name))
+                    .child(picture),
+            )
     });
     RadioGroup::horizontal("themes")
         .w_full()

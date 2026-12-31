@@ -10,8 +10,10 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Action, AnyWindowHandle, Keystroke, TestAppContext};
 
 use super::tests::{click_name, look_now, open, press, read, says, see, write};
-use crate::menus::SYSTEM;
-use crate::process::tests::start_app;
+use crate::menus::{Menus, SYSTEM};
+use crate::messages::Topic;
+use crate::messages::tests::{click, open_topics};
+use crate::process::tests::{start_app, start_app_with};
 use crate::theme::{Larger, NormalSize, Smaller};
 
 /// Returns what the menu of macOS shows beside the item: it takes the first keys that are bound.
@@ -171,12 +173,21 @@ fn keys_that_do_not_work_stand_at_their_command(cx: &mut TestAppContext) {
         around.path(),
         "[shortcuts]\n\"wrensmith::Larger\" = \"banana\"\n\"wrensmith::Smaller\" = 5\n",
     );
-    start_app(around.path(), cx);
+    let main = start_app(around.path(), cx);
     let settings = open_page(cx);
     for text in ["banana", "wrensmith::Smaller = 5"] {
         assert!(says(text, settings, cx), "{text}");
     }
-    // Both have the keys of the app.
+    // Both have the keys of the app, and these work.
+    let modifier = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    press(&[&format!("{modifier}-=")], main, cx);
+    assert_eq!(percent(cx), 110);
+    press(&[&format!("{modifier}--")], main, cx);
+    assert_eq!(percent(cx), 100);
     assert_ne!(in_the_menu(&Larger, cx), None);
     assert_ne!(in_the_menu(&Smaller, cx), None);
     give("Larger", ours, settings, cx);
@@ -192,7 +203,7 @@ fn a_key_that_types_a_letter_is_refused(cx: &mut TestAppContext) {
     let settings = open_page(cx);
     click_name("Change the shortcut: Larger", settings, cx);
     press(&["l"], settings, cx);
-    assert!(says("This key types something", settings, cx));
+    assert!(says("This types something", settings, cx));
     // Without keys there is nothing to use, and Escape leaves.
     press(&["enter", "escape"], settings, cx);
     crate::messages::tests::settle(cx);
@@ -267,4 +278,112 @@ fn a_command_can_have_several_shortcuts(cx: &mut TestAppContext) {
         menus.also_run_by("wrensmith::Smaller", &[stroke])
     });
     assert_eq!(others.len(), 1, "a press that begins other keys is taken");
+}
+
+/// Two commands of the app can share keys, where one is only for a part of the window. New keys never do.
+#[gpui_kit::test]
+fn keys_of_a_part_of_the_window_are_told_before_they_are_taken(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    // The panels bring the commands for tabs.
+    start_app_with(around.path(), crate::panels::tests::add_all, cx);
+    let ids = |id: &str, keys: &str, cx: &mut TestAppContext| -> Vec<&'static str> {
+        let keys = keys.replace(
+            "mod",
+            if cfg!(target_os = "macos") {
+                "cmd"
+            } else {
+                "ctrl"
+            },
+        );
+        let stroke = Keystroke::parse_with_os(&keys, SYSTEM).unwrap();
+        cx.update(|cx| {
+            let taken = cx.global::<Menus>().taken_from(id, &[stroke]);
+            taken.iter().map(|command| command.id).collect()
+        })
+    };
+    let both = ids("wrensmith::Larger", "mod-w", cx);
+    assert_eq!(both.len(), 2, "{both:?}");
+    let settings = ids("panel::CloseTab", "mod-,", cx);
+    assert_eq!(settings, ["wrensmith::EditorSettings"]);
+    // Its own keys are its own.
+    assert_eq!(ids("panel::CloseTab", "mod-w", cx).len(), 0);
+    let window = open(cx);
+    press(&["t", "a", "b"], window, cx);
+    click_name("Shortcuts", window, cx);
+    let modifier = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    click_name("Change the shortcut: Close tab", window, cx);
+    press(&[&format!("{modifier}-w"), "enter"], window, cx);
+    crate::messages::tests::settle(cx);
+    assert_eq!(read(around.path()), "", "nobody chose anything");
+    click_name("Change the shortcut: Close tab", window, cx);
+    press(&[&format!("{modifier}-,")], window, cx);
+    assert!(says("“Settings…” has these keys already", window, cx));
+}
+
+/// No message says it any more when the page is open, so the page has to.
+#[gpui_kit::test]
+fn what_is_wrong_and_belongs_to_no_command_stands_on_the_page(cx: &mut TestAppContext) {
+    for (text, shown, repair) in [
+        ("shortcuts = 5\n", "shortcuts = 5", "use-usual"),
+        (
+            "[shortcuts]\n\"wrensmith::Gone\" = 5\n",
+            "wrensmith::Gone = 5",
+            "take-out",
+        ),
+        (
+            "[shortcuts]\n\"wrensmith::Gone\" = \"banana\"\n",
+            "wrensmith::Gone = banana",
+            "take-out",
+        ),
+    ] {
+        let mut app = cx.new_app();
+        let around = tempfile::tempdir().unwrap();
+        write(around.path(), text);
+        start_app(around.path(), &mut app);
+        assert_eq!(open_topics(&mut app), [Topic::Settings], "{text}");
+        let settings = open(&mut app);
+        click_name("Shortcuts", settings, &mut app);
+        assert_eq!(open_topics(&mut app), [], "{text}");
+        assert!(says(shown, settings, &mut app), "{text}");
+        assert!(says("Put all back", settings, &mut app), "{text}");
+        click(repair, settings, &mut app);
+        assert!(!says(shown, settings, &mut app), "{text}");
+        assert!(!read(around.path()).contains("shortcuts = 5"));
+        assert!(!read(around.path()).contains("Gone"));
+        app.quit();
+    }
+}
+
+/// Only what stands in the list has keys that a person can change.
+#[gpui_kit::test]
+fn the_keys_of_a_text_field_stay_whatever_the_file_says(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(around.path(), "[shortcuts]\n\"input::Backspace\" = []\n");
+    start_app(around.path(), cx);
+    let settings = open(cx);
+    press(&["l", "i", "g", "backspace"], settings, cx);
+    cx.dispatch_action(settings, gpui_kit::component::input::SelectAll);
+    cx.dispatch_action(settings, Copy);
+    let copied = cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("li"));
+}
+
+#[gpui_kit::test]
+fn keys_that_a_text_field_uses_itself_are_told(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    click_name("Change the shortcut: Larger", settings, cx);
+    press(&["alt-up"], settings, cx);
+    assert!(says("A text field uses these keys itself", settings, cx));
+    // A key that types takes the earlier press away, and there is nothing to use.
+    press(&["l"], settings, cx);
+    assert!(says("This types something", settings, cx));
+    press(&["enter", "escape"], settings, cx);
+    crate::messages::tests::settle(cx);
+    assert_eq!(read(around.path()), "");
 }

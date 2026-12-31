@@ -197,8 +197,11 @@ pub(super) fn warning(
             .min_w_0()
     });
     let words = v_flex()
-        .flex_1()
-        .min_w(rems(14.))
+        // It goes below the mark before it gets narrower than this, and never out of the box.
+        .flex_grow(1.)
+        .flex_shrink(1.)
+        .flex_basis(rems(14.))
+        .min_w_0()
         .child(Label::new(title).id("not-used"))
         .children(text);
     let place = h_flex()

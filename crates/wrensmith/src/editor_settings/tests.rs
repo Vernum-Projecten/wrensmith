@@ -16,7 +16,7 @@ use gpui_kit::{
 use super::EditorSettings;
 use crate::about::About;
 use crate::messages::Topic;
-use crate::messages::tests::{click, has, open_topics, watch_file_manager};
+use crate::messages::tests::{click, file_shown, has, open_topics, watch_file_manager};
 use crate::process::tests::start_app;
 use crate::theme::{Brightness, Contrast, Look, look};
 use crate::window::CloseWindow;
@@ -112,6 +112,25 @@ fn closing_it_leaves_the_editor_open_and_it_opens_again(cx: &mut TestAppContext)
     press(&["escape"], settings, cx);
     assert_eq!(cx.windows(), [main]);
     assert_ne!(open(cx), settings);
+}
+
+#[gpui_kit::test]
+fn the_app_does_not_stay_for_the_settings_alone(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let main = start_app(around.path(), cx);
+    let settings = open(cx);
+    cx.update_window(settings, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert!(
+        !cx.update(|cx| crate::process::is_quitting(cx)),
+        "the editor is open"
+    );
+    open(cx);
+    cx.update_window(main, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert!(cx.update(|cx| crate::process::is_quitting(cx)));
 }
 
 /// Neither About nor the settings are the editor.
@@ -225,7 +244,7 @@ fn a_wrong_value_stands_at_its_setting_with_two_ways_out(cx: &mut TestAppContext
         let place = window.find_all("show-file")[0].bounds().center();
         click_at(place, window, cx);
     });
-    let file = gpui_kit::block_on(shown.recv()).unwrap();
+    let file = file_shown(&shown, cx);
     assert!(
         file.ends_with("settings/settings.toml"),
         "{}",

@@ -245,7 +245,7 @@ settings:
     table: "%{setting} stands in something that is no table."
     program: "%{setting} needs system, or the full path of a program."
     # %{command} is the name of a command in the file, such as wrensmith::Quit.
-    keys: "The keys of %{command} do not exist, or only type something."
+    keys: "The keys of %{command} do not exist, or type something."
     something_else: "%{setting} has a value that does not work."
   set_aside:
     title: "%{file} is new"
@@ -310,9 +310,15 @@ editor_settings:
   also_run_by: "“%{other}” has these keys too, so only one of them works."
   wrong_keys: "These keys in your settings file do not work, so the usual ones are used."
   use_ours: "Use the usual keys"
+  # Something that is no table stands under the name of the shortcuts.
+  wrong_table: "The shortcuts in your settings file do not work, so all the usual ones are used."
+  use_all_ours: "Use the usual shortcuts"
+  no_such_command: "No command in this list has this name, so these keys do nothing."
+  take_out: "Take it out of the file"
   keys_for: "Shortcut for “%{name}”"
   keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
-  keys_refused: "This key types something. Press it together with Ctrl, Alt or Command."
+  keys_refused: "This types something. Press a key together with Ctrl or Command, or a key such as F5."
+  keys_in_fields: "A text field uses these keys itself, so there they may not work."
   keys_taken: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” then has no shortcut."
   keys_taken_one_of_more: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” keeps its other keys."
   keys_taken_by_more: "These have the keys already: %{other}. Press other keys, or take them away from all of these."
@@ -341,6 +347,8 @@ editor_settings:
   cargo_gone: "This file is not there any more, or does not start. Nothing is built until you choose another one."
   git_gone: "This file is not there any more, or does not start. Nothing uses Git until you choose another one."
   not_found: "Not found on this computer."
+  # Stands below what is wrong with the program that the person chose.
+  wrong_program: "Choose another file, or put the usual program back."
   runs_on: "What runs now goes on with the Cargo that it started with."
 
 start:

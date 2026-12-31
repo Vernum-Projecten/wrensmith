@@ -126,3 +126,26 @@ fn the_focus_is_in_the_next_question_while_the_last_one_leaves(cx: &mut TestAppC
     cx.run_until_parked();
     assert_eq!(dialogs(window, cx), 2, "one of them leaves");
 }
+
+/// The person opens a second folder from somewhere else, and has to see what it waits for.
+#[gpui_kit::test]
+fn the_window_with_the_question_comes_forward_for_a_second_folder(cx: &mut TestAppContext) {
+    start(cx);
+    cx.update(MainWindow::open).detach();
+    cx.run_until_parked();
+    let home = cx.windows()[0];
+    cx.update(|cx| open_all(vec![PathBuf::from("/far/one")], cx));
+    cx.run_until_parked();
+    cx.executor().advance_clock(SHOWS_AFTER);
+    cx.run_until_parked();
+    cx.update(|cx| cx.dispatch_action(&crate::EditorSettings));
+    cx.run_until_parked();
+    let settings = cx.windows()[1];
+    cx.update_window(settings, |_, window, _| window.activate_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(settings));
+    cx.update(|cx| open_all(vec![PathBuf::from("/far/two")], cx));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| cx.active_window()), Some(home));
+}

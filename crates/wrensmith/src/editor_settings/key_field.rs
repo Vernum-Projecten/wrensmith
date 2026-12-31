@@ -74,7 +74,7 @@ impl KeyField {
         }
         match stroke.key.as_str() {
             // With these a person leaves the field.
-            "tab" | "enter" | "escape" => false,
+            "tab" | "enter" | "escape" if !stroke.modifiers.alt => false,
             "backspace" | "delete" => {
                 self.pressed = None;
                 self.is_refused = false;
@@ -82,6 +82,9 @@ impl KeyField {
             }
             _ => {
                 self.is_refused = !stroke.is_modifier_key();
+                if self.is_refused {
+                    self.pressed = None;
+                }
                 self.is_refused
             }
         }

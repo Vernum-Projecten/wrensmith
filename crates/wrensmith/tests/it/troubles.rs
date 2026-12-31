@@ -10,6 +10,8 @@
 )]
 
 use std::fs;
+#[cfg(unix)]
+use std::path::PathBuf;
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
@@ -53,6 +55,61 @@ fn a_chosen_cargo_that_is_gone_is_named_until_it_is_put_back(cx: &mut TestAppCon
     assert!(!says("Nothing is built until", window, cx));
     assert!(!says("Chosen by you", window, cx));
     cx.quit();
+}
+
+/// The file is there and starts, and it is another program.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_chosen_file_that_is_no_git_is_told(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let desk = new_desk();
+    let other = desk.home().join("other");
+    write(&other, "#!/bin/sh\necho hello\n").unwrap();
+    fs::set_permissions(&other, fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.git = '{}'\n", other.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    let home = wait_id("home", cx);
+    act(home, "wrensmith::EditorSettings", cx);
+    let window = wait_id("text-size", cx);
+    click_name("Programs", window, cx);
+    wait_work("Choose another file, or put the usual program back.", cx);
+}
+
+/// A build goes on with the Cargo that it has, also after the person put the usual one back.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_build_that_goes_on_with_another_cargo_is_told(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    write(&folder.join("build.rs"), TRAP).unwrap();
+    // The usual one, by another way.
+    let usual = PathBuf::from(env!("CARGO"));
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", usual.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let project = wait_work("Building the game", cx);
+    act(project, "wrensmith::EditorSettings", cx);
+    let window = wait_id("text-size", cx);
+    click_name("Programs", window, cx);
+    let words = "What runs now goes on with the Cargo";
+    wait_work("With Rust ", cx);
+    assert!(!says(words, window, cx), "it is the one that runs");
+    click_name("Put back: Cargo", window, cx);
+    wait_words(words, cx);
+    fs::write(folder.join("go"), "").unwrap();
+    wait_so("the end of the words", cx, |cx| !says(words, window, cx));
 }
 
 fn says(part: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
@@ -301,9 +358,8 @@ fn the_end_of_the_app_ends_what_it_started(cx: &mut TestAppContext) {
     let window = wait_id("project", cx);
     let kept = cx.update_window(window, |view, _, _| view).unwrap();
     cx.quit();
-    let before = beat();
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    assert_eq!(beat(), before);
+    // The end of a program comes a moment later on a busy computer.
+    crate::playing::wait_for_the_end(&folder, cx);
     drop(kept);
 }
 

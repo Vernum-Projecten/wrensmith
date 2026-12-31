@@ -11,16 +11,20 @@ use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, px, size};
 use wrensmith::EditorSettings;
 
+use crate::desk;
 use crate::messages::{Made, open};
+use crate::projects::{Scene, new_desk};
 use crate::{newest, picture, resize};
 
 const KEYS: &str = "[shortcuts]\n\"wrensmith::Larger\" = \"banana\"\n\
                     \"wrensmith::Smaller\" = [\"ctrl-alt-l\", \"ctrl-k ctrl-m\"]\n\
                     \"wrensmith::NormalSize\" = \"ctrl-alt-l\"\n";
+/// Shortcuts that belong to no command.
+const LOST: &str = "[shortcuts]\n\"wrensmith::Gone\" = 5\n\"wrensmith::Old\" = \"banana\"\n";
 const PROGRAMS: &str = "[programs]\ngit = \"/not/there/git\"\ncargo = \"cargo\"\n";
 
 /// The name of a picture, the settings file, the page, and what a person does there.
-const FILES: [(&str, &str, &str, &[&str]); 9] = [
+const FILES: [(&str, &str, &str, &[&str]); 10] = [
     ("nothing-chosen", "", "General", &[]),
     ("dark", "[interface]\ntheme = \"dark\"\n", "General", &[]),
     (
@@ -38,6 +42,7 @@ const FILES: [(&str, &str, &str, &[&str]); 9] = [
     ("shortcuts", "", "Shortcuts", &[]),
     ("shortcuts-chosen", KEYS, "Shortcuts", &["search"]),
     ("shortcut-taken", KEYS, "Shortcuts", &["search", "ask"]),
+    ("shortcuts-lost", LOST, "Shortcuts", &[]),
     ("programs", "", "Programs", &[]),
     ("programs-gone", PROGRAMS, "Programs", &[]),
 ];
@@ -60,6 +65,40 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         }
         one(to, &format!("{name}-200"), &large, page, steps)?;
         one(to, &format!("{name}-smallest-200"), &large, page, steps)?;
+    }
+    programs_that_do_not_work(to)
+}
+
+/// Two programs that are gone, and a Git that is another program, as the check of the computer finds them.
+fn programs_that_do_not_work(to: &Path) -> Made {
+    let other = if cfg!(windows) {
+        r"C:\Windows\System32\whoami.exe"
+    } else {
+        "/bin/echo"
+    };
+    let gone = if cfg!(windows) {
+        r"C:\gone\git.exe"
+    } else {
+        "/gone/git"
+    };
+    let both = format!(
+        "[programs]\ngit = '{gone}'\ncargo = '{}'\n",
+        gone.replace("git", "cargo")
+    );
+    let one = format!("[programs]\ngit = '{other}'\n");
+    for (name, text, count) in [("gone", both, 2), ("another", one, 1)] {
+        let desk = new_desk()?;
+        desk::write(&desk.folders()?.settings().join("settings.toml"), &text)?;
+        let mut scene = Scene::open(desk)?;
+        scene.wait_for("home")?;
+        scene.run("wrensmith::EditorSettings", None)?;
+        scene.wait_for("text-size")?;
+        let window = scene.window().ok_or("no window")?;
+        click("Programs", window, &mut scene.cx)?;
+        scene.wait("the words", &|window| {
+            window.find_all("does-not-work").len() >= count
+        })?;
+        scene.draw(&format!("settings-program-{name}"), to)?;
     }
     Ok(())
 }

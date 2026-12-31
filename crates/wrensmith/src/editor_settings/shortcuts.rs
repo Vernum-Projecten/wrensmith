@@ -16,7 +16,7 @@ use gpui_kit::component::{ActiveTheme, Disableable, WindowExt, h_flex, v_flex};
 use gpui_kit::{
     AnyElement, App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    Window, prelude::FluentBuilder, rems,
+    Window, div, prelude::FluentBuilder, rems,
 };
 use wrensmith_project::settings::Shortcut;
 
@@ -24,7 +24,7 @@ use super::key_field::KeyField;
 use super::row::warning;
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::menus::keys::Command;
+use crate::menus::keys::{Command, belong_to_fields};
 use crate::menus::{Menus, SYSTEM};
 use crate::pieces::{button, button_with_icon, card};
 use crate::preferences::{self, Edit, Name, NewKeys, NotUsed};
@@ -34,6 +34,7 @@ use crate::theme::{TextSizes, scaled};
 /// search of the window finds them by their name and their menu.
 pub(super) fn page(find: &Entity<KeyField>, search: &str, cx: &App) -> SettingPage {
     let commands = cx.global::<Menus>().commands();
+    let ids: Vec<_> = commands.iter().map(|command| command.id).collect();
     let words = commands.iter();
     let words: Vec<_> = words
         .flat_map(|command| [command.name.clone(), command.menu.clone()])
@@ -53,13 +54,42 @@ pub(super) fn page(find: &Entity<KeyField>, search: &str, cx: &App) -> SettingPa
         .filter(|command| has_name(command) && has_keys(command))
         .collect();
     let list = SettingItem::render(move |_, _, cx| list(&found, cx));
+    let others = preferences::shortcuts_without(&ids, cx);
+    let others = (!others.is_empty())
+        .then(|| SettingItem::render(move |_, _, cx| without_a_command(&others, cx)));
     SettingPage::new(Text::new("editor_settings.shortcuts"))
         .icon(IconName::Keyboard)
         .group(
             SettingGroup::new()
                 .item(tools(find.clone()).keywords(words.clone()))
+                .items(others.map(|others| others.keywords(words.clone())))
                 .item(list.keywords(words)),
         )
+}
+
+/// Shows what is wrong in the file and belongs to no command of the list. No message says it any more.
+fn without_a_command(others: &[(Option<String>, NotUsed)], cx: &App) -> AnyElement {
+    let rows = others.iter().map(|(name, wrong)| {
+        let Some(name) = name.clone() else {
+            // Something else stands in the place of all of them.
+            let words = Text::new("editor_settings.use_all_ours");
+            let ours = button("use-usual", words).on_click(|_, _, cx| {
+                preferences::change(Edit::PutBack(Name::Shortcuts), cx);
+            });
+            let title = Text::new("editor_settings.wrong_table").into();
+            return warning(title, wrong, ours, cx);
+        };
+        let words = Text::new("editor_settings.take_out");
+        let out = button("take-out", words).on_click(move |_, _, cx| {
+            change([(name.clone(), Shortcut::Ours)], cx);
+        });
+        let title = Text::new("editor_settings.no_such_command").into();
+        warning(title, wrong, out, cx)
+    });
+    let rows = rows
+        .enumerate()
+        .map(|(place, row)| div().id(place).w_full().child(row));
+    v_flex().w_full().gap_3().children(rows).into_any_element()
 }
 
 fn list(found: &[Command], cx: &App) -> AnyElement {
@@ -86,7 +116,8 @@ fn list(found: &[Command], cx: &App) -> AnyElement {
 /// The field that finds a command by its keys, and the button for all of them.
 fn tools(find: Entity<KeyField>) -> SettingItem {
     SettingItem::render(move |_, _, cx| {
-        let has_any = preferences::current(cx).is_chosen(Name::Shortcuts);
+        let has_any = preferences::current(cx).is_chosen(Name::Shortcuts)
+            || preferences::has_wrong_shortcuts(cx);
         let words = Text::new("editor_settings.put_all_back");
         h_flex()
             .flex_row_dir(cx)
@@ -232,7 +263,7 @@ impl Question {
         let pressed = self.field.read(cx).pressed();
         pressed.map_or_else(Vec::new, |pressed| {
             let menus = cx.global::<Menus>();
-            menus.also_run_by(self.command.id, std::slice::from_ref(pressed))
+            menus.taken_from(self.command.id, std::slice::from_ref(pressed))
         })
     }
 
@@ -240,6 +271,11 @@ impl Question {
     fn answer(&self, cx: &App) -> Option<Vec<(String, Shortcut)>> {
         let field = self.field.read(cx);
         let (keys, pressed) = (field.keys()?, field.pressed()?);
+        let menus = cx.global::<Menus>();
+        if menus.has_by_itself(self.command.id, std::slice::from_ref(pressed)) {
+            // It keeps what it has, and nobody chose anything.
+            return Some(Vec::new());
+        }
         let mut change = vec![(self.command.id.to_owned(), Shortcut::Keys(vec![keys]))];
         change.extend(self.others(cx).into_iter().map(|other| {
             let left = other.without(std::slice::from_ref(pressed));
@@ -261,10 +297,16 @@ impl Question {
             return (Text::new("editor_settings.keys_refused").into(), true);
         }
         let others = self.others(cx);
-        let Some(other) = others.first() else {
-            return (Text::new("editor_settings.keys_hint").into(), false);
-        };
         let pressed = field.pressed().map(std::slice::from_ref);
+        let Some(other) = others.first() else {
+            let in_a_field = pressed.is_some_and(|pressed| belong_to_fields(pressed, cx));
+            let words = if in_a_field {
+                Text::new("editor_settings.keys_in_fields")
+            } else {
+                Text::new("editor_settings.keys_hint")
+            };
+            return (words.into(), in_a_field);
+        };
         let has_more = pressed.is_some_and(|pressed| !other.without(pressed).is_empty());
         let words = if others.len() > 1 {
             Text::new("editor_settings.keys_taken_by_more")
@@ -369,7 +411,7 @@ fn ask(command: Command, window: &mut Window, cx: &mut App) {
             .on_ok(move |_, _, cx| {
                 let answer = question.read(cx).answer(cx);
                 let has_keys = answer.is_some();
-                if let Some(answer) = answer {
+                if let Some(answer) = answer.filter(|answer| !answer.is_empty()) {
                     change(answer, cx);
                 }
                 has_keys

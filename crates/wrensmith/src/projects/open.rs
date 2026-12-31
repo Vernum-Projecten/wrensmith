@@ -117,11 +117,13 @@ impl Projects {
         cx.notify();
     }
 
-    /// Returns how many projects have a window.
-    pub(crate) fn is_one_busy(&self, cx: &App) -> bool {
-        self.open.iter().any(|open| open.project.read(cx).is_busy())
+    /// Whether a build or a game goes on with another Cargo than the one that counts now.
+    pub(crate) fn runs_with_another_cargo(&self, now: Option<&Path>, cx: &App) -> bool {
+        let mut runs = self.open.iter();
+        runs.any(|open| open.project.read(cx).runs_with_another_cargo(now))
     }
 
+    /// Returns how many projects have a window.
     pub(crate) fn open_count(&self) -> usize {
         self.open.len()
     }
