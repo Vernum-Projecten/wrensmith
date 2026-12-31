@@ -6,7 +6,6 @@ use std::fs::File;
 use std::io::{self, PipeReader};
 use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
-use std::process::ChildStdin;
 
 use nix::spawn::{PosixSpawnAttr, PosixSpawnFileActions, PosixSpawnFlags, posix_spawn};
 
@@ -56,7 +55,6 @@ pub(in crate::launch) fn start(
         (None, Input::Nothing) => (OwnedFd::from(File::open("/dev/null")?), None),
         (None, Input::Open) => {
             let (theirs, ours) = io::pipe()?;
-            let ours = ChildStdin::from(OwnedFd::from(ours));
             (theirs.into(), Some(PipeWriter(ours)))
         }
     };

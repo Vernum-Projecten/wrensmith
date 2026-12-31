@@ -7,7 +7,6 @@ use std::io::{self, PipeReader};
 use std::os::windows::ffi::OsStrExt as _;
 use std::os::windows::io::OwnedHandle;
 use std::path::Path;
-use std::process::ChildStdin;
 
 use wrensmith_project::readable;
 use wrensmith_windows::{Files, Job, Request};
@@ -38,7 +37,6 @@ pub(in crate::launch) fn start(blueprint: &Blueprint, _app: &App) -> io::Result<
         Input::Nothing => (nowhere(false)?, None),
         Input::Open => {
             let (theirs, ours) = io::pipe()?;
-            let ours = ChildStdin::from(OwnedHandle::from(ours));
             (theirs.into(), Some(PipeWriter(ours)))
         }
     };
