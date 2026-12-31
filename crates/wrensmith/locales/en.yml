@@ -546,7 +546,9 @@ updates:
       one: "Ready. One thing is still running:"
       other: "Ready. %{count} things are still running:"
     restart: "Restart now"
-    end_and_restart: "End it and restart"
+    end_and_restart:
+      one: "End it and restart"
+      other: "End them and restart"
   # One sentence for each project. They stand one after the other.
   running:
     game: "The game of %{name} runs."

@@ -413,6 +413,25 @@ What it does not do:
   started and puts that into the job too. Only something whose parent is gone by then stays outside. A
   variable cannot be left out there, so it is empty.
 
+### A new version of the app
+
+`wrensmith_update` looks for a version, downloads it and tries it, each on a thread of its own
+([ADR 0047](adr/0047-downloads-and-updates.md)). The app has one place that hears its state, and every window
+draws from it: the button in the bar at the bottom, the window with the changes, and the page in the
+settings.
+
+- **Asking.** The app asks once a day, from the first window on, when `updates.check` is on. It looks once an
+  hour whether a day has passed. "Check for updates…" always asks and always shows the answer.
+- **Telling.** A new version only puts a button in the bar. The app never opens the window by itself, and a
+  check that failed by itself shows nothing.
+- **Installing.** The version takes its place as the last step of the end, after the last save and after
+  every other program ended. That happens when a person quits or restarts. When the system ends the app, the
+  version waits for the next end, because the system gives only seconds.
+- **Restarting.** The window first names each game and build that a restart ends. When the new version cannot
+  take its place, the old one starts again and says so.
+- **No window at all.** The app counts starts that showed no window. After two of them a message of the
+  system offers the page with the downloads, before the app opens anything.
+
 ### Opening, making and building a project
 
 The [interface guide](interface.md#from-the-first-start-to-a-built-game) describes the screens. [ADR 0038](adr/0038-open-trust-and-create.md)

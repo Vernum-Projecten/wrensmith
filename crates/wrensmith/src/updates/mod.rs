@@ -73,7 +73,7 @@ impl Global for TheUpdating {}
 
 pub(crate) fn add_items(menus: &mut Menus) {
     let place = if menus.is_mac() {
-        Place(MenuName::App, 10, 20)
+        Place(MenuName::App, 20, 5)
     } else {
         Place(MenuName::Help, 90, 5)
     };
@@ -231,21 +231,14 @@ impl Updating {
     pub(crate) fn last_checked(&self) -> Option<SystemTime> {
         self.updater.as_ref()?.last_checked()
     }
-
-    /// Whether a new version takes its place when the app ends.
-    const fn is_ready(&self) -> bool {
-        matches!(self.state, State::Ready(_))
-    }
 }
 
-/// Installs a version that is ready. Call it when nothing else of the app runs any more.
+/// Installs a version that is ready, which can also be so during a check. Call it when nothing else of the
+/// app runs any more.
 ///
 /// Returns the program to start after this one, when a person asked for that.
 pub(crate) fn put_in_place(next: Next, cx: &App) -> Option<PathBuf> {
     let updating = cx.try_global::<TheUpdating>()?.0.read(cx);
-    if !updating.is_ready() {
-        return None;
-    }
     let updater = updating.updater.as_ref()?;
     // The next start tells about a problem. Until then the version that runs now starts again.
     let starts = match updater.put_in_place(next) {

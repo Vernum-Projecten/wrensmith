@@ -99,7 +99,7 @@ fn running(to: &Path) -> Made {
     let mut scene = Scene::open(desk)?;
     scene.open_folder(&folder)?;
     scene.click("trust")?;
-    scene.wait_for("stop-build")?;
+    scene.wait("the first part", &|window| window.try_find("now").is_some())?;
     scene.wait_for("update")?;
     scene.draw("update-button", to)?;
     scene.click("update")?;

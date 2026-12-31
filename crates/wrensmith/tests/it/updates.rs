@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, AppContext, Role, TestAppContext, Window};
+use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window};
 use wrensmith::{About, CheckForUpdates, EditorSettings};
 use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
@@ -16,6 +16,9 @@ use crate::person::*;
 use crate::stand_in::{StandIn, failed, loading, offer, offered, preparing, ready};
 
 const WINDOW: &str = "update-window";
+
+/// The app wanted nothing of the updater.
+const NOTHING: [&str; 0] = [];
 
 /// Starts the app with something that knows this about new versions.
 fn begin(updater: StandIn, cx: &mut TestAppContext) -> (Desk, Arc<StandIn>) {
@@ -73,6 +76,19 @@ fn focused(window: AnyWindowHandle, ids: &[&'static str], cx: &mut TestAppContex
     found.flatten().unwrap_or("nothing").to_owned()
 }
 
+/// Returns the names of the links that a screen reader finds, in the order of the letters.
+fn links(window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    let tree = look(window, cx, |window| window.debug_a11y_tree_json().unwrap());
+    let tree: serde_json::Value = serde_json::from_str(&tree.unwrap()).unwrap();
+    let nodes = tree["nodes"].as_object().unwrap().values();
+    let links = nodes.filter(|node| node["aria"]["role"] == "Link");
+    let mut names: Vec<_> = links
+        .filter_map(|link| Some(link["aria"]["label"].as_str()?.to_owned()))
+        .collect();
+    names.sort();
+    names
+}
+
 #[gpui_kit::test]
 fn an_answer_always_comes_to_who_asked(cx: &mut TestAppContext) {
     let (_desk, updater) = begin(StandIn::new(State::Unknown), cx);
@@ -114,7 +130,7 @@ fn a_new_version_is_told_with_a_button_and_opens_nothing(cx: &mut TestAppContext
     ] {
         assert!(said.contains(text), "{text} is missing: {said}");
     }
-    assert!(updater.wanted().is_empty(), "looking asks for nothing");
+    assert_eq!(updater.wanted(), NOTHING, "looking asks for nothing");
 }
 
 #[gpui_kit::test]
@@ -166,7 +182,7 @@ fn the_keyboard_can_do_all_of_it(cx: &mut TestAppContext) {
     wait_wanted(&updater, &["stop"], cx);
     press(window, "escape", cx);
     assert!(!is_open(cx));
-    assert!(updater.wanted().is_empty(), "escape decides nothing");
+    assert_eq!(updater.wanted(), NOTHING, "escape decides nothing");
 }
 
 #[gpui_kit::test]
@@ -184,16 +200,18 @@ fn a_ready_version_waits_when_the_system_ends_the_app(cx: &mut TestAppContext) {
     let (_desk, updater) = begin(StandIn::new(ready()), cx);
     wait_words("Restart to update", cx);
     cx.quit();
-    assert!(updater.wanted().is_empty());
+    assert_eq!(updater.wanted(), NOTHING);
 }
 
+/// The updater knows whether a version is ready, and the last state that the app heard can be a check.
 #[gpui_kit::test]
-fn nothing_goes_in_that_is_not_ready(cx: &mut TestAppContext) {
-    let (_desk, updater) = begin(StandIn::new(preparing()), cx);
-    wait_words("Preparing the update", cx);
+fn a_check_at_the_end_does_not_keep_a_version_out(cx: &mut TestAppContext) {
+    let offer = Some(Arc::new(offer()));
+    let (_desk, updater) = begin(StandIn::new(State::Checking { offer }), cx);
+    wait_words("Update to 0.3.0", cx);
     act(cx.windows()[0], "wrensmith::Quit", cx);
     cx.quit();
-    assert!(updater.wanted().is_empty());
+    assert_eq!(updater.wanted(), ["install"]);
 }
 
 #[gpui_kit::test]
@@ -214,7 +232,7 @@ async fn a_restart_starts_what_took_the_place(cx: &mut TestAppContext) {
         // The old one starts again when the new one could not take its place.
         assert_eq!(program, Some("/there/Wrensmith".into()));
         cx.quit();
-        assert!(updater.wanted().is_empty(), "it is installed once");
+        assert_eq!(updater.wanted(), NOTHING, "it is installed once");
     }
 }
 
@@ -234,7 +252,7 @@ fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
     click("update", cx);
     wait_words("Ready. One thing is still running:", cx);
     let window = wait_words("The build of herd goes on.", cx);
-    assert!(updater.wanted().is_empty(), "only a yes restarts it");
+    assert_eq!(updater.wanted(), NOTHING, "only a yes restarts it");
     write(&folder.join("go"), "").unwrap();
     wait_work("It is installed when you quit Wrensmith.", cx);
     assert!(cx.windows().contains(&window));
@@ -338,7 +356,7 @@ fn a_copy_that_somebody_else_updates_has_no_install_button(cx: &mut TestAppConte
             click(has, &mut cx);
             assert_eq!(cx.opened_url().as_deref(), deb);
         }
-        assert!(updater.wanted().is_empty());
+        assert_eq!(updater.wanted(), NOTHING);
         cx.quit();
     }
 }
@@ -356,21 +374,17 @@ fn the_text_of_a_version_does_nothing_by_itself(cx: &mut TestAppContext) {
     click("update", cx);
     let window = wait_id(WINDOW, cx);
     assert_eq!(cx.opened_url(), None);
-    let links = look(window, cx, |window| {
-        let links = window.find_all_by_role(Role::Link).into_iter();
-        links
-            .map(|link| {
-                (
-                    link.label().unwrap_or_default().to_owned(),
-                    link.bounds().center(),
-                )
-            })
-            .collect::<Vec<_>>()
-    });
-    let links = links.unwrap();
-    let names: Vec<_> = links.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["good", "All releases"]);
-    click_at(window, links[0].1, cx);
+    let said = words(window, cx).join("\n");
+    assert!(
+        said.contains("<b onclick=\"x\">bold</b>"),
+        "HTML stays text: {said}"
+    );
+    assert_eq!(links(window, cx), ["All releases", "good"]);
+    // Before "Later" stand "Skip this version", "All releases" and then the text.
+    for _ in 0..3 {
+        press(window, "shift-tab", cx);
+    }
+    press(window, "enter", cx);
     assert_eq!(cx.opened_url().as_deref(), Some("https://example.com/page"));
 }
 
@@ -426,7 +440,7 @@ fn the_settings_say_the_version_and_turn_the_question_off(cx: &mut TestAppContex
     wait_so("the setting", cx, |_| has("check = false"));
     cx.executor().advance_clock(Duration::from_hours(2));
     cx.run_until_parked();
-    assert!(updater.wanted().is_empty(), "it asks no more");
+    assert_eq!(updater.wanted(), NOTHING, "it asks no more");
     // It counts at once, and asks at once when it is time.
     click("updates-check", cx);
     wait_wanted(&updater, &["check by the app"], cx);

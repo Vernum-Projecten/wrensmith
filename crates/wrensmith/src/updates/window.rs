@@ -12,7 +12,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::progress::Progress;
-use gpui_kit::component::text::{MarkdownExtensions, TextView};
+use gpui_kit::component::text::{MarkdownExtensions, TextView, TextViewStyle};
 use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, WindowExt, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::{
@@ -41,6 +41,10 @@ const SECURITY: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/security/policy")
 const WIDE: f32 = 740.;
 const NARROW: f32 = 600.;
 
+/// In a window that is lower than this, the heading scrolls with the changes. Otherwise nobody could read
+/// them with large text.
+const LOW: Rems = Rems(25.);
+
 /// The side of the mark at the start.
 const MARK: Rems = Rems(2.5);
 
@@ -64,11 +68,13 @@ pub(super) fn show(cx: &mut App) {
 
 /// Returns the window that a person works in. The About window is too small for another one.
 fn place(cx: &App) -> Option<AnyWindowHandle> {
-    let has_room = |window: &AnyWindowHandle| !single::is(Single::About, window.window_id(), cx);
-    let front = cx.active_window().filter(has_room);
+    let mut open = cx.windows();
+    open.retain(|window| !single::is(Single::About, window.window_id(), cx));
+    // The one in front can be a window that closes at this moment.
+    let front = cx.active_window().filter(|window| open.contains(window));
     front
         .or_else(|| home::window(cx))
-        .or_else(|| cx.windows().into_iter().find(has_room))
+        .or_else(|| open.first().copied())
 }
 
 fn open_in(window: &mut Window, updating: &Entity<Updating>, cx: &mut App) -> DialogId {
@@ -445,13 +451,13 @@ impl UpdateWindow {
             (
                 Text::new("updates.ready.title").with(&[("version", &version)]),
                 Text::new("updates.ready.on_quit").into(),
-                Text::new("updates.ready.restart"),
+                Text::new("updates.ready.restart").into(),
             )
         } else {
             (
                 Text::new("updates.ready.running").count(count, &[]),
                 SharedString::from(running.join(" ")),
-                Text::new("updates.ready.end_and_restart"),
+                Text::new("updates.ready.end_and_restart").count(count, &[]),
             )
         };
         let mark = (count > 0).then(|| {
@@ -554,6 +560,8 @@ fn running(cx: &mut App) -> Vec<String> {
 fn change(place: usize, change: &Change, cx: &App) -> AnyElement {
     let markdown = TextView::markdown(("changes", place), change.text.clone())
         .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+        // A heading here stands below the version, so it is no larger than the text.
+        .style(TextViewStyle::default().heading_font_size(|_, size| size))
         .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
         .link(|link, _| is_page(&link.url).then(|| link.clone()))
         .on_link_click(|page, _, _, cx| {
@@ -597,20 +605,24 @@ fn is_page(address: &str) -> bool {
 }
 
 impl Render for UpdateWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let known = Known::by(self.updating.read(cx));
         let shown = Shown::of(&known);
         let heading = Heading::of(&shown, known.keeper, cx);
         let title = heading.title.clone();
+        let mut heading = Some(heading.draw(cx).into_any_element());
+        let is_low = window.viewport_size().height < LOW.to_pixels(window.rem_size());
         let body = match &shown {
             Shown::New(offer, _) if !offer.changes.is_empty() => {
                 let changes = offer.changes.iter().enumerate();
                 let changes = changes.map(|(place, one)| change(place, one, cx));
-                let changes = reading::text("changes", &self.scroll, changes.collect::<Vec<_>>());
+                let first = heading.take_if(|_| is_low);
+                let parts = first.into_iter().chain(changes).collect::<Vec<_>>();
+                let changes = reading::text("changes", &self.scroll, parts);
                 Some(
-                    div()
+                    v_flex()
                         .min_h_0()
-                        .border_t_1()
+                        .when(!is_low, Styled::border_t_1)
                         .border_color(cx.theme().border)
                         .child(changes)
                         .into_any_element(),
@@ -630,7 +642,7 @@ impl Render for UpdateWindow {
             .w_full()
             .min_h_0()
             .text_normal()
-            .child(heading.draw(cx))
+            .children(heading)
             .children(body)
             .child(foot)
     }
