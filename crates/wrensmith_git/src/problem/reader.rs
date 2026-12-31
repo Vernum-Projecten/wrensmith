@@ -115,9 +115,12 @@ fn from_words(words: &str) -> Problem {
     if words.contains("transport '") && words.contains("' not allowed") {
         return Problem::Address(crate::names::AddressProblem::NamesAProgram);
     }
-    // Another program moved the branch while this command worked, and Git changed nothing.
-    if words.contains("cannot lock ref '")
-        && (words.contains(" but expected ") || words.contains("reference already exists"))
+    // Another program moved it while this command worked, and Git changed nothing. Git 2.34 says this also of
+    // the branch of a rebase that was killed at its very end. There, looking again does not help.
+    let is_theirs = ["head'", "refs/remotes/"]
+        .iter()
+        .any(|of| words.contains(&format!("cannot lock ref '{of}")));
+    if is_theirs && (words.contains(" but expected ") || words.contains("reference already exists"))
     {
         return Problem::ChangedMeanwhile(Vec::new());
     }
@@ -162,6 +165,11 @@ mod tests {
             (
                 "fatal: cannot lock ref 'HEAD': is at acb2cc089ff6 but expected 9c67e29133ea.",
                 "ChangedMeanwhile([])",
+            ),
+            (
+                "error: update_ref failed for ref 'refs/heads/other': cannot lock ref 'refs/heads/other': is \
+                 at 1462a70e3f06 but expected 09cbc58eb312",
+                "Other",
             ),
             (
                 "fatal: cannot lock ref 'HEAD': reference already exists",
