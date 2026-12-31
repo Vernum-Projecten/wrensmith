@@ -73,12 +73,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             dpkg-dev patchelf libxkbcommon-x11-0
-          packaging/linux/tools.sh "$RUNNER_TEMP/appimage" >> "$GITHUB_ENV"
       - name: Package
         run: |
           set -euo pipefail
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
           export SOURCE_DATE_EPOCH
+          tools="$(packaging/linux/tools.sh "$RUNNER_TEMP/appimage")"
+          while read -r one; do export "${one?}"; done <<< "$tools"
           packaging/linux/package.sh programs made
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
