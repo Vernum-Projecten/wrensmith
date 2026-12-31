@@ -13,6 +13,7 @@ use wrensmith_project::{
     Foreign, Links, flush_folder, move_to_free_place, numbered, open_real_file,
 };
 
+use super::change::is_nothing;
 use super::give_back::give_back;
 use super::journal::{Journal, is_ours, names_in, number_of, search_all};
 use crate::contents::{Hash, entries};
@@ -63,7 +64,8 @@ pub enum WhyStays {
     HasMore,
     /// It is ours, and can belong to a restore of another project that is not in its place.
     OfAnotherProject,
-    /// Nobody could look into it. It is ours, or a folder of the project in which one of ours can be.
+    /// Nobody could look into it, or take a text out. It is ours, or a folder of the project in which one of
+    /// ours can be.
     Closed,
 }
 
@@ -81,6 +83,8 @@ enum Owner {
     ThisStore,
     /// The project in this folder.
     Project(PathBuf),
+    /// Possibly the project in this folder. The disk says too little to know it.
+    Perhaps(PathBuf),
     /// A project that is not in its place.
     Missing,
 }
@@ -145,9 +149,9 @@ impl Checkpoints {
                         Some(WhyStays::Closed)
                     }
                     Whose::Nobody => {
-                        let is_empty = empty(root, folder, &open, &recorded, &mut recovered, work)?;
-                        let is_gone = is_empty && fs::remove_dir(root.join(folder)).is_ok();
-                        (!is_gone).then_some(WhyStays::HasMore)
+                        let why = empty(root, folder, &open, &recorded, &mut recovered, work)?;
+                        let is_gone = || fs::remove_dir(root.join(folder)).is_ok();
+                        why.or_else(|| (!is_gone()).then_some(WhyStays::HasMore))
                     }
                 };
                 let stays = why.map(|why| Stays::new(folder.clone(), why));
@@ -169,7 +173,11 @@ impl Checkpoints {
             let owner = if store.file_name() == self.folder().file_name() {
                 Owner::ThisStore
             } else {
-                Self::project_of(store).map_or(Owner::Missing, Owner::Project)
+                match Self::project_of(store) {
+                    Some((folder, true)) => Owner::Project(folder),
+                    Some((folder, false)) => Owner::Perhaps(folder),
+                    None => Owner::Missing,
+                }
             };
             (owner, Journal::known_folders(store))
         });
@@ -208,10 +216,12 @@ fn whose(root: &Path, name: &OsStr, folder: &Path, known: &[(Owner, BTreeSet<OsS
     for (owner, _) in owners {
         match owner {
             Owner::ThisStore => return Whose::Restore,
-            Owner::Project(project) if project == root => is_of_this_one = true,
-            Owner::Project(project) if full.starts_with(project) => return Whose::Restore,
+            Owner::Project(at) | Owner::Perhaps(at) if at == root => is_of_this_one = true,
+            Owner::Project(at) | Owner::Perhaps(at) if full.starts_with(at) => {
+                return Whose::Restore;
+            }
             Owner::Project(_) => {}
-            Owner::Missing => is_unknown = true,
+            Owner::Perhaps(_) | Owner::Missing => is_unknown = true,
         }
     }
     if is_unknown && !is_of_this_one {
@@ -223,7 +233,7 @@ fn whose(root: &Path, name: &OsStr, folder: &Path, known: &[(Owner, BTreeSet<OsS
 
 /// Takes everything of ours out of a folder of ours, and gives the rest a place in the project.
 ///
-/// Says whether nothing is left in it.
+/// Says why something is left in it.
 fn empty(
     root: &Path,
     folder: &Path,
@@ -231,12 +241,12 @@ fn empty(
     recorded: &Recorded,
     recovered: &mut Recovered,
     work: &Work<'_>,
-) -> Result<bool, RestoreError> {
+) -> Result<Option<WhyStays>, RestoreError> {
     let Ok(all) = names_in(&root.join(folder)) else {
-        return Ok(false);
+        return Ok(Some(WhyStays::Closed));
     };
     let wanted = folder.with_file_name(NAME);
-    let mut is_empty = true;
+    let (mut is_empty, mut is_closed) = (true, false);
     for at in all {
         work.tell(Step::Looking, 0, None);
         let name = at.file_name().and_then(OsStr::to_str).unwrap_or_default();
@@ -246,7 +256,13 @@ fn empty(
         }
         // One without a number holds nothing of the project.
         if number_of(name).is_some() && !is_recorded(&at, open, recorded, work)? {
-            let given = give_back(root, &at, &wanted).map_err(RestoreError::Prepare)?;
+            let given = match give_back(root, &at, &wanted) {
+                Err(error) if is_refused(&at, &error) => {
+                    is_closed = true;
+                    continue;
+                }
+                given => given.map_err(RestoreError::Prepare)?,
+            };
             let paths = given.beside.into_iter().chain([given.path]);
             recovered.given_back.extend(paths.map(Foreign::from));
             if given.copied.is_none() {
@@ -258,7 +274,17 @@ fn empty(
             .or_else(|_| fs::remove_dir(&at))
             .is_ok();
     }
-    Ok(is_empty)
+    Ok(if is_closed {
+        Some(WhyStays::Closed)
+    } else {
+        (!is_empty).then_some(WhyStays::HasMore)
+    })
+}
+
+/// Says whether a text is still in our folder because nobody may take it out.
+fn is_refused(at: &Path, error: &io::Error) -> bool {
+    let is_gone = at.symlink_metadata().is_err_and(|error| is_nothing(&error));
+    error.kind() == io::ErrorKind::PermissionDenied && !is_gone
 }
 
 /// Says whether a checkpoint has this, or whether there is nothing in it.

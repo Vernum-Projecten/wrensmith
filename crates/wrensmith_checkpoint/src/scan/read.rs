@@ -19,8 +19,8 @@ use crate::work::{Step, in_threads};
 use crate::{StoreError, Work};
 
 /// A file that another program writes gets this many chances to stand still, with these pauses in
-/// milliseconds.
-const PAUSES: [u64; 6] = [5, 20, 80, 160, 320, 640];
+/// milliseconds. A text that first shows after the longest one needs the last two looks.
+const PAUSES: [u64; 8] = [5, 20, 80, 160, 320, 640, 0, 0];
 
 /// A file to read, or one whose content is known already.
 #[derive(Debug)]
@@ -232,9 +232,10 @@ mod tests {
     #[test]
     fn a_file_that_is_empty_while_it_is_saved_is_read_again()
     -> Result<(), Box<dyn std::error::Error>> {
-        // The first is a usual save, and the other one takes about a tenth of a second.
+        // The first is a usual save, and the others take about a tenth and half a second.
         fills_after(1)?;
-        fills_after(3)
+        fills_after(3)?;
+        fills_after(4)
     }
 
     /// Lets a program empty the file at the first look, and write it at another one.

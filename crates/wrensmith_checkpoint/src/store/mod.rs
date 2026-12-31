@@ -395,10 +395,16 @@ impl Checkpoints {
         &self.store
     }
 
-    /// Returns the folder of the project that a store belongs to, when it is there.
-    pub(crate) fn project_of(store: &Path) -> Option<PathBuf> {
+    /// Returns the folder of the project that a store belongs to, when no other one took its place.
+    ///
+    /// Also says whether that is sure. A disk that says too little cannot tell which folder stands there.
+    pub(crate) fn project_of(store: &Path) -> Option<(PathBuf, bool)> {
         let about = About::open(store).ok().flatten()?;
-        about.folder()?.canonicalize().ok()
+        let folder = about.folder()?;
+        let marks = Marks::of(&ProjectRoot::open(&folder).ok()?);
+        let is_possible = !marks.is_sure || about.is_number(marks.folder.as_deref());
+        let folder = folder.canonicalize().ok()?;
+        is_possible.then_some((folder, marks.is_sure))
     }
 
     /// Returns the files that nobody has to read again.

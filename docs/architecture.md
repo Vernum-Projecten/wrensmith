@@ -582,7 +582,7 @@ project names, and the repository of the project is never written to.
 - **`recover`** is the offer after `DamagedNote`, from any call. The question says that a restore stopped, that
   nobody can finish it, and that the project can be a mix of two states. The answer names the texts that got
   a place in the project, and in `stays` each folder in which something is left or can be. `WhyStays` has the
-  reason, such as `Closed` for one that nobody could look into. Offer it again when `left_out` names a folder
+  reason, such as `Closed` for one that nobody could look into or take a text out of. Offer it again when `left_out` names a folder
   of ours.
 - **`GivenBack`** says where a text stands again, and `is_there` whether it still does. Without that and without
   a `checkpoint` somebody deleted or changed it in the meantime, so say that it is gone.

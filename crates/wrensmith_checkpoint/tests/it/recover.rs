@@ -177,14 +177,26 @@ fn has_come_back(world: &World, recovered: &Recovered) -> Answer {
 /// Nobody knows whether the project of that restore still needs the folder, so it is only told.
 #[test]
 fn the_folder_of_a_project_that_moved_is_told() -> Answer {
+    is_told_after_a_move(false)?;
+    // A new folder in the old place is not that project.
+    is_told_after_a_move(true)
+}
+
+fn is_told_after_a_move(is_place_taken: bool) -> Answer {
     let world = with_a_held_file(HELD)?;
     let before = ours(&world)?;
     let around = world.open_at(world.around())?;
     fs::rename(world.game(), world.path("moved"))?;
+    if is_place_taken {
+        fs::create_dir(world.game())?;
+    }
     let recovered = around.recover(&quiet())?;
     assert!(recovered.given_back.is_empty(), "{recovered:?}");
     let whys: Vec<_> = recovered.stays.iter().map(|stays| stays.why).collect();
     assert_eq!(whys, [WhyStays::OfAnotherProject], "{recovered:?}");
+    if is_place_taken {
+        fs::remove_dir(world.game())?;
+    }
     fs::rename(world.path("moved"), world.game())?;
     assert_eq!(ours(&world)?, before);
     Ok(())
@@ -218,4 +230,35 @@ fn a_closed_folder_is_told_and_looked_into_the_next_time() -> Answer {
         "{left_out:?}"
     );
     has_come_back(&world, &checkpoints.recover(&quiet())?)
+}
+
+/// Our own folder is closed, for writing or for everything but the names in it.
+#[cfg(unix)]
+#[test]
+fn a_text_that_nobody_may_take_out_is_told_and_stops_nothing() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    for mode in [0o444, 0o555] {
+        let world = with_a_held_file(HELD)?;
+        fs::write(world.store()?.join("restoring.json"), "{")?;
+        let there = world.there()?;
+        let folder = there.keys().find(|name| name.contains(".wrensmith-"));
+        let folder = folder.ok_or("no folder of ours")?;
+        let full = world.game().join(folder);
+        let set = |mode| fs::set_permissions(&full, fs::Permissions::from_mode(mode));
+        let checkpoints = world.open()?;
+        set(mode)?;
+        let recovered = checkpoints.recover(&quiet());
+        let unfinished = checkpoints.unfinished(&quiet());
+        set(0o755)?;
+        let recovered = recovered?;
+        let [stays] = &recovered.stays[..] else {
+            return Err(format!("{mode:o}: {recovered:?}").into());
+        };
+        assert_eq!(stays.why, WhyStays::Closed, "{mode:o}");
+        assert_eq!(stays.folder.raw().as_path(), Path::new(folder));
+        assert!(recovered.given_back.is_empty(), "{recovered:?}");
+        assert_eq!(unfinished?, None, "{mode:o}");
+        has_come_back(&world, &checkpoints.recover(&quiet())?)?;
+    }
+    Ok(())
 }
