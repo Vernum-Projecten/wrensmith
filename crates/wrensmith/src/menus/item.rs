@@ -60,7 +60,17 @@ pub struct State {
     /// The item has a check mark, because it is what the person chose.
     pub checked: bool,
     /// The item does nothing now.
-    pub disabled: bool,
+    pub off: Option<Off>,
+}
+
+/// Why an item does nothing now.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Off {
+    /// Everybody can guess it, so the item is grey as in every other app.
+    Grey,
+    /// Nobody can guess it, and an item has no room for a reason. The list with every command
+    /// says it.
+    LeftOut,
 }
 
 #[derive(Debug)]
@@ -131,7 +141,7 @@ impl Item {
         }
     }
 
-    /// Returns whether the item is checked or disabled.
+    /// Returns whether the item is checked, and why it does nothing now.
     #[must_use]
     pub fn state(&self) -> State {
         self.state
@@ -150,7 +160,7 @@ impl Item {
             action: action.boxed_clone(),
             os_action,
             checked: self.state.checked,
-            disabled: self.state.disabled,
+            disabled: self.state.off.is_some(),
         }
     }
 }

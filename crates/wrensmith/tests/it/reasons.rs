@@ -8,11 +8,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui_kit::test::{TestEventExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, VisualTestContext};
+use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
+use gpui_kit::{
+    AnyWindowHandle, AppContext, OwnedMenuItem, Role, TestAppContext, VisualTestContext,
+};
+
+#[cfg(unix)]
+use crate::desk::write;
 
 use crate::drawn::Drawn;
-use crate::person::{MAIN, act, click, look, new_desk, open_folder, read, start, wait_id};
+use crate::person::{
+    MAIN, act, click, look, new_desk, open_folder, press, read, start, wait_id, words,
+};
 
 /// Returns what a screen reader says about a button besides its name.
 fn description(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Option<String> {
@@ -83,4 +90,129 @@ fn a_layout_without_a_name_says_that_it_needs_one() {
     let why = "Type a name first.";
     assert_says(("save", "Save"), why, window, &drawn, cx);
     cx.quit();
+}
+
+/// A Cargo that builds without an end, and does not stop at the first word.
+#[cfg(unix)]
+const NEVER_READY: &str = "#!/bin/sh
+case \"$*\" in
+  *build*) trap '' TERM; while :; do /bin/sleep 1; done ;;
+  *) echo 'cargo 1.101.0' ;;
+esac
+";
+
+/// The button, the page and the list with every command read the same words.
+#[cfg(unix)]
+#[test]
+fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let (mut cx, drawn) = Drawn::context();
+    let cx = &mut cx;
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    let cargo = desk.home().join("cargo");
+    write(&cargo, NEVER_READY).unwrap();
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let settings = desk.folders().unwrap().settings().join("settings.toml");
+    write(
+        &settings,
+        &format!("programs.cargo = '{}'\n", cargo.display()),
+    )
+    .unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("trust", cx);
+    let window = wait_id("stop", cx);
+    let run = ("bar-run", "Run the game");
+    let why = "You can run the game when the build is done.";
+    assert_says(run, why, window, &drawn, cx);
+    assert_eq!(
+        in_the_list("run the game", window, cx),
+        [not_now(run.1, why)]
+    );
+    click("stop", cx);
+    let why = "You can run the game when the build has stopped.";
+    assert_says(run, why, window, &drawn, cx);
+    let waits = "Wrensmith waits for Cargo to end.";
+    assert!(
+        words(window, cx).iter().any(|it| it == waits),
+        "the page says it too"
+    );
+    let listed = in_the_list("stop the build", window, cx);
+    assert_eq!(listed, [not_now("Stop the build", waits)]);
+    cx.quit();
+}
+
+fn not_now(name: &str, why: &str) -> String {
+    format!("{name}, not possible now. {why}")
+}
+
+/// Returns what the list with every command shows for these words.
+fn in_the_list(typed: &str, window: AnyWindowHandle, cx: &mut TestAppContext) -> Vec<String> {
+    act(window, "palette::OpenPalette", cx);
+    read(cx);
+    VisualTestContext::from_window(window, cx).simulate_input(typed);
+    read(cx);
+    let rows = look(window, cx, |window| {
+        let rows = window.find_all_by_role(Role::ListBoxOption).into_iter();
+        rows.map(|row| row.label().unwrap_or_default().to_owned())
+            .collect()
+    });
+    press(window, "escape", cx);
+    press(window, "escape", cx);
+    read(cx);
+    rows.unwrap()
+}
+
+/// The menus leave out what nobody can guess, and the list with every command explains it.
+#[test]
+fn what_the_menus_leave_out_has_its_reason_in_the_list() {
+    let (mut cx, _) = Drawn::context();
+    let cx = &mut cx;
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("bar-run", cx);
+    for (typed, name, why) in [
+        (
+            "delete the layout",
+            "Delete the layout…",
+            "Choose a layout that you saved first.",
+        ),
+        (
+            "right side",
+            "Right side",
+            "There is no panel on this side.",
+        ),
+        (
+            "run the game",
+            "Run the game",
+            "You can run the game after you trust this project.",
+        ),
+    ] {
+        let listed = in_the_list(typed, window, cx);
+        assert_eq!(listed.first(), Some(&not_now(name, why)));
+    }
+    // The menus show what the window in front can do.
+    cx.update_window(window, |_, window, _| window.activate_window())
+        .unwrap();
+    read(cx);
+    let items = cx.update(|cx| cx.get_menus()).unwrap();
+    let view = items.iter().find(|menu| menu.name == "View").unwrap();
+    let names: Vec<_> = view.items.iter().filter_map(name_of).collect();
+    assert!(names.contains(&"Left side"), "{names:?}");
+    for name in ["Right side", "Delete the layout…"] {
+        assert!(!names.contains(&name), "{name}: {names:?}");
+    }
+    cx.quit();
+}
+
+fn name_of(item: &OwnedMenuItem) -> Option<&str> {
+    match item {
+        OwnedMenuItem::Action { name, .. } => Some(name),
+        _ => None,
+    }
 }

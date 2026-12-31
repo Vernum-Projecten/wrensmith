@@ -10,31 +10,95 @@ use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::label::Label;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme, Disableable, Icon, Sizable, StyledExt, h_flex, v_flex};
 use gpui_kit::{
-    AnyElement, App, Div, ElementId, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, Styled, div, rems,
+    Action, AnyElement, App, Div, ElementId, InteractiveElement, Interactivity, IntoElement,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, rems,
 };
 
 use crate::language::Text;
 use crate::theme::TextSizes;
 
-/// Is a button that can be off, and then says why.
-pub(crate) trait OffBecause: Sized {
+/// The width of a tip, in root sizes. With the largest text it still fits in the smallest window.
+const TIP: f32 = 20.;
+
+/// Makes the words of a tip, which continue on the next line when they are long.
+pub(crate) fn tip(words: impl Into<SharedString>) -> Tooltip {
+    Tooltip::new(words.into()).max_w(rems(TIP))
+}
+
+/// What a button says while the pointer rests on it.
+///
+/// `Button::tooltip` of GPUI Kit 1.2.0 stays on one line, so this takes the tip of GPUI itself.
+pub(crate) trait WithTip: Sized {
+    /// Shows these words. A screen reader does not hear them, because it reads the name.
+    fn with_tip(self, words: impl Into<SharedString>) -> Self;
+
+    /// Shows these words, with the keys of the action.
+    fn with_tip_and_keys(
+        self,
+        words: impl Into<SharedString>,
+        action: &dyn Action,
+        context: &'static str,
+    ) -> Self;
+
+    /// Lets a screen reader say these words after the name.
+    fn described(self, words: impl Into<SharedString>) -> Self;
+
     /// Turns the button off when there is a reason. Its tip and a screen reader say the reason.
     fn off_because(self, reason: Option<impl Into<SharedString>>) -> Self;
 }
 
-impl OffBecause for Button {
+/// Reaches the part of a button that takes a description, which `Button` 1.2.0 keeps to itself.
+struct Inside<'a>(&'a mut Button);
+
+impl InteractiveElement for Inside<'_> {
+    fn interactivity(&mut self) -> &mut Interactivity {
+        self.0.interactivity()
+    }
+}
+
+impl StatefulInteractiveElement for Inside<'_> {}
+
+impl WithTip for Button {
+    fn with_tip(mut self, words: impl Into<SharedString>) -> Self {
+        let words = words.into();
+        self.interactivity()
+            .tooltip(move |window, cx| tip(words.clone()).build(window, cx));
+        self
+    }
+
+    fn with_tip_and_keys(
+        mut self,
+        words: impl Into<SharedString>,
+        action: &dyn Action,
+        context: &'static str,
+    ) -> Self {
+        let (words, action) = (words.into(), action.boxed_clone());
+        self.interactivity().tooltip(move |window, cx| {
+            let tip = tip(words.clone()).action(action.as_ref(), Some(context));
+            tip.build(window, cx)
+        });
+        self
+    }
+
+    fn described(mut self, words: impl Into<SharedString>) -> Self {
+        Inside(&mut self).aria_description(words);
+        self
+    }
+
     #[expect(
         clippy::disallowed_methods,
         reason = "this is the place that adds the reason"
     )]
     fn off_because(self, reason: Option<impl Into<SharedString>>) -> Self {
-        match reason {
-            Some(reason) => self.disabled(true).tooltip(reason),
-            None => self,
-        }
+        let Some(reason) = reason.map(Into::into) else {
+            return self;
+        };
+        self.disabled(true)
+            .described(reason.clone())
+            .with_tip(reason)
     }
 }
 
@@ -188,4 +252,85 @@ pub(crate) fn command(
 /// Makes a mark at the start of a row, as wide as every other one.
 pub(crate) fn mark(icon: IconName) -> Icon {
     Icon::new(icon).size(rems(1.25)).flex_shrink_0()
+}
+
+#[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+mod tests {
+    use std::time::Duration;
+
+    use gpui_kit::component::Root;
+    use gpui_kit::test::{TestEventExt, TestWindowExt};
+    use gpui_kit::{
+        AppContext, Bounds, Context, Pixels, Point, Render, TestAppContext, Window, point, px, size,
+    };
+
+    use super::*;
+    use crate::theme::{InterfaceSize, Look, set_look};
+
+    struct Corner(SharedString);
+
+    impl Render for Corner {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let button = Button::new("off")
+                .child("Create")
+                .off_because(Some(&self.0));
+            div()
+                .size_full()
+                .flex()
+                .items_end()
+                .justify_end()
+                .child(button)
+        }
+    }
+
+    /// The system can give a reason of any length, also with a long path in it.
+    #[gpui_kit::test]
+    fn the_longest_reason_stays_in_the_smallest_window(cx: &mut TestAppContext) {
+        cx.update(crate::start);
+        let look = Look {
+            size: InterfaceSize::new(200),
+            ..Look::default()
+        };
+        cx.update(|cx| set_look(look, cx));
+        let words = "The disk is full, and this one word goes on. ".repeat(4);
+        for reason in [words, format!("/{}", "a-long-name".repeat(14))] {
+            let window = cx.add_window(|window, cx| {
+                let page = cx.new(|_| Corner(reason.clone().into()));
+                Root::new(page, window, cx)
+            });
+            cx.simulate_window_resize(window.into(), size(px(800.), px(500.)));
+            let mut boxes = |at: Option<Point<Pixels>>| {
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.render_frame(cx);
+                    let place = at.unwrap_or_else(|| window.find("off").bounds().center());
+                    window.pointer_move(place, None, cx);
+                })
+                .unwrap();
+                cx.executor().advance_clock(Duration::from_secs(2));
+                cx.run_until_parked();
+                cx.update_window(window.into(), |_, window, cx| {
+                    window.render_frame(cx);
+                    let scale = window.scale_factor();
+                    let quads = window.painted_quads().into_iter();
+                    quads
+                        .map(|quad| quad.bounds.map(|it| px(it.as_f32() / scale)))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap()
+            };
+            let before = boxes(Some(point(px(1.), px(1.))));
+            let after = boxes(None);
+            let new: Vec<_> = after.iter().filter(|it| !before.contains(it)).collect();
+            assert!(!new.is_empty(), "no tip came");
+            let room = Bounds::new(Point::default(), size(px(800.), px(500.))).dilate(px(0.5));
+            for tip in new {
+                let is_inside = room.contains(&tip.origin) && room.contains(&tip.bottom_right());
+                assert!(is_inside, "{tip:?}");
+            }
+        }
+    }
 }

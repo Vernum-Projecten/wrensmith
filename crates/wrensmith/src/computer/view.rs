@@ -16,7 +16,7 @@ use wrensmith_build::computer::{Help, State};
 
 use super::{Computer, Row, the, words};
 use crate::language::Text;
-use crate::pieces::{OffBecause, button, card, command, heading, link, mark, muted, text};
+use crate::pieces::{WithTip, button, card, command, heading, link, mark, muted, text};
 use crate::theme::TextSizes;
 use crate::window::reading;
 

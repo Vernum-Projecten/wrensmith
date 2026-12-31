@@ -47,6 +47,12 @@ Progress of the first Bevy build, and nothing selected. Requirements: FST-3.
 
 ![First build screen: progress of the first Bevy build, and nothing selected](first-build.jpg)
 
+### Not clear whether the game is built
+
+Cargo ended and did not say how it went, so the page says what that can be. When you chose a Cargo yourself, the page names it and has a button for the settings. Requirements: FST-3.
+
+![Not clear screen: Cargo did not say how the build went, with buttons to build again and to show the folder](build-not-clear.jpg)
+
 ### Install on macOS
 
 You open the download and drag the app to Applications. The app at the left and the folder at the right are real, and the rest is a picture behind them. Requirements: Q-2.

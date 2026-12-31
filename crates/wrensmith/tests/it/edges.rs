@@ -10,6 +10,8 @@
 
 use std::time::Duration;
 
+use gpui_kit::component::Root;
+use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Pixels, Point, Role, TestAppContext, Window, point, px,
@@ -19,7 +21,7 @@ use wrensmith::theme::{InterfaceSize, Look, set_look};
 
 use crate::desk::{Desk, write};
 use crate::person::{
-    MAIN, click, click_at, look, new_desk, open_folder, press, read, remember, start, wait_id,
+    MAIN, act, click, click_at, look, new_desk, open_folder, press, read, remember, start, wait_id,
     wait_words, words,
 };
 
@@ -76,16 +78,17 @@ fn assert_inside(what: &str, part: Bounds<Pixels>, window: Bounds<Pixels>) {
     assert!(is_inside, "{what} is at {part:?}, outside {window:?}");
 }
 
-/// Opens the menu of each of these buttons, and says how many there were.
+/// Opens the menu of each of these buttons, and says how many there were, and how many menus
+/// opened inside one of them.
 fn open_each_menu(
     window: AnyWindowHandle,
     at: &str,
     role: Role,
     has_menu: impl Fn(&str) -> bool,
     cx: &mut TestAppContext,
-) -> usize {
+) -> [usize; 2] {
     let room = whole(window, cx);
-    let mut count = 0;
+    let (mut count, mut count_inside) = (0, 0);
     for (name, place) in with_role(role, window, cx) {
         if !has_menu(&name) || !room.contains(&place.center()) {
             continue;
@@ -104,7 +107,8 @@ fn open_each_menu(
         for (_, menu) in &inner {
             assert_inside(&format!("{at}: a menu inside {name}"), *menu, room);
         }
-        count += 1 + inner.len().saturating_sub(1);
+        count += 1;
+        count_inside += inner.len().saturating_sub(1);
         for _ in &inner {
             press(window, "escape", cx);
         }
@@ -116,15 +120,19 @@ fn open_each_menu(
             "{at}: {name}"
         );
     }
-    count
+    [count, count_inside]
 }
 
-/// Goes through an open menu with the keyboard until another one opens, and returns all.
+/// Rests the pointer on each item of an open menu until another one opens, and returns all.
 fn open_inner_menu(window: AnyWindowHandle, cx: &mut TestAppContext) -> Found {
-    let items = with_role(Role::MenuItem, window, cx).len();
-    for _ in 0..items {
-        press(window, "down", cx);
-        press(window, "right", cx);
+    let menus = with_role(Role::Menu, window, cx);
+    let menu = menus.first().unwrap().1;
+    for (_, item) in with_role(Role::MenuItem, window, cx) {
+        // The names in the row of menus are items as well.
+        if !menu.contains(&item.center()) {
+            continue;
+        }
+        point_at(item.center(), window, cx);
         read(cx);
         let menus = with_role(Role::Menu, window, cx);
         if menus.len() != 1 {
@@ -158,10 +166,21 @@ fn point_at(at: Point<Pixels>, window: AnyWindowHandle, cx: &mut TestAppContext)
 
 /// Rests the pointer on each button, and says how many tips came.
 fn show_each_tip(window: AnyWindowHandle, at: &str, cx: &mut TestAppContext) -> usize {
+    let everywhere = whole(window, cx);
+    show_each_tip_in(everywhere, window, at, cx)
+}
+
+/// Does the same for the buttons in one part of the window.
+fn show_each_tip_in(
+    part: Bounds<Pixels>,
+    window: AnyWindowHandle,
+    at: &str,
+    cx: &mut TestAppContext,
+) -> usize {
     let room = whole(window, cx);
     let mut count = 0;
     for (name, place) in with_role(Role::Button, window, cx) {
-        if !room.contains(&place.center()) {
+        if !room.contains(&place.center()) || !part.contains(&place.center()) {
             continue;
         }
         point_at(point(px(0.), room.size.height / 2.), window, cx);
@@ -198,7 +217,7 @@ fn what_opens_over_the_start_screen_stays_in_the_window(cx: &mut TestAppContext)
     let window = wait_words("game-with-a-rather-long-name-3", cx);
     let (mut menus, mut tips) = (0, 0);
     in_each_size(window, cx, |at, cx| {
-        menus += open_each_menu(window, at, Role::Button, |it| it.contains("game-with"), cx);
+        menus += open_each_menu(window, at, Role::Button, |it| it.contains("game-with"), cx)[0];
         tips += show_each_tip(window, at, cx);
     });
     assert!(menus >= 3, "only {menus} menus opened");
@@ -219,7 +238,7 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     let has_menu =
         |name: &str| name.starts_with("What you can do with") || name.starts_with("Layout:");
     in_each_size(window, cx, |at, cx| {
-        menus += open_each_menu(window, at, Role::Button, has_menu, cx);
+        menus += open_each_menu(window, at, Role::Button, has_menu, cx)[0];
         tips += show_each_tip(window, at, cx);
         // The list with every command.
         press(window, PALETTE, cx);
@@ -239,19 +258,77 @@ fn what_opens_over_a_project_stays_in_the_window(cx: &mut TestAppContext) {
     assert!(tips >= 12, "only {tips} tips came");
 }
 
-/// macOS shows the menus of an app itself.
-#[cfg(not(target_os = "macos"))]
+/// The reason why a button is off is the longest tip.
+#[gpui_kit::test]
+fn what_opens_over_a_project_without_trust_stays_in_the_window(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("bar-run", cx);
+    let (mut tips, mut in_dialogs) = (0, 0);
+    in_each_size(window, cx, |at, cx| {
+        tips += show_each_tip(window, at, cx);
+        act(window, "layout::Save", cx);
+        read(cx);
+        let dialog = with_role(Role::Dialog, window, cx);
+        let [(_, dialog)] = dialog.as_slice() else {
+            panic!("{at}: {dialog:?}");
+        };
+        let at = format!("{at}, in a dialog");
+        in_dialogs += show_each_tip_in(*dialog, window, &at, cx);
+        press(window, "escape", cx);
+        read(cx);
+    });
+    assert!(tips >= 12, "only {tips} tips came");
+    assert!(in_dialogs >= 3, "only {in_dialogs} tips came in dialogs");
+}
+
+#[gpui_kit::test]
+fn the_lists_of_the_settings_stay_in_the_window(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    start(&desk, cx);
+    let home = wait_id("home", cx);
+    act(home, "wrensmith::EditorSettings", cx);
+    let window = wait_id("text-size", cx);
+    let mut lists = 0;
+    let is_list = |name: &str| name.starts_with("Text size:") || name.starts_with("Language:");
+    in_each_size(window, cx, |at, cx| {
+        lists += open_each_menu(window, at, Role::Button, is_list, cx)[0];
+    });
+    assert!(lists >= 3, "only {lists} lists opened");
+}
+
+/// macOS shows the menus of an app itself, so there the row stands in a window of the test.
+fn window_with_the_row_of_menus(cx: &mut TestAppContext) -> AnyWindowHandle {
+    if cfg!(target_os = "macos") {
+        let window = cx.add_window(|window, cx| {
+            let menus = AppMenuBar::new(cx);
+            Root::new(menus, window, cx)
+        });
+        window.into()
+    } else {
+        wait_words("game-with-a-rather-long-name-3", cx)
+    }
+}
+
 #[gpui_kit::test]
 fn the_row_of_menus_stays_in_the_window(cx: &mut TestAppContext) {
     let desk = new_desk();
     many_projects(&desk);
     start(&desk, cx);
-    let window = wait_words("game-with-a-rather-long-name-3", cx);
-    let mut menus = 0;
+    wait_words("game-with-a-rather-long-name-3", cx);
+    let window = window_with_the_row_of_menus(cx);
+    let (mut menus, mut inside) = (0, 0);
     in_each_size(window, cx, |at, cx| {
-        menus += open_each_menu(window, at, Role::MenuItem, |_| true, cx);
+        let [some, some_inside] = open_each_menu(window, at, Role::MenuItem, |_| true, cx);
+        menus += some;
+        inside += some_inside;
     });
     assert!(menus >= 12, "only {menus} menus opened");
+    // The projects of before are a menu inside the File menu.
+    assert!(inside >= 3, "only {inside} menus opened inside another one");
 }
 
 /// A click beside the items of a menu reaches nothing that is below it.
@@ -270,7 +347,7 @@ fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {
     click_at(window, button, cx);
     let menu = with_role(Role::Menu, window, cx)[0].1;
     let items = with_role(Role::MenuItem, window, cx);
-    let mut tried = 0;
+    let mut between = 0;
     for row in 0..12_u8 {
         for column in 0..6_u8 {
             let across = menu.size.width * ((f32::from(column) + 0.5) / 6.);
@@ -284,7 +361,7 @@ fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {
             }
             click_at(window, at, cx);
             read(cx);
-            tried += 1;
+            between += 1;
             assert_eq!(
                 cx.windows(),
                 [window],
@@ -305,14 +382,13 @@ fn a_click_in_a_menu_stays_in_the_menu(cx: &mut TestAppContext) {
         }
         click_at(window, at, cx);
         read(cx);
-        tried += 1;
         assert_eq!(
             cx.windows(),
             [window],
             "nothing opened after a click at {at:?}"
         );
     }
-    assert!(tried >= 2);
+    assert!(between >= 6, "only {between} places between the items");
     while !with_role(Role::Menu, window, cx).is_empty() {
         press(window, "escape", cx);
         read(cx);

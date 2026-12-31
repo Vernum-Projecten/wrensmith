@@ -23,7 +23,7 @@ use serde::Deserialize;
 use super::names;
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Name, Place};
-use crate::pieces::OffBecause;
+use crate::pieces::WithTip;
 use crate::theme::{TextSizes, scaled};
 
 /// The group of the View menu that holds the commands for layouts.
@@ -95,9 +95,6 @@ impl NameField {
 
     /// Returns why the name cannot be saved.
     fn problem(&self, cx: &App) -> Option<Text> {
-        if self.name(cx).is_empty() {
-            return Some(Text::new("layout.save.needs_a_name"));
-        }
         let (hint, works) = self.hint(cx);
         (!works).then_some(hint)
     }
@@ -106,7 +103,7 @@ impl NameField {
     fn hint(&self, cx: &App) -> (Text, bool) {
         let name = self.name(cx);
         if name.is_empty() {
-            (Text::new("layout.save.what_it_is"), false)
+            (Text::new("layout.save.needs_a_name"), false)
         } else if name.chars().count() > LONGEST {
             (Text::new("layout.save.too_long"), false)
         } else if is_ours(&name) {

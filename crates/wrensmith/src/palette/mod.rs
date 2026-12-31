@@ -28,7 +28,7 @@ use gpui_kit::{
 
 use crate::language::Text;
 use crate::layouts;
-use crate::menus::{self, MenuName, Menus, Place, WINDOW_CONTEXT};
+use crate::menus::{self, MenuName, Menus, Off, Place, WINDOW_CONTEXT};
 use crate::panels::documents::DOCUMENT_CONTEXT;
 use crate::theme::{TextSizes, scaled};
 use search::Words;
@@ -67,10 +67,15 @@ struct Entry {
     is_checked: bool,
     /// Something in the window can run it now.
     is_available: bool,
+    /// Why nothing can, when a button or a menu has words for it.
+    why_not: Option<Text>,
 }
 
+/// Says why a command can do nothing now in the window, when there are words for it.
+pub(crate) type WhyNot = dyn Fn(&dyn Action, &App) -> Option<Text>;
+
 /// Collects the commands for the part of the window that has the focus.
-fn entries(before: &FocusHandle, window: &Window, cx: &App) -> Vec<Entry> {
+fn entries(before: &FocusHandle, why_not: &WhyNot, window: &Window, cx: &App) -> Vec<Entry> {
     let menus = cx.global::<Menus>();
     let items = menus.items().iter().filter_map(|item| {
         let action = item.action()?;
@@ -78,6 +83,7 @@ fn entries(before: &FocusHandle, window: &Window, cx: &App) -> Vec<Entry> {
             return None;
         }
         let (name, place) = (item.name(), item.menu());
+        let why_not = why_not(action, cx);
         Some(Entry {
             words: Words::new(&name, &place),
             name,
@@ -86,7 +92,9 @@ fn entries(before: &FocusHandle, window: &Window, cx: &App) -> Vec<Entry> {
                 .iter()
                 .find_map(|part| Kbd::binding_for_action(action, Some(part), window)),
             is_checked: item.state().checked,
-            is_available: !item.state().disabled
+            why_not,
+            is_available: item.state().off != Some(Off::Grey)
+                && why_not.is_none()
                 && window.is_action_available_in(action, before, cx),
             action: action.boxed_clone(),
         })
@@ -140,9 +148,16 @@ impl Palette {
         let entry = self.entries.get(entry)?;
         let (name, place) = (entry.name.clone(), entry.place.clone());
         let (keys, is_checked) = (entry.keys.clone(), entry.is_checked);
-        let is_available = entry.is_available;
+        let (is_available, why_not) = (entry.is_available, entry.why_not);
         // The label is what a screen reader says. GPUI Kit does not tell it about the mark.
         let label = match (is_available, is_checked) {
+            (false, _) if let Some(reason) = why_not => {
+                let named = [
+                    ("name", name.as_str()),
+                    ("reason", &SharedString::from(reason)),
+                ];
+                Text::new("palette.not_now_because").with(&named)
+            }
             (false, _) => Text::new("palette.not_now").with(&[("name", &name)]),
             (true, true) => Text::new("palette.is_on").with(&[("name", &name)]),
             (true, false) => name.clone(),
@@ -192,7 +207,11 @@ impl Palette {
                                 div()
                                     .text_color(cx.theme().muted_foreground)
                                     .child(place.clone()),
-                            ),
+                            )
+                            .children(why_not.map(|reason| {
+                                let reason = SharedString::from(reason);
+                                div().w_full().min_w_0().text_small().child(reason)
+                            })),
                     )
                     .children(keys.clone().map(|keys| div().flex_shrink_0().child(keys)))
             });
@@ -294,19 +313,27 @@ fn top(window: &Window, cx: &App) -> Pixels {
     scaled(80., cx).min(window.viewport_size().height * 0.05)
 }
 
-/// Opens the palette over the window. `home` counts when nothing has the focus.
-pub(crate) fn open(home: &FocusHandle, window: &mut Window, cx: &mut App) {
+/// Opens the palette over the window. `home` counts when nothing has the focus, and `why_not`
+/// knows what the window shows.
+pub(crate) fn open(
+    home: &FocusHandle,
+    why_not: impl Fn(&dyn Action, &App) -> Option<Text> + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let home = home.clone();
-    menus::close_open(window, cx, move |window, cx| show(&home, window, cx));
+    menus::close_open(window, cx, move |window, cx| {
+        show(&home, &why_not, window, cx);
+    });
 }
 
-fn show(home: &FocusHandle, window: &mut Window, cx: &mut App) {
+fn show(home: &FocusHandle, why_not: &WhyNot, window: &mut Window, cx: &mut App) {
     let before = window.focused(cx).unwrap_or_else(|| home.clone());
     let list = cx.new(|cx| CommandState::new(window, cx));
     let palette = cx.new(|cx| {
         let mut palette = Palette {
             list: list.clone(),
-            entries: entries(&before, window, cx),
+            entries: entries(&before, why_not, window, cx),
             found: Vec::new(),
             selected: Rc::default(),
             before: before.clone(),

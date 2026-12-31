@@ -7,7 +7,7 @@ use gpui_kit::{Action, App, actions};
 
 use super::{Brightness, Contrast, InterfaceSize, Look, look};
 use crate::language::Text;
-use crate::menus::{MenuName, Menus, Place, State, WINDOW_CONTEXT};
+use crate::menus::{MenuName, Menus, Off, Place, State, WINDOW_CONTEXT};
 use crate::preferences;
 
 actions!(
@@ -81,8 +81,8 @@ pub(super) fn mark(menus: &mut Menus, look: Look) {
         checked,
         ..State::default()
     };
-    let disabled = |disabled| State {
-        disabled,
+    let disabled = |is_there: bool| State {
+        off: is_there.then_some(Off::Grey),
         ..State::default()
     };
     menus.mark(&Larger, disabled(look.size == InterfaceSize::LARGEST));

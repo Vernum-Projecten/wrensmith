@@ -29,7 +29,7 @@ use super::ShowProjects;
 use crate::language::Text;
 use crate::menus::Menus;
 use crate::opening;
-use crate::pieces::{OffBecause, button, button_with_icon, card, heading, muted, text};
+use crate::pieces::{WithTip, button, button_with_icon, card, heading, muted, text};
 use crate::projects::{self, last_place, words};
 use crate::tasks;
 use crate::theme::TextSizes;
@@ -565,7 +565,18 @@ impl Render for NewProjectPage {
                                 cx,
                             )),
                     )
-                    .child(h_flex().flex_row_dir(cx).justify_flex_end().child(create))
+                    .child(
+                        h_flex()
+                            .flex_row_dir(cx)
+                            .flex_wrap()
+                            .justify_flex_end()
+                            .gap_3()
+                            .when(self.is_making, |this| {
+                                let words = Text::new("new_project.is_making");
+                                this.child(LiveRegion::new("is-making", words).min_w_0())
+                            })
+                            .child(create),
+                    )
                     .when(self.templates.is_empty(), |this| {
                         this.child(text("no-templates", Text::new("new_project.no_templates")))
                     }),

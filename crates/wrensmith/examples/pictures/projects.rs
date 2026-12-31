@@ -17,6 +17,7 @@ use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, System};
 
 use super::desk::{self, Desk, LONG, wait_until};
+use super::frame::type_keys;
 use super::{picture, resize};
 
 pub(crate) type Made = Result<(), Box<dyn Error>>;
@@ -45,6 +46,7 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     questions(to)?;
     builds(to)?;
     chosen_cargo(to)?;
+    reasons(to)?;
     games(to)
 }
 
@@ -498,6 +500,41 @@ fn chosen_cargo(to: &Path) -> Made {
         scene.draw(name, to)?;
     }
     Ok(())
+}
+
+/// Why the play button is off: in its tip, and in the list with every command.
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+fn reasons(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("open-without-trust")?;
+    scene.wait_for("bar-run")?;
+    scene.run("palette::OpenPalette", None)?;
+    let window = scene.window().ok_or("no window")?;
+    type_keys(&mut scene.cx, window, "s i d e");
+    scene.draw("palette-reasons", to)?;
+    type_keys(&mut scene.cx, window, "escape escape");
+    scene.run("layout::Save", None)?;
+    scene.draw("layout-without-a-name", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    resize(&mut scene.cx, window, size(px(800.), px(500.)))?;
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    scene.cx.update(|cx| set_look(look, cx));
+    scene.settle()?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find("bar-run").bounds().center();
+        window.pointer_move(place, None, cx);
+    })?;
+    scene.cx.advance_clock(Duration::from_secs(2));
+    scene.settle()?;
+    let file = to.join("projects-tip-with-a-reason-200.png");
+    picture(&mut scene.cx, window, &file)
 }
 
 /// The game in a window of its own, and one that crashes.

@@ -9,12 +9,12 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui_kit::{App, Context, SystemNotification};
+use gpui_kit::{Action, App, Context, SystemNotification};
 use wrensmith_build::{Failure, GameEnd, RunningGame};
 use wrensmith_project::Foreign;
 
-use super::Project;
 use super::build::{LOOK, Stage, Why, why_not};
+use super::{Project, RunGame, StopBuild, StopGame};
 use crate::language::Text;
 use crate::tools;
 
@@ -107,6 +107,30 @@ impl Project {
             playing.game.stop();
             playing.is_stopping = true;
             cx.notify();
+        }
+    }
+
+    /// Returns why a command can do nothing now. Its button and the list with commands say this.
+    pub(crate) fn why_not(&self, action: &dyn Action) -> Option<Text> {
+        let is_stopping = match &self.stage {
+            Stage::Building(running) => running.is_stopping,
+            Stage::Playing(playing) => playing.is_stopping,
+            _ => false,
+        };
+        if action.partial_eq(&RunGame) {
+            if self.agreed.is_none() {
+                Some(Text::new("game.run_after_trust"))
+            } else if self.is_busy() && is_stopping {
+                Some(Text::new("game.run_after_the_stop"))
+            } else {
+                self.is_busy().then(|| Text::new("game.run_after_build"))
+            }
+        } else if action.partial_eq(&StopGame) {
+            (self.is_playing() && is_stopping).then(|| Text::new("game.wait_for_the_end"))
+        } else if action.partial_eq(&StopBuild) {
+            (self.is_busy() && is_stopping).then(|| Text::new("build.wait_for_the_end"))
+        } else {
+            None
         }
     }
 

@@ -13,7 +13,7 @@ use gpui_kit::{
 use super::{Project, RunGame, Stage, StopGame, problems, words};
 use crate::bars::{self, Spot, StatusWords};
 use crate::language::Text;
-use crate::pieces::OffBecause;
+use crate::pieces::WithTip;
 use crate::projects;
 use crate::theme::TextSizes;
 
@@ -88,34 +88,31 @@ impl Render for Status {
 
 /// Runs the game, or stops the one that runs.
 fn game(project: &Project, cx: &App) -> Button {
-    let look = |button: Button, name: Text| {
-        button
-            .ghost()
-            .small()
-            .accessibility_label(name)
-            .tooltip(name)
-    };
+    let look = |button: Button, name: Text| button.ghost().small().accessibility_label(name);
     if project.is_playing() {
-        return look(
+        let button = look(
             Button::new("bar-stop").icon(IconName::Square),
             Text::new("game.stop"),
-        )
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
+        );
+        let button = match project.why_not(&StopGame) {
+            None => button.with_tip(Text::new("game.stop")),
+            reason => button.off_because(reason),
+        };
+        return button.on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx));
     }
-    let reason = if project.agreed.is_none() {
-        Some(Text::new("game.run_after_trust"))
-    } else {
-        project.is_busy().then(|| Text::new("game.run_after_build"))
-    };
-    look(
+    let reason = project.why_not(&RunGame);
+    let button = look(
         Button::new("bar-run").icon(match reason {
             Some(_) => Icon::new(IconName::Play),
             None => Icon::new(IconName::Play).text_color(cx.theme().success),
         }),
         Text::new("game.run"),
-    )
-    .off_because(reason)
-    .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
+    );
+    let button = match reason {
+        None => button.with_tip(Text::new("game.run")),
+        reason => button.off_because(reason),
+    };
+    button.on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
 fn build(project: &Project) -> Option<SharedString> {

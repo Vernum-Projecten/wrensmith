@@ -36,6 +36,8 @@ menu:
     left_side: "Left side"
     right_side: "Right side"
     bottom: "Bottom"
+    # Why nobody can open that side now.
+    no_panel_there: "There is no panel on this side."
     # A layout is where all panels are.
     save_layout: "Save the layout…"
     reset_layout: "Reset the layout"
@@ -122,6 +124,8 @@ layout:
     taken: "The layout of the app has this name. Choose another one."
     too_long: "This name is too long. Use at most 40 letters."
   delete:
+    # Why nothing can be deleted while the window shows the layout of the app.
+    which: "Choose a layout that you saved first."
     title: "Delete the layout %{name}?"
     text: "Your panels stay where they are now. You cannot undo this."
     delete: "Delete"
@@ -153,6 +157,8 @@ palette:
   # What a screen reader says. %{name} is a command, such as Strong contrast.
   is_on: "%{name}, on"
   not_now: "%{name}, not possible now"
+  # %{reason} is a sentence that says why, such as: You can run the game when the build is done.
+  not_now_because: "%{name}, not possible now. %{reason}"
 
 about:
   title: "About Wrensmith"
@@ -719,9 +725,10 @@ project:
 # The game while it runs in its own window.
 game:
   run: "Run the game"
-  # Two tips of that button while it is off.
+  # Three tips of that button while it is off.
   run_after_trust: "You can run the game after you trust this project."
   run_after_build: "You can run the game when the build is done."
+  run_after_the_stop: "You can run the game when the build has stopped."
   run_again: "Run it again"
   stop: "Stop the game"
   stopping: "Stopping…"

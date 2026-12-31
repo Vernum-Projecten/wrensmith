@@ -310,6 +310,20 @@ mod tests {
         assert!(begun.elapsed() < Duration::from_secs(300));
     }
 
+    #[test]
+    fn a_stop_ends_the_wait_for_the_last_line() {
+        let shared = Shared::default();
+        let begun = Instant::now();
+        std::thread::scope(|scope| {
+            let waits = scope.spawn(|| shared.last_line(Duration::from_secs(600)));
+            std::thread::sleep(Duration::from_millis(50));
+            assert!(!waits.is_finished(), "it did not wait");
+            shared.ask_to_stop();
+            assert_eq!(waits.join().unwrap(), None);
+        });
+        assert!(begun.elapsed() < Duration::from_secs(300));
+    }
+
     /// A later Cargo can draw another bar, and then the finished parts are what we know.
     #[test]
     fn without_a_bar_the_finished_parts_count() {

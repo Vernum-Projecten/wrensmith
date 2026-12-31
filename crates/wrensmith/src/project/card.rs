@@ -28,7 +28,7 @@ use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame,
 use crate::computer::{self, ShowComputer};
 use crate::editor_settings::EditorSettings;
 use crate::language::Text;
-use crate::pieces::{OffBecause, at_start, button, button_with_icon, card, command, muted, text};
+use crate::pieces::{WithTip, at_start, button, button_with_icon, card, command, muted, text};
 use crate::preferences;
 use crate::theme::TextSizes;
 
@@ -52,7 +52,7 @@ impl Page {
             Stage::PartsMissing => parts_missing(project, cx),
             Stage::Building(running) => building(project, running, cx),
             Stage::Built => built(project, cx),
-            Stage::Playing(playing) => playing_now(playing.is_stopping, cx),
+            Stage::Playing(_) => playing_now(project.why_not(&StopGame), cx),
             Stage::Crashed(last_words) => crashed(last_words, cx),
             Stage::GameNotStarted(why) => {
                 let (what, way) = words::not_started(why);
@@ -253,14 +253,15 @@ fn show_folder(cx: &App) -> Button {
     .on_click(|_, window, cx| window.dispatch_action(Box::new(ShowProjectFolder), cx))
 }
 
-fn stop(is_stopping: bool, cx: &App) -> Button {
-    let name = if is_stopping {
+/// The button is off while the build stops, and then there is a reason.
+fn stop(reason: Option<Text>, cx: &App) -> Button {
+    let name = if reason.is_some() {
         Text::new("build.stopping")
     } else {
         Text::new("build.stop")
     };
     button_with_icon("stop", IconName::Square, name, cx)
-        .off_because(is_stopping.then(|| Text::new("build.wait_for_the_end")))
+        .off_because(reason)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(StopBuild), cx))
 }
 
@@ -279,7 +280,7 @@ fn checking(cx: &App) -> Parts {
             bar(None),
             muted("step", Text::new("build.checking"), cx).into_any_element(),
         ],
-        buttons: vec![stop(false, cx)],
+        buttons: vec![stop(None, cx)],
     }
 }
 
@@ -360,11 +361,14 @@ fn building(project: &Project, running: &Running, cx: &App) -> Parts {
     middle.extend(now.map(IntoElement::into_any_element));
     middle.extend(busy.map(IntoElement::into_any_element));
     middle.push(text("what", what).into_any_element());
-    middle.push(muted("go-on", Text::new("build.go_on"), cx).into_any_element());
+    let reason = project.why_not(&StopBuild);
+    // A button that is off is no stop for the keyboard, so the page says why too.
+    let below = reason.unwrap_or(Text::new("build.go_on"));
+    middle.push(muted("go-on", below, cx).into_any_element());
     Parts {
         title,
         middle,
-        buttons: vec![stop(running.is_stopping, cx)],
+        buttons: vec![stop(reason, cx)],
     }
 }
 
@@ -392,8 +396,8 @@ fn run_game(name: Text, cx: &App) -> Button {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(RunGame), cx))
 }
 
-fn playing_now(is_stopping: bool, cx: &App) -> Parts {
-    let name = if is_stopping {
+fn playing_now(reason: Option<Text>, cx: &App) -> Parts {
+    let name = if reason.is_some() {
         Text::new("game.stopping")
     } else {
         Text::new("game.stop")
@@ -402,11 +406,16 @@ fn playing_now(is_stopping: bool, cx: &App) -> Parts {
         title: Text::new("game.title.runs"),
         middle: vec![
             text("what", Text::new("game.runs")).into_any_element(),
-            muted("ends", Text::new("game.ends_with_the_window"), cx).into_any_element(),
+            muted(
+                "ends",
+                reason.unwrap_or(Text::new("game.ends_with_the_window")),
+                cx,
+            )
+            .into_any_element(),
         ],
         buttons: vec![
             button_with_icon("stop-game", IconName::Square, name, cx)
-                .off_because(is_stopping.then(|| Text::new("game.wait_for_the_end")))
+                .off_because(reason)
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(StopGame), cx)),
         ],
     }

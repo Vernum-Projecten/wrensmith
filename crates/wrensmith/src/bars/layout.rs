@@ -12,6 +12,7 @@ use gpui_kit::{
 use crate::language::Text;
 use crate::layouts::{self, Delete, Reset, Save, Use};
 use crate::panels::Side;
+use crate::pieces::WithTip;
 use crate::theme::scaled;
 use crate::workspace::Workspace;
 
@@ -44,7 +45,7 @@ impl Render for LayoutMenu {
             .small()
             .accessibility_label(text.clone());
         let button = if is_narrow {
-            button.icon(IconName::LayoutDashboard).tooltip(text)
+            button.icon(IconName::LayoutDashboard).with_tip(text)
         } else {
             button.label(text).dropdown_caret(true).max_w(rems(20.))
         };
@@ -99,7 +100,9 @@ fn fill(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
     sides.into_iter().fold(menu, |menu, (side, name)| {
         let state = workspace.read(cx).side_state(side, cx);
         match side.toggle() {
-            Some(action) if !state.disabled => menu.menu_with_check(name, state.checked, action),
+            Some(action) if state.off.is_none() => {
+                menu.menu_with_check(name, state.checked, action)
+            }
             _ => menu,
         }
     })

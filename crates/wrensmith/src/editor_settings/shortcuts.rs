@@ -29,7 +29,7 @@ use crate::layouts::give_back;
 use crate::menus::keys::{Command, belong_to_fields};
 use crate::menus::{Menus, SYSTEM};
 use crate::panels::documents::DOCUMENT_CONTEXT;
-use crate::pieces::{OffBecause, button, button_with_icon, card};
+use crate::pieces::{WithTip, button, button_with_icon, card};
 use crate::preferences::{self, Edit, Name, NewKeys, NotUsed};
 use crate::theme::{TextSizes, scaled};
 
@@ -222,7 +222,7 @@ fn draw(command: &Command, is_wide: bool, cx: &App) -> AnyElement {
         Button::new("put-back")
             .icon(IconName::Undo2)
             .accessibility_label(label.clone())
-            .tooltip(label)
+            .with_tip(label)
             .on_click(move |_, _, cx| change([(id.to_owned(), Shortcut::Ours)], cx))
     });
     let also = wrong.is_none().then(|| also_used_by(command, cx)).flatten();

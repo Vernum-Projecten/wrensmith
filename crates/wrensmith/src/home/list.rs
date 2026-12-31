@@ -31,7 +31,7 @@ use crate::computer::{self, Computer, ShowComputer};
 use crate::language::Text;
 use crate::messages;
 use crate::opening::{self, OpenProject};
-use crate::pieces::{button, button_with_icon, card, mark, muted, text};
+use crate::pieces::{WithTip, button, button_with_icon, card, mark, muted, text};
 use crate::projects::{
     self, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread, is_missing,
     words,
@@ -565,7 +565,7 @@ fn more(folder: SharedString, name: &str, is_selected: bool) -> impl IntoElement
         .small()
         .icon(Icon::new(IconName::Ellipsis))
         .accessibility_label(label.clone())
-        .tooltip(label)
+        .with_tip(label)
         .tab_stop(is_selected)
         .dropdown_menu(move |menu, _, _| {
             let [open, show, forget] = choices(&folder);
