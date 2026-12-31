@@ -2381,6 +2381,36 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
 - The 64-bit number of a folder on Windows may not be unique on ReFS.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
 
+## Packages of Ubuntu in the checks
+
+Read and tried on 31 December 2026, on `ubuntu-24.04` and `ubuntu-26.04` of GitHub (apt 2.8 and 3), after a job got 102 MB at 89 kB a second and was
+stopped after 20 minutes.
+
+- **What GitHub does.** Its computers have a [list of servers](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt-sources.sh)
+  with the one of Azure first, and [15 seconds of silence and one new try](https://github.com/actions/runner-images/blob/main/images/ubuntu/scripts/build/configure-apt.sh).
+  So apt leaves a server that is silent. We found no setting for the least speed, and a slow server keeps the job. `timeout` ends it.
+- **What is large.** Of the 102 MB, Noto CJK is 61, Mesa 23 and Noto Core 13. `open_window` needs the letters and the driver. No crate
+  of the app links OpenSSL, zstd, ALSA, Wayland or `libX11-xcb`, so their five packages went from its list. The app builds, passes its
+  tests and opens without them.
+- **What apt checks.** For a package that lies in its own folder already, it compares only the size (`pkgAcqArchive` in
+  [`acquire-item.cc`](https://github.com/Debian/apt/blob/3.1.0/apt-pkg/acquire-item.cc)). From a source `file:` it checks the hash. We changed
+  one byte of a package, of a list and of `InRelease`, without a network: "Hash Sum mismatch" twice, and "BADSIG".
+- **The lists have to stay as they came.** apt unpacks them, and 24.04 packs them again as lz4, and the signature covers neither there.
+  [`KeepCompressedAs` and `CompressionTypes`](https://github.com/Debian/apt/blob/main/doc/acquire-additional-files.md) keep them as `xz`.
+- **Who can change the cache.** One that a pull request makes "can only be restored by re-runs of the pull request", and not by the
+  base branch. Any job on `main` can write there, and unpacking a cache can write any file of a job, so apt's check does not help against
+  somebody who has that. <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
+- **The lists never end by themselves.** `InRelease` of Ubuntu has a `Date` and no `Valid-Until`, so apt takes an old mirror without a word. We
+  make it new each night, and a job warns when it is older than 14 days.
+- **What a folder can do.** [sources.list(5)](https://manpages.ubuntu.com/manpages/resolute/man5/sources.list.5.html) knows `Trusted: yes`, which turns the check of the
+  signature off. So no name from the cache goes into that file, only `main` and `universe`.
+- **A download of the cache that hangs** ends after ten minutes, or after `SEGMENT_DOWNLOAD_TIMEOUT_MINS`.
+  <https://github.com/actions/cache/blob/main/tips-and-workarounds.md>
+- **The time** for the packages of the job `test`: 11 to 28 seconds in five runs before, and 12 to 35 from the mirror without a network. So a good day
+  gets no faster. With 400 kB a second from the first server it took 151 seconds, and with 90 kB from each it stopped after 360 with its message.
+- **Not used:** an image of our own for the jobs (`container:`), because we would have to look after it and the jobs mount disks. The
+  [snapshots of Ubuntu](https://snapshot.ubuntu.com) fix the versions and need the network as well.
+
 ## Pictures and reports with a pull request
 
 Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),

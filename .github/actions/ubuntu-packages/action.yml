@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Installs packages of Ubuntu, also when its servers are slow. With `cache: true` a job takes them from the mirror that
+# .github/workflows/ubuntu-packages.yml makes each night. apt refuses a package or a list in it that was changed. It does
+# not protect from somebody who can write the cache of main, because unpacking a cache can write any file of the job.
+# Only jobs on main can write there. https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+name: Packages of Ubuntu
+description: Installs the packages of the named lists, from the mirror of the night or from the servers of Ubuntu.
+
+inputs:
+  lists:
+    description: Names of files in the folder "lists", with a space between them.
+    required: true
+  cache:
+    description: Whether to take them from the mirror. A release takes everything from Ubuntu, so nobody has to say no.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: What the computer is
+      id: computer
+      if: inputs.cache == 'true'
+      shell: bash
+      run: echo "key=ubuntu-packages-$ImageOS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.cache == 'true'
+      env:
+        # Without the cache the job goes on. https://github.com/actions/cache/blob/main/tips-and-workarounds.md
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+      with:
+        path: /var/tmp/ubuntu-packages
+        key: ${{ steps.computer.outputs.key }}${{ github.run_id }}
+        restore-keys: ${{ steps.computer.outputs.key }}
+    - name: Install
+      shell: bash
+      env:
+        LISTS: ${{ inputs.lists }}
+        HERE: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        packages="$("$HERE/packages.sh" read "$LISTS")"
+        xargs "$HERE/packages.sh" install /var/tmp/ubuntu-packages <<< "$packages"
