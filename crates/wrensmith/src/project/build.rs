@@ -53,6 +53,8 @@ pub(crate) enum Stage {
     Failed(Failure),
     /// It ended, and nobody said whether the game is built.
     Unheard,
+    /// It was at work, and ended because nobody can look into the folder of the project now.
+    CutOff(AtWork, TrustEnded),
     NotStarted(Why),
 }
 
@@ -66,6 +68,13 @@ pub(crate) struct Running {
     pub(crate) progress: Progress,
     pub(crate) since: Instant,
     pub(crate) is_stopping: bool,
+}
+
+/// What worked in the folder of the project.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum AtWork {
+    Build,
+    Game,
 }
 
 /// Why Cargo did not start.

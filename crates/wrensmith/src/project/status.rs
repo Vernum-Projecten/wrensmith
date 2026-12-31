@@ -136,6 +136,7 @@ fn build(project: &Project) -> Option<SharedString> {
         Stage::Unheard => Text::new("build.title.unheard").into(),
         Stage::PartsMissing => Text::new("build.title.parts_missing").into(),
         Stage::NotStarted(_) => Text::new("build.title.not_started").into(),
+        Stage::CutOff(at_work, _) => words::cut_off(*at_work).into(),
         Stage::NotTrusted(_) => Text::new("build.title.not_trusted").into(),
         Stage::Stopped => Text::new("build.title.stopped").into(),
         Stage::Built | Stage::GameNotStarted(_) => return None,

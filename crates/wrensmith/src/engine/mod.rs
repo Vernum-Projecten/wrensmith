@@ -471,6 +471,14 @@ impl Engine {
                 return;
             }
             while let Some(news) = link.next_news().await {
+                if matches!(news, News::Gone { .. }) {
+                    // The link ends each question before it says this, so what the engine still told about
+                    // the scene comes first, such as a mistake in it.
+                    let loading = this.update(cx, |this, _| this.loading.take());
+                    if let Ok(Some(loading)) = loading {
+                        loading.await;
+                    }
+                }
                 if this.update(cx, |this, cx| this.hear(news, cx)).is_err() {
                     return;
                 }
@@ -789,8 +797,8 @@ impl Engine {
             (None, Some(scene), None) => With::Opening(scene),
             // The next start opens only one of them, and then it is clear.
             (None, Some(_), Some(_)) => return,
-            // The last one is in the view. The one in front can be one that did not open.
-            (None, None, _) => match state.scenes().last() {
+            // The one in front can be one that did not open.
+            (None, None, _) => match state.reached() {
                 Some(scene) => With::Drawing(scene),
                 None => return,
             },
@@ -848,11 +856,10 @@ impl Engine {
         if !self.is_wanted() {
             return;
         }
-        let scene = state.scenes().last();
+        let scene = state.reached();
         let scene = scene.filter(|_| fault.is_a_refused_shader());
-        let is_late = Tries::is_steady(worked);
-        let is_too_often =
-            is_late && scene.is_some_and(|scene| self.refusals.add_late(scene, worked));
+        // A late one gives the engine all its tries again, so it has a count of its own.
+        let is_too_often = Tries::is_steady(worked) && self.refusals.add_late(scene, worked);
         if !is_too_often && let Some(pause) = self.tries.next() {
             return self.begin(pause, true, cx);
         }

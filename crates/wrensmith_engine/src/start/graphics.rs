@@ -38,13 +38,22 @@ impl Missing {
             _ => Self::Answer,
         }
     }
+
+    /// Returns what to tell the app before the engine ends. Without anything that can draw there is no
+    /// trouble to tell, and no other try either.
+    pub(super) fn trouble(self) -> Option<Trouble> {
+        match self {
+            Self::Everything => None,
+            Self::Answer => Some(explain(ReasonCode::GraphicsNotOpened)),
+        }
+    }
 }
 
 /// How Bevy 0.20.1 begins `GPU_NOT_FOUND_ERROR_MESSAGE`, which it keeps for itself.
 const NOT_FOUND: &str = "Unable to find a GPU";
 
-/// So much has to be free on the card when the driver refuses a shader. The small buffer of the other
-/// question can come from memory that wgpu holds already.
+/// So much the engine asks for to find out whether the card is full or gone. A small buffer can come from
+/// memory that wgpu holds already.
 const MUST_BE_FREE: u64 = 32 << 20;
 
 /// The graphics card, or a driver that draws with the processor.
@@ -171,15 +180,7 @@ impl CardWatch {
         });
         let refused = Arc::clone(&self.refused);
         device.on_uncaptured_error(Arc::new(move |why| {
-            let code = code_of(&why);
-            if let wgpu::Error::Internal { source, .. } = &why {
-                // This is the call and the name of the shader, which nothing else tells.
-                error!(what = %source, "the driver of the graphics card built no shader");
-            } else {
-                // The text of the others can name things of the project.
-                error!(?code, "the graphics card refused something");
-            }
-            refused.get_or_init(|| code);
+            keep(&refused, &why);
             wake();
         }));
     }
@@ -212,7 +213,7 @@ impl CardWatch {
         if !why.is(ReasonCode::ShaderRefused) {
             return why;
         }
-        let answer = self.ask_for_buffer(MUST_BE_FREE, BufferUsages::COPY_DST);
+        let answer = self.ask_for_buffer();
         // The question itself can bring the news.
         self.told_for_sure().or(answer).unwrap_or(why)
     }
@@ -220,14 +221,12 @@ impl CardWatch {
     /// Finds out what is wrong with the card, also before the news about it arrives.
     ///
     /// The news that it is gone comes when somebody asks the device, together with other news. Bevy
-    /// works on those with locks that a thread that just panicked can hold. A small buffer needs
-    /// none of that.
+    /// works on those with locks that a thread that just panicked can hold. The question for a
+    /// buffer needs none of that.
     pub(super) fn find_trouble(&self) -> Option<Trouble> {
         self.told_for_sure().or_else(|| {
             // What broke can break this question too.
-            let answer = panic::catch_unwind(AssertUnwindSafe(|| {
-                self.ask_for_buffer(COPY_BUFFER_ALIGNMENT, BufferUsages::MAP_WRITE)
-            }));
+            let answer = panic::catch_unwind(AssertUnwindSafe(|| self.ask_for_buffer()));
             // The question itself can bring the news.
             let sure = self.told_for_sure();
             sure.or_else(|| answer.unwrap_or_default())
@@ -247,18 +246,24 @@ impl CardWatch {
     /// With Vulkan a card that just went away can still give a buffer, out of memory that wgpu holds
     /// already. Then nobody knows it here, because the questions that would tell need the locks from
     /// above. `docs/research.md` says more.
-    fn ask_for_buffer(&self, size: u64, usage: BufferUsages) -> Option<Trouble> {
+    fn ask_for_buffer(&self) -> Option<Trouble> {
         let device = self.device.wgpu_device();
         // The scopes keep an answer to this question away from the news about the scene.
         let full = device.push_error_scope(ErrorFilter::OutOfMemory);
         let wrong = device.push_error_scope(ErrorFilter::Validation);
         let broken = device.push_error_scope(ErrorFilter::Internal);
-        let buffer = self.device.create_buffer(&BufferDescriptor {
-            label: Some("is the card there"),
-            size,
-            usage,
-            mapped_at_creation: true,
-        });
+        let ask = |size, usage, mapped_at_creation| {
+            self.device.create_buffer(&BufferDescriptor {
+                label: Some("is the card there"),
+                size,
+                usage,
+                mapped_at_creation,
+            })
+        };
+        // NOTE: This one is not mapped. wgpu would need a lock to fill it, and the thread that panicked
+        // can hold that one.
+        drop(ask(MUST_BE_FREE, BufferUsages::COPY_DST, false));
+        let buffer = ask(COPY_BUFFER_ALIGNMENT, BufferUsages::MAP_WRITE, true);
         let has_memory = buffer.slice(..).get_mapped_range().is_ok();
         let other = block_on(broken.pop()).or(block_on(wrong.pop()));
         if block_on(full.pop()).is_some() {
@@ -267,6 +272,19 @@ impl CardWatch {
         let is_gone = !has_memory && other.is_none();
         is_gone.then(|| explain(ReasonCode::GraphicsLost))
     }
+}
+
+/// Notes what the card did not take. The first error counts.
+fn keep(refused: &OnceLock<ReasonCode>, why: &wgpu::Error) {
+    let code = code_of(why);
+    if let wgpu::Error::Internal { source, .. } = why {
+        // This is the call and the name of the shader, which nothing else tells.
+        error!(what = %source, "the driver of the graphics card built no shader");
+    } else {
+        // The text of the others can name things of the project.
+        error!(?code, "the graphics card refused something");
+    }
+    refused.get_or_init(|| code);
 }
 
 /// Finds out what an error of wgpu says about the scene.
@@ -342,7 +360,7 @@ mod tests {
     use wrensmith_link::message::ReasonCode;
 
     use super::{
-        CardWatch, Dx12Compiler, Graphics, Missing, News, code_of, explain, find_compiler,
+        CardWatch, Dx12Compiler, Graphics, Missing, News, code_of, explain, find_compiler, keep,
         reason_of,
     };
 
@@ -474,6 +492,25 @@ mod tests {
         card.device.wgpu_device().destroy();
         let gone = Some(explain(LOST));
         assert_eq!((card.trouble(), card.find_trouble()), (gone.clone(), gone));
+    }
+
+    /// Only this one names the driver, so no scene is blamed for it.
+    #[test]
+    fn a_shader_that_the_driver_does_not_build_is_told_as_such() {
+        let (card, _) = card(None);
+        let why = wgpu::Error::Internal {
+            source: "a compute pipeline".into(),
+            description: String::new(),
+        };
+        keep(&card.refused, &why);
+        assert_eq!(card.trouble(), Some(explain(ReasonCode::ShaderRefused)));
+    }
+
+    #[test]
+    fn a_card_that_does_not_open_is_told_and_no_card_at_all_is_not() {
+        let told = Some(explain(ReasonCode::GraphicsNotOpened));
+        assert_eq!(Missing::Answer.trouble(), told);
+        assert_eq!(Missing::Everything.trouble(), None);
     }
 
     #[test]

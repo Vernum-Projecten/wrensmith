@@ -12,7 +12,7 @@
 use gpui_kit::{Context, Entity, Subscription, Task, Window};
 use wrensmith_project::trust::TrustEnded;
 
-use super::build::Why;
+use super::build::{AtWork, Why};
 use super::{Project, Stage, ended};
 use crate::engine::Engine;
 use crate::projects;
@@ -124,8 +124,13 @@ impl Project {
             Err(why @ (TrustEnded::Away | TrustEnded::Closed)) => {
                 self.follows.gone = Some(why);
                 if self.is_busy() || self.is_playing() || self.misses_the_folder() {
+                    let stage = match self.stage {
+                        Stage::Building(_) => Stage::CutOff(AtWork::Build, why),
+                        Stage::Playing(_) => Stage::CutOff(AtWork::Game, why),
+                        _ => Stage::NotStarted(Why::Gone(why)),
+                    };
                     self.let_go_of_the_build();
-                    self.stage = Stage::NotStarted(Why::Gone(why));
+                    self.stage = stage;
                 }
             }
             Err(why) => self.trust_ended(why, cx),
@@ -146,7 +151,9 @@ impl Project {
     fn waits_for_the_folder(&self) -> bool {
         matches!(
             self.stage,
-            Stage::NotStarted(Why::Gone(_)) | Stage::GameNotStarted(Why::Gone(_))
+            Stage::NotStarted(Why::Gone(_))
+                | Stage::GameNotStarted(Why::Gone(_))
+                | Stage::CutOff(..)
         )
     }
 

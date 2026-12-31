@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wrensmith_link::message::{PathInProject, Reason, ReasonCode, Text};
 
 /// Something that a person can want to change.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Problem {
     pub(crate) file: Option<PathInProject>,
     /// In English, for a reason that this version does not know.
@@ -77,6 +77,7 @@ impl Problem {
                     | ReasonCode::OtherScenes
                     | ReasonCode::TextTooLarge
                     | ReasonCode::OtherRelationships
+                    | ReasonCode::OwnRelationships
                     | ReasonCode::WouldGetLost
                     | ReasonCode::MoreProblems
                     | ReasonCode::SecondWindow

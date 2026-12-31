@@ -28,8 +28,8 @@ use crate::picture;
 use crate::scene::{Files, Problems, Signal};
 use crate::trouble::Trouble;
 use crash::{LISTENS, Panics};
+use graphics::Graphics;
 pub(crate) use graphics::{CardWatch, explain};
-use graphics::{Graphics, Missing};
 
 /// The version of Bevy that draws, which is the one in `Cargo.toml`.
 pub const BEVY: &str = "0.20.1";
@@ -94,13 +94,15 @@ pub fn run(more: impl FnOnce(&mut App) + Send) -> ExitCode {
     };
     let graphics = match graphics {
         Ok(graphics) => graphics,
-        Err(Missing::Everything) => {
+        Err(missing) => {
+            // The app starts another engine, and says so when that does not help either.
+            if let Some(why) = missing.trouble() {
+                crash(&link, why, None);
+            }
             error!("no graphics card can draw, and there is no driver that draws without one");
             link.leave(Leaving::NoGraphics);
             return ExitCode::FAILURE;
         }
-        // The app starts another engine, and says so when that does not help either.
-        Err(Missing::Answer) => crash(&link, explain(ReasonCode::GraphicsNotOpened), None),
     };
     info!(app = %link.app(), protocol = link.protocol(), "joined Wrensmith");
     end_with_the_app(link.handle());
