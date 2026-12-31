@@ -27,6 +27,10 @@ const BEFORE_THE_EDIT: &str = "rebase-merge/git-rebase-todo.backup";
 /// Commits that Git is done with and has not noted in [`MADE`], because more are joined with them.
 const PENDING: &str = "rebase-merge/rewritten-pending";
 
+/// Since this version Git leaves the empty lines out of [`ALL`]. Before it, they are in the first number, which
+/// stays until somebody goes on. <https://github.com/git/git/blob/v2.40.0/sequencer.c>
+const COUNTS_ONLY_STEPS: (u32, u32) = (2, 41);
+
 /// Steps of a rebase that stand in no list of Git any more.
 ///
 /// Git was ended between its two lists, or another program took a line out. Git goes on without them and says
@@ -62,7 +66,15 @@ pub(super) fn lost_between(repository: &Repository) -> Option<LostSteps> {
     // The number is from before an edit with `--edit-todo`, so the list from before it has to fit.
     let was_edited = when(BEFORE_THE_EDIT) > when(ALL);
     let then = if was_edited { &before } else { &coming };
-    let count = all.checked_sub(begun.len().checked_add(then.len())?)?;
+    let mut count = all.checked_sub(begun.len().checked_add(then.len())?)?;
+    if repository.runner().is_older_than(COUNTS_ONLY_STEPS) {
+        let list = if was_edited { BEFORE_THE_EDIT } else { REBASE };
+        let lists = [BEGUN, list].map(|name| text(repository, name).unwrap_or_default());
+        let lines = lists.iter().flat_map(|list| list.lines());
+        let empty = lines.filter(|line| line.trim().is_empty()).count();
+        // With as many lost steps as empty lines nobody can tell. Then the end names their commits.
+        count = count.checked_sub(empty).unwrap_or(count);
+    }
     if count == 0 {
         return None;
     }

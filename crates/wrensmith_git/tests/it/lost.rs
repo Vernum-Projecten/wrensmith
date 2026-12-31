@@ -304,22 +304,20 @@ fn a_join_with_nothing_to_join_is_named() -> Answer {
             let end = ["--force-rebase", "HEAD~2"];
             let words = begin.into_iter().chain(how).chain(end);
             game.git(&words.collect::<Vec<_>>())?;
-            let mut coming = lines(&game, LIST)?;
-            let side =
-                |line: &String| line.ends_with("side") && line.starts_with(without.unwrap_or("-"));
-            coming.retain(|line| !side(line));
-            write_lines(&game, LIST, &coming)?;
             let repository = game.open()?;
-            let named = if without.is_some() {
-                go_on_without(&repository, &lost(&repository)?)?
+            // Older ones than Git 2.41 count the empty lines of the list too, and none of these is a step.
+            let went_on = if let Some(without) = without {
+                let list = game.read(LIST)?;
+                let is_lost = |line: &&str| line.starts_with(without) && line.ends_with("side");
+                let list: Vec<&str> = list.lines().filter(|line| !is_lost(line)).collect();
+                game.write(LIST, list.join("\n") + "\n")?;
+                let steps = lost(&repository)?;
+                assert_eq!(steps.count, 1, "{steps:?}");
+                repository.go_on_without(&steps, &quiet())
             } else {
-                left_out(
-                    repository
-                        .go_on(&[], false, &quiet())
-                        .map_err(|error| told(&error))?,
-                )?
+                repository.go_on(&[], false, &quiet())
             };
-            let mut named = named;
+            let mut named = left_out(went_on.map_err(|error| told(&error))?)?;
             named.sort_by(|one, other| one.0.cmp(&other.0));
             assert_eq!(named, expected, "{without:?} {how:?}");
         }

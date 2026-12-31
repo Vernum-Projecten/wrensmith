@@ -114,6 +114,9 @@ to sign in to GitHub and GitLab.
       clear which one it was. That brought a commit back that the person had removed, because the list from
       before the editor does not know what they wrote. The line of that list is shown only when everything
       around the gap fits, and as what stood there at the start.
+    - Up to Git 2.40 the count has the empty lines of the list too, until somebody goes on. macOS 15 has such a
+      Git. The app takes them off then. When as many steps are lost as there are empty lines, it cannot tell,
+      and only the end names their commits.
     - In all other cases the app asks whether the step is done (`Problem::IsItDone`). It shows what the step
       does, its commit, its files and the commits since Git looked last. Making it a second time could undo
       what the person decided, and passing over it could lose it. So there is one more question after a commit

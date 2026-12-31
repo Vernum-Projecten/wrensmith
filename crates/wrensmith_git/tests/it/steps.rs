@@ -38,7 +38,8 @@ pub(crate) fn lines(
 }
 
 pub(crate) fn write_lines(game: &Game<'_>, list: &str, lines: &[String]) -> Answer {
-    game.write(list, lines.join("\n") + "\n")?;
+    let text: String = lines.iter().flat_map(|line| [line, "\n"]).collect();
+    game.write(list, text)?;
     Ok(())
 }
 
@@ -67,6 +68,11 @@ fn a_new_file_that_waits_for_a_signature_is_named() -> Answer {
     assert!(matches!(stopped, Problem::Signing), "{stopped:?}");
     fs::remove_file(game.folder.join(".git/rebase-merge/gpg_sign_opt"))?;
     let stopped = problem(repository.go_on(&[], false, &quiet()))?;
+    if matches!(stopped, Problem::NothingToCommit) {
+        // Git 2.34 makes the commit by itself, and then begins with the same step again.
+        assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "one");
+        return Ok(());
+    }
     let Problem::HasChanges(files) = stopped else {
         return Err(format!("{stopped:?}").into());
     };

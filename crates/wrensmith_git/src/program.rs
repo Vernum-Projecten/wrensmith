@@ -103,19 +103,19 @@ impl GitProgram {
             ready: _,
         } = setup;
         let checked = check(&programs, &places, Part::Git);
-        match checked.state {
-            State::Found(_) => {}
+        let version = match checked.state {
+            State::Found(version) => version.as_deref().and_then(first_two),
             State::Unknown(WhyUnknown::TookTooLong) => return Err(NoGit::NoAnswer),
             State::Unknown(WhyUnknown::DidNotStart(Some(why))) => {
                 return Err(NoGit::NotStarted(why));
             }
             _ => return Err(NoGit::Computer(Box::new(checked))),
-        }
+        };
         let private = folders.cache().join("git");
         create_private_folder(&private)?;
         remove_left_behind(&private);
         Ok(Self {
-            runner: Arc::new(Runner::new(programs, folders, app, private)),
+            runner: Arc::new(Runner::new(programs, folders, app, private, version)),
         })
     }
 
@@ -160,6 +160,12 @@ impl GitProgram {
     pub(crate) fn runner(&self) -> &Runner {
         &self.runner
     }
+}
+
+/// Reads the first two numbers of a version, such as 2 and 54.
+fn first_two(version: &str) -> Option<(u32, u32)> {
+    let mut numbers = version.split('.').map(str::parse);
+    Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
 }
 
 /// Removes the folders of commands during which the app was killed.

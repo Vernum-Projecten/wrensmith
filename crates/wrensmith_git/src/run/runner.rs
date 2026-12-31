@@ -100,6 +100,8 @@ pub(crate) struct Runner {
     app: PathBuf,
     /// A folder that only the person can open, for files of single commands.
     private: PathBuf,
+    /// The first two numbers of the version of Git, when it said them.
+    version: Option<(u32, u32)>,
     /// Commands that ended and left a program behind. It ends with this value.
     left: Mutex<Vec<Running>>,
     ending: Mutex<Ending>,
@@ -172,6 +174,7 @@ impl Runner {
         folders: Folders,
         app: PathBuf,
         private: PathBuf,
+        version: Option<(u32, u32)>,
     ) -> Self {
         Self {
             programs,
@@ -179,10 +182,16 @@ impl Runner {
             folders,
             app,
             private,
+            version,
             left: Mutex::default(),
             ending: Mutex::default(),
             is_done: Condvar::new(),
         }
+    }
+
+    /// Says whether Git is older than this version. A version that nobody knows is not.
+    pub(crate) fn is_older_than(&self, version: (u32, u32)) -> bool {
+        self.version.is_some_and(|ours| ours < version)
     }
 
     /// Returns the folder of the app that remembers its folders in projects.
