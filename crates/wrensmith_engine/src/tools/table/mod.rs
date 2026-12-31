@@ -3,6 +3,8 @@
 
 //! A whole engine without a graphics card, with a scene in its view, for tests.
 
+mod held;
+
 use bevy::app::App;
 use bevy::asset::Assets;
 use bevy::ecs::entity::Entity;
@@ -12,7 +14,8 @@ use bevy::mesh::{Mesh, Mesh3d};
 use bevy::prelude::Cuboid;
 use bevy::transform::components::{GlobalTransform, Transform};
 use wrensmith_link::message::{
-    Button, Input, Key, Modifiers, PathInProject, PixelSize, Point, SelectHow, ViewSize,
+    Button, Input, InputNumber, Key, Modifiers, PathInProject, PixelSize, Point, SelectHow,
+    ViewSize,
 };
 use wrensmith_project::Foreign;
 use wrensmith_scene::{Document, ThingId};
@@ -20,9 +23,10 @@ use wrensmith_scene::{Document, ThingId};
 use crate::gaze::{Eye, Look};
 use crate::input;
 use crate::pace::tests::{engine, hear, rests, round};
-use crate::scene::{self, Scenes, ShownScene, opened};
+use crate::scene::{self, ShownScene, opened};
 use crate::select::{self, Selected};
 use crate::view::ViewCamera;
+pub(crate) use held::{Held, edits_of};
 
 /// The size of the view in units of the interface.
 pub(crate) const SIZE: Vec2 = Vec2::new(800.0, 600.0);
@@ -30,6 +34,10 @@ pub(crate) const SIZE: Vec2 = Vec2::new(800.0, 600.0);
 pub(crate) struct Table {
     pub(crate) app: App,
     pub(crate) path: PathInProject,
+    /// The scene, when the app holds it. Otherwise the engine read it.
+    held: Option<Held>,
+    /// The number of the last input.
+    last: u64,
 }
 
 /// A thing for a scene, with a cube of one metre when it has a body.
@@ -54,16 +62,35 @@ pub(crate) fn camera() -> String {
 }
 
 impl Table {
-    /// Opens a scene. Each thing with one of these names gets a cube for a body.
+    /// Opens a scene in the engine. Each thing with one of these names gets a cube for a body.
     pub(crate) fn with(things: &[String], cubes: &[&str]) -> Self {
+        Self::made(things, cubes, false)
+    }
+
+    /// The same with a scene that the app holds, so that something can change it.
+    pub(crate) fn held(things: &[String], cubes: &[&str]) -> Self {
+        Self::made(things, cubes, true)
+    }
+
+    fn made(things: &[String], cubes: &[&str], is_held: bool) -> Self {
         let mut app = engine();
         let path = PathInProject::try_from("assets/a.bsn".to_owned()).expect("a path");
         let text = things.join(" -- ");
         let pixels = PixelSize::new(1600, 1200).expect("a size");
         let size = ViewSize::new(pixels, 2.0).expect("a scale");
         input::give(app.world_mut(), &Input::View { size });
-        scene::add(app.world_mut(), opened(&path, &text));
-        let mut table = Self { app, path };
+        let held = is_held.then(|| Held::new(&text));
+        match &held {
+            Some(held) => held.show(app.world_mut(), &path),
+            None => scene::add(app.world_mut(), opened(&path, &text)),
+        }
+        let last = 0;
+        let mut table = Self {
+            app,
+            path,
+            held,
+            last,
+        };
         for name in cubes {
             let cube = Cuboid::from_length(1.0);
             let mesh = table.app.world_mut().resource_mut::<Assets<Mesh>>();
@@ -97,8 +124,32 @@ impl Table {
         assert!(rests(&mut self.app), "the view never rests");
     }
 
+    /// Lets the engine hear inputs that came together, and the app work on what they did.
     pub(crate) fn hear(&mut self, inputs: &[Input]) {
-        hear(&mut self.app, inputs);
+        for input in inputs {
+            let number = self.next(input);
+            if let Some(held) = &mut self.held {
+                held.note(number, input);
+            }
+        }
+        hear(&mut self.app, &[]);
+        self.follow_drag();
+    }
+
+    /// Lets the engine hear inputs, and the test is the app. Returns the number of the last one.
+    pub(crate) fn only_hear(&mut self, inputs: &[Input]) -> InputNumber {
+        for input in inputs {
+            self.next(input);
+        }
+        hear(&mut self.app, &[]);
+        self.last.into()
+    }
+
+    fn next(&mut self, given: &Input) -> InputNumber {
+        self.last += 1;
+        let number = self.last.into();
+        input::add(self.app.world_mut(), number, Some(given.clone()));
+        number
     }
 
     pub(crate) fn thing(&self, name: &str) -> ThingId {
@@ -132,15 +183,8 @@ impl Table {
         self.document().write()
     }
 
-    fn document(&self) -> &Document {
+    pub(crate) fn document(&self) -> &Document {
         scene::document_of(self.app.world(), &self.path).expect("a scene")
-    }
-
-    /// Returns how many steps can be taken back.
-    pub(crate) fn steps(&self) -> usize {
-        let scenes = self.app.world().resource::<Scenes>();
-        let steps = scenes.get(&self.path).expect("a scene").scene.steps();
-        steps.filter(|step| step.is_done).count()
     }
 
     pub(crate) fn select(&mut self, names: &[&str]) {

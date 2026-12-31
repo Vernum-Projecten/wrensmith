@@ -29,22 +29,25 @@ use wrensmith_link::message::{
 use super::{Bodies, COLOUR, EDGE, Marks, Twin};
 use crate::pace::tests::round;
 use crate::questions::{change_view, move_camera, select_things};
-use crate::scene::{self, KnownTypes, split_done};
+use crate::scene;
 use crate::tools::table::{SIZE, Table, button, camera, key, shift, thing, to};
 use crate::view::ViewCamera;
 
 const LAMP: &str = "bevy_light::point_light::PointLight";
 
 /// One cube behind the other, one beside them, and a lamp.
-fn table() -> Table {
-    let things = [
+fn things() -> [String; 5] {
+    [
         camera(),
         thing("Front", [0.0, 0.0, 0.0], ""),
         thing("Back", [0.0, 0.0, -3.0], ""),
         thing("Side", [3.0, 0.0, 0.0], ""),
         format!("{} {LAMP}", thing("Lamp", [-3.0, 2.0, 0.0], "")),
-    ];
-    Table::with(&things, &["Front", "Back", "Side"])
+    ]
+}
+
+fn table() -> Table {
+    Table::with(&things(), &["Front", "Back", "Side"])
 }
 
 fn click(table: &mut Table, at: Vec2) {
@@ -54,6 +57,7 @@ fn click(table: &mut Table, at: Vec2) {
 #[test]
 fn a_click_selects_and_the_next_one_finds_what_is_behind() {
     let mut table = table();
+    let before = table.text();
     let middle = SIZE / 2.0;
     click(&mut table, middle);
     assert_eq!(table.selected(), ["Front"]);
@@ -63,7 +67,7 @@ fn a_click_selects_and_the_next_one_finds_what_is_behind() {
     assert_eq!(table.selected(), ["Front"], "it starts again");
     click(&mut table, Vec2::new(5.0, 5.0));
     assert!(table.selected().is_empty(), "there is nothing");
-    assert_eq!(table.steps(), 0, "a selection is no edit");
+    assert_eq!(table.text(), before, "a selection is no edit");
     table.rest();
 }
 
@@ -164,20 +168,11 @@ fn a_lamp_is_found_by_its_mark() {
 
 #[test]
 fn what_is_gone_is_not_selected_any_more() {
-    let mut table = table();
+    let mut table = Table::held(&things(), &[]);
     table.select(&["Front", "Side"]);
     let front = table.thing("Front");
-    let path = table.path.clone();
-    let world = table.app.world_mut();
-    let types = KnownTypes::of(world);
     let things = vec![front];
-    let remove = vec![wrensmith_scene::Edit::Remove { things }];
-    let remove = wrensmith_scene::Command::new(wrensmith_scene::Author::Person, remove);
-    let done = scene::edit(world, &path, |opened| {
-        let done = opened.scene.run_knowing(&remove, &types)?;
-        Ok::<_, wrensmith_scene::CommandError>(((), split_done(done).1))
-    });
-    assert!(matches!(done, Some(Ok(()))));
+    table.edits(vec![wrensmith_scene::Edit::Remove { things }]);
     assert_eq!(table.selected(), ["Side"]);
 }
 

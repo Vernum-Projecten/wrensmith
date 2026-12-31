@@ -36,9 +36,7 @@ pub(crate) use held::find_places;
 use reading::Reading;
 pub(crate) use viewing::tell as tell_view;
 #[cfg(test)]
-pub(crate) use viewing::{
-    change as change_view, move_camera, move_things, select as select_things,
-};
+pub(crate) use viewing::{change as change_view, move_camera, select as select_things};
 
 pub(crate) struct QuestionPlugin;
 
@@ -332,7 +330,7 @@ fn look_at_file(
     reading.map(Answering::AnswerFileChange)
 }
 
-fn close_project(world: &mut World) {
+pub(crate) fn close_project(world: &mut World) {
     scene::hide(world);
     let closed = scene::close_all(world);
     let files = world.resource::<Files>().clone();

@@ -17,14 +17,14 @@ use wrensmith_link::message::{
 };
 use wrensmith_scene::Edit;
 
-use super::preview::{Both, both, find, into_one, places};
+use super::preview::{both, find, into_one, places};
 use super::{VIEW_RING_MAJOR, change, grey_ring};
 use crate::pace::tests::round;
 use crate::questions::find_places;
-use crate::tools::table::to;
+use crate::tools::table::{Table, to};
 
-fn world_place(both: &mut Both, name: &str) -> Vec3 {
-    let world = both.table.app.world_mut();
+fn world_place(both: &mut Table, name: &str) -> Vec3 {
+    let world = both.app.world_mut();
     let mut things = world.query::<(&Name, &GlobalTransform)>();
     let mut things = things.iter(world);
     let found = things.find(|(own, _)| own.as_str() == name);
@@ -32,8 +32,8 @@ fn world_place(both: &mut Both, name: &str) -> Vec3 {
 }
 
 /// Moves things once, as a system of a game, and puts them into something of its own.
-fn moved_by_a_game(both: &mut Both, names: &[&str]) {
-    let world = both.table.app.world_mut();
+fn moved_by_a_game(both: &mut Table, names: &[&str]) {
+    let world = both.app.world_mut();
     let mut things = world.query::<(Entity, &Name, &mut Transform)>();
     let mut moved = Vec::new();
     for (thing, name, mut place) in things.iter_mut(world) {
@@ -48,7 +48,7 @@ fn moved_by_a_game(both: &mut Both, names: &[&str]) {
         let own = world.spawn(Transform::from_scale(Vec3::splat(2.0))).id();
         world.entity_mut(thing).insert(ChildOf(own));
     }
-    round(&mut both.table.app);
+    round(&mut both.app);
 }
 
 /// The world is not where a drag begins. Otherwise the file would get what a game did before the press.
@@ -66,24 +66,23 @@ fn what_a_game_moved_before_a_press_is_in_no_drag() {
                     ViewChange::Tool(tool),
                     ViewChange::Space(HandleSpace::Local),
                 ];
-                change(&mut both.table, &tools);
+                change(&mut both, &tools);
                 both.select(&["Two"]);
                 moved_by_a_game(&mut both, moved);
                 // The handles stand where the scene has the thing.
                 let start = if tool == HandleTool::Turn {
-                    let ring = grey_ring(&mut both.table.app, TransformGizmoMode::Rotate);
-                    both.table
-                        .in_view(ring.transform_point(Vec3::X * VIEW_RING_MAJOR))
+                    let ring = grey_ring(&mut both.app, TransformGizmoMode::Rotate);
+                    both.in_view(ring.transform_point(Vec3::X * VIEW_RING_MAJOR))
                 } else {
-                    let middle = both.table.in_view(Vec3::new(2.0, 0.0, 0.0));
+                    let middle = both.in_view(Vec3::new(2.0, 0.0, 0.0));
                     middle + Vec2::new(50.0, 0.0)
                 };
                 let press = both.grab_at(start);
-                both.inputs(&[to(start + Vec2::new(40.0, 40.0))]);
+                both.only_hear(&[to(start + Vec2::new(40.0, 40.0))]);
                 both.ask(press, false, None);
-                let two = both.table.inner_place("Two");
+                let two = both.inner_place("Two");
                 // What does not move with it is not looked at.
-                let shown = (two, inside.then(|| both.table.inner_place("One")));
+                let shown = (two, inside.then(|| both.inner_place("One")));
                 both.let_go();
                 let (last, _) = places(both.ask(press, false, None));
                 ends.push((last, shown));
@@ -100,12 +99,12 @@ fn a_press_on_a_thing_whose_parent_a_game_removed_works() {
     let mut both = both();
     into_one(&mut both);
     both.select(&["Two"]);
-    let [one, two] = ["One", "Two"].map(|name| both.table.entity(both.table.thing(name)));
-    let world = both.table.app.world_mut();
+    let [one, two] = ["One", "Two"].map(|name| both.entity(both.thing(name)));
+    let world = both.app.world_mut();
     let own = world.spawn(Transform::from_xyz(0.0, 2.0, 0.0)).id();
     world.entity_mut(two).insert(ChildOf(own));
     world.despawn(one);
-    round(&mut both.table.app);
+    round(&mut both.app);
     let (start, press) = both.grab(Vec3::new(2.0, 0.0, 0.0));
     both.drag_on(start, 40.0);
     let (moved, _) = places(both.ask(press, false, None));
@@ -118,15 +117,15 @@ fn a_press_on_a_thing_whose_parent_a_game_removed_works() {
 fn a_press_makes_nothing_again() {
     let mut both = both();
     both.select(&["One"]);
-    let one = both.table.entity(both.table.thing("One"));
-    let part = both.table.app.world_mut().spawn(ChildOf(one)).id();
+    let one = both.entity(both.thing("One"));
+    let part = both.app.world_mut().spawn(ChildOf(one)).id();
     moved_by_a_game(&mut both, &["One"]);
     let (start, press) = both.grab(Vec3::ZERO);
     both.drag_on(start, 40.0);
     both.ask(press, false, None);
     both.let_go();
     both.end(press);
-    let world = both.table.app.world();
+    let world = both.app.world();
     assert_eq!(world.get::<ChildOf>(part).map(ChildOf::parent), Some(one));
     assert_eq!(
         world.get::<ChildOf>(one),
@@ -140,26 +139,26 @@ fn an_agent_moves_a_thing_from_where_the_scene_has_it_and_not_from_where_a_game_
     let mut both = both();
     into_one(&mut both);
     moved_by_a_game(&mut both, &["One", "Two"]);
-    let version = both.version;
+    let version = both.version();
     // The outer one is still aside when the inner one is asked about.
     for (name, x) in [("Two", 2.0), ("One", 0.0)] {
         let found = find(&mut both, name, version).expect("places");
         assert_eq!(found[0].translation, Some([x, 3.0, 0.0]), "{name}");
     }
-    let world = both.table.app.world_mut();
+    let world = both.app.world_mut();
     let mut things = world.query::<&mut Transform>();
     for mut place in things.iter_mut(world) {
         place.rotation = Quat::from_rotation_y(0.5);
     }
-    let thing = both.table.thing("Two");
+    let thing = both.thing("Two");
     let question = FindPlaces {
-        scene: both.table.path.clone(),
+        scene: both.path.clone(),
         version,
         things: vec![ThingNumber(thing.number())],
         by: ThingMove::Scale(Position::new(2.0, 3.0, 4.0).expect("factors")),
         space: HandleSpace::Local,
     };
-    let found = find_places(both.table.app.world_mut(), &question).expect("places");
+    let found = find_places(both.app.world_mut(), &question).expect("places");
     assert_eq!(found.places[0].scale, Some([2.0, 3.0, 4.0]));
 }
 
@@ -186,10 +185,10 @@ fn what_a_game_moves_is_not_in_the_places_of_copies() {
             panic!("a wish for copies");
         };
         if has_game {
-            both.table.app.add_systems(Update, game);
-            round(&mut both.table.app);
+            both.app.add_systems(Update, game);
+            round(&mut both.app);
         }
-        let things = vec![both.table.thing("Two")];
+        let things = vec![both.thing("Two")];
         let copies = both.edit(Edit::Duplicate { things }).changes.added;
         let numbers = copies.iter().map(|copy| ThingNumber(copy.number()));
         both.ask(press, true, Some(numbers.collect()));
@@ -214,7 +213,7 @@ fn what_a_system_of_a_game_moves_is_not_in_the_places_of_a_drag() {
         both.drag_on(start, 40.0);
         places(both.ask(press, false, None));
         if has_game {
-            both.table.app.add_systems(Update, game);
+            both.app.add_systems(Update, game);
         }
         for by in [60.0, 80.0, 120.0] {
             both.drag_on(start, by);

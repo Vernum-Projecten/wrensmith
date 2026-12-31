@@ -56,7 +56,6 @@ fn no_move_of_the_camera_changes_the_scene() {
     table.drag(Button::Middle, &[SIZE / 2.0, SIZE / 3.0]);
     table.rest();
     assert_eq!(table.text(), before);
-    assert_eq!(table.steps(), 0);
 }
 
 #[test]
