@@ -101,6 +101,7 @@ fn sentence(code: ReasonCode) -> Option<Text> {
         ReasonCode::MoreProblems => Text::new("reason.more_problems"),
         ReasonCode::SecondWindow => Text::new("reason.second_window"),
         ReasonCode::DrawnByTheProcessor => Text::new("reason.drawn_by_the_processor"),
+        ReasonCode::WrongWithDirectX12 => Text::new("reason.wrong_with_directx_12"),
         ReasonCode::EngineBroke => Text::new("reason.engine_broke"),
         ReasonCode::MemoryFull => Text::new("reason.memory_full"),
         ReasonCode::GraphicsLost => Text::new("reason.graphics_lost"),

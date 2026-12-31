@@ -50,10 +50,13 @@ impl Screen {
         if self.from.is_none_or(|from| picture.input() < from) {
             return false;
         }
+        let number = picture.input().get();
         let Some(picture) = image(picture) else {
             tracing::error!("a picture of the engine has a form that the app does not know");
             return false;
         };
+        // `pictures --speed` in the examples times these.
+        tracing::trace!(number, "a picture came with this input");
         self.picture = Some(Arc::new(picture));
         self.is_live = true;
         true

@@ -323,7 +323,8 @@ impl Engine {
         if let Stage::Runs(running) = &self.stage
             && self.front.as_ref() == Some(scene)
         {
-            running.link.input(input);
+            let number = running.link.input(input);
+            tracing::trace!(number = number.get(), "an input goes to the engine");
         }
     }
 
@@ -474,10 +475,10 @@ impl Engine {
             while let Some(news) = link.next_news().await {
                 if matches!(news, News::Gone { .. }) {
                     // The link ends each question before it says this, so what the engine still told about
-                    // the scene comes first, such as a mistake in it.
-                    let loading = this.update(cx, |this, _| this.loading.take());
-                    if let Ok(Some(loading)) = loading {
-                        loading.await;
+                    // the project and the scene comes first, such as a mistake in it.
+                    let answers = this.update(cx, |this, _| this.last_answers());
+                    for answer in answers.into_iter().flatten().flatten() {
+                        answer.await;
                     }
                 }
                 if this.update(cx, |this, cx| this.hear(news, cx)).is_err() {
@@ -533,6 +534,15 @@ impl Engine {
         self.load(cx);
         self.look(cx);
         cx.notify();
+    }
+
+    /// Takes what still waits for an answer about the project, and then about the scene.
+    fn last_answers(&mut self) -> [Option<Task<()>>; 2] {
+        let opens = match &mut self.stage {
+            Stage::Runs(running) => running.opens.take().map(|(_, opens)| opens),
+            _ => None,
+        };
+        [opens, self.loading.take()]
     }
 
     /// Asks for the scene of the tab in front. One that is open already is shown again.
@@ -759,6 +769,11 @@ impl Engine {
                     return;
                 }
                 if !self.problems.add(scene, problem) {
+                    return;
+                }
+            }
+            News::Event(Event::ProblemGone { scene, reason }) => {
+                if !self.problems.is_over(scene.as_ref(), reason) {
                     return;
                 }
             }

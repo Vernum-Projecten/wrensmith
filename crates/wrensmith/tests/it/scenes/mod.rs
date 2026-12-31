@@ -9,6 +9,7 @@
     reason = "a pointer has its place in pixels"
 )]
 
+mod held;
 mod refused;
 
 use std::fs;
@@ -18,7 +19,7 @@ use std::time::Duration;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Role,
-    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, px,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, px, size,
 };
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
