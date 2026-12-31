@@ -23,6 +23,7 @@ mod ended;
 mod killed;
 mod left;
 mod locks;
+mod lost;
 mod names;
 mod nested;
 mod odd;

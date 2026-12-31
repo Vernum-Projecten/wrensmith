@@ -295,6 +295,30 @@ fn ssh_asks_about_a_new_server_and_a_key() -> Answer {
     Ok(())
 }
 
+/// The reason is another one than for a slow start, and trying again does not help.
+#[cfg(unix)]
+#[test]
+fn a_git_that_cannot_be_started_is_told_with_the_reason() -> Answer {
+    use wrensmith_git::GitProgram;
+    let app = App::new()?;
+    let mut setup = app.setup()?;
+    // Every program starts through the file of the app, and this one is gone.
+    app.write("gone", "")?;
+    let mut programs =
+        wrensmith_process::Setup::new(app.variables(), app.path("gone"), app.path("gone records"));
+    programs.asks_the_system = false;
+    setup.programs = std::sync::Arc::new(wrensmith_process::Programs::open(programs)?);
+    let Err(error) = GitProgram::open(setup) else {
+        return Err("it cannot start".into());
+    };
+    let NoGit::NotStarted(why) = &error else {
+        return Err(format!("{error:?}").into());
+    };
+    assert_ne!(why, "");
+    assert_eq!(error.help(), []);
+    Ok(())
+}
+
 /// On macOS the app becomes each program, and something can hold it up there for long.
 #[cfg(target_os = "macos")]
 #[test]
@@ -332,7 +356,7 @@ fn a_git_that_starts_slowly_is_waited_for_and_never_missing() -> Answer {
     let Err(error) = GitProgram::open(setup()?) else {
         return Err("it cannot start".into());
     };
-    assert!(matches!(error, NoGit::NoAnswer(_)), "{error:?}");
+    assert!(matches!(error, NoGit::NoAnswer), "{error:?}");
     assert_eq!(error.help(), []);
     let slowly = Cell::new(0);
     let hear = |news| {

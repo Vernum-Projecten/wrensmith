@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fs;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
-use super::lists::lost_between;
+use super::lists::{LostSteps, lost_between};
 use crate::commit::commits_of_the_app;
 use crate::names::{CommitId, RepoPath};
 use crate::problem::GitError;
@@ -75,7 +75,8 @@ pub(crate) struct Step {
 
 impl Step {
     fn read(line: &str) -> Option<Self> {
-        let words: Vec<&str> = line.split(' ').collect();
+        // Git reads tabs and spaces before and between the words too.
+        let words: Vec<&str> = line.split_whitespace().collect();
         let (what, behind) = words.split_first()?;
         // A setting can give a comment another sign than `#`.
         if !COMMANDS.contains(what) {
@@ -97,14 +98,6 @@ impl Step {
         })
     }
 
-    pub(super) fn copy_of(commit: &CommitId) -> Self {
-        Self {
-            line: format!("pick {commit}"),
-            what: "pick".to_owned(),
-            commit: Some(commit.clone()),
-        }
-    }
-
     /// Says whether two lists mean the same step. One can have the short number and the title of a commit.
     pub(super) fn is_same(&self, other: &Self) -> bool {
         match (&self.commit, &other.commit) {
@@ -121,6 +114,21 @@ impl Step {
         matches!(self.what.as_str(), "fixup" | "f" | "squash" | "s")
     }
 
+    /// Says whether it joins two branches.
+    pub(super) fn joins_branches(&self) -> bool {
+        matches!(self.what.as_str(), "merge" | "m")
+    }
+
+    /// Says whether the branch goes to another place.
+    pub(super) fn goes_elsewhere(&self) -> bool {
+        matches!(self.what.as_str(), "reset" | "t")
+    }
+
+    /// Says whether it gives a place a name, for a branch that is joined later.
+    pub(super) fn names_a_place(&self) -> bool {
+        matches!(self.what.as_str(), "label" | "l")
+    }
+
     /// Says whether the person left the commit out.
     pub(super) fn drops(&self) -> bool {
         matches!(self.what.as_str(), "drop" | "d")
@@ -129,7 +137,7 @@ impl Step {
     fn does(&self) -> StepDoes {
         match self.what.as_str() {
             "revert" => StepDoes::Undoes,
-            "merge" | "m" => StepDoes::JoinsBranches,
+            _ if self.joins_branches() => StepDoes::JoinsBranches,
             _ if self.joins() => StepDoes::JoinsCommits,
             _ => StepDoes::Copies,
         }
@@ -184,6 +192,8 @@ pub(crate) enum Began {
     Open(Step),
     /// Only the person can say it.
     Unsure(Step, OpenStep),
+    /// There was another one, and no list of Git has it any more.
+    Lost(LostSteps),
 }
 
 pub(super) fn steps_in(list: &str) -> Vec<Step> {
@@ -219,6 +229,28 @@ pub(crate) fn still_to_come(repository: &Repository) -> Vec<CommitId> {
         .collect()
 }
 
+/// Returns the commit of the present step.
+pub(crate) fn present(
+    repository: &Repository,
+    watch: &Watch<'_>,
+) -> Result<Option<CommitId>, GitError> {
+    let step = match picks(repository) {
+        Some(steps) => steps.into_iter().next(),
+        None => steps_in(&text(repository, BEGUN).unwrap_or_default()).pop(),
+    };
+    if let Some(step) = step {
+        return whole(repository, &step, watch);
+    }
+    // A single commit has no list.
+    for name in ["CHERRY_PICK_HEAD", "REVERT_HEAD"] {
+        let commit = repository.commit_at(Word::fixed(name), watch)?;
+        if commit.is_some() {
+            return Ok(commit);
+        }
+    }
+    Ok(None)
+}
+
 /// Returns a rebase list that begins with this step again.
 pub(crate) fn rebase_list_with(repository: &Repository, step: &Step) -> String {
     let rest = text(repository, REBASE).unwrap_or_default();
@@ -229,7 +261,8 @@ pub(crate) fn rebase_list_with(repository: &Repository, step: &Step) -> String {
 ///
 /// Git goes on with the step after it, also when it was killed in the middle or when somebody ran
 /// `git reset --hard`. Then a commit would be missing. Making one a second time is as wrong, because it can
-/// undo what the person decided. So only what is certain counts, and for the rest the person is asked.
+/// undo what the person decided. So a step goes on by itself in one case only: the list of Git names it, and
+/// `HEAD` stands where the last finished step left it. For the rest the person is asked.
 /// <https://github.com/git/git/blob/v2.98.0/sequencer.c>
 ///
 /// With `has_changes` the person is in the middle of the step of a rebase.
@@ -244,13 +277,10 @@ pub(crate) fn began(
             how.with(repository, step, watch)
         });
     }
-    let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
-    if let Some(lost) = lost_between(repository, watch)? {
-        let is_open =
-            lost.is_certain && repository.last(watch)? == last_of_the_rebase(repository, watch)?;
-        let how = if is_open { How::Open } else { How::Unsure };
-        return how.with(repository, lost.step, watch);
+    if let Some(lost) = lost_between(repository) {
+        return Ok(Began::Lost(lost));
     }
+    let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
     let step = begun.into_iter().last().filter(|_| !has_changes);
     let Some(step) = step else {
         return Ok(Began::Done);
@@ -324,36 +354,23 @@ fn pick(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Result<How, 
     let Some(wanted) = about_one(repository, &whole, watch)? else {
         return Ok(How::Unsure);
     };
-    let copies = found.iter().filter(|found| found.author == wanted.author);
+    let mut copies = found.iter().filter(|found| found.author == wanted.author);
     // The one before can have the same author and second. That copy is older than the list, which Git writes
     // when it begins with a step.
-    let is_newer = |copy: &About| is_newer_than_the_list(repository, copy, found.len() == 1);
-    let is_done = copies.into_iter().any(is_newer);
+    let list = second_of_the_list(repository);
+    let is_done = copies.any(|copy| list.is_some_and(|list| copy.made > list));
     Ok(if is_done { How::Done } else { How::Unsure })
 }
 
-/// Says whether a commit was certainly made after Git began with the present step.
-fn is_newer_than_the_list(repository: &Repository, commit: &About, is_only_one: bool) -> bool {
-    let when = |name: &str| {
-        let file = repository.inside().join(name);
-        file.metadata().and_then(|file| file.modified()).ok()
-    };
-    let second = |time: SystemTime| {
-        time.duration_since(UNIX_EPOCH)
-            .ok()
-            .map(|time| time.as_secs())
-    };
-    let Some(list) = when(PICKS) else {
-        return false;
-    };
-    if second(list + TICK).is_some_and(|list| commit.made > list) {
-        return true;
-    }
-    // Within one second the log of `HEAD` tells it, which Git writes with each commit.
-    let log = when("logs/HEAD").filter(|_| is_only_one);
-    log.is_some_and(|log| {
-        log > list + TICK && second(log).is_some_and(|log| log.abs_diff(commit.made) <= 1)
-    })
+/// Returns the last second in which Git can have begun with the present step.
+///
+/// A commit of a later second is certainly newer. Within one second nothing tells it. The time of the log of
+/// `HEAD` does not, because `git reset --hard` writes a line there too.
+fn second_of_the_list(repository: &Repository) -> Option<u64> {
+    let list = repository.inside().join(PICKS).metadata().ok()?;
+    let latest = list.modified().ok()? + TICK;
+    let since = latest.duration_since(UNIX_EPOCH).ok()?;
+    Some(since.as_secs())
 }
 
 /// A rebase notes what it made of each commit that it is done with.
@@ -390,14 +407,8 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
         return Ok(How::Done);
     }
     let last = repository.last(watch)?;
-    let is_before = last.as_ref().is_some_and(|last| {
-        let made = pairs.iter().any(|(_, new)| *new == last.as_str());
-        let begun = steps_in(&text(repository, BEGUN).unwrap_or_default());
-        // Git leaves a commit alone that stands in its place already, and notes nothing of it.
-        let untouched =
-            *last != whole && begun.iter().any(|step| step.commit.as_ref() == Some(last));
-        made || untouched || number(repository, "rebase-merge/onto").as_ref() == Some(last)
-    });
+    // Only then nothing came since the last step that is done, neither from Git nor from a person.
+    let is_before = last.as_ref() != Some(&whole) && last == last_of_the_rebase(repository, watch)?;
     if is_before {
         // After a stop it can be the wish of the person that nothing is left of it.
         return Ok(if has(STOPPED) { How::Unsure } else { How::Open });

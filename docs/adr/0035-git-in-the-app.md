@@ -97,23 +97,33 @@ to sign in to GitHub and GitLab.
       in between. A new one after the question stops it. Git itself does not go back over a commit that was
       made in between, and says that all went well. The app goes back after the yes, and looks afterwards
       whether it is there. For patches only Git knows the way, so there the commits stay.
-    - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
-      and also after `git reset --hard`. The app makes such a commit by itself only when nothing was
-      committed since Git looked last (`sequencer/abort-safety`, and `rewritten-list` in a rebase). It goes on
-      by itself when the commit is certainly there: made in the app, or by the same author at the same second
-      and after Git began with it. A title or an author alone proves nothing, because an AI tool can make
-      several commits in one second with one title.
-    - Git takes a step out of `git-rebase-todo` first and adds it to `done` after that. A kill in between
-      leaves it in neither list. The app counts both lists against `rebase-merge/end`. When exactly one step is
-      missing, in a list that nobody edited, it makes that step. Otherwise it asks, and names the first commit
-      of the old branch that no list has.
+    - Git passes over a step when it was killed in the middle of it, and also after `git reset --hard`. The app
+      makes one by itself in one case only. The list of Git names it (`done` in a rebase, the first line of
+      `sequencer/todo` for copied commits), `HEAD` stands exactly where the last finished step left it, and
+      nothing of the person lies in the files or the index that the step would write over. So nothing is
+      guessed there.
+    - It goes on by itself also when the commit is certainly there: made in the app, or by the same author at
+      the same second, and committed in a later second than the one in which Git began with it. A title or an
+      author alone proves nothing, because an AI tool can make several commits in one second with one title.
+      The time of the log of `HEAD` proves nothing either, because `git reset --hard` writes a line there. We
+      used it at first, and the app then passed over a commit without a word.
+    - **The app never makes a step that no list names.** Git takes a step out of `git-rebase-todo` first and
+      adds it to `done` after that, so a kill in between leaves it in neither. The count in `rebase-merge/end`
+      tells it. The app stops (`Problem::StepsAreLost`), shows both lists, and offers to leave the rebase, which
+      brings everything back, or to go on without the step. We first made the step again when it seemed
+      clear which one it was. That brought a commit back that the person had removed, because the list from
+      before the editor does not know what they wrote. The line of that list is shown only when everything
+      around the gap fits, and as what stood there at the start.
     - In all other cases the app asks whether the step is done (`Problem::IsItDone`). It shows what the step
-      does, its commit, its files and the commits since Git looked last. Making it a second time could undo what the person decided, and passing over it
-      could lose it. So there is one more question after a commit in a terminal with a message of its own, and
+      does, its commit, its files and the commits since Git looked last. Making it a second time could undo
+      what the person decided, and passing over it could lose it. So there is one more question after a commit in a terminal with a message of its own, and
       after `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
-    - A wrong answer loses nothing without a word. The end of a rebase names every commit of the old branch
-      that has no copy and is on no branch, tag or server, also those that the person passed over
-      (`WentOn::ToTheEnd`).
+    - **Nothing is lost without a word.** At the end of a rebase the app looks whether the history leads to a
+      copy of each commit that the branch had. It names every other one (`WentOn::ToTheEnd`), also a commit
+      that joined two branches when the rebase keeps branches. It says "you removed this" only when a list
+      has `drop` for it, and "you passed over it" after `skip`. A commit that no list named, and that a
+      branch, a tag or a server has, is left out.
+    - A stop that the person wrote into the list, with `break` or `edit`, is `WentOn::Waits` and no end.
     - Git stops without `REVERT_HEAD` at a commit that is undone already. The app passes over it with
       `skip` as well.
     - After a kill, the changes of a step can lie in the files or the index. Git goes on only without them, so

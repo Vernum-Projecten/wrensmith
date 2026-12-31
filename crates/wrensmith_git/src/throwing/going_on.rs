@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use wrensmith_process::Word;
+use wrensmith_project::Foreign;
 
 use super::InCheckpoint;
 use super::leave::{NamedCommit, only_in_index};
@@ -14,8 +15,8 @@ use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
 use crate::state::{
-    Began, Change, ChangedFile, GoingOn, InIndex, OpenStep, State, Step, began, rebase_list_with,
-    still_to_come, without_a_copy,
+    Began, Change, ChangedFile, Expected, GoingOn, InIndex, LostSteps, OpenStep, State, Step,
+    began, present, rebase_list_with, still_to_come, what_goes_on,
 };
 
 /// How far Git came.
@@ -24,12 +25,46 @@ use crate::state::{
 pub enum WentOn {
     /// Everything is done.
     ///
-    /// These commits have no copy, and no branch, tag or server has them. Something was in the way, nothing
-    /// was left of them, or the person passed over them. Show them, so that the person can make a branch
-    /// for one that is missed.
-    ToTheEnd(Vec<NamedCommit>),
+    /// The history leads to no copy of these commits. Show them, so that the person can make a branch for one
+    /// that is missed.
+    ToTheEnd(Vec<LeftOut>),
+    /// The list of the rebase has a stop here, with `break` or `edit`. Nothing is wrong, and the rebase waits
+    /// for [`Repository::go_on`].
+    Waits,
     /// The next commit has a conflict in these files.
     Conflicts(Vec<RepoPath>),
+}
+
+/// A commit that was there before, and has no copy at the end.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct LeftOut {
+    /// The commit. Its number still leads to it for some weeks.
+    pub commit: NamedCommit,
+    /// Why it has no copy.
+    pub why: WhyLeftOut,
+}
+
+/// Why a commit has no copy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum WhyLeftOut {
+    /// The list says so, with `drop`. The person removed it.
+    Removed,
+    /// The person passed over it just now.
+    PassedOver,
+    /// Nothing says why. Somebody took its line out of the list, nothing was left of it, or Git lost it.
+    Unknown,
+}
+
+/// What [`Repository::skip`] does. Show it to the person before.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct ToSkip {
+    /// The commit that is not copied or undone. A patch has none.
+    pub commit: Option<NamedCommit>,
+    /// The files that change or are deleted, in the order of their paths.
+    pub files: Vec<RepoPath>,
 }
 
 /// What the person says about a step of Git.
@@ -39,6 +74,15 @@ pub enum StepIs {
     Done,
     /// It is missing, and Git makes it now.
     Missing,
+}
+
+/// What becomes of the present step when Git goes on.
+#[derive(Debug)]
+enum Present {
+    /// Git ends it, and nobody knows a copy of the commit that the person said to be done.
+    Ends(Option<CommitId>),
+    /// The person passes over it, with the commit of the step.
+    PassedOver(Option<CommitId>),
 }
 
 /// Returns the command of Git that goes on.
@@ -69,7 +113,8 @@ impl Repository {
     /// Returns [`Problem::Conflicts`] when a file is not solved, [`Problem::HasMarks`] when one still has the
     /// marks of a conflict and `marks_can_stay` does not allow it, [`Problem::NothingGoesOn`],
     /// [`Problem::WouldOverwrite`], [`Problem::NothingToCommit`] when a copied commit has nothing left
-    /// ([`Repository::skip`] passes over it), [`Problem::IsItDone`] with a question for the person,
+    /// ([`Repository::skip`] passes over it), [`Problem::IsItDone`] and [`Problem::StepsAreLost`] with a
+    /// question for the person,
     /// [`Problem::HasChanges`] when changed files stand in the way, or another problem. For [`GoingOn::Bisect`] it returns
     /// [`Problem::GoingOn`], because only `git bisect good` and `git bisect bad` in a terminal go on.
     pub fn go_on(
@@ -91,6 +136,7 @@ impl Repository {
                 self.nothing_waits_for_a_commit(&state, watch)?;
                 return Err(Problem::IsItDone(about).into());
             }
+            Began::Lost(lost) => return Err(Problem::StepsAreLost(lost).into()),
         };
         self.go_on_with(&state, what, open.as_ref(), None, watch)
     }
@@ -112,10 +158,12 @@ impl Repository {
     }
 
     fn began(&self, state: &State, watch: &Watch<'_>) -> Result<Began, GitError> {
-        let has_changes = state.files.iter().any(|file| file.change != Change::New);
         match state.going_on {
             Some(GoingOn::MoreToCome { .. }) => began(self, false, watch),
-            Some(GoingOn::Rebase { .. }) => began(self, has_changes, watch),
+            Some(GoingOn::Rebase { .. }) => {
+                let has_changes = state.files.iter().any(ChangedFile::is_known);
+                began(self, has_changes, watch)
+            }
             _ => Ok(Began::Done),
         }
     }
@@ -150,6 +198,22 @@ impl Repository {
         self.go_on_with(&state, what, again, done, watch)
     }
 
+    /// Goes on after the person saw which steps are lost and does not want to leave. Git makes the steps that
+    /// still come, and [`WentOn::ToTheEnd`] names each commit that has no copy then.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Problem::ChangedMeanwhile`] when the lists are others by now, and the problems of
+    /// [`Repository::go_on`].
+    pub fn go_on_without(&self, lost: &LostSteps, watch: &Watch<'_>) -> Result<WentOn, GitError> {
+        let state = self.plain_state(false, watch)?;
+        if !matches!(self.began(&state, watch)?, Began::Lost(now) if now == *lost) {
+            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
+        }
+        self.put_solved(&state, &[], false, watch)?;
+        self.go_on_with(&state, "rebase", None, None, watch)
+    }
+
     fn go_on_with(
         &self,
         state: &State,
@@ -167,7 +231,11 @@ impl Repository {
                 return Ok(stopped);
             }
         }
-        self.move_on(&[what, "--continue"], said_to_be_done, false, watch)
+        self.move_on(
+            &[what, "--continue"],
+            &Present::Ends(said_to_be_done),
+            watch,
+        )
     }
 
     /// Makes a step that Git began and did not end, because Git itself passes over it.
@@ -204,8 +272,9 @@ impl Repository {
     /// Passes over the present commit of a rebase, or of several that are copied or undone, and goes on.
     ///
     /// Its changes go, also those of the person since then, so this needs a checkpoint of the files that
-    /// [`Repository::what_skipping_changes`] names. `index_can_go` says that a version may go that only the
+    /// [`Repository::to_skip`] names. `index_can_go` says that a version may go that only the
     /// index has. When a commit is undone or copied already, this passes over it too.
+    /// [`WentOn::ToTheEnd`] names the commit.
     ///
     /// # Errors
     ///
@@ -219,47 +288,171 @@ impl Repository {
     ) -> Result<WentOn, GitError> {
         let state = self.plain_state(false, watch)?;
         let going_on = state.going_on.clone().ok_or(Problem::NothingGoesOn)?;
-        let can_skip = match going_on {
-            GoingOn::Merge => false,
+        let can_skip = match (&going_on, self.began(&state, watch)?) {
+            (GoingOn::Merge, _) | (GoingOn::MoreToCome { .. }, Began::Done) => false,
+            (_, Began::Lost(lost)) => return Err(Problem::StepsAreLost(lost).into()),
             // Git stops there without saying more when nothing is left of a commit.
-            GoingOn::MoreToCome { .. } => match self.began(&state, watch)? {
-                Began::Open(_) => true,
-                Began::Done => false,
-                Began::Unsure(_, about) => return Err(Problem::IsItDone(about).into()),
-            },
+            (GoingOn::MoreToCome { .. }, Began::Unsure(_, about)) => {
+                return Err(Problem::IsItDone(about).into());
+            }
             _ => true,
         };
         let what = command_of(&going_on).filter(|_| can_skip);
         let what = what.ok_or(Problem::GoingOn(going_on))?;
         only_in_index(&state, index_can_go)?;
         self.all_kept(&self.changed_on_disk(&state), checkpoint)?;
+        let present = present(self, watch)?;
         self.let_the_index_go(&state, watch)?;
-        self.move_on(&[what, "--skip"], None, true, watch)
+        self.move_on(&[what, "--skip"], &Present::PassedOver(present), watch)
     }
 
-    /// Lets Git go on. Nobody knows a copy of the commit `said_to_be_done`.
+    /// Finds out what [`Repository::skip`] does. It changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Problem::NothingGoesOn`] or another problem.
+    pub fn to_skip(&self, watch: &Watch<'_>) -> Result<ToSkip, GitError> {
+        let state = self.plain_state(false, watch)?;
+        if state.going_on.is_none() {
+            return Err(Problem::NothingGoesOn.into());
+        }
+        let commit = present(self, watch)?;
+        Ok(ToSkip {
+            commit: self.named(commit.iter(), watch)?.pop(),
+            files: self.changed_on_disk(&state).into_iter().collect(),
+        })
+    }
+
+    /// Lets Git go on, and says how far it came.
     fn move_on(
         &self,
         words: &[&'static str],
-        said_to_be_done: Option<CommitId>,
-        passes_over: bool,
+        present: &Present,
         watch: &Watch<'_>,
     ) -> Result<WentOn, GitError> {
         self.nothing_in_the_way_of(&still_to_come(self), watch)?;
-        let mut without = without_a_copy(self, passes_over, watch)?;
-        without.extend(said_to_be_done);
+        let before = what_goes_on(self, watch)?;
+        let expected = Expected::read(self, matches!(present, Present::PassedOver(_)), watch)?;
         let done = self.run_on_files(Order::work(words), None, &watch.without_stop())?;
         if !done.ended.went_well() {
             return self.why_it_stopped(done, watch);
         }
         let watch = watch.without_stop();
-        let Some(last) = self.last(&watch)?.filter(|_| !without.is_empty()) else {
-            return Ok(WentOn::ToTheEnd(Vec::new()));
+        let kind = |what: &Option<GoingOn>| what.as_ref().map(std::mem::discriminant);
+        if kind(&what_goes_on(self, &watch)?) == kind(&before) {
+            return Ok(WentOn::Waits);
+        }
+        let said = format!(
+            "{}{}",
+            done.words.raw(),
+            String::from_utf8_lossy(&done.output)
+        );
+        self.left_out(&expected, &said, present, &watch)
+            .map(WentOn::ToTheEnd)
+    }
+
+    /// Lists the commits that the history has no copy of, after everything is done.
+    fn left_out(
+        &self,
+        expected: &Expected,
+        said: &str,
+        present: &Present,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<LeftOut>, GitError> {
+        let Some(last) = self.last(watch)? else {
+            return Ok(Vec::new());
         };
-        let from = without.iter().map(CommitId::word).collect();
-        let mut missed = self.lost(from, &last, None, &watch)?;
-        missed.retain(|missed| without.contains(&missed.commit));
-        Ok(WentOn::ToTheEnd(missed))
+        // Git leaves a commit out when nothing is left of it, and says only this.
+        let empty = said.split("dropping ").skip(1);
+        let empty = empty.filter_map(|text| CommitId::read(text.get(..last.as_str().len())?));
+        let empty: BTreeSet<CommitId> = empty.collect();
+        let copies = expected.commits.values().flatten();
+        let missing = self.not_in(copies.cloned().collect(), &last, watch)?;
+        let has_no_copy = |(old, copy): &(&CommitId, &Option<CommitId>)| match copy {
+            Some(copy) => missing.contains(copy),
+            None => empty.contains(*old),
+        };
+        let without = expected.commits.iter().filter(has_no_copy);
+        let mut without: BTreeSet<CommitId> = without.map(|(old, _)| old.clone()).collect();
+        without.extend(self.joins_without_copy(expected, &last, watch)?);
+        let passed_over = match present {
+            Present::Ends(said_to_be_done) => {
+                without.extend(said_to_be_done.clone());
+                None
+            }
+            Present::PassedOver(commit) => commit.as_ref(),
+        };
+        // A commit that no list names can be from before the place where the rebase began. Then a branch or a
+        // server has it.
+        let (listed, others): (Vec<_>, Vec<_>) = without
+            .into_iter()
+            .partition(|commit| expected.listed.contains(commit));
+        let mut found = self.named(listed.iter().chain(passed_over), watch)?;
+        if !others.is_empty() {
+            let from = others.iter().map(CommitId::word).collect();
+            let nobody_has = self.lost(from, &last, None, watch)?.into_iter();
+            found.extend(
+                nobody_has.filter(|lost| {
+                    others.contains(&lost.commit) && passed_over != Some(&lost.commit)
+                }),
+            );
+        }
+        let why = |commit: &CommitId| match commit {
+            commit if passed_over == Some(commit) => WhyLeftOut::PassedOver,
+            commit if expected.dropped.contains(commit) => WhyLeftOut::Removed,
+            _ => WhyLeftOut::Unknown,
+        };
+        Ok(found
+            .into_iter()
+            .map(|commit| LeftOut {
+                why: why(&commit.commit),
+                commit,
+            })
+            .collect())
+    }
+
+    /// Lists the commits that joined two branches and have no copy that does. A copy has the author and the
+    /// day of the old one.
+    fn joins_without_copy(
+        &self,
+        expected: &Expected,
+        last: &CommitId,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<CommitId>, GitError> {
+        let Some(onto) = expected
+            .onto
+            .as_ref()
+            .filter(|_| !expected.joining.is_empty())
+        else {
+            return Ok(Vec::new());
+        };
+        let looks_like = |how: &[&'static str], commits: Vec<Word>| {
+            let order = Order::look(&["log", "-z", "--no-show-signature", "--date=raw"]);
+            let format = if expected.keeps_days {
+                "--format=%H %an%n%ae%n%ad"
+            } else {
+                "--format=%H %B"
+            };
+            let order = how
+                .iter()
+                .fold(order.fixed(format), |order, word| order.fixed(word));
+            let answer = self.ask(order.words(commits), watch)?;
+            let answer = String::from_utf8_lossy(&answer);
+            let commits = answer.split('\0').filter_map(|line| line.split_once(' '));
+            let commits = commits.filter_map(|(commit, look)| {
+                Some((CommitId::read(commit)?, look.trim().to_owned()))
+            });
+            Ok::<Vec<_>, GitError>(commits.collect())
+        };
+        let old = looks_like(
+            &["--no-walk"],
+            expected.joining.iter().map(CommitId::word).collect(),
+        )?;
+        let now = vec![last.word(), Word::name(&Foreign::from(format!("^{onto}")))?];
+        let now = looks_like(&["--merges"], now)?;
+        let has_no_copy = |look: &str| !now.iter().any(|(_, now)| now == look);
+        let old = old.into_iter().filter(|(_, look)| has_no_copy(look));
+        Ok(old.map(|(commit, _)| commit).collect())
     }
 
     fn why_it_stopped(&self, done: Done, watch: &Watch<'_>) -> Result<WentOn, GitError> {
@@ -293,7 +486,7 @@ impl Repository {
         let has_no_reason = has(&["could not commit staged changes"]) && !GitError::is_known(&done);
         if (has(&in_the_way) || has_no_reason) && !state.files.iter().any(is_open) {
             let changed = state.files.into_iter();
-            let changed = changed.filter(|file| file.change != Change::New);
+            let changed = changed.filter(ChangedFile::is_known);
             let changed = changed.map(|file| file.path).collect();
             let problem = Problem::HasChanges(changed);
             return Err(GitError::with_words(problem, done.words));

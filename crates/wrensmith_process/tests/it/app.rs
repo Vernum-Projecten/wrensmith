@@ -43,6 +43,9 @@ mod on_macos {
 
     use crate::support::{Answer, App, HELPER, LONG, all_said};
 
+    /// Plays a guard that does nothing, and ends with the test.
+    const WAITS_FOR_THE_APP: &str = "while kill -0 $PPID; do sleep 1; done 2>/dev/null";
+
     /// Opens an app whose file is a copy that a test may move and change.
     fn with_a_file(app: &App) -> Result<(PathBuf, Programs), Box<dyn std::error::Error>> {
         let file = app.path("Wrensmith");
@@ -160,7 +163,7 @@ mod on_macos {
         let app = App::new()?;
         let hangs = app.path("hangs").display().to_string();
         let mut setup = app.setup();
-        setup.app = app.guard("Wrensmith", "exec sleep 1000")?;
+        setup.app = app.guard("Wrensmith", WAITS_FOR_THE_APP)?;
         let text = std::fs::read_to_string(&setup.app)?;
         std::fs::write(
             &setup.app,
@@ -189,11 +192,14 @@ mod on_macos {
     fn a_start_that_hangs_can_be_stopped() -> Answer {
         let app = App::new()?;
         let mut setup = app.setup();
-        setup.app = app.guard("Wrensmith", "exec sleep 1000")?;
+        setup.app = app.guard("Wrensmith", WAITS_FOR_THE_APP)?;
         setup.asks_the_system = false;
         let programs = Programs::open(setup)?;
         let ran = app.path("ran");
-        let slow = app.program("slow", &format!("echo > '{}'", ran.display()))?;
+        let slow = app.program(
+            "slow",
+            &format!("echo $$ > '{}'; exec sleep 60", ran.display()),
+        )?;
         let file = app.path("Wrensmith");
         let text = std::fs::read_to_string(&file)?;
         std::fs::write(&file, text.replacen('\n', "\nsleep 5\n", 1))?;
@@ -206,7 +212,13 @@ mod on_macos {
             "{:?}",
             begin.elapsed()
         );
-        // What comes too late is ended with the app, and the app can still end.
+        // What comes too late is ended at once, also when the app stays.
+        std::thread::sleep(Duration::from_secs(9).saturating_sub(begin.elapsed()));
+        let id = std::fs::read_to_string(&ran).unwrap_or_default();
+        assert!(
+            id.is_empty() || crate::killed::signal("-0", id.trim()).is_err(),
+            "{id}"
+        );
         programs.end_all(LONG)?;
         Ok(())
     }

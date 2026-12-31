@@ -54,7 +54,10 @@ pub enum NoGit {
     /// Git is there and gave no answer, for example while the computer stands still. Offer to try it again,
     /// and never to install it.
     #[error("Git is there and gave no answer")]
-    NoAnswer(WhyUnknown),
+    NoAnswer,
+    /// Git is there and could not be started, for this reason. An example is a file without the right to run.
+    #[error("Git could not be started: {0}")]
+    NotStarted(String),
     /// The app could not make a folder for itself.
     #[error("the app has no folder for its work with Git")]
     Files(#[from] io::Error),
@@ -66,7 +69,7 @@ impl NoGit {
     pub fn help(&self) -> &[Help] {
         match self {
             Self::Computer(checked) => &checked.help,
-            Self::NoAnswer(_) | Self::Files(_) => &[],
+            Self::NoAnswer | Self::NotStarted(_) | Self::Files(_) => &[],
         }
     }
 }
@@ -102,8 +105,9 @@ impl GitProgram {
         let checked = check(&programs, &places, Part::Git);
         match checked.state {
             State::Found(_) => {}
-            State::Unknown(why @ (WhyUnknown::DidNotStart | WhyUnknown::TookTooLong)) => {
-                return Err(NoGit::NoAnswer(why));
+            State::Unknown(WhyUnknown::TookTooLong) => return Err(NoGit::NoAnswer),
+            State::Unknown(WhyUnknown::DidNotStart(Some(why))) => {
+                return Err(NoGit::NotStarted(why));
             }
             _ => return Err(NoGit::Computer(Box::new(checked))),
         }

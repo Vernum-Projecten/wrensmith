@@ -9,7 +9,9 @@ use wrensmith_project::trust::TrustEnded;
 use wrensmith_project::{Foreign, SaveError};
 
 use crate::names::{AddressProblem, BranchName, CommitId, RepoPath};
-use crate::state::{GoingOn, OpenStep};
+use crate::state::{
+    GoingOn, {LostSteps, OpenStep},
+};
 
 /// What went wrong.
 ///
@@ -69,6 +71,11 @@ pub enum Problem {
     /// [`Repository::go_on_after`](crate::Repository::go_on_after). Nothing changed.
     #[error("nobody knows whether a step of Git is done")]
     IsItDone(OpenStep),
+    /// No list of Git has these steps of a rebase any more, and Git goes on without them. Show both lists.
+    /// Offer [`Repository::leave`](crate::Repository::leave) first, and
+    /// [`Repository::go_on_without`](crate::Repository::go_on_without). Nothing changed.
+    #[error("steps of a rebase are in no list of Git any more")]
+    StepsAreLost(LostSteps),
     /// The repository has no commit yet.
     #[error("the repository has no commit yet")]
     NoCommit,
@@ -296,6 +303,8 @@ pub enum NextStep {
     LookAtLocks,
     /// Show the commits since then, and let the person say whether the step is done.
     SayIfItIsDone,
+    /// Show both lists, and offer to leave or to go on without the lost steps.
+    LeaveOrGoOnWithout,
     /// Wait for the other program and try again.
     TryAgain,
     /// Nothing special helps.
@@ -350,6 +359,7 @@ impl Problem {
             Self::Unreachable | Self::ConnectionBroke => NextStep::CheckNetwork,
             Self::DiskFull => NextStep::MakeRoom,
             Self::IsItDone(_) => NextStep::SayIfItIsDone,
+            Self::StepsAreLost(_) => NextStep::LeaveOrGoOnWithout,
             Self::Locked => NextStep::LookAtLocks,
             Self::TookTooLong | Self::DidNotStart(StartError::NoAnswer(_)) => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,

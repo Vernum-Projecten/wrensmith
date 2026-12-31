@@ -258,7 +258,7 @@ impl Row {
 fn not_startable(part: Part) -> Checked {
     Checked {
         part,
-        state: State::Unknown(WhyUnknown::DidNotStart),
+        state: State::Unknown(WhyUnknown::DidNotStart(None)),
         help: Vec::new(),
     }
 }

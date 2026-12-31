@@ -81,9 +81,9 @@ pub enum State {
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum WhyUnknown {
-    /// The tool did not start.
-    DidNotStart,
-    /// The tool did not end in time.
+    /// The tool could not be started, with the reason when there is one.
+    DidNotStart(Option<String>),
+    /// The tool did not start or did not end in time.
     TookTooLong,
     /// The tool said something that this Wrensmith does not understand.
     StrangeAnswer,
@@ -179,7 +179,7 @@ pub(crate) fn ask_there(
 ) -> Answer {
     match Folder::elsewhere(&places.neutral) {
         Ok(folder) => ask(programs, program, folder, arguments),
-        Err(_) => Answer::NotStarted,
+        Err(error) => Answer::NotStarted(error.to_string()),
     }
 }
 
@@ -187,7 +187,7 @@ pub(crate) fn ask_there(
 fn without_text(answer: &Answer, name: &str) -> State {
     match answer {
         Answer::NotFound => State::Missing(vec![name.to_owned()]),
-        Answer::NotStarted => State::Unknown(WhyUnknown::DidNotStart),
+        Answer::NotStarted(why) => State::Unknown(WhyUnknown::DidNotStart(Some(why.clone()))),
         Answer::TookTooLong => State::Unknown(WhyUnknown::TookTooLong),
         Answer::Said { .. } => State::Unknown(WhyUnknown::StrangeAnswer),
     }

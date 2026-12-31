@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The lists of a rebase, held against each other. No commit may get lost between them.
+//! The lists of a rebase, held against each other. No commit may get lost between them without a word.
 //!
 //! Git takes a step out of `git-rebase-todo` first and adds it to `done` after that. When it is killed in
 //! between, the step stands in neither, and `git rebase --continue` passes over it without a word. The number
 //! in `end` tells it, because Git writes it from both lists whenever it goes on.
 //! <https://github.com/git/git/blob/v2.98.0/sequencer.c>
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
 use wrensmith_process::Word;
@@ -27,127 +27,206 @@ const BEFORE_THE_EDIT: &str = "rebase-merge/git-rebase-todo.backup";
 /// Commits that Git is done with and has not noted in [`MADE`], because more are joined with them.
 const PENDING: &str = "rebase-merge/rewritten-pending";
 
-/// A step that stands in no list of Git.
-pub(super) struct Lost {
-    pub(super) step: Step,
-    /// Whether it is certain that it is this one. Then Git did nothing of it yet.
-    pub(super) is_certain: bool,
+/// Steps of a rebase that stand in no list of Git any more.
+///
+/// Git was ended between its two lists, or another program took a line out. Git goes on without them and says
+/// nothing. The app never makes one by itself, because it cannot know what the person wrote there. Show both
+/// lists, and offer [`Repository::leave`], which brings everything back from before, or
+/// [`Repository::go_on_without`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct LostSteps {
+    /// How many are missing.
+    pub count: usize,
+    /// The number of the first one, when Git was ended there. The first step of the list is 1.
+    pub at: usize,
+    /// The line that stood in that place when the rebase began. The person can have changed it in the
+    /// editor, and Git does not say that. Without a line nobody can know which step it was.
+    pub stood_there: Option<Foreign<String>>,
+    /// The lines that Git began with, in their order.
+    pub begun: Vec<Foreign<String>>,
+    /// The lines that still come.
+    pub coming: Vec<Foreign<String>>,
 }
 
-/// Finds the step that Git was at when it was killed between its two lists.
-///
-/// When only the number shows that something is missing, and somebody edited the list, the first commit of the
-/// old branch that no list names stands for it.
-pub(super) fn lost_between(
-    repository: &Repository,
-    watch: &Watch<'_>,
-) -> Result<Option<Lost>, GitError> {
-    let Some(all) = text(repository, ALL).and_then(|all| all.trim().parse::<usize>().ok()) else {
-        // Git began with nothing yet.
-        return Ok(None);
-    };
+/// Counts the lists of Git, and says when a step is in none of them.
+pub(super) fn lost_between(repository: &Repository) -> Option<LostSteps> {
+    // Without the number, Git began with nothing yet.
+    let all: usize = text(repository, ALL)?.trim().parse().ok()?;
     let list = |name: &str| steps_in(&text(repository, name).unwrap_or_default());
-    let (done, coming, before) = (list(BEGUN), list(REBASE), list(BEFORE_THE_EDIT));
+    let (begun, coming, before) = (list(BEGUN), list(REBASE), list(BEFORE_THE_EDIT));
     let when = |name: &str| -> Option<SystemTime> {
         let file = repository.inside().join(name);
         file.metadata().and_then(|file| file.modified()).ok()
     };
-    // The number is from before such an edit, so the list from before it has to fit.
+    // The number is from before an edit with `--edit-todo`, so the list from before it has to fit.
     let was_edited = when(BEFORE_THE_EDIT) > when(ALL);
     let then = if was_edited { &before } else { &coming };
-    let known = done.len().saturating_add(then.len());
-    if known >= all {
-        return Ok(None);
+    let count = all.checked_sub(begun.len().checked_add(then.len())?)?;
+    if count == 0 {
+        return None;
     }
-    if !was_edited {
-        let mut missing = before.clone();
-        for step in done.iter().chain(&coming) {
-            if let Some(at) = missing.iter().position(|other| other.is_same(step)) {
-                missing.remove(at);
-            }
-        }
-        // Git takes the steps in their order, so it stood right before the next one.
-        let next = coming.first();
-        let at = next.map_or(Some(before.len()), |next| {
-            before.iter().position(|step| step.is_same(next))
-        });
-        let right_before = at.and_then(|at| before.get(at.checked_sub(1)?));
-        let step = right_before.filter(|step| missing.contains(step));
-        if let Some(step) = step {
-            return Ok(Some(Lost {
-                step: step.clone(),
-                is_certain: missing.len() == 1 && known.saturating_add(1) == all,
-            }));
-        }
-    }
-    let named = commits_of(repository, done.iter().chain(&coming), watch)?;
-    let old = old_commits(repository, watch)?;
-    let step = old
-        .into_iter()
-        .find(|commit| !named.contains(commit))
-        .map(|commit| Step::copy_of(&commit));
-    Ok(step.map(|step| Lost {
-        step,
-        is_certain: false,
-    }))
+    // Everything around the gap has to be the same, line by line.
+    let (first, rest) = before
+        .split_at_checked(begun.len())
+        .unwrap_or((&before, &[]));
+    let behind = rest.get(count..).unwrap_or_default();
+    let is_same = |one: &[Step], other: &[Step]| {
+        one.len() == other.len() && one.iter().zip(other).all(|(one, other)| one.is_same(other))
+    };
+    let fits = count == 1 && is_same(first, &begun) && is_same(behind, &coming);
+    let lines = |steps: &[Step]| steps.iter().map(|step| step.line.clone().into()).collect();
+    Some(LostSteps {
+        count,
+        at: begun.len().saturating_add(1),
+        stood_there: rest
+            .first()
+            .filter(|_| fits)
+            .map(|step| step.line.clone().into()),
+        begun: lines(&begun),
+        coming: lines(&coming),
+    })
 }
 
-/// Returns the commits of the old branch that would have no copy when Git goes on to the end.
-///
-/// `passes_over` says that nothing comes of the present step.
-pub(crate) fn without_a_copy(
+/// What has to be there at the end of a rebase.
+#[derive(Debug, Default)]
+pub(crate) struct Expected {
+    /// Each commit that the branch had, and the one that the end has to lead to. Nothing stands for a commit
+    /// that Git makes when it goes on.
+    pub(crate) commits: BTreeMap<CommitId, Option<CommitId>>,
+    /// The commits that a list says to leave out, with `drop`.
+    pub(crate) dropped: BTreeSet<CommitId>,
+    /// The commits that a list names. The others can be from before the place where the rebase began.
+    pub(crate) listed: BTreeSet<CommitId>,
+    /// The commits that join two branches and that Git makes when it goes on. It makes none, and says nothing,
+    /// when the other branch is in the history already.
+    pub(crate) joining: BTreeSet<CommitId>,
+    /// The place where the rebase began.
+    pub(crate) onto: Option<CommitId>,
+    /// Whether the copies have the days of their authors, which `--reset-author-date` changes.
+    pub(crate) keeps_days: bool,
+}
+
+impl Expected {
+    /// Reads it before Git goes on, because Git deletes its lists at the end.
+    ///
+    /// `passes_over` says that nothing comes of the present step.
+    pub(crate) fn read(
+        repository: &Repository,
+        passes_over: bool,
+        watch: &Watch<'_>,
+    ) -> Result<Self, GitError> {
+        let list = |name: &str| steps_in(&text(repository, name).unwrap_or_default());
+        let (begun, coming, before) = (list(BEGUN), list(REBASE), list(BEFORE_THE_EDIT));
+        let every = || begun.iter().chain(&coming);
+        // Without these, a branch gets flat, and nothing stands for a joining commit.
+        let keeps_branches =
+            |step: &Step| step.joins_branches() || step.goes_elsewhere() || step.names_a_place();
+        let has_joins = every().chain(&before).any(keeps_branches);
+        let old = old_commits(repository, has_joins, watch)?;
+        if old.is_empty() {
+            return Ok(Self::default());
+        }
+        let present = begun.last().filter(|_| !passes_over);
+        let comes = coming.iter().chain(present).filter(|step| !step.drops());
+        let mut comes = commits_of(repository, comes, watch)?;
+        let pending = text(repository, PENDING).unwrap_or_default();
+        comes.extend(pending.lines().filter_map(CommitId::read));
+        let joined = commits_of(repository, begun.iter().filter(|step| step.joins()), watch)?;
+        let copies = copies(repository, &begun, &joined);
+        // The next commit is put into the last one then, and that gets another number.
+        let next = coming
+            .iter()
+            .find(|step| step.commit.is_some() && !step.drops());
+        let changes_last = present.into_iter().chain(next).any(Step::joins);
+        let newest = repository.last(watch)?.filter(|_| changes_last);
+        let dropped = commits_of(repository, every().filter(|step| step.drops()), watch)?;
+        let mut listed = commits_of(repository, every().chain(&before), watch)?;
+        listed.extend(copies.keys().cloned());
+        let joining = every().filter(|step| step.joins_branches() && !step.drops());
+        let mut joining = commits_of(repository, joining, watch)?;
+        let commits = old.into_iter().map(|commit| {
+            let copy = match copies.get(&commit) {
+                Some(copy) => Some(copy.clone()),
+                None if comes.contains(&commit) => None,
+                // It stays as it is, or it is gone.
+                None => Some(commit.clone()),
+            };
+            (commit, copy.filter(|copy| newest.as_ref() != Some(copy)))
+        });
+        let commits: BTreeMap<_, _> = commits.collect();
+        joining.retain(|commit| matches!(commits.get(commit), Some(None)));
+        Ok(Self {
+            commits,
+            dropped,
+            listed,
+            joining,
+            onto: number(repository, "rebase-merge/onto"),
+            keeps_days: text(repository, "rebase-merge/ignore_date").is_none(),
+        })
+    }
+}
+
+/// Reads which commit Git made of which one.
+fn copies(
     repository: &Repository,
-    passes_over: bool,
-    watch: &Watch<'_>,
-) -> Result<BTreeSet<CommitId>, GitError> {
-    let mut without: BTreeSet<CommitId> = old_commits(repository, watch)?.into_iter().collect();
-    if without.is_empty() {
-        return Ok(without);
-    }
-    let list = |name: &str| steps_in(&text(repository, name).unwrap_or_default());
-    let (done, mut coming) = (list(BEGUN), list(REBASE));
-    let joined = done.iter().filter(|step| step.joins());
-    let joined = commits_of(repository, joined, watch)?;
-    // The person does not want these.
-    coming.extend(done.iter().filter(|step| step.drops()).cloned());
-    if !passes_over {
-        coming.extend(done.last().cloned());
-    }
-    for commit in commits_of(repository, coming.iter(), watch)? {
-        without.remove(&commit);
-    }
-    for commit in text(repository, PENDING).unwrap_or_default().lines() {
-        without.retain(|other| other.as_str() != commit);
-    }
+    begun: &[Step],
+    joined: &BTreeSet<CommitId>,
+) -> BTreeMap<CommitId, CommitId> {
     // Git notes a commit also when nothing came of it. Then the branch stayed where it was.
-    let mut stood = number(repository, "rebase-merge/onto").map(|onto| onto.to_string());
+    let mut stood = number(repository, "rebase-merge/onto");
+    let mut copies: BTreeMap<CommitId, CommitId> = BTreeMap::new();
     for line in text(repository, MADE).unwrap_or_default().lines() {
-        let Some((old, new)) = line.split_once(' ') else {
+        let pair = line.split_once(' ');
+        let pair = pair.and_then(|(old, new)| CommitId::read(old).zip(CommitId::read(new)));
+        let Some((old, new)) = pair else {
             continue;
         };
-        let is_joined = joined.iter().any(|joined| joined.as_str() == old);
         // Commits in their right place stay as they are, and Git notes nothing of them.
-        let is_another = |step: &Step| step.commit.as_ref().is_some_and(|at| at.as_str() == new);
-        let is_nothing = stood.as_deref() == Some(new) || old != new && done.iter().any(is_another);
-        if is_joined || !is_nothing {
-            without.retain(|other| other.as_str() != old);
+        let is_another = old != new && begun.iter().any(|step| step.commit.as_ref() == Some(&new));
+        if joined.contains(&old) && !comes_after_a_reset(begun, &old) {
+            // It went into the last commit, which has another number since then.
+            for copy in copies.values_mut() {
+                if stood.as_ref() == Some(copy) {
+                    *copy = new.clone();
+                }
+            }
         }
-        stood = Some(new.to_owned());
+        if joined.contains(&old) || !(is_another || stood.as_ref() == Some(&new)) {
+            copies.insert(old, new.clone());
+        }
+        stood = Some(new);
     }
-    Ok(without)
+    copies
 }
 
-/// Lists the commits that the branch had and the new place has not, the oldest one first.
-fn old_commits(repository: &Repository, watch: &Watch<'_>) -> Result<Vec<CommitId>, GitError> {
+/// Says whether the branch went to another place right before this commit.
+fn comes_after_a_reset(begun: &[Step], commit: &CommitId) -> bool {
+    let at = begun
+        .iter()
+        .position(|step| step.commit.as_ref() == Some(commit));
+    let before = begun.iter().take(at.unwrap_or_default()).rev();
+    let mut between = before.take_while(|step| step.commit.is_none());
+    between.any(Step::goes_elsewhere)
+}
+
+/// Lists the commits that the branch had and the new place has not.
+fn old_commits(
+    repository: &Repository,
+    has_joins: bool,
+    watch: &Watch<'_>,
+) -> Result<Vec<CommitId>, GitError> {
     let [Some(onto), Some(old)] =
         ["onto", "orig-head"].map(|name| number(repository, &format!("rebase-merge/{name}")))
     else {
         return Ok(Vec::new());
     };
-    let order = Order::look(&["rev-list", "--reverse", "--no-merges", "--right-only"]);
+    let mut order = Order::look(&["rev-list", "--right-only", "--cherry-pick"]);
+    if !has_joins {
+        order = order.fixed("--no-merges");
+    }
     let both = Foreign::<String>::from(format!("{onto}...{old}"));
-    let order = order.fixed("--cherry-pick").word(Word::name(&both)?);
-    let answer = repository.ask(order.fixed("--not").fixed("HEAD"), watch)?;
+    let answer = repository.ask(order.word(Word::name(&both)?), watch)?;
     let answer = String::from_utf8_lossy(&answer);
     Ok(answer.lines().filter_map(CommitId::read).collect())
 }

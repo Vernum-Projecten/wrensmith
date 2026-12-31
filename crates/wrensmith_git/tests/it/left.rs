@@ -224,6 +224,20 @@ fn a_second_file_of_macos_is_no_work_of_the_person() -> Answer {
     Ok(())
 }
 
+/// Something in our folder cannot be removed. Then Git still passes over the folder, so nobody commits it.
+#[test]
+fn a_folder_that_has_to_stay_is_still_ignored() -> Answer {
+    let app = App::new()?;
+    let game = app.game()?;
+    game.write("new", "mine\n")?;
+    let (repository, left) = left_with(&game, "new")?;
+    fs::create_dir_all(left.folder.join("room/of somebody"))?;
+    assert_eq!(repository.put_back(&left, &quiet())?, []);
+    assert!(left.folder.join(".gitignore").exists());
+    assert_eq!(listed(&repository.state(&quiet())?), ["new New"]);
+    Ok(())
+}
+
 /// What stays of such a folder must never look like new files of the person.
 #[cfg(unix)]
 #[test]

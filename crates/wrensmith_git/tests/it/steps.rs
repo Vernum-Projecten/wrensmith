@@ -7,17 +7,17 @@
 use std::fs;
 use std::time::{Duration, SystemTime};
 
-use wrensmith_git::{GoingOn, Leaving, Problem, StepDoes, StepIs, WentOn};
+use wrensmith_git::{Leaving, Problem, StepDoes, StepIs, WentOn, WhyLeftOut};
 
 use crate::picks::{commit, go_on, missed, question, three_to_pick};
 use crate::support::{Answer, App, Game, file, leave, new_commit, problem, quiet, told, whole};
 use crate::throwing::Everything;
 
-const LIST: &str = ".git/rebase-merge/git-rebase-todo";
-const DONE: &str = ".git/rebase-merge/done";
+pub(crate) const LIST: &str = ".git/rebase-merge/git-rebase-todo";
+pub(crate) const DONE: &str = ".git/rebase-merge/done";
 
 /// Begins a rebase of three commits, which stops at the conflict in the first one.
-fn rebasing(game: &Game<'_>) -> Answer {
+pub(crate) fn rebasing(game: &Game<'_>) -> Answer {
     three_to_pick(game)?;
     leave(&game.open()?, false, &Everything).map_err(|error| told(&error))?;
     game.git(&["switch", "--quiet", "other"])?;
@@ -26,7 +26,10 @@ fn rebasing(game: &Game<'_>) -> Answer {
 }
 
 /// Returns the commands and commits of a list of Git, without comments.
-fn lines(game: &Game<'_>, list: &str) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+pub(crate) fn lines(
+    game: &Game<'_>,
+    list: &str,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let list = game.read(list)?;
     let lines = list
         .lines()
@@ -34,135 +37,41 @@ fn lines(game: &Game<'_>, list: &str) -> Result<Vec<String>, Box<dyn std::error:
     Ok(lines.map(str::to_owned).collect())
 }
 
-fn write_lines(game: &Game<'_>, list: &str, lines: &[String]) -> Answer {
+pub(crate) fn write_lines(game: &Game<'_>, list: &str, lines: &[String]) -> Answer {
     game.write(list, lines.join("\n") + "\n")?;
     Ok(())
 }
 
-/// The first commit is made, and Git takes the next step out of its first list. There it is killed.
-fn killed_after_the_first(game: &Game<'_>) -> Result<String, Box<dyn std::error::Error>> {
-    game.write("src/main.rs", "both\n")?;
-    game.git(&["add", "--all"])?;
-    game.git(&["-c", "core.editor=true", "commit", "--quiet"])?;
-    let made = game.git(&["rev-parse", "HEAD"])?;
-    let one = game.git(&["rev-parse", "ORIG_HEAD~2"])?;
-    game.write(
-        ".git/rebase-merge/rewritten-list",
-        format!("{one} {made}\n"),
-    )?;
-    for file in ["stopped-sha", "message", "author-script"] {
-        drop(fs::remove_file(
-            game.folder.join(".git/rebase-merge").join(file),
-        ));
-    }
-    let mut coming = lines(game, LIST)?;
-    // `--continue` writes the number before it goes on.
-    let all = lines(game, DONE)?.len() + coming.len();
-    std::thread::sleep(Duration::from_millis(30));
-    game.write(".git/rebase-merge/end", format!("{all}\n"))?;
-    let lost = coming.remove(0);
-    write_lines(game, LIST, &coming)?;
-    Ok(lost)
+pub(crate) fn left_out(
+    went_on: WentOn,
+) -> Result<Vec<(String, WhyLeftOut)>, Box<dyn std::error::Error>> {
+    let WentOn::ToTheEnd(left_out) = went_on else {
+        return Err(format!("{went_on:?}").into());
+    };
+    let named = left_out.into_iter();
+    Ok(named
+        .map(|one| (one.commit.title.raw().clone(), one.why))
+        .collect())
 }
 
+/// A later commit of a rebase cannot be signed. Git leaves its new files in the index.
 #[test]
-fn a_step_between_the_two_lists_is_made() -> Answer {
+fn a_new_file_that_waits_for_a_signature_is_named() -> Answer {
     let app = App::new()?;
     let game = app.game()?;
-    rebasing(&game)?;
-    let lost = killed_after_the_first(&game)?;
-    assert!(lost.contains("Two"), "{lost}");
-    let went_on = go_on(&game.open()?)?;
-    assert_eq!(missed(&went_on)?, [""; 0]);
-    let titles = game.git(&["log", "-4", "--format=%s"])?;
-    assert_eq!(titles, "Three\nTwo\nOne\nOurs");
-    Ok(())
-}
-
-/// Git began with nothing yet, so there is no list of what it did.
-#[test]
-fn the_first_step_between_the_two_lists_is_made() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    rebasing(&game)?;
-    game.git(&["reset", "--quiet", "--hard"])?;
-    for file in ["done", "stopped-sha", "message", "author-script"] {
-        drop(fs::remove_file(
-            game.folder.join(".git/rebase-merge").join(file),
-        ));
-    }
+    rebase_with(&game, "pick {2}\nbreak\npick {1}\npick {3}\n")?;
+    game.write(".git/rebase-merge/gpg_sign_opt", "-S\n")?;
+    game.git(&["config", "gpg.program", "false"])?;
     let repository = game.open()?;
-    assert!(matches!(go_on(&repository)?, WentOn::Conflicts(files) if files.len() == 1));
-    game.write("src/main.rs", "both\n")?;
-    let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
-    let went_on = repository.go_on(&solved, false, &quiet());
-    assert_eq!(missed(&went_on.map_err(|error| told(&error))?)?, [""; 0]);
-    let titles = game.git(&["log", "-4", "--format=%s"])?;
-    assert_eq!(titles, "Three\nTwo\nOne\nOurs");
-    Ok(())
-}
-
-/// The person changed the list in a terminal and went on, so nothing says what stood where.
-#[test]
-fn a_step_of_an_edited_list_is_asked_about_by_its_name() -> Answer {
-    for answer in [StepIs::Missing, StepIs::Done] {
-        let app = App::new()?;
-        let game = app.game()?;
-        rebasing(&game)?;
-        let mut coming = lines(&game, LIST)?;
-        coming.reverse();
-        coming.extend(["label here".to_owned(), "exec true".to_owned()]);
-        write_lines(&game, "my list", &coming)?;
-        let editor = "sequence.editor=cp 'my list'";
-        game.git(&["-c", editor, "rebase", "--edit-todo"])?;
-        fs::remove_file(game.folder.join("my list"))?;
-        let lost = killed_after_the_first(&game)?;
-        assert!(lost.contains("Three"), "{lost}");
-
-        let repository = game.open()?;
-        let step = question(&repository)?;
-        assert_eq!(
-            (step.title.raw().as_str(), step.does),
-            ("Three", StepDoes::Copies)
-        );
-        let files: Vec<String> = step.files.iter().map(ToString::to_string).collect();
-        assert_eq!(files, ["three"]);
-        // The screen can show the question before the person goes on.
-        let going_on = repository.state(&quiet())?.going_on;
-        let Some(GoingOn::Rebase { unsure, .. }) = going_on else {
-            return Err(format!("{going_on:?}").into());
-        };
-        assert_eq!(unsure.as_ref(), Some(&step));
-
-        let went_on = repository.go_on_after(&step, answer, &quiet());
-        let went_on = went_on.map_err(|error| told(&error))?;
-        let is_there = answer == StepIs::Missing;
-        let expected: &[&str] = if is_there { &[] } else { &["Three"] };
-        assert_eq!(missed(&went_on)?, expected);
-        assert_eq!(game.folder.join("three").exists(), is_there);
-    }
-    Ok(())
-}
-
-/// The numbers of Git are from before the edit, and nothing is lost.
-#[test]
-fn a_commit_that_the_person_took_out_of_the_list_is_only_named() -> Answer {
-    let app = App::new()?;
-    let game = app.game()?;
-    rebasing(&game)?;
-    std::thread::sleep(Duration::from_millis(30));
-    game.git(&[
-        "-c",
-        "sequence.editor=sed -i.bak '/Three/d'",
-        "rebase",
-        "--edit-todo",
-    ])?;
-    game.write("src/main.rs", "both\n")?;
-    let repository = game.open()?;
-    let solved = [file(&repository.state(&quiet())?, "src/main.rs")?.path];
-    let went_on = repository.go_on(&solved, false, &quiet());
-    assert_eq!(missed(&went_on.map_err(|error| told(&error))?)?, ["Three"]);
-    assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "Two");
+    let stopped = problem(repository.go_on(&[], false, &quiet()))?;
+    assert!(matches!(stopped, Problem::Signing), "{stopped:?}");
+    fs::remove_file(game.folder.join(".git/rebase-merge/gpg_sign_opt"))?;
+    let stopped = problem(repository.go_on(&[], false, &quiet()))?;
+    let Problem::HasChanges(files) = stopped else {
+        return Err(format!("{stopped:?}").into());
+    };
+    let files: Vec<String> = files.iter().map(ToString::to_string).collect();
+    assert_eq!(files, ["one"]);
     Ok(())
 }
 
@@ -186,9 +95,13 @@ fn a_commit_that_is_undone_already_is_passed_over_in_a_row() -> Answer {
     let repository = game.open()?;
     let stopped = problem(repository.go_on(&[], false, &quiet()))?;
     assert!(matches!(stopped, Problem::NothingToCommit), "{stopped:?}");
+    let to_skip = repository.to_skip(&quiet())?;
+    let title = to_skip.commit.map(|commit| commit.title);
+    assert_eq!((title, to_skip.files), (Some("b".into()), Vec::new()));
     let went_on = repository.skip(false, &Everything, &quiet());
     let went_on = went_on.map_err(|error| told(&error))?;
-    assert_eq!(missed(&went_on)?, [""; 0]);
+    let passed_over = ("b".to_owned(), WhyLeftOut::PassedOver);
+    assert_eq!(left_out(went_on)?, [passed_over]);
     assert_eq!(repository.state(&quiet())?.going_on, None);
     for name in ["a", "b", "c"] {
         assert_eq!(game.read(name)?, "0\n", "{name}");
@@ -291,7 +204,7 @@ fn an_answer_to_an_old_question_does_nothing() -> Answer {
 }
 
 /// Begins a rebase with this list, where `{1}`, `{2}` and `{3}` stand for the three commits.
-fn rebase_with(game: &Game<'_>, list: &str) -> Answer {
+pub(crate) fn rebase_with(game: &Game<'_>, list: &str) -> Answer {
     for name in ["one", "two", "three"] {
         game.write(name, "1\n")?;
         game.save(name)?;
@@ -455,26 +368,24 @@ fn leaving_stands_in_the_log() -> Answer {
     Ok(())
 }
 
-/// The person commits in a terminal within the second in which Git stopped.
+/// The log of `HEAD` is newer than the list also after `git reset --hard`, so its time proves nothing.
 #[test]
-fn a_copy_of_the_same_second_is_told_by_the_log() -> Answer {
-    for log_is_later in [true, false] {
+fn a_copy_of_the_same_second_is_asked_about() -> Answer {
+    for is_later in [true, false] {
         let app = App::new()?;
         let game = app.game()?;
         three_to_pick(&game)?;
         game.write("src/main.rs", "both\n")?;
         game.git(&["add", "--all"])?;
         game.git(&["-c", "core.editor=true", "commit", "--quiet"])?;
-        let made = game.git(&["log", "-1", "--format=%ct"])?.parse()?;
-        let made = SystemTime::UNIX_EPOCH + Duration::from_secs(made);
-        let (list, log) = if log_is_later { (100, 500) } else { (500, 100) };
-        for (name, part) in [("sequencer/todo", list), ("logs/HEAD", log)] {
-            let file = game.folder.join(".git").join(name);
-            let file = fs::File::options().append(true).open(file)?;
-            file.set_modified(made + Duration::from_millis(part))?;
-        }
+        let made: u64 = game.git(&["log", "-1", "--format=%ct"])?.parse()?;
+        let began = if is_later { made - 1 } else { made };
+        let list = fs::File::options()
+            .append(true)
+            .open(game.folder.join(".git/sequencer/todo"))?;
+        list.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(began))?;
         let repository = game.open()?;
-        if log_is_later {
+        if is_later {
             assert_eq!(missed(&go_on(&repository)?)?, [""; 0]);
         } else {
             assert_eq!(question(&repository)?.title, "One");

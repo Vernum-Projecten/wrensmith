@@ -60,7 +60,7 @@ fn visual_studio(
     let Some(path) = path.filter(|path| path.is_file()) else {
         return Ok(None);
     };
-    let program = of_the_system(&path).ok_or(WhyUnknown::DidNotStart)?;
+    let program = of_the_system(&path).ok_or(WhyUnknown::DidNotStart(None))?;
     let arguments = [
         "-latest",
         "-products",
@@ -79,7 +79,8 @@ fn visual_studio(
                 .ok_or(WhyUnknown::StrangeAnswer),
         },
         Answer::Said { .. } => Err(WhyUnknown::StrangeAnswer),
-        Answer::NotFound | Answer::NotStarted => Err(WhyUnknown::DidNotStart),
+        Answer::NotFound => Err(WhyUnknown::DidNotStart(None)),
+        Answer::NotStarted(why) => Err(WhyUnknown::DidNotStart(Some(why))),
         Answer::TookTooLong => Err(WhyUnknown::TookTooLong),
     }
 }

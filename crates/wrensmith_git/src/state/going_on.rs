@@ -7,6 +7,7 @@ use std::path::Path;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
+use super::lists::LostSteps;
 use super::plan::{Began, OpenStep, Step, began, picks};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
@@ -28,6 +29,9 @@ pub enum GoingOn {
         /// A step, when nothing tells whether it is done. See
         /// [`Problem::IsItDone`](crate::Problem::IsItDone).
         unsure: Option<OpenStep>,
+        /// Steps that no list of Git has any more. See
+        /// [`Problem::StepsAreLost`](crate::Problem::StepsAreLost).
+        lost: Option<LostSteps>,
     },
     /// Patches from an e-mail are added, with `git am` in a terminal.
     Patches,
@@ -83,6 +87,7 @@ pub(crate) fn look(
             at: number(at).zip(number(all)),
             // The files tell whether the person is in the middle of it, so this comes after them.
             unsure: None,
+            lost: None,
         }
     };
     if has("rebase-merge") {
@@ -112,7 +117,7 @@ pub(crate) fn look(
     if let Some(steps) = picks(repository) {
         let undoes = steps.first().is_some_and(Step::undoes);
         let (is_open, unsure) = match began(repository, false, watch)? {
-            Began::Done => (false, None),
+            Began::Done | Began::Lost(_) => (false, None),
             Began::Open(_) => (true, None),
             Began::Unsure(_, step) => (false, Some(step)),
         };

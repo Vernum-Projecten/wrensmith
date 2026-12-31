@@ -81,19 +81,6 @@ pub(super) fn only_in_index(state: &State, can_go: bool) -> Result<(), GitError>
 }
 
 impl Repository {
-    /// Lists the files that [`Repository::skip`] changes or deletes, for the question to the person.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Problem::NothingGoesOn`] or another problem.
-    pub fn what_skipping_changes(&self, watch: &Watch<'_>) -> Result<Vec<RepoPath>, GitError> {
-        let state = self.plain_state(false, watch)?;
-        if state.going_on.is_none() {
-            return Err(Problem::NothingGoesOn.into());
-        }
-        Ok(self.changed_on_disk(&state).into_iter().collect())
-    }
-
     /// Returns what stands where files change. A file that Git does not know stays where it is, and for the
     /// others something can stand in their place that Git does not know.
     pub(super) fn changed_on_disk(&self, state: &State) -> BTreeSet<RepoPath> {
@@ -217,15 +204,40 @@ impl Repository {
         }
         let order = order.fixed("--branches").fixed("--tags").fixed("--remotes");
         let answer = self.ask(order, watch)?;
+        Ok(named_in(&answer))
+    }
+
+    /// Returns those of these commits that this one does not lead to.
+    pub(super) fn not_in(
+        &self,
+        commits: BTreeSet<CommitId>,
+        last: &CommitId,
+        watch: &Watch<'_>,
+    ) -> Result<BTreeSet<CommitId>, GitError> {
+        if commits.is_empty() {
+            return Ok(commits);
+        }
+        let order = Order::look(&["rev-list"]);
+        let order = order.words(commits.iter().map(CommitId::word));
+        let answer = self.ask(order.fixed("--not").word(last.word()), watch)?;
         let answer = String::from_utf8_lossy(&answer);
-        let commits = answer.split('\0').filter_map(|line| {
-            let (commit, title) = line.split_once(' ')?;
-            Some(NamedCommit {
-                commit: CommitId::read(commit)?,
-                title: title.into(),
-            })
-        });
-        Ok(commits.collect())
+        let found: BTreeSet<CommitId> = answer.lines().filter_map(CommitId::read).collect();
+        Ok(commits.intersection(&found).cloned().collect())
+    }
+
+    /// Returns these commits with their titles, each one once.
+    pub(super) fn named<'a>(
+        &self,
+        commits: impl Iterator<Item = &'a CommitId>,
+        watch: &Watch<'_>,
+    ) -> Result<Vec<NamedCommit>, GitError> {
+        let words: Vec<Word> = commits.map(CommitId::word).collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let order = Order::look(&["log", "-z", "--no-show-signature", "--no-walk"]);
+        let answer = self.ask(order.fixed("--format=%H %s").words(words), watch)?;
+        Ok(named_in(&answer))
     }
 
     /// Leaves what Git is in the middle of.
@@ -322,6 +334,19 @@ impl Repository {
         let entries: Vec<_> = more.flat_map(crate::commit::whole).collect();
         self.put_into_index(&entries, None, watch)
     }
+}
+
+/// Reads lines with a number and a title.
+fn named_in(answer: &[u8]) -> Vec<NamedCommit> {
+    let answer = String::from_utf8_lossy(answer);
+    let commits = answer.split('\0').filter_map(|line| {
+        let (commit, title) = line.split_once(' ')?;
+        Some(NamedCommit {
+            commit: CommitId::read(commit)?,
+            title: title.into(),
+        })
+    });
+    commits.collect()
 }
 
 /// Returns the commands that leave.

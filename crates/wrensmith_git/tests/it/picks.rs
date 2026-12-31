@@ -93,10 +93,8 @@ fn a_picked_commit_without_anything_is_passed_over() -> Answer {
     let empty = problem(repository.go_on(&solved, false, &quiet()))?;
     assert!(matches!(empty, Problem::NothingToCommit), "{empty:?}");
     let went_on = repository.skip(false, &Everything, &quiet());
-    assert_eq!(
-        went_on.map_err(|error| told(&error))?,
-        WentOn::ToTheEnd(vec![])
-    );
+    let went_on = went_on.map_err(|error| told(&error))?;
+    assert_eq!(missed(&went_on)?, ["One"]);
     assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "Three\nTwo\nOurs");
     Ok(())
 }
@@ -470,7 +468,10 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
 /// Returns the titles of the commits that the end names.
 pub(crate) fn missed(went_on: &WentOn) -> Result<Vec<&str>, Box<dyn std::error::Error>> {
     match went_on {
-        WentOn::ToTheEnd(commits) => Ok(titles(commits)),
+        WentOn::ToTheEnd(left_out) => {
+            let titles = left_out.iter().map(|one| one.commit.title.raw().as_str());
+            Ok(titles.collect())
+        }
         other => Err(format!("{other:?}").into()),
     }
 }
@@ -556,6 +557,10 @@ fn a_twin_of_a_commit_does_not_stand_for_it() -> Answer {
     let list = game.read(".git/sequencer/todo")?;
     let rest = list.split_once('\n').ok_or("three lines")?.1;
     game.write(".git/sequencer/todo", rest)?;
+    // The changes of the step can lie in the folder then, and the person throws them away. This writes a line
+    // into the log of `HEAD`.
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    game.git(&["reset", "--quiet", "--hard"])?;
     let repository = game.open()?;
     let step = question(&repository)?;
     let went_on = repository.go_on_after(&step, StepIs::Missing, &quiet());
@@ -680,10 +685,8 @@ fn undoing_a_commit_again_leaves_nothing() -> Answer {
     let stopped = problem(repository.go_on(&solved, false, &quiet()))?;
     assert!(matches!(stopped, Problem::NothingToCommit), "{stopped:?}");
     let went_on = repository.skip(false, &Everything, &quiet());
-    assert_eq!(
-        went_on.map_err(|error| told(&error))?,
-        WentOn::ToTheEnd(vec![])
-    );
+    let went_on = went_on.map_err(|error| told(&error))?;
+    assert_eq!(missed(&went_on)?, ["A"]);
     assert!(!game.folder.join("b").exists());
     Ok(())
 }
