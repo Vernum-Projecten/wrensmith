@@ -94,13 +94,13 @@ What is in the code today:
 - The main window: panels that you can move, resize and hide, layouts that come back after a
   restart, and a command palette.
 - The scenes of a game in tabs with a live 3D view. An engine of its own, on Bevy, draws them, and
-  the window stays when that stops. You can look at a scene and not change it yet.
+  the window stays when that stops. You can move through a scene and not change it yet.
 - Your theme and size are kept, and windows open where they were.
 - After a crash, the next start says so and offers the report. Nothing is sent.
 - One running app at a time: a second start brings the first one to the front.
 - Checks on Windows, macOS and Linux for every change.
 
-You cannot move through a scene or edit it yet, and there is no AI tool in it. The
+You cannot edit a scene yet, and there is no AI tool in it. The
 [issues of version 0.1.0](https://github.com/Vernum-Projecten/wrensmith/milestone/2) show what is
 being worked on. To see the window for yourself, follow
 [CONTRIBUTING.md](CONTRIBUTING.md) and start the app from its code.
