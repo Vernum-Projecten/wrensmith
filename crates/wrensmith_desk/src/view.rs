@@ -238,15 +238,17 @@ impl View {
                     self.lost = self.lost.saturating_add(1);
                     self.send_whole();
                 }
-                (Err(error), _) => {
+                (Err(error), sent) => {
                     warn!(%error, "the engine did not take a scene or a change");
                     // Another try would end the same way, so a person decides about it.
                     if self.shown.as_ref() == Some(&done.scene) {
                         self.next.clear();
                     }
                     let scene = done.scene;
-                    // The other pieces on their way get the same answer, and nobody has to hear it again.
-                    self.whole = self.whole.saturating_add(1);
+                    // The other pieces of this scene get the same answer, and nobody has to hear it again.
+                    if matches!(sent, Expected::Piece(_) | Expected::Scene(_)) {
+                        self.whole = self.whole.saturating_add(1);
+                    }
                     news.push(News::NotInView { scene, error });
                 }
             }

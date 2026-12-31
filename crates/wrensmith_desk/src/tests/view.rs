@@ -362,6 +362,25 @@ fn a_refused_scene_of_many_pieces_is_told_once() -> Outcome {
     Ok(())
 }
 
+/// The change behind it is on its way already, and the engine says that its copy is too old for that one.
+#[test]
+fn the_view_is_right_again_after_a_change_that_failed() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    let engine = FakeEngine::start(Manner::Good)?;
+    app.project.draw_with(Some(Arc::clone(&engine.app)));
+    engine.wait_for(Some(TEXT))?;
+    // The engine answers nothing before both are on their way.
+    engine.look(|copy| {
+        copy.skips = 1;
+        duplicate(&app)?;
+        duplicate(&app)
+    })?;
+    engine.wait_for(Some(&app.text()))?;
+    assert_eq!(engine.look(|copy| copy.whole), 2);
+    Ok(())
+}
+
 /// The app can ask an engine too much at once, and then a piece of the scene does not arrive.
 #[test]
 fn a_scene_that_did_not_arrive_goes_again() -> Outcome {
