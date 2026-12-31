@@ -41,9 +41,10 @@ to sign in to GitHub and GitLab.
    packages and unchanged. The owner chose this. GitHub asks for permission to use its logo,
    so that is settled before the first public release.
 
-10. **Git 2.34 is the oldest one** that we use, from November 2021. Ubuntu 22.04 has it. With an older one
-    the check of the computer says so and shows how to get a newer one, and no command runs. We held the tests
-    against 2.34.1 and 2.54.
+10. **Git 2.34 is the oldest one** that we use, from November 2021, because we held the tests against
+    2.34.1 and 2.54. Every system that we support has a newer one: 2.39.5 in the tools of Apple for
+    macOS 15, and 2.43 in Ubuntu 24.04. With one before 2.34 the check of the computer says so and shows how
+    to get a newer one, and no command runs.
 11. **The app does not touch the index of the user** before a commit is there. It commits from a copy, so a
     hook that says no changes nothing, and what somebody put into the index with another tool stays.
 12. **The app is stricter than Git** where Git loses work without a word. A merge and a rebase write
