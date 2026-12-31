@@ -10,10 +10,11 @@
 use std::path::{Path, PathBuf};
 use std::{env, fs, io};
 
-/// How the engine logs this reason, and how wgpu does it for a shader of its own while the card opens.
-const REASONS: [&str; 2] = [
+/// How the engine logs this reason, and how wgpu does it for its own two shaders while the card opens.
+const REASONS: [&str; 3] = [
     "why=ShaderRefused",
     "indirect-validation error: ComputePipeline(Internal(",
+    "indirect-draw-validation error: ComputePipeline(Internal(",
 ];
 
 /// Looks at a line that an engine logged.

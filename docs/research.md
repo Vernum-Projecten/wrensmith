@@ -90,13 +90,25 @@ What we met when it ran:
   fault in it. MDN says of [`GPUInternalError`](https://developer.mozilla.org/en-US/docs/Web/API/GPUInternalError) that
   "an operation failed for a system or implementation-specific reason, even when all validation
   requirements were satisfied". So the engine names no scene for it. The app starts the engine again
-  after each of its pauses, closes no scene, and says this reason when it keeps failing.
+  after each of its pauses, and says this reason when it keeps failing.
 - `initialize_renderer` of Bevy 0.20.1 panics when it finds no graphics card, and also when wgpu does not
   open the one that it found. Only the text of the first panic tells them apart, and Bevy keeps it for
   itself, so a test notices when it changes. In a debug build wgpu makes a compute pipeline of its own
   while it opens the card. The driver refused that one too, in the job of pull request 224, and our
-  engine then said that no graphics card can draw. Now it tries three times to open the card. **Nobody
-  saw yet that a second try helps.**
+  engine then said that no graphics card can draw. Now the engine says that the card did not open, and
+  the app starts it again after each of its pauses. **Nobody saw yet that a second try helps.**
+- A refused shader has another meaning on each system, read in wgpu 30.0.2 on 31 December 2026:
+  - DirectX 12: `wgpu-hal/src/dx12/device.rs` turns every failure of the calls that make a pipeline
+    into `PipelineError::Linkage`, also a full or a lost card. So the engine asks the card for 32 MiB
+    before it blames the driver. **Nobody saw this with a card that was full.**
+  - Vulkan: `map_pipeline_err` tells a full card apart. Another failure of the driver becomes
+    `Unexpected`, and wgpu gives the card up. A person then reads that the connection was lost, and
+    `ShaderRefused` comes only from naga.
+  - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
+    memory.
+- Bevy makes a pipeline when something first needs it, so a refused shader can belong to one scene.
+  When no try of the app helps, it closes that scene until the person opens it again, and the others
+  open. A second scene with the same fault in between means that it belongs to none of them.
 - On 30 December 2026 a virtual Mac of GitHub ("Apple Paravirtual device") refused a compute pipeline
   like that: domain `CompilerError`, code 2, "Compilation failed". The headers of Metal in the SDK name
   `MTLLibraryErrorDomain`, where 2 is "internal" and 3 is a fault in the source. They do **not name

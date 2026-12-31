@@ -11,7 +11,7 @@ use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_
 use bevy::render::renderer::{RenderDevice, initialize_renderer};
 use bevy::render::settings::{Dx12Compiler, RenderCreation, RenderResources, WgpuSettings};
 use bevy::tasks::block_on;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 use wgpu::ErrorFilter;
 use wgpu::hal::DeviceError;
 use wrensmith_link::message::ReasonCode;
@@ -43,8 +43,9 @@ impl Missing {
 /// How Bevy 0.20.1 begins `GPU_NOT_FOUND_ERROR_MESSAGE`, which it keeps for itself.
 const NOT_FOUND: &str = "Unable to find a GPU";
 
-/// How often the engine tries to open the graphics card before it says that this does not work.
-const TRIES: usize = 3;
+/// So much has to be free on the card when the driver refuses a shader. The small buffer of the other
+/// question can come from memory that wgpu holds already.
+const MUST_BE_FREE: u64 = 32 << 20;
 
 /// The graphics card, or a driver that draws with the processor.
 pub(super) struct Graphics(RenderResources);
@@ -56,13 +57,13 @@ impl Graphics {
     pub(super) fn find() -> Result<Self, Missing> {
         let program = env::current_exe().ok();
         let compiler = find_compiler(program.as_deref().and_then(Path::parent));
-        let graphics = open_again(|| match &compiler {
+        let graphics = match compiler {
             // Where its library cannot be loaded, the one of Windows is still there.
             Dx12Compiler::DynamicDxc { .. } => {
-                Self::find_with(compiler.clone()).or_else(|_| Self::find_with(Dx12Compiler::Fxc))
+                Self::find_with(compiler).or_else(|_| Self::find_with(Dx12Compiler::Fxc))
             }
-            compiler => Self::find_with(compiler.clone()),
-        })?;
+            compiler => Self::find_with(compiler),
+        }?;
         let card = &graphics.0.2;
         info!(
             name = card.name,
@@ -114,20 +115,6 @@ impl Graphics {
     pub(super) fn into_creation(self) -> RenderCreation {
         self.0.into()
     }
-}
-
-/// Tries again when a card is there and does not open. The compiler of macOS refuses a shader now and
-/// then without a reason, also one that wgpu needs to open the card.
-fn open_again<T>(mut open: impl FnMut() -> Result<T, Missing>) -> Result<T, Missing> {
-    let mut opened = open();
-    for tried in 1..TRIES {
-        if !matches!(opened, Err(Missing::Answer)) {
-            break;
-        }
-        warn!(tried, "the graphics card did not open");
-        opened = open();
-    }
-    opened
 }
 
 /// Finds what compiles shaders for DirectX 12: the library of Microsoft beside this program, or
@@ -197,20 +184,37 @@ impl CardWatch {
         }));
     }
 
-    /// Returns what to tell the user when the card is gone, or did not take something.
+    /// Returns what to tell the user when the card is gone, or did not take something. Only the main loop
+    /// may ask, because it can ask the card.
+    pub(crate) fn trouble(&self) -> Option<Trouble> {
+        self.told().map(|code| self.check(explain(code)))
+    }
+
+    /// Returns the reason that wgpu told.
     ///
     /// A full card counts first. wgpu can refuse something because of it and give the card up in any
     /// order, and only this reason names the scene that filled it.
-    pub(crate) fn trouble(&self) -> Option<Trouble> {
+    fn told(&self) -> Option<ReasonCode> {
         let codes = [self.lost.get(), self.refused.get()];
         let mut codes = codes.into_iter().flatten().copied();
         let full = ReasonCode::GraphicsMemoryFull;
         let first = codes.next()?;
-        Some(explain(if codes.any(|code| code == full) {
+        Some(if codes.any(|code| code == full) {
             full
         } else {
             first
-        }))
+        })
+    }
+
+    /// Asks the card before anybody blames its driver for a shader. With DirectX 12, wgpu 30.0.2 also
+    /// says that when the card is full or gone, see `docs/research.md`.
+    pub(crate) fn check(&self, why: Trouble) -> Trouble {
+        if !why.is(ReasonCode::ShaderRefused) {
+            return why;
+        }
+        let answer = self.ask_for_buffer(MUST_BE_FREE, BufferUsages::COPY_DST);
+        // The question itself can bring the news.
+        self.told_for_sure().or(answer).unwrap_or(why)
     }
 
     /// Finds out what is wrong with the card, also before the news about it arrives.
@@ -219,12 +223,23 @@ impl CardWatch {
     /// works on those with locks that a thread that just panicked can hold. A small buffer needs
     /// none of that.
     pub(super) fn find_trouble(&self) -> Option<Trouble> {
-        self.trouble().or_else(|| {
+        self.told_for_sure().or_else(|| {
             // What broke can break this question too.
-            let answer = panic::catch_unwind(AssertUnwindSafe(|| self.ask_for_buffer()));
+            let answer = panic::catch_unwind(AssertUnwindSafe(|| {
+                self.ask_for_buffer(COPY_BUFFER_ALIGNMENT, BufferUsages::MAP_WRITE)
+            }));
             // The question itself can bring the news.
-            self.trouble().or_else(|| answer.unwrap_or_default())
+            let sure = self.told_for_sure();
+            sure.or_else(|| answer.unwrap_or_default())
+                .or_else(|| self.told().map(explain))
         })
+    }
+
+    /// Returns what wgpu told, except for a refused shader, which can mean something else.
+    fn told_for_sure(&self) -> Option<Trouble> {
+        let told = self.told();
+        told.filter(|code| *code != ReasonCode::ShaderRefused)
+            .map(explain)
     }
 
     /// A card that is full says so. One that is gone gives nothing and says nothing.
@@ -232,7 +247,7 @@ impl CardWatch {
     /// With Vulkan a card that just went away can still give a buffer, out of memory that wgpu holds
     /// already. Then nobody knows it here, because the questions that would tell need the locks from
     /// above. `docs/research.md` says more.
-    fn ask_for_buffer(&self) -> Option<Trouble> {
+    fn ask_for_buffer(&self, size: u64, usage: BufferUsages) -> Option<Trouble> {
         let device = self.device.wgpu_device();
         // The scopes keep an answer to this question away from the news about the scene.
         let full = device.push_error_scope(ErrorFilter::OutOfMemory);
@@ -240,8 +255,8 @@ impl CardWatch {
         let broken = device.push_error_scope(ErrorFilter::Internal);
         let buffer = self.device.create_buffer(&BufferDescriptor {
             label: Some("is the card there"),
-            size: COPY_BUFFER_ALIGNMENT,
-            usage: BufferUsages::MAP_WRITE,
+            size,
+            usage,
             mapped_at_creation: true,
         });
         let has_memory = buffer.slice(..).get_mapped_range().is_ok();
@@ -288,7 +303,8 @@ pub(crate) fn explain(code: ReasonCode) -> Trouble {
             "The graphics card has no memory left for this scene, so the view stopped."
         }
         ReasonCode::ShaderRefused => {
-            "The driver of the graphics card could not prepare a part of the view, so it stopped."
+            "The driver of the graphics card could not prepare a part of the view, so the view \
+             stopped. Try it again. If it happens again, update the driver."
         }
         _ => "The graphics card refused to draw this scene, so the view stopped.",
     };
@@ -319,16 +335,15 @@ mod tests {
     use std::path::Path;
     use std::sync::Arc;
 
-    use bevy::render::renderer::initialize_renderer;
+    use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_ALIGNMENT};
     use bevy::render::settings::{Backends, WgpuFeatures, WgpuSettings};
-    use bevy::tasks::block_on;
     use wgpu::hal::DeviceError;
     use wgpu::{Backend, MemoryBudgetThresholds, PollType};
     use wrensmith_link::message::ReasonCode;
 
     use super::{
         CardWatch, Dx12Compiler, Graphics, Missing, News, code_of, explain, find_compiler,
-        open_again, reason_of,
+        reason_of,
     };
 
     const FULL: ReasonCode = ReasonCode::GraphicsMemoryFull;
@@ -387,24 +402,6 @@ mod tests {
         assert_eq!(Graphics::open(&too_much).err(), Some(Missing::Answer));
     }
 
-    #[test]
-    fn a_card_that_does_not_open_gets_more_tries() {
-        let count = |answers: &[Result<(), Missing>]| {
-            let mut all = answers.iter().copied();
-            let opened = open_again(|| all.next().expect("no more tries"));
-            (opened, answers.len() - all.len())
-        };
-        let (none, shut) = (Err(Missing::Everything), Err(Missing::Answer));
-        assert_eq!(count(&[Ok(()), shut]), (Ok(()), 1));
-        assert_eq!(count(&[shut, Ok(()), shut]), (Ok(()), 2));
-        assert_eq!(count(&[shut, shut, shut, shut]), (shut, 3));
-        assert_eq!(
-            count(&[none, shut]),
-            (none, 1),
-            "it does not come by itself"
-        );
-    }
-
     /// Finds a card that wgpu gives up when so much of its memory is in use, in percent.
     fn card(limit: Option<u8>) -> (CardWatch, Backend) {
         let settings = WgpuSettings {
@@ -414,10 +411,18 @@ mod tests {
             },
             ..WgpuSettings::default()
         };
-        let backends = settings.backends.expect("something that draws");
-        let found = block_on(initialize_renderer(backends, None, &settings));
-        let backend = found.2.backend;
-        let card = CardWatch::new(found.0);
+        // The driver of a virtual Mac sometimes builds no shader, also none of those that wgpu needs to
+        // open the card. The app starts another engine then.
+        let mut found = Graphics::open(&settings);
+        for _ in 0..2 {
+            if matches!(found, Err(Missing::Answer)) {
+                println!("the graphics card did not open, so the test tries again");
+                found = Graphics::open(&settings);
+            }
+        }
+        let found = found.expect("something that draws");
+        let backend = found.0.2.backend;
+        let card = CardWatch::new(found.device());
         card.start(|| {});
         (card, backend)
     }
@@ -454,6 +459,34 @@ mod tests {
             };
             assert_eq!(watch.trouble(), Some(explain(told)), "{lost:?} {refused:?}");
         }
+    }
+
+    /// With DirectX 12, wgpu says that a shader was refused also when the card is gone or full.
+    #[test]
+    fn the_card_is_asked_before_the_driver_is_blamed() {
+        let (card, _) = card(None);
+        card.refused.get_or_init(|| ReasonCode::ShaderRefused);
+        let refused = Some(explain(ReasonCode::ShaderRefused));
+        assert_eq!(
+            (card.trouble(), card.find_trouble()),
+            (refused.clone(), refused)
+        );
+        card.device.wgpu_device().destroy();
+        let gone = Some(explain(LOST));
+        assert_eq!((card.trouble(), card.find_trouble()), (gone.clone(), gone));
+    }
+
+    #[test]
+    fn what_the_card_refuses_is_kept() {
+        let (card, _) = card(None);
+        // A buffer has to be good for something.
+        card.device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: COPY_BUFFER_ALIGNMENT,
+            usage: BufferUsages::empty(),
+            mapped_at_creation: false,
+        });
+        assert_eq!(card.trouble(), Some(explain(ReasonCode::GraphicsFailed)));
     }
 
     #[test]

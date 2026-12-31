@@ -48,14 +48,19 @@ impl Problem {
         )
     }
 
-    /// Whether the graphics card or its driver failed by itself. That can go away, and another scene
-    /// would have ended the engine too.
+    /// Whether the graphics card or its driver failed, which can go away by itself.
     fn is_of_the_card(&self) -> bool {
         let code = self.reason.as_ref().map(|reason| reason.code);
         matches!(
             code,
             Some(ReasonCode::GraphicsNotOpened | ReasonCode::ShaderRefused)
         )
+    }
+
+    /// Whether the driver refused a shader, which can be one that only one scene needs.
+    pub(super) fn is_a_refused_shader(&self) -> bool {
+        let code = self.reason.as_ref().map(|reason| reason.code);
+        code == Some(ReasonCode::ShaderRefused)
     }
 
     /// Whether something is missing in the picture or in the scene, or the engine ended. The

@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
-                end_as_wanted(&link, &program)?;
+                end_as_wanted(&link, &program, false)?;
                 if scene.contains("slow") {
                     File::create(program.with_file_name("asked"))?;
                     wait(&program.with_file_name("goes-on"));
@@ -117,6 +117,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 {
                     wait(&program.with_file_name("goes-on"));
                 }
+                if matches!(input, Input::Key { key, down: true, .. } if Key::of("x") == Some(key))
+                {
+                    end_as_wanted(&link, &program, true)?;
+                }
             }
             FromApp::Gone(_) => break,
             _ => {}
@@ -158,14 +162,16 @@ fn end_with(link: &Link, why: Event) -> Result<(), Box<dyn Error>> {
 }
 
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
-/// graphics card, and `shader` got one refused by the driver.
-fn end_as_wanted(link: &Link, program: &Path) -> Result<(), Box<dyn Error>> {
+/// graphics card, and `shader` got one refused by the driver. `later` gets that when the key x goes down.
+fn end_as_wanted(link: &Link, program: &Path, is_later: bool) -> Result<(), Box<dyn Error>> {
     let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
         return Ok(());
     };
     let starts = fs::read_to_string(program.with_file_name("starts"))?;
     let before = starts.lines().count().saturating_sub(1);
     let code = match words.split_whitespace().nth(before) {
+        Some("later") if is_later => ReasonCode::ShaderRefused,
+        _ if is_later => return Ok(()),
         Some("crash") => crash(),
         Some("card") => ReasonCode::GraphicsNotOpened,
         Some("shader") => ReasonCode::ShaderRefused,
