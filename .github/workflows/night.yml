@@ -118,7 +118,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends zlib1g-dev
           sources="$RUNNER_TEMP/git-sources"
           git clone --quiet --depth 1 --branch v2.34.1 https://github.com/git/git "$sources"
-          make -C "$sources" -j4 prefix="$RUNNER_TEMP/git" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 \
+          # A compiler of today takes the source for C23, where one of its names is a keyword. Git repaired that
+          # in 2.48 (https://github.com/git/git/commit/e8b3bcf491), and wrote this version for C99.
+          make -C "$sources" -j4 prefix="$RUNNER_TEMP/git" CFLAGS="-O2 -std=gnu99" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 \
             NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 NO_TCLTK=1 install
           PATH="$RUNNER_TEMP/git/bin:$PATH"
           git --version | grep -F 2.34.1
