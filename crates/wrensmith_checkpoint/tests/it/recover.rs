@@ -4,11 +4,17 @@
 //! The note about a restore is damaged, so nobody knows any more what the restore was about.
 
 use std::fs;
+#[cfg(unix)]
+use std::path::Path;
 use std::time::SystemTime;
 
-use wrensmith_checkpoint::{Checkpoints, Choice, Recovered, RestoreError, Rule, StoreError, Way};
+use wrensmith_checkpoint::{
+    Checkpoints, Choice, Recovered, RestoreError, Rule, StoreError, Way, WhyStays,
+};
 
 use crate::stopped::{is_somewhere, with_a_held_file};
+#[cfg(unix)]
+use crate::support::asked;
 use crate::support::{Answer, World, later, quiet};
 
 const HELD: &[u8] = b"held text";
@@ -103,7 +109,8 @@ fn a_file_that_somebody_put_in_our_folder_is_told() -> Answer {
     let [stays] = &recovered.stays[..] else {
         return Err(format!("{recovered:?}").into());
     };
-    let there = fs::read(world.game().join(stays.raw()).join("notes.txt"))?;
+    assert_eq!(stays.why, WhyStays::HasMore);
+    let there = fs::read(world.game().join(stays.folder.raw()).join("notes.txt"))?;
     assert_eq!(there, b"my own");
     assert_eq!(recovered.given_back.len(), 1);
     Ok(())
@@ -176,8 +183,39 @@ fn the_folder_of_a_project_that_moved_is_told() -> Answer {
     fs::rename(world.game(), world.path("moved"))?;
     let recovered = around.recover(&quiet())?;
     assert!(recovered.given_back.is_empty(), "{recovered:?}");
-    assert_eq!(recovered.stays.len(), 1, "{recovered:?}");
+    let whys: Vec<_> = recovered.stays.iter().map(|stays| stays.why).collect();
+    assert_eq!(whys, [WhyStays::OfAnotherProject], "{recovered:?}");
     fs::rename(world.path("moved"), world.game())?;
     assert_eq!(ours(&world)?, before);
     Ok(())
+}
+
+/// Nobody may look into the folder that ours lies in. The next checkpoint after that finds it.
+#[cfg(unix)]
+#[test]
+fn a_closed_folder_is_told_and_looked_into_the_next_time() -> Answer {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = crate::moved::stopped(false)?;
+    fs::write(world.store()?.join("restoring.json"), "{")?;
+    let folder = world.game().join("folder");
+    let set = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode));
+    let checkpoints = world.open()?;
+    set(0o000)?;
+    let recovered = checkpoints.recover(&quiet());
+    set(0o755)?;
+    let recovered = recovered?;
+    assert!(recovered.given_back.is_empty(), "{recovered:?}");
+    let [stays] = &recovered.stays[..] else {
+        return Err(format!("{recovered:?}").into());
+    };
+    assert_eq!(stays.why, WhyStays::Closed);
+    assert_eq!(stays.folder.raw().as_path(), Path::new("folder"));
+    let made = checkpoints.record(asked("one"), &quiet())?.checkpoint.id;
+    let left_out = checkpoints.left_out(made, &quiet())?;
+    let mut names = left_out.iter().map(|one| one.path.raw().to_string_lossy());
+    assert!(
+        names.any(|name| name.contains(".wrensmith-")),
+        "{left_out:?}"
+    );
+    has_come_back(&world, &checkpoints.recover(&quiet())?)
 }

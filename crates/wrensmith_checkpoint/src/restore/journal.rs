@@ -55,6 +55,18 @@ struct Given {
     checkpoint: Option<CheckpointId>,
 }
 
+impl Given {
+    /// Says whether it stands at a path. For a link only the name counts.
+    fn is_at(&self, full: &Path) -> bool {
+        let Some(hash) = self.hash else {
+            return full.symlink_metadata().is_ok();
+        };
+        let read =
+            open_real_file(full, Links::Refuse).and_then(|file| Hash::reading(file, || true));
+        matches!(read, Ok(Some((now, _))) if now == hash)
+    }
+}
+
 /// What one try uses in the project.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct Try {
@@ -218,11 +230,13 @@ impl Journal {
     }
 
     /// Lists what stands in the project again since the first try.
-    pub(super) fn given(&self) -> Vec<GivenBack> {
+    pub(super) fn given(&self, root: &Path) -> Vec<GivenBack> {
         let given = self.given.iter().filter_map(|one| {
+            let now = read(&one.now)?;
             Some(GivenBack {
+                is_there: one.is_at(&root.join(&now)),
                 file: read(&one.file)?.into(),
-                now: read(&one.now)?.into(),
+                now: now.into(),
                 checkpoint: one.checkpoint,
             })
         });
@@ -544,11 +558,16 @@ pub(super) fn search(
     if wanted.is_empty() {
         return Ok(Places::new());
     }
-    search_by(root, &|name| wanted.contains(name), work)
+    // One that is closed is no reason to stop. What is in it waits for the next time.
+    Ok(search_by(root, &|name| wanted.contains(name), work)?.0)
 }
 
-/// Finds every folder of ours in a project, also those that no note knows.
-pub(super) fn search_all(root: &Path, work: &Work<'_>) -> Result<Places, StoreError> {
+/// Finds every folder of ours in a project, also those that no note knows. The second list has the folders
+/// that nobody could look into.
+pub(super) fn search_all(
+    root: &Path,
+    work: &Work<'_>,
+) -> Result<(Places, Vec<PathBuf>), StoreError> {
     let is_ours = |name: &OsStr| {
         name.to_str()
             .is_some_and(|name| name.starts_with(RESTORING))
@@ -560,8 +579,8 @@ fn search_by(
     root: &Path,
     is_wanted: &dyn Fn(&OsStr) -> bool,
     work: &Work<'_>,
-) -> Result<Places, StoreError> {
-    let mut found = Places::new();
+) -> Result<(Places, Vec<PathBuf>), StoreError> {
+    let (mut found, mut closed) = (Places::new(), Vec::new());
     let mut looked = 0_u64;
     let mut waiting = vec![PathBuf::new()];
     while let Some(folder) = waiting.pop() {
@@ -571,8 +590,15 @@ fn search_by(
         if is_cache(&root.join(&folder)) {
             continue;
         }
-        // One that is closed is no reason to stop. What is in it waits for the next time.
-        let entries = root.join(&folder).read_dir().into_iter().flatten();
+        let entries = match root.join(&folder).read_dir() {
+            Ok(entries) => entries,
+            // Somebody deleted it since we saw its name.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(_) => {
+                closed.push(folder);
+                continue;
+            }
+        };
         for entry in entries.flatten() {
             if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 continue;
@@ -586,7 +612,7 @@ fn search_by(
             }
         }
     }
-    Ok(found)
+    Ok((found, closed))
 }
 
 /// Reads the number of a path of the project from a name in one of our folders, such as `7-old`.

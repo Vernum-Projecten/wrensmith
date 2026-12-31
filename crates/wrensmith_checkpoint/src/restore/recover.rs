@@ -37,10 +37,43 @@ pub struct Recovered {
     /// Texts that no checkpoint has, and that stand in the project again as `recovered`, `recovered 1` and so on. Only
     /// the note had their own names. One can also be an earlier file that was only half ready.
     pub given_back: Vec<Foreign<PathBuf>>,
-    /// Folders of ours that stay in the project. Something in them is not ours or cannot be read, or they belong
-    /// to a restore of another project that is not in its place. Their names begin with a dot, so show the user
-    /// where they are.
-    pub stays: Vec<Foreign<PathBuf>>,
+    /// Folders in which something of the restore is left, or can be. Show the user where they are and why,
+    /// because the names of ours begin with a dot.
+    ///
+    /// The next checkpoint names one of ours in [`Checkpoints::left_out`] as soon as somebody can look into the
+    /// folder around it. Offer this again then.
+    pub stays: Vec<Stays>,
+}
+
+/// A folder that [`Checkpoints::recover`] leaves as it is.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Stays {
+    /// Where it is in the project.
+    pub folder: Foreign<PathBuf>,
+    /// Why nothing happened to it.
+    pub why: WhyStays,
+}
+
+/// Why [`Checkpoints::recover`] leaves a folder as it is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum WhyStays {
+    /// It is ours, and something in it is not ours or cannot be removed.
+    HasMore,
+    /// It is ours, and can belong to a restore of another project that is not in its place.
+    OfAnotherProject,
+    /// Nobody could look into it. It is ours, or a folder of the project in which one of ours can be.
+    Closed,
+}
+
+impl Stays {
+    fn new(folder: PathBuf, why: WhyStays) -> Self {
+        Self {
+            folder: folder.into(),
+            why,
+        }
+    }
 }
 
 /// Who has a store whose note knows a folder of ours.
@@ -85,8 +118,14 @@ impl Checkpoints {
     pub fn recover(&self, work: &Work<'_>) -> Result<Recovered, RestoreError> {
         let open = self.hold(work)?;
         let root = self.root().folder();
-        let found = search_all(root, work)?;
-        let mut recovered = Recovered::default();
+        let (found, closed) = search_all(root, work)?;
+        let closed = closed.into_iter();
+        let mut recovered = Recovered {
+            stays: closed
+                .map(|folder| Stays::new(folder, WhyStays::Closed))
+                .collect(),
+            ..Recovered::default()
+        };
         if !found.is_empty() {
             let known = self.known()?;
             // Windows has two ways to write a path, and the stores have this one.
@@ -99,17 +138,20 @@ impl Checkpoints {
                 .flat_map(|(name, folders)| folders.iter().map(move |folder| (name, folder)))
             {
                 work.check()?;
-                let stays = match whose(&real, name, folder, &known) {
-                    Whose::Restore => false,
-                    Whose::Unknown => true,
+                let why = match whose(&real, name, folder, &known) {
+                    Whose::Restore => None,
+                    Whose::Unknown => Some(WhyStays::OfAnotherProject),
+                    Whose::Nobody if root.join(folder).read_dir().is_err() => {
+                        Some(WhyStays::Closed)
+                    }
                     Whose::Nobody => {
                         let is_empty = empty(root, folder, &open, &recorded, &mut recovered, work)?;
-                        !is_empty || fs::remove_dir(root.join(folder)).is_err()
+                        let is_gone = is_empty && fs::remove_dir(root.join(folder)).is_ok();
+                        (!is_gone).then_some(WhyStays::HasMore)
                     }
                 };
-                if stays {
-                    recovered.stays.push(folder.clone().into());
-                }
+                let stays = why.map(|why| Stays::new(folder.clone(), why));
+                recovered.stays.extend(stays);
             }
         }
         // They go last, so after a crash the question comes again.

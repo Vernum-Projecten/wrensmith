@@ -31,7 +31,7 @@ use wrensmith_project::Foreign;
 
 pub(crate) use journal::Journal;
 pub use plan::WhyKept;
-pub use recover::Recovered;
+pub use recover::{Recovered, Stays, WhyStays};
 
 use change::{Change, Clock};
 use give_back::Given;
@@ -87,6 +87,9 @@ pub struct GivenBack {
     /// The checkpoint that has it under that name. Without one it stands only in the project. With
     /// [`Way::Back`] it can be the other way round, because the state before had no such file.
     pub checkpoint: Option<CheckpointId>,
+    /// Whether it still stands there. An earlier try can have given it back, and somebody changed or deleted it
+    /// since then. When no checkpoint has it either, say that it is gone.
+    pub is_there: bool,
 }
 
 /// What to do when the store has lost something of a checkpoint.
@@ -280,7 +283,7 @@ impl Checkpoints {
             journal.take_moved(root, &places);
             // A checkpoint has the rest, and nobody writes to a file whose disk was away.
             let given = self.give_back(&open, journal, &|_| Ok(()), work);
-            back.extend(journal.given());
+            back.extend(journal.given(root));
             if let Err(error) = given {
                 // The next time tells what this one gave back.
                 Journal::keep_waiting(&waiting, self.folder())?;
@@ -380,7 +383,7 @@ impl Checkpoints {
             leave_damaged(&mut plan, wanted.damaged);
             let kept = self.last_look(&journal, &rest)?;
             let missing = journal.close(self.folder(), root)?;
-            return Ok(restored(&journal, &plan, &kept, missing, present_id));
+            return Ok(restored(root, &journal, &plan, &kept, missing, present_id));
         }
         let held = change::in_use(root, &plan);
         if !held.is_empty() {
@@ -427,7 +430,7 @@ impl Checkpoints {
         })?;
         kept.extend(self.last_look(&journal, &rest)?);
         let missing = journal.close(self.folder(), root)?;
-        Ok(restored(&journal, &plan, &kept, missing, present_id))
+        Ok(restored(root, &journal, &plan, &kept, missing, present_id))
     }
 
     /// Records the present state, and makes sure that the store really has everything that goes.
@@ -641,6 +644,7 @@ struct Doubts {
 
 /// Puts together what happened, without what stayed.
 fn restored(
+    root: &Path,
     journal: &Journal,
     plan: &Plan,
     stayed: &BTreeMap<PathBuf, WhyKept>,
@@ -665,6 +669,6 @@ fn restored(
         kept: all,
         not_connected: missing.disks.into_iter().map(Foreign::from).collect(),
         not_found: missing.folders.into_iter().map(Foreign::from).collect(),
-        given_back: journal.given(),
+        given_back: journal.given(root),
     }
 }

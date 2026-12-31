@@ -19,7 +19,7 @@ const HELD: &[u8] = b"held text";
 const WAYS: [Way; 2] = [Way::On, Way::Back];
 
 /// Leaves a text in a folder of ours in `folder`, as if a disk begins there.
-fn stopped(is_on_a_disk: bool) -> Result<World, Box<dyn std::error::Error>> {
+pub(crate) fn stopped(is_on_a_disk: bool) -> Result<World, Box<dyn std::error::Error>> {
     let world = with_a_held_file(HELD)?;
     lies_on_a_disk(&world, "folder")?;
     if !is_on_a_disk {

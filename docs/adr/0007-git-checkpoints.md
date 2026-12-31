@@ -92,7 +92,8 @@ starts no program.
    with the disk. A folder is left alone when a restore still needs it: this store waits for it, or it lies in
    another project that is in its place. An earlier store of this project and a copy of it elsewhere know the
    same folders, and do not count. When the project of such a store is not in its place, nobody knows, so the
-   folder stays and the answer names it.
+   folder stays and the answer names it. The answer also names each folder of the project that nobody may look
+   into, because one of ours can be in there. The first checkpoint that can look into it names ours again.
 8. **What no checkpoint has is not deleted or replaced.** That holds for what is left out now or was left
    out then, and the answer lists each of them. An ignored file that the checkpoint does have is recorded
    before it goes back. For a file that changes while the restore runs:

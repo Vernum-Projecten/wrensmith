@@ -5,7 +5,9 @@
 
 use std::fs;
 
-use wrensmith_checkpoint::{Checkpoints, Choice, InUse, Rule, StoreError, StoreOf};
+use wrensmith_checkpoint::{
+    Checkpoints, Choice, InUse, Recovered, Rule, StoreError, StoreOf, WhyStays,
+};
 
 use super::guard::{Guard, lock};
 use super::open_everything;
@@ -28,13 +30,17 @@ pub(super) fn lose_note(guard: &Guard<'_>) -> Answer {
 
 /// Goes on without what the restore left.
 fn recover(guard: &Guard<'_>, checkpoints: &Checkpoints) -> Answer {
-    if let Err(error) = checkpoints.recover(&quiet()) {
-        if !*lock(&guard.is_closed) {
-            return Err(error.into());
-        }
+    let answer = checkpoints.recover(&quiet());
+    let is_told = |recovered: &Recovered| {
+        let mut whys = recovered.stays.iter().map(|stays| stays.why);
+        whys.any(|why| why == WhyStays::Closed)
+    };
+    if *lock(&guard.is_closed) && answer.as_ref().map_or(true, is_told) {
         open_everything(guard);
         checkpoints.recover(&quiet())?;
+        return Ok(());
     }
+    answer?;
     Ok(())
 }
 

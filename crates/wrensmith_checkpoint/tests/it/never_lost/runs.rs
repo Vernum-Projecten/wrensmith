@@ -178,3 +178,74 @@ fn a_folder_that_was_closed_after_a_crash_loses_nothing() -> Answer {
     }
     Ok(())
 }
+
+const fn held(name: &'static str, at: u64, stops_after: Option<u64>) -> Phase {
+    Phase::CrashWithHeld {
+        name,
+        at,
+        since: Since::Nothing,
+        disk: None,
+        place: (Lies::Usual, false),
+        way: Way::On,
+        around: quietly(stops_after),
+    }
+}
+
+const fn quietly(stops_after: Option<u64>) -> Around {
+    Around {
+        during: Vec::new(),
+        stops_after,
+        is_fresh: false,
+    }
+}
+
+const fn write(name: &'static str) -> Do {
+    Do::Write {
+        name,
+        is_large: false,
+        is_hidden: false,
+    }
+}
+
+/// The text had its place back when the restore stopped again. Then somebody deletes its folder, or makes a
+/// repository around it, and no checkpoint ever has it.
+#[test]
+fn a_text_that_no_checkpoint_has_is_told_as_it_is() -> Answer {
+    // The restore gets further with each number.
+    for stops_after in 0..16 {
+        for then in [Do::Remove("b"), Do::Repository("b"), Do::Save("b/c")] {
+            let phases = [
+                held("b/c", 2, Some(stops_after)),
+                Phase::Damage("a"),
+                Phase::Act(vec![write("a"), then]),
+            ];
+            run(&phases).map_err(|error| format!("{stops_after} {then:?}: {error}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// The note is damaged, and nobody may look into the folder that the text lies in.
+#[test]
+fn a_text_in_a_closed_folder_without_a_note_is_not_lost() -> Answer {
+    for mode in [0o000, 0o444, 0o555] {
+        let mut crash = held("b/c", 2, None);
+        if let Phase::CrashWithHeld { disk, place, .. } = &mut crash {
+            *disk = Some(Some((Step::Reading, 0)));
+            *place = (Lies::Usual, true);
+        }
+        let after = vec![write("a"), write("g"), Do::Save("b/c")];
+        let close = vec![Do::Rights("g", mode), Do::Rights("b", mode)];
+        for stops in [None, Some(4)] {
+            let phases = [
+                crash.clone(),
+                Phase::Act(after.clone()),
+                held("b/c", 2, stops),
+                Phase::Act(close.clone()),
+                Phase::LoseNote,
+            ];
+            run(&phases).map_err(|error| format!("{mode:o} {stops:?}: {error}"))?;
+        }
+    }
+    Ok(())
+}

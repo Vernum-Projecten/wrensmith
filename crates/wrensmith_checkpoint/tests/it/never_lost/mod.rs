@@ -21,7 +21,7 @@ use std::time::{Instant, SystemTime};
 use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::{TestCaseError, TestRunner};
-use wrensmith_checkpoint::{NewCheckpoint, RestoreError, Rule, Step, StoreError, Way};
+use wrensmith_checkpoint::{GivenBack, NewCheckpoint, RestoreError, Rule, Step, StoreError, Way};
 
 use guard::{Disk, Guard, contents, give, in_open_folder, lock, name_of, names, open_below, read};
 
@@ -278,6 +278,7 @@ fn run(phases: &[Phase]) -> Answer {
         is_damaged: Mutex::default(),
         disk: Mutex::default(),
         failed: Mutex::default(),
+        deleted: Mutex::default(),
         needed: Mutex::default(),
     };
     let mut recorded = BTreeSet::new();
@@ -378,17 +379,42 @@ fn finish_in_the_end(guard: &Guard<'_>) -> Answer {
         // The first try can have given a text back under a name that only a checkpoint has in the end.
         guard.check(&"an end that was refused")?;
         match checkpoints.finish_without_damaged(Way::Back, SystemTime::now(), &quiet()) {
-            Ok(Some(restored)) if is_damaged => {
-                for one in restored.given_back {
-                    let id = one.checkpoint.ok_or("no checkpoint for a text")?;
-                    let there = checkpoints.file(id, one.now.raw(), 1_000_000, &quiet())?;
-                    there.ok_or("the named checkpoint does not have the text")?;
-                }
-            }
+            Ok(Some(restored)) if is_damaged => told_rightly(guard, &restored.given_back)?,
             answer => return Err(format!("it stays unfinished: {answer:?}").into()),
         }
     }
     guard.check(&"the end").map(|_| ())
+}
+
+/// Asks whether the answer about each text that was given back is true.
+///
+/// A person can delete one before any checkpoint has it, or make a repository around it, whose files no
+/// checkpoint has.
+fn told_rightly(guard: &Guard<'_>, given: &[GivenBack]) -> Answer {
+    let checkpoints = guard.world.open()?;
+    let mut gone = 0;
+    for one in given {
+        if let Some(id) = one.checkpoint {
+            let there = checkpoints.file(id, one.now.raw(), 1_000_000, &quiet())?;
+            there.ok_or("the named checkpoint does not have the text")?;
+        } else if one.is_there {
+            let text = read(&guard.world.game().join(one.now.raw()));
+            let text = text.and_then(|text| name_of(&text));
+            let text = text.ok_or_else(|| format!("the text is not there: {one:?}"))?;
+            if guard.recorded()?.contains(&text) {
+                return Err(
+                    format!("a checkpoint has the text, and nobody says so: {one:?}").into(),
+                );
+            }
+        } else {
+            gone += 1;
+        }
+    }
+    let deleted = lock(&guard.deleted);
+    if gone > deleted.len() {
+        return Err(format!("{given:?} are gone, and the test deleted only {deleted:?}").into());
+    }
+    Ok(())
 }
 
 /// Lets the app end while somebody has a file open, who writes to it afterwards.
