@@ -12,7 +12,7 @@ use crate::home::Home;
 use crate::{App, Checked, demand};
 
 /// Clicks on the project in the list with the right button, and goes to the menu bar with Alt.
-/// NOTE: Microsoft, "About Menus": the class of the window of a menu is `#32768`. `MN_GETHMENU` is 0x1E1.
+/// NOTE: Microsoft, "About Window Classes": `#32768` is the class for a menu. `MN_GETHMENU` is 0x1E1 in `WinUser.h`.
 const HANDS: &str = r##"
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
