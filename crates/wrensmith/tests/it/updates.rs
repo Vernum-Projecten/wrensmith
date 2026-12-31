@@ -7,7 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window};
+use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window, px, size};
+use wrensmith::theme::{InterfaceSize, Look, set_look};
 use wrensmith::{About, CheckForUpdates, EditorSettings};
 use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
@@ -237,6 +238,7 @@ fn a_ready_version_that_was_taken_back_goes_out(cx: &mut TestAppContext) {
         problem: Arc::new(Problem::NothingFits("no".into())),
         offer: None,
     });
+    wait_words("No new version for this computer", cx);
     wait_words("There is no download for this computer.", cx);
     let window = click("leave", cx);
     wait_so("no button", cx, |cx| !has("update", window, cx));
@@ -371,6 +373,41 @@ fn a_problem_says_what_helps(cx: &mut TestAppContext) {
     wait_words("Wrensmith could not look for a new version", cx);
     click("try-again", cx);
     wait_wanted(&updater, &["check"], cx);
+}
+
+/// The words scroll then, and a person still reaches every button.
+#[gpui_kit::test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "windows have their size in pixels"
+)]
+fn the_buttons_stay_below_a_long_problem_in_large_text(cx: &mut TestAppContext) {
+    let name = "alexandra.vandenberghe".repeat(4);
+    let folder = format!(r"C:\Users\{name}\AppData\Local\eu.wrensmith.Wrensmith");
+    let problem = Problem::OutsideOfTheProfile(folder.into());
+    let (_desk, _updater) = begin(StandIn::new(failed(Step::Download, problem)), cx);
+    let look_of_text = Look {
+        size: InterfaceSize::LARGEST,
+        ..Look::default()
+    };
+    cx.update(|cx| set_look(look_of_text, cx));
+    let window = cx.windows()[0];
+    cx.simulate_window_resize(window, size(px(800.), px(500.)));
+    step(cx);
+    check(cx);
+    wait_words("leads to a place where other users of this computer", cx);
+    let place = |id: &'static str, cx: &mut TestAppContext| {
+        look(window, cx, |window| window.find(id).bounds()).unwrap()
+    };
+    for id in ["leave", "try-again", "download"] {
+        let button = place(id, cx);
+        // The dialog leaves this much free around it.
+        assert!(button.bottom() <= px(484.), "{id} is at {button:?}");
+    }
+    let before = place("why", cx);
+    press(window, "pagedown", cx);
+    step(cx);
+    assert!(place("why", cx).top() < before.top(), "the words scroll");
 }
 
 /// Somebody who can put a file in the place of ours is the one that we have to hear of.

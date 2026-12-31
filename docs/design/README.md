@@ -607,7 +607,7 @@ Every other problem looks the same, with these words:
 | It did not take its place | Wrensmith 0.3.0 did not take its place, so the old version started again. Try again. |
 | Anything else | Something went wrong. The log says more. |
 
-After "does not start", "Skip this version" is the main button. After "anything else" there is a button for the log. When only the check failed, the heading is "Wrensmith could not look for a new version", and the button at the bottom does not tell it.
+After "does not start", "Skip this version" is the main button. After "anything else" there is a button for the log. When only the check failed, the heading is "Wrensmith could not look for a new version", or "No new version for this computer" when there is no file for this system, and the button at the bottom does not tell it.
 
 A file that is not from us can mean that somebody attacks you, so the words lead to the page that says how to tell us.
 

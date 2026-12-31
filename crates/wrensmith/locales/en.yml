@@ -570,6 +570,7 @@ updates:
   problem:
     title: "The update did not work"
     check: "Wrensmith could not look for a new version"
+    nothing_new: "No new version for this computer"
     works_as_before: "Your Wrensmith works as before."
     no_answer: "The server did not answer. Check your connection to the internet, and try again."
     nothing_fits: "There is no download for this computer."

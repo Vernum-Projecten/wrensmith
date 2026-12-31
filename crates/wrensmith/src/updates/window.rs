@@ -236,12 +236,15 @@ impl Heading {
                     colour: good,
                 }
             }
-            Shown::Failed(step, ..) => Self {
+            Shown::Failed(step, problem, _) => Self {
                 icon: IconName::TriangleAlert,
-                title: if *step == Step::Check {
-                    Text::new("updates.problem.check").into()
-                } else {
-                    Text::new("updates.problem.title").into()
+                title: match (step, problem) {
+                    // It did look.
+                    (Step::Check, Some(Problem::NothingFits(_))) => {
+                        Text::new("updates.problem.nothing_new").into()
+                    }
+                    (Step::Check, _) => Text::new("updates.problem.check").into(),
+                    _ => Text::new("updates.problem.title").into(),
                 },
                 what: Text::new("updates.problem.works_as_before").into(),
                 colour: cx.theme().warning,
@@ -649,7 +652,18 @@ impl Render for UpdateWindow {
                         .into_any_element(),
                 )
             }
-            Shown::Failed(_, problem, offer) => Some(why(*problem, *offer, cx)),
+            Shown::Failed(_, problem, offer) => {
+                let why = why(*problem, *offer, cx);
+                // The path of a folder can be long, and the buttons stay in sight.
+                let first = heading.take_if(|_| is_low);
+                Some(match first {
+                    Some(first) => v_flex()
+                        .min_h_0()
+                        .child(reading::text("changes", &self.scroll, vec![first, why]))
+                        .into_any_element(),
+                    None => why,
+                })
+            }
             _ => None,
         };
         let foot = self.foot(&shown, cx);

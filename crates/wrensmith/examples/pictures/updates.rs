@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 use gpui_kit::MouseButton;
 use gpui_kit::test::{TestEventExt, TestQueryExt, TestWindowExt};
 use wrensmith::CheckForUpdates;
-use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
+use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step, Version};
 
 use crate::messages::Made;
 use crate::projects::{Scene, new_desk};
@@ -27,7 +27,24 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         folder: "/Users/ann/Library/Caches/eu.wrensmith.Wrensmith".into(),
         cause: "no".into(),
     };
+    let long =
+        r"C:\Users\alexandra.vandenberghe\AppData\Local\Wrensmith\eu.wrensmith.Wrensmith\cache";
+    let outside = Problem::OutsideOfTheProfile(long.into());
+    let another_disk = Problem::NotAFolder(long.into());
+    let taken_back = State::Failed {
+        step: Step::Check,
+        problem: Arc::new(Problem::NothingFits("no".into())),
+        offer: None,
+    };
     for (name, state, keeper) in [
+        ("outside", failed(Step::Download, outside), Keeper::App),
+        (
+            "another-disk",
+            failed(Step::Download, another_disk),
+            Keeper::App,
+        ),
+        ("taken-back", taken_back, Keeper::App),
+        ("no-download", without_a_download(), Keeper::App),
         ("no-folder", failed(Step::Download, theirs), Keeper::App),
         ("checking", State::Checking { offer: None }, Keeper::App),
         ("newest", State::Newest { checked }, Keeper::App),
@@ -77,6 +94,19 @@ fn begin(updater: StandIn) -> Result<Scene, Box<dyn std::error::Error>> {
 fn without_size() -> State {
     State::Offered(Arc::new(Offer {
         size: None,
+        ..offer()
+    }))
+}
+
+/// A version that is ready, and a newer one that nobody can get here.
+fn without_a_download() -> State {
+    let newer = Offer {
+        version: Version::new(0, 4, 0),
+        fits: Fits::NoDownload,
+        ..offer()
+    };
+    State::Ready(Arc::new(Offer {
+        newer: Some(Arc::new(newer)),
         ..offer()
     }))
 }
