@@ -8,6 +8,7 @@
 #   - only wrensmith_process uses a crate that starts programs. A clippy lint watches the code
 #   - wrensmith_place and wrensmith_bsn use none of our crates, wrensmith_project only the first of the
 #     two, wrensmith_link only wrensmith_project, and wrensmith_scene only wrensmith_project and wrensmith_bsn
+#   - the engine never uses wrensmith_desk, because the app holds the scenes (ADR 0048)
 #   - wrensmith_loader goes into the games of other people, so it uses only wrensmith_bsn
 #   - only wrensmith_windows calls Windows itself and may have unsafe code. It uses none of our
 #     crates, and only wrensmith_process and wrensmith_moment use it
@@ -49,6 +50,8 @@ broken() {
       elif ($crate == "wrensmith_scene") and ($uses | test("^wrensmith_"))
           and ($uses | IN("wrensmith_project", "wrensmith_bsn") | not) then
         "\($crate) uses \($uses). It may only use wrensmith_project and wrensmith_bsn"
+      elif ($uses == "wrensmith_desk") and ($crate == "wrensmith_engine") and ($kind != "dev") then
+        "\($crate) uses \($uses). The app holds the scenes, and the engine only follows (ADR 0048)"
       elif ($crate == "wrensmith_loader") and ($uses | test("^wrensmith_")) and ($uses != "wrensmith_bsn") then
         "\($crate) uses \($uses). It goes into games, so it may only use wrensmith_bsn"
       elif ($uses | IN("windows-sys", "windows", "winapi", "windows-targets")) and ($crate != "wrensmith_windows") then
@@ -78,7 +81,8 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_loader wrensmith_scene" "wrensmith_loader wrensmith_link" \
     "wrensmith_windows winsafe" "wrensmith_moment wrensmith_project" "wrensmith_moment gpui-kit" "wrensmith_project wrensmith_test_disks" \
     "wrensmith_test_disks wrensmith_project" "wrensmith_update gpui-updater-core" \
-    "wrensmith_update gpui-kit"; do
+    "wrensmith_update gpui-kit" "wrensmith_engine wrensmith_desk" "wrensmith_desk bevy_ecs" \
+    "wrensmith_desk gpui-kit"; do
     read -r crate uses <<< "$pair"
     [[ -n "$(try "$crate" "$uses")" ]] || { echo "self-test: $crate may not use $uses" >&2; exit 1; }
   done
@@ -88,8 +92,9 @@ if [[ "${1:-}" = "--self-test" ]]; then
     "wrensmith_desktop wrensmith_link" "wrensmith_scene wrensmith_project" "wrensmith_scene wrensmith_bsn" \
     "wrensmith_engine wrensmith_scene" "wrensmith_process wrensmith_windows" "wrensmith_windows windows-sys" \
     "wrensmith_moment wrensmith_windows" "wrensmith wrensmith_moment" \
+    "wrensmith wrensmith_desk" "wrensmith_desk wrensmith_scene" \
     "wrensmith_loader wrensmith_bsn" "wrensmith_loader bevy" "wrensmith_engine wrensmith_loader" \
-    "wrensmith_project wrensmith_test_disks dev"; do
+    "wrensmith_project wrensmith_test_disks dev" "wrensmith_engine wrensmith_desk dev"; do
     read -r crate uses kind <<< "$pair"
     [[ -z "$(try "$crate" "$uses" "$kind")" ]] || { echo "self-test: $crate may use $uses" >&2; exit 1; }
   done

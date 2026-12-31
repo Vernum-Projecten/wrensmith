@@ -22,6 +22,12 @@ impl InputNumber {
     }
 }
 
+impl From<u64> for InputNumber {
+    fn from(number: u64) -> Self {
+        Self(number)
+    }
+}
+
 impl fmt::Display for InputNumber {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.0.fmt(f)

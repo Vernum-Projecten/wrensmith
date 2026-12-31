@@ -395,6 +395,8 @@ fn a_line_comment_ends_when_the_name_behind_it_goes() {
         ("A // why\r\n#B /* b */ C", "A // why\r\n/* b */ C"),
         ("A // why\n#B /* b */", "A // why\n /* b */"),
         ("A // why\n#B C", "A // why\nC"),
+        // Here the text without the line is a scene too, and has lost `D`.
+        ("A // why\n#B /* b */#C D", "A // why\n /* b */ D"),
     ] {
         check(before, first, after);
     }

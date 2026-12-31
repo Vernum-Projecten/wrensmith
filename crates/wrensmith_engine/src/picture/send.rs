@@ -7,13 +7,13 @@ use std::time::{Duration, Instant};
 use bevy::render::render_resource::{Buffer, MapMode, PollType};
 use bevy::render::renderer::RenderDevice;
 use tracing::{error, warn};
+use wrensmith_link::Trouble;
 use wrensmith_link::engine::{Drawing, PixelFormat};
 use wrensmith_link::message::{InputNumber, PixelSize, ReasonCode};
 
 use super::marks;
 use super::pool::GiveBack;
 use crate::start::explain;
-use crate::trouble::Trouble;
 
 /// How long to wait for the graphics card before the log says so.
 const SLOW: Duration = Duration::from_secs(5);
