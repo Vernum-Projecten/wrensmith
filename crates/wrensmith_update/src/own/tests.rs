@@ -99,3 +99,20 @@ fn what_took_its_place_stays() -> Tried {
     }
     Ok(())
 }
+
+/// macOS has an empty folder that belongs to the administrator.
+#[cfg(target_os = "macos")]
+#[test]
+fn an_empty_folder_of_somebody_else_is_not_taken() -> Tried {
+    let theirs = Path::new("/var/empty");
+    if rustix::process::getuid().is_root() {
+        return Ok(());
+    }
+    if fs::read_dir(theirs)?.next().is_some() {
+        return Err("the folder is not empty, so this shows nothing".into());
+    }
+    if OwnFolder::take(theirs.to_owned()).is_ok() {
+        return Err("it takes a folder of somebody else".into());
+    }
+    Ok(())
+}
