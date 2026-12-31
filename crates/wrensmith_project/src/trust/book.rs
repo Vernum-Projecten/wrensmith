@@ -115,11 +115,16 @@ impl Book {
         }
     }
 
-    /// Notes that the disk of a folder was away, so that the answers about it end in every window.
-    pub(super) fn note_that_it_was_away(&self, root: &ProjectRoot) {
-        if let (Self::Memory(all), Some(name)) = (self, self.name(root))
-            && let Some(table) = table(&mut lock(all), &name)
-        {
+    /// Notes that the disk of the folder with this mark was away, so that the answers about it end in every
+    /// window. The user can have agreed to another disk since then, and that answer goes on.
+    pub(super) fn note_that_it_was_away(&self, root: &ProjectRoot, mark: &FolderMark) {
+        let (Self::Memory(all), Some(name)) = (self, self.name(root)) else {
+            return;
+        };
+        let mut all = lock(all);
+        let is_about_it =
+            find(&all, &name).is_some_and(|entry| entry.folder.as_ref() == Some(mark));
+        if is_about_it && let Some(table) = table(&mut all, &name) {
             table.remove(FOLDER);
         }
     }

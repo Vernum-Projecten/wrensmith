@@ -194,13 +194,13 @@ impl TrustedProject {
         mark.map_or(Ok(()), |mark| book.is_about(&self.root, mark))
     }
 
-    /// Ends the answer when another process saw that the folder was away, and its disk says too little to be
+    /// Ends the answer of this proof when another process saw that the folder was away, and its disk says too little to be
     /// known again. The folder can be back before this process looks itself.
     ///
     /// On any other disk this does nothing, because there a look tells whether it is the same folder.
     pub fn note_that_it_was_away(&self) {
-        if let Answers::In(book) = &self.answers {
-            book.note_that_it_was_away(&self.root);
+        if let (Answers::In(book), Some(mark)) = (&self.answers, &self.folder) {
+            book.note_that_it_was_away(&self.root, mark);
         }
     }
 
@@ -323,7 +323,7 @@ impl TrustedGit {
 mod tests {
     use super::*;
     use crate::look::look_at;
-    use crate::trust::{AnswerLasts, TrustFile};
+    use crate::trust::{AnswerLasts, AskBecause, Trust, TrustFile};
     use crate::{Build, Folders};
 
     /// The connection of a disk can come back on an older Linux, so somebody has to note what the app saw.
@@ -348,5 +348,16 @@ mod tests {
         assert_eq!(project.is_the_folder(), Err(TrustEnded::DiskWasAway));
         let after = book.is_about(&project.root, &mark);
         assert_eq!(after, Err(TrustEnded::DiskWasAway));
+        // The user agrees to the disk that is there now. Something in the background still has the old proof
+        // and the old question, and looks once more with each.
+        let now = TrustQuestion::about(&look_at(&game).unwrap(), &own);
+        let newer = file.user_trusts(&now).unwrap().project;
+        assert_eq!(project.is_the_folder(), Err(TrustEnded::DiskWasAway));
+        assert_eq!(newer.is_the_folder(), Ok(()));
+        project.note_that_it_was_away();
+        assert_eq!(newer.is_the_folder(), Ok(()));
+        let old = file.look_up(&question).unwrap();
+        assert!(matches!(old, Trust::Ask(AskBecause::DiskWasAway)));
+        assert_eq!(newer.still_holds(), Ok(()));
     }
 }

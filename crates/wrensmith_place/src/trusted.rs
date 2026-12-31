@@ -92,29 +92,43 @@ impl Trusted {
     }
 
     fn compare(&self) -> io::Result<OpenFolder> {
-        let mut pauses = PAUSES.into_iter();
-        let opened = loop {
-            match (hold(&self.folder), pauses.next()) {
-                (Err(error), Some(pause)) if is_being_moved(&error) => {
-                    thread::sleep(Duration::from_millis(pause));
-                }
-                (opened, _) => break opened,
+        for pause in PAUSES {
+            match self.compare_once() {
+                Err(Refused::ForNow(_)) => thread::sleep(Duration::from_millis(pause)),
+                Err(Refused::Now(error)) => return Err(error),
+                Ok(folder) => return Ok(folder),
             }
-        };
-        let problem = match opened {
+        }
+        self.compare_once().map_err(|refused| match refused {
+            Refused::ForNow(error) | Refused::Now(error) => error,
+        })
+    }
+
+    fn compare_once(&self) -> Result<OpenFolder, Refused> {
+        let opened = match hold(&self.folder) {
             Ok(folder) if self.mark.fits(&folder) => {
                 return Ok(OpenFolder::new(folder, &self.folder));
             }
-            Ok(_) => io::Error::other(WrongFolder::Another),
-            Err(error) => error,
+            Err(error) if is_being_moved(&error) => return Err(Refused::ForNow(error)),
+            opened => opened.map(drop),
         };
-        Err(match self.mark.now(&self.folder) {
-            FolderNow::Away => io::Error::other(WrongFolder::Away),
-            FolderNow::Another => io::Error::other(WrongFolder::Another),
+        let wrong = |wrong| Err(Refused::Now(io::Error::other(wrong)));
+        match (self.mark.now(&self.folder), opened) {
+            (FolderNow::Away, _) => wrong(WrongFolder::Away),
+            (FolderNow::Another, _) | (FolderNow::Same, Ok(())) => wrong(WrongFolder::Another),
+            // It can be the right one. Linux does not know the name of a disk right after it came.
+            (FolderNow::Closed, Ok(())) => Err(Refused::ForNow(io::ErrorKind::ResourceBusy.into())),
             // It came back meanwhile, or the system does not let us in and says why.
-            FolderNow::Same | FolderNow::Closed => problem,
-        })
+            (FolderNow::Same | FolderNow::Closed, Err(error)) => Err(Refused::Now(error)),
+        }
     }
+}
+
+/// Why the folder is not open.
+enum Refused {
+    /// Another look in a moment can say something else.
+    ForNow(io::Error),
+    Now(io::Error),
 }
 
 /// Two are the same when they mean the same folder, whatever was seen there.

@@ -464,7 +464,7 @@ trust:
     no_answers: "Your earlier answers cannot be read, so Wrensmith asks again."
   # How long the answer counts, when that is not until the person takes it back.
   lasts:
-    until_the_disk_goes: "This disk, like most USB sticks, does not say enough about itself to be recognised again. Your answer counts until you close Wrensmith or remove the disk."
+    until_the_disk_goes: "This disk does not say clearly enough which one it is, so Wrensmith cannot recognise it again. Your answer counts until you close Wrensmith or remove the disk."
     never: "This disk says nothing about itself, so Wrensmith cannot notice when another one takes its place. To trust the project, copy it to another disk."
   unreadable:
     title:
@@ -564,7 +564,7 @@ trust:
     unreadable: "A file that says which programs start cannot be read any more. Repair it, and look again."
     another_folder: "Another folder is in the place of this project now. Look at the project, and decide again."
     away: "The folder of this project is not in its place now. Bring it back, or connect its disk again. Nothing starts until then."
-    closed: "Wrensmith cannot look into the folder of this project now. Check that you may read it. Nothing starts until then."
+    closed: "Wrensmith cannot look into the folder of this project now. Nothing starts until it can. If this message stays, check that you may read the folder."
     disk_was_away: "The disk of this project was away, and Wrensmith cannot tell it apart from another one like it. Look at the project, and decide again."
     changed: "Your answer does not count any more, because the project changed. Look at it, and decide again."
   not_kept:
