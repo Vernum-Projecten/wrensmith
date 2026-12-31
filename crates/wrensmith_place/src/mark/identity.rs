@@ -91,23 +91,45 @@ fn is_name_of_a_disk(target: &str) -> bool {
 /// Returns the number of a folder on its disk with the moment when it was made, because a disk gives the
 /// number of a deleted folder to a new one. A copy can have both, so the disk has to come with it.
 ///
-/// Linux makes up the number of a folder on FAT each time that it reads the folder. So there only the moment
-/// counts, and the number only for the first folder of FAT, which has none:
-/// <https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c>
-/// <https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c>
+/// On FAT and exFAT of Linux the number alone counts, as long as somebody holds the folder. There exFAT
+/// takes the moment when a file was last moved into the folder for the one when it was made, and FAT counts
+/// it in steps of 10 milliseconds:
+/// <https://github.com/torvalds/linux/blob/v7.0/fs/exfat/namei.c#L1271>
+/// <https://github.com/torvalds/linux/blob/v7.0/fs/fat/misc.c>
 #[cfg(unix)]
 pub(super) fn of(folder: &File) -> Option<String> {
     use std::os::unix::fs::MetadataExt as _;
-    use std::time::UNIX_EPOCH;
     let found = folder.metadata().ok()?;
-    let made = found
-        .created()
-        .ok()
-        .and_then(|made| made.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |made| made.as_nanos());
+    let has_no_moment = cfg!(target_os = "linux") && is_fat(folder);
+    let made = if has_no_moment { 0 } else { made(&found) };
+    Some(format!("{}-{made}", found.ino()))
+}
+
+/// Returns what [`of`] does, for the next start of the app too.
+///
+/// Linux makes up the number of a folder on FAT each time that it reads the folder. So there only the moment
+/// counts, and the number only for the first folder of FAT, which has none:
+/// <https://github.com/torvalds/linux/blob/v7.0/fs/fat/inode.c>
+#[cfg(unix)]
+pub(super) fn for_later(folder: &File) -> Option<String> {
+    let made = made(&folder.metadata().ok()?);
     let is_made_up = cfg!(target_os = "linux") && made != 0 && is_fat(folder);
-    let number = if is_made_up { 0 } else { found.ino() };
-    Some(format!("{number}-{made}"))
+    if is_made_up {
+        Some(format!("0-{made}"))
+    } else {
+        of(folder)
+    }
+}
+
+#[cfg(windows)]
+pub(super) use of as for_later;
+
+/// Returns the moment when it was made, or 0 when the disk does not say it.
+#[cfg(unix)]
+fn made(found: &std::fs::Metadata) -> u128 {
+    let made = found.created().ok();
+    let made = made.and_then(|made| made.duration_since(std::time::UNIX_EPOCH).ok());
+    made.map_or(0, |made| made.as_nanos())
 }
 
 /// Returns the number of a folder on its disk with the moment when it was made, because a disk gives the

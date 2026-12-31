@@ -18,6 +18,7 @@ use std::time::{Duration, SystemTime};
 use cap_std::fs::OpenOptions;
 
 use crate::folder::OpenFolder;
+use crate::mark::held::Held;
 use crate::mark::identity::hold;
 use crate::mark::{FolderMark, FolderNow};
 
@@ -49,6 +50,9 @@ impl WrongFolder {
 pub(crate) struct Trusted {
     folder: PathBuf,
     mark: FolderMark,
+    /// Holds a folder whose mark does not last, since it was first opened here. The process that made the
+    /// mark can let go then.
+    held: Mutex<Option<Held>>,
     seen: Mutex<Seen>,
 }
 
@@ -65,6 +69,7 @@ impl Trusted {
         Self {
             folder,
             mark,
+            held: Mutex::default(),
             seen: Mutex::default(),
         }
     }
@@ -104,14 +109,30 @@ impl Trusted {
         })
     }
 
+    /// Says whether the folder with this number is still the one that was there first.
+    fn is_held(&self, folder: &File) -> io::Result<bool> {
+        if self.mark.lasts() {
+            return Ok(true);
+        }
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(held) = &*held {
+            return Ok(held.goes_on());
+        }
+        *held = Some(Held::begin(folder)?);
+        Ok(true)
+    }
+
     fn compare_once(&self) -> Result<OpenFolder, Refused> {
         let opened = match hold(&self.folder) {
-            Ok(folder) if self.mark.fits(&folder) => {
-                return Ok(OpenFolder::new(folder, &self.folder));
-            }
+            Ok(folder) if self.mark.fits(&folder) => match self.is_held(&folder) {
+                Ok(true) => return Ok(OpenFolder::new(folder, &self.folder)),
+                Ok(false) => Ok(folder),
+                Err(error) => return Err(Refused::ForNow(error)),
+            },
             Err(error) if is_being_moved(&error) => return Err(Refused::ForNow(error)),
-            opened => opened.map(drop),
-        };
+            opened => opened,
+        }
+        .map(drop);
         let wrong = |wrong| Err(Refused::Now(io::Error::other(wrong)));
         match (self.mark.now(&self.folder), opened) {
             (FolderNow::Away, _) => wrong(WrongFolder::Away),

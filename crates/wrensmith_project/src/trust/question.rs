@@ -18,7 +18,7 @@ use crate::folders::Folders;
 use crate::look::budget::{Budget, TIME};
 use crate::look::read::{self, WRITTEN};
 use crate::look::{FileProblem, FileProblemKind, LocalCode, Look};
-use wrensmith_place::ProjectRoot;
+use wrensmith_place::{FolderNow, ProjectRoot};
 
 /// The folders of the user whose settings do not belong to a project.
 ///
@@ -209,12 +209,16 @@ impl TrustQuestion {
 
     fn within(look: &Look, own: &OwnFolders, budget: &Budget<'_>) -> Self {
         let root = look.root.clone();
+        let is = |mark: &FolderMark| mark.now(root.folder()) == FolderNow::Same;
+        let folder = FolderMark::of(root.folder(), own.doubts_disks);
         let programs = programs::read(&root, own, budget);
         let adapters = adapters(&root);
         let repository = git::look(&root, root.folder(), own, budget);
         let (ai_files, all_of_them) = ai_files::find(look, budget);
+        // Everything above has to be about one folder, also when somebody moves folders meanwhile.
+        let is_one = look.folder.as_ref().is_some_and(is) && folder.as_ref().is_some_and(is);
         Self {
-            folder: FolderMark::of(root.folder(), own.doubts_disks),
+            folder: folder.filter(|_| is_one),
             git: fingerprint_of_git(&repository),
             problems: look.problems.clone(),
             incomplete: look.incomplete || !all_of_them || budget.is_spent(),

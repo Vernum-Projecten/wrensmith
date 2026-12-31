@@ -3,13 +3,18 @@
 
 //! Tells a folder apart from another one in its place.
 
+pub(crate) mod held;
 pub(crate) mod identity;
 
 use std::fs::File;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::{fmt, fs, io};
+use std::sync::Arc;
+use std::{cmp, fmt, fs, io};
 
 use serde::{Deserialize, Serialize};
+
+use held::Held;
 
 /// Stands before the connection of the disk, in a mark that ends with it. No number has it.
 const CONNECTION: char = '@';
@@ -27,9 +32,16 @@ const LONGEST: usize = 200;
 /// It is the number of the folder, the moment when it was made and the UUID of its disk. On macOS and Linux
 /// some disks say too little for that, such as those with FAT. There it has the connection of the disk
 /// instead, and ends when the disk goes away.
-#[derive(Clone, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+///
+/// Such a mark means something only while somebody holds the folder, because Linux makes up the number of a
+/// folder on some disks. The mark from [`FolderMark::of`] and its copies do that, and one that came as a text
+/// does not. So keep the first one until the other process has opened the folder with its own.
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
-pub struct FolderMark(String);
+pub struct FolderMark {
+    text: String,
+    held: Option<Arc<Held>>,
+}
 
 /// The text is no mark of a folder.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -71,25 +83,57 @@ impl FolderMark {
     pub fn of(folder: &Path, is_doubted: bool) -> Option<Self> {
         let folder = identity::open(folder).ok()?;
         let lasting = (!is_doubted).then(|| Self::lasting(&folder)).flatten();
-        lasting.or_else(|| Self::for_now(&folder))
+        lasting.or_else(|| Self::for_now(&folder)?.holding(&folder))
     }
 
     fn lasting(folder: &File) -> Option<Self> {
         let number = identity::of(folder)?;
         let disk = identity::lasting_disk(folder, &number)?;
-        Some(Self(format!("{number}-{disk}")))
+        Some(Self {
+            text: format!("{number}-{disk}"),
+            held: None,
+        })
     }
 
+    /// Marks a folder with a number that counts while the folder is open or held.
     fn for_now(folder: &File) -> Option<Self> {
         let number = identity::of(folder)?;
         let disk = identity::connection(folder)?;
-        Some(Self(format!("{number}{CONNECTION}{disk}")))
+        Some(Self {
+            text: format!("{number}{CONNECTION}{disk}"),
+            held: None,
+        })
+    }
+
+    fn holding(mut self, folder: &File) -> Option<Self> {
+        self.held = Some(Arc::new(Held::begin(folder).ok()?));
+        Some(self)
+    }
+
+    /// Says whether the folder is gone for good, or its disk was away. Another folder can have the same
+    /// number then, so this mark fits none any more.
+    #[must_use]
+    pub fn is_over(&self) -> bool {
+        self.held.as_ref().is_some_and(|held| !held.goes_on())
+    }
+
+    /// Returns a mark of the same disk that fits no folder.
+    #[must_use]
+    pub fn of_no_folder(&self) -> Self {
+        let disk = self
+            .text
+            .split_once(CONNECTION)
+            .map_or("", |(_, disk)| disk);
+        Self {
+            text: format!("0-0{CONNECTION}{disk}"),
+            held: None,
+        }
     }
 
     /// Returns the text for a file or another process.
     #[must_use]
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.text
     }
 
     /// Says whether an open folder is the one with this mark. When the system does not tell, it is not.
@@ -102,7 +146,7 @@ impl FolderMark {
         } else {
             Self::for_now(folder)
         };
-        now.as_ref() == Some(self)
+        now.as_ref() == Some(self) && !self.is_over()
     }
 
     /// Says what stands in the place of the folder now.
@@ -143,7 +187,7 @@ impl FolderMark {
     /// marks that do not last can tell.
     #[must_use]
     pub fn has_the_connection_of(&self, other: &Self) -> bool {
-        let connection = |mark: &Self| Some(mark.0.split_once(CONNECTION)?.1.to_owned());
+        let connection = |mark: &Self| Some(mark.text.split_once(CONNECTION)?.1.to_owned());
         connection(self).is_some_and(|own| connection(other) == Some(own))
     }
 
@@ -154,7 +198,7 @@ impl FolderMark {
     }
 
     fn number(&self) -> &str {
-        let text = self.0.split(CONNECTION).next().unwrap_or(&self.0);
+        let text = self.text.split(CONNECTION).next().unwrap_or(&self.text);
         let end = text.match_indices('-').nth(1);
         end.and_then(|(end, _)| text.get(..end)).unwrap_or(text)
     }
@@ -169,7 +213,7 @@ impl FolderMark {
     /// Says whether it still means something after the disk was away.
     #[must_use]
     pub fn lasts(&self) -> bool {
-        !self.0.contains(CONNECTION)
+        !self.text.contains(CONNECTION)
     }
 }
 
@@ -179,7 +223,7 @@ impl FolderMark {
 pub fn identity(folder: &Path) -> Option<String> {
     let folder = identity::open(folder).ok()?;
     let lasting = FolderMark::lasting(&folder).map(String::from);
-    lasting.or_else(|| identity::of(&folder))
+    lasting.or_else(|| identity::for_later(&folder))
 }
 
 fn is_empty(folder: &Path) -> bool {
@@ -193,13 +237,40 @@ impl TryFrom<String> for FolderMark {
         let is_known =
             |sign: char| sign.is_ascii_alphanumeric() || sign == '-' || sign == CONNECTION;
         let fits = !text.is_empty() && text.len() <= LONGEST && text.chars().all(is_known);
-        fits.then_some(Self(text)).ok_or(NotAMark)
+        fits.then_some(Self { text, held: None }).ok_or(NotAMark)
     }
 }
 
 impl From<FolderMark> for String {
     fn from(mark: FolderMark) -> Self {
-        mark.0
+        mark.text
+    }
+}
+
+/// Two are the same when they say the same, whoever holds the folder.
+impl PartialEq for FolderMark {
+    fn eq(&self, other: &Self) -> bool {
+        self.text == other.text
+    }
+}
+
+impl Eq for FolderMark {}
+
+impl PartialOrd for FolderMark {
+    fn partial_cmp(&self, other: &Self) -> Option<cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for FolderMark {
+    fn cmp(&self, other: &Self) -> cmp::Ordering {
+        self.text.cmp(&other.text)
+    }
+}
+
+impl Hash for FolderMark {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.text.hash(state);
     }
 }
 
@@ -235,6 +306,32 @@ mod tests {
             assert_eq!(mark.lasts(), !is_doubted);
             assert_eq!(format!("{mark:?}"), "FolderMark(..)");
         }
+    }
+
+    /// The system can give the number of a deleted folder to the next one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_mark_of_a_deleted_folder_fits_no_other_with_its_number() {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        let old = FolderMark::of(&game, true).unwrap();
+        assert!(!old.is_over());
+        std::fs::remove_dir(&game).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("a"), "").unwrap();
+        let new = FolderMark::of(&game, true).unwrap();
+        let same_number = FolderMark {
+            text: new.text.clone(),
+            held: old.held,
+        };
+        assert_eq!(new.now(&game), FolderNow::Same);
+        assert_eq!(same_number, new);
+        assert!(same_number.is_over());
+        assert_eq!(same_number.now(&game), FolderNow::Another);
+        let none = new.of_no_folder();
+        assert!(none.has_the_connection_of(&new));
+        assert_eq!(none.now(&game), FolderNow::Another);
     }
 
     /// Linux tells the name of some disks a moment after it connected them.

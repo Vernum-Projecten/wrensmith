@@ -62,6 +62,16 @@ folder. It left open what happens when the files change afterwards.
    tells two disks with FAT apart, so a project there cannot be trusted. The same goes for a project in a folder
    of WSL that is open on Windows, because its disk has the number 0 there.
 
+   **On Linux the app holds such a folder.** Linux makes up the number of a folder on FAT and exFAT, and makes up
+   another one after it forgot the folder. On exFAT the moment when the folder was made moves too, with each file
+   that Cargo or the app moves into it (`docs/research.md`). A folder that is watched is never forgotten, so the app
+   watches it from before the look that the question shows, until the answer ends. That is one watch for each
+   answer. The engine watches the folder that it got too. An open folder would do the same, and then nobody
+   could take the stick out. The app opens the folder only when the system gives it no watch. When the folder
+   is deleted or its disk goes, the watch ends and the answer with it, because another folder can get the
+   number then. The app does this for every disk whose answer stays in its memory, also for kinds that we did not
+   try. A disk with something else that moves asks once more, and never trusts another folder.
+
    **A folder that is away is not another one.** While its disk is gone, nothing starts and nothing is
    asked. An empty folder counts as away too, because Linux leaves one where a disk was connected. For a
    moment after that, Linux can still not know which disk it is. Nothing starts then either, and the
