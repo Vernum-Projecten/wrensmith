@@ -42,11 +42,6 @@ impl Global for Kept {}
 pub(super) fn connect(kept: Kept, cx: &mut App) {
     cx.set_global(kept);
     cx.on_app_quit(|cx| {
-        #[cfg(target_os = "macos")]
-        if !is_quitting(cx) && super::asked_to_quit::by_a_person() {
-            tracing::info!("a person quits the app from outside");
-            cx.set_global(Quitting::Person);
-        }
         let _nothing_starts = end(Ending::Wanted, cx);
         async {}
     })
@@ -90,7 +85,8 @@ pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
     if saved.is_err() {
         tracing::warn!("the last work was not finished in time");
     }
-    // Nothing of the app runs any more. At the end of a session there is no time for it.
+    // Nothing of the app runs any more. At the end of a session there is no time for it. macOS asks in the same way
+    // for Quit in the Dock, and `applicationWillTerminate` does not say which one it is. The update window says so.
     let is_wanted = matches!(cx.try_global(), Some(Quitting::Person));
     let next = match ending {
         Ending::Restart => Some(Next::StartAgain),

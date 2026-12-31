@@ -45,6 +45,11 @@ impl ThisStart {
         starts.help(source(folders), &programs) == Help::Start
     }
 
+    #[cfg(test)]
+    pub(crate) fn goes_on_without_help(&self) -> bool {
+        self.0.as_ref().is_some_and(|starts| !starts.need_help())
+    }
+
     /// Says that a window shows.
     pub(crate) fn opened(&self) {
         if let Some(starts) = &self.0 {

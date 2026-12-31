@@ -11,8 +11,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestEventExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, Window, platform, px, size};
-use wrensmith::theme::{self, Brightness, InterfaceSize, Look, set_look};
+use gpui_kit::{
+    AnyWindowHandle, HeadlessAppContext, MouseButton, Pixels, Size, Window, platform, px, size,
+};
+use wrensmith::theme::{self, Brightness, Contrast, InterfaceSize, Look, set_look};
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, System};
 
@@ -181,18 +183,60 @@ impl Scene {
     /// Makes the pictures: light and dark, and large text in the smallest window.
     #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
     pub(crate) fn draw(&mut self, name: &str, to: &Path) -> Made {
-        let window = self.window().ok_or("no window")?;
         let (large, small) = (size(px(1440.), px(900.)), size(px(800.), px(500.)));
-        for (brightness, percent, of, look) in [
-            (Brightness::Light, 100, large, "light"),
-            (Brightness::Dark, 100, large, "dark"),
-            (Brightness::Dark, 100, small, "dark-smallest"),
-            (Brightness::Light, 200, small, "light-smallest-200"),
-        ] {
+        let usual = Contrast::Normal;
+        self.draw_each(
+            name,
+            to,
+            [
+                (Brightness::Light, usual, 100, large, "light"),
+                (Brightness::Dark, usual, 100, large, "dark"),
+                (Brightness::Dark, usual, 100, small, "dark-smallest"),
+                (Brightness::Light, usual, 200, small, "light-smallest-200"),
+            ],
+        )
+    }
+
+    /// Makes two more pictures, in the strong contrast.
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    pub(crate) fn draw_strong(&mut self, name: &str, to: &Path) -> Made {
+        let large = size(px(1440.), px(900.));
+        self.draw_each(
+            name,
+            to,
+            [
+                (
+                    Brightness::Light,
+                    Contrast::Strong,
+                    100,
+                    large,
+                    "light-strong",
+                ),
+                (
+                    Brightness::Dark,
+                    Contrast::Strong,
+                    100,
+                    large,
+                    "dark-strong",
+                ),
+            ],
+        )
+    }
+
+    #[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+    fn draw_each(
+        &mut self,
+        name: &str,
+        to: &Path,
+        looks: impl IntoIterator<Item = (Brightness, Contrast, u16, Size<Pixels>, &'static str)>,
+    ) -> Made {
+        let window = self.window().ok_or("no window")?;
+        let large = size(px(1440.), px(900.));
+        for (brightness, contrast, percent, of, look) in looks {
             let look_of = Look {
                 brightness,
+                contrast,
                 size: InterfaceSize::new(percent),
-                ..Look::default()
             };
             // The settings of the app count again after each look at their file. A person chooses
             // through them, and this does not.

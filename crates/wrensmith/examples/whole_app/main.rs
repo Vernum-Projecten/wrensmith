@@ -33,8 +33,6 @@ const OPEN: &str = "the first window is open";
 const HEARS: &str = "the app hears signals";
 #[cfg(unix)]
 const HANGUP: &str = "the signal SIGHUP";
-#[cfg(target_os = "macos")]
-const BY_A_PERSON: &str = "a person quits the app from outside";
 /// A name that the logs may not hold.
 const PROJECT: &str = "my-secret-game";
 
@@ -82,8 +80,6 @@ fn check() -> Checked {
     windows_can_end_it(&home)?;
     #[cfg(unix)]
     ignores_what_it_was_told_to_ignore(&home)?;
-    #[cfg(target_os = "macos")]
-    the_dock_can_end_it(&home)?;
 
     App::start(&home, "the start before the crash")?.crash()?;
     demand(home.unfinished_runs() == 1, "a crash left no trace")?;
@@ -141,25 +137,6 @@ fn ignores_what_it_was_told_to_ignore(home: &Home) -> Checked {
     let ended = wait(&mut app.0, "the end by a signal")?;
     demand(ended, "the app ended with an error after a signal")?;
     demand(home.logged(HANGUP) == 1, "no log names the signal")
-}
-
-/// Quit in the Dock is the Apple event that `terminate` sends too. A version that is ready goes in then.
-#[cfg(target_os = "macos")]
-fn the_dock_can_end_it(home: &Home) -> Checked {
-    const QUIT: &str = "ObjC.import('AppKit'); function run(words) { return \
-        $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(words[0])).terminate; }";
-    let mut app = App::start(home, "the start before Quit in the Dock")?;
-    let id = app.0.id().to_string();
-    let asked = Command::new("/usr/bin/osascript")
-        .args(["-l", "JavaScript", "-e", QUIT, &id])
-        .status()?;
-    demand(asked.success(), "the app could not be asked to quit")?;
-    let ended = wait(&mut app.0, "the end by the Dock")?;
-    demand(ended, "the app ended with an error after Quit in the Dock")?;
-    demand(
-        home.logged(BY_A_PERSON) == 1,
-        "Quit in the Dock counts as the end of a session",
-    )
 }
 
 /// Another program and the end of a session ask in their own ways.

@@ -5,6 +5,7 @@
 //! what the app wants of it. The tests use it too.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -21,7 +22,8 @@ pub(crate) struct StandIn {
     pub(crate) installed: Option<PathBuf>,
     /// Whether the version takes its place at the end.
     pub(crate) takes_its_place: bool,
-    is_seen: Mutex<bool>,
+    /// Whether a person has seen the state.
+    pub(crate) is_seen: AtomicBool,
     state: Mutex<State>,
     tell: Mutex<Option<Tell>>,
     wanted: Mutex<Vec<&'static str>>,
@@ -35,7 +37,7 @@ impl StandIn {
             is_due: false,
             installed: None,
             takes_its_place: true,
-            is_seen: Mutex::default(),
+            is_seen: AtomicBool::default(),
             state: Mutex::new(state),
             tell: Mutex::default(),
             wanted: Mutex::default(),
@@ -62,12 +64,6 @@ impl StandIn {
     /// Returns what the app wanted since the last question.
     pub(crate) fn wanted(&self) -> Vec<&'static str> {
         std::mem::take(&mut *held(&self.wanted))
-    }
-
-    /// Says whether a person has seen the state.
-    #[allow(dead_code, reason = "only the tests ask")]
-    pub(crate) fn is_seen(&self) -> bool {
-        *held(&self.is_seen)
     }
 
     fn wants(&self, what: &'static str) {
@@ -97,7 +93,7 @@ impl Updater for StandIn {
     }
 
     fn was_seen(&self) {
-        *held(&self.is_seen) = true;
+        self.is_seen.store(true, Ordering::Relaxed);
     }
 
     fn check(&self, asked: Asked, _: SystemTime) {

@@ -4,13 +4,15 @@
 //! A new version of the app: the button that tells it, the window with its changes, and the settings (Q-7).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
+use gpui_kit::http_client::FakeHttpClient;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window, px, size};
 use wrensmith::theme::{InterfaceSize, Look, set_look};
 use wrensmith::{About, CheckForUpdates, EditorSettings};
-use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
+use wrensmith_update::{Amount, Fits, Keeper, Offer, Problem, State, Step};
 
 use crate::another_folder::has;
 use crate::desk::{Desk, write};
@@ -327,9 +329,109 @@ fn a_restart_names_the_build_that_it_ends(cx: &mut TestAppContext) {
     wait_wanted(&updater, &["later"], cx);
     click("update", cx);
     wait_words("The build of herd goes on.", cx);
+    // It can also be in the window of all projects, which hears nothing of one project.
+    click("leave", cx);
+    wait_wanted(&updater, &["later"], cx);
+    act(window, "wrensmith::ShowProjects", cx);
+    let home = wait_id("home", cx);
+    cx.update_window(home, |_, window, _| window.activate_window())
+        .unwrap();
+    check(cx);
+    wait_wanted(&updater, &["check"], cx);
+    assert_eq!(wait_id(WINDOW, cx), home);
+    wait_words(
+        "Without a restart, the update is installed when you quit",
+        cx,
+    );
     write(&folder.join("go"), "").unwrap();
     wait_work("It is installed when you quit Wrensmith.", cx);
     assert!(cx.windows().contains(&window));
+}
+
+/// The look of each day would take the changes and the buttons away for a moment, and the focus for good.
+#[gpui_kit::test]
+fn the_app_does_not_ask_while_the_window_is_open(cx: &mut TestAppContext) {
+    let mut updater = StandIn::new(ready());
+    updater.is_due = true;
+    let (_desk, updater) = begin(updater, cx);
+    wait_wanted(&updater, &["check by the app"], cx);
+    click("update", cx);
+    wait_id(WINDOW, cx);
+    cx.executor().advance_clock(Duration::from_hours(3));
+    cx.run_until_parked();
+    assert_eq!(updater.wanted(), NOTHING);
+    click("leave", cx);
+    cx.executor().advance_clock(Duration::from_hours(1));
+    wait_wanted(&updater, &["check by the app"], cx);
+}
+
+/// An answer about versions would hide it, and then it could go wrong again and again.
+#[gpui_kit::test]
+fn a_version_that_did_not_take_its_place_is_told_first(cx: &mut TestAppContext) {
+    let version = "0.3.0".parse().unwrap();
+    // The start after it knows no offer.
+    let mut updater = StandIn::new(State::Failed {
+        step: Step::PutInPlace,
+        problem: Arc::new(Problem::NotInPlace(version)),
+        offer: None,
+    });
+    updater.is_due = true;
+    let (_desk, updater) = begin(updater, cx);
+    wait_words("Update failed", cx);
+    cx.executor().advance_clock(Duration::from_hours(1));
+    cx.run_until_parked();
+    assert_eq!(updater.wanted(), NOTHING);
+    assert!(!updater.is_seen.load(Ordering::Relaxed));
+    // The menu asks for new versions, and this is the first thing to know about them.
+    check(cx);
+    wait_words("The update did not work", cx);
+    assert_eq!(updater.wanted(), NOTHING);
+    assert!(updater.is_seen.load(Ordering::Relaxed));
+    click("try-again", cx);
+    wait_wanted(&updater, &["check"], cx);
+}
+
+#[gpui_kit::test]
+fn the_window_says_how_old_the_answer_is(cx: &mut TestAppContext) {
+    let (_desk, updater) = begin(StandIn::new(State::Unknown), cx);
+    check(cx);
+    let checked = SystemTime::now();
+    updater.becomes(&State::Newest { checked });
+    wait_words("Checked just now.", cx);
+    let checked = checked.checked_sub(Duration::from_mins(5)).unwrap();
+    updater.becomes(&State::Newest { checked });
+    wait_words("Checked 5 minutes ago.", cx);
+}
+
+/// The second click of a double click on "Install update" must not stop the download.
+#[gpui_kit::test]
+fn stop_stands_in_another_place_than_install(cx: &mut TestAppContext) {
+    for text in [100, 200] {
+        let mut cx = cx.new_app();
+        let cx = &mut cx;
+        let (_desk, updater) = begin(StandIn::new(offered()), cx);
+        let look_of_text = Look {
+            size: InterfaceSize::new(text),
+            ..Look::default()
+        };
+        cx.update(|cx| set_look(look_of_text, cx));
+        click("update", cx);
+        let window = wait_id("install", cx);
+        let place = |id: &'static str, cx: &mut TestAppContext| {
+            look(window, cx, |window| window.find(id).bounds()).unwrap()
+        };
+        let install = place("install", cx);
+        updater.becomes(&State::Downloading {
+            offer: Arc::new(offer()),
+            amount: Amount {
+                done: 1,
+                total: Some(2),
+            },
+        });
+        wait_id("stop-download", cx);
+        let stop = place("stop-download", cx);
+        assert!(!stop.intersects(&install), "{text}: {stop:?} {install:?}");
+    }
 }
 
 #[gpui_kit::test]
@@ -505,8 +607,21 @@ fn the_text_of_a_version_does_nothing_by_itself(cx: &mut TestAppContext) {
                              [good](https://example.com/page)"
         .to_owned();
     let (_desk, _updater) = begin(StandIn::new(State::Offered(Arc::new(offer))), cx);
+    let asked = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&asked);
+    let internet = FakeHttpClient::create(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        async { Err(std::io::Error::other("nobody is there").into()) }
+    });
+    cx.update(|cx| cx.set_http_client(internet));
     click("update", cx);
     let window = wait_id(WINDOW, cx);
+    cx.run_until_parked();
+    assert_eq!(
+        asked.load(Ordering::Relaxed),
+        0,
+        "the picture was asked for"
+    );
     assert_eq!(cx.opened_url(), None);
     let said = words(window, cx).join("\n");
     assert!(

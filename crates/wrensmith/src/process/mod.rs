@@ -7,8 +7,6 @@
 //! still work, so the app goes on and [`troubles`] says what is missing.
 
 mod asked;
-#[cfg(target_os = "macos")]
-mod asked_to_quit;
 mod end;
 mod handed;
 mod later;

@@ -255,7 +255,32 @@ pub(crate) fn is_only_on_macos(command: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::what_to_do;
+    use std::time::Instant;
+
+    use gpui_kit::{Task, TestAppContext};
+
+    use super::{or_stop, what_to_do};
+    use crate::process::tests::folders;
+    use crate::updates::ThisStart;
+
+    /// Otherwise the third good start would ask whether the person needs help.
+    #[gpui_kit::test]
+    fn a_window_sets_the_count_of_the_starts_back(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        let around = tempfile::tempdir().unwrap();
+        let folders = folders(around.path());
+        let begin = || ThisStart::begin(Some(&folders));
+        for _ in 0..3 {
+            let start = begin();
+            assert!(start.goes_on_without_help());
+            cx.update(|cx| or_stop(Task::ready(Ok(())), Instant::now(), start, cx));
+            cx.run_until_parked();
+        }
+        // Without a window it is another thing.
+        drop(begin());
+        drop(begin());
+        assert!(!begin().goes_on_without_help());
+    }
 
     #[test]
     fn a_failed_start_names_a_log_only_when_there_is_one() {

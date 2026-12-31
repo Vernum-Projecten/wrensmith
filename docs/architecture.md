@@ -434,8 +434,8 @@ settings.
   version waits for the next end, because the system gives only seconds.
 - **Restarting.** The window first names each game and build that a restart ends. When the new version cannot
   take its place, the old one starts again and says so.
-- **No window at all.** The app counts starts that showed no window. After two of them a message of the
-  system offers the page with the downloads, before the app opens anything.
+- **No window at all.** The app counts starts that showed no window. A start while another one is still
+  opening is not counted. After two of them a message of the system offers the page with the downloads, before the app opens anything.
 
 ### Opening, making and building a project
 

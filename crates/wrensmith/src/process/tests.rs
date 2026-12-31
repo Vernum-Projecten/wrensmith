@@ -15,7 +15,7 @@ use wrensmith_project::layout::LayoutOwner;
 use wrensmith_project::{Build, Folders, ProjectRoot};
 
 use super::end::{fail, quit};
-use super::{AlreadyOpen, Beginning, begin};
+use super::{AlreadyOpen, Beginning, begin, begin_when};
 use crate::MainWindow;
 use crate::messages::Topic;
 use crate::messages::tests::{click, open_topics, words_of};
@@ -128,9 +128,8 @@ fn only_the_first_start_is_counted() {
     };
     let first = start();
     assert!(matches!(first, Beginning::First(_)));
-    for _ in 0..2 {
-        assert!(matches!(start(), Beginning::HandedOver));
-    }
+    // Nothing takes over here, because the interface of the first one does not run.
+    assert!(matches!(start(), Beginning::AlreadyOpen(_)));
     assert_eq!(counted, 1);
     drop(first);
     // Who looks for another version leaves the place to the next start.

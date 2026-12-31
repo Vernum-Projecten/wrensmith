@@ -554,6 +554,10 @@ impl UpdateWindow {
                 .children((count > 0).then(|| {
                     text("on-quit", Text::new("updates.ready.or_on_quit")).text_color(muted)
                 }))
+                .children(cfg!(target_os = "macos").then(|| {
+                    let words = Text::new("updates.ready.not_from_the_dock");
+                    text("not-from-the-dock", words).text_color(muted)
+                }))
                 .children(newer.map(|says| text("newer", says).text_color(muted)));
         let leave = if count > 0 {
             self.later()

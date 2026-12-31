@@ -10,6 +10,10 @@ use wrensmith_update::{Offer, Version};
 /// So many bytes of text are shown for all versions together. More would hold the window for a moment.
 const MOST: usize = 64 * 1024;
 
+/// A line has no more bytes than this. The time for one line grows with the square of its length, such as for quotes
+/// inside quotes.
+const LONGEST_LINE: usize = 2 * 1024;
+
 pub(super) struct Notes {
     /// The newest version first.
     pub(super) all: Vec<Note>,
@@ -53,8 +57,16 @@ impl Notes {
     }
 }
 
-/// Returns the whole lines at the start that fit.
+/// Returns the whole lines at the start that fit, up to one that is too long.
 fn start_of(text: &str, room: usize) -> &str {
+    let mut end = 0;
+    for line in text.split_inclusive('\n') {
+        if line.len() > LONGEST_LINE {
+            break;
+        }
+        end += line.len();
+    }
+    let text = text.get(..end).unwrap_or_default();
     if text.len() <= room {
         return text;
     }
@@ -113,8 +125,9 @@ mod tests {
             text.len()
         );
         assert!(text.ends_with("alles."));
-        // One line without an end shows nothing of it.
-        let shown = notes(&[&"x".repeat(MOST + 1)]);
-        assert!(shown.are_cut && shown.all.is_empty());
+        // A line that is too long is not shown, and nothing after it.
+        let shown = notes(&[&format!("first\n{}\nlast\n", ">".repeat(LONGEST_LINE + 1))]);
+        assert!(shown.are_cut);
+        assert_eq!(shown.all[0].text, "first\n");
     }
 }

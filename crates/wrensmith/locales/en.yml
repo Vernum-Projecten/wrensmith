@@ -564,6 +564,8 @@ updates:
     on_quit: "It is installed when you quit Wrensmith."
     # Below the names of what still runs.
     or_on_quit: "Without a restart, the update is installed when you quit Wrensmith."
+    # Behind both of them on macOS, where the app cannot tell this from the end of a session.
+    not_from_the_dock: "After Quit in the Dock it waits for the next time."
     running:
       one: "Ready. One thing is still running:"
       other: "Ready. %{count} things are still running:"

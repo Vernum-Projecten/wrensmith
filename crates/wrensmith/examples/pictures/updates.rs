@@ -76,6 +76,9 @@ pub(crate) fn draw_all(to: &Path) -> Made {
         scene.cx.update(|cx| cx.dispatch_action(&CheckForUpdates));
         scene.wait_for("update-window")?;
         scene.draw(&format!("update-{name}"), to)?;
+        if matches!(name, "new" | "on-quit") {
+            scene.draw_strong(&format!("update-{name}"), to)?;
+        }
     }
     running(to)?;
     playing(to)?;

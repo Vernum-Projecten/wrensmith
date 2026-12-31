@@ -541,7 +541,9 @@ A new version of the app, and what changed since yours. The green button at the 
 
 ![Update screen: a new version, with the changes of each version since yours, and buttons to install it, to wait or to skip it](update.jpg)
 
-The button and the window show the download. You can go on working, and stop it.
+Notes that are very long end with "There is more to read about these versions on the website." and the link "All releases". While the pointer rests on a link in the notes, its tip shows the address.
+
+The button and the window show the download. You can go on working, and stop it. "Stop" stands at the start, so that a double click on "Install update" does not hit it.
 
 ![Update screen while it downloads: 31 of 48 MB, with a button to stop](update-loading.jpg)
 
@@ -561,6 +563,8 @@ Every other copy is updated where it came from, such as in a package manager. Th
 
 ![Update screen without a new version: you have the newest version, checked just now, with a link to all releases](update-newest.jpg)
 
+While the window stays open, it says how old the answer is: "Wrensmith 0.2.0. Checked 5 minutes ago." The look of each day waits until the window is closed.
+
 When there is a new version and no download of it for this system, nothing is wrong. The screen looks the same then, with "No new version for this computer" and below it "You have 0.2.0. Wrensmith tells you when there is a new one." The second sentence is there only while the app looks by itself.
 
 After the download the app checks the new version and starts it once. Nobody knows how long that takes, so the bar only moves.
@@ -571,7 +575,9 @@ A version that is ready goes in when you quit, or at once when you restart.
 
 ![Update screen when nothing runs: it is installed when you quit Wrensmith, with buttons to skip this version, to close or to restart now](update-on-quit.jpg)
 
-A game or a build that a restart ends has its name there.
+macOS does not tell the app whether Quit in the Dock or the end of a session ends it, so nothing goes in then. There the window also says "After Quit in the Dock it waits for the next time."
+
+A game or a build that a restart ends has its name there. Below it stands "Without a restart, the update is installed when you quit Wrensmith."
 
 ![Update screen when the game runs: one thing is still running, with buttons to skip this version, to wait or to end it and restart](update-running.jpg)
 
