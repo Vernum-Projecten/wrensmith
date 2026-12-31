@@ -38,22 +38,23 @@ done
 # It looks at the project first, and a click counts only when a person could read the question.
 sleep 15
 picture question
-# The focus stands on "Cancel". Behind it come "Open without trust" and "Trust".
+# The focus stands on "Cancel". Behind it come "Open without trust" and "Trust and build".
 press "$window" Tab Tab Return
 sleep 15
 picture trusted
 window="$(xdotool search --onlyvisible --class wrensmith | tail -1)"
 known="$(windows)"
-press "$window" F5
 game=""
 for minute in $(seq 40); do
+  # The key does nothing until the first build is done.
+  press "$window" F5
   for _ in $(seq 30); do
     kill -0 "$app" 2> /dev/null || fail "the app ended while it built the game"
     game="$(comm -13 <(echo "$known") <(windows) | head -1)"
     [[ -n "$game" ]] && break 2
     sleep 2
   done
-  echo "the game is being built, minute $minute"
+  echo "no game yet, minute $minute"
   picture building
 done
 [[ -n "$game" ]] || fail "the game has no window after 40 minutes"
