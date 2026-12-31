@@ -1473,6 +1473,12 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
+- Windows 10 ended with build 19045, and Windows 11 began with 22000. So the app can name the system
+  behind a number. A Windows Server has builds of its own. Read on 2026-12-31.
+  <https://learn.microsoft.com/en-us/windows/release-health/release-information>
+  <https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information>
+- `PRETTY_NAME` in `os-release` is the name of a Linux for people, and a system can leave it out.
+  Read on 2026-12-31. <https://www.freedesktop.org/software/systemd/man/latest/os-release.html>
 - We used `gpui-updater-core` until 2026-12-31 (ADR 0047). Version 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
   signature. Signatures are optional until they are required in its settings. It has one call with
@@ -1600,6 +1606,39 @@ Read on 30 December 2026.
 - Apple: Settings in the app menu opens a settings window, with its buttons to minimize and
   maximize dimmed.
   <https://developer.apple.com/design/human-interface-guidelines/settings>
+
+### What a screen reader says in a terminal
+
+Read on 2026-12-31. The source of each program is that of its main branch on that day.
+
+| Terminal | How it finds what is new | Typed text | Pasted text |
+| --- | --- | --- | --- |
+| [xterm.js](https://github.com/xtermjs/xterm.js/blob/master/src/browser/AccessibilityManager.ts), in VS Code | Each sign that the program writes, up to 20 lines | Left out while the output equals the keys | Said |
+| [Windows Terminal](https://github.com/microsoft/terminal/blob/main/src/cascadia/TerminalControl/TermControlAutomationPeer.cpp) | Each text that the program writes | Left out while the output equals the keys | Said |
+| [Alacritty](https://github.com/alacritty/alacritty/issues/5933) | Has no support for screen readers | | |
+
+- We compare the screen with the one before, as NVDA does for a terminal that it knows. A tool that draws
+  its screen again and again would otherwise be read out each time.
+  <https://github.com/nvaccess/nvda/blob/master/source/NVDAObjects/behaviors.py>
+- GPUI has no live region of its own. `LiveRegion` of GPUI Kit has one. The same text again is silent there, and a
+  new ID is said again. <https://gpui-kit.com/docs/accessibility/>
+- AccessKit makes an announcement of it on macOS and Linux, and the event `LiveRegionChanged` on Windows. Read in
+  the source of `accesskit_macos` 0.27.3, `accesskit_atspi_common` 0.21.2 and `accesskit_windows` 0.35.3.
+- `zeroize` 1.9.2 wipes memory. A text that grows leaves its old bytes behind, so we move it ourselves.
+  <https://docs.rs/zeroize/1.9.2/zeroize/>
+
+Heard at GitHub, from the logs of the real programs. Nobody listened to VoiceOver or Narrator yet.
+
+- **Orca** 46.1 on Ubuntu 24.04 and the one of Ubuntu 26.04 say what is new in a focused terminal by themselves.
+  With an announcement they say it twice.
+  <https://gitlab.gnome.org/GNOME/orca/-/blob/main/src/orca/scripts/terminal/script.py>
+- AccessKit compares the whole text from both ends. So a screen that scrolls is new from its first line, and Orca
+  reads all of it.
+- **NVDA** 2026.3.3 says our announcements. It does not say typed keys with its default setting "Only in edit
+  controls", because AccessKit reports the role `Terminal` as read-only. With the role of a text field it said
+  a hidden word letter by letter. So we keep the role of a terminal. With its setting "Always" it says typed
+  keys in our terminal too, and a hidden word with them.
+  <https://github.com/nvaccess/nvda/blob/release-2026.3.3/source/speech/speech.py>
 
 ## Languages
 

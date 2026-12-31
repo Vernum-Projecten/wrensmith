@@ -26,6 +26,16 @@ jobs:
       contents: read
     uses: ./.github/workflows/ubuntu-packages.yml
 
+  # All checks of a pull request. `main` skips those that a pull request passed with the same files, and this
+  # saves the builds again that GitHub removed.
+  checks:
+    name: checks
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+
   release:
     name: release (${{ matrix.os }})
     strategy:
@@ -309,7 +319,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [packages, release, random, templates, disks, versions, told, appimage]
+    needs: [packages, checks, release, random, templates, disks, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
