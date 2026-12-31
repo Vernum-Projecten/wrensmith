@@ -17,7 +17,8 @@ use crate::support::{Answer, World, asked, differences, quiet, times_are_coarse}
 /// Makes a disk, and notes for the helpers of the tests that its times are coarse.
 fn make_disk(kind: Kind, image: &Path, at: &Path) -> Result<Disk, Box<dyn std::error::Error>> {
     times_are_coarse();
-    Disk::make(kind, image, at)
+    // FAT32 on Windows needs more than 32.
+    Disk::make(kind, 40, image, at)
 }
 
 /// A project on a disk of this kind. Everything else of the test lies there too.
