@@ -9,11 +9,12 @@ use std::time::{Duration, Instant};
 
 use wrensmith_link::app::AskError;
 use wrensmith_link::message::{
-    AnswerFileChange, CloseProject, CloseScene, EditScene, FileAnswer, ForgetWork, LoadScene,
-    OpenProject, PathInProject, ProjectFolder, Redo, Refusal, SaveScene, SceneAuthor, SceneCommand,
-    SceneEdit, SceneFile, ThingNumber, Undo, UnsavedEdits,
+    AnswerFileChange, CloseProject, CloseScene, EditScene, FileAnswer, FolderFound, ForgetWork,
+    LoadScene, OpenProject, PathInProject, ProjectFolder, Redo, Refusal, SaveScene, SceneAuthor,
+    SceneCommand, SceneEdit, SceneFile, ThingNumber, Undo, UnsavedEdits,
 };
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 use wrensmith_scene::file::Recovery;
 
 use super::finish;
@@ -267,7 +268,19 @@ fn kept_edits_that_cannot_be_read_are_told() -> Outcome {
     size(&mut desk, "2")?;
     finish(desk.app.world_mut());
     drop(desk);
-    let [file] = &Recovery::left_behind(&room.work())?[..] else {
+    // The end of an engine waits a moment for a slow disk, and the thread that writes goes on.
+    let start = Instant::now();
+    let files = loop {
+        let files = Recovery::left_behind(&room.work())?;
+        if !files.is_empty() {
+            break files;
+        }
+        if start.elapsed() > LONG {
+            return Err("no file".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let [file] = &files[..] else {
         return Err("one file".into());
     };
     let kept = fs::read(file)?;
@@ -443,7 +456,9 @@ fn closing_never_loses_an_edit_that_nobody_threw_away() -> Outcome {
     }
     let folder = room.file();
     let folder = folder.ancestors().nth(2).ok_or("a folder")?;
-    let folder = ProjectFolder::from(&ProjectRoot::open(folder)?);
+    let folder = ProjectRoot::open(folder)?;
+    let mark = FolderMark::of(folder.folder(), false).ok_or("a folder without a mark")?;
+    let folder = ProjectFolder::new(folder.folder(), mark)?;
     let open = |unsaved| OpenProject {
         folder: folder.clone(),
         unsaved,
@@ -528,5 +543,66 @@ fn a_crash_right_after_a_save_brings_nothing_older_back() -> Outcome {
     );
     desk.ask(Undo { scene: scene() })?;
     assert_eq!(desk.text(), door(2), "the list of undo came back too");
+    Ok(())
+}
+
+/// The folder that the person trusted is moved away, and another one stands in its place.
+#[test]
+fn another_folder_in_the_place_is_neither_read_nor_written() -> Outcome {
+    let room = Room::with(TEXT)?;
+    let mut desk = room.start()?;
+    size(&mut desk, "2")?;
+    let file = room.file();
+    let game = file.ancestors().nth(2).ok_or("a folder")?;
+    let ours = game.with_file_name("ours");
+    let b = PathInProject::try_from("assets/b.bsn".to_owned())?;
+    let other = "#Other\nvillage::Size(7)\n";
+    desk.changes();
+    std::fs::rename(game, &ours)?;
+    desk.wait("a look at the file", |state| {
+        state.file == SceneFile::Unknown
+    })?;
+    let away = Err(AskError::Refused(Refusal::FolderAway));
+    assert_eq!(desk.ask(SaveScene { scene: scene() }).map(drop), away);
+    assert_eq!(desk.found(), [FolderFound::Nothing], "told once");
+    std::fs::create_dir_all(game.join("assets"))?;
+    room.write(other)?;
+    std::fs::write(game.join("assets/b.bsn"), other)?;
+    let refused = |answer: Result<(), AskError>| {
+        assert_eq!(answer, Err(AskError::Refused(Refusal::NotTheTrustedFolder)));
+    };
+    refused(desk.ask(SaveScene { scene: scene() }).map(drop));
+    refused(desk.ask(LoadScene { scene: b }).map(drop));
+    assert_eq!(desk.found(), [FolderFound::Another]);
+    assert_eq!(desk.state()?.file, SceneFile::Unknown);
+    assert_eq!(room.read()?, other);
+    assert_eq!(desk.text(), door(2), "the edits are still there");
+    wait_for_kept(&mut desk, &room, 1)?;
+
+    std::fs::rename(game, game.with_file_name("other"))?;
+    std::fs::rename(&ours, game)?;
+    desk.wait("the trusted folder", |state| state.file == SceneFile::Known)?;
+    desk.ask(SaveScene { scene: scene() })?;
+    assert_eq!(room.read()?, door(2));
+    Ok(())
+}
+
+#[test]
+fn a_project_opens_only_with_the_mark_of_its_folder() -> Outcome {
+    let room = Room::with(TEXT)?;
+    let mut desk = room.start()?;
+    let file = room.file();
+    let game = file.ancestors().nth(2).ok_or("a folder")?.canonicalize()?;
+    let mark = FolderMark::of(&game, false).ok_or("a folder without a mark")?;
+    std::fs::rename(&game, game.with_file_name("ours"))?;
+    std::fs::create_dir_all(game.join("assets"))?;
+    room.write(TEXT)?;
+    let opened = desk.ask(OpenProject {
+        folder: ProjectFolder::new(&*game, mark)?,
+        unsaved: UnsavedEdits::Keep,
+    });
+    assert_eq!(opened, Err(AskError::Refused(Refusal::NotTheTrustedFolder)));
+    let loaded = desk.ask(LoadScene { scene: scene() });
+    assert_eq!(loaded, Err(AskError::Refused(Refusal::NoProject)));
     Ok(())
 }

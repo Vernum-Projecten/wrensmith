@@ -2,17 +2,23 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
+use crate::folder::OpenFolder;
+use crate::mark::FolderMark;
 use crate::nearby::leads_to_another_computer;
 use crate::readable::{self, without};
+use crate::trusted::{self, About, Trusted, WrongFolder};
 
 /// The folder of a project, with every symbolic link in it resolved.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ProjectRoot {
     folder: PathBuf,
     opened: PathBuf,
+    trusted: Option<Arc<Trusted>>,
 }
 
 /// A place inside a project, which may not exist yet.
@@ -23,6 +29,7 @@ pub struct ProjectRoot {
 pub struct ProjectPath {
     absolute: PathBuf,
     relative: PathBuf,
+    trusted: Option<Arc<Trusted>>,
 }
 
 /// A reason why a path was refused.
@@ -71,10 +78,39 @@ impl ProjectRoot {
             Ok(Self {
                 folder,
                 opened: asked.to_owned(),
+                trusted: None,
             })
         } else {
             Err(PathError::NotAFolder(asked.to_owned()))
         }
+    }
+
+    /// Returns the project with the mark of the folder that a person trusted.
+    ///
+    /// Its files are opened from that folder only. When another one takes its place, opening and saving fail
+    /// with [`WrongFolder`](crate::WrongFolder).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder is away or is another one already.
+    pub fn trusted(mut self, mark: FolderMark) -> Result<Self, PathError> {
+        let trusted = Trusted::new(self.folder.clone(), mark);
+        let entered = trusted.enter();
+        entered.map_err(|source| PathError::Root {
+            folder: self.opened.clone(),
+            source,
+        })?;
+        self.trusted = Some(Arc::new(trusted));
+        Ok(self)
+    }
+
+    /// Returns what stood in the place of the trusted folder since the last call, also when it is back.
+    ///
+    /// Opening and saving a file note it, on any thread. All copies of this project share it.
+    #[must_use]
+    pub fn take_seen(&self) -> Vec<WrongFolder> {
+        let trusted = self.trusted.as_ref();
+        trusted.map_or_else(Vec::new, |trusted| trusted.take_seen())
     }
 
     /// Returns the folder itself.
@@ -86,13 +122,15 @@ impl ProjectRoot {
     /// Returns the folder as a person writes it, to store it in a file.
     ///
     /// A name that is no Unicode loses the parts that no text can hold.
-    pub(crate) fn readable(&self) -> String {
+    #[must_use]
+    pub fn readable(&self) -> String {
         let folder = self.folder.to_string_lossy();
         without(&folder).unwrap_or_else(|| folder.into_owned())
     }
 
     /// Returns the exact name when [`ProjectRoot::readable`] loses a part of it.
-    pub(crate) fn unreadable(&self) -> Option<&[u8]> {
+    #[must_use]
+    pub fn unreadable(&self) -> Option<&[u8]> {
         let name = self.folder.as_os_str();
         name.to_str().is_none().then_some(name.as_encoded_bytes())
     }
@@ -110,6 +148,20 @@ impl ProjectRoot {
     /// [`PathError::Lookup`] when the system cannot answer.
     pub fn resolve(&self, path: impl AsRef<Path>) -> Result<ProjectPath, PathError> {
         let asked = path.as_ref();
+        self.look_up(asked).map_err(|error| {
+            // In another folder nearly everything is missing, and that would hide the real reason.
+            let entered = self.trusted.as_ref().map(|trusted| trusted.enter());
+            match entered {
+                Some(Err(source)) if WrongFolder::of(&source).is_some() => PathError::Lookup {
+                    path: asked.to_owned(),
+                    source,
+                },
+                _ => error,
+            }
+        })
+    }
+
+    fn look_up(&self, asked: &Path) -> Result<ProjectPath, PathError> {
         let outside = || PathError::Outside(asked.to_owned());
         let inside = asked
             .strip_prefix(&self.folder)
@@ -131,6 +183,7 @@ impl ProjectRoot {
             Ok(relative) => Ok(ProjectPath {
                 relative: relative.to_owned(),
                 absolute,
+                trusted: self.trusted.clone(),
             }),
             // NOTE: the error only repeats that the prefix differs.
             Err(_) => Err(outside()),
@@ -166,6 +219,65 @@ impl ProjectPath {
     #[must_use]
     pub fn absolute(&self) -> &Path {
         &self.absolute
+    }
+
+    /// Opens the file to read it, from the trusted folder when the project has a mark.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered, [`io::ErrorKind::IsADirectory`] for a folder,
+    /// [`io::ErrorKind::InvalidInput`] for something else that is no file, and
+    /// [`WrongFolder`](crate::WrongFolder) when the trusted folder is not in its place.
+    pub fn open(&self) -> io::Result<File> {
+        let Some(trusted) = &self.trusted else {
+            let open = || trusted::open_path(&self.absolute);
+            return trusted::open_file(|| self.about(), open);
+        };
+        let folder = trusted.enter()?;
+        let look = || Ok((&folder.metadata(&self.relative)?).into());
+        let open = || folder.open_with(&self.relative, &trusted::reading());
+        trusted::open_file(look, || Ok(open()?.into_std()))
+    }
+
+    /// Asks the system what stands there, without opening it.
+    ///
+    /// # Errors
+    ///
+    /// Returns what the system answered, and [`WrongFolder`](crate::WrongFolder) when the trusted folder is
+    /// not in its place.
+    pub fn about(&self) -> io::Result<About> {
+        match &self.trusted {
+            Some(trusted) => {
+                let found = trusted.enter()?.metadata(&self.relative)?;
+                Ok((&found).into())
+            }
+            None => Ok((&self.absolute.metadata()?).into()),
+        }
+    }
+
+    /// Returns the names in this folder of the project.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::about`].
+    pub fn names(&self) -> io::Result<Vec<OsString>> {
+        if let Some(trusted) = &self.trusted {
+            return trusted.enter()?.open_folder(&self.relative)?.names();
+        }
+        let entries = self.absolute.read_dir()?;
+        Ok(entries.flatten().map(|entry| entry.file_name()).collect())
+    }
+
+    /// Opens the trusted folder for a save in it. Returns nothing when the project has no mark.
+    ///
+    /// On Windows nobody can move the folder while this is open, so keep it for one save only.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::about`].
+    pub fn enter_to_write(&self) -> io::Result<Option<OpenFolder>> {
+        let trusted = self.trusted.as_ref();
+        trusted.map(|trusted| trusted.enter()).transpose()
     }
 
     /// Returns the path from the project folder, as this system writes it.

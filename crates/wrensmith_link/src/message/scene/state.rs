@@ -52,6 +52,9 @@ pub enum FileAnswer {
 pub struct SceneState {
     /// A number that changes with every change of the scene or its list of undo.
     pub revision: u64,
+    /// How many things it has, with those inside others.
+    #[serde(default)]
+    pub things: u32,
     /// Whether it has edits that its file does not have. Undo back to the last save ends that.
     pub is_unsaved: bool,
     /// The step that [`Undo`](super::Undo) would take back.
@@ -73,6 +76,7 @@ impl SceneState {
     pub const fn new(revision: u64) -> Self {
         Self {
             revision,
+            things: 0,
             is_unsaved: false,
             undo: None,
             redo: None,

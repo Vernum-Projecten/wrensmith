@@ -24,7 +24,7 @@ use crate::desk::{Desk, write};
 use crate::person::*;
 
 /// Makes a computer with this engine and a game with these scenes.
-fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
+pub(crate) fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
     let mut desk = new_desk();
     let stand_in = Path::new(env!("CARGO_BIN_EXE_wrensmith_stand_in"));
     desk.has_engine(stand_in, stand_in).unwrap();
@@ -35,14 +35,14 @@ fn prepare(scenes: &[&str]) -> (Desk, PathBuf) {
     (desk, folder)
 }
 
-fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
+pub(crate) fn open_and_trust(folder: &Path, cx: &mut TestAppContext) -> AnyWindowHandle {
     open_folder(folder, cx);
     click("trust", cx);
     wait_id("project", cx)
 }
 
 /// Returns the numbers of the processes that were the engine.
-fn starts(desk: &Desk) -> Vec<u32> {
+pub(crate) fn starts(desk: &Desk) -> Vec<u32> {
     let text = fs::read_to_string(desk.path("programs/starts")).unwrap_or_default();
     text.lines().map(|line| line.parse().unwrap()).collect()
 }
@@ -65,7 +65,7 @@ fn end(number: u32) {
 }
 
 /// Opens a scene of the list with the mouse.
-fn choose(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(crate) fn choose(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
     wait_words(name, cx);
     let row = look(window, cx, |window| {
         let rows = window.find_all_by_role(Role::ListItem);
@@ -77,7 +77,7 @@ fn choose(name: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
 }
 
 /// Whether a picture of this scene is in the window, with nothing over it.
-fn draws(name: &str) -> impl Fn(&Window) -> bool {
+pub(crate) fn draws(name: &str) -> impl Fn(&Window) -> bool {
     let label = format!("3D view of {name}");
     move |window| {
         let views = window.find_all("view");

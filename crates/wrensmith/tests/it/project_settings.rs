@@ -66,6 +66,58 @@ fn trust(name: &str, cx: &mut TestAppContext) -> AnyWindowHandle {
     window
 }
 
+/// A later start opens its project in the app that runs (DSK-14).
+///
+/// Only a person can see that a new window comes to the front, because the windows of a test do not.
+#[gpui_kit::test]
+fn a_later_start_opens_its_project_and_brings_an_open_one_forward(cx: &mut TestAppContext) {
+    let in_front = |cx: &mut TestAppContext| cx.update(|cx| cx.active_window());
+    let desk = new_desk();
+    let (first, second) = (game(&desk, "first", ""), game(&desk, "second", ""));
+    start(&desk, cx);
+    open_folder(&first, cx);
+    let first_window = trust("first", cx);
+
+    start_again(&desk, &second, cx);
+    let second_window = trust("second", cx);
+    assert_ne!(first_window, second_window);
+    let windows = cx.windows();
+    assert!(windows.contains(&first_window), "the first one stays open");
+
+    // A project that is open gets no second window, and no question.
+    // The second one is in front now.
+    for (folder, window) in [(&first, first_window), (&second, second_window)] {
+        start_again(&desk, folder, cx);
+        wait_so("the window of the project in front", cx, |cx| {
+            in_front(cx) == Some(window)
+        });
+        assert_eq!(cx.windows(), windows);
+    }
+    cx.quit();
+}
+
+/// Nothing that a person opens goes away, whatever they answer about the one before it (DSK-14).
+#[gpui_kit::test]
+fn folders_that_come_during_a_question_wait_for_it(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let games = ["first", "second", "third"].map(|name| game(&desk, name, ""));
+    start(&desk, cx);
+    open_folder(&games[0], cx);
+    wait_id("trust", cx);
+    start_again(&desk, &games[1], cx);
+    wait_words("“second” comes after this one.", cx);
+    start_again(&desk, &games[2], cx);
+    wait_words("2 more folders come after this one, first “second”.", cx);
+    // Leaving the first one leaves only that one.
+    click("cancel", cx);
+    wait_words("Do you trust “second”?", cx);
+    assert!(window_of("first", cx).is_none());
+    trust("second", cx);
+    wait_words("Do you trust “third”?", cx);
+    trust("third", cx);
+    cx.quit();
+}
+
 /// All windows have the look of the person, whatever project they show. The app does not even read
 /// what a project says, because no setting can stand there yet.
 #[gpui_kit::test]

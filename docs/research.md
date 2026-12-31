@@ -35,6 +35,62 @@ examples, and the crates named here. Nothing was run.
 - Rendering: atmosphere, volumetric fog, bloom, reflections, decals, lightmaps, and an
   experimental ray traced light called Solari.
 
+### The tools of a 3D view
+
+Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran what is used, on macOS.
+
+| Part of Bevy | Used | Why |
+| --- | --- | --- |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
+| `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
+| `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
+| `MeshPickingPlugin` | `MeshRayCast` of it | The plugin looks at each move of the pointer. We look at a click, and need everything behind too |
+| `TransformGizmoPlugin` | Yes | On a helper, because it writes to one thing and knows no undo |
+| `TransformGizmoRenderPlugin` | Without its material | It gives the handles `StandardMaterial` with `unlit`, which brings the whole arithmetic of the light too. `tools/colours.rs` gives them ours, with the colours of the design |
+| `WireframePlugin` | Yes | Where the graphics card can do it. `ViewState` says so |
+| Lights of `bevy_light::gizmos` | For what a light reaches | Only when it is selected alone. The lines of several fill the view |
+| `ShowFrustumGizmo` | No | They go to the farthest place, which is a kilometre as a rule |
+| `InfiniteGridPlugin` | Its shader | The crate brings sound and Bevy UI |
+| `FullscreenMaterial` | For the line around the selection | Bevy has none |
+| `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
+| `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+The grey ring and the grey circle of the handles turn around the line of sight and move along the
+plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
+turns only what holds them. So they lie flat, while `transform_gizmo_hover` looks for the pointer on a ring
+that faces the camera. The
+[main branch](https://github.com/bevyengine/bevy/blob/dcba42879860faf8513a4b53c1cc2b8b04567c04/crates/bevy_gizmos_render/src/transform_gizmo_render.rs)
+of 30 December 2026 does the same. No issue or pull request about it was found that day, and the open
+[#27285](https://github.com/bevyengine/bevy/pull/27285) is about things inside others. `tools/handles.rs`
+turns them.
+
+`transform_gizmo_drag` asks `Window::cursor_position`, which has no place outside the window. So a drag
+stands still there, and `tools/outside.rs` goes on with it. It uses the arithmetic that Bevy makes public,
+and a test compares both inside the view.
+
+Counted with `the_first_time_of_each_tool` in a scene of two cubes, on macOS. Opening it made 46
+pipelines, the first click on a model 4 and the first handle 2. Now the click makes at most one, for a
+mesh with other parts than the sample of `show/sample.rs`, and a handle none. The sample is drawn right
+after the first whole picture of the scene.
+
+On 30 December 2026 on `windows-latest`, which draws with the processor (FXC, a debug build), the first
+handle came after 8.4 s: 1.7 s to make its pipeline and 6.5 s to draw with it for the first time. With our
+small material the first runs gave 1.2 s, and two more with the dark edge around the handles 1.4 s. The
+test waits four times as long as the first picture took, so its numbers above 5 s are five times those
+(42, 6.2 and 7.0 s). The computers differ too: the old code opened the same scene in 17.4 and 20.9 s on
+one of them, and the new code in 25.8 s there and in 22.4 and 22.5 s in the last two runs.
+
+The edges of the triangles still make 1 pipeline when they are first asked for. A straight view makes 5
+and comes after 2.2 s there. That is known and Bevy's own: it makes each material anew for a lens without
+depth, also the light of the scene.
+
+The directions X, Y and Z are `#df2a2a`, `#4ade80` and `#3072f0`. The arrows in the design had `#ef4444`,
+`#4ade80` and `#3b82f6`. Worked out with the numbers of
+[Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113), red and green of those are
+15.1 apart (OKLab, times 100) without the cones for green, and green and blue 17.3 without those for blue.
+Ours are at least 20 apart for everybody, which `everybody_can_tell_the_axes_apart` checks.
+
 ### Bevy without a window
 
 Read on 30 December 2026 in the source of Bevy 0.20.1 and wgpu 30.0.2, and in the examples
@@ -1343,7 +1399,17 @@ Read on 30 December 2026.
   A licence that it does not know stops the build of the site.
 - `cargo deny` checks the same licences and writes no texts, so it cannot replace this.
 - [Packaging](https://gpui-kit.com/docs/packaging/) of GPUI Kit asks for the notices in each
-  package. It names no tool. The installers can make their file with the same `about.toml`.
+  package. It names no tool. `scripts/licences.sh` makes one folder, and the site and every package take
+  it as it is.
+- It misses the library of Rust, which is in every program. Rust writes a page for it,
+  `share/doc/rust/COPYRIGHT-library.html` in the toolchain.
+- The AppImage holds `libxkbcommon` 1.6.0, `libxkbcommon-x11` and `libxcb-xkb` 1.15 of Ubuntu 24.04.
+  The texts are the `copyright` files of those packages, and `packaging/linux/package.sh` compares them.
+- The [runtime of AppImage](https://github.com/AppImage/type2-runtime/blob/20251108/LICENSE) 20251108
+  holds libfuse 3.15.0 (LGPL 2.1), squashfuse 0.5.2, musl, Zstandard, zlib and mimalloc. Its own list
+  leaves mimalloc out, and its `Makefile` names it.
+- `codesign --test-requirement` proves the certificate of Apple, the team and the ticket of the notary.
+  <https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements>
 - GPUI Kit 1.2.0 gives a right click on a tab to nobody (`dock/tab_panel.rs`). An element of our own
   in the tab would hear it, and then the tab has no name for a screen reader. So the button beside
   the tabs has that menu.
@@ -1362,22 +1428,108 @@ Read on 29 December 2026. The owner supplied the text of Blender's licence page.
 
 ## Updates
 
-Read on 2026-12-29 for ADR 0030.
+Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
 
 - GPUI Kit has no updater. Its page explains who should install what: a bundle-aware
   updater on macOS, the installer on Windows, and the package manager for a `.deb`.
   <https://gpui-kit.com/docs/auto-update/>
-- `gpui-updater-core` 0.5.0 (2026-12-29, MIT or Apache-2.0) checks minisign signatures of
+- `gpui-updater-core` 0.5.3 (2026-12-30, MIT or Apache-2.0) checks minisign signatures of
   the download and the version file, the end date of that file, and the version inside the
-  signature. It forbids unsafe code. Signatures are optional until they are required in its
-  settings. <https://github.com/AprilNEA/gpui-updater>
+  signature. Signatures are optional until they are required in its settings. It has one call with
+  `unsafe`, on Windows. AprilNEA made 83 of its changes, and a second person several repairs.
+  <https://github.com/AprilNEA/gpui-updater>
+  When it is asked for a check of the app inside a package, it opens the `.dmg` with `hdiutil` and has no
+  limit for the time.
+- `hdiutil attach` leaves `diskimages-helper` behind, which holds the image. When that one is ended, the
+  files of the image are gone. An image that is open already fails with "Resource busy". On 2026-12-30 a
+  few helpers hung for more than an hour on macOS 27.2, and each new `hdiutil attach` waited for minutes.
+- `tar` 0.4.47 (MIT or Apache-2.0, begun by Alex Crichton, now kept by the `composefs` project) and `flate2` 1.2.0 (MIT or
+  Apache-2.0, the `rust-lang` project, already in the app through pictures) unpack the update on macOS.
+  <https://docs.rs/tar/0.4.47/tar/> <https://docs.rs/flate2/1.2.0/flate2/>
+- `ureq` 3.6.1 (MIT or Apache-2.0, Martin Algesten) fetches the file about versions. The library brings
+  it anyway, and has no reader that says which system a package needs.
+  <https://docs.rs/ureq/3.6.1/ureq/>
+- `minisign` 0.11.0 (MIT, Frank Denis) makes the keys and signatures of the tests. Its usual kind of key is
+  SLH-DSA now, and `minisign-verify` 0.2.5 in the updater only reads Ed25519. So our keys are made as
+  Ed25519.
+  <https://docs.rs/minisign/0.11.0/minisign/>
 - `cargo-packager-updater` 0.2.3 (2025-07-21) checks the download with a minisign key, and
   takes the version from a JSON file without a signature.
   [Source](https://docs.rs/crate/cargo-packager-updater/0.2.3/source/src/lib.rs)
-- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files.
+- `cargo-packager` 0.11.8 (2025-11-27) makes `.dmg`, `.deb`, AppImage, NSIS and MSI files. Its MSI is
+  for all users (`ALLUSERS = 1`), and it fetches three tools for the AppImage without a hash.
   <https://github.com/crabnebula-dev/cargo-packager>
 - Velopack 1.2.161 (2026-09-29) checks the size and hash of a download.
   [Source](https://raw.githubusercontent.com/velopack/velopack/1.2.161/src/lib-rust/src/manager.rs)
+- The real programs, built on 2026-12-30 for release: the app is 33 MB on macOS and 57 MB on Linux,
+  and the engine 81 MB, 91 MB and 99 MB on macOS, Windows and Linux. Packed they are 41 to 61 MB.
+  - macOS: they use only libraries of the system.
+  - Windows: both need `VCRUNTIME140.dll`, which is not part of Windows.
+  - Linux, first built on Ubuntu 22.04: glibc 2.35, `libxcb1`, `libxkbcommon0` and `libxkbcommon-x11-0`.
+    Vulkan is loaded while the app runs, so `dpkg-shlibdeps` does not name it.
+- The oldest Linux is one with glibc 2.39, read in the package lists of each on 2026-12-30:
+
+  | System | glibc | Mesa | |
+  | --- | --- | --- | --- |
+  | Ubuntu 26.04 | 2.43 | 26.2.4 | Runs, tried |
+  | Ubuntu 24.04, and Linux Mint 22 on top of it | 2.39 | 25.2.8 | Runs, tried on Ubuntu |
+  | Debian 13 | 2.41 | 25.0.7 | New enough |
+  | Fedora 43 and 44 | 2.42 and 2.43 | Not looked at | New enough |
+  | openSUSE Leap 16.0 | 2.40 | Not looked at | New enough |
+  | openSUSE Leap 15.6 | 2.38 | Not looked at | Too old |
+  | Debian 12 | 2.36 | 22.3.6 | Too old, and both packages say so, tried |
+  | Ubuntu 22.04, and Linux Mint 21 on top of it | 2.35 | 23.2.1 | Too old |
+
+  Ubuntu 22.04 gets its normal support until May 2027 on one page of its makers and until June 2027 on another.
+  <https://ubuntu.com/about/release-cycle>
+  <https://documentation.ubuntu.com/project/release-team/list-of-releases/>
+  <https://www.linuxmint.com/download_all.php> <https://deb.debian.org/debian/dists/>
+  <https://dl.fedoraproject.org/pub/fedora/linux/releases/>
+  <https://download.opensuse.org/distribution/leap/>
+- On Ubuntu 22.04 with the software driver of Mesa 23.2.1 the window of the real app opens and stays black,
+  from the AppImage and from the `.deb`. `vkcube` draws there, and the app draws on the newest Ubuntu of
+  GitHub. The log of the app names no error. An empty window of GPUI 0.3.0 is black too. The same app on the
+  same system draws on Wayland (sway), on X11 when the server offers no transparent windows
+  (`Xvfb -extension Composite`), and with Mesa 24.0.9 that we built there. So it is what the open pull
+  request for GPUI says: the software driver of Mesa before 24.0 draws nothing in a window that can be
+  transparent, and GPUI always asks for one on X11. Its author tried a real card
+  only on another system. Tried on 2026-12-30. <https://github.com/zed-industries/gpui/pull/848>
+- `ditto` of macOS 27.2 (26B123) says "No space left on device" and ends with 0. On macOS 26 it ends
+  with an error.
+- On a disk of FAT or exFAT macOS keeps the attributes of `X` in a file `._X` beside it. `codesign` seals
+  nothing there, and accepts an app that was sealed before. `renameatx_np` with `RENAME_SWAP` answers for two
+  folders with files "Directory not empty" on FAT before 27.2, "Operation not supported" on HFS+, exFAT and
+  FAT of 27.2, and swaps on APFS. Tried on macOS 15.8.3, 26.7.3 and 27.2 on 2026-12-30.
+- `hdiutil attach` says on 27.2 that it is deprecated, and names `diskutil image attach`.
+- Apple: an app that was signed while its Developer ID certificate was valid can be downloaded and
+  started after the certificate ends. An app with a certificate that was withdrawn can no longer be
+  installed, and does not start when it is installed.
+  <https://developer.apple.com/support/developer-id/>
+- `notarytool` takes a Team API key of App Store Connect. Individual keys do not work with it.
+  <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
+- `dmgbuild` 2.0.0 (2026-11-16, MIT) writes the window of a `.dmg` without Finder.
+  <https://github.com/dmgbuild/dmgbuild>
+- Its setting `hide_extensions` writes an attribute on the signed app, and `codesign --verify --strict`
+  then refuses it. Finder on macOS 26 and 27.2 shows no `.app` without it.
+- GPUI Kit 1.2 needs macOS 15 or later. <https://gpui-kit.com/docs/installation/>
+- Inno Setup 6.7.1 closes programs that use its files, through the Restart Manager of Windows. A failure
+  between two files leaves one of each version, which we measured on 2026-12-30.
+  <https://jrsoftware.org/ishelp/topic_setupcmdline.htm>
+- An attestation of GitHub gives SLSA 1.0 build level 2. An immutable release locks its files and its tag.
+  <https://docs.github.com/en/actions/concepts/security/artifact-attestations>
+- WiX 3 is [archived](https://github.com/wixtoolset/wix3) since February 2025. WiX 7.0.1 is of 26 October
+  2026. Its [terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) ask a fee only from who uses it in
+  work that earns money and has 10,000 US dollars or more of revenue in a year. Everybody has to accept them,
+  also without a fee: `-acceptEula wix7`. <https://docs.firegiant.com/wix/osmf/> (2026-12-31)
+- Apple allows five Developer ID Application certificates for a team, and only its Account Holder makes one.
+  <https://developer.apple.com/help/account/certificates/create-developer-id-certificates/> (2026-12-31)
+- `notarytool` takes a password or a key of App Store Connect. Apple's page about the keys says that an
+  individual key does not work with it, and the manual of the tool says that it does. We use a Team Key, which
+  both allow. No page of Apple names the smallest role. In Apple's forum people report that Developer is
+  enough. <https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api>
+  <https://developer.apple.com/forums/thread/133063> (2026-12-31)
+- minisign 2.0.1 makes SLH-DSA keys unless it gets `-E`. We signed a file with such a key and
+  `gpui-updater-release` 0.5.3, and minisign accepted it. <https://jedisct1.github.io/minisign/> (2026-12-31)
 - GitHub's API allows 60 requests an hour for one address without a login.
   <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.
@@ -1533,6 +1685,7 @@ Read on 2026-12-30, with Cargo 1.101, `rustup` 1.29 and Bevy 0.20.1.
 | [`gix-sec`](https://docs.rs/gix-sec/0.17.0/gix_sec/) | 0.17.0 | MIT or Apache-2.0 | Says on Windows whether a folder belongs to the user, without `unsafe` in our code. The `gitoxide` project, and `gix-config` brings it along | One function |
 | [`icu_properties`](https://docs.rs/icu_properties/2.4.0/icu_properties/) | 2.4.0 | Unicode-3.0 | Tells an accent from a sign that nobody sees. The Unicode project, and other crates of ours use it already | One function |
 | [`winapi-util`](https://docs.rs/winapi-util/0.1.11/winapi_util/) | 0.1.11 | Unlicense or MIT | The number of a folder on Windows, without `unsafe` in our code. Andrew Gallant | One small file |
+| [`cap-std`](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html) | 4.0.3 | Apache-2.0 with the LLVM exception, Apache-2.0 or MIT | Opens, lists and renames files from an open folder, without `unsafe` in our code. The Bytecode Alliance. It brings about nine small crates | Two files, when `std::fs::Dir` is stable |
 | [`cargo_metadata`](https://docs.rs/cargo_metadata/0.23.1/cargo_metadata/) | 0.23.1 | MIT | The types of Cargo's JSON messages. Oliver Schneider, last release November 2025 | One file |
 
 Who owns a repository, read on 2026-12-30 in the source of
@@ -1614,6 +1767,24 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
+  `dirfd`, so we use `cap-std` until it is stable.
+  <https://doc.rust-lang.org/std/fs/struct.Dir.html>
+- `cap-std` 4.0.3 opens files on Windows from the handle of the folder (`NtCreateFile`), and lists, renames
+  and deletes by its path. Its page asks for a handle without `FILE_SHARE_DELETE`, so that nobody moves the
+  folder in between. <https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html#method.from_std_file> Read in
+  `cap-primitives/src/windows/fs` on 2026-12-30.
+- On a network share that path of `cap-std` 4.0.3 is wrong, so making, renaming, removing and listing fail.
+  It is known (<https://github.com/cap-std/cap-std/issues/453>) and has an open repair
+  (<https://github.com/cap-std/cap-std/pull/454>). 4.0.3 is the newest version. `OpenFolder` does these four
+  with the path that it opened itself, which nobody can move meanwhile. Read on 2026-12-31.
+- On macOS `cap-std` 4.0.3 cannot go through a folder that may be passed and not read (rights `0311`). A
+  repair is merged and not released (<https://github.com/cap-std/cap-std/pull/457>). Such a folder in a project
+  is rare, so we wait for it. Read on 2026-12-31.
+- `cap-std` opens a folder on Linux with `O_PATH`, and such a one cannot be flushed.
+  <https://man7.org/linux/man-pages/man2/open.2.html> `OpenFolder::to_flush` opens it once more to read.
+- Tried on macOS 27.2 on 2026-12-30: a program that holds a folder open does not keep it from being moved or
+  deleted, and keeps its disk from being ejected.
 - The number of a folder on Windows is only certain together with its disk, and a disk can give it
   to another folder later.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
@@ -1924,6 +2095,54 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.
   A list of the kinds that can do it would work too, but it would say nothing about a network disk.
 - The rule of Apple in `rename(2)` is to use the flag where the disk supports it. So we ask first.
+
+## Telling a disk apart from another one
+
+Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The rest is from the pages named.
+
+- On FAT and exFAT the first folder of a disk always has the same number, and no real moment when it was made.
+  The next folder had the number 2 on both disks with FAT and 6 on both with exFAT.
+- On APFS and HFS+ a project that `ditto`, `cp -Rp` or `rsync -a` copied to a new disk had the same number on
+  both disks, and the same moment with its fractions. Plain `cp -R` makes a new moment.
+- macOS gives each disk a UUID:
+  [`NSURLVolumeUUIDStringKey`](https://developer.apple.com/documentation/foundation/nsurlvolumeuuidstringkey).
+  `objc2-foundation` has a safe call for it. On FAT it follows from the 32-bit number of the disk, which
+  anybody can set, and with the number 0 there is none.
+- macOS can give the number of a disk (`st_dev`) to the next one after the first is gone. The file of the disk
+  in `/dev` got another number of its own each time that a disk was connected: 42073, 42077 and 42081, always
+  as `/dev/disk8`. No page of Apple promises it.
+- `f_fsid` of `statfs(2)` holds the folded UUID on
+  [ext4](https://github.com/torvalds/linux/blob/v6.12/fs/ext4/super.c),
+  [Btrfs](https://github.com/torvalds/linux/blob/v6.12/fs/btrfs/super.c) and
+  [tmpfs](https://github.com/torvalds/linux/blob/v6.12/mm/shmem.c). On
+  [XFS](https://github.com/torvalds/linux/blob/v6.12/fs/xfs/xfs_super.c), f2fs and FAT it is the number of the
+  device, which another disk can get. Nobody needs rights to ask. `/dev/disk/by-uuid` has the UUID of XFS and
+  f2fs, and needs `udev`. With Linux 7.0 on a computer of GitHub two disks with XFS had the same `f_fsid`, two
+  with f2fs too, and each had its own name in that list. Two with Btrfs had their own `f_fsid`. `FS_IOC_GETFSUUID` tells it from Linux 6.9 on, and needs unsafe code.
+- `mkfs.ext4` gives the first folder a moment in whole seconds, so two new disks can look the same without the
+  UUID. That happened on a computer of GitHub with Ubuntu 26.04.
+- Linux makes up the number of a folder on
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
+  can happen while the disk stays connected. It tells the moment on both. On
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c) that was first written down wrong here
+  (looked up again on 2026-12-31). The first folder of a disk has none on FAT, and
+  the moment of connecting on [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
+- [OpenZFS](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c) puts the number
+  `ds_fsid_guid` into `f_fsid` (looked up on 2026-12-31). It is random, has 56 bits, and
+  [stays on the disk](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/zfs/dsl_dataset.c) for each file
+  system of a pool. When two have the same one at the same time, the second gets another random number. So
+  a project there is known again, and at worst the app asks once more. We did not try it on a real pool.
+- Linux 6.8 has `STATX_MNT_ID_UNIQUE`, a number for each time that a disk is connected, which it never uses
+  twice while the computer runs. An older one gives the number of `STATX_MNT_ID` to the next disk.
+  <https://man7.org/linux/man-pages/man2/statx.2.html>
+- Windows shows a whole disk at a folder as a link to `\\?\Volume{GUID}\`.
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/volume-mount-points>
+- A folder of WSL, as `\\wsl.localhost\Ubuntu-24.04`, has the number 0 for its disk on Windows. A shared folder
+  has the number of the disk that it lies on. Tried on 2026-12-31 on `windows-latest`, with a share of the
+  computer itself. A shared folder of a virtual machine was not tried.
+- The 64-bit number of a folder on Windows may not be unique on ReFS.
+  <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
 
 ## Pictures and reports with a pull request
 

@@ -14,6 +14,7 @@ mod app;
 mod arguments;
 #[cfg(windows)]
 mod batch;
+mod chosen;
 mod ending;
 mod environment;
 mod git;

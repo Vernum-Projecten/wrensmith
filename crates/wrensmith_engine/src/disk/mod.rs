@@ -22,12 +22,13 @@ use bevy::ecs::world::World;
 use tracing::error;
 use wrensmith_link::engine::Reply;
 use wrensmith_link::message::{
-    PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, SceneState, Text,
+    Event, FolderFound, PathInProject, ReasonCode, Refusal, SaveScene, SceneFile, SceneState, Text,
 };
-use wrensmith_scene::file::{Look, SaveSceneError};
+use wrensmith_project::{ProjectRoot, SaveError, WrongFolder};
+use wrensmith_scene::file::{Look, ReadError, SaveSceneError};
 use wrensmith_scene::{Changes, ReadAgainError};
 
-use crate::scene::{self, Files, Scenes, describe, explain_mistake, split_done};
+use crate::scene::{self, Files, Problems, Scenes, describe, explain_mistake, split_done};
 use crate::trouble::Trouble;
 use keep::Keeper;
 pub(crate) use keep::{Came, look_for_work, name_of};
@@ -183,6 +184,16 @@ pub(crate) fn work(world: &mut World) {
             disk.worker.start(job, &files);
         }
     });
+    // Any thread that opens a file can see that the folder is not in its place.
+    let project = world.resource::<Files>().project();
+    for wrong in project.iter().flat_map(ProjectRoot::take_seen) {
+        let found = match wrong {
+            WrongFolder::Away => FolderFound::Nothing,
+            WrongFolder::Another => FolderFound::Another,
+        };
+        let event = Event::FolderMissing { found };
+        world.resource_mut::<Problems>().push(event);
+    }
 }
 
 /// Keeps all unsaved edits before the engine ends, and waits for the disk for a moment.
@@ -206,6 +217,12 @@ fn is_saved(
 ) -> Result<SceneState, Refusal> {
     let saved = result.map_err(|error| match error {
         SaveSceneError::ChangedOutside => Refusal::FileChanged,
+        SaveSceneError::Unknown(ReadError::System { source, .. })
+        | SaveSceneError::Save(SaveError::Lookup { source, .. })
+            if let Some(wrong) = WrongFolder::of(&source) =>
+        {
+            scene::refuse_folder(wrong)
+        }
         SaveSceneError::NotReadable(mistake) => {
             // The log has no words of the project.
             error!(line = mistake.line, "the new text of a scene is no scene");

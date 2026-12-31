@@ -16,7 +16,7 @@ mod write;
 use std::any::TypeId;
 use std::collections::HashSet;
 
-use bevy::asset::{AssetPath, AssetServer, ReflectHandle, UntypedAssetId, UntypedHandle};
+use bevy::asset::{AssetPath, ReflectHandle, UntypedAssetId, UntypedHandle};
 use bevy::ecs::entity::Entity;
 use bevy::reflect::enums::{DynamicEnum, DynamicVariant, Enum, EnumInfo, VariantInfo, VariantType};
 use bevy::reflect::std_traits::ReflectDefault;
@@ -28,6 +28,8 @@ use bevy::reflect::{
     TypeRegistration, TypeRegistry,
 };
 use wrensmith_bsn::{Fields, ListedValue, NamedValue, Path, Value, ValueKind};
+
+use super::source::Loader;
 
 pub(super) use types::{find_type, split};
 pub(super) use write::write;
@@ -41,7 +43,7 @@ pub(super) type Misfit = String;
 /// Turns the values of a scene into those of Bevy.
 pub(super) struct Maker<'a> {
     pub(super) registry: &'a TypeRegistry,
-    pub(super) server: &'a AssetServer,
+    pub(super) loader: &'a Loader,
     /// Finds a thing by the name behind `#`.
     pub(super) find: &'a dyn Fn(&str) -> Option<Entity>,
     /// The files that the values name.
@@ -55,12 +57,12 @@ pub(super) struct Maker<'a> {
 impl<'a> Maker<'a> {
     pub(super) fn new(
         registry: &'a TypeRegistry,
-        server: &'a AssetServer,
+        loader: &'a Loader,
         find: &'a dyn Fn(&str) -> Option<Entity>,
     ) -> Self {
         Self {
             registry,
-            server,
+            loader,
             find,
             files: HashSet::new(),
             misfits: Vec::new(),
@@ -425,7 +427,7 @@ impl<'a> Maker<'a> {
             UntypedHandle::default_for_type(asset)
         } else {
             let path = file_path(path).ok_or("this is no path of a file")?;
-            self.server.load_builder().load_erased(asset, path)
+            self.loader.load(asset, path)
         };
         if !path.is_empty() {
             self.files.insert(made.id());

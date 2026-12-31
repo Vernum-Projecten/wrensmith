@@ -1,0 +1,274 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Files that are opened from an open folder, after it was compared.
+//!
+//! A path is looked up anew each time, and another folder can take its place between two looks. An open
+//! folder stays the one that it is, also when it moves.
+
+use std::cmp::Ordering;
+use std::fs::{self, File};
+use std::hash::{Hash, Hasher};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use cap_std::fs::OpenOptions;
+
+use crate::folder::OpenFolder;
+use crate::mark::identity::hold;
+use crate::mark::{FolderMark, FolderNow};
+
+/// How long to wait before each new try, in milliseconds.
+const PAUSES: [u64; 5] = [10, 20, 40, 80, 160];
+
+/// Why nothing of a project can be opened: the folder that the person trusted is not in its place.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum WrongFolder {
+    /// Nothing is there. Its disk is possibly away for a moment. A folder that the system does not open now
+    /// is something else, and gives the error of the system.
+    #[error("the folder of the project is away")]
+    Away,
+    /// Another folder is there, or the system cannot tell.
+    #[error("this is not the folder that was trusted")]
+    Another,
+}
+
+impl WrongFolder {
+    /// Finds it in an error from the system.
+    #[must_use]
+    pub fn of(error: &io::Error) -> Option<Self> {
+        error.get_ref()?.downcast_ref().copied()
+    }
+}
+
+/// The folder that a person trusted.
+#[derive(Debug)]
+pub(crate) struct Trusted {
+    folder: PathBuf,
+    mark: FolderMark,
+    seen: Mutex<Seen>,
+}
+
+/// What stood in the place of the folder.
+#[derive(Debug, Default)]
+struct Seen {
+    last: Option<WrongFolder>,
+    /// What nobody asked for yet.
+    untold: Vec<WrongFolder>,
+}
+
+impl Trusted {
+    pub(crate) fn new(folder: PathBuf, mark: FolderMark) -> Self {
+        Self {
+            folder,
+            mark,
+            seen: Mutex::default(),
+        }
+    }
+
+    /// Opens the folder when it is still the trusted one. Let go of it soon, because nobody can move the
+    /// folder on Windows meanwhile.
+    pub(crate) fn enter(&self) -> io::Result<OpenFolder> {
+        let entered = self.compare();
+        let wrong = entered.as_ref().err().and_then(WrongFolder::of);
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(wrong) = wrong
+            && seen.last != Some(wrong)
+            && !seen.untold.contains(&wrong)
+        {
+            seen.untold.push(wrong);
+        }
+        seen.last = wrong;
+        entered
+    }
+
+    /// Returns what stood in the place of the folder since the last call, also when it is back.
+    pub(crate) fn take_seen(&self) -> Vec<WrongFolder> {
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut seen.untold)
+    }
+
+    fn compare(&self) -> io::Result<OpenFolder> {
+        for pause in PAUSES {
+            match self.compare_once() {
+                Err(Refused::ForNow(_)) => thread::sleep(Duration::from_millis(pause)),
+                Err(Refused::Now(error)) => return Err(error),
+                Ok(folder) => return Ok(folder),
+            }
+        }
+        self.compare_once().map_err(|refused| match refused {
+            Refused::ForNow(error) | Refused::Now(error) => error,
+        })
+    }
+
+    fn compare_once(&self) -> Result<OpenFolder, Refused> {
+        let opened = match hold(&self.folder) {
+            Ok(folder) if self.mark.fits(&folder) => {
+                return Ok(OpenFolder::new(folder, &self.folder));
+            }
+            Err(error) if is_being_moved(&error) => return Err(Refused::ForNow(error)),
+            opened => opened.map(drop),
+        };
+        let wrong = |wrong| Err(Refused::Now(io::Error::other(wrong)));
+        match (self.mark.now(&self.folder), opened) {
+            (FolderNow::Away, _) => wrong(WrongFolder::Away),
+            (FolderNow::Another, _) | (FolderNow::Same, Ok(())) => wrong(WrongFolder::Another),
+            // It can be the right one. Linux does not know the name of a disk right after it came.
+            (FolderNow::Closed, Ok(())) => Err(Refused::ForNow(io::ErrorKind::ResourceBusy.into())),
+            // It came back meanwhile, or the system does not let us in and says why.
+            (FolderNow::Same | FolderNow::Closed, Err(error)) => Err(Refused::Now(error)),
+        }
+    }
+}
+
+/// Why the folder is not open.
+enum Refused {
+    /// Another look in a moment can say something else.
+    ForNow(io::Error),
+    Now(io::Error),
+}
+
+/// Two are the same when they mean the same folder, whatever was seen there.
+impl PartialEq for Trusted {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+
+impl Eq for Trusted {}
+
+impl PartialOrd for Trusted {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Trusted {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+
+impl Hash for Trusted {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.key().hash(state);
+    }
+}
+
+impl Trusted {
+    const fn key(&self) -> (&PathBuf, &FolderMark) {
+        (&self.folder, &self.mark)
+    }
+}
+
+/// Whether another program has the folder open in that moment to move it, on Windows.
+fn is_being_moved(error: &io::Error) -> bool {
+    // NOTE: Microsoft, System Error Codes; 32 is a sharing violation.
+    cfg!(windows) && error.raw_os_error() == Some(32)
+}
+
+/// What the system says about a place in a project without opening it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct About {
+    /// What stands there.
+    pub kind: Kind,
+    /// The length of a file in bytes.
+    pub length: u64,
+    /// When it last changed, if the system knows.
+    pub changed: Option<SystemTime>,
+}
+
+/// What stands at a place.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Kind {
+    /// An ordinary file.
+    File,
+    /// A folder.
+    Folder,
+    /// Something else, such as a pipe or a device.
+    Other,
+}
+
+impl About {
+    fn new(is_file: bool, is_folder: bool, length: u64, changed: Option<SystemTime>) -> Self {
+        let kind = match (is_file, is_folder) {
+            (true, _) => Kind::File,
+            (_, true) => Kind::Folder,
+            _ => Kind::Other,
+        };
+        Self {
+            kind,
+            length,
+            changed,
+        }
+    }
+}
+
+impl From<&fs::Metadata> for About {
+    fn from(found: &fs::Metadata) -> Self {
+        let changed = found.modified().ok();
+        Self::new(found.is_file(), found.is_dir(), found.len(), changed)
+    }
+}
+
+impl From<&cap_std::fs::Metadata> for About {
+    fn from(found: &cap_std::fs::Metadata) -> Self {
+        let changed = found
+            .modified()
+            .ok()
+            .map(cap_std::time::SystemTime::into_std);
+        Self::new(found.is_file(), found.is_dir(), found.len(), changed)
+    }
+}
+
+/// Opens a file to read it. Refuses what only has the name of one, and does not wait for a pipe.
+///
+/// `look` asks about it first, because only opening a device can already do something.
+pub(crate) fn open_file(
+    look: impl FnOnce() -> io::Result<About>,
+    open: impl FnOnce() -> io::Result<File>,
+) -> io::Result<File> {
+    has_kind_of_file(look()?.kind)?;
+    let file = open()?;
+    // Something else can have taken the name since the first look.
+    has_kind_of_file(About::from(&file.metadata()?).kind)?;
+    Ok(file)
+}
+
+fn has_kind_of_file(kind: Kind) -> io::Result<()> {
+    match kind {
+        Kind::File => Ok(()),
+        Kind::Folder => Err(io::ErrorKind::IsADirectory.into()),
+        Kind::Other => Err(io::ErrorKind::InvalidInput.into()),
+    }
+}
+
+#[cfg(unix)]
+pub(crate) fn reading() -> OpenOptions {
+    use cap_std::fs::OpenOptionsExt as _;
+    let mut options = OpenOptions::new();
+    let flags = rustix::fs::OFlags::NONBLOCK;
+    options.read(true).custom_flags(flags.bits().cast_signed());
+    options
+}
+
+#[cfg(windows)]
+pub(crate) fn reading() -> OpenOptions {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    options
+}
+
+pub(crate) fn open_path(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed());
+    }
+    options.open(path)
+}

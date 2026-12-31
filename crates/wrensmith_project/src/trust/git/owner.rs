@@ -16,7 +16,7 @@ use super::super::question::OwnFolders;
 use super::reader::parse;
 use crate::Foreign;
 use crate::look::read::{self, WRITTEN};
-use crate::readable::readable;
+use wrensmith_place::readable;
 
 /// Why Git itself does not work in a repository. The app then runs no Git there either.
 #[derive(Clone, Debug, Eq, PartialEq)]

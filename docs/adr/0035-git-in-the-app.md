@@ -100,9 +100,11 @@ to sign in to GitHub and GitLab.
     - Git passes over a commit when it was killed in the middle of it, in a rebase and between copied commits,
       and also after `git reset --hard`. The app makes such a commit by itself only when nothing was
       committed since Git looked last (`sequencer/abort-safety`, and `rewritten-list` in a rebase). It goes on
-      by itself when the commit is certainly there: made in the app, or by the same author at the same second
-      and after Git began with it. A title or an author alone proves nothing, because an AI tool can make
-      several commits in one second with one title.
+      by itself when the commit is certainly there: made in the app, or by the same author at the same second,
+      and committed in a later second than the one in which Git began with it. A title or an author alone
+      proves nothing, because an AI tool can make several commits in one second with one title. The time of
+      the log of `HEAD` proves nothing either, because `git reset --hard` writes a line there. We used it at
+      first, and the app then passed over a commit without a word.
     - In all other cases the app asks whether the step is done, and shows its commit
       (`Problem::IsItDone`). Making it a second time could undo what the person decided, and passing over it
       could lose it. So there is one more question after a commit in a terminal with a message of its own, and

@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# For `cargo about`, which writes the licences of the libraries for https://wrensmith.eu/licences/.
+# For `cargo about`, which writes the licences of the libraries for https://wrensmith.eu/licences/ and
+# for every package.
 # https://embarkstudios.github.io/cargo-about/cli/generate/config.html
 #
 # The licences here are those of deny.toml. The first one that a library offers is used, and Apache 2.0
@@ -15,6 +16,7 @@ accepted = [
   "BSD-2-Clause",
   "BSD-3-Clause",
   "BSL-1.0",
+  "CDLA-Permissive-2.0",
   "CC0-1.0",
   "ISC",
   "Unicode-3.0",
@@ -36,7 +38,10 @@ accepted = ["MPL-2.0"]
 [bevy_text]
 accepted = ["OFL-1.1"]
 
-# What stands inside a library, and has a licence of its own. scripts/site/build.sh fails when a new version
+[winx]
+accepted = ["Apache-2.0 WITH LLVM-exception"]
+
+# What stands inside a library, and has a licence of its own. scripts/licences.sh fails when a new version
 # has another text, and then somebody has to read it. What comes from elsewhere is in site/licences.hbs.
 
 [gpui-kit-assets.clarify]

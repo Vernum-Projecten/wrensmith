@@ -147,6 +147,37 @@ While there is no picture, a card in the tab says why:
 | The project is not trusted | "Look and decide" |
 | Another scene is in the 3D view | "Show this one" |
 
+The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
+that a key, a menu or an agent can do the same.
+
+| Mouse | What it does |
+| --- | --- |
+| Click | Selects what is in front. The next click at the same place takes what stands behind it |
+| `Shift` and click | Adds a thing to the selection, or takes it out |
+| Drag | Draws a box. Everything with its middle in the box is selected, also what stands behind something |
+| Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
+| `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
+| `Alt` and drag | Turns the camera around what is under the pointer |
+| Middle button | Slides the camera. In a flat scene the right button does too |
+| Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
+| Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
+| `Escape` | Takes a box or the drag of a handle back |
+
+- Each selected thing has an orange line with a dark edge around it, also where something stands
+  before it. Line and edge have a contrast of at least 3 to 1 on every colour. In a flat scene, things
+  that overlap have one line together. One selected light also shows how far it reaches.
+  A light, a camera, and a thing without a body have a mark of the same size at every distance. A
+  click on the mark selects the thing. Each of the three kinds of marks can be turned off.
+  A thing whose model or picture is still read has no mark, and gets one when the file fails.
+- A hidden thing cannot be selected in the view.
+- A drag goes on when the pointer leaves the view. The app sends the places outside too, also below
+  zero, for as long as a button is down.
+- The camera belongs to the view. Moving it never changes the scene and is no step of undo. Each open
+  scene keeps its own, so a change of tabs comes back to the same picture.
+- Top, Front and the other straight sides show no depth. Turning the camera brings the depth back.
+- Several things turn and scale around their middle. What is inside another selected thing moves
+  with that one. "Local" takes the axes of the thing that was selected last.
+
 **Panels**
 
 - They stand at the left, at the right, at the bottom, and in the middle. The left and right
