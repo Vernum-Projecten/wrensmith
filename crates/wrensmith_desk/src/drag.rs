@@ -15,8 +15,7 @@ use wrensmith_link::message::{
     Dragged, FollowDrag, InputNumber, PathInProject, ThingAt, ThingNumber,
 };
 use wrensmith_scene::{
-    Author, Command, CommandError, CommandName, Document, Done, Edit, Gesture, OpenScene, StepId,
-    ThingId,
+    Author, Command, CommandError, CommandName, Document, Done, Edit, Gesture, OpenScene, ThingId,
 };
 
 use crate::project::ProjectNumber;
@@ -62,8 +61,8 @@ enum Copies {
     /// Shift was not down with the press.
     NotWanted,
     Wanted,
-    /// The ones that move, and the step that made them.
-    Made(Vec<ThingId>, Option<StepId>),
+    /// The ones that move.
+    Made(Vec<ThingId>),
 }
 
 /// How a drag ends.
@@ -168,8 +167,7 @@ impl Room {
                 self.finish_drag(&drag, End::Keep);
             }
             Ok(Dragged::Copy { things }) if matches!(drag.copies, Copies::Wanted) => {
-                let (copies, step) = self.copy_for(&drag, &things);
-                drag.copies = Copies::Made(copies, step);
+                drag.copies = Copies::Made(self.copy_for(&drag, &things));
                 self.drag = Some(drag);
             }
             Ok(Dragged::Copy { .. }) => {
@@ -195,7 +193,7 @@ impl Room {
             return false;
         }
         let copies = match &drag.copies {
-            Copies::Made(copies, _) => {
+            Copies::Made(copies) => {
                 let copies = copies.iter().map(|thing| ThingNumber(thing.number()));
                 Some(copies.collect())
             }
@@ -212,7 +210,7 @@ impl Room {
     }
 
     /// Makes the copies as an edit, in the same step as the drag. Returns the ones that move.
-    fn copy_for(&mut self, drag: &Drag, things: &[ThingNumber]) -> (Vec<ThingId>, Option<StepId>) {
+    fn copy_for(&mut self, drag: &Drag, things: &[ThingNumber]) -> Vec<ThingId> {
         let things = things.iter().map(|thing| ThingId::from_number(thing.0));
         let done = self.edit(&drag.scene, |opened| {
             let document = opened.scene.document();
@@ -224,11 +222,11 @@ impl Room {
             let command = command.named(CommandName::Duplicate).during(drag.gesture);
             let done = opened.scene.run(&command)?;
             let outer = outer_of(opened.scene.document(), &done.changes.added);
-            Ok::<_, CommandError>(((outer, done.step), done))
+            Ok::<_, CommandError>((outer, done))
         });
         match done {
             Some(Ok(copies)) => copies,
-            _ => (Vec::new(), None),
+            _ => Vec::new(),
         }
     }
 
@@ -245,10 +243,10 @@ impl Room {
                     opened.scene.run(&command)?
                 }
                 End::Drop => {
-                    let Copies::Made(copies, step) = &drag.copies else {
+                    let Copies::Made(copies) = &drag.copies else {
                         return Ok(((), Done::default()));
                     };
-                    if let Some(done) = call_off(&mut opened.scene, *step)? {
+                    if let Some(done) = call_off(&mut opened.scene, drag.gesture)? {
                         done
                     } else {
                         // Somebody else edited since, and what they did stays.
@@ -274,12 +272,9 @@ impl Room {
     }
 }
 
-/// Takes the step of a drag back when it is the last one.
-fn call_off(scene: &mut OpenScene, step: Option<StepId>) -> Result<Option<Done>, CommandError> {
-    if step.is_none() || scene.next_undo() != step {
-        return Ok(None);
-    }
-    scene.undo().map_err(|broken| CommandError {
+/// Takes the copies back as if they had never been made.
+fn call_off(scene: &mut OpenScene, gesture: Gesture) -> Result<Option<Done>, CommandError> {
+    scene.cancel(gesture).map_err(|broken| CommandError {
         edit: 0,
         reason: broken.into(),
     })

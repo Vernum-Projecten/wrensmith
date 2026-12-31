@@ -100,12 +100,23 @@ impl Order {
     ///
     /// <https://git-scm.com/docs/git#Documentation/git.txt-GITREFLOGACTION>
     pub(crate) fn named_in_the_log(mut self, name: &str) -> Result<Self, RequestError> {
-        // Somebody can have switched the log off, and this entry has to be there.
-        let words = [Word::fixed("-c"), Word::fixed("core.logAllRefUpdates=true")];
-        self.words.splice(0..0, words);
+        self = self.logged();
         let name = Word::name(&Foreign::<String>::from(name))?;
         self.environment.push(("GIT_REFLOG_ACTION", name));
         Ok(self)
+    }
+
+    /// Lets Git write into the log of `HEAD`, also when somebody switched that off.
+    pub(crate) fn logged(mut self) -> Self {
+        let words = [Word::fixed("-c"), Word::fixed("core.logAllRefUpdates=true")];
+        self.words.splice(0..0, words);
+        self
+    }
+
+    /// Sets a variable for the command.
+    pub(crate) fn with(mut self, name: &'static str, value: Word) -> Self {
+        self.environment.push((name, value));
+        self
     }
 
     /// Gives the command something to read.

@@ -16,9 +16,9 @@ use super::place::{GitPlace, GitTree, Value, is_head, is_on, last};
 use crate::Foreign;
 use crate::look::budget::Budget;
 use crate::look::read::{self, FileProblemKind, WRITTEN};
-use crate::nearby::leads_to_another_computer;
-use crate::path::ProjectRoot;
-use crate::readable::{is_clear, readable};
+use wrensmith_place::ProjectRoot;
+use wrensmith_place::leads_to_another_computer;
+use wrensmith_place::{is_clear, readable};
 
 /// The parts of a repository that hold thousands of files and no other repository.
 const PARTS: [&str; 7] = [
@@ -472,7 +472,9 @@ impl<'a> Reader<'a> {
             Ok(Some(text)) => text,
             Err(_problem) => return self.unknown(&list),
         };
-        let Some(file) = parse(&text) else {
+        // After a merge the file can have the versions of both sides.
+        let file = parse(&text).or_else(|| parse(&both_sides(&text)?));
+        let Some(file) = file else {
             return self.unknown(&list);
         };
         for section in file.sections() {
@@ -648,7 +650,44 @@ fn all(file: &File) -> impl Iterator<Item = (String, String, String)> {
     })
 }
 
+/// Takes the marks of a conflict out of a settings file, so that what both sides name is there.
+///
+/// Nothing comes back when a mark could be a part of something else, because nobody knows then what the file
+/// names: a line that goes on in the next one with a `\` at its end, a line end in the middle of a mark,
+/// or a setting before the first section.
+/// <https://git-scm.com/docs/gitmergeconflicts#markers>
+#[must_use]
+pub fn both_sides(text: &str) -> Option<String> {
+    let is_mark = |line: &str| {
+        let sides = ["<<<<<<< ", "||||||| ", ">>>>>>> "];
+        line == "=======" || line == "|||||||" || sides.iter().any(|side| line.starts_with(side))
+    };
+    let mut both = String::new();
+    let (mut goes_on, mut has_section) = (false, false);
+    for line in text.lines() {
+        if is_mark(line) {
+            if goes_on || line.contains('\r') {
+                return None;
+            }
+            continue;
+        }
+        let start = line.trim_start();
+        has_section |= start.starts_with('[');
+        if !has_section && !start.is_empty() && !start.starts_with(['#', ';']) {
+            return None;
+        }
+        goes_on = line.ends_with('\\');
+        both.push_str(line);
+        both.push('\n');
+    }
+    Some(both)
+}
+
+/// Reads a settings file of Git. One with a zero is not read, because Git ends a value there.
 pub(super) fn parse(text: &str) -> Option<File> {
+    if text.contains('\0') {
+        return None;
+    }
     // NOTE: `gix-config` 0.63; this form reads no other file and starts no program.
     let options = init::Options::default();
     File::from_bytes_no_includes(text.as_bytes(), Metadata::api(), options).ok()

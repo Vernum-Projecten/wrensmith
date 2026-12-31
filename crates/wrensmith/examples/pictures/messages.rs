@@ -18,7 +18,7 @@ use wrensmith_project::{Build, Folders};
 
 use super::{LOOKS, newest, picture, resize};
 
-type Made = Result<(), Box<dyn Error>>;
+pub(crate) type Made = Result<(), Box<dyn Error>>;
 
 /// What stands in the settings when a message needs it to be wrong.
 const WRONG: &str = "[interface]\ntheme = \"blue\"\ncontrast = 1\ntext_size = 500\n\
@@ -67,7 +67,7 @@ fn folders(around: &Path) -> Folders {
     Folders::inside(around, Build::Release)
 }
 
-fn open(around: &Path) -> HeadlessAppContext {
+pub(crate) fn open(around: &Path) -> HeadlessAppContext {
     let text = platform::current_platform(true).text_system();
     let mut cx = HeadlessAppContext::with_platform(
         text,

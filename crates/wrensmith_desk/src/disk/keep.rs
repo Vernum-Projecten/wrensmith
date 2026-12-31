@@ -208,7 +208,7 @@ pub(crate) fn look_for_work(
             });
             let mut scene = back.scene;
             // The crash came after a save. The file has the scene, and the list of undo is here.
-            let is_saved = file::read(place.absolute()).is_ok_and(|text| {
+            let is_saved = file::read(place).is_ok_and(|text| {
                 text == scene.document().write() && scene.read_again(&text).is_ok()
             });
             if is_saved || scene.has_unsaved_edits() {

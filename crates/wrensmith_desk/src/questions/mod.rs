@@ -266,7 +266,7 @@ impl Room {
         self.close_project();
         let reading = Reading::start((), reply, &self.bell, move || {
             let opened = folder.open();
-            opened.map_err(|error| read::explain_path(&error).in_project())
+            opened.map_err(|error| read::refuse_project(&error))
         });
         self.questions.open = reading.map(Answering::OpenProject);
     }
@@ -365,7 +365,7 @@ impl Room {
         }
         let (place, known) = (opened.place.clone(), opened.scene.known());
         let read = move || {
-            let now = look(place.absolute(), &known);
+            let now = look(&place, &known);
             now.map_err(|error| read::refuse_file(&error))
         };
         let reading = Reading::start(question, reply, &self.bell, read);

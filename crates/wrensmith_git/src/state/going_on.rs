@@ -7,6 +7,7 @@ use std::path::Path;
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
+use super::plan::{Began, OpenStep, Step, began, picks};
 use crate::names::{BranchName, CommitId};
 use crate::problem::GitError;
 use crate::repository::Repository;
@@ -31,6 +32,17 @@ pub enum GoingOn {
     CherryPick,
     /// A commit is undone with a new one. A commit ends it.
     Revert,
+    /// Several commits are copied or undone, and nothing holds up the next one. [`Repository::go_on`] makes
+    /// those that still have to come.
+    MoreToCome {
+        /// Whether they are undone. Otherwise they are copied.
+        undoes: bool,
+        /// How many certainly still have to come.
+        left: usize,
+        /// The commit before them, when nothing tells whether it is made. The history can have it with
+        /// other changes and another message. See [`Problem::IsItDone`](crate::Problem::IsItDone).
+        unsure: Option<OpenStep>,
+    },
     /// The person looks for the commit that broke something, with `git bisect` in a terminal.
     Bisect,
 }
@@ -92,30 +104,69 @@ pub(crate) fn look(
             return Ok(Some(what));
         }
     }
+    if let Some(steps) = picks(repository) {
+        let undoes = steps.first().is_some_and(Step::undoes);
+        let (is_open, unsure) = match began(repository, watch)? {
+            Began::Done => (false, None),
+            Began::Open(_) => (true, None),
+            Began::Unsure(_, step) => (false, Some(step)),
+        };
+        let left = steps.len().saturating_sub(usize::from(!is_open));
+        return Ok(Some(GoingOn::MoreToCome {
+            undoes,
+            left,
+            unsure,
+        }));
+    }
     Ok(has("BISECT_LOG").then_some(GoingOn::Bisect))
 }
 
-/// Returns the commit that leaving goes back to, when that is another one than the last.
+/// Where Git goes when the person leaves.
+#[derive(Debug)]
+pub(crate) struct Before {
+    /// The commit, when that is another one than the last.
+    pub(crate) to: Option<CommitId>,
+    /// Whether Git itself goes there. It does not when `HEAD` moved since its last step.
+    pub(crate) by_itself: bool,
+}
+
+/// Returns the commit that leaving goes back to.
 pub(crate) fn before(
     repository: &Repository,
     going_on: &GoingOn,
     watch: &Watch<'_>,
-) -> Result<Option<CommitId>, GitError> {
-    let files: &[&str] = match going_on {
-        GoingOn::Merge => &[],
-        GoingOn::Rebase { .. } => &["rebase-merge/orig-head", "rebase-apply/orig-head"],
-        GoingOn::Patches => return repository.commit_at(Word::fixed("ORIG_HEAD^{commit}"), watch),
-        GoingOn::CherryPick | GoingOn::Revert => &["sequencer/head"],
+) -> Result<Before, GitError> {
+    let (files, safety): (&[&str], _) = match going_on {
+        GoingOn::Merge => (&[], None),
+        GoingOn::Rebase { .. } => (&["rebase-merge/orig-head", "rebase-apply/orig-head"], None),
+        GoingOn::Patches => (&[], Some("rebase-apply/abort-safety")),
+        GoingOn::CherryPick | GoingOn::Revert | GoingOn::MoreToCome { .. } => {
+            (&["sequencer/head"], Some("sequencer/abort-safety"))
+        }
         // The name of a branch, or a commit.
-        GoingOn::Bisect => &["BISECT_START"],
+        GoingOn::Bisect => (&["BISECT_START"], None),
     };
-    let mut names = files
-        .iter()
-        .filter_map(|name| text(&repository.inside().join(name)));
-    names.next().map_or(Ok(None), |name| {
-        let name = Foreign::<String>::from(format!("{name}^{{commit}}"));
-        repository.commit_at(Word::name(&name)?, watch)
-    })
+    let read = |name: &str| text(&repository.inside().join(name));
+    // This one is no file with the newer way to keep branches.
+    let name = match going_on {
+        GoingOn::Patches => Some("ORIG_HEAD".to_owned()),
+        _ => files.iter().find_map(|name| read(name)),
+    };
+    let to = match name {
+        Some(name) => {
+            let name = Foreign::<String>::from(format!("{name}^{{commit}}"));
+            repository.commit_at(Word::name(&name)?, watch)?
+        }
+        None => None,
+    };
+    let by_itself = match safety.and_then(read) {
+        Some(safety) => {
+            let safety = CommitId::read(&safety).filter(|safety| !safety.is_nothing());
+            safety == repository.last(watch)?
+        }
+        None => true,
+    };
+    Ok(Before { to, by_itself })
 }
 
 /// Reads one short line. Git can remove such a file at any moment.

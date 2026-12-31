@@ -58,7 +58,7 @@ pub(super) fn step_id(step: StepNumber) -> StepId {
     StepId::from_number(step.0)
 }
 
-fn answer(scene: &OpenScene, done: Done) -> (SceneEdited, Changes) {
+pub(super) fn answer(scene: &OpenScene, done: Done) -> (SceneEdited, Changes) {
     let step = done.step.and_then(|step| scene.step(step));
     let things = step.map(|step| words::numbers(&step.things));
     let (step, changes) = split_done(done);

@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use async_channel::{Sender, TrySendError, bounded};
 use wrensmith_link::app::Engine;
-use wrensmith_link::message::{Event, PathInProject, SceneChanges, ThingAt};
-use wrensmith_project::ProjectRoot;
+use wrensmith_link::message::{Event, FolderFound, PathInProject, SceneChanges, ThingAt};
+use wrensmith_project::{ProjectRoot, WrongFolder};
 use wrensmith_scene::Done;
 
 use crate::News;
@@ -222,6 +222,18 @@ impl Room {
             changes,
             state,
         }));
+    }
+
+    /// Tells the app when the folder was not in its place. Any thread that opens a file can see that.
+    pub(crate) fn tell_about_the_folder(&mut self) {
+        let seen = self.folder().map(ProjectRoot::take_seen);
+        for wrong in seen.unwrap_or_default() {
+            let found = match wrong {
+                WrongFolder::Away => FolderFound::Nothing,
+                WrongFolder::Another => FolderFound::Another,
+            };
+            self.tell(News::Event(Event::FolderMissing { found }));
+        }
     }
 
     /// Forgets the news about changes of a scene that nobody took yet.

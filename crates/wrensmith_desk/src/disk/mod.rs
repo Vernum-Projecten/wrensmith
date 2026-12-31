@@ -18,13 +18,14 @@ use wrensmith_link::message::{
     AnswerFileChange, FileAnswer, PathInProject, ReasonCode, Refusal, SaveScene, SceneEdited,
     SceneFile, SceneState, StepNumber, Text,
 };
-use wrensmith_scene::file::{Fingerprint, Look, SaveSceneError, Saved};
+use wrensmith_project::{SaveError, WrongFolder};
+use wrensmith_scene::file::{Fingerprint, Look, ReadError, SaveSceneError, Saved};
 use wrensmith_scene::{Done, ReadAgainError};
 
 use crate::ask::Reply;
 use crate::bell::Bell;
 use crate::open::{Opened, Scenes};
-use crate::read::{describe, explain_mistake, too_large};
+use crate::read::{describe, explain_mistake, refuse_folder, too_large};
 use crate::room::Room;
 use crate::trouble::Trouble;
 use keep::Keeper;
@@ -176,6 +177,7 @@ impl Room {
         for job in disk.keeper.jobs(&self.scenes, false) {
             disk.worker.start(job, &disk.bell);
         }
+        self.tell_about_the_folder();
     }
 
     /// Keeps all unsaved edits before the desk closes, and waits for the disk for a moment.
@@ -218,6 +220,12 @@ impl Room {
     ) -> Result<SceneState, Refusal> {
         let saved = result.map_err(|error| match error {
             SaveSceneError::ChangedOutside => Refusal::FileChanged,
+            SaveSceneError::Unknown(ReadError::System { source, .. })
+            | SaveSceneError::Save(SaveError::Lookup { source, .. })
+                if let Some(wrong) = WrongFolder::of(&source) =>
+            {
+                refuse_folder(wrong)
+            }
             SaveSceneError::NotReadable(mistake) => {
                 // The log has no words of the project.
                 error!(line = mistake.line, "the new text of a scene is no scene");

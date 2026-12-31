@@ -10,7 +10,7 @@ use toml_edit::Item;
 
 use super::Level;
 use crate::document::BrokenReason;
-use crate::path::PathError;
+use wrensmith_place::PathError;
 
 /// Something in a settings file that does not count. The other settings still do.
 #[derive(Debug, thiserror::Error)]
@@ -42,7 +42,7 @@ pub enum ProblemKind {
         mark: ValueMark,
     },
     /// A project sets something that only the user may decide.
-    #[error("`{setting}` can only be set in the settings of the user")]
+    #[error("`{setting}` can only stand in the editor settings")]
     NotAllowed {
         /// The name of the setting.
         setting: &'static str,
@@ -107,6 +107,12 @@ pub enum ValueProblem {
     /// The text is not a language tag of BCP 47, such as `en` or `pt-BR`.
     #[error("it must be `system` or a language tag such as `en` or `pt-BR`")]
     NotALanguage,
+    /// The text is not the full path of a file.
+    #[error("it must be `system` or the full path of a program")]
+    NotAFullPath,
+    /// The value is neither keys nor a list of them.
+    #[error("it must be keys such as `ctrl-shift-p`, a list of them, or an empty list for none")]
+    NotKeys,
 }
 
 /// The kinds of values in a settings file.

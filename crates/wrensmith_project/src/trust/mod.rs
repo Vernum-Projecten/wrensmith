@@ -35,7 +35,10 @@
 //! - **Which programs start** without being code of the game: every settings file that Cargo,
 //!   `rustup` or `rust-analyzer` reads, and adapters for AI tools. A change in one asks again. When
 //!   we cannot read one of them, there is no proof and nothing starts.
-//! - **The folder itself.** Another folder in the same place asks again, also with the same id.
+//! - **The folder itself.** Another folder in the same place asks again, also with the same id. A folder
+//!   that is away asks nothing, and nothing starts until it is back. Some disks say too
+//!   little to be known again, such as those with FAT. There the answer counts until the app ends or the disk
+//!   goes away, see [`AnswerLasts`].
 //! - **The code** of the project, with its build scripts and macros. It changes all the time, and
 //!   a build script can do nothing that the game itself cannot do. A change asks nothing.
 //! - **Files for AI tools.** Those tools write them while they work and ask themselves. A new
@@ -54,16 +57,16 @@
 //! - `git`: finds the Git folder and reads its settings and hooks, without Git
 //! - `programs`: settings that name programs
 //! - `ai_files`: files for AI tools
-//! - `identity`: tells the folder apart from another one in its place
 //! - `id`: the id of a project in `wrensmith.toml`
 //! - `file`: the remembered answers
+//! - `book`: where they stand, in a file or until the app ends
 //! - `proof`: the proof of an answer
 
 mod ai_files;
+mod book;
 mod file;
 mod git;
 pub(crate) mod id;
-mod identity;
 mod origin;
 mod programs;
 mod proof;
@@ -74,13 +77,14 @@ pub use file::{
     AskBecause, CannotTrust, GitTrust, Granted, GrantedGit, NewTrust, NoId, NotRemembered, Trust,
     TrustFile, Trusted,
 };
-pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger};
+pub use git::{GitPlace, GitRefuses, GitTree, IgnoreRules, Owner, Stranger, both_sides};
 pub use origin::{Origin, Remote};
 pub use programs::{ProgramSetting, SettingKind};
 pub use proof::{TrustEnded, TrustedGit, TrustedProject};
-pub use question::{OwnFolders, TrustQuestion};
+pub use question::{AnswerLasts, OwnFolders, TrustQuestion};
+pub use wrensmith_place::{FolderMark, FolderNow, NotAMark};
 
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// The folder of a project with adapters for AI tools, one `.toml` file for each.
 pub const ADAPTERS: &str = "wrensmith-adapters";
@@ -100,7 +104,7 @@ impl Marks {
     #[must_use]
     pub fn of(root: &ProjectRoot) -> Self {
         Self {
-            folder: identity::of(root.folder()),
+            folder: wrensmith_place::identity(root.folder()),
             id: match id::read(root) {
                 id::FoundId::Known(id) => Some(id.as_str().to_owned()),
                 id::FoundId::None | id::FoundId::Unreadable => None,

@@ -167,15 +167,15 @@ fn conflict(mut rest: &[u8]) -> Option<ChangedFile> {
         // The last one is that of the file as it is now.
         kind = FileKind::read(field(rest)?).or(kind);
     }
-    for _ in 0..3 {
-        let _content = CommitId::read(field(rest)?)?;
-    }
+    let _base = CommitId::read(field(rest)?)?;
+    let ours = CommitId::read(field(rest)?)?;
+    let _theirs = CommitId::read(field(rest)?)?;
     (!rest.is_empty()).then(|| ChangedFile {
         path: RepoPath::from_git(rest),
         change: Change::Conflict(conflict),
         index: InIndex::Nothing,
         kind: kind.unwrap_or(FileKind::File),
-        before: None,
+        before: (!ours.is_nothing()).then_some(ours),
     })
 }
 

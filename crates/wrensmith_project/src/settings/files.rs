@@ -7,12 +7,14 @@ use std::path::PathBuf;
 use toml_edit::{DocumentMut, Item, Table, TableLike, Value, value};
 
 use super::projects::{self, ProjectFile};
-use super::setting::{Layer, Setting, Settings};
-use super::{ALL, Kind, Level, Place, Problem, ProblemKind, ValueMark, ValueProblem};
+use super::setting::{Check, Layer, Setting, Settings};
+use super::{
+    ALL, Kind, Level, Place, Problem, ProblemKind, Shortcut, ValueMark, ValueProblem, shortcuts,
+};
 use crate::document::{self, ChangeError, Changed, Format, Found, formats};
 use crate::folders::Folders;
-use crate::path::{PathError, ProjectRoot};
 use crate::save::{Access, ChangeLock, StillHeld};
+use wrensmith_place::{PathError, ProjectRoot};
 
 /// The shared settings of a project stand in this file, which holds more than settings.
 const SHARED: &str = "wrensmith.toml";
@@ -52,8 +54,8 @@ pub struct SettingsFiles {
 }
 
 /// A file and how it is kept.
-struct Target {
-    file: PathBuf,
+pub(super) struct Target {
+    pub(super) file: PathBuf,
     format: Format,
     access: Access,
 }
@@ -74,6 +76,15 @@ impl SettingsFiles {
     /// is in [`Settings::problems`].
     #[must_use]
     pub fn read(&self, project: Option<&ProjectRoot>) -> Settings {
+        self.read_known(project, &ALL)
+    }
+
+    /// Reads the files, and looks for problems in these settings.
+    pub(super) fn read_known(
+        &self,
+        project: Option<&ProjectRoot>,
+        known: &[&dyn Check],
+    ) -> Settings {
         let mut places = vec![Place::User];
         if let Some(project) = project {
             places.extend([Place::SharedProject(project), Place::LocalProject(project)]);
@@ -93,13 +104,16 @@ impl SettingsFiles {
                 },
                 Err(error) => problems.push(Problem {
                     // Only the shared file can be a link that leads away.
-                    file: PathBuf::from(SHARED),
+                    file: project.map_or_else(
+                        || PathBuf::from(SHARED),
+                        |project| project.folder().join(SHARED),
+                    ),
                     level,
                     kind: ProblemKind::Path(error),
                 }),
             }
         }
-        Settings::new(layers, problems, &ALL)
+        Settings::new(layers, problems, known)
     }
 
     /// Writes one setting in one place.
@@ -140,6 +154,49 @@ impl SettingsFiles {
         self.change(place, setting, None)
     }
 
+    /// Writes several shortcuts of the user in one step, so that all of them change or none.
+    ///
+    /// Each one has the permanent name of its command. [`Shortcut::Ours`] takes it out of the file. Every
+    /// other name in the file stays, also one that this app does not know.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`SettingsFiles::set`]. The file is then as it was.
+    pub fn set_shortcuts(&self, changes: &[(&str, Shortcut)]) -> Result<Changed, SetError> {
+        let changes: Vec<_> = changes
+            .iter()
+            .map(|(command, shortcut)| (*command, shortcuts::write(shortcut)))
+            .collect();
+        let adds = changes.iter().any(|(_, value)| value.is_some());
+        self.change_file(Place::User, adds, &|document| {
+            let settings = document.as_table_mut();
+            let is_table = |item: &Item| item.is_table_like();
+            if !adds && !settings.get(shortcuts::TABLE).is_some_and(is_table) {
+                // Something else stands there, and nobody wants a shortcut in it any more.
+                settings.remove(shortcuts::TABLE);
+                return Ok(());
+            }
+            let table = settings
+                .entry(shortcuts::TABLE)
+                .or_insert_with(toml_edit::table);
+            let table = table.as_table_like_mut();
+            let table = table.ok_or_else(|| shortcuts::TABLE.to_owned())?;
+            for (command, value) in &changes {
+                match value {
+                    Some(value) => put_here(table, command, value),
+                    None => drop(table.remove(command)),
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Returns the settings file of the user, to follow or to show it. It does not have to be there.
+    #[must_use]
+    pub fn user_file(&self) -> PathBuf {
+        self.folder.join("settings.toml")
+    }
+
     /// Lists the settings files of projects on this computer, with the folder of each.
     ///
     /// When a project moves, it starts without its settings on this computer, and the old file
@@ -162,37 +219,47 @@ impl SettingsFiles {
         setting: &Setting<T>,
         value: Option<&Value>,
     ) -> Result<Changed, SetError> {
+        let name = match place {
+            Place::SharedProject(_) => format!("{TABLE}.{}", setting.name()),
+            Place::User | Place::LocalProject(_) => setting.name().to_owned(),
+        };
+        self.change_file(place, value.is_some(), &|document| match value {
+            Some(value) => put(document.as_table_mut(), &name, value),
+            None => take(document.as_table_mut(), &name),
+        })
+    }
+
+    /// Changes the file of a place in one step. Without `adds` no file is made for it.
+    fn change_file(
+        &self,
+        place: Place<'_>,
+        adds: bool,
+        edit: &dyn Fn(&mut DocumentMut) -> Result<(), String>,
+    ) -> Result<Changed, SetError> {
         let Target {
             file,
             format,
             access,
         } = self.target(place)?;
-        let name = match place {
-            Place::SharedProject(_) => format!("{TABLE}.{}", setting.name()),
-            Place::User | Place::LocalProject(_) => setting.name().to_owned(),
-        };
         let held = self.lock.hold();
         let _held = held.map_err(|StillHeld| ChangeError::Busy(file.clone()))?;
-        if value.is_none() && !file.exists() {
+        if !adds && !file.exists() {
             return Ok(Changed::default());
         }
         let edit = |document: &mut DocumentMut| {
             if let Place::LocalProject(project) = place {
                 name_project(document, project);
             }
-            match value {
-                Some(value) => put(document.as_table_mut(), &name, value),
-                None => take(document.as_table_mut(), &name),
-            }
+            edit(document)
         };
         Ok(document::change(&file, format, access, &edit)?)
     }
 
     /// Finds the file of a place. The shared file never leads out of its project.
-    fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
+    pub(super) fn target(&self, place: Place<'_>) -> Result<Target, PathError> {
         Ok(match place {
             Place::User => Target {
-                file: self.folder.join("settings.toml"),
+                file: self.user_file(),
                 format: formats::SETTINGS,
                 access: Access::OnlyUser,
             },
@@ -255,16 +322,7 @@ fn read_layer(level: Level, target: &Target) -> Result<Option<Layer>, ProblemKin
 /// Writes a value at a name such as `interface.theme`, and keeps the comments around it.
 fn put(table: &mut dyn TableLike, name: &str, value: &Value) -> Result<(), String> {
     let Some((first, rest)) = name.split_once('.') else {
-        match table.get_mut(name).and_then(Item::as_value_mut) {
-            Some(old) => {
-                let decor = old.decor().clone();
-                *old = value.clone();
-                *old.decor_mut() = decor;
-            }
-            None => {
-                table.insert(name, Item::Value(value.clone()));
-            }
-        }
+        put_here(table, name, value);
         return Ok(());
     };
     if table.get(first).is_none() {
@@ -275,6 +333,19 @@ fn put(table: &mut dyn TableLike, name: &str, value: &Value) -> Result<(), Strin
     }
     let inner = table.get_mut(first).and_then(Item::as_table_like_mut);
     put(inner.ok_or_else(|| first.to_owned())?, rest, value)
+}
+
+fn put_here(table: &mut dyn TableLike, name: &str, value: &Value) {
+    match table.get_mut(name).and_then(Item::as_value_mut) {
+        Some(old) => {
+            let decor = old.decor().clone();
+            *old = value.clone();
+            *old.decor_mut() = decor;
+        }
+        None => {
+            table.insert(name, Item::Value(value.clone()));
+        }
+    }
 }
 
 fn take(table: &mut dyn TableLike, name: &str) -> Result<(), String> {

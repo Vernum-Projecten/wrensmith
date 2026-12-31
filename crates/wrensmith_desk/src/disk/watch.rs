@@ -7,7 +7,6 @@
 //! on one in a network, where a system sends no messages about files. A look at the content comes
 //! when the file is the same for two rounds, because another program may still be writing it.
 
-use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::{self, Thread};
@@ -68,11 +67,11 @@ enum State {
 }
 
 impl State {
-    fn of(path: &Path) -> Self {
-        match path.metadata() {
+    fn of(place: &ProjectPath) -> Self {
+        match place.about() {
             Ok(about) => Self::There {
-                changed: about.modified().ok(),
-                length: about.len(),
+                changed: about.changed,
+                length: about.length,
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Self::Gone,
             Err(_) => Self::Unknown,
@@ -163,7 +162,7 @@ fn work(watched: &Weak<Mutex<Vec<Watched>>>, tell: &Sender<Seen>, bell: &Bell) {
         let is_empty = to_look.is_none();
         drop(list);
         for (path, place, known) in to_look.into_iter().flatten() {
-            let look = look(place.absolute(), &known);
+            let look = look(&place, &known);
             if tell.send(Seen { path, known, look }).is_err() {
                 return;
             }
@@ -194,10 +193,7 @@ fn round(watched: &Mutex<Vec<Watched>>) -> Option<ToLook> {
         return None;
     }
     // A slow disk must not hold the lock, because the desk takes it in each round.
-    let states: Vec<State> = files
-        .iter()
-        .map(|(_, place)| State::of(place.absolute()))
-        .collect();
+    let states: Vec<State> = files.iter().map(|(_, place)| State::of(place)).collect();
     let mut watched = watched.lock().unwrap_or_else(PoisonError::into_inner);
     let mut to_look = Vec::new();
     for ((path, place), state) in files.into_iter().zip(states) {

@@ -7,14 +7,14 @@ You can change settings in the app or in a text file. The files are
 [TOML](https://toml.io), so you can read them, compare them and keep them in Git. This page
 says where they are and what you can write in them.
 
-> The app reads and writes your own settings and the places of its windows and panels. The settings window
-> is still being built, and the two levels of a project do not count yet.
+> The app reads and writes your editor settings and the places of its windows and panels. The
+> settings window is still being built, and there are no project settings yet.
 
 ## Where the files are
 
 | | Windows | macOS | Linux |
 | --- | --- | --- | --- |
-| Settings | `%APPDATA%\Wrensmith` | `~/Library/Application Support/eu.wrensmith.Wrensmith` | `~/.config/wrensmith` |
+| Editor settings | `%APPDATA%\Wrensmith` | `~/Library/Application Support/eu.wrensmith.Wrensmith` | `~/.config/wrensmith` |
 | Window places, layouts and other things the app remembers | `%LOCALAPPDATA%\Wrensmith\data` | `data` in the folder above | `~/.local/share/wrensmith` |
 | Cache, which you can delete at any time | `%LOCALAPPDATA%\Wrensmith\cache` | `~/Library/Caches/eu.wrensmith.Wrensmith` | `~/.cache/wrensmith` |
 | Logs and crash reports | `%LOCALAPPDATA%\Wrensmith\logs` | `~/Library/Logs/Wrensmith` | `~/.local/state/wrensmith/logs` |
@@ -26,32 +26,43 @@ If you work on Wrensmith itself, a development build has its own folders beside 
 are named `Wrensmith Dev` on Windows, `eu.wrensmith.Wrensmith.Dev` on macOS (with the logs in
 `Wrensmith Dev`) and `wrensmith-dev` on Linux.
 
-## Four levels
+## Editor settings and project settings
 
-A setting can stand in more than one place. The last one in this list that has it wins.
+**Editor settings** belong to you: the theme, the text size, the language. They count in every
+window, whatever project it shows. "Settings…" in the menu opens them, and a choice in the View
+menu changes them. They stand in `settings.toml` in your settings folder.
 
-1. **Default:** the value that comes with the app.
-2. **You:** `settings.toml` in your settings folder.
-3. **The project, for everyone:** the table `[settings]` in `wrensmith.toml`, which you share
-   through Git.
-4. **The project, on this computer:** a file for the project in `projects` in your settings
-   folder, such as `projects/my-game-d6e09fab3644c562.toml`.
+**Project settings** belong to one project. They can stand in two places:
 
-Some settings count only in your own file. A project can never choose a program to start, its
-arguments or its environment, because a project that you download could then run anything. A
-project that tries is reported, and the value does not count.
+- **For everyone:** the table `[settings]` in `wrensmith.toml`, which you share through Git.
+- **On this computer:** a file for the project in `projects` in your settings folder, such as
+  `projects/my-game-d6e09fab3644c562.toml`.
+
+A setting that may stand in more than one place has the value of the last one that has it: the
+default of the app, your editor settings, the project for everyone, the project on this computer.
+The two places of a project will count when you trust it.
+
+**No setting can stand in a project yet.** Every setting of today is an editor setting. The app does
+not read settings from a project, so one that stands there changes nothing, and the app says
+nothing about it.
+
+A project can never choose a program to start, its arguments or its environment, because
+a project that you download could then run anything.
 
 ## The settings
 
-| Name | Values | Default | A project may set it |
+| Name | Values | Default | May stand in |
 | --- | --- | --- | --- |
-| `interface.theme` | `"system"`, `"light"`, `"dark"` | `"system"` | Yes |
-| `interface.contrast` | `"normal"`, `"strong"` | `"normal"` | Yes |
-| `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Yes |
-| `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | No |
-| `updates.check` | `true`, `false` | `true` | No |
+| `interface.theme` | `"system"`, `"light"`, `"dark"` | `"system"` | Editor settings |
+| `interface.contrast` | `"normal"`, `"strong"` | `"normal"` | Editor settings |
+| `interface.text_size` | A whole number of percent from 75 to 200 | `100` | Editor settings |
+| `interface.language` | `"system"`, or a language tag such as `"en"` or `"pt-BR"` | `"system"` | Editor settings |
+| `updates.check` | `true`, `false` | `true` | Editor settings |
+| `programs.git` | `"system"`, or the full path of a file | `"system"` | Editor settings |
+| `programs.cargo` | `"system"`, or the full path of a file | `"system"` | Editor settings |
+| `shortcuts` | A table, see below | The keys of the app | Editor settings |
 
-Your own file looks like this:
+Your editor settings look like this:
 
 ```toml
 version = 1
@@ -64,23 +75,40 @@ text_size = 125
 check = true
 ```
 
-In `wrensmith.toml` the same names stand under `settings`:
+**The places of programs.** `"system"` stands for the one that a terminal finds. A path on Windows is
+easiest between single quotes: `git = 'C:\Tools\git.exe'`. A change counts from the next start of the
+program. When your file is not there or does not start, the app says which file it is and starts no
+other one. When it is another program, the page says so, and a build with it fails. If you choose a Cargo, the `rustc` beside it is used too.
+
+**Shortcuts** stand in the table `[shortcuts]`, by the name of the command:
 
 ```toml
-version = 1
-
-[settings.interface]
-theme = "light"
+[shortcuts]
+"wrensmith::Larger" = "ctrl-="
+"wrensmith::Smaller" = ["ctrl--", "ctrl-k ctrl-m"]
+"wrensmith::Quit" = []
 ```
 
-A file for a project on this computer also says which project it belongs to:
+A command that is not in the table has the keys of the app. An empty list means that it has none. The
+menus show the first keys of a list. The names stand between quotes. Only the commands that the settings
+window lists can have other keys. Another name stays in the file and changes nothing.
+
+Keys that no keyboard has do not count, and neither do keys that type something, such as `a` or
+`shift-a`. On a Mac that includes `alt-l` and every other sign with Option alone, because Option types
+signs there, such as `@` on a German keyboard. On Windows and Linux `alt-l` counts. On Windows AltGr is the
+same as Control with Alt. The window refuses such a press when it types a sign, and the file cannot know
+that: a shortcut such as `ctrl-alt-q` does not work in a text field on a keyboard that types `@` with it.
+
+When keys do not count, the command has those of the app, and the settings window shows what stands in the
+file. When two commands have the same keys, only one of them works, and the window says which two. A text
+field has keys of its own, such as Option with an arrow. The window says so before you use them.
+A command for one thing out of several, such as a panel or a recent project, has no keys of its own.
+
+A file for a project on this computer says which project it belongs to:
 
 ```toml
 version = 1
 project = "/home/ann/My Game"
-
-[interface]
-text_size = 110
 ```
 
 Its name has the name of the folder in simple letters, and a short code that follows from the
@@ -94,7 +122,7 @@ project on a disk that is not connected looks the same, so nothing is removed by
 ## The id of a project
 
 A project that you make with Wrensmith has an id in its `wrensmith.toml`. Another project gets one
-when you save a setting of the project for everyone, and trusting it writes nothing:
+when you save a project setting for everyone, and trusting it writes nothing:
 
 ```toml
 version = 1
@@ -123,6 +151,10 @@ Cargo, `rustup` and `rust-analyzer`, and one for the settings and hooks of Git. 
 of each, so going back to another branch asks nothing. When such a file is new to you, or another
 folder stands in the place, the app asks again. That also happens after a restore from a backup.
 
+Some disks say too little about themselves to be recognised again on macOS and Linux: those with FAT or
+exFAT, such as most USB sticks, and drives of a network. Your answer about a project there is in no file. It
+counts until you close the app or remove the disk.
+
 ## What the app does with your files
 
 - It changes only the setting that you change. Your comments, the order and settings that it
@@ -133,22 +165,20 @@ folder stands in the place, the app asks again. That also happens after a restor
   file or the new one, whole.
 - If `settings.toml` is a symbolic link, it stays one.
 - A read-only file is not changed.
-- When you save the file in a text editor, the app shows the change soon after your system
-  reports it. On a busy computer that report can take some seconds, or not come at all. The app
-  always looks again when you return to its window.
+- When you save one of the files in a text editor, the app shows the change within about two seconds
+  while one of its windows is in front, and otherwise when you return to a window. While the computer
+  is very busy it takes longer.
 
 **A choice cannot be saved.** The app says why and what you can do, and offers to try again. What
 you chose counts until you quit, or until the file gets another value for that setting.
 
-**A value is wrong.** Only that setting falls back to the next lower level, and the app says
-which one it is and why.
+**A value is wrong.** Only that setting gets its default, and the app says which one it is and why.
 
 **The file cannot be read.** The app says what stands in the way, such as a missing permission, a
 folder with that name or a file of more than 4 MB. The settings that it read before keep
 counting, and what you chose in the meantime stays.
 
-**The file is broken.** The app says so, uses the other levels and does not touch the file, so
-you can repair it. If you change a setting in the app first, the broken file is copied to
+**The file is broken.** The app says so, uses the defaults and does not touch the file, so you can repair it. If you change a setting in the app first, the broken file is copied to
 `settings.broken-1.toml` beside it, and a new one is written. A second one gets the number 2.
 The app never changes a broken `wrensmith.toml`, because Git may be in the middle of a merge.
 
@@ -164,7 +194,7 @@ whole file, and not only to the settings in it.
 
 The first time, the main window opens in the middle of the main screen and fits on it. On
 Linux with Wayland, the system decides both, because apps cannot ask it for the main screen. After
-that, the main window and the About window open where they were, with the same size, also when they
+that, the main window, the About window and the editor settings open where they were, with the same size, also when they
 were maximised or in full screen. If the screen is gone or became smaller, the window opens on
 a screen that is there and fits on it. The old place stays in the file until you move the window,
 so it counts again when the screen is back. The app writes the place half a second after you stop

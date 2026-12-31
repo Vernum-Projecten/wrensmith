@@ -22,6 +22,7 @@ pub use ignored::IgnoreRules;
 pub use owner::{GitRefuses, Owner, Stranger};
 pub(super) use owner::{User, refuses_new};
 pub use place::{GitPlace, GitTree};
+pub use reader::both_sides;
 
 use owner::{Found, refuses};
 use reader::Reader;
@@ -30,7 +31,7 @@ use super::origin::Origin;
 use super::programs::{ProgramSetting, SettingKind};
 use super::question::OwnFolders;
 use crate::look::budget::Budget;
-use crate::path::ProjectRoot;
+use wrensmith_place::ProjectRoot;
 
 /// What the files of a Git repository say.
 #[derive(Debug)]

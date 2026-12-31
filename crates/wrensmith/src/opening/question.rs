@@ -17,7 +17,9 @@ use gpui_kit::{
     AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
 };
 use wrensmith_project::look::{FileProblem, LocalCode, RunsCode};
-use wrensmith_project::trust::{AskBecause, Origin, ProgramSetting, SettingKind, TrustQuestion};
+use wrensmith_project::trust::{
+    AnswerLasts, AskBecause, Origin, ProgramSetting, SettingKind, TrustQuestion,
+};
 
 use super::details::{self, Detail};
 use super::look::{Asked, Because};
@@ -106,6 +108,13 @@ pub(super) fn parts(
                 .into_any_element(),
         );
     }
+    if let Some(words) = lasts(question.answer_lasts()) {
+        parts.push(
+            text("lasts", words)
+                .text_color(cx.theme().warning)
+                .into_any_element(),
+        );
+    }
     if let Some(words) = about_bevy(asked.game.bevy.support) {
         parts.push(
             text("bevy", words)
@@ -138,12 +147,22 @@ pub(super) fn parts(
     parts
 }
 
+/// Says how long the answer will count, when that is not always.
+fn lasts(answer: AnswerLasts) -> Option<Text> {
+    match answer {
+        AnswerLasts::Always => None,
+        AnswerLasts::UntilTheDiskGoes => Some(Text::new("trust.lasts.until_the_disk_goes")),
+        AnswerLasts::Never => Some(Text::new("trust.lasts.never")),
+    }
+}
+
 /// Says why the app asks when there was an answer before.
 fn because(because: Because) -> Option<Text> {
     match because {
         Because::Asked(AskBecause::NeverAsked) => None,
         Because::Asked(AskBecause::AnotherProject) => Some(Text::new("trust.because.another")),
         Because::Asked(AskBecause::ProgramsChanged) => Some(Text::new("trust.because.changed")),
+        Because::Asked(AskBecause::DiskWasAway) => Some(Text::new("trust.because.disk_was_away")),
         Because::Asked(AskBecause::Unreadable) => Some(Text::new("trust.because.unreadable")),
         Because::NoAnswers => Some(Text::new("trust.because.no_answers")),
     }

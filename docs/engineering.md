@@ -43,7 +43,9 @@ flowchart TB
   LINK["wrensmith_link"]
   LSP["wrensmith_lsp"]
   DESK["wrensmith_desktop"]
+  UPD["wrensmith_update"]
   PRJ["wrensmith_project"]
+  PLA["wrensmith_place"]
   PROC["wrensmith_process"]
   CON["wrensmith_console"]
   BUILD["wrensmith_build"]
@@ -61,6 +63,10 @@ flowchart TB
   APP --> LSP
   APP --> DESK
   DESK --> PRJ
+  APP --> UPD
+  UPD --> PROC
+  UPD --> PRJ
+  PRJ --> PLA
   DESK --> LINK
   LINK --> PRJ
   LSP --> PRJ
@@ -99,7 +105,10 @@ flowchart TB
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
   Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
-- `wrensmith_project` holds the shared types: project paths, settings, the supported
+- `wrensmith_place` holds the paths of a project and the mark of the folder that the person trusted. It
+  uses none of our crates and stays small, because the engine becomes a part of a game. The other crates
+  take it from `wrensmith_project`.
+- `wrensmith_project` holds the shared types: settings, the supported
   version of Bevy, trust and templates. Every file of the user is saved through its one safe
   function. It starts no program.
 - `wrensmith_build` uses the user's own Rust: the check of the computer, a new Git repository
@@ -118,6 +127,9 @@ flowchart TB
   ([ADR 0048](adr/0048-scenes-in-the-app.md)).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
+- `wrensmith_update` finds a new version, checks it and puts it in place
+  ([ADR 0047](adr/0047-downloads-and-updates.md)). It is the only one that uses `gpui-updater-core`. That
+  library starts `msiexec` on Windows and `dpkg-query` on Linux by itself.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the
@@ -125,6 +137,7 @@ flowchart TB
   the app.
 - `wrensmith_console` holds one call to Windows, and is the only crate with `unsafe` code. Only
   `wrensmith_process` uses it ([ADR 0044](adr/0044-one-crate-with-unsafe.md)).
+- `wrensmith_test_disks` makes real disks with FAT and other kinds. Only tests use it, and it is in no app.
 - `wrensmith_link` holds the messages between processes
   ([ADR 0012](adr/0012-process-protocol.md)), and the rule for who may open a pipe on Windows,
   which `wrensmith_desktop` uses too.
@@ -174,8 +187,10 @@ The project is large, so everyone has to find their way without a search.
 
 - The interface thread never reads files, waits for a process or runs Git. That
   work runs as a background task whose result comes back as a message.
-- Begin and end a watch on files in the background too. macOS asks its own service for it, and
-  waits for the answer (`docs/research.md`).
+- The app looks for changed files itself, with `tasks::Look`: every two seconds while a window is in
+  front, and at once when one comes back. The messages of the system get lost on a busy Mac without a word,
+  and a disk on the network has none (`docs/research.md`). Each look has a thread of its own, so a
+  disk that is away holds up nothing else.
 - A task belongs to the view or service that started it, and stops with its
   owner. Work that must finish, such as a save, belongs to a service.
 - Every queue has a limit. Frames use a single slot where a newer frame replaces
@@ -211,6 +226,8 @@ The project is large, so everyone has to find their way without a search.
   tests that change it disturb the others and some fail. `cargo test -- --test-threads=1` works.
 - A test that hangs is ended after five minutes and shows what it wrote. The limit is in
   `.config/nextest.toml`, and a test that waits for something has a shorter one of its own.
+- The run at night sets `PROPTEST_CASES`, and that is stronger than the number that a test gives. So a random
+  test with files or programs asks `time_is_over()` first in every case, and ends after two minutes.
 - A bug fix starts with a test that fails.
 - Tests use no network, real account, real home folder or wall clock.
 - A failing test is fixed or left failing. It is never weakened to pass.

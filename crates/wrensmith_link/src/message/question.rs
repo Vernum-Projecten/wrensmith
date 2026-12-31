@@ -12,6 +12,9 @@ use super::scene::{
     ListThings, LookAtScene, ReadThing, Redo, SaveScene, SceneEdited, SceneState, ShowScene, Steps,
     ThingContent, Things, Undo,
 };
+use super::viewing::{
+    ChangeView, MoveCamera, MoveThings, ReadSelection, ReadView, Select, Selection, ViewState,
+};
 use super::{PathInProject, ProjectFolder};
 use crate::engine::{Reply, ReplySlip};
 
@@ -103,6 +106,12 @@ questions! {
     CompleteValues => CompletedValues, "complete_values";
     FollowDrag => Dragged, "follow_drag";
     EndDrag => Done, "end_drag";
+    MoveCamera => ViewState, "move_camera";
+    ReadView => ViewState, "read_view";
+    ChangeView => ViewState, "change_view";
+    Select => Selection, "select";
+    ReadSelection => Selection, "read_selection";
+    MoveThings => SceneEdited, "move_things";
 }
 
 /// It worked, and there is nothing more to say.
@@ -142,7 +151,7 @@ impl Loaded {
 /// [`Refusal::HasUnsavedEdits`](super::Refusal::HasUnsavedEdits) is the answer.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct OpenProject {
-    /// Its folder.
+    /// Its folder, with the mark of the one that the person trusted.
     pub folder: ProjectFolder,
     /// What happens to unsaved edits.
     #[serde(default)]

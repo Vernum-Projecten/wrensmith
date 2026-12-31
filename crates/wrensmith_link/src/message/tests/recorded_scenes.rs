@@ -301,6 +301,7 @@ fn from_the_engine() -> Vec<Sample> {
         redo: Some(StepNumber(4)),
         file: SceneFile::Changed,
         came_back: true,
+        things: 214,
         ..SceneState::new(9)
     };
     let files = [

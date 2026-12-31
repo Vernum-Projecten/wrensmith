@@ -3,6 +3,8 @@
 
 use proptest::prelude::{Just, Strategy, prop, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
+use wrensmith_project::trust::FolderMark;
+
 use crate::app::LastState;
 use crate::app::last_state::Ended;
 use crate::message::{
@@ -38,8 +40,8 @@ fn close(name: &str) -> AnyQuestion {
 
 fn folder(name: &str) -> ProjectFolder {
     let root = if cfg!(windows) { r"C:\" } else { "/" };
-    let folder = std::ffi::OsString::from(format!("{root}{name}"));
-    ProjectFolder::try_from(folder).expect("a complete path")
+    let mark = FolderMark::try_from("1-2".to_owned()).expect("a mark");
+    ProjectFolder::new(format!("{root}{name}"), mark).expect("a complete path")
 }
 
 fn open(name: &str) -> AnyQuestion {

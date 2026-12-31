@@ -201,6 +201,9 @@ impl Repository {
         let mut order = Order::look(&[
             "-c",
             LARGEST,
+            // Some leave the space of an empty line out, and then the line has no sign.
+            "-c",
+            "diff.suppressBlankEmpty=false",
             "diff-index",
             "--patch",
             "--full-index",

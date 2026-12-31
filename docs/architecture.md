@@ -74,8 +74,8 @@ selection and the tools in the view. It has a copy of the scene in front, and th
 ([ADR 0048](adr/0048-scenes-in-the-app.md)). The shell sends it input and shows its frames. Only this crate
 uses Bevy, so a new Bevy version has one place to land.
 
-This is what is built. It draws scenes and follows their edits. Selection and moving the camera of the view are not built. The app shows
-scenes, and has no screens for edits yet.
+This is what is built. It draws scenes and follows their edits. The mouse moves the camera, selects, and moves
+things with handles. The app shows scenes, and has no screens for edits or the tools of the view yet.
 
 - **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
   input, finds what can draw, and joins. Started by hand it says so and ends.
@@ -93,9 +93,16 @@ scenes, and has no screens for edits yet.
 - **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). The engine reads and writes none of them. The app
   gives it the scene in front in pieces, and then each change with the version it is made for. An engine that
   has another version says so and gets the whole scene again. The view follows each change, and makes only what is
-  different again. The
+  different again. Each project that opens has an
+  asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
+- **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
+  ([ADR 0024](adr/0024-bevy-first.md)). What a handle does becomes a command of the scene, and a drag is
+  one step of undo. The selection and the camera belong to an open scene and are not saved. After a crash the app
+  sends the camera back with `CameraMove::Return`. Everything that the mouse does
+  is a message too: `MoveCamera`, `ChangeView`, `Select` and `MoveThings`. The app hears
+  `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes
@@ -336,7 +343,7 @@ are not. A lint in `clippy.toml` refuses `std::process::Command` everywhere else
   another program. `ps` shows such a program as ended until then.
 - **Starting on macOS.** The app never copies itself with `fork` there. macOS runs code of its
   own in such a copy, and ends it when another thread was just setting up a part of the system,
-  such as the watch on files. So `posix_spawn` starts the app as a new process, which reads an
+  such as a watch on files. So `posix_spawn` starts the app as a new process, which reads an
   order from a pipe and becomes the program. The order holds the arguments and variables,
   because macOS takes `DYLD_` variables away from a signed app. The number of the process stays
   the same, and the app hears why it failed when it did. When the app is gone by then, nothing
@@ -423,7 +430,13 @@ has the reasons.
   `TrustedGit`, and `TrustQuestion::git_refuses` says whose it is and which command allows it. Before the
   first question the app gives `OwnFolders` the files from `files_of_git` and the variable `SUDO_UID`. When
   that fails with `FilesUnknown::NoAnswer`, the app asks again before it uses Git. Both
-  proofs hold for the last ten answers about the folder. `TrustFile::give_id` belongs after a saved
+  proofs hold for the last ten answers about the folder. `TrustedProject::is_the_folder` is a quick look
+  whether the folder is still the trusted one, is away, or is another one. A `FolderMark` lets another
+  process compare an open folder in the same way. The engine gets one with `OpenProject`, and `ProjectPath`
+  then opens, lists and saves each file from the compared folder. With another folder it answers
+  `Refusal::NotTheTrustedFolder`, and `FolderAway` when nothing is there. It tells `Event::FolderMissing`
+  as soon as one of its threads sees that. The scenes stay open with their edits. The app does not ask again yet.
+  `TrustFile::give_id` belongs after a saved
   setting of the project. No screen calls it yet.
 - **Recent projects** stand in `recent.toml`, at most 100. Reading the list looks at no folder of a
   project, so a network drive that does not answer holds nothing up. Each project then says by
@@ -472,8 +485,23 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
 - **Choosing lines.** `ChosenLines` has the ticks for the parts and lines of one file. A commit is made
   in a private copy of the index, so what somebody put into the index with another tool stays there.
 - **Throwing away** has two steps. `to_throw_away` names every file that goes, for the question, and
-  `throw_away` takes that answer. A file that nobody was asked about stops it. For a merge or a rebase it is
-  `what_leaving_changes` and `leave`.
+  `throw_away` takes that answer. A file that nobody was asked about stops it.
+- **Leaving** a merge, a rebase and the like is the same with `to_leave` and `leave`. `ToLeave` names the files,
+  and the commits that no branch has afterwards. `Leaving::KeepWhatIsDone` is there for copied and undone
+  commits and for patches: the commits that are done stay, and only the present one goes. `leave` returns
+  commits that another program made in the last moment. Show them, and offer a branch for them.
+- **Going on.** `State::going_on` says what Git is in the middle of, also between two of several picked
+  commits (`GoingOn::MoreToCome`). `go_on` ends it or shows the next conflict, and `skip` passes over one
+  commit. When Git was ended in the middle of a commit, `go_on` makes that one first. With
+  `Problem::IsItDone` nobody knows whether it is done. Show the commit with the last ones of the history, and
+  give the answer of the person to `go_on_after`. Only a bisect goes on in a terminal.
+- **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
+  a yes.
+- **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With
+  `HeldBy::Nobody` offer `remove_lock`, and say that no Git on another computer may work in the folder. With
+  `HeldBy::Git` or `HeldBy::NotKnown` the person waits, or ends that program. Nothing is removed without a yes.
+- **The end of the app.** Call `GitProgram::end` in the background when the person quits. It stops what only
+  reads or talks to a server, and waits for a switch, a merge or throwing away.
 - **After a crash** `State::left_behind` names a folder in the project with files that were on their way
   out. Tell the person, show the folder, and offer `put_back`. It moves files to free places only. What does
   not fit stays in the folder, and the state names it until the person deletes it. Git, a commit and the
@@ -569,14 +597,17 @@ sequenceDiagram
 | `wrensmith_engine` | The engine process, and the only code that uses Bevy | Yes |
 | `wrensmith_process` | Finding, starting, watching and ending every other program | No |
 | `wrensmith_console` | One call to Windows, so that programs in the terminal hear Ctrl+C. Our only `unsafe` code | No |
+| `wrensmith_test_disks` | Real disks of other kinds for tests. No part of the app uses it | No |
 | `wrensmith_link` | Messages and pictures between shell and engine | No |
-| `wrensmith_project` | Project paths, folders, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
+| `wrensmith_place` | Project paths, and files that are opened only in the folder that the person trusted. The engine needs it in a game too | No |
+| `wrensmith_project` | Folders of the app, safe saving, [settings](settings.md), window places, layouts of panels, trust, recent projects and templates | No |
 | `wrensmith_git` | The state, commits, branches and servers of a repository | No |
 | `wrensmith_bsn` | Reading `.bsn`, with limits and the line of each mistake. For the editor and for games | No |
 | `wrensmith_scene` | Scenes as documents, commands, undo, recovery and files that changed outside | No |
 | `wrensmith_desk` | The open scenes in the app: commands, undo, saving, recovery, and the copy in the engine | No |
 | `wrensmith_build` | The check of the computer, a new Git repository, the build of a game and running it in its own window | No |
 | `wrensmith_desktop` | Logs, crash reports, noticing a crash, and one app at a time | No |
+| `wrensmith_update` | A new version of the app: the signed file about it, the download, and the swap when the app ends | No |
 | `wrensmith_terminal` | The terminal: its screen, its keys and its panel | No |
 | `wrensmith_agents` | CLI adapters and MCP file edits | No |
 | `wrensmith_lsp` | The connection to `rust-analyzer` | No |

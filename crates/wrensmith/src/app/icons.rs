@@ -18,6 +18,9 @@ icon_assets!(
         FolderX,
         GitBranch,
         House,
+        Keyboard,
+        SlidersHorizontal,
+        SquareTerminal,
         Wrench,
     ]
 );
@@ -75,7 +78,7 @@ mod tests {
         for name in found.iter().filter(|name| !name.is_empty()) {
             let mut file = String::new();
             for sign in name.chars() {
-                if sign.is_ascii_uppercase() && !file.is_empty() {
+                if !sign.is_ascii_lowercase() && !file.is_empty() {
                     file.push('-');
                 }
                 file.push(sign.to_ascii_lowercase());

@@ -7,11 +7,14 @@ mod aside;
 mod flush;
 mod free;
 mod lock;
+#[cfg(target_os = "macos")]
+mod promise;
 mod real;
 mod swap;
 mod target;
 #[cfg(test)]
 mod tests;
+mod within;
 
 use std::fs::{self, File, Permissions};
 use std::io::{self, Write as _};
@@ -26,6 +29,7 @@ pub use free::move_to_free_place;
 pub(crate) use lock::{ChangeLock, Held, StillHeld};
 pub use real::{Links, copy_to_new_file, open_real_file};
 pub use swap::swap;
+pub use within::save_in_project;
 
 /// The end of the names of our temporary files.
 const TEMPORARY: &str = ".wrensmith-tmp";
@@ -376,8 +380,8 @@ fn is_held(error: &io::Error) -> bool {
 
 /// Makes new names in a folder survive a power cut, where the system can flush a folder.
 pub fn flush_folder(folder: &Path) {
-    if cfg!(unix) {
-        // NOTE: Linux, fsync(2); the file is saved already and some file systems refuse this.
-        drop(File::open(folder).and_then(|folder| folder.sync_all()));
-    }
+    #[cfg(unix)]
+    flush::told(File::open(folder).and_then(|folder| flush::folder(&folder)));
+    #[cfg(not(unix))]
+    let _: &Path = folder;
 }

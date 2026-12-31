@@ -7,12 +7,12 @@ use std::fs;
 
 use tempfile::tempdir;
 use wrensmith_link::message::{
-    LoadScene, LookAtScene, PathInProject, ProjectFolder, Refusal, SaveScene, SceneEdit,
-    ThingHolder, ThingPlace, Undo,
+    LoadScene, LookAtScene, PathInProject, Refusal, SaveScene, SceneEdit, ThingHolder, ThingPlace,
+    Undo,
 };
 use wrensmith_project::ProjectRoot;
 
-use super::{App, Outcome, Place, command, scene};
+use super::{App, Outcome, Place, command, folder_of, scene};
 use crate::{Desk, DeskError, Unsaved, UnsavedScene};
 
 const TEXT: &str = "#Door\n";
@@ -168,7 +168,7 @@ fn a_project_that_is_gone_does_not_open() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
     let gone = tempdir()?;
-    let folder = ProjectFolder::from(&ProjectRoot::open(gone.path())?);
+    let folder = folder_of(&ProjectRoot::open(gone.path())?)?;
     gone.close()?;
     let opened = app.desk.open_project(folder, Unsaved::Keep).wait();
     let Err(DeskError::Refused(Refusal::ProjectNotReadable { .. })) = opened else {

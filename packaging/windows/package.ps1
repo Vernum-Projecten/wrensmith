@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Makes the .msi from the two programs and the folder with licences (ADR 0047), and prints its path.
+#   package.ps1 <folder with the programs> <folder for the result> <folder of tools.ps1> <version>
+param(
+  [Parameter(Mandatory)] [string] $Programs,
+  [Parameter(Mandatory)] [string] $Out,
+  [Parameter(Mandatory)] [string] $Tools,
+  [Parameter(Mandatory)] [string] $Version
+)
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+$icon = Join-Path $here '..\..\docs\design\brand\icon.ico'
+# The owner accepted the terms for Wrensmith on 31 December 2026 (ADR 0047):
+# https://docs.firegiant.com/wix/osmf/
+$terms = '-acceptEula', 'wix7'
+
+function Invoke-Wix {
+  & (Join-Path $Tools 'wix.exe') @args | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw "wix $($args[0]) failed" }
+}
+
+# Paints the picture beside the text, in twice the size, for screens with small dots.
+function New-Picture([string] $File, [int] $Width, [int] $Height, [int] $Logo, [int] $Left, [string] $From, [string] $To) {
+  $picture = [Drawing.Bitmap]::new($Width, $Height, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+  $paint = [Drawing.Graphics]::FromImage($picture)
+  $paint.InterpolationMode = 'HighQualityBicubic'
+  $all = [Drawing.Rectangle]::new(0, 0, $Width, $Height)
+  $top = [Drawing.ColorTranslator]::FromHtml($From)
+  $bottom = [Drawing.ColorTranslator]::FromHtml($To)
+  $colours = [Drawing.Drawing2D.LinearGradientBrush]::new($all, $top, $bottom, 90)
+  $paint.FillRectangle($colours, $all)
+  $mark = [Drawing.Icon]::new((Resolve-Path $icon).Path, 256, 256).ToBitmap()
+  $paint.DrawImage($mark, $Left, [int](($Height - $Logo) / 2), $Logo, $Logo)
+  $picture.Save($File, [Drawing.Imaging.ImageFormat]::Bmp)
+  $paint.Dispose(); $picture.Dispose()
+}
+
+foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'licences') {
+  if (-not (Test-Path (Join-Path $Programs $name))) { throw "$name is missing in $Programs" }
+}
+Add-Type -AssemblyName System.Drawing
+$Programs = (Resolve-Path $Programs).Path
+$Out = (New-Item -ItemType Directory -Force $Out).FullName
+$work = Join-Path $Out "work-$Version"
+New-Item -ItemType Directory $work | Out-Null
+New-Picture (Join-Path $work 'side.bmp') 302 634 190 56 '#2a6175' '#0c2832'
+New-Picture (Join-Path $work 'banner.bmp') 986 116 84 880 '#f0f0f0' '#f0f0f0'
+$size = [Math]::Ceiling((Get-ChildItem $Programs -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+
+$made = Join-Path $Out "Wrensmith-$Version-windows-x86_64.msi"
+Invoke-Wix build @terms -arch x64 -pdbtype none -intermediatefolder $work -out $made `
+  -ext (Join-Path $Tools 'ui\wixext7\WixToolset.UI.wixext.dll') `
+  -d "Version=$Version" -d "Programs=$Programs" -d "Icon=$icon" -d "Pictures=$work" -d "Size=$size" `
+  (Join-Path $here 'wrensmith.wxs') (Join-Path $here 'pages.wxs')
+# These three ask for a value in the registry for each file, for users who take their profile to another
+# computer. This package is for one user, and its files stay in the part that never travels:
+# https://learn.microsoft.com/en-us/windows/win32/msi/ice-reference
+Invoke-Wix msi validate @terms -sice ICE38 -sice ICE64 -sice ICE91 $made
+Remove-Item -Recurse $work
+$made

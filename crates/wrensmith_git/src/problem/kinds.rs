@@ -9,7 +9,7 @@ use wrensmith_project::trust::TrustEnded;
 use wrensmith_project::{Foreign, SaveError};
 
 use crate::names::{AddressProblem, BranchName, CommitId, RepoPath};
-use crate::state::GoingOn;
+use crate::state::{GoingOn, OpenStep};
 
 /// What went wrong.
 ///
@@ -21,6 +21,10 @@ pub enum Problem {
     /// Git is not on this computer any more.
     #[error("Git is not installed")]
     NoGit,
+    /// The person chose this file for Git, and it is not there or is no program. No other Git is started
+    /// in its place.
+    #[error("the Git that the person chose is not there")]
+    ChosenGitIsNotThere(PathBuf),
     /// The settings or hooks of Git are not those that the person agreed to. Ask about Git again.
     #[error("the person has to answer about Git first")]
     AskAboutTrust(#[source] TrustEnded),
@@ -58,12 +62,27 @@ pub enum Problem {
     /// Nothing goes on that could be ended.
     #[error("nothing goes on in this repository")]
     NothingGoesOn,
+    /// Another program made a commit in between, so Git did not go back, or stopped halfway. Look again.
+    #[error("another commit came in between, and Git did not go back")]
+    HeadMoved,
+    /// Git cannot read the list of submodules in `.gitmodules`. Its words name the line. Correct the file.
+    #[error("the list of submodules cannot be read")]
+    OddModules,
+    /// Git began with this step and was ended, or somebody made other commits since then. Nothing tells
+    /// whether the step is done, and doing it twice can undo work. Ask the person, and give the answer to
+    /// [`Repository::go_on_after`](crate::Repository::go_on_after). Nothing changed.
+    #[error("nobody knows whether a step of Git is done")]
+    IsItDone(OpenStep),
     /// The repository has no commit yet.
     #[error("the repository has no commit yet")]
     NoCommit,
     /// These files have parts from two sides, and nobody chose yet.
     #[error("files have a conflict")]
     Conflicts(Vec<RepoPath>),
+    /// These files still have the lines that Git puts around a conflict (`<<<<<<<`). Ask the person whether
+    /// that is meant so. [`NewCommit::marks_can_stay`](crate::NewCommit::marks_can_stay) says yes.
+    #[error("files still have the marks of a conflict")]
+    HasMarks(Vec<RepoPath>),
     /// These files, or the repository, changed since the person saw them. Look again.
     #[error("something changed in the meantime")]
     ChangedMeanwhile(Vec<RepoPath>),
@@ -215,8 +234,9 @@ pub enum Problem {
     /// The disk is full.
     #[error("the disk is full")]
     DiskFull,
-    /// Another program works in the repository, or one ended there without cleaning up.
-    #[error("another program works in the repository")]
+    /// Something in the repository is locked. Another program works there, or a Git was ended there and could
+    /// not clean up. [`Repository::locks`](crate::Repository::locks) says which.
+    #[error("the repository is locked")]
     Locked,
     /// A filter for files did not work.
     #[error("a filter for files did not work")]
@@ -235,6 +255,8 @@ pub enum Problem {
 pub enum NextStep {
     /// Install Git. `wrensmith_build::computer` has the page for each system.
     InstallGit,
+    /// Choose another file for Git in the settings, or put the setting back.
+    ChooseGit,
     /// Show what Git would start, and ask.
     AskAboutTrust,
     /// Start a repository for the project.
@@ -275,6 +297,11 @@ pub enum NextStep {
     CheckNetwork,
     /// Make room on the disk.
     MakeRoom,
+    /// Show what [`Repository::locks`](crate::Repository::locks) finds, and offer to remove a lock that was
+    /// left behind. When it finds none, try again.
+    LookAtLocks,
+    /// Show the commits since then, and let the person say whether the step is done.
+    SayIfItIsDone,
     /// Wait for the other program and try again.
     TryAgain,
     /// Nothing special helps.
@@ -298,13 +325,15 @@ impl Problem {
     pub const fn next_step(&self) -> NextStep {
         match self {
             Self::NoGit => NextStep::InstallGit,
+            Self::ChosenGitIsNotThere(_) => NextStep::ChooseGit,
             Self::AskAboutTrust(_) => NextStep::AskAboutTrust,
             Self::NoRepository => NextStep::MakeRepository,
             Self::GoingOn(_) => NextStep::FinishFirst,
-            Self::Conflicts(_) => NextStep::SolveConflicts,
+            Self::Conflicts(_) | Self::HasMarks(_) => NextStep::SolveConflicts,
             Self::ChangedMeanwhile(_)
             | Self::NoSuchPlace
             | Self::ServerMoved
+            | Self::HeadMoved
             | Self::Crossed(_) => NextStep::LookAgain,
             Self::NoIdentity => NextStep::SayWhoYouAre,
             Self::HasChanges(_) => NextStep::CommitFirst,
@@ -316,17 +345,21 @@ impl Problem {
             Self::ServerHasMore => NextStep::Pull,
             Self::FileTooLarge => NextStep::UseLfs,
             Self::Address(_) | Self::NotThere | Self::FolderTaken(_) => NextStep::CheckAddress,
-            Self::Hook(_) | Self::ServerRefused(_) | Self::Signing | Self::Other => {
-                NextStep::ReadTheWords
-            }
+            Self::Hook(_)
+            | Self::ServerRefused(_)
+            | Self::Signing
+            | Self::OddModules
+            | Self::Filter { is_lfs: false }
+            | Self::Other => NextStep::ReadTheWords,
             Self::SignIn | Self::NotAnswered | Self::ServerKey | Self::Certificate => {
                 NextStep::CheckSignIn
             }
             Self::Unreachable | Self::ConnectionBroke => NextStep::CheckNetwork,
             Self::DiskFull => NextStep::MakeRoom,
-            Self::Locked | Self::TookTooLong => NextStep::TryAgain,
+            Self::IsItDone(_) => NextStep::SayIfItIsDone,
+            Self::Locked => NextStep::LookAtLocks,
+            Self::TookTooLong => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,
-            Self::Filter { is_lfs: false } => NextStep::ReadTheWords,
             Self::NoFiles
             | Self::Stopped
             | Self::DidNotStart(_)

@@ -8,12 +8,17 @@
 //! command palette.
 
 mod item;
+pub(crate) mod keys;
 mod place;
+
+use std::collections::BTreeMap;
 
 use gpui_kit::base::actions::Cancel;
 use gpui_kit::component::GlobalState;
 use gpui_kit::component::menu::set_window_menu;
-use gpui_kit::{Action, App, BorrowAppContext, Global, Menu, MenuItem, OperatingSystem, Window};
+use gpui_kit::{
+    Action, App, BorrowAppContext, Global, KeyBinding, Menu, MenuItem, OperatingSystem, Window,
+};
 
 use crate::language::Text;
 use item::Does;
@@ -39,7 +44,12 @@ pub const WINDOW_CONTEXT: &str = "Wrensmith";
 pub struct Menus {
     system: OperatingSystem,
     items: Vec<Item>,
+    /// The keys that the app comes with.
     shortcuts: Vec<Shortcut>,
+    /// What the person chose, by the name of the command. An empty list stands for no keys.
+    chosen: BTreeMap<String, Vec<String>>,
+    /// The bindings of GPUI Kit that do not count because of such a choice.
+    hidden: Vec<KeyBinding>,
 }
 
 impl Global for Menus {}
@@ -52,6 +62,8 @@ impl Menus {
             system,
             items: Vec::new(),
             shortcuts: Vec::new(),
+            chosen: BTreeMap::new(),
+            hidden: Vec::new(),
         }
     }
 
@@ -199,7 +211,7 @@ impl Menus {
         &self.items
     }
 
-    /// Returns the shortcuts in the order they were added.
+    /// Returns the shortcuts that the app comes with, in the order they were added.
     #[must_use]
     pub fn shortcuts(&self) -> &[Shortcut] {
         &self.shortcuts
@@ -252,23 +264,27 @@ pub fn add(cx: &mut App, feature: impl FnOnce(&mut Menus)) {
     if !cx.has_global::<Menus>() {
         cx.set_global(Menus::new(SYSTEM));
     }
-    let old = cx.global::<Menus>().shortcuts.len();
+    let count = |cx: &App| {
+        let menus = cx.global::<Menus>();
+        (menus.items.len(), menus.shortcuts.len())
+    };
+    let old = count(cx);
     cx.update_global(|menus: &mut Menus, _| feature(menus));
 
+    // A choice of the person can be about a command that comes only now.
+    if count(cx) != old {
+        keys::bind(cx);
+    }
+    show(cx);
+}
+
+/// Shows the menus as they are now.
+fn show(cx: &mut App) {
     let menus = cx.global::<Menus>();
-    // NOTE: no specification governs this: our own design. Misspelt keys leave an item
-    // without a shortcut, and a test finds them.
-    let bindings: Vec<_> = menus
-        .shortcuts
-        .iter()
-        .skip(old)
-        .filter_map(|shortcut| shortcut.binding(cx))
-        .collect();
     let native = menus.native();
     let inside = menus.native().into_iter().map(Menu::owned).collect();
 
     // The menus of macOS copy the shortcuts at the moment they are set.
-    cx.bind_keys(bindings);
     cx.set_menus(native);
     set_window_menu(&MenuName::Window.text(), cx);
     GlobalState::global_mut(cx).set_app_menus(inside);

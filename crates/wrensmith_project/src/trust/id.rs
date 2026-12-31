@@ -5,8 +5,8 @@ use toml_edit::{DocumentMut, Item, Table, value};
 
 use crate::document::{self, ChangeError, Changed, Found, formats};
 use crate::look::read::WRITTEN;
-use crate::path::{ProjectPath, ProjectRoot};
 use crate::save::Access;
+use wrensmith_place::{ProjectPath, ProjectRoot};
 
 /// The settings file of a project, which everyone who works on it shares.
 pub(crate) const FILE: &str = "wrensmith.toml";

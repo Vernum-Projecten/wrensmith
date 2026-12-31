@@ -4,6 +4,9 @@
 # The English texts. "Add a language" in CONTRIBUTING.md explains the format.
 # The names Wrensmith, Rust, Bevy and GPUI Kit stay as they are in every language.
 
+# The name of this language in this language, for the list of languages.
+language_name: "English"
+
 menu:
   file:
     title: "File"
@@ -71,6 +74,8 @@ menu:
     website: "Website"
   app:
     about: "About Wrensmith"
+    # On Windows and Linux this stands in the Edit menu.
+    settings: "Settings…"
     # The menu that macOS fills with the services of other apps.
     services: "Services"
     hide: "Hide"
@@ -149,21 +154,29 @@ palette:
 
 about:
   title: "About Wrensmith"
-  tagline: "A game editor for Rust and Bevy"
+  tagline: "Make games with Bevy, by hand and with your own AI"
   failed: "The About window could not be opened. Try again."
   version: "Version"
+  # The version and the day on which it was made, such as "0.1.0, 2027-01-12".
+  version_of: "%{version}, %{day}"
   commit: "Commit"
-  build_date: "Build date"
+  # The app was made from this commit and from changes that are in no commit.
+  changed: "%{commit}, with later changes"
   system: "System"
-  architecture: "Architecture"
   graphics_card: "Graphics card"
   # Stands in place of a fact that the app cannot find out.
   not_known: "Not known"
+  # The name of a system, such as Windows.
+  version_not_known: "%{name} (version not known)"
   website: "Website"
-  guide: "Guide"
   source_code: "Source code"
   licence: "Licence"
-  copy: "Copy this information"
+  licences: "Licences of what we use"
+  copy: "Copy"
+  # The same button for two seconds after the click.
+  copied: "Copied"
+  copy_tip: "Copy these facts, for a report of a problem"
+  close: "Close"
   # One line of the copied information, such as "Version: 1.2.0".
   copied_line: "%{name}: %{value}"
 
@@ -210,17 +223,16 @@ settings:
     more:
       one: "%{count} more problem is in the file."
       other: "%{count} more problems are in the file."
-    line: "Line %{line} has a mistake. The usual settings count until you repair it."
-    broken: "It is no settings file any more. The usual settings count until you repair it."
-    newer: "A newer Wrensmith made it. This one leaves it as it is and uses the usual settings."
+    line: "Line %{line} has a mistake. No setting in it counts until you repair it."
+    broken: "It is no settings file any more. No setting in it counts until you repair it."
+    newer: "A newer Wrensmith made it. This one leaves it as it is, and no setting in it counts."
     # For each of these, the settings that Wrensmith read before keep counting.
     no_access: "You have no permission to read it. What it says counts when you have access to it."
     too_large: "It is larger than 4 MB, which is too large for settings. What it says counts when it is smaller."
-    is_a_folder: "A folder has this name. Your settings count when it is a file again."
-    no_folder: "A file stands in the place of its folder. Your settings count when the folder is back."
+    is_a_folder: "A folder has this name. What it says counts when it is a file again."
+    no_folder: "A file stands in the place of its folder. What it says counts when the folder is back."
     unreadable: "The system cannot read it. What it says counts when that works again."
     # %{setting} is a name in the file, such as interface.theme.
-    not_allowed: "%{setting} can only stand in your own settings."
     no_texts: "There are no texts in the language %{language} yet, so the app is in English."
   # What a value in the file has to be.
   needs:
@@ -231,6 +243,9 @@ settings:
     whole_number: "%{setting} needs a whole number."
     text: "%{setting} needs a text between quotes."
     table: "%{setting} stands in something that is no table."
+    program: "%{setting} needs system, or the full path of a program."
+    # %{command} is the name of a command in the file, such as wrensmith::Quit.
+    keys: "The keys of %{command} do not exist, or type something."
     something_else: "%{setting} has a value that does not work."
   set_aside:
     title: "%{file} is new"
@@ -248,6 +263,95 @@ settings:
     too_large: "%{file} is larger than 4 MB, which is too large for settings. Make it smaller, and try again."
     not_written: "%{file} could not be written. Look at the disk, and try again."
     until_the_end: "It counts until you quit Wrensmith."
+
+# The window with the editor settings, which belong to a person and never to a project.
+editor_settings:
+  title: "Editor settings"
+  failed: "The settings could not be opened. Close another window and try again."
+  chosen_by_you: "Chosen by you"
+  # Makes the value count again that Wrensmith has by itself.
+  put_back: "Put back"
+  # What a screen reader says for that button. %{name} is the name of the setting.
+  put_back_name: "Put back: %{name}"
+  # %{value} is what counts when nobody chose anything, such as Normal or Off.
+  not_used: "This does not work in your settings file, so “%{value}” is used."
+  use_usual: "Use “%{value}”"
+  "off": "Off"
+  normal: "Normal"
+  general: "General"
+  theme: "Theme"
+  # The theme or the language is the one of the system.
+  follow_system: "Follow the system"
+  contrast: "Strong contrast"
+  contrast_what: "Goes with light and with dark"
+  text_size: "Text size"
+  text_size_what: "Changes every panel"
+  size_normal: "Normal, %{percent}%"
+  size: "%{percent}%"
+  language: "Language"
+  language_what: "The menus and buttons"
+  privacy: "Privacy"
+  usage_data: "Usage data"
+  usage_data_what: "Wrensmith does not collect any"
+  shortcuts: "Shortcuts"
+  # A field that finds a command by the keys that you press in it.
+  find_by_keys: "Find by keys"
+  # Stands in a field until somebody presses keys, such as Ctrl and P together.
+  press_keys: "Press the keys"
+  nothing_with_keys: "No command has these keys."
+  put_all_back: "Put all back"
+  all_back_title: "Put all shortcuts back?"
+  all_back_text: "Every command gets the keys again that Wrensmith comes with. The ones that you chose are gone."
+  # The command has no keys.
+  no_keys: "None"
+  change: "Change…"
+  change_name: "Change the shortcut: %{name}"
+  # %{other} is the name of another command.
+  also_run_by: "“%{other}” has these keys too, so only one of them works."
+  wrong_keys: "These keys in your settings file do not work, so the usual ones are used."
+  use_ours: "Use the usual keys"
+  # Something that is no table stands under the name of the shortcuts.
+  wrong_table: "The shortcuts in your settings file do not work, so all the usual ones are used."
+  use_all_ours: "Use the usual shortcuts"
+  no_such_command: "No command in this list has this name, so these keys do nothing."
+  take_out: "Take it out of the file"
+  # What a screen reader says for that button. %{name} is what stands in the file.
+  take_out_name: "Take it out of the file: %{name}"
+  keys_for: "Shortcut for “%{name}”"
+  keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
+  keys_refused: "This types something. Press a key together with Ctrl or Command, or a key such as F5."
+  keys_in_fields: "A text field uses these keys itself, so there they may not work."
+  keys_taken: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” then has no shortcut."
+  keys_taken_one_of_more: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” keeps its other keys."
+  keys_taken_by_more: "These have the keys already: %{other}. Press other keys, or take them away from all of these."
+  use_keys: "Use these keys"
+  take_keys: "Take the keys"
+  remove_keys: "No shortcut"
+  programs: "Programs"
+  programs_what: "Wrensmith starts these programs for you. A project can never change them."
+  git: "Git"
+  git_what: "Keeps the versions of your project"
+  cargo: "Cargo"
+  cargo_what: "Builds your game with Rust"
+  # Wrensmith found the program where a terminal finds it.
+  found_by_itself: "Found by itself"
+  program_not_used: "This does not work in your settings file, so the usual program is used."
+  use_usual_program: "Use the usual one"
+  choose: "Choose…"
+  choose_name: "Choose another file: %{name}"
+  # The button in the dialog of the system that chooses a file.
+  choose_file: "Choose"
+  not_as_text: "The settings file cannot hold the name of this file. Choose one with a usual name."
+  no_dialog: "The system shows no dialog to choose a file."
+  looking: "Looking…"
+  version: "Version %{version}"
+  rust_version: "With Rust %{version}"
+  cargo_gone: "This file is not there any more, or does not start. Nothing is built until you choose another one."
+  git_gone: "This file is not there any more, or does not start. Nothing uses Git until you choose another one."
+  not_found: "Not found on this computer."
+  # Stands below what is wrong with the program that the person chose.
+  wrong_program: "Choose another file, or put the usual program back."
+  runs_on: "What runs now goes on with the Cargo that it started with."
 
 start:
   # Stands there when the person hid or moved every panel of the middle.
@@ -404,6 +508,10 @@ opening:
   open: "Open"
   cancel: "Cancel"
   looking: "Wrensmith reads what is in the folder. Nothing of it runs."
+  # Somebody opened these while the question about another folder was open.
+  waiting:
+    one: "“%{name}” comes after this one."
+    other: "%{count} more folders come after this one, first “%{name}”."
   look_again: "Look again"
   choose_another: "Choose another folder…"
   open_workspace: "Open the whole workspace"
@@ -453,7 +561,12 @@ trust:
     another: "Another project is in this folder now, so Wrensmith asks again."
     changed: "The programs that this project can start have changed since you trusted it."
     unreadable: "A file that you trusted cannot be read any more, so Wrensmith asks again."
+    disk_was_away: "The disk of this project was away, or this is another one like it. Wrensmith cannot tell, so it asks again."
     no_answers: "Your earlier answers cannot be read, so Wrensmith asks again."
+  # How long the answer counts, when that is not until the person takes it back.
+  lasts:
+    until_the_disk_goes: "This disk does not say clearly enough which one it is, so Wrensmith cannot recognise it again. Your answer counts until you close Wrensmith or remove the disk."
+    never: "This disk says nothing about itself, so Wrensmith cannot notice when another one takes its place. To trust the project, copy it to another disk."
   unreadable:
     title:
       one: "%{count} file cannot be read"
@@ -550,7 +663,10 @@ trust:
     another_repository: "Another Git repository belongs to this folder now. Look at it, and decide again."
     git_refuses: "Git does not work in this repository any more. Look again to see why."
     unreadable: "A file that says which programs start cannot be read any more. Repair it, and look again."
-    another_folder: "Another folder is in the place of this project now. Look at it, and decide again."
+    another_folder: "Another folder is in the place of this project now. Look at the project, and decide again."
+    away: "The folder of this project is not in its place now. Bring it back, or connect its disk again. Nothing starts until then."
+    closed: "Wrensmith cannot look into the folder of this project now. Nothing starts until it can. If this message stays, check that you may read the folder."
+    disk_was_away: "The disk of this project was away, and Wrensmith cannot tell it apart from another one like it. Look at the project, and decide again."
     changed: "Your answer does not count any more, because the project changed. Look at it, and decide again."
   not_kept:
     title: "Wrensmith asks about this project again next time"
@@ -836,6 +952,8 @@ computer:
     missing_sdk: "The Windows SDK is missing"
     missing_msvc_and_sdk: "The C++ tools (MSVC) and the Windows SDK are missing"
   unknown:
+    # %{file} is the full path of a program that the person chose.
+    chosen_does_not_start: "%{file} is not there any more, or does not start. Choose another one in the editor settings, under Programs."
     did_not_start: "It did not start, so Wrensmith does not know whether it works"
     took_too_long: "It gave no answer in time"
     # The error is what the tool says itself.

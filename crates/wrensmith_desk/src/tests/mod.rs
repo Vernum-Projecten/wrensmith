@@ -22,6 +22,7 @@ use wrensmith_link::message::{
     SceneChanges, SceneCommand, SceneEdit, SceneEdited, SceneState,
 };
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 use wrensmith_scene::file::Recovery;
 
 use crate::desk::{Look, Message};
@@ -88,8 +89,14 @@ impl Place {
 
     fn project(&self) -> Outcome<ProjectFolder> {
         let project = ProjectRoot::open(self.folder.path().join("game"))?;
-        Ok(ProjectFolder::from(&project))
+        folder_of(&project)
     }
+}
+
+/// Marks a folder as the trusted one.
+fn folder_of(project: &ProjectRoot) -> Outcome<ProjectFolder> {
+    let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
+    Ok(ProjectFolder::new(project.folder(), mark)?)
 }
 
 fn wait(what: &str, is_so: impl Fn() -> Outcome<bool>) -> Outcome {
