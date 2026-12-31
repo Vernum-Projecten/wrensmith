@@ -15,6 +15,8 @@ shift 2
 fail() { import -window root "$pictures/play-failed.png" || true; echo "error: $*" >&2; exit 1; }
 windows() { xdotool search --onlyvisible --name '.' 2> /dev/null | sort -u || true; }
 picture() { import -window root "$pictures/play-$1.png"; }
+# The numbers of the keys, because xdotool of Ubuntu 26.04 sends Alt+F5 when it is asked for F5.
+f4=70 f5=71
 press() { # <window> <key>...
   local window="$1" key
   shift
@@ -52,7 +54,7 @@ known="$(windows)"
 game=""
 for minute in $(seq 40); do
   # The key does nothing until the first build is done.
-  press "$window" F5
+  press "$window" "$f5"
   for _ in $(seq 30); do
     kill -0 "$app" 2> /dev/null || fail "the app ended while it built the game"
     game="$(comm -13 <(echo "$known") <(windows) | head -1)"
@@ -70,7 +72,7 @@ import -window "$game" "$pictures/play-game-alone.png"
 colours="$(identify -format %k "$pictures/play-game-alone.png")"
 [[ "$colours" -gt 100 ]] || fail "the game shows nothing, only $colours colours"
 # The processor draws, so an answer can take a while.
-press "$game" alt+F4
+press "$game" "alt+$f4"
 for second in $(seq 60); do
   pgrep -x played > /dev/null || break
   sleep 1
