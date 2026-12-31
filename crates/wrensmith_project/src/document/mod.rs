@@ -7,7 +7,7 @@ mod change;
 pub(crate) mod formats;
 #[cfg(test)]
 mod tests;
-mod text;
+pub(crate) mod text;
 
 use std::fs::File;
 use std::io::{self, Read as _};

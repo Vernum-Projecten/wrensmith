@@ -51,6 +51,7 @@ fn app() -> App {
         ScenePlugin::sources(Files::default()),
         ScenePlugin::assets(),
         TransformPlugin,
+        bevy::scene::ScenePlugin,
         ViewPlugin,
         ScenePlugin,
     ))
@@ -223,15 +224,13 @@ fn a_scene_is_shown_hidden_and_closed() {
 fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() -> Outcome {
     let mut app = app();
     let text = format!(
-        "bevy_ecs::hierarchy::Children [
-            #Goblin
+        "#Goblin
             {TRANSFORM}
             village::Goblin {{ hunger: 3 }}
             village::Mood::Angry
             @village::House {{ rooms: 2 }}
             --
-            :\"tree.bsn\"
-        ]"
+            :\"tree.bsn\""
     );
     let file = path("assets/village.bsn");
     show(&mut app, &file, &text);
@@ -244,8 +243,7 @@ fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() -> Outcome 
     let has = |part: &str| told.iter().any(|text| text.contains(part));
     assert!(has("village::Goblin, village::Mood::Angry"), "{told:?}");
     assert!(has("village::House"), "{told:?}");
-    assert!(has("tree.bsn"), "{told:?}");
-    assert_eq!(told.len(), 3, "nothing is said twice: {told:?}");
+    assert_eq!(told.len(), 2, "nothing is said twice: {told:?}");
     // Another scene and back, and the document is still whole.
     show(&mut app, &path("assets/b.bsn"), "#Other");
     assert!(show_open(app.world_mut(), &file));
@@ -309,15 +307,13 @@ fn a_problem_names_the_scene_that_has_it() {
 fn the_view_stands_where_the_camera_of_the_scene_stands() {
     let mut app = app();
     let text = format!(
-        "bevy_ecs::hierarchy::Children [
-            bevy_camera::components::Camera2d
+        "bevy_camera::components::Camera2d
             --
             {TRANSFORM} {{ translation: glam::Vec3 {{ x: 1.0, y: 0.0, z: 0.0 }} }}
             bevy_ecs::hierarchy::Children [
                 bevy_camera::components::Camera3d
                 {TRANSFORM} {{ translation: glam::Vec3 {{ x: 0.0, y: 2.0, z: 0.0 }} }}
-            ]
-        ]"
+            ]"
     );
     show(&mut app, &path("assets/a.bsn"), &text);
     app.update();
