@@ -478,6 +478,18 @@ impl Running {
     }
 }
 
+/// Asks again and again until it is so.
+pub(crate) fn wait_until(what: &str, is_so: impl Fn() -> Outcome<bool>) -> Outcome {
+    let start = Instant::now();
+    while !is_so()? {
+        if start.elapsed() > LONG {
+            return Err(format!("{what} never comes").into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
 /// Returns a pixel as red, green and blue.
 pub(crate) fn pixel(picture: &Picture, x: u32, y: u32) -> [u8; 3] {
     let at = usize::try_from(y * picture.size().width() + x).expect("a place") * 4;
