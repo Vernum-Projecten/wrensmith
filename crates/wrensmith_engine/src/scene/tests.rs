@@ -5,6 +5,8 @@
 
 use std::error::Error;
 use std::fs;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use bevy::MinimalPlugins;
 use bevy::app::App;
@@ -35,6 +37,9 @@ use crate::trouble::Trouble;
 use crate::view::{ViewCamera, ViewPlugin};
 
 type Outcome = Result<(), Box<dyn Error>>;
+
+/// Much longer than reading a small file takes.
+const LONG: Duration = Duration::from_secs(60);
 
 const NOTHING: [&str; 0] = [];
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
@@ -184,7 +189,7 @@ fn the_deepest_scene_fits_on_a_small_stack() -> Outcome {
         close_all(app.world_mut());
         assert_eq!(names(&mut app), NOTHING);
     };
-    let small = std::thread::Builder::new().stack_size(1024 * 1024);
+    let small = thread::Builder::new().stack_size(1024 * 1024);
     small
         .spawn(work)?
         .join()
@@ -483,7 +488,7 @@ fn a_missing_file_is_told_for_the_scene_that_wants_it() -> Outcome {
     let wants = |file: &str| format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
     let round = |app: &mut App| {
         app.update();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        thread::sleep(Duration::from_millis(10));
     };
     let told = |app: &App| -> Vec<(Option<PathInProject>, Option<PathInProject>)> {
         let waiting = app.world().resource::<Problems>().waiting();
@@ -522,11 +527,16 @@ fn a_file_without_a_place_in_the_project_is_named() -> Outcome {
     app.world().resource::<Files>().open(root);
     let text = "bevy_sprite::sprite::Sprite { image: \"../../out.png\" }";
     add(app.world_mut(), opened(&path("assets/a.bsn"), text));
-    for _ in 0..20 {
+    // Another thread looks for the file, and a busy computer lets it wait.
+    let begun = Instant::now();
+    let problem = loop {
         app.update();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    let problem = app.world().resource::<Problems>().waiting().next();
+        let problem = app.world().resource::<Problems>().waiting().next();
+        if problem.is_some() || begun.elapsed() > LONG {
+            break problem.cloned();
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
     let Some(Event::Problem {
         reason: Some(reason),
         ..
@@ -534,6 +544,6 @@ fn a_file_without_a_place_in_the_project_is_named() -> Outcome {
     else {
         panic!("{problem:?}");
     };
-    assert_eq!(*reason, Reason::new(reason.code).with("../../out.png"));
+    assert_eq!(reason, Reason::new(reason.code).with("../../out.png"));
     Ok(())
 }

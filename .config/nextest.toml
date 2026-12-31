@@ -27,3 +27,12 @@ disks = { max-threads = 1 }
 filter = "test(/^disks::/)"
 test-group = "disks"
 slow-timeout = { period = "2m", terminate-after = 5 }
+
+# These stop after two minutes at night, and then say how many random cases they did.
+# https://nexte.st/docs/reporting/
+[[profile.default.overrides]]
+filter = '''
+package(wrensmith_checkpoint) and test(/^(random|never_lost|rules)::/)
+or package(wrensmith_engine) and test(any_edits_give_the_same_view_as_a_new_one)
+'''
+success-output = "immediate"
