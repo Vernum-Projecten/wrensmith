@@ -373,9 +373,17 @@ shell, and `--example pictures` draws every state.
 - **A program that does not read** is named in the bar at the bottom, once 32 MB of typed or pasted
   text wait for it and new text is lost.
 - **Selecting with the keyboard** says its keys in the bar at the bottom.
-- **A screen reader** reads the lines on the screen. It hears new ones when the program pauses, or after
-  five seconds when it does not. What the person just typed is left out. When much text comes, only
-  its last lines are said.
+- **A screen reader** reads the lines on the screen. It hears what is new when the program pauses, or
+  after five seconds when it does not.
+  - An answer is said however late it comes, and the same answer twice is said twice. When a program
+    adds to a line, only that is said, such as "Really? [y/n]" behind the first question.
+  - What the person types is left out where the program shows it, because the screen reader says each
+    key itself. So is pasted text. VS Code and Windows Terminal do say pasted text.
+  - A command that `Arrow up` brings back is said, and so is what `Tab` adds. What a shell suggests in
+    grey is said once the person takes it.
+  - Text that the program does not show, such as a password, is never said. The terminal forgets it when
+    the program answers, or five seconds after the last key. Stars in its place are not said either.
+  - When much text comes, only its last 1,500 signs are said.
 
 The text of a terminal can be read by a screen reader, but not walked through with its own cursor,
 because GPUI has no way to answer it for our own drawing. Lines above the screen have to be scrolled to first.

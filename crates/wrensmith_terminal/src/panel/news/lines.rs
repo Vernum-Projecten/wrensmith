@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::ops::Range;
+
 use super::typed::{Did, Typed};
 use crate::screen::Frame;
 
@@ -172,6 +174,40 @@ impl Lines {
         let answer = added.get(typed.end_of(added)..).unwrap_or_default();
         // A star for each sign of a password, or a point for each step, tells nothing.
         answer.contains(char::is_alphanumeric).then_some(answer)
+    }
+
+    /// Returns which of these lines go before the screen of `now` comes, as numbers on this screen.
+    ///
+    /// They are the ones that left it at the top. When a key brought another command, `is_recalled`, it is the line
+    /// of the cursor.
+    pub(super) fn that_go(&self, now: &Self, is_recalled: bool) -> Range<usize> {
+        let passed = now.first.saturating_sub(self.first);
+        if (self.columns, self.rows.len()) != (now.columns, now.rows.len()) {
+            return 0..0;
+        }
+        if passed > 0 {
+            return if passed < self.rows.len() {
+                0..passed
+            } else {
+                0..0
+            };
+        }
+        let line = now.cursor.filter(|_| is_recalled).and_then(|(cursor, _)| {
+            let is_in = |line: &Whole| self.end_of(line.from) > cursor;
+            now.all().into_iter().find(is_in)
+        });
+        let old = line.and_then(|line| Some((self.whole(line.from)?, line.text)));
+        match old {
+            Some((old, now)) if !now.starts_with(&old.text) => old.from..self.end_of(old.from),
+            _ => 0..0,
+        }
+    }
+
+    /// Returns the line of the screen behind the whole line that begins here.
+    fn end_of(&self, from: usize) -> usize {
+        let rows = self.rows.iter().skip(from);
+        let more = rows.take_while(|row| row.goes_on).count();
+        from.saturating_add(more).saturating_add(1)
     }
 
     /// Forgets the text behind this many bytes of a whole line, as if it were not there.

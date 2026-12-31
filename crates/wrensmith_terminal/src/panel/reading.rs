@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::ops::Range;
+
 use gpui_kit::accesskit::{Node, NodeId, Rect, TextDirection, TextPosition, TextSelection};
 use gpui_kit::{A11ySubtreeBuilder, Role};
 
@@ -31,12 +33,15 @@ pub(super) struct Runs {
 
 impl Runs {
     /// Takes the text out of a frame. Only somebody with a screen reader needs that.
-    pub(super) fn new(frame: &Frame, cells: &Cells) -> Option<Self> {
+    pub(super) fn new(frame: &Frame, without: &Range<usize>, cells: &Cells) -> Option<Self> {
         let scale = cells.scale;
         let width = f32::from(cells.size.width) * scale;
         let cursor = frame.cursor.map(|cursor| cursor.place);
         let mut runs = Vec::new();
         for (line, row) in frame.rows.iter().enumerate() {
+            if without.contains(&line) {
+                continue;
+            }
             let mut signs: Vec<(String, usize)> = Vec::new();
             let (text, columns) = row.text();
             for (sign, column) in text.chars().zip(columns) {

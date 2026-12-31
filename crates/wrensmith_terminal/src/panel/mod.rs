@@ -285,7 +285,7 @@ impl Render for TerminalPanel {
                     ),
             )
             .children(self.note(cx))
-            .child(self.reader.region())
+            .child(self.reader.region(self.is_here(window)))
     }
 }
 
@@ -294,7 +294,13 @@ impl TerminalPanel {
     fn screen(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let runs = window
             .is_a11y_active()
-            .then(|| reading::Runs::new(self.frame.as_deref()?, self.cells.as_ref()?))
+            .then(|| {
+                let (frame, without, goes_on) = self.reader.step(self.frame.as_ref()?);
+                if goes_on {
+                    window.request_animation_frame();
+                }
+                reading::Runs::new(&frame, &without, self.cells.as_ref()?)
+            })
             .flatten();
         let style = if !self.pointer.marked_link().is_empty() {
             CursorStyle::PointingHand

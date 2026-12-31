@@ -4,21 +4,27 @@
 //! What a screen reader says while a program writes.
 //!
 //! - `lines`: compares the screen with the one before
+//! - `steps`: the text of the screen for Orca, which finds out itself what is new
 //! - `typed`: what the person typed, because the screen reader says that already
 
 mod lines;
+mod steps;
 #[cfg(test)]
 mod tests;
 mod typed;
 
+use std::ops::Range;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::component::live_region::LiveRegion;
 use gpui_kit::{Context, Keystroke, SharedString, Styled as _, Task};
 
 use super::TerminalPanel;
+use crate::screen::Frame;
 use lines::Lines;
-use typed::Typed;
+use steps::Steps;
+use typed::{Did, Typed};
 
 /// How long nothing new has to come before a screen reader hears of it.
 const PAUSE: Duration = Duration::from_millis(400);
@@ -28,6 +34,10 @@ const LONGEST: Duration = Duration::from_secs(5);
 const HIDDEN: Duration = Duration::from_secs(5);
 /// How much text is said at once. Nobody listens to a whole build.
 const MOST: usize = 1_500;
+/// Orca says itself what is new in a terminal that has the focus. With an announcement it would say all of it twice.
+/// It is the only screen reader of Linux, and those of macOS and Windows do not do that.
+/// <https://gitlab.gnome.org/GNOME/orca/-/blob/main/src/orca/scripts/terminal/script.py>
+const FINDS_NEWS: bool = cfg!(target_os = "linux");
 
 /// Collects new lines for a screen reader.
 #[derive(Debug, Default)]
@@ -35,6 +45,9 @@ pub(super) struct Reader {
     /// What the first screen and the other one had the last time.
     known: [Lines; 2],
     typed: Typed,
+    steps: Steps,
+    /// The person is in this terminal.
+    is_here: bool,
     news: SharedString,
     /// The number of the news. The same words again are only said under another one.
     number: usize,
@@ -47,12 +60,23 @@ pub(super) struct Reader {
 
 impl Reader {
     /// Returns what a screen reader says next. It shows nothing.
-    pub(super) fn region(&mut self) -> LiveRegion {
+    pub(super) fn region(&mut self, is_here: bool) -> LiveRegion {
+        self.is_here = is_here;
         self.was_given = true;
         LiveRegion::new(("terminal-news", self.number), self.news.clone())
             .absolute()
             .size_0()
             .overflow_hidden()
+    }
+
+    /// Returns the screen whose text the screen reader gets now, without some of its lines, and whether another one
+    /// follows at once.
+    pub(super) fn step(&mut self, now: &Arc<Frame>) -> (Arc<Frame>, Range<usize>, bool) {
+        if FINDS_NEWS {
+            self.steps.next(now, self.typed.did() == Did::Other)
+        } else {
+            (Arc::clone(now), 0..0, false)
+        }
     }
 
     pub(super) fn forget(&mut self) {
@@ -144,7 +168,8 @@ impl TerminalPanel {
         };
         let news = lines.since(known, &mut self.reader.typed);
         *known = lines;
-        if !news.is_empty() {
+        let is_said = FINDS_NEWS && self.reader.is_here;
+        if !news.is_empty() && !is_said {
             self.reader.say(&news);
             cx.notify();
         }
