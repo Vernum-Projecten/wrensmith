@@ -62,7 +62,7 @@ pub use error::{RestoreError, StoreError};
 pub use restore::{GivenBack, Recovered, Restored, Unfinished, Way, WhyKept};
 pub use scan::{LeftOut, Why};
 pub use store::{
-    Candidate, Cause, Checkpoint, CheckpointId, Checkpoints, Choice, Found, HasStopped, NeededBy,
-    NewCheckpoint, OldPlace, Opened, Recorded, Rule, StoreOf, Stores, Unread,
+    Candidate, Cause, Checkpoint, CheckpointId, Checkpoints, Choice, Found, HasStopped, InUse,
+    Listed, NeededBy, NewCheckpoint, OldPlace, Opened, Recorded, Rule, StoreOf, Stores, Unread,
 };
 pub use work::{Progress, Step, Work};

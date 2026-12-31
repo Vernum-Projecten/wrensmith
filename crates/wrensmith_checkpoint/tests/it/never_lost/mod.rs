@@ -6,6 +6,7 @@
 //!
 //! Every write has a text of its own, so each content can be found again.
 
+mod answers;
 mod guard;
 
 use std::cell::Cell;
@@ -121,6 +122,12 @@ enum Phase {
     Damage(&'static str),
     /// A whole file of the store goes.
     LosePack,
+    /// The disk damages the note about a restore, when there is one, and the user asks to go on without it.
+    LoseNote,
+    /// Another project gets these checkpoints by mistake, and cleans up everything but its own work.
+    Mistake,
+    /// The user says by mistake that this is another project, works on, and finds the checkpoints again.
+    StartNew,
 }
 
 /// Where our folder lies.
@@ -252,6 +259,9 @@ fn phase() -> impl Strategy<Value = Phase> {
         1 => (1..4_usize).prop_map(Phase::CleanUp),
         2 => select(&NAMES[..]).prop_map(Phase::Damage),
         1 => Just(Phase::LosePack),
+        2 => Just(Phase::LoseNote),
+        2 => Just(Phase::Mistake),
+        1 => Just(Phase::StartNew),
     ]
 }
 
@@ -332,6 +342,9 @@ fn run(phases: &[Phase]) -> Answer {
                 }
                 forgive(&guard)?;
             }
+            Phase::LoseNote => answers::lose_note(&guard)?,
+            Phase::Mistake => answers::by_mistake(&guard)?,
+            Phase::StartNew => answers::start_new(&guard)?,
         }
         recorded = guard.check(phase)?;
     }

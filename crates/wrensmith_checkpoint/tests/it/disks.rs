@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use wrensmith_checkpoint::{Found, Progress, Rule, Step, StoreError, WhyKept, Work};
+use wrensmith_checkpoint::{Choice, Found, InUse, Progress, Rule, Step, StoreError, WhyKept, Work};
 
 use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
@@ -368,9 +368,7 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
                 // Linux takes the moment of connecting for the mark on exFAT, and Windows tells the number of
                 // the disk. So the two never look alike there.
                 Found::Ready(checkpoints) if has_ids || !cfg!(target_os = "macos") => *checkpoints,
-                Found::Choose(_) if !has_ids => {
-                    world.choose(&two.at, wrensmith_checkpoint::Choice::StartNew)?
-                }
+                Found::Choose(_) if !has_ids => world.choose(&two.at, Choice::StartNew)?,
                 found => return Err(format!("{kind:?} {has_ids}: {found:?}").into()),
             };
             assert_eq!(second.list()?.0, []);
@@ -442,7 +440,7 @@ fn have_their_own_stores(world: &World, games: [&Path; 2], case: &str) -> Answer
         assert_eq!(file.as_deref(), Some(text.as_bytes()), "{case}");
         assert_eq!(checkpoints.list()?.0.len(), 1, "{case}");
     }
-    assert_eq!(world.stores().list()?.len(), 2, "{case}");
+    assert_eq!(world.stores().list()?.stores.len(), 2, "{case}");
     Ok(())
 }
 
@@ -468,6 +466,66 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
             let case = format!("{kind:?} {folder:?}");
             have_their_own_stores(&world, [&games[0], &games[1]], &case)?;
         }
+    }
+    Ok(())
+}
+
+/// The first folders of two disks with FAT look the same, and both projects are open.
+#[test]
+#[ignore = "it makes a disk"]
+fn a_choice_by_hand_takes_nothing_from_an_open_project() -> Answer {
+    for kind in Kind::COARSE {
+        let world = World::new()?;
+        let make = |name: &str| {
+            let image = world.path(name).with_extension("dmg");
+            make_disk(*kind, &image, &world.path(name))
+        };
+        let (island, castle) = (make("island")?, make("castle")?);
+        fill(&island.at, "work of island")?;
+        fill(&castle.at, "work of castle")?;
+        let first = world.open_at(&island.at)?;
+        let one = first.record(asked("one"), &quiet())?.checkpoint.id;
+        let stores = world.stores().list()?.stores;
+        let [store] = &stores[..] else {
+            return Err(format!("{kind:?}: {stores:?}").into());
+        };
+        assert_ne!(store.is_in_use, InUse::No, "{kind:?}");
+        let second = world.choose(&castle.at, Choice::ByHand(store))?;
+        for (checkpoints, text) in [(&second, "work of castle"), (&first, "work of island")] {
+            let id = checkpoints.record(asked("two"), &quiet())?.checkpoint.id;
+            let file = checkpoints.file(id, "scene".as_ref(), 99, &quiet())?;
+            assert_eq!(file.as_deref(), Some(text.as_bytes()), "{kind:?}");
+            assert_eq!(checkpoints.list()?.0.len(), 2, "{kind:?}");
+        }
+        let all = Rule { days: 0, newest: 1 };
+        let later = SystemTime::now() + Duration::from_hours(48);
+        assert_eq!(second.clean_up(all, later, &quiet())?, [one]);
+        let file = first.file(one, "scene".as_ref(), 99, &quiet())?;
+        assert_eq!(file.as_deref(), Some(&b"work of island"[..]), "{kind:?}");
+    }
+    Ok(())
+}
+
+/// Such a disk knows no second name for a file, so the copy is a real one.
+#[test]
+#[ignore = "it makes a disk"]
+fn checkpoints_on_such_a_disk_can_be_copied() -> Answer {
+    for kind in Kind::COARSE {
+        let on = on_a_disk(*kind)?;
+        let world = &on.world;
+        fill(&world.game(), "work of weeks")?;
+        world.write("large", vec![7; 400_000])?;
+        let first = world.open()?;
+        let made = first.record(asked("one"), &quiet())?.checkpoint.id;
+        let castle = world.path("castle");
+        fs::create_dir_all(&castle)?;
+        let stores = world.stores().list()?.stores;
+        let store = stores.first().ok_or("no store")?;
+        let copy = world.choose(&castle, Choice::ByHand(store))?;
+        world.stores().delete(store, &quiet())?;
+        let large = copy.file(made, "large".as_ref(), 500_000, &quiet())?;
+        assert_eq!(large, Some(vec![7; 400_000]), "{kind:?}");
+        assert_eq!(copy.check(&quiet())?, [], "{kind:?}");
     }
     Ok(())
 }

@@ -1978,6 +1978,21 @@ of them changes. We did not measure how much that saves.
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
+### A second name for a file
+
+Read on 2026-12-31, for the copy of a store of checkpoints.
+
+- **Rust 1.101:** `std::fs::hard_link` calls `CreateHardLink` on Windows and `linkat` on macOS and Linux. Both
+  names have to be on one disk. <https://doc.rust-lang.org/std/fs/fn.hard_link.html>
+- **Windows:** NTFS has hard links, at most 1,023 for a file. FAT32, exFAT and ReFS have none. Deleting one name
+  leaves the others.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison>
+- **Linux:** a disk without them answers `EPERM`, and one with the most of them `EMLINK`.
+  <https://man7.org/linux/man-pages/man2/link.2.html>
+- **macOS 27.2:** `link(2)` makes a second name for the same file, and deleting the first one leaves the
+  second.
+
 ## The text of scenes
 
 Read on 30 December 2026, in `main` of Bevy at `dcba42879860faf8513a4b53c1cc2b8b04567c04` and in version

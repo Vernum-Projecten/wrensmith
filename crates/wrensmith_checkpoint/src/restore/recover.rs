@@ -34,7 +34,7 @@ const MOST_NOTES: u32 = 1_000;
 pub struct Recovered {
     /// Where the damaged notes are now. Nothing reads them any more, and somebody can still look at them.
     pub notes: Vec<PathBuf>,
-    /// Texts that no checkpoint has, and that stand in the project again as `recovered 1` and so on. Only
+    /// Texts that no checkpoint has, and that stand in the project again as `recovered`, `recovered 1` and so on. Only
     /// the note had their own names. One can also be an earlier file that was only half ready.
     pub given_back: Vec<Foreign<PathBuf>>,
     /// Folders of ours that stay in the project, because something in them is not ours or cannot be read.

@@ -39,7 +39,7 @@ fn a_project_that_moved_keeps_its_checkpoints() -> Answer {
     // A new project in the old place is another one.
     world.write("b", "new")?;
     assert_eq!(ids(&world.open()?)?, []);
-    assert_eq!(world.stores().list()?.len(), 2);
+    assert_eq!(world.stores().list()?.stores.len(), 2);
     Ok(())
 }
 
@@ -268,13 +268,13 @@ fn a_store_is_private_and_can_be_deleted() -> Answer {
         }
     }
     let stores = world.stores();
-    let list = stores.list()?;
+    let list = stores.list()?.stores;
     let store = list.first().ok_or("no store")?;
     let project = store.project.as_ref().ok_or("no place")?;
     assert_eq!(*project.raw(), world.game().canonicalize()?);
-    assert!(store.bytes > 400_000);
+    assert!(store.bytes > Some(400_000));
     stores.delete(store, &quiet())?;
-    assert_eq!(stores.list()?, []);
+    assert_eq!(stores.list()?.stores, []);
     assert_eq!(ids(&world.open()?)?, []);
     Ok(())
 }
@@ -545,7 +545,7 @@ fn a_repaired_store_belongs_to_its_project_again() -> Answer {
         for _ in 0..2 {
             assert_eq!(ids(&world.open()?)?.len(), expected);
         }
-        assert_eq!(world.stores().list()?.len(), 2);
+        assert_eq!(world.stores().list()?.stores.len(), 2);
     }
     Ok(())
 }
@@ -588,6 +588,7 @@ fn a_store_of_a_later_version_is_left_alone() -> Answer {
     let later = fs::read(&about)?;
     assert_eq!(ids(&world.open()?)?, []);
     assert_eq!(fs::read(&about)?, later);
-    assert_eq!(world.stores().list()?.len(), 1);
+    let listed = world.stores().list()?;
+    assert_eq!((listed.stores.len(), listed.unread.len()), (1, 1));
     Ok(())
 }

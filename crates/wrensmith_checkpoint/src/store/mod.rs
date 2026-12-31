@@ -5,6 +5,7 @@
 //!
 //! - `all`: finds the store of a project between those of all projects
 //! - `about`: which project a store belongs to, also after its folder moved
+//! - `copy`: the checkpoints of one project for another one
 //! - `found`: which stores fit a project
 //! - `kept`: the file of one checkpoint
 //! - `look`: whether the contents are still there and right
@@ -15,6 +16,7 @@
 mod about;
 mod all;
 mod clean;
+mod copy;
 mod found;
 mod json;
 mod kept;
@@ -30,7 +32,7 @@ use wrensmith_project::trust::{IgnoreRules, Marks, OwnFolders};
 
 use about::About;
 pub use about::OldPlace;
-pub use all::{StoreOf, Stores};
+pub use all::{InUse, Listed, StoreOf, Stores};
 pub use clean::Rule;
 pub use found::{Candidate, Choice, Found, HasStopped, Opened, Unread};
 pub(crate) use json::{read as read_json, write as write_json};

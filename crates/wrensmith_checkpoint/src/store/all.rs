@@ -10,6 +10,7 @@ use wrensmith_project::trust::OwnFolders;
 use wrensmith_project::{Folders, Foreign, ProjectRoot, create_private_folder};
 
 use super::about::{self, About, Match, OldPlace};
+use super::copy::copy;
 use super::found::{Candidate, Choice, Found, Opened, Unread};
 use super::kept::Kept;
 use super::{Checkpoints, lock, size_of};
@@ -29,17 +30,40 @@ pub struct StoreOf {
     /// The folder of the project, as it was last seen. It can be gone, or on a disk that is not there.
     /// Without one the store is damaged and no longer says whose it is.
     pub project: Option<Foreign<PathBuf>>,
-    /// Whether that project still stands there and uses it. Then nobody can choose it for another one. On a
-    /// disk with FAT nothing tells that, and it is `false`.
-    pub is_in_use: bool,
+    /// Whether that project still stands there and uses it.
+    pub is_in_use: InUse,
     /// How many checkpoints there are.
     pub checkpoints: usize,
     /// When the last one was made, if it can be read.
     pub newest: Option<SystemTime>,
-    /// The room that its checkpoints take at most. A disk such as APFS shares it with the project.
-    pub bytes: u64,
+    /// The room that its checkpoints take at most, if everything can be read. A disk such as APFS shares it
+    /// with the project, and a copy that a project got after a [`Choice`] shares it with the first store.
+    pub bytes: Option<u64>,
     folder: PathBuf,
     number: Option<String>,
+}
+
+/// Whether a project still stands in its place and uses its store.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InUse {
+    /// It does.
+    Yes,
+    /// It is gone from there, or it uses another store. It can have moved, and finds its store then.
+    No,
+    /// Its disk is not connected, or says too little, such as one with FAT. The store does not always say
+    /// whose it is either. Take it for one that is in use before you offer to delete it.
+    Unknown,
+}
+
+/// What came of [`Stores::list`].
+#[derive(Debug, Default)]
+#[non_exhaustive]
+pub struct Listed {
+    /// The stores of all projects, the newest ones first.
+    pub stores: Vec<StoreOf>,
+    /// Stores that cannot be read, or that a newer version of the app made. The user can look for a project
+    /// that is not in the other list, so show them too.
+    pub unread: Vec<Unread>,
 }
 
 /// The stores that say something about a project.
@@ -112,22 +136,25 @@ fn follow(store: &Path, now: About, work: &Work<'_>) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Gives a project the store that the user chose from the list of all.
-fn take_over(chosen: &StoreOf, now: About, work: &Work<'_>) -> Result<(), StoreError> {
-    let _store = lock::hold(&chosen.folder, work)?;
-    let mut about = match About::open(&chosen.folder) {
-        Ok(Some(about))
-            if about.is_number(chosen.number.as_deref()) && !about.is_in_use_by_another(&now) =>
-        {
-            about
-        }
-        // It no longer says whose it is, and its checkpoints can be whole.
-        Ok(None) | Err(StoreError::Damaged(_)) if chosen.project.is_none() => now.clone(),
-        Ok(_) => return Err(StoreError::Taken),
-        Err(error) => return Err(error),
-    };
-    about.follow(now);
-    about.save(&chosen.folder)
+/// Opens the note of a store, if it is still the one of the project that the user saw.
+fn seen(store: &Path, number: Option<&str>) -> Result<About, StoreError> {
+    let about = About::open(store)?.filter(|about| about.is_number(number));
+    about.ok_or(StoreError::Taken)
+}
+
+/// Gives a project the store that the user chose, or a copy when it can be the one of another project.
+fn give(
+    all: &Path,
+    store: &Path,
+    about: &About,
+    now: About,
+    work: &Work<'_>,
+) -> Result<PathBuf, StoreError> {
+    if !about.is_own(&now) {
+        return copy(all, store, now, work);
+    }
+    follow(store, now, work)?;
+    Ok(store.to_owned())
 }
 
 /// Writes down which stores belong to another project, so that nobody asks about them again.
@@ -254,13 +281,18 @@ impl Stores {
     /// Opens the checkpoints that the user chose after [`Found::Choose`], or by hand from
     /// [`Stores::list`].
     ///
-    /// A project whose checkpoints went to another one gets asked the same when it opens again, unless the
-    /// two have different ids. No checkpoint is lost by any choice.
+    /// No checkpoint is lost by a wrong choice. The project only goes on in a store that was made for the same
+    /// folder. From any other one it gets a copy, and the first store stays as it is for its own project. The
+    /// contents take no room twice, except on a disk that knows no second name for a file, such as one
+    /// with FAT. The first store stays in [`Stores::list`] until somebody deletes it there.
+    ///
+    /// Two disks with FAT look the same when they are connected one after the other in the same place and
+    /// their projects have no id. Then the app takes the second one for the same folder.
     ///
     /// # Errors
     ///
-    /// Returns [`StoreError::Taken`] when the checkpoints belong to somebody else since the question,
-    /// and another [`StoreError`] when the data folder cannot be used.
+    /// Returns [`StoreError::Taken`] when the store is not the one of that project any more, and another
+    /// [`StoreError`] when the data folder cannot be used or has no room. Nothing is half done then.
     pub fn choose(
         &self,
         root: &ProjectRoot,
@@ -274,18 +306,23 @@ impl Stores {
         let store = match choice {
             Choice::StartNew => empty_store(&all, now.clone(), work)?,
             Choice::Use(candidate) => {
-                let about = About::open(&candidate.folder)?.ok_or(StoreError::Taken)?;
-                if !about.is_number(candidate.number.as_deref()) || about.matches(&now).is_none() {
+                let about = seen(&candidate.folder, candidate.number.as_deref())?;
+                if about.matches(&now).is_none() {
                     return Err(StoreError::Taken);
                 }
-                follow(&candidate.folder, now.clone(), work)?;
-                candidate.folder.clone()
+                give(&all, &candidate.folder, &about, now.clone(), work)?
             }
-            Choice::ByHand(chosen) => {
-                take_over(chosen, now.clone(), work)?;
-                chosen.folder.clone()
-            }
+            Choice::ByHand(chosen) => match seen(&chosen.folder, chosen.number.as_deref()) {
+                Ok(about) => give(&all, &chosen.folder, &about, now.clone(), work)?,
+                // It no longer says whose it is, and its checkpoints can be whole.
+                Err(StoreError::Taken | StoreError::Damaged(_)) if chosen.project.is_none() => {
+                    copy(&all, &chosen.folder, now.clone(), work)?
+                }
+                Err(error) => return Err(error),
+            },
         };
+        // The project has its store by now, so nothing stops the rest of the answer.
+        let work = &Work::new(&|_| {}, &|| true);
         // From now on only the chosen one belongs to the project without a question.
         let mut refused = BTreeSet::new();
         for other in entries(&all)?.into_iter().filter(|other| other.is_dir()) {
@@ -310,39 +347,40 @@ impl Stores {
     }
 
     /// Lists the stores of all projects, to show what takes room, or to let the user find the checkpoints of
-    /// a project that the app does not know again. The newest ones come first.
-    ///
-    /// One of a newer version of the app is not in it.
+    /// a project that the app does not know again.
     ///
     /// # Errors
     ///
     /// Returns a [`StoreError`] when the data folder cannot be read.
-    pub fn list(&self) -> Result<Vec<StoreOf>, StoreError> {
-        let mut stores = Vec::new();
+    pub fn list(&self) -> Result<Listed, StoreError> {
+        let mut listed = Listed::default();
         // The same path as when a project opens, so that a choice from this list finds its store again.
         let all = self.folder.canonicalize();
         let all = all.unwrap_or_else(|_missing| self.folder.clone());
         for folder in entries(&all)?.into_iter().filter(|one| one.is_dir()) {
-            let ids = Kept::all(&folder).unwrap_or_default();
-            let about = match About::open(&folder) {
-                Ok(Some(about)) => Some(about),
-                Ok(None) if ids.is_empty() => continue,
-                Ok(None) | Err(StoreError::Damaged(_)) => None,
-                Err(_) => continue,
+            let read = Kept::all(&folder).map(|ids| (ids, About::open(&folder)));
+            let (ids, about) = match read {
+                Ok((ids, Ok(None))) if ids.is_empty() => continue,
+                Ok((ids, Ok(about))) => (ids, about),
+                Ok((ids, Err(StoreError::Damaged(_)))) => (ids, None),
+                Ok((_, Err(error))) | Err(error) => {
+                    listed.unread.push(Unread::new(folder, error));
+                    continue;
+                }
             };
             let newest = ids.last().and_then(|id| Kept::open(&folder, *id).ok());
-            stores.push(StoreOf {
+            listed.stores.push(StoreOf {
                 project: about.as_ref().and_then(About::folder).map(Foreign::from),
-                is_in_use: about.as_ref().is_some_and(About::is_in_use),
+                is_in_use: about.as_ref().map_or(InUse::Unknown, About::is_in_use),
                 checkpoints: ids.len(),
                 newest: newest.map(|kept| kept.shown().made),
-                bytes: size_of(&folder)?,
+                bytes: size_of(&folder).ok(),
                 number: about.and_then(|about| about.number()),
                 folder,
             });
         }
-        stores.sort_by_key(|store| Reverse(store.newest));
-        Ok(stores)
+        listed.stores.sort_by_key(|store| Reverse(store.newest));
+        Ok(listed)
     }
 
     /// Deletes every checkpoint of a project. Ask the user first, because nothing brings them back.

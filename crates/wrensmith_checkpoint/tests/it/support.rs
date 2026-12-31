@@ -152,7 +152,7 @@ impl World {
         self.stores().choose(&root, &self.own(), choice, &quiet())
     }
 
-    fn own(&self) -> OwnFolders {
+    pub(crate) fn own(&self) -> OwnFolders {
         OwnFolders::default().with_settings_of_git(vec![self.path("git settings")])
     }
 

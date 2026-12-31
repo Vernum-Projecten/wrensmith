@@ -32,8 +32,8 @@ pub enum Found {
     /// then [`Stores::choose`](super::Stores::choose).
     ///
     /// The question says why the app cannot know it: a copy of a folder, a new clone or a copy of a whole
-    /// disk can look the same as the first project. It also says that no answer loses anything, because the
-    /// checkpoints stay either way.
+    /// disk can look the same as the first project. It also says that no answer loses anything: when these
+    /// can be the checkpoints of another folder, the project gets a copy and that folder keeps its own.
     Choose(Vec<Candidate>),
 }
 
@@ -95,11 +95,11 @@ pub struct Candidate {
 /// What the user says about a [`Candidate`].
 #[derive(Clone, Copy, Debug)]
 pub enum Choice<'a> {
-    /// It is the same project, so these checkpoints belong to it from now on.
+    /// It is the same project, so it goes on with these checkpoints, or with a copy of them.
     Use(&'a Candidate),
     /// The user picked these checkpoints from [`Stores::list`](super::Stores::list), because the app does not
-    /// know the project again. Only those that no project uses can be chosen, and the answer is
-    /// [`StoreError::Taken`] for any other.
+    /// know the project again. Any store can be chosen, also one that another project uses. Say before that
+    /// this project gets a copy, and that the first store stays as it is until somebody deletes it.
     ByHand(&'a StoreOf),
     /// It is another project. It begins without a checkpoint, and the others stay as they are.
     StartNew,

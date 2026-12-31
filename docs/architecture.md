@@ -546,8 +546,10 @@ project names, and the repository of the project is never written to.
   stores that are damaged. One of them can be the store of a project that seems to have no checkpoint.
 - **`Stores::list`** has every store, with the place of its project, the number of checkpoints and the date of
   the last one. A project without a checkpoint needs a way to it, for the case that the app does not know it
-  again. Show those with `is_in_use` without a button, and answer with `Choice::ByHand`. Say before that the
-  checkpoints then belong to this project. `StoreError::Taken` means that the list is old, so load it again.
+  again. Answer with `Choice::ByHand`. Say before that this project gets a copy of the checkpoints, that the
+  first store stays as it is for its own project, and that the user can delete it in this list. `InUse::Unknown`
+  means that its disk is away or says too little, so say that before you offer to delete it. `unread` names
+  the stores that nobody can read. `StoreError::Taken` means that the list is old, so load it again.
 - **`Checkpoints::record`** keeps the present state, and names earlier checkpoints that are damaged.
   `left_out` says what is not in it and why, and `would_leave_out` says that before the first one.
 - **`changes_since`** lists what is new, changed, gone or moved. `file` gives the earlier contents, to show

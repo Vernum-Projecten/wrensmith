@@ -9,12 +9,13 @@ use serde::{Deserialize, Serialize};
 use wrensmith_project::ProjectRoot;
 use wrensmith_project::trust::{Marks, is_on_the_disk_of};
 
+use super::all::InUse;
 use super::json;
 use crate::StoreError;
 use crate::written::Written;
 
 /// The file in a store that says which project it belongs to.
-const FILE: &str = "project.json";
+pub(super) const FILE: &str = "project.json";
 
 const VERSION: u32 = 1;
 
@@ -28,8 +29,8 @@ pub(super) struct About {
     number: Option<String>,
     id: Option<String>,
     /// Whether no other folder can have that number. Two disks with FAT or exFAT have the same one for
-    /// their first folder. It says this about the project now, and nothing about the past.
-    #[serde(skip)]
+    /// their first folder. In a store it says this about the moment when the project was last open.
+    #[serde(default)]
     pub(super) is_sure: bool,
     /// The number of the last checkpoint, so that none gets the number of a deleted one.
     pub(super) last: u64,
@@ -154,8 +155,16 @@ impl About {
     /// Only the same place counts, because two projects would otherwise share it from then on.
     pub(super) fn is_for(&self, now: &Self) -> bool {
         self.folder == now.folder
-            && (self.number == now.number || !now.is_sure)
+            && (self.number == now.number || !(self.is_sure || now.is_sure))
             && self.matches(now).is_some()
+    }
+
+    /// Says whether the project can go on in this store, because nothing says that it is another one.
+    ///
+    /// Otherwise it gets a copy. The answer of a person can be wrong, and the first project would then lose
+    /// its checkpoints as soon as this one cleans up.
+    pub(super) fn is_own(&self, now: &Self) -> bool {
+        self.fits(now) == Some(Match::Same) || (self.id == now.id && self.is_for(now))
     }
 
     /// Looks what stands in the place of this project. Nothing comes back when it is still there, so
@@ -183,13 +192,24 @@ impl About {
     }
 
     /// Says whether its project still stands in its place and uses this store.
-    pub(super) fn is_in_use(&self) -> bool {
-        let folder = self.folder().filter(|_| !self.is_set_aside);
-        folder.is_some_and(|folder| self.is_still_there(&folder))
-    }
-
-    pub(super) fn is_in_use_by_another(&self, now: &Self) -> bool {
-        self.folder != now.folder && self.is_in_use()
+    pub(super) fn is_in_use(&self) -> InUse {
+        if self.is_set_aside {
+            return InUse::No;
+        }
+        let Some(folder) = self.folder() else {
+            return InUse::Unknown;
+        };
+        match self.old_place() {
+            None => InUse::Yes,
+            Some(OldPlace::Gone) => InUse::No,
+            // Only a mark that no other folder has tells which one stands there.
+            Some(OldPlace::AnotherFolder)
+                if ProjectRoot::open(&folder).is_ok_and(|root| Marks::of(&root).is_sure) =>
+            {
+                InUse::No
+            }
+            Some(_) => InUse::Unknown,
+        }
     }
 
     /// Says whether this is still the store of the project that opened it with this number.
@@ -216,10 +236,12 @@ impl About {
         let is_new = self.folder != now.folder
             || self.number != now.number
             || self.id != id
+            || self.is_sure != now.is_sure
             || self.is_set_aside;
         self.is_set_aside = false;
         self.folder = now.folder;
         self.number = now.number;
+        self.is_sure = now.is_sure;
         self.id = id;
         is_new
     }

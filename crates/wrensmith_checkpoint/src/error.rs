@@ -22,7 +22,7 @@ pub enum StoreError {
     #[error("the folder of the project cannot be read")]
     Project(#[source] io::Error),
     /// The folder of the project went away while it was read, or another one took its place.
-    #[error("the folder of the project went away")]
+    #[error("the folder of the project is gone, or another folder has its place")]
     ProjectMoved,
     /// Somebody else uses these checkpoints by now. Look for them again.
     #[error("the checkpoints belong to another project now")]

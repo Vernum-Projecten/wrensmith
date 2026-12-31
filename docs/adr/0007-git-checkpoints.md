@@ -84,8 +84,9 @@ starts no program.
 
    **The note itself can be damaged.** Then nobody can go on or back any more, and restoring, cleaning up and
    deleting stop with an answer that says so. `recover` is the way out, and you choose it. It looks for our
-   folders in the whole project, and gives each text that no checkpoint has a place there, as `recovered 1`,
-   because only the note had its name. A folder with something else in it stays, and the answer names it.
+   folders in the whole project, and gives each text that no checkpoint has a place there. The first one is
+   `recovered`, the next `recovered 1` and so on, because only the note had their names. A folder with
+   something else in it stays, and the answer names it.
    Then the note gets another name in the store, so somebody can still look at it. The checkpoint with the
    state before that restore is in the list as before. A folder that the note of another project knows is
    left alone. One on a disk that is away is found when you ask again with the disk.
@@ -125,6 +126,14 @@ starts no program.
     That is enough without a question for the same place, and for a folder that moved on the same disk.
     - The app asks you when it cannot be sure. Then it shows what stands in the old place, and says why it
       asks and that no answer loses anything. Until you answer, no store changes hands.
+    - **A wrong answer loses no checkpoint.** The project goes on in a store only when nothing says that it was
+      made for another folder. From any other one it gets a copy, and the first store stays as it is until
+      you delete it in the list. Handing the store over would be shorter, and cleaning up would then delete
+      what the first project had. Keeping its checkpoints for good and asking the first project later would
+      need two owners in one store. The contents of a store never change, so the copy gives them a second name,
+      a hard link. That takes no room on APFS, NTFS and ext4. FAT, exFAT and ReFS know no second name, and NTFS
+      has at most 1,023 of them for a file. There the app copies the file, which needs the room and the time
+      for it. The copy gets its place in one step when it is whole.
     - A disk with FAT or exFAT, and one of a network, says too little on macOS and Linux to be known again. So
       for a project there the app asks each time.
       When the disk gets another place, it finds the checkpoints by the name of the folder, and asks too.
@@ -138,9 +147,10 @@ starts no program.
       and asks no more about those checkpoints.
     - **The app does not ask** about a project without an id that came to another disk or computer and also got
       another name. Nothing is left to know it by. The list of all stores says for each one where its project
-      was, how many checkpoints it has and when the last one was made. You can choose one of them by hand,
-      unless its own project still uses it. The same goes for a store whose own note is damaged, so that it
-      no longer says whose it is.
+      was, how many checkpoints it has and when the last one was made. You can choose any of them by hand,
+      also one that its own project uses, because you get a copy. The same goes for a store whose own note is
+      damaged, so that it no longer says whose it is. The list names the stores that cannot be read, and says
+      when nobody can know whether a project still uses its store.
     - The app compares the folder again before each work with the checkpoints. When another one took its place
       while the project was open, nothing is recorded or restored. A disk with FAT says too little for that.
     - A copy of a whole disk has the same numbers as the first one. When both are connected, each project
@@ -152,7 +162,9 @@ starts no program.
     - **Nobody can tell this:** two copies of one disk, connected one after the other in the same place.
       Everything that the system says about them is the same, so both use one store. A project on the
       second one can then get back what was on the first one. The state before each restore is recorded, so
-      that can be undone.
+      that can be undone. On macOS and Linux it is the same with two disks with FAT whose projects have no id.
+      The app asks each time there, and a wrong yes puts both into one store. After 30 days cleaning up can
+      delete what the first one had.
 
     A store that cannot be read is named, because it can be the one of this project. After its repair two
     stores can fit. An empty one steps back, and between two others you choose. Such a store can also have a
