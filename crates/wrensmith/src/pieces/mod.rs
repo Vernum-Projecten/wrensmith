@@ -282,6 +282,29 @@ pub(crate) fn command(
         .into_any_element()
 }
 
+/// Shows the whole path of a file or folder, which goes on in the next line after a separator.
+///
+/// GPUI breaks a long path only after a `:` or a `-`, or in the middle of a name.
+pub(crate) fn path(id: &'static str, path: impl Into<SharedString>, cx: &App) -> impl IntoElement {
+    let path = path.into();
+    let parts: Vec<_> = path
+        .split_inclusive(['/', '\\'])
+        .map(|part| div().max_w_full().child(part.to_owned()))
+        .collect();
+    // A path begins at the left in every language.
+    h_flex()
+        .id(id)
+        .test_support()
+        .role(Role::Label)
+        .aria_label(path)
+        .flex_wrap()
+        .w_full()
+        .min_w_0()
+        .text_small()
+        .font_family(cx.theme().mono_font_family.clone())
+        .children(parts)
+}
+
 /// Makes a mark at the start of a row, as wide as every other one.
 pub(crate) fn mark(icon: IconName) -> Icon {
     Icon::new(icon).size(rems(1.25)).flex_shrink_0()

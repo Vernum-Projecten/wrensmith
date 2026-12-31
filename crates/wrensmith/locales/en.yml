@@ -514,6 +514,12 @@ updates:
   newest:
     title: "You have the newest version"
     what: "Wrensmith %{version}. Checked just now."
+  # There can be a new version, and no download of it for this system.
+  nothing_here:
+    title: "No new version for this computer"
+    what: "You have %{version}."
+    # Only while the app looks by itself.
+    what_and_tells: "You have %{version}. Wrensmith tells you when there is a new one."
   new:
     title: "Wrensmith %{version} is here"
     about: "You have %{version}. Your projects stay on their version of Bevy."
@@ -570,20 +576,27 @@ updates:
   problem:
     title: "The update did not work"
     check: "Wrensmith could not look for a new version"
-    nothing_new: "No new version for this computer"
     works_as_before: "Your Wrensmith works as before."
     no_answer: "The server did not answer. Check your connection to the internet, and try again."
+    # After a check the window says it in a calm way, see `nothing_here`.
     nothing_fits: "There is no download for this computer."
     wrong_date: "The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again."
     # The brackets and the page make a link of the words between them.
     not_trusted: "The file is not from us, or somebody changed it. It was not installed. Try again, or [tell us](%{page}) when it happens again."
     disk_full: "The disk is full. Make room, and try again."
     not_allowed: "You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself."
-    no_folder: "Wrensmith may not write in %{folder}, where it keeps the download. Make sure that this folder is yours, and try again."
+    # Three problems name a folder. Its path has a line of its own between the two parts.
+    no_folder:
+      what: "Wrensmith may not write in the folder where it keeps the download:"
+      way: "Make sure that this folder is yours, and try again."
     # The app follows no link there, because it removes old files in that folder.
-    not_a_folder: "A link, a file or another disk stands in the place of %{folder}, where Wrensmith keeps the download. Move it away, and try again."
+    not_a_folder:
+      what: "A link, a file or another disk stands in the place of the folder where Wrensmith keeps the download:"
+      way: "Move it away, and try again."
     # Only on Windows. A link leads the folder out of the profile of the person.
-    outside_of_the_profile: "The folder for downloads, %{folder}, leads to a place where other users of this computer can change files. Put it back, or download the new version from the website."
+    outside_of_the_profile:
+      what: "The folder for downloads leads to a place where other users of this computer can change files:"
+      way: "Move it back into your own folder, or download the new version from the website."
     not_in_applications: "Move Wrensmith to Applications first, and then update."
     wrong_place: "Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update."
     not_whole: "The new version did not arrive whole. Try again."

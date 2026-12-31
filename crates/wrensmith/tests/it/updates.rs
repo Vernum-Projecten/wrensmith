@@ -238,9 +238,10 @@ fn a_ready_version_that_was_taken_back_goes_out(cx: &mut TestAppContext) {
         problem: Arc::new(Problem::NothingFits("no".into())),
         offer: None,
     });
-    wait_words("No new version for this computer", cx);
-    wait_words("There is no download for this computer.", cx);
-    let window = click("leave", cx);
+    let window = wait_words("No new version for this computer", cx);
+    wait_words("Wrensmith tells you when there is a new one.", cx);
+    assert!(!has("try-again", window, cx), "that would find the same");
+    click("leave", cx);
     wait_so("no button", cx, |cx| !has("update", window, cx));
     // Without the window nobody has to know.
     updater.becomes(&ready());
@@ -348,8 +349,14 @@ fn a_problem_says_what_helps(cx: &mut TestAppContext) {
         cause: "no".into(),
     };
     updater.becomes(&failed(Step::Download, theirs));
-    wait_words("Wrensmith may not write in", cx);
-    wait_words("downloads, where it keeps the download.", cx);
+    wait_words("Wrensmith may not write in the folder", cx);
+    let window = wait_id("folder", cx);
+    let named = look(window, cx, |window| {
+        window.find("folder").label().map(ToString::to_string)
+    });
+    let named = named.flatten().unwrap();
+    assert!(named.ends_with("downloads"), "{named}");
+    wait_words("Make sure that this folder is yours, and try again.", cx);
     let link = Problem::NotAFolder(desk.home().join("downloads"));
     updater.becomes(&failed(Step::Download, link));
     wait_words("A link, a file or another disk stands in the place of", cx);

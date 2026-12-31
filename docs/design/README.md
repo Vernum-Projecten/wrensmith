@@ -561,6 +561,8 @@ Every other copy is updated where it came from, such as in a package manager. Th
 
 ![Update screen without a new version: you have the newest version, checked just now, with a link to all releases](update-newest.jpg)
 
+When there is a new version and no download of it for this system, nothing is wrong. The screen looks the same then, with "No new version for this computer" and below it "You have 0.2.0. Wrensmith tells you when there is a new one." The second sentence is there only while the app looks by itself.
+
 After the download the app checks the new version and starts it once. Nobody knows how long that takes, so the bar only moves.
 
 ![Update screen while the app gets the new version ready: it starts once to see whether it works here](update-preparing.jpg)
@@ -592,12 +594,12 @@ Every other problem looks the same, with these words:
 | What happened | What the window says |
 |---|---|
 | No answer | The server did not answer. Check your connection to the internet, and try again. |
-| No file for this system | There is no download for this computer. |
+| No file for this system, when the download begins | There is no download for this computer. |
 | The list of versions does not count today | The list of versions is too old, or the clock of this computer is wrong. Check the date, and try again. |
 | No right to change the folder | You may not change the folder of Wrensmith. Ask who looks after this computer, or install it for yourself. |
-| No right to write in the folder for downloads | Wrensmith may not write in ~/Library/Caches/eu.wrensmith.Wrensmith, where it keeps the download. Make sure that this folder is yours, and try again. |
-| A link, a file or another disk in the place of that folder | A link, a file or another disk stands in the place of ~/Library/Caches/eu.wrensmith.Wrensmith, where Wrensmith keeps the download. Move it away, and try again. |
-| On Windows a link leads that folder out of the profile | The folder for downloads, (its path), leads to a place where other users of this computer can change files. Put it back, or download the new version from the website. The button Download opens the page with the versions. |
+| No right to write in the folder for downloads | Wrensmith may not write in the folder where it keeps the download: (the path) Make sure that this folder is yours, and try again. |
+| A link, a file or another disk in the place of that folder | A link, a file or another disk stands in the place of the folder where Wrensmith keeps the download: (the path) Move it away, and try again. |
+| On Windows a link leads that folder out of the profile | The folder for downloads leads to a place where other users of this computer can change files: (the path) Move it back into your own folder, or download the new version from the website. The button Download opens the page with the versions. |
 | Still in the disk image, on macOS | Move Wrensmith to Applications first, and then update. |
 | A folder where nothing can be replaced | Wrensmith cannot replace itself in this folder. Install it in a folder of your own, and then update. |
 | Not all of it arrived | The new version did not arrive whole. Try again. |
@@ -607,7 +609,9 @@ Every other problem looks the same, with these words:
 | It did not take its place | Wrensmith 0.3.0 did not take its place, so the old version started again. Try again. |
 | Anything else | Something went wrong. The log says more. |
 
-After "does not start", "Skip this version" is the main button. After "anything else" there is a button for the log. When only the check failed, the heading is "Wrensmith could not look for a new version", or "No new version for this computer" when there is no file for this system, and the button at the bottom does not tell it.
+The path of a folder has a line of its own, in letters of one width.
+
+After "does not start", "Skip this version" is the main button. After "anything else" there is a button for the log. When only the check failed, the heading is "Wrensmith could not look for a new version", and the button at the bottom does not tell it.
 
 A file that is not from us can mean that somebody attacks you, so the words lead to the page that says how to tell us.
 

@@ -25,7 +25,8 @@ use wrensmith_update::{Change, Fits, Keeper, Offer, Problem, State, Step};
 use super::{Updating, restart, the, words};
 use crate::language::Text;
 use crate::layouts::give_back;
-use crate::pieces::{button, link, text};
+use crate::pieces::{button, link, path, text};
+use crate::preferences;
 use crate::project::Stage;
 use crate::theme::{TextSizes, scaled};
 use crate::window::single::{self, Single};
@@ -137,6 +138,8 @@ impl Known {
 enum Shown<'a> {
     Checking,
     Newest,
+    /// The file about versions has nothing for this system.
+    NothingHere,
     /// A new version, with what a person can do below its changes.
     New(&'a Arc<Offer>, Foot<'a>),
     /// What went wrong, and the version that it is about.
@@ -174,6 +177,12 @@ impl<'a> Shown<'a> {
             State::Downloading { offer, amount } => Self::New(offer, Foot::Loading(*amount)),
             State::Preparing(offer) => Self::New(offer, Foot::Preparing),
             State::Ready(offer) => Self::New(offer, Foot::Ready),
+            // Nothing is wrong, and another try finds the same.
+            State::Failed {
+                step: Step::Check,
+                problem,
+                ..
+            } if matches!(**problem, Problem::NothingFits(_)) => Self::NothingHere,
             State::Failed {
                 step,
                 problem,
@@ -236,15 +245,25 @@ impl Heading {
                     colour: good,
                 }
             }
-            Shown::Failed(step, problem, _) => Self {
+            Shown::NothingHere => {
+                let what = if preferences::current(cx).looks_for_updates() {
+                    Text::new("updates.nothing_here.what_and_tells")
+                } else {
+                    Text::new("updates.nothing_here.what")
+                };
+                Self {
+                    icon: IconName::Check,
+                    title: Text::new("updates.nothing_here.title").into(),
+                    what: what.with(&[("version", words::VERSION)]),
+                    colour: good,
+                }
+            }
+            Shown::Failed(step, ..) => Self {
                 icon: IconName::TriangleAlert,
-                title: match (step, problem) {
-                    // It did look.
-                    (Step::Check, Some(Problem::NothingFits(_))) => {
-                        Text::new("updates.problem.nothing_new").into()
-                    }
-                    (Step::Check, _) => Text::new("updates.problem.check").into(),
-                    _ => Text::new("updates.problem.title").into(),
+                title: if *step == Step::Check {
+                    Text::new("updates.problem.check").into()
+                } else {
+                    Text::new("updates.problem.title").into()
                 },
                 what: Text::new("updates.problem.works_as_before").into(),
                 colour: cx.theme().warning,
@@ -375,7 +394,9 @@ impl UpdateWindow {
         let close = Text::new("updates.close");
         match shown {
             Shown::Checking => row(None, vec![self.closes(close)], cx),
-            Shown::Newest => row(Some(releases()), vec![self.closes(close)], cx),
+            Shown::Newest | Shown::NothingHere => {
+                row(Some(releases()), vec![self.closes(close)], cx)
+            }
             Shown::Failed(step, problem, offer) => {
                 let again = self.try_again(*step, offer.is_some());
                 let has_more = match problem {
@@ -693,7 +714,15 @@ fn why(problem: Option<&Problem>, offer: Option<&Offer>, cx: &App) -> AnyElement
                 .on_link_click(|_, _, _, cx| cx.open_url(SECURITY))
                 .into_any_element()
         }
-        Some(problem) => text("why", words::problem(problem, offer, cx)).into_any_element(),
+        Some(problem) => match words::about_a_folder(problem) {
+            Some((what, folder, way)) => v_flex()
+                .gap_2()
+                .child(text("why", what))
+                .child(path("folder", projects::folder_words(folder, cx), cx))
+                .child(text("way", way))
+                .into_any_element(),
+            None => text("why", words::problem(problem, offer)).into_any_element(),
+        },
         None => text("why", Text::new("updates.problem.not_known")).into_any_element(),
     };
     let words = v_flex().flex_1().min_w_0().child(words);
