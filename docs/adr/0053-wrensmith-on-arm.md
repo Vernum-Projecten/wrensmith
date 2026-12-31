@@ -26,7 +26,8 @@ graphics driver, so it probably has the fault too. The [research](../research.md
 3. **Both systems are built and tested on ARM at night and before a release,** from 0.7.0
    ([#342](https://github.com/Vernum-Projecten/wrensmith/issues/342)). A pull request does it only when it touches
    packaging or code for one system.
-4. **Windows on ARM gets a version of its own with 0.17.0,** together with the signed installer, after a person used it on a real computer. **Linux on ARM follows it.**
+4. **Windows on ARM gets a version of its own with 0.17.0,** together with the signed installer. Its tests run on the ARM computers of GitHub. When nobody has
+   tried it on a real computer by then, the download says so. **Linux on ARM follows it.**
 5. **The names of the packages are fixed:** `-windows-arm64.msi`, `-linux-aarch64.AppImage` and `_arm64.deb` behind the version. Both installers for Windows have one
    UpgradeCode, so one takes the place of the other.
 6. **A copy for x86-64 on an ARM computer offers the ARM version.** Without this it would ask for x86-64 for ever.
@@ -34,7 +35,7 @@ graphics driver, so it probably has the fault too. The [research](../research.md
 
 ## Consequences
 
-- The computers of GitHub have no such graphics card, so they cannot show the fault of point 2. We need a person with a Snapdragon computer.
+- The computers of GitHub have no such graphics card, so they cannot show the fault of point 2. A person with a Snapdragon computer can help us, and nothing waits for it.
 - Without those parts of Bevy the processor has more to do for each picture on that hardware.
 - Our compiler for DirectX 12 needs a second build, with the same proof ([ADR 0040](0040-directx-compiler.md)).
 - One night adds about 10 jobs, and about 70 minutes of computers when they are as fast as the present ones.
