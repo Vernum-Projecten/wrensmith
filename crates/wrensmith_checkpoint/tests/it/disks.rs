@@ -378,12 +378,15 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
             one.take_away()?;
             two.take_away()?;
             let moved = Disk::connected(*kind, two.image(), &one.at)?;
-            let made = first.record(asked("the other one"), &quiet());
+            let recorded = first.record(asked("the other one"), &quiet());
             if cfg!(windows) {
-                assert!(matches!(made, Err(StoreError::ProjectMoved)), "{kind:?}");
+                assert!(
+                    matches!(recorded, Err(StoreError::ProjectMoved)),
+                    "{kind:?}"
+                );
                 continue;
             }
-            let id = made?.checkpoint.id;
+            let id = recorded?.checkpoint.id;
             let text = first.file(id, "scene".as_ref(), 99, &quiet())?;
             assert_eq!(text.as_deref(), Some(&b"work of two"[..]), "{kind:?}");
             drop(moved);
