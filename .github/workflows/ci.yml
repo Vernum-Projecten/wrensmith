@@ -468,6 +468,8 @@ jobs:
           'there=true' >> $env:GITHUB_OUTPUT
       - name: The first picture with the compiler of Microsoft
         if: steps.compiler.outputs.there == 'true'
+        env:
+          WRENSMITH_COMPILER: dxcompiler.dll
         run: |
           cargo test --locked -p wrensmith_engine --test it -- \
             --ignored --nocapture --exact measure::the_first_whole_picture

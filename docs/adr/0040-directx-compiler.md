@@ -80,12 +80,14 @@ this and is no lawyer. What could be done:
 
 ## Consequences
 
-- The proof alone does not say that a file came from `main`: it holds for each commit that somebody tags. So the check names the commit too,
-  and only the rules of the repository for tags can stop another tag. They cover `v*` and not `dxc-*` yet, which is a setting of the owner.
+- The proof alone does not say that a file came from `main`: it holds for each commit that somebody tags. So the check names the commit too.
+- A tag on another commit brings its own workflow, which can leave out every check of ours. So a ruleset has to let only the owner make
+  a tag `dxc-*`, and another one has to keep everybody from moving or removing it. Both are settings of the owner, and neither is there yet.
 - The release waits for an approval in an environment of its own, `directx-compiler`, which holds no key. The one of the app, `release`, has the
-  keys, and a tag on another commit brings its own workflow. GitHub makes an environment that is missing without any protection, so the
-  workflow asks GitHub first, and stops when nobody has to approve or anything but a tag `dxc-*` gets in. That check stands in the
-  tagged commit too, so the rule for tags has to come first. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the order.
+  keys. GitHub makes an environment that is missing without any protection, so the workflow asks GitHub first, and stops when nobody has to
+  approve or anything but a tag `dxc-*` gets in. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the order.
+- **What stays:** whoever can write to the repository can publish a release from the workflow of a branch, because `contents: write` is enough
+  for that. No setting above stops it, and today only the owner can write. The installer will take the file by its hash, so such a release would not reach it.
 - An update is a new commit in the workflow, a new number in `version.inc`, one run, and a look at the
   licences. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the steps. The makers published five
   versions in 2026 that were no preview.

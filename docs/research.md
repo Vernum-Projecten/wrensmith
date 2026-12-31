@@ -2024,6 +2024,11 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
 - **Who signed a tag.** GitHub calls a signature verified only when the address in it belongs to an account that has the key
   (`no_user`, `unverified_email` and `bad_email` are its reasons to refuse), so that address names the account.
   <https://docs.github.com/en/rest/git/tags>, read on 31 December 2026.
+- **Who may make a tag.** With "Restrict creations", "only users with bypass permissions can create branches or tags whose name matches the
+  pattern". A bypass counts for "the rules in the ruleset", and the rules of several rulesets are aggregated. So making a tag and moving
+  it stand in two rulesets. Read on 31 December 2026.
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>,
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>
 - **Who may publish.** "Only branches and tags that match your specified name patterns can deploy to the environment."
   <https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments>
   An environment that a job names and that is missing gets made, and "will not have any protection rules".

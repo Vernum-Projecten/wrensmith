@@ -72,8 +72,9 @@ impl Graphics {
         let mut used = name_of(&compiler);
         let graphics = match compiler {
             // Where its library cannot be loaded, the one of Windows is still there.
-            Dx12Compiler::DynamicDxc { .. } => Self::find_with(compiler).or_else(|_| {
-                warn!("{used} lies beside the engine and cannot be used");
+            Dx12Compiler::DynamicDxc { .. } => Self::find_with(compiler).or_else(|why| {
+                // The library and the card can both be the reason, and Bevy does not say which.
+                warn!(?why, "nothing opened with {used}, so FXC is next");
                 used = name_of(&Dx12Compiler::Fxc);
                 Self::find_with(Dx12Compiler::Fxc)
             }),

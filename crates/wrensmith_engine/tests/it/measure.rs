@@ -225,6 +225,10 @@ fn the_first_whole_picture() -> Outcome {
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     project.write("assets/deep.bsn", deep_scene(9)?)?;
     let (ours, line) = faster_start(&project, None)?;
+    if let Ok(wanted) = env::var("WRENSMITH_COMPILER") {
+        // Without this, a file that is not used would only be missing from the comparison.
+        assert!(line.contains(&format!("compiler=\"{wanted}\"")), "{line}");
+    }
     if line.contains("compiler=\"dxcompiler.dll\"") {
         let (windows, line) = faster_start(&project, Some("fxc"))?;
         assert!(line.contains("compiler=\"FXC\""), "{line}");

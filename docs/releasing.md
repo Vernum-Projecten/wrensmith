@@ -61,11 +61,16 @@ question in that record.** Look for a new version when wgpu or Bevy goes up, or 
 
 Before the first tag, the owner sets this once, in this order:
 
-- the ruleset "release tags" gets `refs/tags/dxc-*`
-- a new environment `directx-compiler`, with the owner as the required reviewer, only the tags `dxc-*`, and no secret
+1. The ruleset "release tags" gets `refs/tags/dxc-*`. Then nobody can move or remove such a tag, and it needs a signature.
+2. A second ruleset for `refs/tags/dxc-*` has only "Restrict creations", with the owner as the one who may bypass it. It stands apart, because
+   who may bypass a ruleset may bypass all of its rules, and the first one is for everybody.
+3. A new environment `directx-compiler` has the owner as the required reviewer, only the tags `dxc-*`, and no secret.
 
-The workflow refuses a tag while that environment is missing or open for more. The ruleset comes first, because a tag
-on another commit brings its own copy of that check.
+The workflow refuses a tag while that environment is missing or open for more. A tag on another commit brings its own workflow without
+that check, so the rulesets come first. They do not stop a workflow on a branch, which can publish too. Only who can write to the
+repository can do that, and today that is the owner.
+
+For each new version:
 
 1. Choose a release that is no preview at [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases).
    Put its commit, with the full hash, in `.github/workflows/directx-compiler-build.yml`. The version goes in

@@ -63,6 +63,8 @@ jobs:
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
+      # Two tests fail when the engine uses another one.
+      WRENSMITH_COMPILER: dxcompiler.dll
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -81,8 +83,6 @@ jobs:
       - name: All tests
         env:
           WRENSMITH_ENGINE_LOG: all
-          # One test asks whether the engine really uses it.
-          WRENSMITH_COMPILER: dxcompiler.dll
         run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
 
   publish:
