@@ -312,20 +312,34 @@ impl Room {
         }
     }
 
-    /// Hears of a look that began when the scene knew something else of its file.
+    /// Hears of a look that began earlier, perhaps at another scene or when it knew something else of its file.
     #[cfg(test)]
-    pub(crate) fn hear_late(&mut self, path: PathInProject, known: Known, text: String) {
+    pub(crate) fn hear_late(
+        &mut self,
+        (path, number, known): (PathInProject, u64, Known),
+        text: String,
+    ) {
         let look = Ok(Look::Changed(text));
-        self.take_look(Seen { path, known, look });
+        self.take_look(Seen {
+            path,
+            number,
+            known,
+            look,
+        });
     }
 
     /// Does what belongs to a file that another program changed, or that is there again.
     fn take_look(&mut self, seen: Seen) {
-        let Seen { path, known, look } = seen;
+        let Seen {
+            path,
+            number,
+            known,
+            look,
+        } = seen;
         let mut refused = None;
         self.edit(&path, |opened| {
-            // The scene was saved meanwhile. The watch looks again.
-            if opened.scene.known() != known {
+            // The scene was saved meanwhile, or this one is of another project. The watch looks again.
+            if opened.number != number || opened.scene.known() != known {
                 return Ok::<_, ()>(((), Done::default()));
             }
             let (file, done) = match look {

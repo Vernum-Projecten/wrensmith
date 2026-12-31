@@ -53,7 +53,16 @@ pub(crate) fn work(world: &mut World) {
 ///
 /// A file that is no scene any more changes nothing, because that program can still be at work.
 fn take_look(world: &mut World, seen: Seen) {
-    let Seen { path, known, look } = seen;
+    let Seen {
+        path,
+        place,
+        known,
+        look,
+    } = seen;
+    let opened = world.resource::<Scenes>().get(&path);
+    if opened.is_none_or(|opened| opened.place != place) {
+        return;
+    }
     let mut refused = None;
     scene::edit(world, &path, |scene| {
         // Something else is known since then. The watch looks again.

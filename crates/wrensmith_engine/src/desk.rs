@@ -111,6 +111,12 @@ impl Room {
         Ok(desk)
     }
 
+    pub(crate) fn project(&self) -> Outcome<ProjectFolder> {
+        let project = ProjectRoot::open(self.folder.path().join("game"))?;
+        let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
+        Ok(ProjectFolder::new(project.folder(), mark)?)
+    }
+
     pub(crate) fn start_empty(&self) -> Outcome<Desk> {
         let (editor, link) = both_sides(self.folder.path())?;
         let mut desk = Desk {
@@ -121,11 +127,8 @@ impl Room {
         };
         let handle = desk.link.handle();
         desk.app.world().resource::<Files>().tell_main_loop(handle);
-        let project = ProjectRoot::open(self.folder.path().join("game"))?;
-        let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
-        let folder = ProjectFolder::new(project.folder(), mark)?;
         desk.ask(OpenProject {
-            folder,
+            folder: self.project()?,
             unsaved: UnsavedEdits::Keep,
         })?;
         Ok(desk)

@@ -14,6 +14,7 @@ use wrensmith_link::message::{
     CloseScene, FolderFound, LoadScene, OpenProject, PathInProject, ProjectFolder, Refusal,
     UnsavedEdits,
 };
+use wrensmith_project::ProjectPath;
 use wrensmith_project::trust::FolderMark;
 use wrensmith_scene::OpenScene;
 use wrensmith_scene::file::Look;
@@ -21,6 +22,7 @@ use wrensmith_scene::file::Look;
 use super::take_look;
 use super::watch::Seen;
 use crate::desk::{Desk, LONG, Outcome, Room, scene};
+use crate::scene::Scenes;
 
 const TEXT: &str = "#Door // of oak\nvillage::Size(1)\n";
 
@@ -93,14 +95,46 @@ fn a_file_that_is_no_scene_any_more_changes_nothing() -> Outcome {
     desk.wait("the end", |desk| desk.text() == door(8))
 }
 
+fn place(desk: &Desk) -> ProjectPath {
+    let scenes = desk.app.world().resource::<Scenes>();
+    scenes.get(&scene()).expect("an open scene").place.clone()
+}
+
+/// Both projects have the same file at the same path, and the disk of the first one is slow.
+#[test]
+fn a_late_look_never_reaches_another_project() -> Outcome {
+    let (room, next) = (Room::with(TEXT)?, Room::with(TEXT)?);
+    let mut desk = room.start()?;
+    let first = place(&desk);
+    desk.ask(OpenProject {
+        folder: next.project()?,
+        unsaved: UnsavedEdits::Keep,
+    })?;
+    desk.ask(LoadScene { scene: scene() })?;
+    let known = OpenScene::from_file(TEXT)?.known();
+    for (place, text) in [(first, TEXT.to_owned()), (place(&desk), door(7))] {
+        let look = Seen {
+            path: scene(),
+            place,
+            known: known.clone(),
+            look: Ok(Look::Changed(door(7))),
+        };
+        take_look(desk.app.world_mut(), look);
+        assert_eq!(desk.text(), text);
+    }
+    Ok(())
+}
+
 /// The scene can close and open again while the thread still reads the file.
 #[test]
 fn an_old_look_at_a_file_changes_nothing() -> Outcome {
     let room = Room::with(TEXT)?;
     let mut desk = room.start()?;
     let old = OpenScene::from_file(&door(3))?;
+    let place = place(&desk);
     let look = |known| Seen {
         path: scene(),
+        place: place.clone(),
         known,
         look: Ok(Look::Changed(door(4))),
     };

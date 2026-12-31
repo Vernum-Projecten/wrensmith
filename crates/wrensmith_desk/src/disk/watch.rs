@@ -27,6 +27,8 @@ const ROUND: Duration = Duration::from_millis(500);
 /// What a look at a file found.
 pub(super) struct Seen {
     pub(super) path: PathInProject,
+    /// The scene that was open then. Another project can have one with the same path.
+    pub(super) number: u64,
     /// What the scene knew of its file then.
     pub(super) known: Known,
     pub(super) look: Result<Look, ReadError>,
@@ -46,6 +48,7 @@ struct Running {
 
 struct Watched {
     path: PathInProject,
+    number: u64,
     place: ProjectPath,
     known: Known,
     /// The state of the file at the last look at its content.
@@ -87,18 +90,18 @@ impl Watch {
             return;
         }
         let was_empty = watched.is_empty();
-        watched.retain(|file| scenes.get(&file.path).is_some());
+        watched.retain(|file| scenes.iter().any(|opened| opened.number == file.number));
         for opened in scenes.iter() {
             let known = opened.scene.known();
-            match watched.iter_mut().find(|file| file.path == opened.path) {
-                Some(file) if file.known == known && file.place == opened.place => {}
+            match watched.iter_mut().find(|file| file.number == opened.number) {
+                Some(file) if file.known == known => {}
                 Some(file) => {
                     // What differed before can be right now, and the other way round.
                     (file.known, file.looked) = (known, None);
-                    file.place = opened.place.clone();
                 }
                 None => watched.push(Watched {
                     path: opened.path.clone(),
+                    number: opened.number,
                     place: opened.place.clone(),
                     known,
                     looked: None,
@@ -161,9 +164,15 @@ fn work(watched: &Weak<Mutex<Vec<Watched>>>, tell: &Sender<Seen>, bell: &Bell) {
         let to_look = round(&list);
         let is_empty = to_look.is_none();
         drop(list);
-        for (path, place, known) in to_look.into_iter().flatten() {
+        for (path, number, place, known) in to_look.into_iter().flatten() {
             let look = look(&place, &known);
-            if tell.send(Seen { path, known, look }).is_err() {
+            let seen = Seen {
+                path,
+                number,
+                known,
+                look,
+            };
+            if tell.send(seen).is_err() {
                 return;
             }
             bell.ring();
@@ -176,16 +185,16 @@ fn work(watched: &Weak<Mutex<Vec<Watched>>>, tell: &Sender<Seen>, bell: &Bell) {
     }
 }
 
-type ToLook = Vec<(PathInProject, ProjectPath, Known)>;
+type ToLook = Vec<(PathInProject, u64, ProjectPath, Known)>;
 
 /// Asks the system about each file, and returns the ones to read. Returns nothing when there are no
 /// files.
 fn round(watched: &Mutex<Vec<Watched>>) -> Option<ToLook> {
-    let all = |watched: &Mutex<Vec<Watched>>| -> Vec<(PathInProject, ProjectPath)> {
+    let all = |watched: &Mutex<Vec<Watched>>| -> Vec<(u64, ProjectPath)> {
         let watched = watched.lock().unwrap_or_else(PoisonError::into_inner);
         let files = watched.iter();
         files
-            .map(|file| (file.path.clone(), file.place.clone()))
+            .map(|file| (file.number, file.place.clone()))
             .collect()
     };
     let files = all(watched);
@@ -196,15 +205,15 @@ fn round(watched: &Mutex<Vec<Watched>>) -> Option<ToLook> {
     let states: Vec<State> = files.iter().map(|(_, place)| State::of(place)).collect();
     let mut watched = watched.lock().unwrap_or_else(PoisonError::into_inner);
     let mut to_look = Vec::new();
-    for ((path, place), state) in files.into_iter().zip(states) {
-        let Some(file) = watched.iter_mut().find(|file| file.path == path) else {
+    for ((number, place), state) in files.into_iter().zip(states) {
+        let Some(file) = watched.iter_mut().find(|file| file.number == number) else {
             continue;
         };
         let is_still = file.last.replace(state) == Some(state);
         if is_still && file.looked != Some(state) {
             // Nobody knows when an unknown one changes, so it is asked for again each time.
             file.looked = (state != State::Unknown).then_some(state);
-            to_look.push((path, place, file.known.clone()));
+            to_look.push((file.path.clone(), number, place, file.known.clone()));
         }
     }
     Some(to_look)

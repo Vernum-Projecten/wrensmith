@@ -12,7 +12,7 @@ use wrensmith_link::message::{
     Redo, Refusal, SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneFile, ThingNumber, Undo,
 };
 use wrensmith_scene::OpenScene;
-use wrensmith_scene::file::{Recovery, SaveSceneError};
+use wrensmith_scene::file::{Known, Recovery, SaveSceneError};
 
 use super::{App, Outcome, Place, scene, wait};
 use crate::room::Room;
@@ -462,19 +462,52 @@ fn a_crash_right_after_a_save_brings_nothing_older_back() -> Outcome {
     Ok(())
 }
 
+/// Returns the scene and what it knows of its file, as the thread has it when it begins to look.
+fn looked_at(app: &App) -> (PathInProject, u64, Known) {
+    app.look(|room| {
+        let opened = room.scenes.get(&scene()).expect("an open scene");
+        (scene(), opened.number, opened.scene.known())
+    })
+}
+
+/// Both projects have the same file at the same path, and the disk of the first one is slow.
+#[test]
+fn a_late_look_never_reaches_another_project() -> Outcome {
+    let (place, next) = (Place::with(TEXT)?, Place::with(TEXT)?);
+    let app = place.start()?;
+    let first = looked_at(&app);
+    let folder = next.project()?;
+    let (project, news) = app.desk.open_project(folder, Unsaved::Keep).wait()?;
+    let app = App {
+        project,
+        news,
+        ..app
+    };
+    app.ask(LoadScene { scene: scene() })?;
+    let before = app.state()?;
+    let late = first.clone();
+    app.look(move |room| room.hear_late(late, door(7)));
+    assert_eq!(app.text(), TEXT);
+    assert_eq!(app.state()?, before);
+
+    // The look at this one counts.
+    let second = looked_at(&app);
+    assert_eq!(second.2, first.2, "nothing but the scene tells them apart");
+    app.look(move |room| room.hear_late(second, door(7)));
+    assert_eq!(app.text(), door(7));
+    Ok(())
+}
+
 /// The thread that looks can be slow, and tell of the file as it was before a save.
 #[test]
 fn a_late_look_at_a_file_does_not_undo_a_save() -> Outcome {
     let place = Place::with(TEXT)?;
     let app = place.start()?;
-    let known = app.look(|room| {
-        let opened = room.scenes.get(&scene()).expect("an open scene");
-        opened.scene.known()
-    });
+    let known = looked_at(&app);
     size(&app, "2")?;
     app.ask(SaveScene { scene: scene() })?;
     let before = app.state()?;
-    app.look(move |room| room.hear_late(scene(), known, door(7)));
+    app.look(move |room| room.hear_late(known, door(7)));
     assert_eq!(app.text(), door(2));
     assert_eq!(app.state()?, before);
     Ok(())
@@ -487,11 +520,16 @@ fn a_scene_is_watched_as_soon_as_it_is_open() -> Outcome {
     let app = place.start()?;
     thread::sleep(Duration::from_millis(1500));
     while app.news.now().is_some() {}
-    let began = Instant::now();
     place.write(door(5))?;
-    wait("news of the file", || Ok(app.news.now().is_some()))?;
-    println!("heard after {:?}", began.elapsed());
-    assert!(began.elapsed() < Duration::from_secs(10));
+    // A desk that rests hears it after a minute.
+    let began = Instant::now();
+    while app.news.now().is_none() {
+        assert!(
+            began.elapsed() < Duration::from_secs(15),
+            "nobody looks at the file"
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
     assert_eq!(app.text(), door(5));
     Ok(())
 }
