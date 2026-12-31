@@ -31,7 +31,10 @@ function Save-Part([string] $Name, [Drawing.Rectangle] $Part) {
   $picture.Dispose()
   $seen.Count
 }
-function Save-Screen([string] $Name) { $null = Save-Part $Name ([Windows.Forms.Screen]::PrimaryScreen.Bounds) }
+# Only a person looks at these, so one that fails says nothing about the app.
+function Save-Screen([string] $Name) {
+  try { $null = Save-Part $Name ([Windows.Forms.Screen]::PrimaryScreen.Bounds) } catch { Write-Host "there is no picture `"$Name`": $_" }
+}
 function Stop-Here([string] $Why) { Save-Screen failed; throw $Why }
 function Send-Keys([string[]] $Each) {
   if (-not $keys.AppActivate($running.Id)) { Write-Host 'the app did not come to the front' }

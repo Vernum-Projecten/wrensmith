@@ -12,10 +12,14 @@ set -euo pipefail
 image="$1" project="$(cd "$2" && pwd)/played" pictures="$3"
 app=/Applications/Wrensmith.app
 mkdir "$pictures"
-picture() { screencapture -x "$pictures/play-$1.png"; }
-fail() { picture failed || true; echo "error: $*" >&2; exit 1; }
+# The display of a Mac at GitHub goes to sleep after some minutes, and then there is nothing to take a picture of.
+caffeinate -d -u -w $$ &
+# Only a person looks at them, so one that fails says nothing about the app.
+picture() { screencapture -x "$pictures/play-$1.png" || echo "there is no picture \"$1\""; }
+fail() { picture failed; echo "error: $*" >&2; exit 1; }
 runs() { pgrep -f "^$app/Contents/MacOS/wrensmith( |\$)" > /dev/null; }
 tell() { osascript -e "tell application \"System Events\" to $1"; }
+plays() { pgrep -x played > /dev/null; }
 windows() { tell "count windows of (first process whose name is \"$1\")" 2> /dev/null || echo 0; }
 press() { # <key code>...
   local key
@@ -49,23 +53,25 @@ for minute in $(seq 40); do
   press "$f5"
   for _ in $(seq 30); do
     runs || fail "the app ended while it built the game"
-    [[ "$(windows played)" -gt 0 ]] && break 2
+    plays && break 2
     sleep 2
   done
   echo "no game yet, minute $minute"
   picture building
 done
-[[ "$(windows played)" -gt 0 ]] || fail "the game has no window after 40 minutes"
+plays || fail "the game does not run after 40 minutes"
 sleep 20
 picture game
-pgrep -x played > /dev/null || fail "the game ended by itself"
+plays || fail "the game ended by itself"
+[[ "$(windows played)" -gt 0 ]] || fail "the game has no window"
 # The red button of its window.
 tell 'click (first button of window 1 of process "played" whose subrole is "AXCloseButton")' > /dev/null
-for _ in $(seq 60); do
-  pgrep -x played > /dev/null || break
+for second in $(seq 60); do
+  plays || break
   sleep 1
 done
-if pgrep -x played > /dev/null; then fail "the game does not end"; fi
+if plays; then fail "the game does not end"; fi
+echo "the game ended in second $second"
 sleep 5
 runs || fail "the app ended with the game"
 picture after

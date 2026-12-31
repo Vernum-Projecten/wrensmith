@@ -12,9 +12,10 @@ if [[ -z "${PLAY_INSIDE:-}" ]]; then
 fi
 pictures="$1" project="$(cd "$2" && pwd)/played"
 shift 2
-fail() { import -window root "$pictures/play-failed.png" || true; echo "error: $*" >&2; exit 1; }
+fail() { picture failed; echo "error: $*" >&2; exit 1; }
 windows() { xdotool search --onlyvisible --name '.' 2> /dev/null | sort -u || true; }
-picture() { import -window root "$pictures/play-$1.png"; }
+# Only a person looks at them, so one that fails says nothing about the app.
+picture() { import -window root "$pictures/play-$1.png" || echo "there is no picture \"$1\""; }
 # The numbers of the keys, because xdotool of Ubuntu 26.04 sends Alt+F5 when it is asked for F5.
 f4=70 f5=71
 press() { # <window> <key>...
