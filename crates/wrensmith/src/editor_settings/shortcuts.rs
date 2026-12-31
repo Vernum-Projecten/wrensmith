@@ -24,6 +24,7 @@ use wrensmith_project::settings::Shortcut;
 
 use super::key_field::KeyField;
 use super::row::warning;
+use crate::app;
 use crate::language::Text;
 use crate::layouts::give_back;
 use crate::menus::keys::{Command, belong_to_fields};
@@ -94,6 +95,11 @@ fn without_a_command(others: &[(Option<String>, NotUsed)], cx: &App) -> AnyEleme
             let title = Text::new("editor_settings.wrong_table").into();
             return warning(title, wrong, ours, cx);
         };
+        if app::is_only_on_macos(&name) {
+            // The same file can be in use on a Mac, where these keys work.
+            let title = Text::new("editor_settings.only_on_macos").into();
+            return warning(title, wrong, None, cx);
+        }
         let words = Text::new("editor_settings.take_out");
         // Two of them would have one name for a screen reader.
         let shown = Foreign::<String>::from(name.as_str()).to_string();

@@ -214,8 +214,8 @@ that a key, a menu or an agent can do the same.
 **The command palette** lists every command of the menus with its keys and its menu, and also those
 that have no menu item. You can type words in any order. When nothing fits, one wrong letter in a
 word of four or more letters is forgiven. What cannot run now stands last, in grey,
-with the reason when there is one. The arrow keys reach it too, so that you learn that it exists, and Enter does nothing there. The
-chosen line is blue. A command that is on has a mark. The first Escape clears the words, and the
+with the reason. The arrow keys reach it too, so that you learn that it exists, and Enter does nothing
+there. The chosen line is blue. A command that is on has a mark. The first Escape clears the words, and the
 next one closes. An open menu closes when the palette opens.
 
 **The bars** have a fixed place for each part: saving, Scene and Code, playing, finding, the project
@@ -487,7 +487,8 @@ look different.
 ## Rules
 
 - **A button that is off says why,** in its tip and to a screen reader, such as "You can run the
-  game after you trust this project". A tip wraps, so a long reason stays in the window. The keyboard
+  game after you trust this project". A tip wraps, so a long reason stays in the window. When the
+  button changes under the pointer, its open tip does too. The keyboard
   cannot reach a button that is off, so a page or a dialog says the reason too, in words of its own or
   beside the button. Clippy refuses a button that is turned off without a reason, and a field or a list
   that is turned off at all.

@@ -3,7 +3,7 @@
 
 //! The page "Programs": which Git and which Cargo the app starts.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
@@ -287,9 +287,10 @@ impl Facts {
             ProgramPlace::At(file) => Some(file.to_path()),
         };
         let is_chosen = chosen.is_some();
-        // Right after a choice the answers are still about the file before it.
-        let is_this = |file: &PathBuf| chosen.as_ref() == Some(file);
-        let is_gone = matches!(&found, Found::ChosenIsGone(file) if is_this(file));
+        let gone = match &found {
+            Found::ChosenIsGone(file) => Some(file.clone()),
+            Found::At(_) | Found::Nowhere => None,
+        };
         let file = chosen.clone().or(match found {
             Found::At(file) => Some(file),
             Found::Nowhere | Found::ChosenIsGone(_) => None,
@@ -300,11 +301,9 @@ impl Facts {
         let is_checking = row.as_ref().is_some_and(|row| row.is_checking);
         let checked = row.and_then(|row| row.found);
         let state = checked.as_ref().map(|checked| &checked.state);
-        let is_gone = is_gone
-            || matches!(
-                state,
-                Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(file))) if is_this(file)
-            );
+        let is_gone = chosen
+            .as_ref()
+            .is_some_and(|chosen| is_gone(chosen, gone.as_deref(), state));
         let words = match (state, part) {
             _ if is_checking => Some(Text::new("editor_settings.looking").into()),
             (Some(State::Found(Some(version))), Part::Rust) => {
@@ -359,5 +358,36 @@ impl Facts {
             trouble,
             runs_on: runs,
         }
+    }
+}
+
+/// Whether nobody can start the file that the person chose. Right after a choice the answers are still
+/// about the file before it.
+fn is_gone(chosen: &Path, gone: Option<&Path>, state: Option<&State>) -> bool {
+    let silent = match state {
+        Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(file))) => Some(file.as_path()),
+        _ => None,
+    };
+    gone == Some(chosen) || silent == Some(chosen)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use wrensmith_build::computer::{State, WhyUnknown};
+
+    use super::is_gone;
+
+    #[test]
+    fn an_answer_about_the_file_before_says_nothing_about_this_one() {
+        let (this, before) = (Path::new("/new/git"), Path::new("/old/git"));
+        let silent =
+            |file: &Path| State::Unknown(WhyUnknown::ChosenDoesNotStart(PathBuf::from(file)));
+        assert!(is_gone(this, Some(this), None));
+        assert!(!is_gone(this, Some(before), None));
+        assert!(is_gone(this, None, Some(&silent(this))));
+        assert!(!is_gone(this, None, Some(&silent(before))));
+        assert!(!is_gone(this, None, None));
     }
 }

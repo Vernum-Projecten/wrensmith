@@ -299,10 +299,15 @@ fn open_settings(cx: &App) -> Button {
         .on_click(|_, window, cx| window.dispatch_action(Box::new(EditorSettings), cx))
 }
 
+/// While the computer is checked again, there is a moment in which nothing is missing any more.
+fn is_only_chosen(mut missing: impl ExactSizeIterator<Item = bool>) -> bool {
+    missing.len() > 0 && missing.all(|is_chosen| is_chosen)
+}
+
 fn parts_missing(project: &Project, cx: &App) -> Parts {
     let missing = project.computer.read(cx).missing();
     // Nothing has to be installed when only a file that the person chose is gone.
-    let is_chosen = missing.iter().all(|row| row.is_chosen_and_gone());
+    let is_chosen = is_only_chosen(missing.iter().map(|row| row.is_chosen_and_gone()));
     let what = if is_chosen {
         Text::new("build.chosen_is_gone")
     } else {
@@ -518,4 +523,16 @@ fn counts(project: &Project, cx: &App) -> Option<AnyElement> {
             .children(lines.into_iter().map(|line| at_start(line, cx)))
             .into_any_element(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_only_chosen;
+
+    #[test]
+    fn nothing_that_is_missing_is_no_choice_of_the_person() {
+        assert!(is_only_chosen([true].into_iter()));
+        assert!(!is_only_chosen([true, false].into_iter()));
+        assert!(!is_only_chosen([].into_iter()));
+    }
 }

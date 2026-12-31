@@ -13,9 +13,10 @@ use gpui_kit::{
     AnyWindowHandle, AppContext, OwnedMenuItem, Role, TestAppContext, VisualTestContext,
 };
 
+use wrensmith::menus::Menus;
+
 #[cfg(unix)]
 use crate::desk::write;
-
 use crate::drawn::Drawn;
 use crate::person::{MAIN, act, click, look, new_desk, open_folder, press, read, start, wait_id};
 
@@ -144,6 +145,61 @@ fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
     cx.quit();
 }
 
+/// Asserts that the list has words for each command that can do nothing now.
+fn assert_each_says_why(state: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    let names: Vec<_> = cx.update(|cx| {
+        let items = cx.global::<Menus>().items().iter();
+        items.map(|item| item.name().to_string()).collect()
+    });
+    assert!(names.len() > 30, "{names:?}");
+    for name in names {
+        for row in in_the_list(&name, window, cx) {
+            assert!(!row.ends_with("not possible now"), "{state}: {row}");
+        }
+    }
+}
+
+#[test]
+fn every_grey_command_in_the_list_says_why() {
+    let (mut cx, _) = Drawn::context();
+    let cx = &mut cx;
+    let desk = new_desk();
+    let folder = desk.game("herd", MAIN).unwrap();
+    start(&desk, cx);
+    let home = wait_id("home", cx);
+    assert_each_says_why("no project", home, cx);
+    let listed = in_the_list("fill the window", home, cx);
+    let why = "Open a project first.";
+    assert_eq!(listed, [not_now("Fill the window with this panel", why)]);
+    open_folder(&folder, cx);
+    click("open-without-trust", cx);
+    let window = wait_id("bar-run", cx);
+    assert_each_says_why("not trusted", window, cx);
+    for (name, why) in [
+        ("Stop the game", "No game runs now."),
+        ("Stop the build", "No build runs now."),
+        ("Undo", "Click in a text first."),
+    ] {
+        let listed = in_the_list(name, window, cx);
+        assert!(listed.contains(&not_now(name, why)), "{listed:?}");
+    }
+    // A panel at each place can do something else.
+    for tab in ["scenes", "game", "problems"] {
+        cx.update_window(window, |_, window, cx| {
+            let data = serde_json::json!({ "tab": tab });
+            let action = cx.build_action("panel::Open", Some(data)).unwrap();
+            window.dispatch_action(action, cx);
+        })
+        .unwrap();
+        read(cx);
+        assert_each_says_why(tab, window, cx);
+    }
+    let name = "Move this panel to the bottom";
+    let why = "This panel is there already.";
+    assert_eq!(in_the_list(name, window, cx), [not_now(name, why)]);
+    cx.quit();
+}
+
 fn not_now(name: &str, why: &str) -> String {
     format!("{name}, not possible now. {why}")
 }
@@ -180,7 +236,7 @@ fn what_the_menus_leave_out_has_its_reason_in_the_list() {
         (
             "delete the layout",
             "Delete the layout…",
-            "Choose a layout that you saved first.",
+            "First choose a layout that you saved.",
         ),
         (
             "right side",

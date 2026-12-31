@@ -198,7 +198,7 @@ impl Menus {
     ///
     /// One for one thing out of several, such as a recent project, has no name of its own. Everything
     /// else that has keys, such as Backspace in a text field, keeps them.
-    fn can_have_keys(&self, name: &str) -> bool {
+    pub(crate) fn can_have_keys(&self, name: &str) -> bool {
         let mut items = self.commands_with(name);
         let first = items.next().map(|item| &item.name);
         matches!(first, Some(Name::Text(_))) && items.next().is_none()

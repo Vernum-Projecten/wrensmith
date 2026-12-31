@@ -202,7 +202,6 @@ fn close(message: &Rc<Message>, cx: &mut App) {
     }
 }
 
-/// Returns what has the focus inside it while a person uses the card of a window.
 /// Draws the message that this window has to show, for a window that called [`show_beside`].
 pub(crate) fn beside(window: &Window, cx: &App) -> Option<AnyElement> {
     let id = window.window_handle().window_id();
@@ -213,6 +212,7 @@ pub(crate) fn beside(window: &Window, cx: &App) -> Option<AnyElement> {
     Some(card::beside(message, place.beside.as_ref()?, window, cx))
 }
 
+/// Returns what has the focus inside it while a person uses the card of a window.
 fn card_in(window: &Window, cx: &App) -> Option<FocusHandle> {
     let id = window.window_handle().window_id();
     let mut places = cx.try_global::<Board>()?.places.iter();

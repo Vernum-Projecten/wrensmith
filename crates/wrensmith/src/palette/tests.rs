@@ -96,7 +96,10 @@ fn the_arrow_keys_reach_a_grey_command(cx: &mut TestAppContext) {
         window.find_all_by_role(Role::ListBoxOption)[0].selected()
     });
     assert_eq!(selected.unwrap(), Some(true));
-    assert_eq!(listed(window, cx), ["Next tab, not possible now"]);
+    assert_eq!(
+        listed(window, cx),
+        ["Next tab, not possible now. Click in a panel first."]
+    );
 }
 
 #[gpui_kit::test]

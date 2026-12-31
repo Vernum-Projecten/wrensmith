@@ -147,6 +147,11 @@ impl Item {
         self.state
     }
 
+    /// Whether it changes or copies a text, as the menu of every system can.
+    pub(crate) const fn is_edit(&self) -> bool {
+        matches!(self.does, Does::Edit(..))
+    }
+
     pub(super) fn native(&self) -> MenuItem {
         let (action, os_action) = match &self.does {
             Does::Action(action) => (action, None),
