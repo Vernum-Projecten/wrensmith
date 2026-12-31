@@ -198,7 +198,8 @@ earlier() {
 }
 
 # publishing <root>   prints each workflow that publishes a release, or starts a script that does, and does not
-# call released.yml. GitHub starts no workflow for what a workflow publishes.
+# call released.yml. GitHub starts no workflow for what a workflow publishes. Only directx-compiler.yml may do
+# without, while it starts only for tags with `dxc-`, because no app looks for those.
 publishing() {
   local changes='gh release (create|edit|delete)|gh-release@|repos\.(create|update|delete)Release|repos/[^ "]*/releases' script file words
   words="$changes"
@@ -207,6 +208,9 @@ publishing() {
     case "$script" in */versions.sh | */versions-test.sh) ;; *) words="$words|$(basename "$script")" ;; esac
   done < <(grep -rlE "$changes" "$1/packaging" "$1/scripts" || true)
   while IFS= read -r file; do
+    if [[ "$(basename "$file")" = directx-compiler.yml ]] \
+      && [[ "$(grep -E '^ *(tags|branches):' "$file")" = '    tags: ["dxc-*"]' ]] \
+      && ! grep -E 'gh release (create|edit|delete)' "$file" | grep -qvF "\"\$tag\""; then continue; fi
     grep -q 'uses: ./.github/workflows/released.yml' "$file" || echo "$file"
   done < <(grep -lE "$words" "$1"/.github/workflows/*.yml || true)
 }
@@ -280,6 +284,17 @@ self_test() {
     echo 'uses: ./.github/workflows/released.yml' >> "$work/.github/workflows/one.yml"
     [[ -z "$(publishing "$work")" ]] || fail "it refuses a good workflow with: $change"
   done
+  # The compiler for DirectX is no version of the app. Nothing else gets away with its name or its tag.
+  rm "$work/.github/workflows/one.yml"
+  printf '%s\n' '    tags: ["dxc-*"]' "gh release create \"\$tag\"" > "$work/.github/workflows/directx-compiler.yml"
+  [[ -z "$(publishing "$work")" ]] || fail "it refuses the release of the compiler"
+  cp "$work/.github/workflows/directx-compiler.yml" "$work/.github/workflows/one.yml"
+  [[ "$(publishing "$work")" = */one.yml ]] || fail "another workflow gets away with a tag of the compiler"
+  echo 'gh release create v1.0.0' >> "$work/.github/workflows/directx-compiler.yml"
+  [[ "$(publishing "$work")" = *directx-compiler.yml* ]] || fail "the workflow of the compiler can publish a version"
+  printf '%s\n' '    tags: ["dxc-*", "v*"]' "gh release create \"\$tag\"" > "$work/.github/workflows/directx-compiler.yml"
+  [[ "$(publishing "$work")" = *directx-compiler.yml* ]] || fail "the workflow of the compiler can start for a version"
+  rm "$work/.github/workflows/directx-compiler.yml"
   echo 'gh release list' > "$work/.github/workflows/one.yml"
   [[ -z "$(publishing "$work")" ]] || fail "reading is no publishing"
   rm -r "$work"

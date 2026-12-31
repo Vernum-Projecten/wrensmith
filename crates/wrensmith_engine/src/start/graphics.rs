@@ -126,8 +126,8 @@ impl Graphics {
     }
 }
 
-/// Finds what compiles shaders for DirectX 12: the library of Microsoft beside this program, or
-/// the old and slow compiler that is part of Windows.
+/// Finds what compiles shaders for DirectX 12: our build of the DirectX Shader Compiler beside this
+/// program, or the old and slow compiler that is part of Windows.
 ///
 /// Bevy looks for the library in the current folder. That can be a project from somebody else,
 /// whose library would then run inside the engine, so only the whole path of ours counts. The

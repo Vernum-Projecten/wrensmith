@@ -53,6 +53,35 @@ for what a workflow does with its own token. Nothing publishes a release yet
 Then look whether <https://wrensmith.eu/updates/0.x.json> names the new version. A person can still change the
 text of a published release, and the app then shows the new text.
 
+## A new compiler for DirectX 12
+
+The app for Windows brings `dxcompiler.dll` along, which we build ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has
+releases of its own, such as `dxc-1.10.2611-1`, and the app and the website do not see them. Look for a new version when wgpu or Bevy
+goes up, or when its makers repair something that we need.
+
+1. Choose a release that is no preview at [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases).
+   Put its commit, with the full hash, in `.github/workflows/directx-compiler-build.yml`. The version goes in
+   `packaging/windows/compiler/version.inc`. Its last number starts at 1 and goes up when we build the same version again.
+2. Compare `LICENSE.TXT` and `ThirdPartyNotices.txt` with the version before, and change
+   `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
+3. After the merge, give that commit on `main` a signed tag with the same version, and push it. The workflow "DirectX compiler"
+   takes about an hour. It publishes only when two computers made the same file and all tests of the engine pass with it.
+
+   ```sh
+   git tag -s dxc-1.10.2611-1 -m "DirectX compiler 1.10.2611-1" && git push origin dxc-1.10.2611-1
+   ```
+
+   Started by hand on a branch, the same workflow builds and tests, and publishes nothing.
+4. Check the file from the release, and keep the hash that the second command prints:
+
+   ```sh
+   gh attestation verify dxcompiler.dll -R Vernum-Projecten/wrensmith --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/directx-compiler-build.yml
+   shasum -a 256 dxcompiler.dll
+   ```
+
+A run that stops halfway can leave a draft. Delete that on the page of the releases, and run the workflow of the tag again. A release that is
+published cannot be changed, and its tag never comes back, so a repair gets the next number.
+
 ## After 60 days of rest
 
 GitHub [turns every workflow with a schedule off](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
