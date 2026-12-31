@@ -3,7 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{PathInProject, Reason, SceneChanges, SceneState, Selection, Text, ViewState};
+use super::{
+    PathInProject, Reason, ReasonCode, SceneChanges, SceneState, Selection, Text, ViewState,
+};
 
 /// What the engine tells by itself.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -27,6 +29,15 @@ pub enum Event {
         /// The same for an app that speaks another language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<Reason>,
+    },
+    /// What was wrong with a scene is over, because its cause is gone. It can come again as a new
+    /// [`Event::Problem`].
+    ProblemGone {
+        /// The scene that had it, or nothing for one of the engine itself.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scene: Option<PathInProject>,
+        /// Which kind of problem is over, with all that the engine said of this kind about the scene.
+        reason: ReasonCode,
     },
     /// The graphics card gets its programs ready for a long time, so the view lacks something.
     /// The first scene after a start or an update can take many seconds on a slow computer.

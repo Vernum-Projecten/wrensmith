@@ -286,7 +286,7 @@ before can be read now: a value twice, `#Door` as a value, a range and a templat
 ### A game inside the engine, measured
 
 Read and run on 30 December 2026 for [#215](https://github.com/Vernum-Projecten/wrensmith/issues/215), with
-Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. The code stands at the tag `spike/game-code`. Decided in
+Bevy 0.20.1, Rust 1.101.0 and Cargo 1.101.0. Decided in
 [ADR 0046](adr/0046-engine-with-the-game.md).
 
 **What was measured.** A small game with parts of its own (a choice, one that draws, one that a system
@@ -439,7 +439,7 @@ Nothing but the game itself is built twice. The view stood on the lean connectio
   ([ADR 0040](adr/0040-directx-compiler.md)), and a graphics card does not make that part faster.
 - **The outline is missing on Windows, for the whole time.** 0 blue points in both Windows jobs up to 33 s, and 2,145 in all four others. Our test for a whole picture counted only the
   crate and the ring, so it did not see this. `outline.wesl` of `bevy_mod_outline` 0.14.0 has `let iid = vertex_no_morph.instance_index;`, the form with which naga 30.0.2 goes
-  wrong for DirectX 12 (see "Sprites with DirectX 12"). That this is the cause is not proven.
+  wrong for DirectX 12 (see "What Bevy draws wrong with DirectX 12"). Proven on 31 December 2026.
 - **The view draws all the time, though nothing in the scene changes.** 739 and 765 pictures in about 30 s on macOS, and the last one less than 0.1 s before the end. The lines of the physics
   ask for them: with `PhysicsDebugPlugin` there were 176 pictures in 3 s before, and 5 without it. Without it the view rests.
 - **A build beside such a view takes longer:** about 2.2 times on macOS, and 1.3 to 1.5 times on Linux and Windows. On Linux and Windows the engine said that the processor
@@ -891,8 +891,7 @@ Read on 29 December 2026, for [ADR 0033](adr/0033-open-what-you-change.md).
 ## Values that Bevy offers
 
 Asked on 29 December 2026 from Bevy 0.20.1 with a small program that starts Bevy without a
-window and prints every registered type. It is on the branch
-[`spike/bevy-values`](https://github.com/Vernum-Projecten/wrensmith/tree/spike/bevy-values/spikes/bevy-values).
+window and prints every registered type.
 
 - 316 readable types are components. 45 of them are resources, which Bevy 0.20 stores as
   components.
@@ -2128,7 +2127,7 @@ Read on 31 December 2026. An AI read it, and is no lawyer.
   `.lib` files in the folder `ucrt`, "when built as part of your program". The
   [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
-## Sprites with DirectX 12
+## What Bevy draws wrong with DirectX 12
 
 Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
 Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
@@ -2147,8 +2146,28 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
 - **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
   0.20.1 uses 30.0.2.
-- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
-  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+- **What else it hits,** drawn on 31 December 2026 on `windows-latest` with only Bevy and two add-ons, 13
+  pictures there and 13 on Linux:
+  - Of eight sprites four were missing.
+  - Of eight models with morph targets one kept its old shape. They all had the same target at every point, so
+    this could not show a wrong shape. By reading, a model can get one: the number of its point is too small,
+    and `get_morph_target` in `morph.wesl` then reads a target that lies earlier, which can be that of another
+    model. `decompress_vertex` of Bevy reads the number
+    of a point outside the entry of the shader, and there naga never adds the first one
+    ([Bevy 26798](https://github.com/bevyengine/bevy/issues/26798), open). The repair for sprites does not
+    change that.
+  - Every outline of `bevy_mod_outline` 0.14.0 was missing. `outline.wesl` keeps `instance_index` in a
+    `let`. With only that `let` taken out, all of them were there.
+  - Models, shadows, shapes, letters, the interface, the lines of gizmos and the particles of
+    `bevy_hanabi` were right.
+  - With the repair of naga 31 put into 30.0.2, models with their shadows and all eight morph targets were
+    right too.
+- **Who sees it:** wgpu sorts by the kind of card first, and takes Vulkan before DirectX 12 for the same kind
+  (`request_adapter` in `wgpu-core/src/instance.rs`). So it is a computer whose best card has no Vulkan
+  driver. `WGPU_BACKEND=vulkan` brings no driver. It helps only when another card there has one.
+- **What we do:** the engine tells the user, and takes it back when the scene has no such thing any more
+  (`scene/directx.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
 
 ## Checkpoints
@@ -2390,8 +2409,8 @@ Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
 
 ## Exchanging two files on macOS
 
-Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
-`spike/exchange-on-fat` has it. It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
+Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours.
+It asked each disk to exchange two files with `renameatx_np` and `RENAME_SWAP`.
 
 | macOS | FAT | exFAT | HFS+ | APFS |
 |---|---|---|---|---|
@@ -2559,9 +2578,120 @@ Read on 2026-12-30.
   "Settings" in the menu of the app, people expect Command and comma, and options of one document go
   in another menu.
 
+## Games for the web, phones and headsets
+
+Read on 31 December 2026 for [ADR 0052](adr/0052-games-for-web-and-phones.md), in the source of Bevy 0.20.1 and on the pages named here.
+Nothing was built or run for these systems. "Summary" means that a search showed the text and the page itself was not opened.
+
+**What Bevy has**
+
+- [bevy.org](https://bevy.org/) names Windows, macOS, Linux, web, iOS and Android. The steps are in the
+  [README of the examples](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/README.md). WebGPU is "currently experimental".
+- Its [checks](https://github.com/bevyengine/bevy/blob/v0.20.1/.github/workflows/validation-jobs.yml) build the example for Android, install the
+  one for iOS in a simulator, and run four examples in Chromium and Firefox. They use no real phone.
+- Its [Android project](https://github.com/bevyengine/bevy/blob/v0.20.1/examples/mobile/android_example/app/build.gradle) has `targetSdk 33` and the Android
+  Gradle Plugin 8.4.0. Both are too old for Google Play today.
+- A game has to name `android-game-activity` or `android-native-activity`. Neither is in the default features, and
+  `android-activity` 0.6.2 does not compile without one.
+- Automatic registration of types works on Android, iOS and WebAssembly, says
+  [`bevy_reflect`](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_reflect/src/lib.rs). Our loader needs it.
+
+**What is open or missing in 0.20.1**
+
+| Subject | State |
+| --- | --- |
+| New Android phones | Galaxy S25 Ultra hangs ([26691](https://redirect.github.com/bevyengine/bevy/issues/26691)), Pixel 10 crashes ([23754](https://redirect.github.com/bevyengine/bevy/issues/23754)), Pixel 11 Pro XL stops before the first picture ([25788](https://redirect.github.com/bevyengine/bevy/issues/25788), reported for 0.19.1) |
+| Shadows and MSAA on Android | Off in the example, because some devices crash ([8214](https://redirect.github.com/bevyengine/bevy/issues/8214), [8229](https://redirect.github.com/bevyengine/bevy/issues/8229)) |
+| Keyboard on the screen | Missing on phones ([13822](https://redirect.github.com/bevyengine/bevy/issues/13822)) |
+| Safe areas | Missing ([23003](https://redirect.github.com/bevyengine/bevy/issues/23003)). `bevy_ios_safearea` 0.8.0 has them for iOS |
+| Controllers | `gilrs-core` 0.6.8 has nothing for Android and iOS |
+| Saved settings | `bevy_settings` finds no folder on phones ([25606](https://redirect.github.com/bevyengine/bevy/issues/25606)). A change was merged on 30 December and is in no release ([26303](https://redirect.github.com/bevyengine/bevy/pull/26303)) |
+| Changed assets on Android | ["Watching for changes is not supported"](https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_asset/src/io/android.rs) |
+| Web | One thread, so sound can stutter. One build has WebGL2 or WebGPU and never both ([13168](https://redirect.github.com/bevyengine/bevy/issues/13168)) |
+| Apple TV | An open wish ([13058](https://redirect.github.com/bevyengine/bevy/issues/13058)) |
+
+**Tools**
+
+| Tool | Newest | Licence | Use |
+| --- | --- | --- | --- |
+| [`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk) | 4.1.2, August 2025 | MIT or Apache-2.0 | Yes. Bevy's own steps use it, and it asks for pages of 16 KB |
+| [`wasm-bindgen`](https://github.com/wasm-bindgen/wasm-bindgen) | 0.2.132, December 2026 | MIT or Apache-2.0 | Yes |
+| [Bevy CLI](https://github.com/TheBevyFlock/bevy_cli) | 0.1.0-alpha.2, September 2025 | MIT or Apache-2.0 | To be tried for the web. It calls itself unofficial, and has nothing for phones |
+| [`cargo-mobile2`](https://github.com/tauri-apps/cargo-mobile2) | 0.23.0, November 2026 | MIT or Apache-2.0 | No. "We currently cannot offer support or fix issues for uses outside of Tauri" |
+| [`cargo-apk`](https://github.com/rust-mobile/cargo-apk) | 0.11.0, December 2026 | MIT or Apache-2.0 | No. Bevy calls it deprecated |
+| [`bevy_mod_openxr`](https://github.com/awtterpip/bevy_oxr) | 0.6.0, June 2026 | MIT or Apache-2.0 | Later. It is for Bevy 0.19, and [0.20 is an open pull request](https://redirect.github.com/awtterpip/bevy_oxr/pull/212) |
+
+**Rules and costs**
+
+- Google Play: [25 USD once](https://support.google.com/googleplay/android-developer/answer/6112435), an
+  [app bundle](https://developer.android.com/guide/app-bundle), and [API 36](https://developer.android.com/google/play/requirements/target-sdk) since 31 August 2026.
+  From 1 February 2027 it refuses updates without [pages of 16 KB](https://developer.android.com/guide/practices/page-sizes). A new personal account needs
+  [12 testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465).
+- Google [checks who makes an app](https://developer.android.com/developer-verification/guides/faq) also outside its store, since 30 September 2026 in some
+  countries and in 2027 everywhere. `adb` stays free of it.
+- The Android tools need about 1.0 GB on Windows and Linux and 1.3 GB on macOS, by Google's
+  [list of packages](https://dl.google.com/android/repository/repository2-3.xml), without Java, Gradle and Rust. Android Studio is not needed.
+- Apple: [99 USD a year](https://developer.apple.com/programs/enroll/) for the store and TestFlight. Without it a game runs on your own device
+  [for 7 days](https://developer.apple.com/support/compare-memberships/). [Xcode 27](https://developer.apple.com/support/xcode/) needs macOS 26.6.
+- The [agreement for Xcode](https://www.apple.com/legal/sla/docs/xcode.pdf) (EA2002, 2.7) forbids to "install, use or run the Apple Software" on a computer that is
+  not Apple's. GitHub has Macs with Xcode 27 under the label
+  [`xcode-27`](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
+- With [Play App Signing](https://developer.android.com/studio/publish/app-signing) Google keeps the real key, and a lost upload key can be replaced.
+
+**Pictures.** Bevy packs them as BCn, or as ASTC when the variable `BEVY_COMPRESSED_IMAGE_SAVER_ASTC` is set
+([note](https://github.com/bevyengine/bevy/blob/v0.20.1/_release-content/release-notes/compressed_image_saver.md)). The choice counts for a whole run. For the web Bevy
+advises Basis Universal. ASTC works on [more than 80 % of Android devices](https://developer.android.com/guide/playcore/asset-delivery/texture-compression).
+
+**Our crates.** By `cargo tree --target`, `wrensmith_bsn` and `wrensmith_loader` bring only Rust code and Bevy on Android, iOS and the web.
+`wrensmith_link` uses a Unix socket on the same computer, so it cannot reach a phone.
+
+**Folders for Gradle and Xcode in other tools.** Expo [makes them again and ignores them in Git](https://docs.expo.dev/workflow/continuous-native-generation/). Tauri
+[makes them once](https://v2.tauri.app/start/project-structure/). Godot puts a Gradle project
+[into the game](https://docs.godotengine.org/en/stable/tutorials/export/android_gradle_build.html) when somebody needs it.
+
+**Consoles.** Godot received finished code for consoles on
+[4 December 2026](https://godotengine.org/article/godot-foundation-receives-donation-of-console-porting-technology-from-w4-games), and gives it only to developers
+with a licence of the maker. Microsoft's console tools come "under confidential license" (summary of its
+[GDK pages](https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/development-downloads/access-resources?view=gdk-2604)).
+
+## Wrensmith on ARM
+
+Read on 31 December 2026 for [ADR 0053](adr/0053-wrensmith-on-arm.md). Nothing was built or run.
+
+| Part | Windows on ARM | Linux on ARM |
+| --- | --- | --- |
+| [Rust](https://doc.rust-lang.org/stable/rustc/platform-support.html) | Tier 1 with host tools | Tier 1 with host tools |
+| [wgpu 30.0.2](https://github.com/gfx-rs/wgpu/blob/v30.0.2/.github/workflows/ci.yml) | Tier 2 | Tier 1 |
+| Bevy 0.20.1, GPUI 0.3.0, GPUI Kit 1.2.0 | Not in their checks. [Zed 1.33.0](https://github.com/zed-industries/zed/releases/tag/v1.33.0) ships with GPUI for it | The same |
+| [Blender 5.3.1](https://download.blender.org/release/Blender5.3/) | Yes | No download |
+| [Claude Code](https://code.claude.com/docs/en/setup), [Codex 0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0) | Yes | Yes |
+| [Antigravity](https://antigravity.google/download) | The app. The page names no processor for the CLI | The same |
+| WiX 7.0.1, `appimagetool` 1.9.1 | [Knows ARM64](https://github.com/wixtoolset/wix/blob/v7.0.1/src/api/wix/WixToolset.Data/Platform.cs) | [Has an `aarch64` file](https://github.com/AppImage/appimagetool/releases/tag/1.9.1) |
+
+- **Our `Cargo.lock`.** `cargo tree` for both programs gives nearly the same crates as for x86-64. Of C code, Windows has only `blake3`, which has its own for ARM.
+  `ring` and `aws-lc-sys` need Clang there, and neither program uses them.
+- **The picture.** [bevy#24777](https://redirect.github.com/bevyengine/bevy/issues/24777) is open. On 27 December 2026 somebody confirmed it with Bevy 0.20.1 on a Snapdragon X Elite. With
+  a driver of September, solid things are gone with DirectX 12, and see-through ones with Vulkan. With the driver of November, Vulkan stops the graphics card. Both draw well with
+  `GpuPreprocessingMode::None`, `NoIndirectDrawing` and no GPU clustering.
+- **Emulation.** [Windows 11 runs x64 programs](https://learn.microsoft.com/en-us/windows/arm/apps-on-arm-x86-emulation) "without any modifications", and "doesn't support drivers". No measurement for
+  a program like ours was found.
+- **GitHub.** [`windows-11-arm` and `ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) have 4 processors and 16 GB, and are "free and unlimited on public
+  repositories". A Team plan runs [60 jobs at once](https://docs.github.com/en/actions/reference/limits).
+- **Our checks.** The [run of 31 December](https://github.com/Vernum-Projecten/wrensmith/actions/runs/53024907567) took 14 minutes. Its 15 jobs for the three systems used 119 minutes of
+  computers: Windows 51, macOS 46 and Linux 22.
+- **Raspberry Pi.** Bevy crashed on a Pi 5 ([18867](https://redirect.github.com/bevyengine/bevy/issues/18867), open, for 0.16) and was slow on a Pi 4
+  ([14253](https://redirect.github.com/bevyengine/bevy/issues/14253)). Zed had broken pictures there ([39806](https://redirect.github.com/zed-industries/zed/issues/39806), closed).
+- **Macs with Intel.** macOS 26 is Apple's last version for them (summary of the
+  [release notes](https://developer.apple.com/documentation/macos-release-notes/macos-26_4-release-notes)). A game can still be built for them: Rust has the target in tier 2.
+
 ## Still to verify
 
 - Who accepts the terms of Microsoft for `dxcompiler.dll`, and how our users see them.
+- That a game with `wrensmith_loader` runs on Android, iOS and the web ([#328](https://github.com/Vernum-Projecten/wrensmith/issues/328),
+  [#329](https://github.com/Vernum-Projecten/wrensmith/issues/329)).
+- Which reasons a game made with Bevy has to give in Apple's
+  [privacy file](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api).
+- That a program for x86-64 has the fault of Qualcomm graphics too. All reports are of programs for ARM.
 
 - The terms for the logos of GitHub and GitLab. The logos come from `@primer/octicons` 19.44.0
   and `@gitlab/svgs` 3.177.0, both MIT, but the rules for the logos are separate. GitHub writes
