@@ -7,6 +7,7 @@
 //! - `reader`: the answer of `git status`
 //! - `moved`: files that got another place, which `git status` shows as gone and new
 //! - `going_on`: a merge, a rebase and the like
+//! - `handed`: solved steps that the app gave to Git to end
 //! - `plan`: the lists of commits that Git goes through
 //! - `waits`: whether the changes in the index are those of the present step
 //! - `lists`: what a rebase lost between them, and what has to be there at its end
@@ -14,6 +15,7 @@
 mod began;
 mod file;
 mod going_on;
+mod handed;
 mod joined;
 mod lists;
 mod moved;
@@ -32,10 +34,11 @@ pub(crate) use began::{
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
+pub(crate) use handed::{Handed, hand_over, not_made};
 pub(crate) use joined::joined_message;
 pub(crate) use lists::Expected;
 pub use lists::LostSteps;
-pub(crate) use plan::{Began, Step, present, rebase_list_with, still_to_come};
+pub(crate) use plan::{Began, Step, is_first_pick, present, rebase_list_with, still_to_come};
 pub use plan::{OpenStep, StepDoes};
 
 use crate::names::{BranchName, CommitId, RepoPath};
@@ -124,7 +127,8 @@ pub struct Apart {
 }
 
 impl Repository {
-    /// Looks at the state. It changes nothing, also not the index.
+    /// Looks at the state. It changes nothing, also not the index. Only a commit that Git was copying when the app
+    /// was ended in the middle of its own commit gets its name back.
     ///
     /// # Errors
     ///

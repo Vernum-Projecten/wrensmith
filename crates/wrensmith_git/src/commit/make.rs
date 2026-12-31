@@ -72,7 +72,8 @@ impl Repository {
     ///
     /// Returns a [`GitError`] when there is no commit. The files and the index are as they were, except for
     /// what a hook changed, and for files that were chosen in the middle of a merge. With
-    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours. With
+    /// [`Problem::ChangedMeanwhile`] another commit came first, also one that came just before ours. When that
+    /// happens several times in a row, it is [`Problem::OthersKeepCommitting`]. With
     /// [`Problem::GoingOn`] in a rebase the next commit is one of Git, and [`Repository::go_on`] makes it.
     pub fn commit(&self, new: &NewCommit, watch: &Watch<'_>) -> Result<Committed, GitError> {
         if new.message.trim().is_empty() {
@@ -134,7 +135,7 @@ impl Repository {
         let before = state.head.last();
         if self.last(watch)?.as_ref() != before {
             // The commit would undo what came in between.
-            return Err(Problem::ChangedMeanwhile(Vec::new()).into());
+            return Err(self.came_first().into());
         }
         // The command itself can be stopped, and what comes after it cannot.
         let _unfinished = self.runner().begin()?;
@@ -148,36 +149,13 @@ impl Repository {
             // Another one came after our last look, and ours holds the old versions of its files.
             left = Some(self.take_back(&made, &watch)?);
         }
+        self.nobody_came_first();
         let known = self.make_known(before, &made.commit, &watch);
         Ok(Committed {
             commit: made.commit,
             words: made.words,
             left: left.or(known.err()),
         })
-    }
-
-    /// Makes a commit of the person while a commit is copied or undone.
-    ///
-    /// Git would take it for the end of that one, with its author. So Git does not know of it for this moment.
-    fn commit_beside(
-        &self,
-        new: &NewCommit,
-        state: &State,
-        watch: &Watch<'_>,
-    ) -> Result<Committed, GitError> {
-        let name = match state.going_on {
-            Some(GoingOn::Revert) => "REVERT_HEAD",
-            _ => "CHERRY_PICK_HEAD",
-        };
-        let step = self.commit_at(Word::fixed(name), watch)?;
-        let step = step.ok_or(Problem::NothingGoesOn)?;
-        let without_stop = watch.without_stop();
-        let forget = Order::work(&["update-ref", "--no-deref", "-d", name]);
-        self.ask(forget, &without_stop)?;
-        let made = self.commit(new, watch);
-        let again = Order::work(&["update-ref", "--no-deref", name]).word(step.word());
-        self.ask(again, &without_stop)?;
-        made
     }
 
     /// Ends a step with what the index has, as Git does it: a copy has the author, the day and the message of its

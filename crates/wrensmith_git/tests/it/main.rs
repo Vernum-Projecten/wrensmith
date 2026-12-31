@@ -11,6 +11,7 @@
 )]
 
 mod anytime;
+mod beside;
 mod branches;
 mod changes;
 mod commit;
@@ -20,6 +21,8 @@ mod disks;
 // A hook ends the Git around it, and the shell of Git for Windows cannot do that.
 #[cfg(unix)]
 mod ended;
+#[cfg(unix)]
+mod gap;
 mod gone;
 mod killed;
 mod left;

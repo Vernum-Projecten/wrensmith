@@ -8,7 +8,7 @@ use wrensmith_process::Word;
 use wrensmith_project::Foreign;
 
 use super::lists::LostSteps;
-use super::waits::{Way, of_apply};
+use super::waits::{Way, last_or_nothing, of_apply};
 use crate::commit::commits_of_the_app;
 use crate::names::{CommitId, RepoPath};
 use crate::problem::GitError;
@@ -242,6 +242,15 @@ pub(super) fn picks(repository: &Repository) -> Option<Vec<Step>> {
     Some(steps.filter(|step| step.commit.is_some()).collect())
 }
 
+/// Says whether this commit is the next one that is copied or undone. A single one has no list.
+pub(crate) fn is_first_pick(repository: &Repository, commit: &CommitId) -> bool {
+    let Some(steps) = picks(repository) else {
+        return true;
+    };
+    let first = steps.first().and_then(|step| step.commit.as_ref());
+    first.is_some_and(|first| commit.as_str().starts_with(first.as_str()))
+}
+
 /// Returns the commits that Git still makes when the person goes on.
 pub(crate) fn still_to_come(repository: &Repository) -> Vec<CommitId> {
     let lists = [PICKS, REBASE].into_iter();
@@ -406,7 +415,11 @@ pub(super) fn is_there(
     if changes.is_empty() {
         return Ok(false);
     }
-    let differ = paths(files_between().word(whole.word()).fixed("HEAD"))?;
+    let differ = paths(
+        files_between()
+            .word(whole.word())
+            .word(last_or_nothing(repository, watch)?),
+    )?;
     Ok(changes.is_disjoint(&differ))
 }
 

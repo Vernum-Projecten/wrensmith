@@ -73,6 +73,7 @@ pub(crate) fn look(
     repository: &Repository,
     watch: &Watch<'_>,
 ) -> Result<Option<GoingOn>, GitError> {
+    repository.bring_back_picked(watch);
     let folder = repository.inside();
     let has = |name: &str| folder.join(name).exists();
     let rebase = |part: &str, at: &str, all: &str| {

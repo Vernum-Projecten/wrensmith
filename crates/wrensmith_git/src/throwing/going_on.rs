@@ -15,9 +15,9 @@ use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
 use crate::state::{
-    Began, Change, ChangedFile, Expected, GoesOn, GoingOn, InIndex, LostSteps, OpenStep, State,
-    Step, after_an_empty_message, began, joined_message, keeps_its_message, present,
-    rebase_list_with, step_waits, still_to_come, what_goes_on,
+    Began, Change, ChangedFile, Expected, GoesOn, GoingOn, Handed, InIndex, LostSteps, OpenStep,
+    State, Step, after_an_empty_message, began, hand_over, joined_message, keeps_its_message,
+    not_made, present, rebase_list_with, step_waits, still_to_come, what_goes_on,
 };
 
 /// How far Git came.
@@ -398,6 +398,13 @@ impl Repository {
     ) -> Result<WentOn, GitError> {
         self.nothing_in_the_way_of(&still_to_come(self), watch)?;
         let before = what_goes_on(self, watch)?;
+        let ends = matches!(present, Present::Ends(_));
+        let handed = hand_over(
+            self,
+            crate::state::present(self, watch)?.as_ref(),
+            ends,
+            watch,
+        )?;
         let expected = Expected::read(self, matches!(present, Present::PassedOver(_)), watch)?;
         let mut done = self.run_on_files(Order::work(words), None, &watch.without_stop())?;
         let mut stood = None;
@@ -424,7 +431,7 @@ impl Repository {
             done.words.raw(),
             String::from_utf8_lossy(&done.output)
         );
-        self.left_out(&expected, &said, present, &watch)
+        self.left_out(&expected, &handed, &said, present, &watch)
             .map(WentOn::ToTheEnd)
     }
 
@@ -449,6 +456,7 @@ impl Repository {
     fn left_out(
         &self,
         expected: &Expected,
+        handed: &[Handed],
         said: &str,
         present: &Present,
         watch: &Watch<'_>,
@@ -469,6 +477,7 @@ impl Repository {
         let without = expected.commits.iter().filter(has_no_copy);
         let mut without: BTreeSet<CommitId> = without.map(|(old, _)| old.clone()).collect();
         without.extend(self.joins_without_copy(expected, &last, watch)?);
+        without.extend(not_made(self, handed, watch)?);
         let passed_over = match present {
             Present::Ends(said_to_be_done) => {
                 without.extend(said_to_be_done.clone());
@@ -590,7 +599,16 @@ impl Repository {
             let problem = Problem::HasChanges(changed);
             return Err(GitError::with_words(problem, done.words));
         }
-        let last = self.last(watch)?.ok_or(Problem::NoCommit)?;
+        let Some(last) = self.last(watch)? else {
+            // The first commit of a branch is copied.
+            let open = state.files.iter().filter(|file| is_open(file));
+            let open: Vec<RepoPath> = open.map(|file| file.path.clone()).collect();
+            return if open.is_empty() {
+                Err(GitError::after(done))
+            } else {
+                Ok(WentOn::Conflicts(open))
+            };
+        };
         self.after_joining(done, last, watch).map(WentOn::Conflicts)
     }
 

@@ -43,6 +43,17 @@ pub(super) enum Way {
     Joined,
 }
 
+/// Returns the last commit, or the empty tree on a branch without commits.
+pub(super) fn last_or_nothing(
+    repository: &Repository,
+    watch: &Watch<'_>,
+) -> Result<Word, GitError> {
+    match repository.last(watch)? {
+        Some(last) => Ok(last.word()),
+        None => repository.empty_tree(watch),
+    }
+}
+
 /// Lists what differs from the last commit, in the index or in a file that Git knows.
 pub(super) fn changed(
     repository: &Repository,
@@ -56,7 +67,8 @@ pub(super) fn changed(
         "--name-only",
         "--no-renames",
     ]);
-    let order = order.fixed(SUBMODULES_TOO).fixed("HEAD");
+    let order = order.fixed(SUBMODULES_TOO);
+    let order = order.word(last_or_nothing(repository, watch)?);
     let mut found = paths(&repository.ask(order, watch)?);
     let known = files.iter().filter(|file| file.is_known());
     found.extend(known.map(|file| file.path.clone()));
@@ -72,10 +84,11 @@ pub(super) fn holds(
     watch: &Watch<'_>,
 ) -> Result<Holds, GitError> {
     let mut most = Holds::Nothing;
+    let last = last_or_nothing(repository, watch)?;
     for (from, to) in sides(repository, commit, way, watch)? {
         let step = between(repository, &from, &to, watch)?;
-        let since = between(repository, &from, &Word::fixed("HEAD"), watch)?;
-        let moved = moved(repository, &from, watch)?;
+        let since = between(repository, &from, &last, watch)?;
+        let moved = moved(repository, &from, &last, watch)?;
         let is_there = |path: &&RepoPath| {
             changed.contains(*path) || moved.places_of(path).any(|place| changed.contains(&place))
         };
@@ -146,11 +159,16 @@ fn paths(answer: &[u8]) -> BTreeSet<RepoPath> {
 /// Files that got another place on the branch where the step goes. Git makes the step in the new place.
 struct Moved(Vec<(RepoPath, RepoPath)>);
 
-fn moved(repository: &Repository, from: &Word, watch: &Watch<'_>) -> Result<Moved, GitError> {
+fn moved(
+    repository: &Repository,
+    from: &Word,
+    to: &Word,
+    watch: &Watch<'_>,
+) -> Result<Moved, GitError> {
     let order = Order::look(&["diff-tree", "-r", "-z", "--name-status", "--find-renames"])
         .fixed("--diff-filter=R")
         .word(from.clone())
-        .fixed("HEAD");
+        .word(to.clone());
     let answer = repository.ask(order, watch)?;
     let mut names = answer.split(|byte| *byte == 0);
     let mut found = Vec::new();

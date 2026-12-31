@@ -541,8 +541,15 @@ The part without a window is built, in `wrensmith_git`. The screens are not.
   - With `Problem::StepsAreLost` no list has a step any more. The state has it as `lost`. Show both lists, and
     `stood_there` as what the list had when the rebase began. Offer `leave` first, and `go_on_without`.
   - `WentOn::ToTheEnd` names the commits that have no copy, with the reason when a list says it. Show them,
-    and offer a branch for them. With `WentOn::Waits` the rebase stopped at `break` or `edit`, as the list says.
+    and offer a branch for them. Before Git ends a solved step of a rebase, the app writes the files of its commit
+    into the folder of the rebase. So the end also names a step that a terminal took away in that moment. With
+    `WentOn::Waits` the rebase stopped at `break` or `edit`, as the list says.
   - Only a bisect goes on in a terminal.
+- **A commit beside a copied one.** Git would take it for the end of that one. So the app lets Git forget the copied
+  commit for that moment, with its number and message in `wrensmith-picked` in the folder of Git. When the app is
+  ended there, the next look at the state brings it back. While another Git runs, that takes up to a minute.
+- **A program that commits all the time** can always come first. After three tries in a row `commit` answers with
+  `Problem::OthersKeepCommitting`. Say that something commits there and has to stop first.
 - **Marks of a conflict** (`<<<<<<<`) in a file give `Problem::HasMarks`. Ask, and set `marks_can_stay` after
   a yes.
 - **Locks.** After `Problem::Locked`, ask `Repository::locks`. Show each file with its age. With

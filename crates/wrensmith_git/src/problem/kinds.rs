@@ -93,6 +93,10 @@ pub enum Problem {
     /// These files, or the repository, changed since the person saw them. Look again.
     #[error("something changed in the meantime")]
     ChangedMeanwhile(Vec<RepoPath>),
+    /// Another program made a commit before ours, several times in a row. Say that something commits here all the
+    /// time, and that the person has to stop it first.
+    #[error("another program commits all the time")]
+    OthersKeepCommitting,
 
     /// Nothing was chosen.
     #[error("nothing was chosen")]
@@ -368,7 +372,9 @@ impl Problem {
             Self::IsItDone(_) => NextStep::SayIfItIsDone,
             Self::StepsAreLost(_) => NextStep::LeaveOrGoOnWithout,
             Self::Locked => NextStep::LookAtLocks,
-            Self::TookTooLong | Self::DidNotStart(StartError::NoAnswer(_)) => NextStep::TryAgain,
+            Self::TookTooLong
+            | Self::OthersKeepCommitting
+            | Self::DidNotStart(StartError::NoAnswer(_)) => NextStep::TryAgain,
             Self::Filter { is_lfs: true } => NextStep::InstallLfs,
             Self::NoFiles
             | Self::Stopped

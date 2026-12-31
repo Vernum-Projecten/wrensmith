@@ -51,7 +51,7 @@ pub enum HeldBy {
 }
 
 /// Programs with Git built in show no Git that runs, and hold a lock for a moment only.
-const NEW: Duration = Duration::from_mins(1);
+pub(crate) const NEW: Duration = Duration::from_mins(1);
 
 /// The end of the name of every lock.
 const LOCK: &str = ".lock";
@@ -109,29 +109,39 @@ impl Repository {
         if !self.locks()?.iter().any(|now| lock.is_still(now)) {
             return Err(Problem::Locked.into());
         }
-        // Another program can remove it and lock again in this moment. Moving takes whatever is there in one
-        // step, and only then it is certain what goes.
+        lock.go(self.inside(), running_gits)
+    }
+}
+
+impl Lock {
+    /// Removes the lock, or puts it back when it is not this one or somebody holds it.
+    ///
+    /// Another program can remove it and lock again in this moment. Moving takes whatever is there in one step, and
+    /// only then it is certain what goes. `around` is a folder on the same disk.
+    fn go(
+        &self,
+        around: &Path,
+        running: impl FnOnce() -> io::Result<BTreeSet<u32>>,
+    ) -> Result<(), GitError> {
         let aside = tempfile::Builder::new()
             .prefix("wrensmith-lock-")
-            .tempdir_in(self.inside())?;
+            .tempdir_in(around)?;
         let taken = aside.path().join("lock");
-        fs::rename(&lock.file, &taken)?;
-        let refused = match lock.was_taken_to(&taken, running_gits) {
+        fs::rename(&self.file, &taken)?;
+        let refused = match self.was_taken_to(&taken, running) {
             Ok(true) => None,
             Ok(false) => Some(Problem::Locked.into()),
             Err(error) => Some(error.into()),
         };
         if let Some(refused) = refused {
-            return Err(back_to_its_place(aside, &taken, &lock.file).unwrap_or(refused));
+            return Err(back_to_its_place(aside, &taken, &self.file).unwrap_or(refused));
         }
-        match fs::remove_file(beside(&lock.file)) {
+        match fs::remove_file(beside(&self.file)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
     }
-}
 
-impl Lock {
     /// Says whether this is the same one after another look, and nobody holds it.
     fn is_still(&self, now: &Self) -> bool {
         self == now && now.held_by == HeldBy::Nobody && now.content.is_some()
@@ -197,7 +207,7 @@ impl Seen {
     }
 }
 
-fn running_gits() -> io::Result<BTreeSet<u32>> {
+pub(crate) fn running_gits() -> io::Result<BTreeSet<u32>> {
     running_programs(|name| name == "git" || name.starts_with("git-"))
 }
 
@@ -329,6 +339,15 @@ mod tests {
         write_taken("half")?;
         fs::write(beside(&file), format!("pid {HERE}\n"))?;
         assert!(!lock.was_taken_to(&taken, running)?);
+        // Such a one is in its place again after a try to remove the old one, with nothing beside it.
+        fs::remove_file(&taken)?;
+        let refused = lock.go(folder.path(), running);
+        assert!(matches!(refused, Err(error) if matches!(error.problem(), Problem::Locked)));
+        assert_eq!(fs::read_to_string(&file)?, "half");
+        assert_eq!(folder.path().read_dir()?.count(), 2);
+        // Without its Git it goes.
+        assert!(lock.go(folder.path(), || Ok(BTreeSet::new())).is_ok());
+        assert_eq!(folder.path().read_dir()?.count(), 0);
         Ok(())
     }
 }

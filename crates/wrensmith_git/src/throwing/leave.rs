@@ -286,7 +286,7 @@ impl Repository {
             // All of these write over an ignored file without a word.
             self.nothing_in_the_way(last, to, None, watch)?;
         }
-        for order in orders(&going_on, what.how, &before) {
+        for order in orders(&going_on, what.how, &before, last.is_some()) {
             let done = self.run_on_files(order.logged(), to, &watch.without_stop())?;
             done.well()?;
         }
@@ -350,7 +350,7 @@ fn named_in(answer: &[u8]) -> Vec<NamedCommit> {
 }
 
 /// Returns the commands that leave.
-fn orders(going_on: &GoingOn, how: Leaving, before: &Before) -> Vec<Order> {
+fn orders(going_on: &GoingOn, how: Leaving, before: &Before, has_commits: bool) -> Vec<Order> {
     let reset = |to: Option<&CommitId>| {
         let order = Order::work(&["reset", "--quiet", "--merge"]);
         match to {
@@ -370,6 +370,8 @@ fn orders(going_on: &GoingOn, how: Leaving, before: &Before) -> Vec<Order> {
     match (how, going_on) {
         (Leaving::KeepWhatIsDone, GoingOn::MoreToCome { .. }) => vec![quit],
         (Leaving::KeepWhatIsDone, _) => vec![reset(None), quit],
+        // `--abort` refuses that on a branch without commits.
+        (Leaving::GoBack, _) if !has_commits => vec![reset(None), quit],
         // `--abort` does these two, but only when nobody made a commit since the last step of Git. The person
         // saw those commits and said yes.
         (Leaving::GoBack, _) if !before.by_itself => vec![reset(before.to.as_ref()), quit],
