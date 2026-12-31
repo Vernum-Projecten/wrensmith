@@ -11,6 +11,7 @@
 mod breakage;
 mod clock;
 mod redraw;
+mod still;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -22,15 +23,19 @@ use bevy::render::RenderApp;
 use wrensmith_link::engine::{FromApp, Gone, Link};
 use wrensmith_link::message::{Asked, Done, Event, ReasonCode};
 
+use crate::picture::Outlook;
 use crate::questions::Questions;
 use crate::scene::{Files, Problems, Scenes};
 use crate::select::Selected;
 use crate::start::CardWatch;
 use crate::trouble::Trouble;
+use crate::view::View;
 use crate::{disk, input, picture, questions, view};
 pub(crate) use breakage::Breakage;
 use clock::Clock;
 pub(crate) use redraw::Redraw;
+use still::Still;
+use tracing::{Level, debug, enabled};
 
 /// How long the engine may work on scenes before the app takes it for one that hangs. The largest
 /// edits of the largest scenes stay far below.
@@ -72,6 +77,8 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
     let mut clock = Clock::new(Instant::now());
     let mut told_late = false;
     let mut told_view = None;
+    // Only a log that somebody follows says it, so nobody else pays for it.
+    let mut still = enabled!(Level::DEBUG).then(Still::default);
     loop {
         let heard = match listen(app, link, &clock) {
             Ok(heard) => heard,
@@ -85,7 +92,8 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
         disk::work(app.world_mut());
         questions::work(app.world_mut());
         drop(works);
-        let (moves, is_late) = update(app, more);
+        let (moves, outlook) = update(app, more);
+        let is_late = outlook.is_late;
         if let Some(why) = card.trouble() {
             return Ended::Broken(why);
         }
@@ -114,7 +122,21 @@ fn rounds(app: &mut App, link: &Link, card: &CardWatch) -> Ended {
             told_late = is_late;
         }
         let busy = moves || app.world().resource::<Questions>().is_busy();
+        if let Some(still) = &mut still {
+            note_still(app, link, still, !busy && !heard, outlook);
+        }
         clock.ends(busy, heard);
+    }
+}
+
+/// Says in the log when nothing goes on in the view any more, for whoever has to wait for that.
+fn note_still(app: &App, link: &Link, still: &mut Still, is_quiet: bool, outlook: Outlook) {
+    let world = app.world();
+    let rests = world.resource::<Redraw>().rests();
+    let is_reading = world.resource::<Files>().loading().is_reading();
+    if still.note(is_quiet && rests && !is_reading, outlook.has_all) {
+        let shows = world.resource::<View>().shows().get();
+        debug!(last = link.last_picture(), shows, "the view is still");
     }
 }
 
@@ -150,14 +172,14 @@ fn listen(app: &mut App, link: &Link, clock: &Clock) -> Result<bool, Ended> {
 }
 
 /// Lets every system work once, and draws when something asks for it. Returns whether the next
-/// round has to come soon, and whether the view lacks something for a long time.
+/// round has to come soon, and how the picture stands.
 ///
 /// This is `App::update` with a choice. The part of Bevy that draws hears what changed in rounds
 /// without drawing the next time: the lists of what is gone stay until then, and
 /// `redraw::keep_messages` keeps the messages.
 ///
 /// Inputs that need rounds of their own get them here, and only the last one draws.
-fn update(app: &mut App, more: bool) -> (bool, bool) {
+fn update(app: &mut App, more: bool) -> (bool, Outlook) {
     app.main_mut().run_default_schedule();
     let mut more = more;
     while more {
@@ -176,5 +198,5 @@ fn update(app: &mut App, more: bool) -> (bool, bool) {
         app.world_mut().clear_trackers();
         app.world().resource::<Files>().loading().drew();
     }
-    (draws || waits, outlook.is_late)
+    (draws || waits, outlook)
 }

@@ -65,6 +65,8 @@ pub(crate) struct Outlook {
     pub(crate) is_whole: bool,
     /// Whether the view lacks something for a long time, because it is still being prepared.
     pub(crate) is_late: bool,
+    /// Whether the app has every picture that was drawn.
+    pub(crate) has_all: bool,
 }
 
 impl Copier {
@@ -98,6 +100,7 @@ impl Copier {
             can_send: has_room && (self.prepares || progress != Progress::Making),
             is_whole: progress == Progress::Complete,
             is_late: progress == Progress::Late && !self.prepares,
+            has_all: self.pool.is_idle(),
         }
     }
 }

@@ -251,6 +251,12 @@ impl Link {
         );
     }
 
+    /// Returns the number of the last picture that was shown, and 0 before the first.
+    #[must_use]
+    pub fn last_picture(&self) -> u64 {
+        self.shared.last_picture.load(Ordering::Relaxed)
+    }
+
     /// Waits until the app has everything that was said so far, at most for this time. Returns
     /// whether it has. Call it before the process ends without a goodbye.
     #[must_use]
