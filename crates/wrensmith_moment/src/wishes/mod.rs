@@ -33,18 +33,18 @@ pub struct Wishes {
 }
 
 impl Wishes {
-    /// Asks the system, and never waits. On GNOME the clock can be missing in it.
+    /// Asks the system, and waits for no other program. On GNOME the clock is that of the region.
     ///
-    /// It is for the start of the app, until [`Wishes::of_the_system`] has an answer.
+    /// It is for the start of the app, until [`Wishes::of_the_system`] has an answer. Call both outside the
+    /// interface thread. macOS loads a part of itself at the first question, and that took up to 221 ms.
     #[must_use]
-    pub fn at_once() -> Self {
-        system::at_once()
+    pub fn without_the_desktop() -> Self {
+        system::without_the_desktop()
     }
 
     /// Asks the system for everything, and waits up to a second for the desktop on Linux.
     ///
-    /// Call it outside the interface thread, and again when a window comes to the front, because the
-    /// person can change these at any time.
+    /// Ask again when a window comes to the front, because the person can change these at any time.
     #[must_use]
     pub fn of_the_system() -> Self {
         system::everything()

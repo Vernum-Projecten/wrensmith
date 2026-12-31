@@ -19,12 +19,12 @@ use super::Wishes;
 /// How long the desktop may take to answer.
 const LIMIT: Duration = Duration::from_secs(1);
 
-pub(super) fn at_once() -> Wishes {
+pub(super) fn without_the_desktop() -> Wishes {
     said_by(|name| env::var_os(name))
 }
 
 pub(super) fn everything() -> Wishes {
-    let mut wishes = at_once();
+    let mut wishes = without_the_desktop();
     if is_gnome(&env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
         wishes.clock = clock_of_gnome().or(wishes.clock);
     }
@@ -140,6 +140,46 @@ mod tests {
             assert_eq!(wishes("", nothing, "").region, None, "{nothing}");
         }
         assert_eq!(said_by(|_| None), Wishes::default());
+    }
+
+    /// The bus takes the call and never answers.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a test starts itself a second time, with a bus of its own"
+    )]
+    #[test]
+    fn a_desktop_that_says_nothing_costs_a_second() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let bus = folder.path().join("bus");
+        let _silent = std::os::unix::net::UnixListener::bind(&bus).expect("a bus");
+        let me = std::env::current_exe().expect("this program");
+        let output = std::process::Command::new(me)
+            .args(["--exact", "wishes::linux::tests::one_question"])
+            .args(["--ignored", "--nocapture"])
+            .env(
+                "DBUS_SESSION_BUS_ADDRESS",
+                format!("unix:path={}", bus.display()),
+            )
+            .env("XDG_CURRENT_DESKTOP", "GNOME")
+            .env("LC_ALL", "nl_NL.UTF-8")
+            .output()
+            .expect("a question");
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && said.contains("1 passed"),
+            "{output:?}"
+        );
+    }
+
+    #[test]
+    #[ignore = "the other test starts it"]
+    fn one_question() {
+        let begun = std::time::Instant::now();
+        let wishes = everything();
+        let took = begun.elapsed();
+        assert_eq!(Some(wishes), Wishes::like("en-NL-u-hc-h23"));
+        // The rest is for a busy computer.
+        assert!((LIMIT..LIMIT * 4).contains(&took), "{took:?}");
     }
 
     #[test]

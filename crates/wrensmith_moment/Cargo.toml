@@ -31,5 +31,8 @@ objc2-foundation = { workspace = true, features = ["NSDateFormatter", "NSFormatt
 [target.'cfg(windows)'.dependencies]
 wrensmith_console.workspace = true
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

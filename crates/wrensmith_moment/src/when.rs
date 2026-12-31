@@ -10,10 +10,10 @@ pub struct When {
     pub words: Words,
     /// The whole day and time, such as "30 January 2027 at 14:05". A screen reader and a tip say this.
     pub full: String,
-    /// After how long to ask again, or `None` when the words stay right.
+    /// After how long to ask again: when the words change, and a minute at most.
     ///
-    /// It is never more than a minute, because the computer can sleep, and its clock and its zone can change.
-    pub ask_again_in: Option<Duration>,
+    /// The computer can sleep, and its clock and its zone can change at any time.
+    pub ask_again_in: Duration,
 }
 
 /// Says how to call a moment.

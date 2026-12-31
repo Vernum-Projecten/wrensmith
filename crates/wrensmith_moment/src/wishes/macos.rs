@@ -8,7 +8,7 @@ use objc2_foundation::{NSDateFormatter, NSLocale, NSString};
 use super::Wishes;
 use super::pattern::clock_of;
 
-pub(super) fn at_once() -> Wishes {
+pub(super) fn without_the_desktop() -> Wishes {
     let theirs = NSLocale::currentLocale();
     // The `j` stands for the hour as the person wants it.
     // https://developer.apple.com/documentation/foundation/dateformatter/dateformat(fromtemplate:options:locale:)
@@ -24,7 +24,7 @@ pub(super) fn at_once() -> Wishes {
 }
 
 pub(super) fn everything() -> Wishes {
-    at_once()
+    without_the_desktop()
 }
 
 /// Reads the name of a calendar. macOS uses those of Unicode, but for the usual one.
@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn this_mac_has_a_clock_and_a_calendar() {
-        let wishes = at_once();
+        let wishes = without_the_desktop();
         assert!(
             wishes.clock.is_some() && wishes.calendar.is_some(),
             "{wishes:?}"

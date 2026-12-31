@@ -27,10 +27,12 @@ few languages, and a person in the Netherlands can use the app in English.
    | Linux | `LC_ALL`, `LC_TIME`, `LANG`, the first with a value | on GNOME `clock-format`, elsewhere as the region has it | as the region has it |
 
 2. **The app asks again when a window comes to the front**, because a person can change these at any time.
-3. **Nothing waits for the desktop on Linux.** GNOME answers over D-Bus. The app starts with the clock of the
-   region, asks outside the interface thread, and stops to wait after a second. It asks only on GNOME: the
+3. **The interface waits for none of this.** macOS loads a part of itself at the first question, which took from
+   8 to 221 ms. GNOME answers over D-Bus. So the app asks in another thread, begins with the clock of the
+   region on GNOME, and stops to wait for it after a second. It asks only on GNOME: the
    portal can give the values of GNOME on another desktop too, where nobody chose them.
-4. **The time zone.** `jiff` asks the system again after five minutes at most.
+4. **The time zone.** `jiff` asks the system again after five minutes at most. The app writes the words again each
+   minute, so another zone or clock shows by itself.
 
 ### What we decide
 
@@ -71,6 +73,7 @@ make data for our own languages alone, but then each new language needs a step i
 
 ## Consequences
 
+- A year before 1 is written as -3761-06-30 in every language. `icu_datetime` 2.4.0 cannot write all of them.
 - `wrensmith_console` gets a second call to Windows ([ADR 0044](0044-one-crate-with-unsafe.md)).
 - English in a region without an English of its own, such as Brazil, has the American order from the Unicode
   project. The clock is still the one of the person.

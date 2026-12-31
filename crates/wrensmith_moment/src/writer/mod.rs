@@ -8,7 +8,7 @@ use icu_datetime::fieldsets::{MD, T, YMD, YMDT};
 use icu_datetime::input::{Date, DateTime, Time};
 use icu_datetime::{DateTimeFormatter, DateTimeFormatterPreferences, NoCalendarFormatter};
 use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp, ZonedDateTime, civil};
+use jiff::{Timestamp, ZonedDateTime, civil};
 
 use crate::when::{When, Words};
 use crate::wishes::Wishes;
@@ -64,38 +64,44 @@ impl Writer {
             now.to_zoned_datetime(zone.clone()),
         );
         let full = self.write_day_and_time(then.datetime());
-        let (words, ask_again_in) = match Duration::try_from(ago) {
-            Ok(ago) if ago >= HOUR => self.by_day(&then, &now),
+        let (words, changes_in) = match Duration::try_from(ago) {
+            Ok(ago) if ago >= HOUR => (self.by_day(&then, &now), until_midnight(&now)),
             Ok(ago) if ago >= MINUTE => {
-                let rest = ago.as_secs().rem_euclid(60);
-                let next = MINUTE.saturating_sub(Duration::from_secs(rest));
-                (Words::MinutesAgo(ago.as_secs().div_euclid(60)), Some(next))
+                let minutes = ago.as_secs().div_euclid(60);
+                let gone = Duration::from_secs(minutes.saturating_mul(60));
+                let rest = MINUTE.saturating_sub(ago.saturating_sub(gone));
+                (Words::MinutesAgo(minutes), rest)
             }
-            Ok(ago) => (Words::JustNow, Some(MINUTE.saturating_sub(ago))),
-            Err(_) if ago > SignedDuration::from_mins(-1) => (Words::JustNow, Some(MINUTE)),
-            Err(_) => self.by_day(&then, &now),
+            Ok(ago) => (Words::JustNow, MINUTE.saturating_sub(ago)),
+            Err(_) => {
+                let ahead = ago.unsigned_abs();
+                if ahead <= MINUTE {
+                    (Words::JustNow, MINUTE)
+                } else {
+                    let now_soon = ahead.saturating_sub(MINUTE);
+                    (self.by_day(&then, &now), until_midnight(&now).min(now_soon))
+                }
+            }
         };
         When {
             words,
             full,
-            ask_again_in,
+            ask_again_in: changes_in.min(MINUTE),
         }
     }
 
     /// Uses the days of the calendar and not 24 hours, so midnight counts.
-    fn by_day(&self, then: &ZonedDateTime, now: &ZonedDateTime) -> (Words, Option<Duration>) {
+    fn by_day(&self, then: &ZonedDateTime, now: &ZonedDateTime) -> Words {
         let (day, today) = (then.date(), now.date());
-        let words = if day == today {
+        if day == today {
             Words::Today(self.write_time(then.time()))
         } else if today.yesterday().is_ok_and(|yesterday| yesterday == day) {
             Words::Yesterday(self.write_time(then.time()))
         } else if self.is_same_year(day, today) {
             Words::Day(self.write_day_of_this_year(day))
         } else {
-            let again = (day > today).then(|| until_midnight(now));
-            return (Words::Day(self.write_day(day)), again);
-        };
-        (words, Some(until_midnight(now)))
+            Words::Day(self.write_day(day))
+        }
     }
 
     fn write_day(&self, day: civil::Date) -> String {
@@ -162,21 +168,25 @@ impl Forms {
     }
 }
 
-/// Returns the time until the next day, and at most a minute, because the clock can change.
 fn until_midnight(now: &ZonedDateTime) -> Duration {
     now.tomorrow()
         .and_then(|tomorrow| tomorrow.start_of_day())
         .ok()
         .and_then(|midnight| Duration::try_from(now.duration_until(&midnight)).ok())
-        .map_or(MINUTE, |rest| rest.min(MINUTE))
+        .unwrap_or(MINUTE)
 }
 
+/// Hands over a day, or nothing when its year is not one from 1 to 9999.
+///
+/// `icu_datetime` 2.4.0 cannot write every year before that. Hebrew writes the years of its calendar with
+/// letters, and has none for a negative year.
 fn date(day: civil::Date) -> Option<Date<Iso>> {
+    let year = (1..=9999).contains(&day.year()).then_some(day.year())?;
     let (month, number) = (
         u8::try_from(day.month()).ok()?,
         u8::try_from(day.day()).ok()?,
     );
-    Date::try_new_iso(day.year().into(), month, number).ok()
+    Date::try_new_iso(year.into(), month, number).ok()
 }
 
 fn time(at: civil::Time) -> Option<Time> {

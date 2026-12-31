@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use jiff::SignedDuration;
+
 use super::*;
 
 fn at(text: &str) -> Timestamp {
@@ -23,55 +25,31 @@ fn a_moment_is_said_as_a_person_says_it() {
     let (writer, zone) = (writer("en-NL"), zone("Europe/Amsterdam"));
     let now = at("2027-01-30T13:05:00Z");
     for (then, words, again) in [
-        ("2027-01-30T13:05:00Z", Words::JustNow, Some(60)),
-        ("2027-01-30T13:04:01Z", Words::JustNow, Some(1)),
-        ("2027-01-30T13:04:00Z", Words::MinutesAgo(1), Some(60)),
-        ("2027-01-30T12:59:50Z", Words::MinutesAgo(5), Some(50)),
-        ("2027-01-30T12:05:01Z", Words::MinutesAgo(59), Some(1)),
-        (
-            "2027-01-30T12:05:00Z",
-            Words::Today("13:05".into()),
-            Some(60),
-        ),
-        (
-            "2027-01-29T23:00:00Z",
-            Words::Today("00:00".into()),
-            Some(60),
-        ),
-        (
-            "2027-01-29T22:59:00Z",
-            Words::Yesterday("23:59".into()),
-            Some(60),
-        ),
-        (
-            "2027-01-28T23:00:00Z",
-            Words::Yesterday("00:00".into()),
-            Some(60),
-        ),
-        (
-            "2027-01-28T22:59:00Z",
-            Words::Day("28 January".into()),
-            Some(60),
-        ),
-        (
-            "2026-12-31T23:00:00Z",
-            Words::Day("1 January".into()),
-            Some(60),
-        ),
+        ("2027-01-30T13:05:00Z", Words::JustNow, 60),
+        ("2027-01-30T13:04:01Z", Words::JustNow, 1),
+        ("2027-01-30T13:04:00Z", Words::MinutesAgo(1), 60),
+        ("2027-01-30T12:59:50Z", Words::MinutesAgo(5), 50),
+        ("2027-01-30T12:05:01Z", Words::MinutesAgo(59), 1),
+        ("2027-01-30T12:05:00Z", Words::Today("13:05".into()), 60),
+        ("2027-01-29T23:00:00Z", Words::Today("00:00".into()), 60),
+        ("2027-01-29T22:59:00Z", Words::Yesterday("23:59".into()), 60),
+        ("2027-01-28T23:00:00Z", Words::Yesterday("00:00".into()), 60),
+        ("2027-01-28T22:59:00Z", Words::Day("28 January".into()), 60),
+        ("2026-12-31T23:00:00Z", Words::Day("1 January".into()), 60),
         (
             "2026-12-31T22:59:00Z",
             Words::Day("31 December 2026".into()),
-            None,
+            60,
         ),
         (
             "1970-01-01T00:00:00Z",
             Words::Day("1 January 1970".into()),
-            None,
+            60,
         ),
     ] {
         let when = writer.when(at(then), now, &zone);
         assert_eq!(when.words, words, "{then}");
-        assert_eq!(when.ask_again_in, again.map(Duration::from_secs), "{then}");
+        assert_eq!(when.ask_again_in, Duration::from_secs(again), "{then}");
     }
 }
 
@@ -82,13 +60,13 @@ fn a_moment_that_did_not_come_yet_has_its_day_and_time() {
     let now = at("2027-01-30T13:05:00Z");
     for (then, words) in [
         ("2027-01-30T13:05:59Z", Words::JustNow),
-        ("2027-01-30T13:06:00Z", Words::Today("14:06".into())),
+        ("2027-01-30T13:06:00Z", Words::JustNow),
+        ("2027-01-30T13:06:01Z", Words::Today("14:06".into())),
         ("2027-01-31T13:05:00Z", Words::Day("31 January".into())),
         ("2031-01-31T13:05:00Z", Words::Day("31 January 2031".into())),
     ] {
         let when = writer.when(at(then), now, &zone);
         assert_eq!(when.words, words, "{then}");
-        assert!(when.ask_again_in.is_some(), "{then}");
     }
 }
 
@@ -98,7 +76,7 @@ fn midnight_changes_the_words() {
     let then = at("2027-01-30T21:30:00Z");
     let before = writer.when(then, at("2027-01-30T22:59:30Z"), &zone);
     assert_eq!(before.words, Words::Today("22:30".into()));
-    assert_eq!(before.ask_again_in, Some(Duration::from_secs(30)));
+    assert_eq!(before.ask_again_in, Duration::from_secs(30));
     let after = writer.when(then, at("2027-01-30T23:00:00Z"), &zone);
     assert_eq!(after.words, Words::Yesterday("22:30".into()));
     // Two minutes before midnight is no other day for somebody who asks five minutes later.
@@ -210,34 +188,87 @@ fn the_year_is_that_of_the_calendar() {
     }
 }
 
+/// Hebrew has no letters for the years before its first one, and `icu_datetime` then panics in a debug build.
 #[test]
-fn every_calendar_and_the_ends_of_time_can_be_written() {
-    for calendar in [
-        "gregory",
-        "buddhist",
-        "chinese",
-        "coptic",
-        "dangi",
-        "ethioaa",
-        "ethiopic",
-        "hebrew",
-        "indian",
-        "islamic",
-        "islamic-civil",
-        "islamic-tbla",
-        "islamic-umalqura",
-        "japanese",
-        "persian",
-        "roc",
+fn every_language_writes_every_calendar_at_both_ends_of_time() {
+    let ends =
+        [Timestamp::MIN, Timestamp::MAX].map(|end| end.to_zoned_datetime(TimeZone::UTC).date());
+    let years = [
+        -9998, -3761, -1, 0, 1, 2, 622, 1000, 1582, 1900, 2027, 2240, 9998, 9999,
+    ];
+    let days = years.map(|year| civil::date(year, 6, 30));
+    let days: Vec<_> = ends.into_iter().chain(days).collect();
+    for language in [
+        "en", "nl", "de", "ja", "ar", "he", "th", "zh", "zh-Hant", "fa", "hi", "am", "ko", "ru",
     ] {
-        let writer = writer(&format!("en-NL-u-ca-{calendar}"));
-        assert!(writer.0.is_some(), "{calendar}");
-        for then in [Timestamp::MIN, Timestamp::UNIX_EPOCH, Timestamp::MAX] {
-            for now in [Timestamp::MIN, Timestamp::MAX] {
-                let when = writer.when(then, now, &TimeZone::UTC);
-                assert!(!when.full.is_empty(), "{calendar} {then}");
+        for calendar in [
+            "gregory",
+            "buddhist",
+            "chinese",
+            "coptic",
+            "dangi",
+            "ethioaa",
+            "ethiopic",
+            "hebrew",
+            "indian",
+            "islamic",
+            "islamic-civil",
+            "islamic-tbla",
+            "islamic-umalqura",
+            "japanese",
+            "persian",
+            "roc",
+        ] {
+            let wishes = Wishes::like(&format!("en-NL-u-ca-{calendar}")).unwrap();
+            let writer = Writer::new(language, &wishes);
+            assert!(writer.0.is_some(), "{language} {calendar}");
+            for day in &days {
+                let plain = day.to_string();
+                let written = writer.write_day(*day);
+                let is_far = !(1..=9999).contains(&day.year());
+                assert_eq!(written == plain, is_far, "{language} {calendar} {written}");
+                assert_ne!(writer.write_day_of_this_year(*day), "");
+                assert_ne!(writer.write_day_and_time(day.at(14, 5, 0, 0)), "");
             }
         }
+    }
+}
+
+/// Who asks again in time never shows words that are no longer right.
+#[test]
+fn the_words_are_right_until_it_is_time_to_ask_again() {
+    let (writer, zone) = (writer("en-NL"), zone("Europe/Amsterdam"));
+    let nearly = Duration::from_nanos(1);
+    for now in [
+        "2027-01-30T13:05:00Z",
+        "2027-01-30T22:59:20.5Z",
+        "2027-03-28T00:59:59Z",
+    ] {
+        let now = at(now);
+        // From an hour and a bit ago to three minutes ahead, never on a whole second.
+        for step in 0..5_000 {
+            let ago = SignedDuration::from_millis(3_700_123 - step * 777);
+            let then = now - ago;
+            let first = writer.when(then, now, &zone);
+            assert!(!first.ask_again_in.is_zero() && first.ask_again_in <= MINUTE);
+            let last = writer.when(then, now + first.ask_again_in.saturating_sub(nearly), &zone);
+            assert_eq!(first.words, last.words, "{then} seen {now}");
+        }
+    }
+}
+
+/// Somebody flies to New York with the window open.
+#[test]
+fn another_zone_is_seen_within_a_minute() {
+    let writer = writer("en-NL");
+    let (then, now) = (at("2026-12-31T23:30:00Z"), at("2027-06-01T12:00:00Z"));
+    for (name, day) in [
+        ("Europe/Amsterdam", "1 January"),
+        ("America/New_York", "31 December 2026"),
+    ] {
+        let when = writer.when(then, now, &zone(name));
+        assert_eq!(when.words, Words::Day(day.into()), "{name}");
+        assert_eq!(when.ask_again_in, MINUTE, "{name}");
     }
 }
 

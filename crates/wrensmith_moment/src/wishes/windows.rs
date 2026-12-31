@@ -14,7 +14,7 @@ use super::Wishes;
 use super::pattern::clock_of;
 
 /// Reads the regional format of the person. It has what they changed in the settings of Windows.
-pub(super) fn at_once() -> Wishes {
+pub(super) fn without_the_desktop() -> Wishes {
     Wishes {
         region: known(regional(Regional::Name)).and_then(|name| region(&name)),
         clock: known(regional(Regional::ShortTime)).and_then(|pattern| clock_of(&pattern)),
@@ -23,7 +23,7 @@ pub(super) fn at_once() -> Wishes {
 }
 
 pub(super) fn everything() -> Wishes {
-    at_once()
+    without_the_desktop()
 }
 
 fn known(answer: io::Result<String>) -> Option<String> {
@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn windows_says_the_region_the_clock_and_the_calendar() {
-        let wishes = at_once();
+        let wishes = without_the_desktop();
         assert!(
             wishes.clock.is_some() && wishes.calendar.is_some(),
             "{wishes:?}"
