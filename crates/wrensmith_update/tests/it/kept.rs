@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use serde_json::json;
-use wrensmith_update::{Asked, Next, Problem, State, Step, Version};
+use wrensmith_update::{Asked, Next, State, Step, Version};
 
 use crate::package;
 use crate::server::File;
@@ -252,6 +252,9 @@ fn a_version_that_somebody_changed_is_forgotten() -> Answer {
 #[test]
 fn a_version_that_did_not_take_its_place_can_be_tried_again() -> Answer {
     use std::os::unix::fs::PermissionsExt as _;
+
+    use wrensmith_update::Problem;
+
     let world = World::new()?;
     drop(ready(&world)?);
     let app = world.start(OLD)?;
