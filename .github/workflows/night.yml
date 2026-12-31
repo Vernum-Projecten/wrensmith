@@ -117,7 +117,7 @@ jobs:
       # No saved libraries: the room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: A small disk
@@ -187,7 +187,7 @@ jobs:
           cache: true
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: Make, build and play a game from every template
@@ -222,7 +222,7 @@ jobs:
       # No saved libraries: the room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
-      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-nextest@0.9.154
       - name: The version of macOS
