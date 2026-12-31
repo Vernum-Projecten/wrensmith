@@ -50,6 +50,12 @@ pub(crate) fn check(app: &Path) -> Result<(), Problem> {
         .map_err(|error| Problem::of_the_system(error.into()))
 }
 
+/// An end in the middle loses no app here, so it can always begin.
+#[expect(clippy::unnecessary_wraps, reason = "Windows can say no")]
+pub(crate) fn may_begin() -> Result<(), Problem> {
+    Ok(())
+}
+
 /// Removes what a run left that ended in the middle.
 pub(crate) fn clean(app: &Path) {
     if let Err(error) = bring_back(app).and_then(|()| remove_old(app)) {

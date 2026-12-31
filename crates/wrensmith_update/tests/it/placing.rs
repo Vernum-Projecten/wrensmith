@@ -92,6 +92,32 @@ fn a_folder_that_cannot_be_written_is_known_before_the_download() -> Answer {
     Ok(())
 }
 
+/// The app ends all the same, so only the next start can tell it.
+#[test]
+fn a_version_that_cannot_take_its_place_is_told_after_the_next_start() -> Answer {
+    let world = World::new()?;
+    let app = world.start(OLD)?;
+    let state = app.fetch()?;
+    assert!(matches!(state, State::Ready(_)), "{state:?}");
+    assert_eq!(app.updates.installed(), Some(&*world.app.canonicalize()?));
+    let folder = world.app.parent().ok_or("no folder")?;
+    fs::set_permissions(folder, Permissions::from_mode(0o555))?;
+    let refused = app.updates.put_in_place(Next::StartAgain);
+    fs::set_permissions(folder, Permissions::from_mode(0o755))?;
+    assert!(matches!(refused, Err(problem) if matches!(*problem, Problem::NotAllowed(_))));
+    drop(app);
+    let app = world.start(OLD)?;
+    let (step, problem) = failed(app.updates.state())?;
+    assert_eq!(step, Step::PutInPlace);
+    assert!(matches!(&*problem, Problem::NotInPlace(version) if *version == NEW));
+    assert_eq!(world.installed()?, "0.1.0");
+    // A person tries it again.
+    drop(app);
+    assert_eq!(world.start(OLD)?.update(Next::End)?, None);
+    assert_eq!(world.installed()?, "0.2.0");
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn a_damaged_package_that_we_signed_changes_nothing() -> Answer {
