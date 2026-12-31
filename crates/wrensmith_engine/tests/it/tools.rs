@@ -26,7 +26,6 @@ const SCENE: &str = "assets/a.bsn";
 /// Nine cubes with a sun, a lamp and a camera.
 fn furnished() -> Outcome<String> {
     let mut text = deep_scene(9)?;
-    text.truncate(text.trim_end().trim_end_matches(']').len());
     write!(
         text,
         "--
@@ -39,8 +38,7 @@ fn furnished() -> Outcome<String> {
         {}
         --
         #Nothing
-        {}
-        ]",
+        {}",
         place(3.0, 2.0, 1.0),
         place(-3.5, 1.0, 1.0),
         place(0.0, 2.0, 0.0),

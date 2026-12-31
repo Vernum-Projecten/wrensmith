@@ -2109,6 +2109,21 @@ of them changes. We did not measure how much that saves.
 - Windows makes a symbolic link only with a right that most users get through its developer mode.
   <https://learn.microsoft.com/en-us/windows/win32/fileio/creating-symbolic-links>
 
+### A second name for a file
+
+Read on 2026-12-31, for the copy of a store of checkpoints.
+
+- **Rust 1.101:** `std::fs::hard_link` calls `CreateHardLink` on Windows and `linkat` on macOS and Linux. Both
+  names have to be on one disk. <https://doc.rust-lang.org/std/fs/fn.hard_link.html>
+- **Windows:** NTFS has hard links, at most 1,023 for a file. FAT32, exFAT and ReFS have none. Deleting one name
+  leaves the others.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-createhardlinkw>
+  <https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison>
+- **Linux:** a disk without them answers `EPERM`, and one with the most of them `EMLINK`.
+  <https://man7.org/linux/man-pages/man2/link.2.html>
+- **macOS 27.2:** `link(2)` makes a second name for the same file, and deleting the first one leaves the
+  second.
+
 ### The number of a file on Windows
 
 Read and tried on 2026-12-31, on `windows-latest` of GitHub with Defender on and off, for the question whether a
@@ -2169,6 +2184,24 @@ builds. `cargo run --release -p wrensmith_scene --example speed` repeats it.
 
 An open scene of this size takes 252 MB at most while it opens, with its text of 15 MB counted.
 
+## Scenes in a game
+
+Read on 30 December 2026 in the source of Bevy 0.20.1, and tried with it. [ADR 0049](adr/0049-scenes-in-games.md)
+has the decision.
+
+- `bevy_scene` spawns a file that `bsn!` names, or a `ScenePatchInstance`, when its `ScenePatch` is loaded. It has no
+  loader that makes one from a file. <https://docs.rs/bevy_scene/0.20.1/bevy_scene/>
+- After a file changed, Bevy loads it again and leaves the things that were spawned as they are.
+- `AssetServer` panics when it is asked for a file of a type whose plugin is missing, and has no question for it.
+  With `reflect_auto_register` the components of that plugin are known all the same.
+  `get_asset_loader_with_extension` says whether a kind of file has a loader.
+- A child gets its place on the screen only when everything around it has a `Transform`.
+  <https://bevy.org/learn/errors/b0004/>
+- The watcher of files waits 300 ms for more changes. On a Mac with a load of 30 to 35, a changed file often did
+  not show within 4 seconds. So only one of our tests uses the real watcher.
+- Cargo takes a crate from a Git repository by its name, and writes the commit into `Cargo.lock`.
+  <https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories>
+
 ## The server of SonarQube Cloud for AI tools
 
 Checked on 30 December 2026. `.mcp.json` holds the address of Sonar's own server and no key. Each person
@@ -2192,6 +2225,33 @@ in with their own account.
 - A file can be opened to anyone, to view or to edit.
   <https://help.figma.com/hc/en-us/articles/360040531773-Share-files-and-prototypes>
 
+## Numbers of folders on FAT and exFAT
+
+Read on 2026-12-30.
+
+- The source of Linux 6.12 for [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c) and
+  [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c): the first folder always has the
+  number 1, and the others get one with `iunique` when they are read. On exFAT the first folder is born
+  when the disk is connected. FAT gives it no moment.
+- On macOS the first folder of each such disk has the same number, and no moment that means anything.
+  Seen on real disks.
+
+## Disks for the tests
+
+Read on 2026-12-30. The tests of the checkpoints make their disks themselves.
+
+- macOS: `hdiutil`. macOS 27 says that `diskutil image` takes its place. The computers of GitHub have
+  [macOS 26](https://github.com/actions/runner-images/blob/main/README.md), so the tests stay with it.
+- Linux: [`mount`](https://man7.org/linux/man-pages/man8/mount.8.html) with a file, which needs the
+  administrator.
+- Windows: [`diskpart`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/diskpart)
+  with `create vdisk` and
+  [`assign mount`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/assign).
+- GitHub gives `sudo` without a password on Linux and macOS, and the rights of an administrator on
+  [Windows](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+- [nextest](https://nexte.st/docs/configuration/test-groups/) has test groups, and one of them lets one
+  disk test run at a time.
+
 ## Exchanging two files on macOS
 
 Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Mac of ours. The tag
@@ -2202,7 +2262,9 @@ Tried on 2026-12-30 with a small program, on the computers of GitHub and on a Ma
 | 15.8.3, 26.7.3, 27.0.1 | **The old file is gone, and the answer is that all went well** | Refused | Refused | Done |
 | 27.2 | Refused | Refused | Refused | Done |
 
-- `RENAME_EXCL` never replaced a file, on all of them.
+- `RENAME_EXCL` refused a place where a file was already, on all of them. A file that comes in the same
+  moment was not tried this way. FAT before 27.2 does not promise the flag and still says that it moved the
+  file, so it possibly only looks first.
 - What the disk promises was right on every version. `getattrlist(2)` tells it, and Foundation too:
   [`volumeSupportsSwapRenamingKey`](https://developer.apple.com/documentation/foundation/nsurlvolumesupportsswaprenamingkey).
   We ask Foundation, because `objc2-foundation` has a safe call for it and `getattrlist` needs unsafe code.

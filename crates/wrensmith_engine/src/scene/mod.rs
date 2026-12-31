@@ -28,7 +28,6 @@ mod sprites;
 #[cfg(test)]
 mod tests;
 mod types;
-mod value;
 
 use bevy::app::{App, Plugin};
 use bevy::asset::{AssetPlugin, UnapprovedPathMode};

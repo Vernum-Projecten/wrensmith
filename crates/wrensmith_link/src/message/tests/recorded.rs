@@ -235,7 +235,7 @@ fn inputs() -> Vec<Sample> {
 }
 
 /// Every code, because the name of each one stays for ever.
-const REASONS: [ReasonCode; 68] = [
+const REASONS: [ReasonCode; 71] = [
     ReasonCode::FileMissing,
     ReasonCode::FileOutside,
     ReasonCode::FileTooLarge,
@@ -303,6 +303,9 @@ const REASONS: [ReasonCode; 68] = [
     ReasonCode::SpritesMisplaced,
     ReasonCode::ShaderRefused,
     ReasonCode::GraphicsNotOpened,
+    ReasonCode::OwnRelationships,
+    ReasonCode::OtherSceneTooDeep,
+    ReasonCode::OtherSceneTooLarge,
     ReasonCode::ViewHasToRun,
 ];
 

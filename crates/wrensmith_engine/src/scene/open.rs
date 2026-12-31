@@ -154,6 +154,17 @@ pub(crate) fn show_open(world: &mut World, path: &PathInProject) -> bool {
     true
 }
 
+/// Makes some things of the scene in the view again, because a file that they need was read.
+pub(super) fn show_again(world: &mut World, things: &[ThingId]) {
+    world.resource_scope(|world, scenes: Mut<Scenes>| {
+        let shown = scenes.shown.as_ref().and_then(|path| scenes.get(path));
+        if let Some(opened) = shown {
+            shown::make_again(world, &opened.path, opened.scene.document(), things);
+            world.resource_mut::<Redraw>().ask();
+        }
+    });
+}
+
 fn put_in_view(world: &mut World, path: &PathInProject) {
     tools::let_go(world);
     gaze::keep(world);

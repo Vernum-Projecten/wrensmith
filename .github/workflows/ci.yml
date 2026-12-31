@@ -249,6 +249,15 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --exclude wrensmith_engine --no-deps
+      # A game builds these two with the Rust that its Bevy takes, which is older than ours.
+      - name: The oldest Rust of a game
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          oldest="$(cargo metadata --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "wrensmith_loader") | .rust_version')"
+          rustup toolchain install "$oldest" --profile minimal
+          cargo "+$oldest" check --locked -p wrensmith_loader -p wrensmith_bsn
       - name: The answers of the script for the download
         if: runner.os == 'macOS'
         run: |
@@ -327,7 +336,7 @@ jobs:
             target/debug/examples/whole_app
           fi
 
-  # What the system does with disks and between processes. This needs two small crates and no window, so
+  # What the system does with disks and between processes. This needs few small crates and no window, so
   # it runs beside the tests of the app, which are long enough (ADR 0029).
   system:
     name: system (${{ matrix.os }})
@@ -360,15 +369,15 @@ jobs:
       # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep,
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
-      - name: Files and trust on disks of other kinds
+      - name: Files, trust and checkpoints on disks of other kinds
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get install -y --no-install-recommends dosfstools exfatprogs e2fsprogs
           fi
-          cargo nextest run --locked -p wrensmith_project --run-ignored only --no-fail-fast \
-            -E 'test(/^disks::/)'
+          cargo nextest run --locked -p wrensmith_project -p wrensmith_checkpoint --run-ignored only \
+            --no-fail-fast -E 'test(/^disks::/)'
       # Shows what pictures cost on this system. It fails when one is damaged, or when none comes
       # for 30 seconds.
       - name: Pictures between two processes

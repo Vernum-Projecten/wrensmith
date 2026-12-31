@@ -3,29 +3,38 @@
 
 //! Finds the store of a project, and does the work with its checkpoints.
 //!
+//! - `all`: finds the store of a project between those of all projects
 //! - `about`: which project a store belongs to, also after its folder moved
+//! - `copy`: the checkpoints of one project for another one
+//! - `found`: which stores fit a project
 //! - `kept`: the file of one checkpoint
+//! - `look`: whether the contents are still there and right
 //! - `lock`: lets one session work at a time
 //! - `clean`: which checkpoints go away
 //! - `json`: small files
 
 mod about;
+mod all;
 mod clean;
+mod copy;
+mod found;
 mod json;
 mod kept;
 mod lock;
+mod look;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use wrensmith_project::has_numbers_of_files;
-use wrensmith_project::trust::{IgnoreRules, OwnFolders};
-use wrensmith_project::{Folders, Foreign, ProjectRoot, create_private_folder};
+use wrensmith_project::trust::{IgnoreRules, Marks, OwnFolders};
+use wrensmith_project::{ProjectRoot, has_numbers_of_files};
 
+use about::About;
 pub use about::OldPlace;
-use about::{About, Match};
+pub use all::{InUse, Listed, StoreOf, Stores};
 pub use clean::Rule;
+pub use found::{Candidate, Choice, Found, HasStopped, Opened, Unread};
 pub(crate) use json::{read as read_json, write as write_json};
 pub(crate) use kept::Kept;
 pub use kept::{Cause, Checkpoint, CheckpointId, NeededBy};
@@ -37,103 +46,6 @@ use crate::listing::{self, Entry};
 use crate::scan::{self, LeftOut, Place, Seen, Snapshot, Why};
 use crate::{StoreError, Work};
 
-/// The checkpoints of every project on this computer.
-#[derive(Clone, Debug)]
-pub struct Stores {
-    folder: PathBuf,
-}
-
-/// The store of a project, for a list of what takes room.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct StoreOf {
-    /// The folder of the project, as it was last seen. It can be gone, or on a disk that is not there.
-    pub project: Foreign<PathBuf>,
-    /// The room that its checkpoints take at most. A disk such as APFS shares it with the project.
-    pub bytes: u64,
-    folder: PathBuf,
-}
-
-/// What [`Stores::open`] found.
-#[derive(Debug)]
-pub enum Opened {
-    /// The checkpoints of this project. A new project has none yet.
-    Ready(Box<Checkpoints>),
-    /// Earlier checkpoints that possibly belong to this project, the newest one first. Ask the user, and
-    /// then [`Stores::choose`].
-    Choose(Vec<Candidate>),
-}
-
-/// Checkpoints that possibly belong to a project.
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub struct Candidate {
-    /// The folder of the project that they were made for.
-    pub project: Foreign<PathBuf>,
-    /// What stands there now.
-    pub old_place: OldPlace,
-    /// How many checkpoints there are.
-    pub checkpoints: usize,
-    /// When the last one was made, if it can be read.
-    pub newest: Option<SystemTime>,
-    folder: PathBuf,
-    number: Option<String>,
-}
-
-/// What the user says about a [`Candidate`].
-#[derive(Clone, Copy, Debug)]
-pub enum Choice<'a> {
-    /// It is the same project, so these checkpoints belong to it from now on.
-    Use(&'a Candidate),
-    /// It is another project. It begins without a checkpoint, and the others stay as they are.
-    StartNew,
-}
-
-impl Candidate {
-    fn new(folder: PathBuf, about: &About, old_place: OldPlace) -> Result<Self, StoreError> {
-        let ids = Kept::all(&folder)?;
-        let newest = ids.last().and_then(|id| Kept::open(&folder, *id).ok());
-        Ok(Self {
-            project: about.folder().unwrap_or_default().into(),
-            old_place,
-            checkpoints: ids.len(),
-            newest: newest.map(|kept| kept.shown().made),
-            number: about.number(),
-            folder,
-        })
-    }
-}
-
-fn checkpoints(root: &ProjectRoot, own: &OwnFolders, all: PathBuf, store: PathBuf) -> Checkpoints {
-    Checkpoints {
-        root: root.clone(),
-        all,
-        store,
-        own: own.clone(),
-    }
-}
-
-/// Writes down where the project of a store is now.
-fn follow(store: &Path, now: About, work: &Work<'_>) -> Result<(), StoreError> {
-    let _store = lock::hold(store, work)?;
-    let mut about = About::open(store)?.ok_or(StoreError::Taken)?;
-    if about.follow(now) {
-        about.save(store)?;
-    }
-    Ok(())
-}
-
-fn new_store(all: &Path, about: &About) -> Result<PathBuf, StoreError> {
-    let mut builder = tempfile::Builder::new();
-    #[cfg(unix)]
-    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
-    let store = builder
-        .prefix("project-")
-        .tempdir_in(all)
-        .map_err(|source| StoreError::at(all, source))?;
-    about.save(store.path())?;
-    Ok(store.keep())
-}
-
 /// The checkpoints of one project.
 ///
 /// Several of these can work on the same project, also in another app. They wait for each other.
@@ -144,6 +56,9 @@ pub struct Checkpoints {
     all: PathBuf,
     store: PathBuf,
     own: OwnFolders,
+    /// The number of the folder when it was opened, and whether no other folder can have it.
+    number: Option<String>,
+    is_sure: bool,
 }
 
 /// Everything about one state that is needed to bring it back.
@@ -152,6 +67,20 @@ pub(crate) struct State {
     pub(crate) id: CheckpointId,
     pub(crate) entries: BTreeMap<PathBuf, Entry>,
     pub(crate) left_out: BTreeMap<PathBuf, Why>,
+    /// Folders whose list is damaged. The empty path stands for the list of what was left out.
+    pub(crate) damaged: BTreeSet<PathBuf>,
+}
+
+impl State {
+    /// Stands for a checkpoint of which nobody knows what it had, so everything stays as it is.
+    pub(crate) fn unknown(id: CheckpointId) -> Self {
+        Self {
+            id,
+            entries: BTreeMap::new(),
+            left_out: BTreeMap::from([(PathBuf::new(), Why::Unreadable)]),
+            damaged: BTreeSet::from([PathBuf::new()]),
+        }
+    }
 }
 
 /// A store that nobody else works on.
@@ -159,6 +88,17 @@ pub(crate) struct State {
 pub(crate) struct Open {
     pub(crate) contents: Contents,
     _held: Held,
+}
+
+/// What came of [`Checkpoints::record`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct Recorded {
+    /// The new checkpoint.
+    pub checkpoint: Checkpoint,
+    /// Earlier checkpoints that the store no longer has as a whole. What the project still has was
+    /// recorded again, and for the rest see [`Checkpoints::restore_without_damaged`].
+    pub damaged: Vec<CheckpointId>,
 }
 
 /// What to call a new checkpoint.
@@ -174,151 +114,42 @@ pub struct NewCheckpoint {
     pub needed_by: Option<NeededBy>,
 }
 
-impl Stores {
-    /// Takes the place in the data folder of the app. It makes nothing yet.
-    #[must_use]
-    pub fn new(folders: &Folders) -> Self {
-        Self {
-            folder: folders.data().join("checkpoints"),
-        }
-    }
-
-    /// Finds the checkpoints of a project, also when its folder moved on its disk, or makes a place for
-    /// them.
-    ///
-    /// When earlier checkpoints only possibly belong to it, nothing is made and the user has to
-    /// [choose](Self::choose). `own` says where the user keeps rules for files that Git ignores.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`StoreError`] when the data folder cannot be used.
-    pub fn open(
-        &self,
-        root: &ProjectRoot,
-        own: &OwnFolders,
-        work: &Work<'_>,
-    ) -> Result<Opened, StoreError> {
-        let all = self.all()?;
-        // Two sessions would otherwise make two stores for a new project.
-        let _held = lock::hold(&all, work)?;
-        let now = About::new(root);
-        let mut candidates = Vec::new();
-        for store in entries(&all)? {
-            // NOTE: our own design; one broken store must not keep the others from working.
-            let Ok(Some(about)) = About::open(&store) else {
-                continue;
-            };
-            match about.matches(&now) {
-                Some(Match::Same) => {
-                    follow(&store, now, work)?;
-                    let ready = checkpoints(root, own, all, store);
-                    return Ok(Opened::Ready(Box::new(ready)));
-                }
-                Some(Match::Perhaps(old_place)) => {
-                    let candidate = Candidate::new(store, &about, old_place)?;
-                    // One without a checkpoint is not worth a question.
-                    if candidate.checkpoints > 0 {
-                        candidates.push(candidate);
-                    }
-                }
-                None => {}
-            }
-        }
-        if candidates.is_empty() {
-            let store = new_store(&all, &now)?;
-            let ready = checkpoints(root, own, all, store);
-            return Ok(Opened::Ready(Box::new(ready)));
-        }
-        // The one that was used last is the most likely one.
-        candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.newest));
-        Ok(Opened::Choose(candidates))
-    }
-
-    /// Opens the checkpoints that the user chose after [`Opened::Choose`].
-    ///
-    /// A project whose checkpoints went to another one gets asked the same when it opens again.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`StoreError::Taken`] when the checkpoints belong to somebody else since the question,
-    /// and another [`StoreError`] when the data folder cannot be used.
-    pub fn choose(
-        &self,
-        root: &ProjectRoot,
-        own: &OwnFolders,
-        choice: Choice<'_>,
-        work: &Work<'_>,
-    ) -> Result<Checkpoints, StoreError> {
-        let all = self.all()?;
-        let _held = lock::hold(&all, work)?;
-        let now = About::new(root);
-        let store = match choice {
-            Choice::StartNew => new_store(&all, &now)?,
-            Choice::Use(candidate) => {
-                let about = About::open(&candidate.folder)?.ok_or(StoreError::Taken)?;
-                if !about.is_number(candidate.number.as_deref()) || about.matches(&now).is_none() {
-                    return Err(StoreError::Taken);
-                }
-                follow(&candidate.folder, now, work)?;
-                candidate.folder.clone()
-            }
-        };
-        Ok(checkpoints(root, own, all, store))
-    }
-
-    /// Makes the folder of all stores, and returns its path without links, to notice it in a project.
-    fn all(&self) -> Result<PathBuf, StoreError> {
-        let error = |source| StoreError::at(&self.folder, source);
-        create_private_folder(&self.folder).map_err(error)?;
-        self.folder.canonicalize().map_err(error)
-    }
-
-    /// Lists the stores of all projects, to show what takes room.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`StoreError`] when the data folder cannot be read.
-    pub fn list(&self) -> Result<Vec<StoreOf>, StoreError> {
-        let mut stores = Vec::new();
-        for folder in entries(&self.folder)? {
-            if let Ok(Some(about)) = About::open(&folder) {
-                stores.push(StoreOf {
-                    project: about.folder().unwrap_or_default().into(),
-                    bytes: size_of(&folder)?,
-                    folder,
-                });
-            }
-        }
-        Ok(stores)
-    }
-
-    /// Deletes every checkpoint of a project. Ask the user first, because nothing brings them back.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`StoreError`] when another session keeps working on them, or when a file stays.
-    pub fn delete(&self, store: &StoreOf, work: &Work<'_>) -> Result<(), StoreError> {
-        let error = |source| StoreError::at(&store.folder, source);
-        let _all = lock::hold(&self.folder, work)?;
-        drop(lock::hold(&store.folder, work)?);
-        // Without this file nobody finds the store, so a half one is never used.
-        about::remove(&store.folder)?;
-        std::fs::remove_dir_all(&store.folder).map_err(error)
-    }
-}
-
 impl Checkpoints {
+    fn new(
+        root: &ProjectRoot,
+        now: &About,
+        own: &OwnFolders,
+        all: PathBuf,
+        store: PathBuf,
+    ) -> Self {
+        Self {
+            root: root.clone(),
+            all,
+            store,
+            own: own.clone(),
+            number: now.number(),
+            is_sure: now.is_sure,
+        }
+    }
+
     /// Records the present state of the project.
     ///
-    /// It changes nothing in the project and starts no program. Stopping it leaves no checkpoint.
+    /// It changes nothing in the project and starts no program. Stopping it leaves no checkpoint. It also
+    /// looks whether the earlier ones are still there, without reading their contents. Only
+    /// [`Checkpoints::check`] does that.
     ///
     /// # Errors
     ///
     /// Returns a [`StoreError`] when there is no checkpoint afterwards.
-    pub fn record(&self, new: NewCheckpoint, work: &Work<'_>) -> Result<Checkpoint, StoreError> {
+    pub fn record(&self, new: NewCheckpoint, work: &Work<'_>) -> Result<Recorded, StoreError> {
         let mut open = self.hold(work)?;
         let (kept, _) = self.record_in(&mut open, new, &BTreeSet::new(), &BTreeSet::new(), work)?;
-        Ok(kept.shown())
+        // The checkpoint is there already, so nothing stops this look.
+        let on = Work::new(&|_| {}, &|| true);
+        Ok(Recorded {
+            checkpoint: kept.shown(),
+            damaged: self.look(&open, &on)?.0,
+        })
     }
 
     /// Records, with the files in `also` when they are there, whatever the rules say. It reads those in
@@ -342,6 +173,8 @@ impl Checkpoints {
             Some(&mut adding),
             work,
         )?;
+        // The scan notices a change while it runs, and this one before it.
+        self.is_in_its_place()?;
         let left_out = left_out_as_text(&snapshot.left_out)?;
         let left_out_list = Hash::of(&left_out);
         adding.add(left_out_list, &left_out, work)?;
@@ -445,6 +278,12 @@ impl Checkpoints {
         use std::io::Read as _;
         let open = self.hold(work)?;
         let state = self.state(&open, &Kept::open(&self.store, id)?)?;
+        if path.ancestors().any(|above| {
+            let is_folder = !above.as_os_str().is_empty();
+            is_folder && state.damaged.contains(above)
+        }) {
+            return Err(StoreError::Damaged(self.store.clone()));
+        }
         match state.entries.get(path) {
             // A whole file is compared as well, so nobody takes a damaged one for the earlier state.
             Some(Entry::File { hash, size, .. }) if *size <= limit => {
@@ -478,6 +317,13 @@ impl Checkpoints {
 
     pub(crate) fn hold(&self, work: &Work<'_>) -> Result<Open, StoreError> {
         let held = lock::hold(&self.store, work)?;
+        // One that cannot be read is found when somebody needs it.
+        if let Ok(Some(about)) = About::open(&self.store)
+            && !about.is_used_by(self.number.as_deref())
+        {
+            return Err(StoreError::Taken);
+        }
+        self.is_in_its_place()?;
         clear_unfinished(&self.store);
         Ok(Open {
             contents: Contents::open(&self.store)?,
@@ -485,11 +331,40 @@ impl Checkpoints {
         })
     }
 
+    /// Makes sure that no other folder took the place of the project since it was opened.
+    ///
+    /// Its files would otherwise get into these checkpoints, and a restore would change them. Where the disk
+    /// says too little, nobody can know it.
+    fn is_in_its_place(&self) -> Result<(), StoreError> {
+        if self.is_sure && Marks::of(&self.root).folder != self.number {
+            return Err(StoreError::ProjectMoved);
+        }
+        Ok(())
+    }
+
+    /// Reads a checkpoint, as far as the store still has it. Without its first list there is nothing to go
+    /// on with.
+    ///
+    /// Nobody knows what was in a folder whose list is damaged, so that counts as left out.
     pub(crate) fn state(&self, open: &Open, kept: &Kept) -> Result<State, StoreError> {
+        let mut listed = match listing::read(kept.list, &open.contents) {
+            Err(StoreError::Damaged(_)) => return Err(StoreError::NoList(kept.id)),
+            listed => listed?,
+        };
+        let mut left_out = match self.state_left_out(open, kept) {
+            Err(StoreError::Damaged(_)) => {
+                listed.damaged.insert(PathBuf::new());
+                BTreeMap::new()
+            }
+            left_out => left_out?,
+        };
+        let unknown = listed.damaged.iter();
+        left_out.extend(unknown.map(|path| (path.clone(), Why::Unreadable)));
         Ok(State {
             id: kept.id,
-            entries: listing::read(kept.list, &open.contents)?,
-            left_out: self.state_left_out(open, kept)?,
+            entries: listed.entries,
+            left_out,
+            damaged: listed.damaged,
         })
     }
 
@@ -511,15 +386,33 @@ impl Checkpoints {
         &self.root
     }
 
+    /// Returns the folder of the stores of all projects.
+    pub(crate) fn all(&self) -> &Path {
+        &self.all
+    }
+
     pub(crate) fn folder(&self) -> &Path {
         &self.store
     }
 
+    /// Returns the folder of the project that a store belongs to, when no other one took its place.
+    ///
+    /// Also says whether that is sure. A disk that says too little cannot tell which folder stands there.
+    pub(crate) fn project_of(store: &Path) -> Option<(PathBuf, bool)> {
+        let about = About::open(store).ok().flatten()?;
+        let folder = about.folder()?;
+        let marks = Marks::of(&ProjectRoot::open(&folder).ok()?);
+        let is_possible = !marks.is_sure || about.is_number(marks.folder.as_deref());
+        let folder = folder.canonicalize().ok()?;
+        is_possible.then_some((folder, marks.is_sure))
+    }
+
     /// Returns the files that nobody has to read again.
     ///
-    /// Without numbers of files, two of the same size and time look the same, so there every one is read.
+    /// Another disk can stand in the place of one whose mark is not sure, and without numbers of files two of
+    /// the same size and time look the same. So there every one is read.
     fn known_files(&self) -> Seen {
-        if has_numbers_of_files(self.root.folder()) {
+        if Marks::of(&self.root).is_sure && has_numbers_of_files(self.root.folder()) {
             Seen::open(&self.seen())
         } else {
             Seen::default()

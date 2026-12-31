@@ -9,10 +9,11 @@
 use std::error::Error;
 use std::fs::{self, File, FileTimes};
 use std::io;
+use std::path::Path;
 use std::time::Duration;
 
 use super::flush::flush_with;
-use super::swap::set_aside;
+use super::swap::{Swapped, set_aside};
 use super::{
     Access, ChangeLock, LEFT_BEHIND, Links, PAUSES, SaveError, Saving, copy_aside,
     copy_to_new_file, look_and_try, move_to_free_place, open_real_file, save, save_if, swap,
@@ -59,7 +60,7 @@ fn a_file_that_stays_held_is_an_error_after_two_seconds() {
 #[test]
 fn another_error_is_not_tried_again() {
     let mut tries = 0;
-    let result = with_patience(
+    let result: io::Result<()> = with_patience(
         |_| false,
         |_| panic!("no pause is needed"),
         || {
@@ -237,26 +238,51 @@ fn the_time_limit_counts_for_everyone_who_waits_here() -> Outcome {
 /// A disk that cannot exchange two files goes the second way.
 #[test]
 fn two_files_change_places_and_none_is_lost() -> Outcome {
-    for way in [swap, set_aside] {
+    let two_steps =
+        |new: &Path, target: &Path, aside: &Path| set_aside(new, target, aside, move_to_free_place);
+    for way in [swap, two_steps] {
         let folder = tempfile::tempdir()?;
         let [new, target, aside] = ["new", "target", "aside"].map(|name| folder.path().join(name));
         fs::write(&new, "new")?;
         fs::write(&target, "old")?;
-        let old = way(&new, &target, &aside)?;
+        let old = way(&new, &target, &aside).old?;
         assert_eq!(fs::read(&target)?, b"new");
         assert_eq!(fs::read(&old)?, b"old");
         assert_eq!(folder.path().read_dir()?.count(), 2);
         // Without a new file the old one stays where it is.
         fs::remove_file(&old)?;
-        assert!(way(&new, &target, &aside).is_err());
+        assert!(way(&new, &target, &aside).old.is_err());
         assert_eq!(fs::read(&target)?, b"new");
         // And without an old one nothing moves.
         fs::write(&new, "newer")?;
         fs::remove_file(&target)?;
-        let nothing = way(&new, &target, &aside);
+        let nothing = way(&new, &target, &aside).old;
         let is_told = nothing.is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
         assert!(is_told);
         assert_eq!(fs::read(&new)?, b"newer");
+    }
+    Ok(())
+}
+
+/// Few disks let an editor save under the old name in that moment, so this stands for them.
+#[test]
+fn what_an_editor_saves_while_two_files_change_places_is_told() -> Outcome {
+    for has_new in [true, false] {
+        let folder = tempfile::tempdir()?;
+        let [new, target, aside] = ["new", "target", "aside"].map(|name| folder.path().join(name));
+        fs::write(&target, "old")?;
+        if has_new {
+            fs::write(&new, "new")?;
+        }
+        let Swapped { old, beside } = set_aside(&new, &target, &aside, |from, to| {
+            move_to_free_place(from, to)?;
+            Ok(Some(from.with_extension("saved")))
+        });
+        // Without a new file the old one goes back, and that is a move too.
+        assert_eq!(old.is_ok(), has_new);
+        let second = if has_new { &new } else { &aside };
+        let expected = [&target, second].map(|path| path.with_extension("saved"));
+        assert_eq!(beside, expected);
     }
     Ok(())
 }
@@ -315,7 +341,7 @@ fn a_read_only_file_goes_without_a_wait() -> Outcome {
     rights.set_readonly(true);
     fs::set_permissions(&target, rights)?;
     let start = std::time::Instant::now();
-    let old = swap(&new, &target, &aside)?;
+    let old = swap(&new, &target, &aside).old?;
     assert!(
         start.elapsed() < Duration::from_millis(500),
         "{:?}",
@@ -374,6 +400,83 @@ fn a_second_name_that_stays_is_no_failure() -> io::Result<()> {
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o700))?;
     moved?;
     assert_eq!(fs::read(&to)?, b"one");
+    Ok(())
+}
+
+/// An editor makes its file at any moment, also between a look at the place and the move there.
+#[cfg(unix)]
+#[test]
+fn the_old_name_goes_back_without_replacing_anything() -> io::Result<()> {
+    use super::free::settle_old_name;
+    let folder = tempfile::tempdir()?;
+    let path = |name: &str| folder.path().join(name);
+    let (from, aside, moved) = (path("scene"), path("scene 1"), path("moved"));
+    fs::write(&moved, "one")?;
+    let start = std::sync::Barrier::new(2);
+    for round in 0..4_000 {
+        fs::write(&aside, "two")?;
+        let saved = std::thread::scope(|scope| {
+            let editor = scope.spawn(|| {
+                start.wait();
+                for _ in 0..round % 60 {
+                    std::hint::spin_loop();
+                }
+                fs::File::create_new(&from).is_ok()
+            });
+            start.wait();
+            settle_old_name(&from, aside.clone(), &moved);
+            editor.join().unwrap_or(false)
+        });
+        // The new file is empty, so nothing else has this length there.
+        if saved {
+            assert_eq!(fs::read(&from)?, b"", "{round}");
+            assert_eq!(fs::read(&aside)?, b"two", "{round}");
+            fs::remove_file(&aside)?;
+        } else {
+            assert_eq!(fs::read(&from)?, b"two", "{round}");
+        }
+        fs::remove_file(&from)?;
+    }
+    Ok(())
+}
+
+/// An editor saves under the old name, just after the file got its second one, and perhaps once more.
+#[cfg(unix)]
+#[test]
+fn a_file_that_is_saved_under_the_old_name_stays() -> io::Result<()> {
+    use super::free::{old_name_aside, settle_old_name};
+    for saves in 0..=2 {
+        let folder = tempfile::tempdir()?;
+        let path = |name: &str| folder.path().join(name);
+        let (from, to) = (path("scene.ron"), path("to"));
+        let save = |text: &str| {
+            fs::write(path("saved"), text)?;
+            fs::rename(path("saved"), &from)
+        };
+        fs::write(&from, "one")?;
+        fs::hard_link(&from, &to)?;
+        fs::write(path("scene 1.ron"), "another")?;
+        if saves > 0 {
+            save("two")?;
+        }
+        let aside = old_name_aside(&from).ok_or(io::ErrorKind::NotFound)?;
+        assert_eq!(aside, path("scene 2.ron"), "everybody can see it");
+        if saves > 1 {
+            save("three")?;
+        }
+        let beside = settle_old_name(&from, aside, &to);
+        assert_eq!(fs::read(&to)?, b"one");
+        assert_eq!(fs::read(path("scene 1.ron"))?, b"another");
+        match saves {
+            0 => assert!(beside.is_none() && !from.exists()),
+            1 => assert!(beside.is_none() && fs::read(&from)? == b"two"),
+            _ => {
+                assert_eq!(fs::read(&from)?, b"three");
+                assert_eq!(fs::read(beside.ok_or(io::ErrorKind::NotFound)?)?, b"two");
+            }
+        }
+        assert_eq!(folder.path().read_dir()?.count(), 2 + saves.min(2));
+    }
     Ok(())
 }
 

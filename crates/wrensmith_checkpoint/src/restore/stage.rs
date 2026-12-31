@@ -186,12 +186,12 @@ impl Stage {
         let mut name = folder.path.file_name().unwrap_or_default().to_owned();
         name.push("-probe");
         let there = root.join(above).join(name);
-        move_to_free_place(&probe, &there)?;
+        drop(move_to_free_place(&probe, &there)?);
         let back = move_to_free_place(&there, &probe);
         if back.is_err() {
             drop(fs::remove_file(&there));
         }
-        back
+        back.map(drop)
     }
 
     /// Returns a name in our folder for something about a path.
@@ -228,14 +228,16 @@ impl Stage {
         }
     }
 
-    /// Writes every file that the plan needs, and checks each one.
+    /// Writes every file that the plan needs, and checks each one. It returns the paths whose content the
+    /// store has lost.
     pub(super) fn fill(
         &mut self,
         plan: &mut Plan,
         contents: &Contents,
         work: &Work<'_>,
-    ) -> Result<(), RestoreError> {
+    ) -> Result<BTreeSet<PathBuf>, RestoreError> {
         let mut without_link = Vec::new();
+        let mut damaged = BTreeSet::new();
         let total = u64::try_from(plan.put.len()).ok();
         let make = |(path, put): (&PathBuf, &Put)| {
             let made = self.at(path, "").map_err(cannot);
@@ -247,19 +249,18 @@ impl Stage {
         in_threads(plan.put.iter(), work, make, |(path, made)| {
             done = done.saturating_add(1);
             work.tell(Step::Preparing, done, total);
-            match made? {
-                Made::Ready => drop(ready.insert(path)),
-                Made::NoLink => without_link.push(path),
+            match made {
+                Ok(Made::Ready) => drop(ready.insert(path)),
+                Ok(Made::NoLink) => without_link.push(path),
+                Err(RestoreError::Before(StoreError::Damaged(_))) => drop(damaged.insert(path)),
+                Err(error) => return Err(error),
             }
             Ok::<(), RestoreError>(())
         })?;
         work.check()?;
         self.ready = ready;
         for path in without_link {
-            plan.put.remove(&path);
-            // What stands there now stays too.
-            plan.remove.remove(&path);
-            plan.kept.push((path, WhyKept::NoLinks));
+            plan.leave(path, WhyKept::NoLinks);
         }
         for folder in &self.folders {
             flush_folder(folder.made.path());
@@ -267,7 +268,7 @@ impl Stage {
                 flush_folder(above);
             }
         }
-        Ok(())
+        Ok(damaged)
     }
 }
 
@@ -290,7 +291,7 @@ fn nearest(root: &Path, path: &Path) -> PathBuf {
 
 /// Returns the highest folder of the project that lies on the same disk without a break.
 #[cfg(unix)]
-fn same_disk(root: &Path, folder: &Path) -> PathBuf {
+pub(super) fn same_disk(root: &Path, folder: &Path) -> PathBuf {
     use std::os::unix::fs::MetadataExt as _;
     let disk = |path: &Path| root.join(path).metadata().ok().map(|found| found.dev());
     let mut highest = folder;
@@ -305,7 +306,7 @@ fn same_disk(root: &Path, folder: &Path) -> PathBuf {
 
 /// Windows connects a disk in a folder with a kind of link, and we follow none.
 #[cfg(windows)]
-fn same_disk(_root: &Path, _folder: &Path) -> PathBuf {
+pub(super) fn same_disk(_root: &Path, _folder: &Path) -> PathBuf {
     PathBuf::new()
 }
 

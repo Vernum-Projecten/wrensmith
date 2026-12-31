@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use bevy::MinimalPlugins;
 use bevy::app::App;
-use bevy::asset::{AssetApp as _, AssetPlugin, Handle};
+use bevy::asset::{AssetApp as _, AssetPlugin, AssetServer, Handle};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
@@ -18,9 +18,7 @@ use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{FromReflect, Reflect};
 use wrensmith_bsn::{Limits, PartKind, read_part};
 
-use super::{Maker, find_type, write};
-use crate::scene::Files;
-use crate::scene::source::{Loader, SourcePlugin};
+use super::{Files, Maker, find_type, write};
 
 #[derive(Clone, Component, Debug, PartialEq, Reflect)]
 #[reflect(Component, Default)]
@@ -108,36 +106,36 @@ struct Strict {
     count: u8,
 }
 
-const EVERY: &str = "wrensmith_engine::scene::value::tests::Every";
-const CHOICE: &str = "wrensmith_engine::scene::value::tests::Choice";
-const STRICT: &str = "wrensmith_engine::scene::value::tests::Strict";
+const EVERY: &str = "wrensmith_loader::values::tests::Every";
+const CHOICE: &str = "wrensmith_loader::values::tests::Choice";
+const STRICT: &str = "wrensmith_loader::values::tests::Strict";
 
 fn app() -> App {
     let mut app = App::new();
-    app.add_plugins((
-        SourcePlugin(Files::default()),
-        MinimalPlugins,
-        AssetPlugin::default(),
-    ))
-    .init_asset::<Image>()
-    .register_type::<Every>()
-    .register_type::<Strict>()
-    .register_type::<Only>()
-    .register_type::<Deep>()
-    .register_type::<Option<Handle<Image>>>();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>()
+        .register_type::<Every>()
+        .register_type::<Strict>()
+        .register_type::<Only>()
+        .register_type::<Deep>()
+        .register_type::<Option<Handle<Image>>>();
     app
+}
+
+fn files(app: &App) -> Files {
+    Files::new(app.world().resource::<AssetServer>().clone())
 }
 
 /// Makes a component from its parts, and returns what did not fit.
 fn make<T: FromReflect>(app: &App, parts: &[&str]) -> (Option<T>, Vec<String>) {
     let registry = app.world().resource::<AppTypeRegistry>().read();
-    let loader = Loader::of(app.world());
+    let files = files(app);
     let find = |name: &str| {
         (name == "Door")
             .then_some(Entity::from_raw_u32(7))
             .flatten()
     };
-    let mut maker = Maker::new(&registry, &loader, &find);
+    let mut maker = Maker::new(&registry, &files, &find);
     let parts: Vec<_> = parts
         .iter()
         .map(|part| match read_part(part, Limits::default()) {
@@ -150,9 +148,9 @@ fn make<T: FromReflect>(app: &App, parts: &[&str]) -> (Option<T>, Vec<String>) {
         .collect();
     let name = parts[0].0.type_path();
     let (kind, _) = find_type(&registry, &name).expect("a known type");
-    let made = maker.component(kind, &parts);
+    let made = maker.component(kind, &parts, None);
     let made = made.map(|made| T::from_reflect(&*made).expect("the type itself"));
-    (made, maker.misfits)
+    (made, maker.misfits.into_keys().collect())
 }
 
 fn every(app: &App, fields: &str) -> Every {
@@ -309,20 +307,24 @@ fn a_value_that_is_written_reads_the_same() {
         some: Some(2),
         ..Every::default()
     };
-    let choice = write(&registry, &first.choice).expect("it can be written");
-    let real = write(&registry, &first.real).expect("it can be written");
-    let wide = write(&registry, &first.wide).expect("it can be written");
-    let text = write(&registry, &first.text).expect("it can be written");
-    let some = write(&registry, &first.some).expect("it can be written");
-    let place = write(&registry, &first.place).expect("it can be written");
+    let choice = write(&registry, &files(&app), &first.choice).expect("it can be written");
+    let real = write(&registry, &files(&app), &first.real).expect("it can be written");
+    let wide = write(&registry, &files(&app), &first.wide).expect("it can be written");
+    let text = write(&registry, &files(&app), &first.text).expect("it can be written");
+    let some = write(&registry, &files(&app), &first.some).expect("it can be written");
+    let place = write(&registry, &files(&app), &first.place).expect("it can be written");
     assert_eq!(place, "glam::Vec3 { x: 1.0, y: 2.0, z: 3.0 }");
     let again = every(
         &app,
         &format!("choice: {choice}, real: {real}, wide: {wide}, text: {text}, some: {some}"),
     );
     assert_eq!(again, first);
-    assert_eq!(write(&registry, &f32::NAN), None);
-    assert_eq!(write(&registry, &vec![1_u8]), None, "a scene has no lists");
+    assert_eq!(write(&registry, &files(&app), &f32::NAN), None);
+    assert_eq!(
+        write(&registry, &files(&app), &vec![1_u8]),
+        None,
+        "a scene has no lists"
+    );
 }
 
 #[test]
@@ -335,11 +337,11 @@ fn a_value_without_a_name_is_written_so_that_it_reads_the_same() {
     };
     for choice in [Choice::Nothing, Choice::Both(1.5, 2), size] {
         let only = Only(choice);
-        let text = write(&registry, &only).expect("it can be written");
+        let text = write(&registry, &files(&app), &only).expect("it can be written");
         assert!(!text.contains("0:"), "{text}");
         assert_eq!(make(&app, &[&text]), (Some(only.clone()), vec![]), "{text}");
         let deep = Deep(only, 7);
-        let text = write(&registry, &deep).expect("it can be written");
+        let text = write(&registry, &files(&app), &deep).expect("it can be written");
         assert_eq!(make(&app, &[&text]), (Some(deep), vec![]), "{text}");
     }
 }
