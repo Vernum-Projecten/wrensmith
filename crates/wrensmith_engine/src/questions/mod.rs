@@ -118,6 +118,7 @@ const fn only_reads(asked: &Asked) -> bool {
             | Asked::ListSteps(..)
             | Asked::ReadView(..)
             | Asked::ReadSelection(..)
+            | Asked::SaveScene(..)
             | Asked::KeepWork(..)
             | Asked::ForgetWork(..)
     )

@@ -16,8 +16,8 @@ use wrensmith_link::engine::{FromApp, Link};
 use wrensmith_link::message::{
     ChangeView, CloseProject, CopyThings, EditScene, ForgetWork, KeepWork, ListSteps, ListThings,
     LoadScene, LookAtScene, PathInProject, Question, ReadSelection, ReadThing, ReadView, Refusal,
-    SceneAuthor, SceneCommand, SceneEdit, Select, SelectHow, SelectWhat, Shading, ThingHolder,
-    ThingNumber, Undo, ViewChange, WorkFolder,
+    SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneText, Select, SelectHow, SelectWhat,
+    Shading, ThingHolder, ThingNumber, Undo, ViewChange, WorkFolder,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -102,6 +102,18 @@ impl Asker {
     }
 }
 
+fn edit(edit: SceneEdit) -> EditScene {
+    EditScene {
+        scene: scene(),
+        command: SceneCommand {
+            name: None,
+            author: SceneAuthor::Person,
+            edits: vec![edit],
+            gesture: None,
+        },
+    }
+}
+
 #[test]
 fn only_a_question_that_can_change_the_view_draws_it_again() -> Outcome {
     let around = tempfile::tempdir()?;
@@ -150,16 +162,17 @@ fn only_a_question_that_can_change_the_view_draws_it_again() -> Outcome {
         how: SelectHow::Only,
     };
     assert!(asker.pictures(select)? > 0);
-    let edit = EditScene {
-        scene: scene(),
-        command: SceneCommand {
-            name: None,
-            author: SceneAuthor::Person,
-            edits: vec![SceneEdit::Remove { things: vec![door] }],
-            gesture: None,
-        },
-    };
-    assert!(asker.pictures(edit)? > 0);
+    let gone = SceneEdit::Remove { things: vec![door] };
+    assert!(asker.pictures(edit(gone))? > 0);
     assert!(asker.pictures(Undo { scene: scene() })? > 0);
+    let name = Some(SceneText::from("Gate"));
+    asker.pictures(edit(SceneEdit::Rename { thing: door, name }))?;
+    // The first one writes the file.
+    let saves = [
+        asker.pictures(SaveScene { scene: scene() })?,
+        asker.pictures(SaveScene { scene: scene() })?,
+    ];
+    assert_eq!(saves, [0; 2]);
+    assert!(fs::read_to_string(around.path().join(desk::SCENE))?.contains("Gate"));
     Ok(())
 }
