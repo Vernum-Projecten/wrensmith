@@ -31,11 +31,21 @@
 //! - `:"tree.bsn"` starts a thing from another file, and what stands behind it goes over that.
 //! - A file with several things at the top becomes one entity with these things in it. It has a
 //!   place, so they stand where the file says.
-//! - When Bevy watches the files (its feature `file_watcher`), a changed file shows at once. Only
-//!   what is different in it is made again, so the game keeps everything else, also what Rust code puts
-//!   around the file. A thing with another name is a new one.
+//! - When Bevy watches the files (its feature `file_watcher`), a changed file shows at once. The
+//!   next part says what the game keeps.
 //! - Another scene is a file of the same assets. A path that leads out of them is left out, and a file is
 //!   refused when it gets too large or too deep with the scenes in it.
+//!
+//! # Who wins when a file changes
+//!
+//! What changed in the file comes from the file, also when the game changed or added it in the meantime.
+//! What is the same in the file stays as the game has it.
+//!
+//! - This counts for each component as a whole, and for the name of a thing. A thing with another name is
+//!   a new one, apart from the first thing.
+//! - What a component of the file needs comes and goes with it.
+//! - What Rust code puts around a file when it is spawned, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, stays
+//!   for good. Everything that comes after the event [`Ready`](bevy::scene::Ready) is the game.
 //!
 //! # What is different from the loader that Bevy plans
 //!
@@ -51,6 +61,7 @@ mod flat;
 pub mod host;
 mod left_out;
 mod loader;
+mod place;
 mod relation;
 mod reload;
 mod required;
@@ -73,7 +84,8 @@ pub struct BsnPlugin;
 
 impl Plugin for BsnPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<build::Unfinished>()
+        app.add_observer(build::note_code)
+            .init_resource::<build::Unfinished>()
             .init_resource::<reload::Missing>()
             .init_asset_loader::<BsnLoader>()
             .add_systems(

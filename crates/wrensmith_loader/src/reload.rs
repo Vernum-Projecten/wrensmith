@@ -3,9 +3,9 @@
 
 //! Brings the spawned scenes along when their file changed.
 //!
-//! Bevy reads the file again and leaves the entities as they are. Here only what is different in
-//! the file is made again. So the game keeps its own components, its own children, every value that
-//! the file did not touch, and what Rust code put over the file.
+//! Bevy reads the file again and leaves the entities as they are. Here only what is different in the file
+//! is made again, and there the file wins, also over what the game did in the meantime. Everything else
+//! stays as the game has it, and what Rust code put over the file stays for good.
 
 use std::any::TypeId;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -23,10 +23,11 @@ use bevy::reflect::TypeRegistry;
 use bevy::scene::{ResolvedScene, ScenePatch};
 use tracing::info;
 
-use crate::build::{ByCode, FileThing, FromFile, by_code, insert, mark, point, spawn};
+use crate::build::{ByCode, FileThing, FromFile, insert, mark, point, spawn};
 use crate::flat::{Flat, FlatComponent, FlatThing, FlatValue};
+use crate::place::forget_old_places;
 use crate::relation::{Relation, know_relationships};
-use crate::required::{bring_back, is_only_needed};
+use crate::required::{follow_what_is_brought, of_code};
 
 /// Looks which files Bevy read again.
 #[expect(
@@ -101,13 +102,16 @@ impl Old {
             return;
         };
         let mut by_code = match self.by_code {
-            ByCode::Known(kinds) => kinds,
-            ByCode::After(dressed) => by_code(world, &self.flat, first, dressed),
+            ByCode::Known(given) => given,
+            // Bevy never got done with it, so there is no code around it.
+            ByCode::After(_) => Vec::new(),
         };
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
         know_relationships(world, &registry);
         let same = pairs(&self.flat, new);
+        // What stands nowhere is noted, for when the things around it get a place.
+        forget_old_places(world, self.entities.iter().copied().flatten());
         let stays: HashSet<usize> = same.iter().flatten().copied().collect();
         for (at, entity) in self.entities.iter().enumerate() {
             if let Some(entity) = *entity
@@ -117,6 +121,16 @@ impl Old {
                 entity.despawn();
             }
         }
+        let code_wins = match (self.flat.things.first(), new.things.first()) {
+            (Some(old), Some(new)) => {
+                let kinds = kinds_changed(old, new).into_iter();
+                let kinds = kinds.chain([TypeId::of::<Name>()]);
+                of_code(world, &registry, first, kinds, &mut by_code)
+            }
+            _ => HashSet::new(),
+        };
+        let nothing = HashSet::new();
+        let mut moved = Vec::new();
         let mut entities: Vec<Option<Entity>> = vec![None; new.things.len()];
         for (at, thing) in new.things.iter().enumerate() {
             let old = same.get(at).copied().flatten();
@@ -132,6 +146,7 @@ impl Old {
                         &mut entities,
                     );
                 }
+                moved.extend(entities.get(at).copied().flatten());
                 continue;
             };
             let entity = self.entities.get(old).copied().flatten();
@@ -140,13 +155,14 @@ impl Old {
                 *place = entity;
             }
             if let (Some(entity), Some(old)) = (entity, self.flat.things.get(old)) {
-                let mut nothing = Vec::new();
-                let by_code = if at == 0 { &mut by_code } else { &mut nothing };
-                change(world, &registry, entity, (old, thing), by_code);
+                let stays = if at == 0 { &code_wins } else { &nothing };
+                if change(world, &registry, entity, (old, thing), stays) {
+                    moved.push(entity);
+                }
             }
         }
         // What points to the same things as before stays, with what the game changed in it.
-        let mut stays: HashSet<(usize, TypeId)> = by_code.iter().map(|kind| (0, *kind)).collect();
+        let mut stays: HashSet<(usize, TypeId)> = code_wins.iter().map(|kind| (0, *kind)).collect();
         for (at, thing) in new.things.iter().enumerate() {
             let Some(old_at) = same.get(at).copied().flatten() else {
                 continue;
@@ -168,6 +184,7 @@ impl Old {
         let things = 0..new.things.len();
         point(world, &registry, new, things, &entities, is_wanted);
         sort_lists(world, &registry, new, &entities);
+        forget_old_places(world, moved.into_iter());
         if let Some(place) = entities.first_mut() {
             *place = Some(first);
         }
@@ -204,28 +221,42 @@ fn pairs(old: &Flat, new: &Flat) -> Vec<Option<usize>> {
     same
 }
 
-/// Changes the components of a thing that are different in the file now.
+/// Returns the components that a file says something else about than before.
+fn kinds_changed(old: &FlatThing, new: &FlatThing) -> HashSet<TypeId> {
+    let is_same = |one: &FlatComponent, all: &[FlatComponent]| {
+        let known = all.iter().find(|it| it.kind == one.kind);
+        known.is_some_and(|known| known.is_same(one))
+    };
+    let gone = old.components.iter();
+    let gone = gone.filter(|it| !is_same(it, &new.components));
+    let come = new.components.iter();
+    let come = come.filter(|it| !is_same(it, &old.components));
+    gone.chain(come).map(|it| it.kind).collect()
+}
+
+/// Changes the components of a thing that are different in the file now, apart from those that stay.
+/// Returns whether any went.
 fn change(
     world: &mut World,
     registry: &TypeRegistry,
     entity: Entity,
     (old, new): (&FlatThing, &FlatThing),
-    by_code: &mut Vec<TypeId>,
-) {
+    stays: &HashSet<TypeId>,
+) -> bool {
     if old.name != new.name
+        && !stays.contains(&TypeId::of::<Name>())
         && let Ok(mut entity) = world.get_entity_mut(entity)
-        // The game can have given it another one.
-        && entity.get::<Name>().map(Name::as_str) == old.name.as_deref()
     {
         match &new.name {
             Some(name) => entity.insert(Name::new(name.to_string())),
             None => entity.remove::<Name>(),
         };
     }
-    let is_there = |thing: &FlatThing, kind| thing.components.iter().any(|it| it.kind == kind);
-    let gone = old.components.iter().map(|component| component.kind);
-    let gone = gone.filter(|kind| !is_there(new, *kind) && !by_code.contains(kind));
-    let gone: Vec<_> = gone.collect();
+    let changed = kinds_changed(old, new);
+    let is_there = |kind| new.components.iter().any(|it| it.kind == kind);
+    let gone = changed.iter().copied();
+    let gone = gone.filter(|kind| !is_there(*kind) && !stays.contains(kind));
+    let gone: Vec<TypeId> = gone.collect();
     for kind in &gone {
         if let Some(kind) = registry.get_type_data::<ReflectComponent>(*kind)
             && let Ok(mut entity) = world.get_entity_mut(entity)
@@ -233,29 +264,16 @@ fn change(
             kind.remove(&mut entity);
         }
     }
-    bring_back(world, registry, entity, &gone);
+    let is_fixed = |kind| stays.contains(&kind) || is_there(kind);
+    let is_changed = |kind| changed.contains(&kind);
+    let things = (old, new);
+    let went = follow_what_is_brought(world, registry, entity, things, &gone, is_fixed, is_changed);
     for component in &new.components {
-        let kind = component.kind;
-        let known = old.components.iter().find(|it| it.kind == kind);
-        if by_code.contains(&kind) || known.is_some_and(|known| known.is_same(component)) {
-            continue;
+        if changed.contains(&component.kind) && !stays.contains(&component.kind) {
+            insert(world, registry, entity, component);
         }
-        if known.is_none() && has(world, registry, entity, kind) {
-            // The code or the game gave it one before the file did.
-            if !is_only_needed(world, registry, entity, kind) {
-                by_code.push(kind);
-                continue;
-            }
-        }
-        insert(world, registry, entity, component);
     }
-}
-
-fn has(world: &World, registry: &TypeRegistry, entity: Entity, kind: TypeId) -> bool {
-    let kind = registry.get_type_data::<ReflectComponent>(kind);
-    let entity = world.get_entity(entity).ok();
-    kind.zip(entity)
-        .is_some_and(|(kind, entity)| kind.contains(entity))
+    went || !gone.is_empty()
 }
 
 /// Puts what is in a thing in the order of the file, before what the game added.

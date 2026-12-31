@@ -36,7 +36,8 @@ use bevy::math::Vec3;
 use bevy::reflect::std_traits::ReflectDefault;
 use bevy::reflect::{Reflect, TypePath};
 use bevy::scene::{Ready, ScenePatch, ScenePatchInstance, ScenePlugin, WorldSceneExt as _, bsn};
-use bevy::transform::components::Transform;
+use bevy::transform::TransformPlugin;
+use bevy::transform::components::{GlobalTransform, Transform};
 
 use crate::BsnPlugin;
 use crate::host::{LeftOut, LoadedScene, Why};
@@ -133,6 +134,7 @@ impl Game {
                 ..assets
             },
             ScenePlugin,
+            TransformPlugin,
             BsnPlugin,
         ));
         app.register_type::<Transform>()
@@ -192,12 +194,15 @@ impl Game {
 
     /// Returns why parts of a loaded file are left out.
     fn left_out(&mut self, file: &str) -> Vec<Why> {
+        let notes = self.notes(file).into_iter();
+        notes.map(|left_out| left_out.why).collect()
+    }
+
+    fn notes(&mut self, file: &str) -> Vec<LeftOut> {
         let file = self.load(file);
         let patches = self.app.world().resource::<Assets<ScenePatch>>();
         let scene = patches.get(&file).and_then(LoadedScene::of);
-        let left_out = scene.map(|scene| scene.left_out().to_vec());
-        let left_out = left_out.into_iter().flatten();
-        left_out.map(|left_out| left_out.why).collect()
+        scene.map_or_else(Vec::new, |scene| scene.left_out().to_vec())
     }
 
     /// Loads a file that is refused, and returns why.

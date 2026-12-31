@@ -13,8 +13,8 @@ use bevy::ecs::entity::Entity;
 use bevy::reflect::{PartialReflect, TypeRegistry};
 use wrensmith_bsn::{Limits, PartKind, read_part};
 
-use crate::compile::{SourceThing, Text};
-use crate::left_out::{LeftOut, Why};
+use crate::compile::{Source, SourceThing, Text};
+use crate::left_out::{LeftOut, Notes, Why};
 use crate::loader::Sources;
 use crate::relation::Relation;
 use crate::size::{Size, TooLarge, check_depth};
@@ -29,7 +29,7 @@ pub(crate) struct Flat {
     marks: HashMap<(usize, Arc<str>), usize>,
     /// The files that were put together here, which is one for each use of a scene.
     files: usize,
-    pub(crate) left_out: Vec<LeftOut>,
+    pub(crate) left_out: Notes,
     /// The scenes in it that are not there.
     pub(crate) missing: Vec<AssetPath<'static>>,
     /// Nothing at all stands in its own file.
@@ -104,7 +104,7 @@ impl Flat {
             marks: HashMap::new(),
             files: 0,
             loads: files,
-            left_out: Vec::new(),
+            left_out: Notes::default(),
             missing: Vec::new(),
             is_blank: sources.get(path).is_some_and(|source| source.is_blank),
             no_loader,
@@ -115,14 +115,21 @@ impl Flat {
             sources,
             registry,
             depths: vec![1],
+            around: 0,
         };
         flattener.add(&mut flat, path, 0)?;
-        let left_out = sources.values().flat_map(|source| &source.left_out);
-        flat.left_out.extend(left_out.cloned());
+        let mut read: Vec<(String, &Source)> = sources
+            .iter()
+            .map(|(path, source)| (path.to_string(), source))
+            .collect();
+        read.sort_unstable_by(|(one, _), (other, _)| one.cmp(other));
+        for (_, source) in read {
+            flat.left_out.add_all(&source.left_out);
+        }
         let missing = sources.iter().filter(|(_, source)| source.is_missing);
         flat.missing = missing.map(|(path, _)| path.clone()).collect();
         flat.make_values(registry);
-        for left_out in &mut flat.left_out {
+        for left_out in &mut flat.left_out.list {
             left_out.file = flat.loads.as_written(&left_out.file);
         }
         Ok(flat)
@@ -131,12 +138,11 @@ impl Flat {
     /// Makes what can be made before the scene is spawned, and notes what does not fit.
     fn make_values(&mut self, registry: &TypeRegistry) {
         let mut things = std::mem::take(&mut self.things);
+        let mut left_out = std::mem::take(&mut self.left_out);
         // The things have no entities yet, and any one shows whether the rest fits.
         let nobody = |_: usize| Some(Entity::PLACEHOLDER);
         for component in things.iter_mut().flat_map(|thing| &mut thing.components) {
-            let mut left_out = Vec::new();
             let made = self.make(registry, component, &nobody, &mut left_out);
-            self.left_out.append(&mut left_out);
             let mut parts = component.layers.iter().flat_map(|layer| &layer.parts);
             // A `#` in a text only costs a little time.
             if let Some(made) = made
@@ -146,6 +152,7 @@ impl Flat {
             }
         }
         self.things = things;
+        self.left_out = left_out;
     }
 
     /// Returns the entities that a component points to, in the order of its text.
@@ -176,7 +183,7 @@ impl Flat {
         registry: &TypeRegistry,
         component: &FlatComponent,
         find: &dyn Fn(usize) -> Option<Entity>,
-        left_out: &mut Vec<LeftOut>,
+        left_out: &mut Notes,
     ) -> Option<Box<dyn PartialReflect>> {
         let kind = registry.get(component.kind)?;
         let mut made = None;
@@ -193,18 +200,22 @@ impl Flat {
                 let mut maker = Maker::new(registry, &self.loads, &find);
                 maker.no_loader = Some(&self.no_loader);
                 made = maker.component(kind, &[(path, fields)], made);
-                left_out.extend(maker.not_loaded.into_iter().map(|file| LeftOut {
-                    file: layer.path.clone(),
-                    line: *line,
-                    what: file,
-                    why: Why::NoLoader,
-                }));
-                left_out.extend(maker.misfits.into_iter().map(|misfit| LeftOut {
-                    file: layer.path.clone(),
-                    line: *line,
-                    what: what.clone(),
-                    why: Why::Value(misfit),
-                }));
+                let mut note = |what, why, times| {
+                    left_out.add(LeftOut {
+                        file: layer.path.clone(),
+                        line: *line,
+                        what,
+                        why,
+                        times,
+                    });
+                };
+                for file in maker.not_loaded {
+                    note(file, Why::NoLoader, 1);
+                }
+                for (misfit, times) in maker.misfits {
+                    note(what.clone(), Why::Value(misfit), times);
+                }
+                left_out.more = left_out.more.saturating_add(maker.more_misfits);
             }
         }
         made
@@ -216,6 +227,8 @@ struct Flattener<'a> {
     registry: &'a TypeRegistry,
     /// How deep each thing stands.
     depths: Vec<usize>,
+    /// The thing around several ones at the top of the first file, which stands in no file.
+    around: usize,
 }
 
 impl Flattener<'_> {
@@ -241,6 +254,9 @@ impl Flattener<'_> {
             && let Some(root) = flat.things.get_mut(root)
         {
             self.give_place(root, path, file);
+            if file == 0 {
+                self.around = 1;
+            }
         }
         let mut places: Vec<usize> = Vec::with_capacity(source.things.len());
         for thing in &source.things {
@@ -277,7 +293,7 @@ impl Flattener<'_> {
     fn goes_into(&mut self, flat: &mut Flat, owner: usize) -> Result<(), TooLarge> {
         let depth = self.depths.get(owner).copied().unwrap_or(1);
         let depth = depth.saturating_add(1);
-        check_depth(depth)?;
+        check_depth(depth.saturating_sub(self.around))?;
         self.depths.push(depth);
         flat.depth = flat.depth.max(depth);
         Ok(())

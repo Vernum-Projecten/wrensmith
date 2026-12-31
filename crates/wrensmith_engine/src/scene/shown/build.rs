@@ -7,6 +7,7 @@ use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
+use bevy::asset::io::AssetSourceId;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::name::Name;
@@ -99,7 +100,7 @@ impl<'a> Builder<'a> {
             return;
         };
         if let Err(limit) = shown.bring_base(world, self.document, &view) {
-            self.left_out.too_large = Some(limit);
+            self.left_out.add_limit(&view, limit);
         }
         if let Some(scene) = shown.scene_of(thing) {
             self.left_out.add_scene(scene);
@@ -121,7 +122,7 @@ impl<'a> Builder<'a> {
         let Some(view) = self.document.thing(thing) else {
             return;
         };
-        if shown.has_other_base(&view) {
+        if shown.has_other_base(&view, self.files) {
             return self.make_anew(world, shown, thing);
         }
         let kinds = keys.iter().filter_map(|key| {
@@ -199,6 +200,10 @@ impl<'a> Builder<'a> {
             let (path, fields) = match part {
                 PartKind::Component { path, fields } => (path, fields),
                 PartKind::Scene { file, .. } => {
+                    if let Err(why) = self.files.scene(&file, &AssetSourceId::Default) {
+                        self.left_out.misfits.insert(format!("`{file}`: {why}"));
+                        continue;
+                    }
                     if std::mem::replace(&mut has_scene, true) {
                         let misfit = format!("`{file}`: a thing can start from one scene only");
                         self.left_out.misfits.insert(misfit);
@@ -302,7 +307,7 @@ impl<'a> Builder<'a> {
         });
         let made = maker.component(kind, parts, start);
         shown.add_files(maker.files);
-        self.left_out.misfits.extend(maker.misfits);
+        self.left_out.misfits.extend(maker.misfits.into_keys());
         made
     }
 }

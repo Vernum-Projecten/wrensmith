@@ -16,7 +16,9 @@ use bevy::ecs::world::World;
 use bevy::reflect::{PartialReflect, TypeRegistry};
 use bevy::scene::ScenePatch;
 
+use crate::left_out::Notes;
 pub use crate::left_out::{LeftOut, Why};
+pub use crate::place::{Nowhere, forget_old_places};
 pub use crate::relation::know_relationships;
 pub use crate::size::{Size, check_depth};
 
@@ -72,7 +74,7 @@ impl LoadedScene {
     /// Returns what the files say and the scene does not have.
     #[must_use]
     pub fn left_out(&self) -> &[LeftOut] {
-        &self.0.left_out
+        &self.0.left_out.list
     }
 
     /// Returns the name of the first thing.
@@ -115,7 +117,7 @@ impl LoadedScene {
         let components = &self.0.things.first()?.components;
         let component = components.iter().find(|component| component.kind == kind)?;
         let find = |at: usize| inside.entities.get(at).copied().flatten();
-        let mut told_already = Vec::new();
+        let mut told_already = Notes::default();
         self.0.make(registry, component, &find, &mut told_already)
     }
 }

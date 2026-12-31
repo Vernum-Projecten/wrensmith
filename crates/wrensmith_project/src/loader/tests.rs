@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use semver::Version;
 use tempfile::TempDir;
 
-use super::{ByHand, LoaderSource, PLUGIN, Proposal, Wish, WriteProblem, propose};
+use super::{ByHand, LoaderSource, PLUGIN, Proposal, REPOSITORY, Wish, WriteProblem, propose};
 use crate::look::{Found, Game, look_at};
 use wrensmith_place::ProjectRoot;
 
@@ -369,20 +369,24 @@ fn a_manifest_is_the_same_after_both_ways() -> Outcome {
 
 #[test]
 fn a_library_with_another_name_is_found() -> Outcome {
-    let own = format!(
-        "{MANIFEST}\n[dependencies.my-scenes]\npackage = \"wrensmith_loader\"\nversion = \"1\"\n"
-    );
-    let room = Room::with(&own, &[("main.rs", MAIN)])?;
-    let proposal = room.propose(Wish::Add)?;
-    assert_eq!(proposal.changes.len(), 1, "the manifest has it already");
-    proposal.write(&room.root)?;
-    assert!(
-        room.read("src/main.rs")?
-            .contains(".add_plugins(my_scenes::BsnPlugin)")
-    );
-    assert_eq!(room.propose(Wish::Add)?, Proposal::default());
-    room.propose(Wish::Remove)?.write(&room.root)?;
-    assert_eq!(room.read("src/main.rs")?, MAIN);
-    assert!(!room.read("Cargo.toml")?.contains("wrensmith_loader"));
+    // The version of the person stays, also when the library comes from us.
+    let ours = format!("git = \"{REPOSITORY}\"\ntag = \"v0.0.1\"");
+    for from in ["version = \"1\"", &*ours] {
+        let own = format!(
+            "{MANIFEST}\n[dependencies.my-scenes]\npackage = \"wrensmith_loader\"\n{from}\n"
+        );
+        let room = Room::with(&own, &[("main.rs", MAIN)])?;
+        let proposal = room.propose(Wish::Add)?;
+        assert_eq!(proposal.changes.len(), 1, "the manifest has it already");
+        proposal.write(&room.root)?;
+        assert!(
+            room.read("src/main.rs")?
+                .contains(".add_plugins(my_scenes::BsnPlugin)")
+        );
+        assert_eq!(room.propose(Wish::Add)?, Proposal::default());
+        room.propose(Wish::Remove)?.write(&room.root)?;
+        assert_eq!(room.read("src/main.rs")?, MAIN);
+        assert!(!room.read("Cargo.toml")?.contains("wrensmith_loader"));
+    }
     Ok(())
 }

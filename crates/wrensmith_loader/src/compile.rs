@@ -6,13 +6,13 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use bevy::asset::{AssetPath, ParseAssetPathError};
+use bevy::asset::AssetPath;
 use bevy::ecs::name::Name;
 use bevy::ecs::reflect::ReflectComponent;
 use bevy::reflect::{TypeRegistration, TypeRegistry};
 use wrensmith_bsn::{Fields, Mistake, PartKind, Path, Thing, ValueKind};
 
-use crate::left_out::{LeftOut, Why};
+use crate::left_out::{LeftOut, Notes, Why};
 use crate::relation::Relation;
 use crate::size::Size;
 use crate::values::Files;
@@ -22,7 +22,7 @@ use crate::values::find_type;
 #[derive(Debug, Default)]
 pub(crate) struct Source {
     pub(crate) things: Vec<SourceThing>,
-    pub(crate) left_out: Vec<LeftOut>,
+    pub(crate) left_out: Notes,
     /// The file is not there, so nothing says when it comes.
     pub(crate) is_missing: bool,
     /// Nothing at all stands in the file.
@@ -42,12 +42,19 @@ pub(crate) struct SourceThing {
 }
 
 impl SourceThing {
-    /// Counts itself and its parts, with their text.
+    /// Counts itself, its names and its parts, with their text.
     pub(crate) fn size(&self) -> Size {
         let parts = self.components.iter().flat_map(|it| &it.parts);
-        parts.fold(Size { parts: 1, bytes: 0 }, |size, part| Size {
+        let texts = parts.map(|part| &part.text).chain(&self.marks);
+        // Every use of the thing gets a copy of its name.
+        let name = self.name.as_ref().map_or(0, |name| name.len());
+        let start = Size {
+            parts: 1,
+            bytes: name,
+        };
+        texts.fold(start, |size, text| Size {
             parts: size.parts.saturating_add(1),
-            bytes: size.bytes.saturating_add(part.text.len()),
+            bytes: size.bytes.saturating_add(text.len()),
         })
     }
 }
@@ -147,11 +154,6 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn path_of(&self, file: &str) -> Result<AssetPath<'static>, ParseAssetPathError> {
-        let path = AssetPath::try_parse(file)?;
-        Ok(self.files.whole(path.into_owned()))
-    }
-
     fn thing(&mut self, thing: &Thing<'_>, owner: Option<(usize, Relation)>) {
         let mut made = SourceThing {
             owner,
@@ -164,16 +166,9 @@ impl Reader<'_> {
                     made.marks.push(Arc::clone(&name));
                     made.name = Some(name);
                 }
-                PartKind::Scene { file, .. } => match self.path_of(file) {
+                PartKind::Scene { file, .. } => match self.files.scene(file, self.path.source()) {
                     Ok(_) if made.base.is_some() => {
                         self.leave_out(part.start, file, Why::SecondScene);
-                    }
-                    Ok(base) if base.label().is_some() => {
-                        self.leave_out(part.start, file, Why::PartOfAFile);
-                    }
-                    // Bevy refuses such a path when a game loads it, and has no check for a loader.
-                    Ok(base) if base.is_unapproved() || base.source() != self.path.source() => {
-                        self.leave_out(part.start, file, Why::Outside);
                     }
                     Ok(base) => {
                         made.base = Some(Base {
@@ -181,7 +176,7 @@ impl Reader<'_> {
                             line: self.lines.at(part.start),
                         });
                     }
-                    Err(_) => self.leave_out(part.start, file, Why::NoPath),
+                    Err(why) => self.leave_out(part.start, file, why),
                 },
                 PartKind::Component { path, fields } => {
                     let text = Text {
@@ -232,11 +227,12 @@ impl Reader<'_> {
     }
 
     fn leave_out(&mut self, at: usize, what: &str, why: Why) {
-        self.source.left_out.push(LeftOut {
+        self.source.left_out.add(LeftOut {
             file: self.path.clone(),
             line: self.lines.at(at),
             what: what.to_owned(),
             why,
+            times: 1,
         });
     }
 }

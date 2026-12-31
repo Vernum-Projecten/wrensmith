@@ -5,9 +5,11 @@
 
 use std::collections::BTreeSet;
 
+use wrensmith_bsn::PartKind;
 use wrensmith_link::message::{Reason, ReasonCode};
 use wrensmith_loader::TooLarge;
 use wrensmith_loader::host::{LoadedScene, Why};
+use wrensmith_scene::ThingView;
 
 use crate::trouble::Trouble;
 
@@ -25,8 +27,10 @@ pub(super) struct LeftOut {
     pub(super) relationships: BTreeSet<String>,
     /// The values that do not fit.
     pub(super) misfits: BTreeSet<String>,
-    /// The limit that other scenes go over.
-    pub(super) too_large: Option<TooLarge>,
+    /// The other scenes with which this one gets too deep.
+    too_deep: BTreeSet<String>,
+    /// Those with which it gets too large.
+    too_large: BTreeSet<String>,
 }
 
 impl LeftOut {
@@ -50,16 +54,24 @@ impl LeftOut {
         }
     }
 
+    /// Adds the other scene of a thing, which goes over a limit.
+    pub(super) fn add_limit(&mut self, thing: &ThingView<'_>, limit: TooLarge) {
+        let scenes = match limit {
+            TooLarge::Depth(_) => &mut self.too_deep,
+            _ => &mut self.too_large,
+        };
+        scenes.extend(thing.parts().filter_map(|part| match part.read()?.kind {
+            PartKind::Scene { file, .. } => Some(file.into_owned()),
+            _ => None,
+        }));
+    }
+
     /// Adds what was found, and returns what is new in it.
     pub(super) fn add(&mut self, found: Self) -> Self {
         fn add(known: &mut BTreeSet<String>, found: BTreeSet<String>) -> BTreeSet<String> {
             let new = found.into_iter().filter(|name| known.insert(name.clone()));
             new.collect()
         }
-        let too_large = found
-            .too_large
-            .filter(|limit| self.too_large != Some(*limit));
-        self.too_large = too_large.or(self.too_large);
         Self {
             unknown: add(&mut self.unknown, found.unknown),
             no_components: add(&mut self.no_components, found.no_components),
@@ -67,7 +79,8 @@ impl LeftOut {
             scenes: add(&mut self.scenes, found.scenes),
             relationships: add(&mut self.relationships, found.relationships),
             misfits: add(&mut self.misfits, found.misfits),
-            too_large,
+            too_deep: add(&mut self.too_deep, found.too_deep),
+            too_large: add(&mut self.too_large, found.too_large),
         }
     }
 
@@ -109,17 +122,17 @@ impl LeftOut {
             let text = format!("The view leaves out a value. {misfit}. It stays in the file.");
             Trouble::new(ReasonCode::ValueRefused, text).with(misfit)
         });
-        let too_large = self.too_large.map(|limit| {
-            let (code, most) = match limit {
-                TooLarge::Depth(most) => (ReasonCode::SceneTooDeep, most),
-                TooLarge::Bytes(most) => (ReasonCode::FileTooLarge, most >> 20),
-                TooLarge::Parts(most) => (ReasonCode::SceneTooLarge, most),
-                _ => (ReasonCode::SceneTooLarge, 0),
-            };
-            let text = format!(
-                "The view leaves out a scene in this scene: {limit}. The game cannot load that either."
-            );
-            Trouble::new(code, text).with(&most.to_string())
+        let too_deep = tell_names(ReasonCode::OtherSceneTooDeep, &self.too_deep, |names| {
+            format!(
+                "The view leaves out these other scenes: {names}. With them, too many things stand \
+                 inside each other, and the game cannot load this scene."
+            )
+        });
+        let too_large = tell_names(ReasonCode::OtherSceneTooLarge, &self.too_large, |names| {
+            format!(
+                "The view leaves out these other scenes: {names}. With them, this scene gets too \
+                 large, and the game cannot load it."
+            )
         });
         [
             unknown,
@@ -127,6 +140,7 @@ impl LeftOut {
             templates,
             scenes,
             relationships,
+            too_deep,
             too_large,
         ]
         .into_iter()

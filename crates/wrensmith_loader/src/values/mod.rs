@@ -16,7 +16,7 @@ mod types;
 mod write;
 
 use std::any::TypeId;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use bevy::asset::{AssetPath, ReflectHandle, UntypedAssetId, UntypedHandle};
@@ -42,6 +42,9 @@ pub use write::write;
 /// The most signs of a value in a message.
 const MOST_SIGNS: usize = 60;
 
+/// The most different misfits that one component keeps. Nobody reads more.
+const MOST_MISFITS: usize = 1000;
+
 /// Why a value is left out, for the user.
 pub type Misfit = String;
 
@@ -53,8 +56,10 @@ pub struct Maker<'a> {
     find: &'a dyn Fn(&str) -> Option<Entity>,
     /// The files that the values name.
     pub files: HashSet<UntypedAssetId>,
-    /// The values that did not fit.
-    pub misfits: Vec<Misfit>,
+    /// The values that did not fit, each with how often that was.
+    pub misfits: BTreeMap<Misfit, usize>,
+    /// How many others did not fit.
+    pub(crate) more_misfits: usize,
     /// The kinds of files that nothing in this program loads. Without its plugins, a type of Bevy is
     /// there and its files are not, and Bevy panics when it is asked for one.
     pub(crate) no_loader: Option<&'a HashSet<TypeId>>,
@@ -85,7 +90,8 @@ impl<'a> Maker<'a> {
             loads,
             find,
             files: HashSet::new(),
-            misfits: Vec::new(),
+            misfits: BTreeMap::new(),
+            more_misfits: 0,
             no_loader: None,
             not_loaded: Vec::new(),
             way: Vec::new(),
@@ -136,7 +142,16 @@ impl<'a> Maker<'a> {
     /// Notes that the value at the way of now is left out.
     fn note(&mut self, misfit: &str) {
         let way = self.way.join(".");
-        self.misfits.push(format!("`{way}`: {misfit}"));
+        let misfit = format!("`{way}`: {misfit}");
+        let has_room = self.misfits.len() < MOST_MISFITS;
+        let times = if let Some(times) = self.misfits.get_mut(&misfit) {
+            times
+        } else if has_room {
+            self.misfits.entry(misfit).or_default()
+        } else {
+            &mut self.more_misfits
+        };
+        *times = times.saturating_add(1);
     }
 
     /// Writes a value over one that is there. A value inside it that does not fit is noted and

@@ -50,25 +50,37 @@ has no date.
 | Another scene that is missing | The log says so, and the thing is there without it |
 | A path that leads out of the assets, to another source of files, or to a part of a file with `#` | The other scene is left out, and the log says so. Bevy has no such check for a loader, so it is ours |
 | A scene inside itself, or 64 scenes in a row | The file is refused |
-| Too much with the scenes in it: 1,000,000 things and parts, 64 MiB of text, or more than 256 things inside each other | The file is refused. The text counts for each use of a file, because each use makes its own values |
+| Too much with the scenes in it: 1,000,000 things and parts, 64 MiB of text, or more than 256 things inside each other | The file is refused. Names and texts count for each use of a file, because each use has its own |
+| The same mistake many times | The log says it once, with how often it is there. It names up to 1,000 different ones, and how many more there are |
 | Several things at the top | They stand in one thing that the game spawns, with a place |
 | A part of Bevy that the program runs without | It is left out. That is a note in the log and no error, because the server of a game uses the same scenes |
 | `ChildOf(#Door)` as a component | It is left out, as in the view. It could make a circle, and Bevy follows a circle for ever |
-| A changed file, when Bevy watches the files | Only what is different in the file is made again. What the game added or changed itself stays, and so does what Rust code put over the file |
+| A changed file, when Bevy watches the files | What changed in the file comes from the file. Everything else stays as the game has it, and so does what Rust code put over the file |
 | A changed file with nothing in it | What is there stays. Many programs empty a file before they write it |
 | A missing scene in a scene that comes later | It shows, when Bevy watches the files |
 
 ### What hot reload keeps
 
+**One rule says who wins. What changed in the file comes from the file, also when the game changed or added it
+in the meantime. What is the same in the file stays as the game has it.** What Rust code put over a file when it
+was spawned stays for good, because it would also win at a new start.
+
 A thing stays the same thing while its name and what it is in stay the same. Of several with one name, their
 order decides. With another name it is a new thing, and what the game changed on it goes. The same happens to
 the things at the top when a file with one of them gets a second one.
 
-On a thing that stays, a component is written again when its text in the file is different, and then what the game
-changed in that component goes. One that points to another thing is also written again when that is a new thing.
-A component that Rust code puts over a file, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, stays as the code has
-it. The library sees which components were written after its own. One that the thing has already when the file
-gets it for the first time stays as well, unless it only came because another component needs it.
+On a thing that stays, this means:
+
+- A component is written again when its text in the file is different, and then what the game changed in it goes.
+  One that points to another thing is also written again when that is a new thing. The name follows the same rule.
+- A component that comes in the file goes over one that the game has put there.
+- Bevy gives a thing what a component needs, such as a `GlobalTransform` for a `Transform`. That belongs to the
+  first component of the file that brings it. When this one goes, it goes too, or it comes anew from the next one
+  that needs it. So a thing has the same components as after a new start.
+- What Rust code puts over a file, as in `bsn! { :"tree.bsn" Size { x: 2.0 } }`, is found when Bevy says that the
+  scene is ready. What comes after that moment is the game. A component that only came because one in the code
+  needs it is no word of the code, so the file can still set it.
+- When a `Transform` goes, what is in the thing stands where a new start has it.
 
 The things in a list stand in the order of the file, before those that the game added. That also counts for a
 relationship of the game, when its list can be read and the side that points can be copied. Otherwise a new

@@ -3,9 +3,12 @@
 
 use std::any::TypeId;
 use std::fmt;
+use std::path::Path;
 
 use bevy::asset::io::AssetSourceId;
 use bevy::asset::{AssetPath, AssetServer, UntypedHandle};
+
+use crate::left_out::Why;
 
 /// Lets Bevy load the files that a scene names.
 #[derive(Clone)]
@@ -54,6 +57,31 @@ impl Files {
         } else {
             path
         }
+    }
+
+    /// Returns the path of another scene, as a scene in one of these files names it.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the path is left out.
+    pub fn scene(&self, file: &str, from: &AssetSourceId<'_>) -> Result<AssetPath<'static>, Why> {
+        let path = AssetPath::try_parse(file).map_err(|_problem| Why::NoPath)?;
+        if path.label().is_some() {
+            return Err(Why::PartOfAFile);
+        }
+        let is_elsewhere = match (&self.source, path.source()) {
+            // A game knows nothing of the source that an editor has for its files.
+            (AssetSourceId::Name(_), AssetSourceId::Name(_)) => true,
+            (AssetSourceId::Name(_), AssetSourceId::Default) => false,
+            (AssetSourceId::Default, source) => source != from,
+        };
+        // Bevy refuses such a path when a game loads it, and has no check for a loader.
+        if is_elsewhere || path.is_unapproved() {
+            return Err(Why::Outside);
+        }
+        // `a/../b.bsn` and `b.bsn` are one file.
+        let path = AssetPath::from_path(Path::new("")).resolve(&path);
+        Ok(self.whole(path))
     }
 
     /// Asks for a file of this kind.

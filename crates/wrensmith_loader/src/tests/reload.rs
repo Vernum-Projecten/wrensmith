@@ -4,6 +4,7 @@
 //! What stays and what changes when a file is read again.
 
 use super::*;
+use crate::build::FileThing;
 
 #[test]
 fn a_changed_file_shows_and_the_game_keeps_what_is_its_own() -> Answer {
@@ -115,7 +116,7 @@ fn a_file_that_is_swapped_shows() -> Answer {
 #[derive(Clone, Component, Debug, Default, PartialEq, Reflect)]
 #[reflect(Component, Default)]
 #[require(House { rooms: 4, height: 0.0, owner: None }, Lamp)]
-struct Village;
+pub(super) struct Village;
 
 const VILLAGE: &str = "wrensmith_loader::tests::reload::Village";
 
@@ -279,5 +280,176 @@ fn a_scene_in_a_scene_that_was_missing_shows_when_it_comes() -> Answer {
     let added = AssetSourceEvent::AddedAsset("late.bsn".into());
     files.changed.send_blocking(added)?;
     game.until(|world| world.get::<Lamp>(under).is_some())?;
+    Ok(())
+}
+
+/// Changes the file, and waits until the thing at its top is the one of that file.
+fn save(game: &mut Game, top: Entity, text: &str) -> Answer {
+    let old = Arc::clone(&game.app.world().get::<FileThing>(top).ok_or("a file")?.flat);
+    game.change("a.bsn", &scene(text), |world| {
+        let shown = world.get::<FileThing>(top);
+        shown.is_some_and(|shown| !Arc::ptr_eq(&old, &shown.flat))
+    })
+}
+
+fn rooms(game: &mut Game, thing: Entity) -> Result<u32, String> {
+    Ok(house(game, thing)?.rooms)
+}
+
+/// A bullet or an enemy that moves, and somebody who changes where it starts.
+#[test]
+fn what_changed_in_the_file_wins_over_what_the_game_did() -> Answer {
+    for inside in ["", "CHILDREN [ #In ]"] {
+        let text = |rooms: u32| format!("#Top HOUSE {{ rooms: {rooms} }} {inside}");
+        let mut game = Game::new(&[("a.bsn", &scene(&text(1)))])?;
+        let top = game.spawn("a.bsn")?;
+        for now in [2, 3, 5] {
+            game.app.update();
+            let world = game.app.world_mut();
+            world.get_mut::<House>(top).ok_or("a house")?.rooms = 40;
+            world.entity_mut(top).insert(Name::new("Other"));
+            save(&mut game, top, &format!("{} LAMP", text(now)))?;
+            assert_eq!(rooms(&mut game, top)?, now, "{inside}");
+            let name = game.get::<Name>(top).ok_or("a name")?;
+            assert_eq!(name.as_str(), "Other", "the file says nothing new about it");
+        }
+        save(&mut game, top, &text(5).replace("#Top", "#New"))?;
+        assert_eq!(game.get::<Name>(top).ok_or("a name")?.as_str(), "New");
+    }
+    Ok(())
+}
+
+/// It does not matter whether the value points to a thing, or where the thing stands.
+#[test]
+fn a_part_that_comes_in_the_file_wins_over_the_one_of_the_game() -> Answer {
+    for owner in ["", ", owner: Some(#Top)"] {
+        let mut game = Game::new(&[("a.bsn", &scene("#Top CHILDREN [ #In ]"))])?;
+        let top = game.spawn("a.bsn")?;
+        let inside = game.named("In");
+        for thing in [top, inside] {
+            let own = House {
+                rooms: 7,
+                ..House::default()
+            };
+            game.app.world_mut().entity_mut(thing).insert(own);
+        }
+        let part = format!("HOUSE {{ rooms: 1{owner} }}");
+        save(
+            &mut game,
+            top,
+            &format!("#Top {part} CHILDREN [ #In {part} ]"),
+        )?;
+        assert_eq!(rooms(&mut game, top)?, 1, "{owner}");
+        assert_eq!(rooms(&mut game, inside)?, 1, "{owner}");
+    }
+    Ok(())
+}
+
+/// A component that needs another one can bring it with a value that is not the default of its type.
+#[test]
+fn a_part_that_another_one_brought_takes_the_value_of_the_file() -> Answer {
+    // Once the file needs it, and once the code around the file.
+    for by_code in [false, true] {
+        let file = if by_code { "#Top" } else { VILLAGE };
+        for owner in ["", ", owner: Some(#In)"] {
+            let text = |part: &str| scene(&format!("{file} {part} CHILDREN [ #In ]"));
+            let mut game = Game::new(&[("a.bsn", &text(""))])?;
+            game.app.register_type::<Village>();
+            let spawn = |game: &mut Game| -> Result<Entity, String> {
+                if !by_code {
+                    return game.spawn("a.bsn");
+                }
+                let scene = bsn! { :"a.bsn" Village };
+                let top = game.app.world_mut().queue_spawn_scene(scene).id();
+                game.until(|world| world.resource::<Told>().0.contains(&top))?;
+                Ok(top)
+            };
+            let top = spawn(&mut game)?;
+            assert_eq!(rooms(&mut game, top)?, 4);
+            for now in [2, 3] {
+                save(
+                    &mut game,
+                    top,
+                    &text(&format!("HOUSE {{ rooms: {now}{owner} }}")),
+                )?;
+                assert_eq!(rooms(&mut game, top)?, now, "{by_code} {owner}");
+            }
+            save(&mut game, top, &text(""))?;
+            assert_eq!(rooms(&mut game, top)?, 4, "{by_code} {owner}");
+        }
+    }
+    Ok(())
+}
+
+/// The code can say what one of its components would bring too, and then that is its word.
+#[test]
+fn what_the_code_says_beside_a_part_that_brings_it_stays() -> Answer {
+    let mut game = Game::new(&[("a.bsn", "#Top")])?;
+    game.app.register_type::<Village>();
+    let scene = bsn! { :"a.bsn" #Own Village House { rooms: 9 } };
+    let top = game.app.world_mut().queue_spawn_scene(scene).id();
+    game.until(|world| world.resource::<Told>().0.contains(&top))?;
+    save(&mut game, top, "#New HOUSE { rooms: 2 }")?;
+    assert_eq!(rooms(&mut game, top)?, 9);
+    assert_eq!(game.named("Own"), top);
+    Ok(())
+}
+
+#[test]
+fn what_a_part_brought_goes_with_it() -> Answer {
+    let mut game = Game::new(&[("a.bsn", &scene(&format!("#Top {VILLAGE}")))])?;
+    game.app.register_type::<Village>();
+    let top = game.spawn("a.bsn")?;
+    game.app
+        .world_mut()
+        .entity_mut(top)
+        .insert(Sign("game".to_owned()));
+    assert_eq!(game.get::<Lamp>(top), Some(Lamp));
+    save(&mut game, top, "#Top HOUSE { rooms: 2 }")?;
+    assert_eq!(game.get::<Lamp>(top), None);
+    assert_eq!(rooms(&mut game, top)?, 2);
+    save(
+        &mut game,
+        top,
+        &format!("#Top HOUSE {{ rooms: 2 }} {VILLAGE}"),
+    )?;
+    save(&mut game, top, &format!("#Top {VILLAGE}"))?;
+    assert_eq!(rooms(&mut game, top)?, 4);
+    save(&mut game, top, "#Top")?;
+    assert_eq!(game.get::<House>(top), None);
+    assert_eq!(game.get::<Lamp>(top), None);
+    assert_eq!(game.get::<Sign>(top), Some(Sign("game".to_owned())));
+    Ok(())
+}
+
+/// Bevy works out no place for what stands in a thing without one.
+#[test]
+fn a_place_that_goes_and_comes_back_moves_what_is_in_it() -> Answer {
+    let place = |x: u8| format!("PLACE {{ translation: glam::Vec3 {{ x: {x}.0 }} }}");
+    let text = |first: &str| {
+        let inside = format!("#Middle PLACE CHILDREN [ #In {} ]", place(1));
+        format!("#Top {first} CHILDREN [ {inside} ]")
+    };
+    let nothing = || (String::new(), 0.0);
+    let steps = [
+        (place(4), 5.0),
+        nothing(),
+        (place(0), 1.0),
+        nothing(),
+        (place(2), 3.0),
+    ];
+    for start in 0..2 {
+        let mut game = Game::new(&[("a.bsn", &scene(&text(&steps[start].0)))])?;
+        let top = game.spawn("a.bsn")?;
+        let inside = game.named("In");
+        for (first, x) in &steps[start + 1..] {
+            // Bevy worked out the places from before.
+            (0..3).for_each(|_| game.app.update());
+            save(&mut game, top, &text(first))?;
+            game.app.update();
+            let stands = game.get::<GlobalTransform>(inside).ok_or("a place")?;
+            assert_eq!(stands.translation().x, *x, "{first}");
+        }
+    }
     Ok(())
 }

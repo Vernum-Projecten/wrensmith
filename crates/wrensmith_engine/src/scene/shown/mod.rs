@@ -39,7 +39,7 @@ use base::Base;
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
-use wrensmith_loader::host::{Size, know_relationships};
+use wrensmith_loader::host::{Size, forget_old_places, know_relationships};
 use wrensmith_loader::values::{file_path, texts_in};
 
 /// Lets go of models that come too late.
@@ -167,6 +167,8 @@ pub(super) fn make_again(
         }
         builder.left_out
     };
+    let changed = things.iter().filter_map(|thing| shown.things.get(thing));
+    forget_old_places(world, changed.copied());
     tell(world, path, &mut shown, left_out);
     world.insert_resource(shown);
 }
@@ -246,11 +248,20 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         for (thing, keys) in shown.names.pointers_to_follow(document, changes) {
             builder.make_again(world, &mut shown, thing, &keys);
         }
+        if !changes.moved.is_empty() {
+            for thing in shown.with_other_depth(world, document) {
+                builder.make_anew(world, &mut shown, thing);
+            }
+        }
         builder.left_out
     };
     place::remove(world, &mut shown, &changes.removed);
     let edited = changes.parts.iter().map(|part| &part.thing);
-    place::forget_old_places(world, &shown, changes.moved.iter().chain(edited));
+    let touched = changes.added.iter().chain(&changes.moved).chain(edited);
+    forget_old_places(
+        world,
+        touched.filter_map(|thing| shown.things.get(thing).copied()),
+    );
     tell(world, path, &mut shown, left_out);
     world.insert_resource(shown);
 }

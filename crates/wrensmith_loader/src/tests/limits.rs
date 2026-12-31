@@ -77,6 +77,16 @@ fn a_scene_in_a_scene_is_a_file_of_the_game() -> Answer {
     Ok(())
 }
 
+#[test]
+fn a_way_around_a_folder_leads_to_the_same_file() -> Answer {
+    let top = "a/../tree.bsn";
+    let mut game = Game::new(&[("a.bsn", &format!(":\"{top}\"")), ("tree.bsn", "#Tree")])?;
+    let _: Entity = game.spawn("a.bsn")?;
+    assert_eq!(game.left_out("a.bsn"), []);
+    assert!(named(game.app.world_mut(), "Tree").is_some());
+    Ok(())
+}
+
 /// Each file is small and has few brackets. Bevy calls itself for each thing in a thing, and ends the
 /// program when that goes too deep.
 #[test]
@@ -118,5 +128,72 @@ fn a_long_text_counts_for_each_use() -> Answer {
     let files = [("a.bsn".to_owned(), many), ("sign.bsn".to_owned(), text)];
     let why = refused(&files, "a.bsn")?;
     assert!(why.contains("Bytes("), "{why}");
+    // Every thing gets a copy of its name.
+    for name in [
+        format!("#{long}"),
+        format!("bevy_ecs::name::Name(\"{long}\")"),
+    ] {
+        let many = vec![":\"sign.bsn\""; 1000].join(" -- ");
+        let files = [("a.bsn".to_owned(), many), ("sign.bsn".to_owned(), name)];
+        let why = refused(&files, "a.bsn")?;
+        assert!(why.contains("Bytes("), "{why}");
+    }
+    Ok(())
+}
+
+/// Every use remembers each name that something can point to.
+#[test]
+fn many_names_of_one_thing_count_for_each_use() -> Answer {
+    let many = vec![":\"names.bsn\""; 1001].join(" -- ");
+    let names = "#A ".repeat(1000);
+    let files = [("a.bsn".to_owned(), many), ("names.bsn".to_owned(), names)];
+    let why = refused(&files, "a.bsn")?;
+    assert!(why.contains("Parts("), "{why}");
+    Ok(())
+}
+
+/// A short file that is used often can say the same wrong thing millions of times.
+#[test]
+fn a_fault_is_told_once_with_how_often_it_is_there() -> Answer {
+    let sign = |fields: &str| scene(&format!("HOUSE {{ {fields} }}"));
+    let many = vec![":\"b.bsn\""; 20].join(" -- ");
+    let same = "a: 1, ".repeat(500);
+    let mut game = Game::new(&[("a.bsn", &many), ("b.bsn", &sign(&same))])?;
+    let _: Entity = game.spawn("a.bsn")?;
+    let notes = game.notes("a.bsn");
+    let [note] = &notes[..] else {
+        return Err(format!("{} notes", notes.len()).into());
+    };
+    assert_eq!(note.times, 10_000);
+    assert!(note.to_string().ends_with("(10000 times)"), "{note}");
+    // Nobody reads thousands of different ones.
+    let others: Vec<String> = (0..5000).map(|at| format!("a{at}: 1")).collect();
+    let mut game = Game::new(&[("a.bsn", &many), ("b.bsn", &sign(&others.join(", ")))])?;
+    let _: Entity = game.spawn("a.bsn")?;
+    assert_eq!(game.notes("a.bsn").len(), 1000);
+    Ok(())
+}
+
+/// The thing that a game makes around several ones stands in no file.
+#[test]
+fn several_things_at_the_top_may_be_as_deep_as_one() -> Answer {
+    let deep = |count: usize| {
+        let text = (0..count).fold("#Leaf".to_owned(), |text, _| format!("CHILDREN [ {text} ]"));
+        scene(&text)
+    };
+    for (start, count, is_loaded) in [
+        ("", 255, true),
+        ("#A -- ", 255, true),
+        ("", 256, false),
+        ("#A -- ", 256, false),
+    ] {
+        let files = [("a.bsn".to_owned(), format!("{start}{}", deep(count)))];
+        if is_loaded {
+            let _: Entity = Game::new(&[("a.bsn", &files[0].1)])?.spawn("a.bsn")?;
+        } else {
+            let why = refused(&files, "a.bsn")?;
+            assert!(why.contains("Depth(256)"), "{why}");
+        }
+    }
     Ok(())
 }

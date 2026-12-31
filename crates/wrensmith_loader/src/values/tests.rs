@@ -150,7 +150,7 @@ fn make<T: FromReflect>(app: &App, parts: &[&str]) -> (Option<T>, Vec<String>) {
     let (kind, _) = find_type(&registry, &name).expect("a known type");
     let made = maker.component(kind, &parts, None);
     let made = made.map(|made| T::from_reflect(&*made).expect("the type itself"));
-    (made, maker.misfits)
+    (made, maker.misfits.into_keys().collect())
 }
 
 fn every(app: &App, fields: &str) -> Every {

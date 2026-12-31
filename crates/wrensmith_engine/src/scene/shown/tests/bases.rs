@@ -226,7 +226,7 @@ fn node(world: &World, thing: Entity) -> Node {
         TypeId::of::<Children>(),
         TypeId::of::<ChildOf>(),
         TypeId::of::<Link>(),
-        TypeId::of::<super::super::place::Nowhere>(),
+        TypeId::of::<wrensmith_loader::host::Nowhere>(),
     ];
     let registry = world.resource::<AppTypeRegistry>().read();
     let entity = world.entity(thing);
@@ -260,6 +260,10 @@ CHILDREN [
     #Nest Transform :\"nest.bsn\"
 ]";
 const NEST: &str = "#Egg Transform { translation: glam::Vec3 { z: 1.0 } } -- #Feather";
+/// Nothing around its things has a place.
+const BARE: &str = "CHILDREN [
+    #Q Transform { translation: glam::Vec3 { x: 1.0 } } CHILDREN [ #R Transform ] -- :\"nest.bsn\"
+]";
 const WOOD: &str = "#Wood Transform Visibility
 CHILDREN [
     :\"tree.bsn\" #Oak Transform { translation: glam::Vec3 { x: 1.0 } }
@@ -428,7 +432,7 @@ fn scenes_in_scenes_cannot_fill_the_memory() -> Outcome {
     let told = both.reasons();
     assert!(
         told.iter()
-            .any(|(code, _)| *code == ReasonCode::SceneTooLarge),
+            .any(|(code, _)| *code == ReasonCode::OtherSceneTooLarge),
         "{told:?}"
     );
     Ok(())
@@ -528,6 +532,51 @@ fn what_a_base_brought_goes_with_it() -> Outcome {
     Ok(())
 }
 
+/// The view shows only what a game takes.
+#[test]
+fn another_scene_is_found_as_in_the_game() -> Outcome {
+    let folder = tempfile::tempdir()?;
+    let whole_path = folder.path().join("tree.bsn");
+    let whole_path = whole_path.to_string_lossy().replace('\\', "/");
+    for (path, is_there) in [
+        ("tree.bsn", true),
+        ("a/../tree.bsn", true),
+        ("./tree.bsn", true),
+        ("../assets/tree.bsn", false),
+        (&*whole_path, false),
+        ("project-0://tree.bsn", false),
+        ("project-1://tree.bsn", false),
+        ("tree.bsn#Part", false),
+    ] {
+        let text = format!("#Top -- #Uses :\"{path}\"");
+        let both = Both::new(&[("a.bsn", &text), ("tree.bsn", "#Tree CHILDREN [ #Leaf ]")])?;
+        both.check()?;
+        assert_eq!(
+            both.view()[1].children.len(),
+            usize::from(is_there),
+            "{path}"
+        );
+        assert_eq!(both.reasons().is_empty(), is_there, "{path}");
+    }
+    Ok(())
+}
+
+/// Until the other scene is read, what is in its thing stands nowhere.
+#[test]
+fn a_place_that_comes_with_another_scene_counts_for_everything_inside() -> Outcome {
+    let place = "Transform { translation: glam::Vec3 { x: 4.0 } }";
+    let inside = format!("#Middle Transform CHILDREN [ #In {place} ]");
+    let text = format!("#Top :\"nest.bsn\" CHILDREN [ {inside} ]");
+    let both = Both::new(&[("a.bsn", &text), ("nest.bsn", "#Nest Transform")])?;
+    both.check()?;
+    let stands = both
+        .view
+        .world()
+        .get::<GlobalTransform>(named_entity(&both, "In"));
+    assert_eq!(stands.ok_or("a place")?.translation().x, 4.0);
+    Ok(())
+}
+
 /// Bevy follows a circle for ever.
 #[test]
 fn a_base_cannot_put_its_thing_into_another_one() -> Outcome {
@@ -551,8 +600,40 @@ fn a_scene_that_gets_too_deep_with_another_one_is_left_out() -> Outcome {
         let (outer, inner) = (deep(":\"b.bsn\"", count), deep("#Leaf", 100));
         let both = Both::new(&[("a.bsn", &outer), ("b.bsn", &inner)])?;
         let mut told = both.reasons().into_iter();
-        let is_there = told.any(|(code, _)| code == ReasonCode::SceneTooDeep);
+        let is_there = told.any(|(code, _)| code == ReasonCode::OtherSceneTooDeep);
         assert_eq!(is_there, is_told, "{count}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_thing_that_moves_too_deep_loses_its_other_scene_until_it_comes_back() -> Outcome {
+    let deep =
+        |inside: &str| (0..200).fold(inside.to_owned(), |text, _| format!("CHILDREN [ {text} ]"));
+    let (outer, inner) = (deep("#Bottom"), deep("#Leaf"));
+    let text = format!("#Uses :\"b.bsn\" -- {outer}");
+    let mut both = Both::new(&[("a.bsn", &text), ("b.bsn", &inner)])?;
+    let (uses, bottom) = (named(&both.view, "Uses"), named(&both.view, "Bottom"));
+    let is_shown = |both: &Both| {
+        let shown = both.view.world().resource::<ShownScene>();
+        shown.scene_of(uses).is_some()
+    };
+    assert!(is_shown(&both));
+    let bottom = Holder::Thing {
+        thing: bottom,
+        relationship: CHILDREN.to_owned(),
+    };
+    for (place, is_there) in [
+        (Place::FirstIn(bottom), false),
+        (Place::LastIn(Holder::Top), true),
+    ] {
+        both.run(Edit::Move {
+            things: vec![uses],
+            place,
+        })?;
+        assert_eq!(is_shown(&both), is_there);
+        let told = (ReasonCode::OtherSceneTooDeep, vec!["b.bsn".to_owned()]);
+        assert!(both.reasons().contains(&told));
     }
     Ok(())
 }
@@ -575,7 +656,10 @@ fn random_thing(depth: u32) -> BoxedStrategy<String> {
     ]);
     let own = prop::collection::vec(part, 0..5);
     // Something has to stand there.
-    let own = own.prop_map(|parts| format!("{} Transform", parts.join(" ")));
+    let own = own.prop_map(|parts| match &parts[..] {
+        [] => "#E".to_owned(),
+        parts => parts.join(" "),
+    });
     if depth == 0 {
         return own.boxed();
     }
@@ -595,7 +679,30 @@ const fn brings_no_model(edit: &Random) -> bool {
 
 fn random_scene() -> impl Strategy<Value = String> {
     let things = prop::collection::vec(random_thing(2), 1..3);
-    things.prop_map(|things| format!("#First -- {}", things.join(" -- ")))
+    things.prop_map(|things| things.join(" -- "))
+}
+
+/// Gives a thing another scene, or takes that away. Nothing happens to a scene without things.
+fn change_base(app: &mut App, thing: prop::sample::Index, file: usize) {
+    let all = things(app);
+    if all.is_empty() {
+        return;
+    }
+    let thing = *thing.get(&all);
+    let key = scene(app).document().thing(thing).and_then(|thing| {
+        let mut parts = thing.parts();
+        let part = parts.find(|part| part.text().raw().starts_with(':'));
+        part.map(|part| part.key().into_raw())
+    });
+    let things = vec![thing];
+    let part = [":\"tree.bsn\"", ":\"nest.bsn\"", ":\"bare.bsn\""][file].to_owned();
+    run(
+        app,
+        match key {
+            Some(part) => Edit::RemovePart { things, part },
+            None => Edit::AddPart { things, part },
+        },
+    );
 }
 
 proptest! {
@@ -613,11 +720,19 @@ proptest! {
     #[test]
     fn any_scene_is_the_same_as_in_a_game_after_any_edits(
         text in random_scene(),
-        edits in prop::collection::vec(any_edit().prop_filter("a model", brings_no_model), 1..8),
+        edits in prop::collection::vec(
+            (any_edit().prop_filter("a model", brings_no_model), any::<prop::sample::Index>(), 0..9_usize),
+            1..8,
+        ),
     ) {
-        let mut both = Both::new(&[("a.bsn", &text), ("tree.bsn", TREE), ("nest.bsn", NEST)]).unwrap();
-        for edit in &edits {
-            does(&mut both.view, edit);
+        let files = [("a.bsn", &*text), ("tree.bsn", TREE), ("nest.bsn", NEST), ("bare.bsn", BARE)];
+        let mut both = Both::new(&files).unwrap();
+        for (edit, thing, base) in &edits {
+            if *base < 3 {
+                change_base(&mut both.view, *thing, *base);
+            } else {
+                does(&mut both.view, edit);
+            }
             both.rest().unwrap();
         }
         // An empty file shows nothing in a game, so there is nothing to compare.

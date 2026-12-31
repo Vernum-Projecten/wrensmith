@@ -21,7 +21,7 @@ use wrensmith_bsn::Mistake;
 use crate::build::FileScene;
 use crate::compile::{Base, Source};
 use crate::flat::Flat;
-use crate::left_out::{LeftOut, Why};
+use crate::left_out::{LeftOut, Notes, Why};
 use crate::size::TooLarge;
 use crate::values::Files;
 
@@ -41,6 +41,7 @@ impl BsnLoader {
     /// Also makes the things in a list whose type is unknown, and lets them belong to nothing.
     ///
     /// An editor does not have the types of the game, and shows as much as it can.
+    #[doc(hidden)]
     #[must_use]
     pub const fn keep_unknown_lists(mut self) -> Self {
         self.keeps_unknown_lists = true;
@@ -51,6 +52,7 @@ impl BsnLoader {
     ///
     /// In a game it is one of the usual files, as everywhere in Bevy. An editor gives each project a source of
     /// its own.
+    #[doc(hidden)]
     #[must_use]
     pub const fn stay_in_the_source(mut self) -> Self {
         self.stays_in_the_source = true;
@@ -145,10 +147,17 @@ impl AssetLoader for BsnLoader {
 ///
 /// The server of a game can be built without the parts of Bevy that draw, and uses the same scenes.
 /// So a part of Bevy that is not there is no mistake.
-fn tell(path: &AssetPath<'_>, left_out: &[LeftOut]) {
-    let (of_bevy, others): (Vec<_>, Vec<_>) = left_out.iter().partition(|it| it.is_part_of_bevy());
+fn tell(path: &AssetPath<'_>, left_out: &Notes) {
+    let notes = left_out.list.iter();
+    let (of_bevy, others): (Vec<_>, Vec<_>) = notes.partition(|it| it.is_part_of_bevy());
     for left_out in others {
         error!("{left_out}");
+    }
+    if left_out.more > 0 {
+        error!(
+            "{path}: {} more parts or values are left out",
+            left_out.more
+        );
     }
     let names: BTreeSet<&str> = of_bevy.iter().map(|it| &*it.what).collect();
     if !names.is_empty() {
@@ -184,9 +193,12 @@ impl BsnLoader {
                     line,
                     what: self.files_of(&base).as_written(&base).to_string(),
                     why: Why::Scene(problem),
+                    times: 1,
                 };
+                let mut notes = Notes::default();
+                notes.add(left_out);
                 Source {
-                    left_out: vec![left_out],
+                    left_out: notes,
                     is_missing,
                     ..Source::default()
                 }

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::HashMap;
 use std::fmt;
 
 use bevy::asset::AssetPath;
@@ -16,6 +17,45 @@ pub struct LeftOut {
     pub what: String,
     /// The reason.
     pub why: Why,
+    /// How often that is so. A scene that is used often says it each time.
+    pub times: usize,
+}
+
+/// The most different notes that a scene keeps. Nobody reads more, and each one takes memory.
+const MOST: usize = 1000;
+
+/// What is left out of a scene, each fault once.
+#[derive(Debug, Default)]
+pub(crate) struct Notes {
+    pub(crate) list: Vec<LeftOut>,
+    places: HashMap<(AssetPath<'static>, usize, String, Why), usize>,
+    /// How many others there are.
+    pub(crate) more: usize,
+}
+
+impl Notes {
+    pub(crate) fn add(&mut self, note: LeftOut) {
+        let key = (
+            note.file.clone(),
+            note.line,
+            note.what.clone(),
+            note.why.clone(),
+        );
+        let place = self.places.get(&key).copied();
+        if let Some(known) = place.and_then(|place| self.list.get_mut(place)) {
+            known.times = known.times.saturating_add(note.times);
+        } else if self.list.len() < MOST {
+            self.places.insert(key, self.list.len());
+            self.list.push(note);
+        } else {
+            self.more = self.more.saturating_add(note.times);
+        }
+    }
+
+    pub(crate) fn add_all(&mut self, notes: &Self) {
+        notes.list.iter().cloned().for_each(|note| self.add(note));
+        self.more = self.more.saturating_add(notes.more);
+    }
 }
 
 impl LeftOut {
@@ -37,13 +77,18 @@ impl fmt::Display for LeftOut {
             line,
             what,
             why,
+            times,
         } = self;
-        write!(f, "{file}, line {line}: `{what}` is left out: {why}")
+        write!(f, "{file}, line {line}: `{what}` is left out: {why}")?;
+        match times {
+            0 | 1 => Ok(()),
+            times => write!(f, " ({times} times)"),
+        }
     }
 }
 
 /// Why a part of a file is not in the scene.
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Why {
     /// The registry of Bevy has no type with this name.

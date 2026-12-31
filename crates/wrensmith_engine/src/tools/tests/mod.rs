@@ -236,6 +236,19 @@ fn everything_at_once_moves() {
     let all = document.expect("a scene").scene.document().all_things();
     // One of them is a list of others, which has no place.
     assert!(all.len() > 5, "{all:?}");
+    let text_of_listed = |table: &Table| {
+        let scenes = table.app.world().resource::<Scenes>();
+        let document = scenes.get(&table.path).expect("a scene").scene.document();
+        let mut things = all.iter().filter_map(|thing| document.thing(*thing));
+        let listed = things.find(|thing| {
+            let name = thing.name();
+            name.is_some_and(|name| name.raw() == "Listed")
+        });
+        let parts = listed.expect("it is there");
+        let parts = parts.parts().map(|part| part.text().raw().to_owned());
+        parts.collect::<Vec<_>>()
+    };
+    let text = text_of_listed(&table);
     let before = ["One", "Inner"].map(|name| table.place(name).translation());
     let question = MoveThings {
         scene: path,
@@ -253,6 +266,8 @@ fn everything_at_once_moves() {
     for (before, after) in before.into_iter().zip(after) {
         assert!(near(after, before + Vec3::Y, 1e-4), "{before} {after}");
     }
+    // It stands in something without a place, so a way in the world means nothing for it.
+    assert_eq!(text_of_listed(&table), text);
 }
 
 #[test]

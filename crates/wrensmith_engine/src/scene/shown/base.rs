@@ -10,6 +10,7 @@ use std::any::TypeId;
 use std::collections::HashSet;
 
 use bevy::app::{App, SpawnScene};
+use bevy::asset::io::AssetSourceId;
 use bevy::asset::{AssetApp as _, AssetEvent, AssetId, AssetPath, Assets, Handle};
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
@@ -22,7 +23,7 @@ use bevy::ecs::world::{FromWorld as _, World};
 use bevy::scene::ScenePatch;
 use wrensmith_bsn::PartKind;
 use wrensmith_loader::host::{Inside, LoadedScene, Size, check_depth};
-use wrensmith_loader::{BsnLoader, TooLarge};
+use wrensmith_loader::{BsnLoader, TooLarge, values};
 use wrensmith_scene::{Document, ThingId, ThingView};
 
 use super::ShownScene;
@@ -73,14 +74,13 @@ fn follow_files(world: &mut World, mut seen: Local<MessageCursor<AssetEvent<Scen
     }
 }
 
-/// Returns the other scene that a thing starts from. Only the first one counts.
-pub(super) fn path_of(view: &ThingView<'_>) -> Option<AssetPath<'static>> {
-    let mut files = view.parts().filter_map(|part| match part.read()?.kind {
-        PartKind::Scene { file, .. } => Some(file.into_owned()),
+/// Returns the other scene that a thing starts from. Only the first one that a game takes counts.
+fn path_of(view: &ThingView<'_>, files: &values::Files) -> Option<AssetPath<'static>> {
+    let mut paths = view.parts().filter_map(|part| match part.read()?.kind {
+        PartKind::Scene { file, .. } => files.scene(&file, &AssetSourceId::Default).ok(),
         _ => None,
     });
-    let path = AssetPath::try_parse(&files.next()?).ok()?.into_owned();
-    Some(path)
+    paths.next()
 }
 
 impl ShownScene {
@@ -90,9 +90,24 @@ impl ShownScene {
     }
 
     /// Whether a thing starts from another scene than before.
-    pub(super) fn has_other_base(&self, view: &ThingView<'_>) -> bool {
+    pub(super) fn has_other_base(&self, view: &ThingView<'_>, files: &values::Files) -> bool {
         let known = self.bases.get(&view.id()).map(|base| &base.path);
-        known != path_of(view).as_ref()
+        known != path_of(view, files).as_ref()
+    }
+
+    /// Finds the things whose other scene is too deep now and was not before, or the other way round.
+    pub(super) fn with_other_depth(&self, world: &World, document: &Document) -> Vec<ThingId> {
+        let patches = world.resource::<Assets<ScenePatch>>();
+        let bases = self.bases.iter().filter(|(thing, base)| {
+            let scene = patches.get(&base.file).and_then(LoadedScene::of);
+            let Some((view, scene)) = document.thing(**thing).zip(scene) else {
+                return false;
+            };
+            check_both(depth_of(document, &view), scene.depth()).is_ok() != base.scene.is_some()
+        });
+        let mut things: Vec<ThingId> = bases.map(|(thing, _)| *thing).collect();
+        things.sort_unstable();
+        things
     }
 
     /// Gives a thing everything that is in the scene that it starts from. Returns the limit when that is
@@ -105,10 +120,11 @@ impl ShownScene {
     ) -> Result<(), TooLarge> {
         // The file stays loaded while it is taken anew.
         let old = self.remove_base(world, view.id());
-        let (Some(path), Some(entity)) = (path_of(view), self.things.get(&view.id())) else {
+        let files = Loader::of(world).now();
+        let path = path_of(view, &files);
+        let (Some(path), Some(entity)) = (path, self.things.get(&view.id())) else {
             return Ok(());
         };
-        let files = Loader::of(world).now();
         let file = files
             .load(TypeId::of::<ScenePatch>(), path.clone())
             .typed::<ScenePatch>();
@@ -172,12 +188,17 @@ impl ShownScene {
     }
 }
 
-/// Refuses what the loader of a game refuses. A thing and the top of its other scene are one.
+/// Refuses what the loader of a game refuses.
 fn check(size: Size, outside: usize, inside: usize) -> Result<(), TooLarge> {
     size.check()?;
     if size.parts > MOST {
         return Err(TooLarge::Parts(MOST));
     }
+    check_both(outside, inside)
+}
+
+/// Refuses what stands too deep with another scene. A thing and the top of that are one.
+fn check_both(outside: usize, inside: usize) -> Result<(), TooLarge> {
     check_depth(outside.saturating_add(inside).saturating_sub(1))
 }
 
