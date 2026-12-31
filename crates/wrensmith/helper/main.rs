@@ -7,7 +7,7 @@
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
 //! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
 //! With `mute` it never joins, and `bevy` has another version of Bevy for it. The file `ends` has a
-//! word for each start and says how that one ends when it gets a scene, see `end_as_wanted`.
+//! word for each start and says when and how that one ends, see `end_as_wanted`.
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -51,12 +51,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     while let Some(message) = link.next_within(LONG) {
         match message {
             FromApp::Asked(Asked::OpenProject(question, reply)) => {
+                end_as_wanted(&link, &program, Moment::Project)?;
                 project = Some(question.folder.open()?);
                 reply.give(Done::new());
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
-                end_as_wanted(&link, &program, false)?;
+                end_as_wanted(&link, &program, Moment::Scene)?;
                 if scene.contains("slow") {
                     File::create(program.with_file_name("asked"))?;
                     wait(&program.with_file_name("goes-on"));
@@ -119,7 +120,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 if matches!(input, Input::Key { key, down: true, .. } if Key::of("x") == Some(key))
                 {
-                    end_as_wanted(&link, &program, true)?;
+                    end_as_wanted(&link, &program, Moment::Key)?;
                 }
             }
             FromApp::Gone(_) => break,
@@ -161,20 +162,32 @@ fn end_with(link: &Link, why: Event) -> Result<(), Box<dyn Error>> {
     crash()
 }
 
+/// When it can end.
+#[derive(Clone, Copy)]
+enum Moment {
+    /// It gets a project.
+    Project,
+    /// It gets a scene.
+    Scene,
+    /// The key x goes down.
+    Key,
+}
+
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
-/// graphics card, and `shader` got one refused by the driver. `later` gets that when the key x goes down.
-fn end_as_wanted(link: &Link, program: &Path, is_later: bool) -> Result<(), Box<dyn Error>> {
+/// graphics card, and `shader` got one refused by the driver. `early` gets that while it opens the project,
+/// and `later` when the key x goes down.
+fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn Error>> {
     let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
         return Ok(());
     };
     let starts = fs::read_to_string(program.with_file_name("starts"))?;
     let before = starts.lines().count().saturating_sub(1);
-    let code = match words.split_whitespace().nth(before) {
-        Some("later") if is_later => ReasonCode::ShaderRefused,
-        _ if is_later => return Ok(()),
-        Some("crash") => crash(),
-        Some("card") => ReasonCode::GraphicsNotOpened,
-        Some("shader") => ReasonCode::ShaderRefused,
+    let code = match (now, words.split_whitespace().nth(before)) {
+        (Moment::Scene, Some("crash")) => crash(),
+        (Moment::Scene, Some("card")) => ReasonCode::GraphicsNotOpened,
+        (Moment::Project, Some("early"))
+        | (Moment::Scene, Some("shader"))
+        | (Moment::Key, Some("later")) => ReasonCode::ShaderRefused,
         _ => return Ok(()),
     };
     let why = Event::Problem {

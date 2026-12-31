@@ -691,8 +691,8 @@ impl Engine {
             (None, Some(scene), None) => With::Opening(scene),
             // The next start opens only one of them, and then it is clear.
             (None, Some(_), Some(_)) => return,
-            // The last one is in the view. The one in front can be one that did not open.
-            (None, None, _) => match state.scenes().last() {
+            // The one in front can be one that did not open.
+            (None, None, _) => match state.reached() {
                 Some(scene) => With::Drawing(scene),
                 None => return,
             },
@@ -750,7 +750,7 @@ impl Engine {
         if !self.is_wanted() {
             return;
         }
-        let scene = state.scenes().last();
+        let scene = state.reached();
         let scene = scene.filter(|_| fault.is_a_refused_shader());
         let is_late = Tries::is_steady(worked);
         let is_too_often =

@@ -118,6 +118,27 @@ impl LastState {
         self.after.scenes.iter().map(|scene| &scene.path)
     }
 
+    /// Returns the last scene that the engine worked on, which is the one in its view or the one that it
+    /// was loading. It worked on none before its project was open.
+    #[must_use]
+    pub fn reached(&self) -> Option<&PathInProject> {
+        let mut steps = self.steps.iter();
+        let is_open = !steps.any(|step| {
+            let question = match step {
+                Step::Asked {
+                    question,
+                    ended: None,
+                    ..
+                } => Some(question),
+                _ => None,
+            };
+            matches!(question, Some(AnyQuestion::OpenProject(_)))
+        });
+        let mut scenes = self.after.scenes.iter().rev();
+        let scene = scenes.find(|scene| !scene.is_planned());
+        scene.filter(|_| is_open).map(|scene| &scene.path)
+    }
+
     /// Returns the scenes that may be the reason when the engine crashed just now.
     ///
     /// These are the ones that it did not finish, and the ones that it finished without a

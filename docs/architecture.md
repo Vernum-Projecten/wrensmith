@@ -165,8 +165,9 @@ sequenceDiagram
   its first picture stays closed after the third time. An hour of work in between begins that
   counting anew. When the engine says that the graphics card did not open, or that its driver refused
   a shader, no scene is blamed. The app starts the engine again after each pause, and at the end it says
-  that reason. A shader that is refused each time can still be one that only the scene in front needs. So
-  that scene is then closed until a person opens it again, and the others open. When a second scene meets
+  that reason. A shader that is refused each time can still be one that only one scene
+  needs. So the scene that the engine worked on is then closed until a person opens it again, and the
+  others open. An engine that ended before its project was open had none. When a second scene meets
   the same before any picture comes, neither is the reason, and the 3D view says that the driver is.
   A shader that is refused only after a minute of work counts for its scene, and the third time closes it.
   `scenes.toml` in the data folder keeps the closed scenes, so the project opens the next

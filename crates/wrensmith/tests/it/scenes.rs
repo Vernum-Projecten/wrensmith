@@ -212,6 +212,34 @@ fn a_graphics_card_that_does_not_open_is_tried_often_and_then_told(cx: &mut Test
     assert_eq!(starts(&desk).len(), 6);
 }
 
+/// The refusal came while the project opened, so there is no scene that it could belong to.
+#[gpui_kit::test]
+fn a_shader_that_is_refused_before_any_scene_closes_none(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), "early").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 2, "it starts again by itself");
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+}
+
+#[gpui_kit::test]
+fn a_shader_that_is_always_refused_before_any_scene_is_told(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    write(&desk.path("programs/ends"), &"early ".repeat(5)).unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("island.bsn", window, cx);
+    wait_words("The 3D view does not run", cx);
+    let words = "could not prepare a part of the 3D view";
+    assert!(is_on_the_card(words, window, cx));
+    assert!(!closed_scenes(&desk).contains("island.bsn"));
+    click("start-again", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
 /// Only what this scene shows can need that shader, so the others open.
 #[gpui_kit::test]
 fn a_scene_whose_shader_is_always_refused_stays_closed_and_the_others_open(

@@ -187,6 +187,30 @@ fn scenes_that_are_planned_are_not_forgotten_and_are_no_suspects() {
     assert!(state.project().is_none() && scenes(&state).is_empty());
 }
 
+/// An end before that says nothing about a scene that still waits.
+#[test]
+fn a_scene_is_reached_when_the_project_is_open() {
+    let mut state = LastState::default();
+    let reached = |state: &LastState| state.reached().map(|scene| scene.as_str().to_owned());
+    // The app asks for the first scene before it knows that the project is open.
+    state.asks(1, &open("game"));
+    state.asks(2, &load("a"));
+    assert_eq!(reached(&state), None);
+    answered(&mut state, 1, Ended::Worked);
+    assert_eq!(reached(&state).as_deref(), Some("a"));
+    answered(&mut state, 2, Ended::Worked);
+    assert_eq!(reached(&state).as_deref(), Some("a"));
+
+    state.plans(folder("game"), ["a", "b"].map(scene).into());
+    assert_eq!(reached(&state), None);
+    state.asks(3, &open("game"));
+    assert_eq!(reached(&state), None);
+    answered(&mut state, 3, Ended::Worked);
+    assert_eq!(reached(&state), None, "none was asked for");
+    state.asks(4, &load("a"));
+    assert_eq!(reached(&state).as_deref(), Some("a"), "b still waits");
+}
+
 #[test]
 fn a_plan_stays_until_the_engine_says_that_it_does_not_work() {
     let plan = |how| {
