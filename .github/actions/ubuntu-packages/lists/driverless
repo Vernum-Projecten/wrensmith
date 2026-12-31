@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# A desktop without a driver for Vulkan, where the app has to say what is wrong.
+dbus
+libvulkan1
