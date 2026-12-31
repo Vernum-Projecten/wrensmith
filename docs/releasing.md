@@ -75,6 +75,7 @@ the app at Apple. The files themselves stand on the page of the run for one to s
 | Before the tag, in the script | Nothing | Repair what it names, and start it again |
 | The first look, after the tag | Nothing | The tag stays without a release. Repair it on `main`, raise the number and make a new tag |
 | While it builds, packs or signs | Nothing | `gh run rerun <run> --failed`. Its files are kept for a day. After that, `gh run rerun <run>` |
+| It says that an artifact was not found, or that a package is missing | Nothing | Another job put something else in its place, or removed it. Find out which one. Then `gh run rerun <run>` without `--failed`, because the job that made it has to run again |
 | The draft, or an app does not update itself | Nothing, because nobody else sees a draft | The same. The draft is made anew |
 | A fault in a workflow or a script of the tag | Nothing | Repair it on `main`. Then start it for the old tag. The app still comes from the tag |
 | Published, and the look as a stranger fails | The release. The apps hear nothing yet, but **the website tells them when it is made again**: on Monday, or after a merge that changes it | Find out why at once. When a file is wrong, delete the release before that. Nothing in it can be changed, so a repair is a new version |
