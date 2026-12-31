@@ -9,6 +9,7 @@ use wrensmith_project::Foreign;
 use crate::problem::GitError;
 use crate::repository::Repository;
 use crate::run::{Order, Watch};
+use crate::state::waits_in_the_index;
 
 /// A message that Git proposes is short. More than this is no message.
 const LONGEST_MESSAGE: u64 = 1024 * 1024;
@@ -35,6 +36,10 @@ impl Repository {
     /// Git takes each line that begins with `#` for a comment then, and stops when nothing else is there. The
     /// author and the day come from the commit that is copied. Says whether it made one.
     pub(crate) fn commit_whole_message(&self, watch: &Watch<'_>) -> Result<bool, GitError> {
+        if waits_in_the_index(self, watch)?.is_empty() {
+            // Git says itself that nothing is left of it.
+            return Ok(false);
+        }
         let message = self.message_of_git()?.into_bytes();
         let clean = |words: &[&'static str]| {
             let order = Order::look(words).input(message.clone());

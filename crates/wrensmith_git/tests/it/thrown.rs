@@ -138,10 +138,15 @@ fn a_rebase_without_a_list_keeps_each_author() -> Answer {
 /// The same can happen while a commit is copied or undone. Git would take the commit of the person for the end.
 #[test]
 fn a_commit_of_the_person_does_not_end_a_pick() -> Answer {
-    for (undoes, list) in [(false, false), (false, true), (true, false)] {
+    for (undoes, list, title) in [
+        (false, false, "Step"),
+        (false, false, "#1 step"),
+        (false, true, "#1 step"),
+        (true, false, "Step"),
+    ] {
         let app = App::new()?;
         let game = app.game()?;
-        by_bea(&game, "Step")?;
+        by_bea(&game, title)?;
         let stopped = match (undoes, list) {
             (true, _) => {
                 game.git(&["merge", "--quiet", "--strategy=ours", "--no-edit", "other"])?;
@@ -332,6 +337,87 @@ fn a_part_of_a_step_is_not_taken_for_all_of_it() -> Answer {
         let step = question(&game.open()?)?;
         let waiting: Vec<String> = step.waiting.iter().map(ToString::to_string).collect();
         assert_eq!(waiting, ["src/main.rs"], "{words:?}");
+    }
+    Ok(())
+}
+
+/// Git leaves out each line with this sign, and stops when no other one is there.
+#[test]
+fn a_joined_commit_keeps_a_message_with_the_sign_of_a_comment() -> Answer {
+    for (list, message) in [
+        (["pick", "fixup", "pick"], "#1 first"),
+        (["pick", "fixup", "fixup"], "#1 first"),
+        (["pick", "squash", "pick"], "#1 first\n\n#2 second"),
+        (["pick", "reword", "reword"], "#2 second"),
+        (["pick", "reword", "pick"], "#2 second"),
+        (
+            ["pick", "squash", "squash"],
+            "#1 first\n\n#2 second\n\n#3 third",
+        ),
+    ] {
+        for puts_it_away in [false, true] {
+            let app = App::new()?;
+            let game = app.game()?;
+            game.git(&["switch", "--quiet", "--create", "other"])?;
+            for (at, title) in ["#1 first", "#2 second", "#3 third"].iter().enumerate() {
+                game.write(format!("file {at}"), "1\n")?;
+                if at == 1 {
+                    game.write("src/main.rs", "theirs\n")?;
+                }
+                game.git(&["add", "--all"])?;
+                let words = [
+                    "commit",
+                    "--quiet",
+                    "--cleanup=verbatim",
+                    "--author=Bea <b@example.org>",
+                ];
+                game.git(&[&words[..], &["--message", title]].concat())?;
+            }
+            game.git(&["switch", "--quiet", "main"])?;
+            game.write("src/main.rs", "ours\n")?;
+            game.save("Ours")?;
+            game.git(&["switch", "--quiet", "other"])?;
+            let numbers = game.git(&["log", "--reverse", "--format=%H", "main..other"])?;
+            let steps = list.iter().zip(numbers.lines());
+            let steps: Vec<String> = steps.map(|(word, id)| format!("{word} {id}\n")).collect();
+            game.write(".git/my-list", steps.concat())?;
+            let editor = "sequence.editor=cp .git/my-list";
+            let words = ["-c", editor, "rebase", "--interactive", "main"];
+            assert!(game.git(&words).is_err());
+            game.write("src/main.rs", "both\n")?;
+            game.git(&["add", "--all"])?;
+            let repository = game.open()?;
+            let went_on = if puts_it_away {
+                game.git(&["reset", "--quiet"])?;
+                game.git(&["add", "--all"])?;
+                let step = question(&repository)?;
+                repository.go_on_after(&step, StepIs::Done, &quiet())
+            } else {
+                repository.go_on(&[], false, &quiet())
+            };
+            let shown = format!("{list:?} {puts_it_away}");
+            let went_on = went_on.map_err(|error| format!("{shown}: {}", told(&error)))?;
+            assert_eq!(went_on, WentOn::ToTheEnd(vec![]), "{shown}");
+            let words = [
+                "log",
+                "-1",
+                "--format=%an: %B",
+                "--diff-filter=A",
+                "--",
+                "file 1",
+            ];
+            assert_eq!(game.git(&words)?, format!("Bea: {message}"), "{shown}");
+            let last = game.git(&["log", "-1", "--format=%B"])?;
+            assert_eq!(
+                last,
+                if ["pick", "reword"].contains(&list[2]) {
+                    "#3 third"
+                } else {
+                    message
+                },
+                "{shown}"
+            );
+        }
     }
     Ok(())
 }

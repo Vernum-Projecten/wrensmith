@@ -14,6 +14,7 @@
 mod began;
 mod file;
 mod going_on;
+mod joined;
 mod lists;
 mod moved;
 mod plan;
@@ -24,10 +25,14 @@ use std::time::SystemTime;
 
 use wrensmith_project::Foreign;
 
-pub(crate) use began::{began, is_beside, keeps_its_message, step_waits};
+pub(crate) use began::{
+    GoesOn, after_an_empty_message, began, is_beside, keeps_its_message, step_waits,
+    waits_in_the_index,
+};
 pub use file::{Change, ChangedFile, Conflict, FileKind, InIndex};
 pub use going_on::GoingOn;
 pub(crate) use going_on::{Before, before as commit_before, look as what_goes_on};
+pub(crate) use joined::joined_message;
 pub(crate) use lists::Expected;
 pub use lists::LostSteps;
 pub(crate) use plan::{Began, Step, present, rebase_list_with, still_to_come};

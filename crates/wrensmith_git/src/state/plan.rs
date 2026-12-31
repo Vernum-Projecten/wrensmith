@@ -31,7 +31,7 @@ pub(super) const MADE: &str = "rebase-merge/rewritten-list";
 const STOPPED: &str = "rebase-merge/stopped-sha";
 /// It is there when the commit was made, and the rebase stopped for the person to change it. At a conflict of a
 /// step that joins commits Git writes it too, before anything of that step is in a commit.
-const TO_CHANGE: &str = "rebase-merge/amend";
+pub(super) const TO_CHANGE: &str = "rebase-merge/amend";
 /// Every command of these lists. <https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE>
 const COMMANDS: [&str; 26] = [
     "pick",
@@ -128,7 +128,7 @@ impl Step {
     }
 
     /// Says whether the person writes another message in it.
-    fn edits_the_message(&self) -> bool {
+    pub(super) fn edits_the_message(&self) -> bool {
         matches!(self.what.as_str(), "reword" | "r")
     }
 

@@ -136,10 +136,13 @@ to sign in to GitHub and GitLab.
       asks once. In a plain merge it asks nothing, because both sides stay in the history.
     - The person can make a commit of their own in between. For a pick and a revert, `git commit` would take that
       for the end of the step. So the app takes `CHERRY_PICK_HEAD` or `REVERT_HEAD` away for that moment.
-    - Git leaves out each line of a message that begins with `#` when it goes on after a conflict, and stops when
-      nothing is left, as with "#123 repair". Then the app makes the commit first, with the whole
-      message (`git commit --cleanup=whitespace`). For a rebase that is the message of the step, and for a pick
-      and a revert the one in `MERGE_MSG`, without the names of the files that Git adds below it.
+    - Git takes each line of a message that begins with `#` for a comment when it goes on after a conflict, and
+      stops when nothing else is there, as with "#123 repair". Then the app makes the commit first, with the whole
+      message (`git commit --cleanup=whitespace`). For a rebase that is the message of the step, for a pick and a
+      revert the one in `MERGE_MSG` without the names of the files that Git adds, and for a step that joins commits
+      the messages of those, put into the commit before it (`--amend`). Git takes all of these as they are.
+    - Where Git joins or rewords a commit without a conflict, such a line goes, as in a terminal. The app only
+      helps when nothing would be left and Git stops.
     - When such a step is made again, `exec true` stands before it in the list. Git throws its half message away
       then. Otherwise it would lose the message of a commit that came since, and Git 2.34 would write a wrong one.
     - **A project can hide a submodule** with `ignore = all`. Git then leaves it out of a comparison, and takes two

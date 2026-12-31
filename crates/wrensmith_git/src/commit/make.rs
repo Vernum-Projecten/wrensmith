@@ -214,6 +214,26 @@ impl Repository {
         self.make(order, Some(commit), watch).map(drop)
     }
 
+    /// Puts what the index has into the last commit, for a step that joins commits.
+    pub(crate) fn commit_joined(
+        &self,
+        message: Vec<u8>,
+        watch: &Watch<'_>,
+    ) -> Result<(), GitError> {
+        let mut order = Order::work(&[
+            "commit",
+            "--amend",
+            "--quiet",
+            "--file=-",
+            "--cleanup=whitespace",
+            "--allow-empty-message",
+        ]);
+        if self.inside().join("rebase-merge/signoff").exists() {
+            order = order.fixed("--signoff");
+        }
+        self.make(order.input(message), None, watch).map(drop)
+    }
+
     /// Ends a merge with a commit of everything in the index, as Git asks for.
     fn commit_all(
         &self,

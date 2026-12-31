@@ -15,8 +15,9 @@ use crate::problem::{GitError, Problem};
 use crate::repository::Repository;
 use crate::run::{Done, Order, Watch};
 use crate::state::{
-    Began, Change, ChangedFile, Expected, GoingOn, InIndex, LostSteps, OpenStep, State, Step,
-    began, keeps_its_message, present, rebase_list_with, still_to_come, what_goes_on,
+    Began, Change, ChangedFile, Expected, GoesOn, GoingOn, InIndex, LostSteps, OpenStep, State,
+    Step, after_an_empty_message, began, joined_message, keeps_its_message, present,
+    rebase_list_with, step_waits, still_to_come, what_goes_on,
 };
 
 /// How far Git came.
@@ -259,10 +260,14 @@ impl Repository {
         let is_apply = self.inside().join("rebase-apply").exists();
         let (how, done) = match goes {
             Goes::On { is_certain } => {
-                if matches!(state.going_on, Some(GoingOn::Rebase { .. }))
-                    && let Some(commit) = keeps_its_message(self, &state.files, is_certain, watch)?
-                {
-                    self.commit_step(&commit, false, watch)?;
+                if matches!(state.going_on, Some(GoingOn::Rebase { .. })) {
+                    if let Some(commit) = keeps_its_message(self, &state.files, is_certain, watch)?
+                    {
+                        self.commit_step(&commit, false, watch)?;
+                    }
+                    if let Some(message) = joined_message(self, &state.files, is_certain, watch)? {
+                        self.commit_joined(message, watch)?;
+                    }
                 }
                 if matches!(state.going_on, Some(GoingOn::CherryPick | GoingOn::Revert))
                     && self.commit_whole_message(watch)?
@@ -394,7 +399,18 @@ impl Repository {
         self.nothing_in_the_way_of(&still_to_come(self), watch)?;
         let before = what_goes_on(self, watch)?;
         let expected = Expected::read(self, matches!(present, Present::PassedOver(_)), watch)?;
-        let done = self.run_on_files(Order::work(words), None, &watch.without_stop())?;
+        let mut done = self.run_on_files(Order::work(words), None, &watch.without_stop())?;
+        let mut stood = None;
+        while !done.ended.went_well() {
+            // Git has to be at another step each time, so this ends with the list.
+            let stands = what_goes_on(self, watch)?;
+            if stands == stood || !self.ends_step_with_a_comment(watch)? {
+                break;
+            }
+            stood = stands;
+            let order = Order::work(&["rebase", "--continue"]);
+            done = self.run_on_files(order, None, &watch.without_stop())?;
+        }
         if !done.ended.went_well() {
             return self.why_it_stopped(done, watch);
         }
@@ -410,6 +426,23 @@ impl Repository {
         );
         self.left_out(&expected, &said, present, &watch)
             .map(WentOn::ToTheEnd)
+    }
+
+    /// Ends a step when Git stopped only because it took the whole message for comments. Says whether it did.
+    fn ends_step_with_a_comment(&self, watch: &Watch<'_>) -> Result<bool, GitError> {
+        let state = self.plain_state(false, watch)?;
+        let is_open = |file: &ChangedFile| matches!(file.change, Change::Conflict(_));
+        if !matches!(state.going_on, Some(GoingOn::Rebase { .. }))
+            || state.files.iter().any(is_open)
+        {
+            return Ok(false);
+        }
+        match after_an_empty_message(self, &state.files, watch)? {
+            Some(GoesOn::AsItIs) => {}
+            Some(GoesOn::With(message)) => self.commit_joined(message, watch)?,
+            None => return Ok(false),
+        }
+        Ok(true)
     }
 
     /// Lists the commits that the history has no copy of, after everything is done.
@@ -545,7 +578,12 @@ impl Repository {
         ];
         // Git says this one after every reason, such as a signature that failed.
         let has_no_reason = has(&["could not commit staged changes"]) && !GitError::is_known(&done);
-        if (has(&in_the_way) || has_no_reason) && !state.files.iter().any(is_open) {
+        // The step itself is not in the way of the step, so the words of Git have to say what is wrong.
+        let is_of_the_step = has_no_reason && step_waits(self, &state.files, watch)?;
+        if (has(&in_the_way) || has_no_reason)
+            && !is_of_the_step
+            && !state.files.iter().any(is_open)
+        {
             let changed = state.files.into_iter();
             let changed = changed.filter(ChangedFile::is_known);
             let changed = changed.map(|file| file.path).collect();

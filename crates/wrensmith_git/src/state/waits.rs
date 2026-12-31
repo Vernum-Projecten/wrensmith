@@ -213,7 +213,28 @@ pub(super) fn is_changed_by_git(
 ) -> Result<bool, GitError> {
     let order = Order::look(&["show", "--no-patch", "--no-show-signature", "--format=%B"]);
     let message = repository.ask(order.word(commit.word()), watch)?;
-    let clean = |order: Order| repository.ask(order.input(message.clone()), watch);
+    is_shortened(repository, &message, watch)
+}
+
+/// Says whether Git takes the whole message of a commit for comments.
+pub(super) fn is_comment(
+    repository: &Repository,
+    commit: &CommitId,
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let order = Order::look(&["show", "--no-patch", "--no-show-signature", "--format=%B"]);
+    let message = repository.ask(order.word(commit.word()), watch)?;
+    let order = Order::look(&["stripspace", "--strip-comments"]).input(message);
+    Ok(repository.ask(order, watch)?.is_empty())
+}
+
+/// Says the same about the text of a message.
+pub(super) fn is_shortened(
+    repository: &Repository,
+    message: &[u8],
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let clean = |order: Order| repository.ask(order.input(message.to_vec()), watch);
     let without = clean(Order::look(&["stripspace", "--strip-comments"]))?;
     Ok(without.is_empty() || clean(Order::look(&["stripspace"]))? != without)
 }

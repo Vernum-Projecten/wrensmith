@@ -6,12 +6,15 @@ use std::collections::BTreeSet;
 use wrensmith_process::Word;
 
 use super::file::ChangedFile;
+use super::joined::joined_message;
 use super::lists::lost_between;
 use super::plan::{
     APPLIED, BEGUN, Began, How, Step, commits_since, in_a_rebase, is_there, number, pick, picks,
     steps_in, text, whole,
 };
-use super::waits::{Holds, Way, changed, has_its_message, holds, is_changed_by_git, of_apply};
+use super::waits::{
+    Holds, Way, changed, has_its_message, holds, is_changed_by_git, is_comment, of_apply,
+};
 use crate::names::{CommitId, RepoPath};
 use crate::problem::GitError;
 use crate::repository::Repository;
@@ -85,6 +88,14 @@ fn picked(repository: &Repository, watch: &Watch<'_>) -> Result<Option<(CommitId
         }
     }
     Ok(None)
+}
+
+/// Returns the files that differ between the index and the last commit.
+pub(crate) fn waits_in_the_index(
+    repository: &Repository,
+    watch: &Watch<'_>,
+) -> Result<BTreeSet<RepoPath>, GitError> {
+    changed(repository, &[], watch)
 }
 
 /// Says whether a commit of the index and these files has nothing of the commit that is copied or undone.
@@ -203,19 +214,59 @@ pub(crate) fn step_waits(
         return Ok(number(repository, APPLIED) == repository.last(watch)?
             && holds(repository, &commit, Way::Copied, &changed, watch)? == Holds::Whole);
     }
+    let begun = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
+    let has_message =
+        begun.is_some_and(|step| step.joins_branches()) || has_its_message(repository);
+    Ok(has_message && has_the_step(repository, &changed, watch)?)
+}
+
+/// Says whether these changes are the whole step that a rebase began last.
+fn has_the_step(
+    repository: &Repository,
+    changed: &BTreeSet<RepoPath>,
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
     let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
     let Some(step) = step.filter(|step| step.commit.is_some() || step.joins_branches()) else {
         return Ok(false);
     };
-    Ok((step.joins_branches() || has_its_message(repository))
-        && in_these(repository, &step, &changed, watch)? == Holds::Whole)
+    Ok(in_these(repository, &step, changed, watch)? == Holds::Whole)
+}
+
+/// How a rebase goes on that Git stopped only because it takes a whole message for comments.
+pub(crate) enum GoesOn {
+    /// The commit is there already, with its message. Git wanted to let the person change it.
+    AsItIs,
+    /// The last commit needs this message, and what the index has.
+    With(Vec<u8>),
+}
+
+/// Finds that out. Git had made all steps before by itself, so what the index has can only be of this one.
+pub(crate) fn after_an_empty_message(
+    repository: &Repository,
+    files: &[ChangedFile],
+    watch: &Watch<'_>,
+) -> Result<Option<GoesOn>, GitError> {
+    let step = steps_in(&text(repository, BEGUN).unwrap_or_default()).pop();
+    let changed = changed(repository, files, watch)?;
+    if step.is_some_and(|step| step.edits_the_message()) {
+        let Some(last) = repository.last(watch)?.filter(|_| changed.is_empty()) else {
+            return Ok(None);
+        };
+        return Ok(is_comment(repository, &last, watch)?.then_some(GoesOn::AsItIs));
+    }
+    if !has_the_step(repository, &changed, watch)? {
+        return Ok(None);
+    }
+    let message = joined_message(repository, files, true, watch)?;
+    Ok(message.map(GoesOn::With))
 }
 
 /// Returns the commit whose message Git would shorten or refuse when it ends this step of a rebase.
 ///
 /// Git takes each line that begins with `#` for a comment then, and stops when nothing else is there. Without a
-/// conflict it keeps both, also a commit that has no message. A step
-/// that joins commits has real comments, so this is for the others only.
+/// conflict it keeps both, also a commit that has no message. `joined_message` does this for a step that joins
+/// commits.
 ///
 /// `is_certain` means that the person said that the index has the step.
 pub(crate) fn keeps_its_message(
@@ -228,15 +279,18 @@ pub(crate) fn keeps_its_message(
     let Some(step) = step.filter(|step| !step.joins() && !step.joins_branches()) else {
         return Ok(None);
     };
-    // With these, the commit gets another day or a key that only the rebase knows of.
-    let has_more = ["gpg_sign_opt", "ignore_date", "cdate_is_adate"]
-        .iter()
-        .any(|name| text(repository, &format!("rebase-merge/{name}")).is_some());
-    if has_more || !is_certain && !step_waits(repository, files, watch)? {
+    if asks_for_more(repository) || !is_certain && !step_waits(repository, files, watch)? {
         return Ok(None);
     }
     let Some(commit) = whole(repository, &step, watch)? else {
         return Ok(None);
     };
     Ok(is_changed_by_git(repository, &commit, watch)?.then_some(commit))
+}
+
+/// Says whether the commit gets another day, or a key that only the rebase knows of.
+pub(super) fn asks_for_more(repository: &Repository) -> bool {
+    ["gpg_sign_opt", "ignore_date", "cdate_is_adate"]
+        .iter()
+        .any(|name| text(repository, &format!("rebase-merge/{name}")).is_some())
 }

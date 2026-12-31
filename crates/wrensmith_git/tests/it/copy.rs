@@ -295,8 +295,9 @@ fn ssh_asks_about_a_new_server_and_a_key() -> Answer {
     Ok(())
 }
 
-/// The reason is another one than for a slow start, and trying again does not help.
-#[cfg(unix)]
+/// The reason is another one than for a slow start, and trying again does not help. Only macOS starts every
+/// program through the app, so only there it cannot start any.
+#[cfg(target_os = "macos")]
 #[test]
 fn a_git_that_cannot_be_started_is_told_with_the_reason() -> Answer {
     use wrensmith_git::GitProgram;

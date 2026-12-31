@@ -66,7 +66,17 @@ fn a_new_file_that_waits_for_a_signature_is_named() -> Answer {
     let stopped = problem(repository.go_on(&[], false, &quiet()))?;
     assert!(matches!(stopped, Problem::Signing), "{stopped:?}");
     fs::remove_file(game.folder.join(".git/rebase-merge/gpg_sign_opt"))?;
-    let stopped = problem(repository.go_on(&[], false, &quiet()))?;
+    let went_on = repository.go_on(&[], false, &quiet());
+    if went_on.is_ok() {
+        // Since Git 2.56 it knows the step again, and makes it from what waits.
+        assert_eq!(
+            went_on.map_err(|error| told(&error))?,
+            WentOn::ToTheEnd(vec![])
+        );
+        assert_eq!(game.git(&["log", "-3", "--format=%s"])?, "three\none\ntwo");
+        return Ok(());
+    }
+    let stopped = problem(went_on)?;
     if matches!(stopped, Problem::NothingToCommit) {
         // Git 2.34 makes the commit by itself, and then begins with the same step again.
         assert_eq!(game.git(&["log", "-1", "--format=%s"])?, "one");
