@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::fmt;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -11,6 +10,7 @@ use std::time::SystemTime;
 use semver::Version;
 
 use crate::download::{self, End, Patience, Stop};
+use crate::downloads::{Downloads, Ours};
 use crate::keeper::Keeper;
 use crate::memory::{Memory, MemoryFile};
 use crate::place::{self, Prepared};
@@ -49,6 +49,7 @@ struct Inner {
     keeper: Keeper,
     installed: Option<PathBuf>,
     file: MemoryFile,
+    downloads: Downloads,
     tell: Box<dyn Fn(&State) + Send + Sync>,
     /// Held for one change and its report, so that reports come in their order.
     telling: Mutex<()>,
@@ -86,6 +87,8 @@ struct Before {
     seal: Seal,
     release: Release,
     signed: Signed,
+    /// A person wants to hear about it later.
+    is_for_later: bool,
 }
 
 impl fmt::Debug for Updates {
@@ -115,50 +118,54 @@ impl Updates {
     pub fn open(setup: Setup, tell: impl Fn(&State) + Send + Sync + 'static) -> Self {
         let (keeper, installed) = place::installation(&setup);
         let file = MemoryFile::in_folder(setup.folders.data());
+        let downloads = Downloads::of(&setup.folders);
         let mut now = Now {
             memory: file.read(),
             ..Now::default()
         };
         if let (Keeper::App, Some(app)) = (&keeper, &installed) {
             place::clean(app);
-            remove_trials(&setup);
+            downloads.remove(|ours| ours == Ours::ForTheMoment);
         }
         if let Some(version) = now.memory.placing.take() {
             file.write(&now.memory);
             if version > setup.version {
                 // A person decides whether it tries again.
-                Signed::forget(&place::downloads(&setup.folders));
+                downloads.remove(|ours| ours == Ours::Versions);
                 now.state = State::Failed {
                     step: Step::PutInPlace,
                     problem: Arc::new(Problem::NotInPlace(version)),
                     offer: None,
                 };
             } else {
-                remove_downloads(&setup);
+                downloads.remove_all();
             }
         }
         let was_ready = match &now.state {
-            State::Unknown if keeper == Keeper::App => ready_before(&setup, &now.memory),
+            State::Unknown if keeper == Keeper::App => {
+                ready_before(&setup, &downloads, &now.memory)
+            }
             _ => None,
         };
         let again = was_ready.map(|before| {
             now.state = State::Preparing(Arc::clone(&before.offer));
             now.release = Some((before.release, before.signed));
             now.is_unsure = true;
-            (before.offer, before.seal)
+            (before.offer, before.seal, before.is_for_later)
         });
         let updates = Self(Arc::new(Inner {
             setup,
             keeper,
             installed,
             file,
+            downloads,
             tell: Box::new(tell),
             telling: Mutex::default(),
             working: Mutex::default(),
             now: Mutex::new(now),
         }));
-        if let Some((offer, seal)) = again {
-            updates.0.make_ready_again(offer, seal);
+        if let Some((offer, seal, is_for_later)) = again {
+            updates.0.make_ready_again(offer, seal, is_for_later);
         }
         updates
     }
@@ -254,20 +261,29 @@ impl Updates {
         });
     }
 
-    /// Does not tell about this version again, until a person asks.
+    /// Does not tell about this version again, until a person asks. One that was ready is removed, and does not take
+    /// its place.
     pub fn skip(&self) {
-        self.decline(|memory, version| memory.skipped = Some(version));
+        let job = self.decline(|memory, version| memory.skipped = Some(version));
+        let kept = job.and_then(|_| lock(&self.0.now).kept.take());
+        if let (Some(job), Some(kept)) = (job, kept) {
+            self.0
+                .in_background(job, Step::Prepare, None, move |inner| inner.forget(kept));
+        }
     }
 
-    /// Tells about this version again after a day.
+    /// Tells about this version again after a day. One that is ready stays so, and takes its place when the app
+    /// ends.
     pub fn remind_later(&self, now: SystemTime) {
         self.decline(|memory, version| memory.later = Some((version, now)));
     }
 
-    fn decline(&self, remember: impl FnOnce(&mut Memory, Version)) {
+    fn decline(&self, remember: impl FnOnce(&mut Memory, Version)) -> Option<u64> {
         let mut declined = None;
         let job = self.0.begin(|state| match state {
             State::Offered(offer)
+            | State::Ready(offer)
+            | State::Declined(offer)
             | State::Failed {
                 offer: Some(offer), ..
             } => {
@@ -279,11 +295,7 @@ impl Updates {
         if let Some(version) = declined {
             self.0.remember(|memory| remember(memory, version));
         }
-        let kept = lock(&self.0.now).kept.take();
-        if let (Some(job), Some(kept)) = (job, kept) {
-            self.0
-                .in_background(job, Step::Prepare, None, move |inner| inner.forget(kept));
-        }
+        job
     }
 
     /// Puts the version that is ready in the place of the app. Call it at every end of the app, whatever the state
@@ -333,17 +345,12 @@ impl Updates {
 }
 
 /// Returns the version that an earlier start had ready. When that is no use any more, its package goes away.
-fn ready_before(setup: &Setup, memory: &Memory) -> Option<Before> {
-    let folder = place::downloads(&setup.folders);
-    if !place::is_private(&folder).unwrap_or(false) {
-        remove_downloads(setup);
-        return None;
-    }
-    let before = Signed::kept(&folder)
-        .ok()
+fn ready_before(setup: &Setup, downloads: &Downloads, memory: &Memory) -> Option<Before> {
+    let before = downloads
+        .kept()
         .and_then(|signed| can_be_ready(setup, memory, signed));
     if before.is_none() {
-        forget_package(setup);
+        downloads.remove(is_the_version);
     }
     before
 }
@@ -365,12 +372,13 @@ fn can_be_ready(setup: &Setup, memory: &Memory, signed: Signed) -> Option<Before
             return None;
         }
     };
-    if release.version <= setup.version || !memory.wants(&release.version, now) {
+    if release.version <= setup.version || memory.skipped.as_ref() == Some(&release.version) {
         return None;
     }
     // It started on this computer before.
     let offer = Offer::new(&release, Keeper::App, &setup.version, Fits::Yes);
     Some(Before {
+        is_for_later: !memory.wants(&release.version, now),
         offer: Arc::new(offer),
         seal,
         release,
@@ -378,42 +386,9 @@ fn can_be_ready(setup: &Setup, memory: &Memory, signed: Signed) -> Option<Before
     })
 }
 
-fn forget_package(setup: &Setup) {
-    Signed::forget(&place::downloads(&setup.folders));
-    match std::fs::remove_file(package_file(setup)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            tracing::debug!(%error, "an old package stays");
-        }
-        _ => {}
-    }
-}
-
-/// The package in our folder. The name is ours, and never one that a server gives.
-fn package_file(setup: &Setup) -> PathBuf {
-    place::downloads(&setup.folders).join(format!("Wrensmith.{}", place::PACKAGE))
-}
-
-/// Removes folders in which a new version was tried on Windows. One stays when the installer still wrote there.
-fn remove_trials(setup: &Setup) {
-    for entry in in_downloads(setup) {
-        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            drop(std::fs::remove_dir_all(entry.path()));
-        }
-    }
-}
-
-fn in_downloads(setup: &Setup) -> impl Iterator<Item = std::fs::DirEntry> {
-    let folder = std::fs::read_dir(place::downloads(&setup.folders));
-    folder.into_iter().flatten().flatten()
-}
-
-fn remove_downloads(setup: &Setup) {
-    match std::fs::remove_dir_all(place::downloads(&setup.folders)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => {
-            tracing::debug!(%error, "an old download stays");
-        }
-        _ => {}
-    }
+/// Says whether something in the folder for downloads makes a version ready after the next start.
+fn is_the_version(ours: Ours) -> bool {
+    matches!(ours, Ours::Package | Ours::Versions)
 }
 
 impl Now {
@@ -527,7 +502,27 @@ impl Inner {
     /// Removes a version that must not be installed any more.
     fn forget(&self, kept: Kept) {
         drop(kept);
-        forget_package(&self.setup);
+        self.downloads.remove(is_the_version);
+    }
+
+    /// Returns the version that is ready, when this newer one cannot take its place because the system is too old
+    /// for it.
+    ///
+    /// The text of the newer one still has to name it, because a version that was taken back is not in there.
+    fn stays_beside(&self, newer: &Offer) -> Option<Offer> {
+        let now = lock(&self.now);
+        let ready = &now.kept.as_ref()?.offer;
+        let is_still_there = newer
+            .changes
+            .iter()
+            .any(|change| change.version == ready.version);
+        let stays = matches!(newer.fits, Fits::Needs { .. })
+            && newer.version > ready.version
+            && is_still_there;
+        stays.then(|| Offer {
+            newer: Some(Arc::new(newer.clone())),
+            ..Offer::clone(ready)
+        })
     }
 
     fn look(&self, job: u64, asked: Asked, now: SystemTime, before: &State) {
@@ -547,10 +542,8 @@ impl Inner {
             }
         };
         self.remember(|memory| memory.checked = Some(now));
-        if !lock(&self.now).has_ready(&release) {
-            self.forget_what_is_ready(job);
-        }
         if release.version <= self.setup.version {
+            self.forget_what_is_ready();
             self.change(job, &State::Newest { checked: now }, |now| {
                 now.release = None;
                 now.is_unsure = false;
@@ -559,25 +552,40 @@ impl Inner {
         }
         let fits = system::fits(release.oldest.as_deref(), &self.setup.programs);
         let offer = Offer::new(&release, self.keeper, &self.setup.version, fits);
-        let offer = Arc::new(offer);
+        let wants = |offer: &Offer| {
+            asked == Asked::ByPerson || lock(&self.now).memory.wants(&offer.version, now)
+        };
         // Nothing but a job of this kind and the end of the app takes it away, and an end counts as a new job.
-        if lock(&self.now).has_ready(&release) {
+        let is_the_same = lock(&self.now).has_ready(&release);
+        let ready = if is_the_same {
             // The new file counts for longer.
             self.keep_for_the_next_start(&signed);
-            self.change(job, &State::Ready(Arc::clone(&offer)), |now| {
+            Some(offer.clone())
+        } else {
+            self.stays_beside(&offer)
+        };
+        if let Some(ready) = ready.map(Arc::new) {
+            let state = if wants(&ready) {
+                State::Ready(Arc::clone(&ready))
+            } else {
+                State::Declined(Arc::clone(&ready))
+            };
+            self.change(job, &state, |now| {
                 if let Some(kept) = &mut now.kept {
-                    kept.offer = offer;
+                    kept.offer = ready;
                 }
-                now.release = Some((release, signed));
+                if is_the_same {
+                    now.release = Some((release, signed));
+                }
                 now.is_unsure = false;
             });
             return;
         }
-        let wanted = asked == Asked::ByPerson || lock(&self.now).memory.wants(&offer.version, now);
-        let state = if wanted {
-            State::Offered(offer)
+        self.forget_what_is_ready();
+        let state = if wants(&offer) {
+            State::Offered(Arc::new(offer))
         } else {
-            State::Declined(offer)
+            State::Declined(Arc::new(offer))
         };
         self.change(job, &state, |now| {
             now.release = Some((release, signed));
@@ -586,38 +594,40 @@ impl Inner {
     }
 
     /// Nobody hears of another version before the one that was ready is gone.
-    fn forget_what_is_ready(&self, job: u64) {
-        let kept = {
-            let mut now = lock(&self.now);
-            // After the end began, it counts as installed.
-            (now.job == job).then(|| now.kept.take()).flatten()
-        };
+    fn forget_what_is_ready(&self) {
+        // After the end of the app began, there is none.
+        let kept = lock(&self.now).kept.take();
         if let Some(kept) = kept {
             self.forget(kept);
         }
     }
 
     fn keep_for_the_next_start(&self, signed: &Signed) {
-        if let Err(error) = signed.keep(&place::downloads(&self.setup.folders)) {
+        if let Err(error) = signed.keep(self.downloads.path()) {
             tracing::warn!(%error, "the next start will not know that a version is ready");
         }
     }
 
     /// Lays the version beside the app once more. Without it the app is as if it had never heard of it.
-    fn make_ready_again(self: &Arc<Self>, offer: Arc<Offer>, seal: Seal) {
+    fn make_ready_again(self: &Arc<Self>, offer: Arc<Offer>, seal: Seal, is_for_later: bool) {
         let job = lock(&self.now).job;
         self.in_background(job, Step::Prepare, None, move |inner| {
             let Some(app) = &inner.installed else { return };
-            let package = package_file(&inner.setup);
+            let package = inner.downloads.package();
             match Prepared::new(&package, &seal, app, &offer.version, &inner.setup) {
                 Ok(prepared) => {
-                    inner.change(job, &State::Ready(Arc::clone(&offer)), |now| {
+                    let state = if is_for_later {
+                        State::Declined(Arc::clone(&offer))
+                    } else {
+                        State::Ready(Arc::clone(&offer))
+                    };
+                    inner.change(job, &state, |now| {
                         now.kept = Some(Kept { prepared, offer });
                     });
                 }
                 Err(problem) => {
                     tracing::warn!(problem = problem.whole(), "a version is not ready any more");
-                    forget_package(&inner.setup);
+                    inner.downloads.remove(is_the_version);
                     inner.change(job, &State::Unknown, |now| {
                         now.release = None;
                         now.is_unsure = false;
@@ -681,10 +691,10 @@ impl Inner {
         let source = &self.setup.source;
         let seal = Seal::of(package, &release.version, &source.packages)?;
         place::check(app)?;
-        let folder = place::downloads(&self.setup.folders);
-        place::make_private(&folder).map_err(Problem::of_downloads(&folder))?;
-        let file = package_file(&self.setup);
-        self.remove_other_downloads(&file);
+        self.downloads.make_private()?;
+        // It makes room. The package stays, because it may be whole.
+        self.downloads.remove(|ours| ours != Ours::Package);
+        let file = self.downloads.package();
         let mut told = 0;
         let report = |done: u64| {
             if done < told || done.saturating_sub(told) >= REPORT || done == package.size {
@@ -703,15 +713,5 @@ impl Inner {
         let agent = web::for_large_files(source.is_here(), patience.silent);
         let end = download::fetch(package, &seal, &file, &agent, patience, stop, report)?;
         Ok((end == End::Whole).then_some((file, seal)))
-    }
-
-    /// Makes room. The package stays, because it may be whole.
-    fn remove_other_downloads(&self, package: &Path) {
-        remove_trials(&self.setup);
-        for entry in in_downloads(&self.setup) {
-            if entry.path() != package {
-                drop(std::fs::remove_file(entry.path()));
-            }
-        }
     }
 }

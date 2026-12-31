@@ -6,7 +6,7 @@
 //! A file only gets its real name when every byte of it is right. When the connection breaks, the download goes
 //! on if the server names the same file by its `ETag`, and otherwise it begins again.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use ureq::http::{HeaderMap, StatusCode, header};
 use ureq::{Agent, Error};
 
+use crate::downloads::new_file;
 use crate::seal::Seal;
 use crate::versions::Package;
 use crate::{Problem, web};
@@ -135,11 +136,6 @@ pub(crate) fn fetch(
     }
     let refused = Problem::of_downloads(file.parent().unwrap_or(file));
     let part = file.with_extension("part");
-    // Somebody else can still have an old one open.
-    match fs::remove_file(&part) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(refused(error)),
-        _ => {}
-    }
     let end = fetch_part(package, &part, agent, patience, stop, &mut report).and_then(|end| {
         if end == End::Whole {
             seal.check(&part)?;
@@ -202,15 +198,6 @@ fn fetch_part(
         );
         stop.wait(patience.pause * tries);
     }
-}
-
-/// Makes a file that only this user can open, whatever the umask is.
-fn new_file(path: &Path) -> std::io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
 }
 
 /// The bytes that are here.

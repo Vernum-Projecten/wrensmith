@@ -8,10 +8,11 @@ use semver::Version;
 use winsafe::{GetSystemMetrics, co};
 use wrensmith_process::{Ended, Folder, Program, Start, run_after_this};
 
+use crate::downloads::for_the_moment;
 use crate::problem::Cause;
 use crate::seal::Seal;
 use crate::trial::Trouble;
-use crate::{Next, Problem, Setup, Trial, trial};
+use crate::{Next, Problem, Setup, Trial, downloads, trial};
 
 /// An installer that `msiexec` starts when the app has ended.
 #[derive(Debug)]
@@ -70,7 +71,7 @@ impl Prepared {
         // https://github.com/AprilNEA/gpui-updater/commit/344b13bd
         let script = self.package.with_file_name("install.cmd");
         let around = script.parent().unwrap_or(&script);
-        fs::write(&script, text).map_err(Problem::of_downloads(around))?;
+        downloads::write(&script, text).map_err(Problem::of_downloads(around))?;
         run_after_this(&script, held).map_err(Problem::of_the_system)?;
         Ok(None)
     }
@@ -91,7 +92,7 @@ fn try_out(package: &Path, version: &Version, setup: &Setup) -> Result<(), Probl
     let around = package
         .parent()
         .ok_or_else(|| Problem::NotWhole("no folder".into()))?;
-    let folder = tempfile::tempdir_in(around).map_err(Problem::of_downloads(around))?;
+    let folder = for_the_moment(around).map_err(Problem::of_downloads(around))?;
     // Beside the package, because `msiexec` does not take a path with `..` in it.
     let script = package.with_file_name("unpack.cmd");
     let new = plain(folder.path().file_name().map(Path::new))?;
@@ -100,7 +101,7 @@ fn try_out(package: &Path, version: &Version, setup: &Setup) -> Result<(), Probl
         "@echo off\r\n\"%SystemRoot%\\System32\\msiexec.exe\" /a \"%~dp0{name}\" /qn \
          /l*v \"%~dp0unpack.log\" TARGETDIR=\"%~dp0{new}\"\r\n"
     );
-    fs::write(&script, text).map_err(Problem::of_downloads(around))?;
+    downloads::write(&script, text).map_err(Problem::of_downloads(around))?;
     let start = || -> Result<Start, Cause> {
         Ok(Start::new(
             Program::of_the_system(&script)?,

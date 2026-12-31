@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use semver::Version;
@@ -25,6 +26,8 @@ pub struct Offer {
     pub deb: Option<String>,
     /// Whether this computer can run it.
     pub fits: Fits,
+    /// A newer version that this computer cannot run, and its `fits` says why. Only a version that is ready has one.
+    pub newer: Option<Arc<Self>>,
 }
 
 /// Says whether a version runs on the system of this computer.
@@ -71,6 +74,7 @@ impl Offer {
                 .map(|package| package.url.clone())
                 .filter(|url| url.starts_with("https://")),
             fits,
+            newer: None,
         }
     }
 }

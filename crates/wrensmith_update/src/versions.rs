@@ -10,11 +10,10 @@ use std::{fs, io};
 
 use semver::Version;
 use serde::Deserialize;
-use wrensmith_project::{Access, save};
 
 use crate::keeper::Keeper;
 use crate::place::PACKAGE;
-use crate::{Problem, Source, seal, web};
+use crate::{Problem, Source, downloads, seal, web};
 
 /// So many days the file about versions counts after it was signed. The workflow that signs it reads
 /// this number.
@@ -91,6 +90,7 @@ impl Signed {
     /// The names on this computer.
     const FILE: &str = "versions.json";
     const SIGNATURE: &str = "versions.json.minisig";
+    pub(crate) const NAMES: [&str; 2] = [Self::FILE, Self::SIGNATURE];
 
     fn fetch(source: &Source) -> Result<Self, Problem> {
         let agent = web::for_small_files(source.is_here());
@@ -104,7 +104,7 @@ impl Signed {
     /// Keeps both in a folder, for the next start.
     pub(crate) fn keep(&self, folder: &Path) -> io::Result<()> {
         for (name, bytes) in [(Self::FILE, &self.file), (Self::SIGNATURE, &self.signature)] {
-            save(&folder.join(name), bytes, Access::OnlyUser).map_err(io::Error::other)?;
+            downloads::write(&folder.join(name), bytes)?;
         }
         Ok(())
     }
@@ -122,13 +122,6 @@ impl Signed {
             file: read(Self::FILE, MOST)?,
             signature: read(Self::SIGNATURE, MOST_OF_A_SIGNATURE)?,
         })
-    }
-
-    /// Lets the next start know nothing.
-    pub(crate) fn forget(folder: &Path) {
-        for name in [Self::FILE, Self::SIGNATURE] {
-            let _gone = fs::remove_file(folder.join(name));
-        }
     }
 
     /// Reads nothing in the file before its signature is right.
