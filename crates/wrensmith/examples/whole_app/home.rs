@@ -23,6 +23,10 @@ impl Home {
         Ok(Self(tempfile::tempdir()?))
     }
 
+    pub(crate) fn folder(&self) -> &Path {
+        self.0.path()
+    }
+
     /// Prepares a process of the app that has all its files in this folder.
     pub(crate) fn app(&self) -> Command {
         self.app_as("run")

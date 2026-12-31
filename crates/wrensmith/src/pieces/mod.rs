@@ -212,7 +212,7 @@ pub(crate) fn link(id: impl Into<ElementId>, name: Text, page: &'static str, cx:
                 )
                 .child(Icon::new(IconName::ExternalLink).xsmall().flex_shrink_0()),
         )
-        .on_click(move |_, _, cx| cx.open_url(page))
+        .on_click(move |_, _, cx| wrensmith_ui_open::open_page(page, cx))
 }
 
 /// Makes a box with an edge, for things that belong together.

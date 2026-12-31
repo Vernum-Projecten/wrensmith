@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Runs the whole app as processes of their own, with a temporary home folder: a start, a
-//! second start, an orderly end, a start at the same place, a crash and the start after it.
+//! second start, an orderly end, a start at the same place, a second start with a project, a
+//! crash and the start after it.
 //!
 //! CI runs this on Windows, macOS and Linux, because only a real process shows how each
 //! system ends an app and where it puts a window.
@@ -13,6 +14,7 @@
 #![expect(clippy::print_stderr, reason = "a failed check says what went wrong")]
 
 mod home;
+mod later;
 mod place;
 
 use std::error::Error;
@@ -45,6 +47,11 @@ fn main() -> ExitCode {
         match part.as_str() {
             place::RESIZE => place::open(true),
             place::REOPEN => place::open(false),
+            later::TRUST | later::IS_OPENED => {
+                if later::play(&part).is_err() {
+                    return ExitCode::FAILURE;
+                }
+            }
             _ => wrensmith::run(),
         }
         return ExitCode::SUCCESS;
@@ -73,6 +80,7 @@ fn check() -> Checked {
     )?;
 
     place::check(&home)?;
+    later::check(&home, PROJECT)?;
 
     #[cfg(windows)]
     windows_can_end_it(&home)?;
@@ -213,6 +221,12 @@ fn demand(is_so: bool, otherwise: &'static str) -> Checked {
 struct App(Child);
 
 impl App {
+    /// Returns the number of the process.
+    #[cfg(windows)]
+    fn id(&self) -> u32 {
+        self.0.id()
+    }
+
     /// Starts it and waits for its window.
     fn start(home: &Home, name: &str) -> Result<Self, Box<dyn Error>> {
         Self::start_with(home.app(), home, name)

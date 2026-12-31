@@ -4,6 +4,7 @@
 //! The pages outside the app that help a person.
 
 use gpui_kit::{App, actions};
+use wrensmith_ui_open::open_page;
 
 use crate::language::Text;
 use crate::menus::{MenuName, Menus, Place};
@@ -35,12 +36,12 @@ const LICENCES: &str = concat!(env!("CARGO_PKG_HOMEPAGE"), "/licences/");
 const ISSUES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/issues");
 
 pub(crate) fn connect(cx: &mut App) {
-    cx.on_action(|_: &OpenWebsite, cx| cx.open_url(WEBSITE));
-    cx.on_action(|_: &OpenGuide, cx| cx.open_url(GUIDE));
-    cx.on_action(|_: &ReportProblem, cx| cx.open_url(ISSUES));
-    cx.on_action(|_: &OpenSource, cx| cx.open_url(SOURCE));
-    cx.on_action(|_: &OpenLicence, cx| cx.open_url(LICENCE));
-    cx.on_action(|_: &OpenLicences, cx| cx.open_url(LICENCES));
+    cx.on_action(|_: &OpenWebsite, cx| open_page(WEBSITE, cx));
+    cx.on_action(|_: &OpenGuide, cx| open_page(GUIDE, cx));
+    cx.on_action(|_: &ReportProblem, cx| open_page(ISSUES, cx));
+    cx.on_action(|_: &OpenSource, cx| open_page(SOURCE, cx));
+    cx.on_action(|_: &OpenLicence, cx| open_page(LICENCE, cx));
+    cx.on_action(|_: &OpenLicences, cx| open_page(LICENCES, cx));
 }
 
 pub(crate) fn add_items(menus: &mut Menus) {
