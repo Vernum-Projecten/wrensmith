@@ -373,3 +373,33 @@ fn a_text_in_a_closed_folder_without_a_note_is_not_lost() -> Answer {
     }
     Ok(())
 }
+
+/// The folder of a disk is closed in the checkpoint, and ours lies in it. The last look at what an earlier try
+/// took away comes before that.
+#[test]
+fn a_folder_that_gets_closed_stops_no_restore() -> Answer {
+    for mode in [0o444, 0o555] {
+        for way in [Way::On, Way::Back] {
+            let crash = Phase::CrashWithHeld {
+                name: "b/c",
+                at: 1,
+                since: Since::Nothing,
+                disk: Some(Some((Step::Looking, 0))),
+                place: (Lies::Usual, false),
+                way,
+                around: Around {
+                    during: Vec::new(),
+                    stops_after: None,
+                    is_fresh: false,
+                },
+            };
+            let phases = [
+                Phase::Act(vec![Do::Rights("b", mode)]),
+                crash,
+                Phase::Act(vec![write("a")]),
+            ];
+            run(&phases).map_err(|error| format!("{mode:o} {way:?}: {error}"))?;
+        }
+    }
+    Ok(())
+}

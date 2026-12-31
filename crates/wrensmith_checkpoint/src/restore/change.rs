@@ -103,8 +103,8 @@ impl<'a> Change<'a> {
         }
     }
 
-    /// Does it, and returns the paths that stay as they are, beside those that the plan knows.
-    pub(super) fn run(mut self, work: &Work<'_>) -> Result<BTreeMap<PathBuf, WhyKept>, Halt> {
+    /// Does it, and leaves the folders open for a last look into ours. [`Change::end`] closes them.
+    pub(super) fn run(&mut self, work: &Work<'_>) -> Result<(), Halt> {
         let plan = self.plan;
         let total = plan.remove.len().saturating_add(plan.put.len());
         let total = u64::try_from(total).ok();
@@ -139,7 +139,12 @@ impl<'a> Change<'a> {
             let taken = self.put(path, put);
             self.note(path, taken)?;
         }
-        self.look_again()?;
+        self.look_again()
+    }
+
+    /// Gives every folder its rights, and returns the paths that stay as they are, beside those that the plan
+    /// knows.
+    pub(super) fn end(self) -> Result<BTreeMap<PathBuf, WhyKept>, Halt> {
         self.close_folders()?;
         for folder in &self.folders {
             flush_folder(&self.root.join(folder));

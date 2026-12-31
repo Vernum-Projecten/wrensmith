@@ -33,7 +33,7 @@ pub(crate) use journal::Journal;
 pub use plan::WhyKept;
 pub use recover::{Recovered, Stays, WhyStays};
 
-use change::{Change, Clock};
+use change::{Change, Clock, Halt};
 use give_back::Given;
 use journal::{Found, Missing, search};
 use plan::{Old, Plan};
@@ -424,14 +424,18 @@ impl Checkpoints {
         journal.save(self.folder())?;
         // From here on the folders belong to the note.
         stage.keep();
-        let changed = Change::new(root, &plan, &stage, clock).run(work);
         let before = journal.before;
-        let mut kept = changed.map_err(|halt| RestoreError::Halted {
+        let halted = |halt: Halt| RestoreError::Halted {
             before,
             path: halt.path.into(),
             source: halt.source,
-        })?;
-        kept.extend(self.last_look(&journal, &rest)?);
+        };
+        let mut change = Change::new(root, &plan, &stage, clock);
+        change.run(work).map_err(halted)?;
+        // One of ours can lie in a folder that is closed afterwards.
+        let last = self.last_look(&journal, &rest)?;
+        let mut kept = change.end().map_err(halted)?;
+        kept.extend(last);
         let missing = journal.close(self.folder(), root)?;
         self.name_checkpoints(open, &mut journal);
         Ok(restored(root, &journal, &plan, &kept, missing, present_id))
