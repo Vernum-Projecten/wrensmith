@@ -51,8 +51,5 @@ minisign.workspace = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 wrensmith_test_disks.workspace = true
 
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-wrensmith_test_disks.workspace = true
-
 [lints]
 workspace = true
