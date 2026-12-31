@@ -67,7 +67,7 @@ fn the_app_installs_a_real_package() -> Answer {
 }
 
 /// Waits for the end of the log, which `msiexec` writes in UTF-16, and returns the code in it.
-fn wait_for_the_installer(cache: &Path) -> Result<String, Box<dyn Error>> {
+pub(crate) fn wait_for_the_installer(cache: &Path) -> Result<String, Box<dyn Error>> {
     let begin = Instant::now();
     while begin.elapsed() < Duration::from_secs(150) {
         for entry in fs::read_dir(cache.join("update"))? {
