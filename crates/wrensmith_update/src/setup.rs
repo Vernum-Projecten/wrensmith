@@ -29,6 +29,21 @@ pub struct Source {
 }
 
 impl Source {
+    /// Returns where Wrensmith tells its new versions, for the version that runs.
+    ///
+    /// Each line of releases has a file of its own, such as `0.x`.
+    #[must_use]
+    pub fn of_wrensmith(runs: &Version) -> Self {
+        let line = format!("{}.x", runs.major);
+        Self {
+            address: format!("https://wrensmith.eu/updates/{line}.json"),
+            versions: Keys::of_versions(),
+            packages: Keys::of_packages(),
+            app: "eu.wrensmith.Wrensmith".to_owned(),
+            line,
+        }
+    }
+
     /// Says whether a server on this computer tells the versions, as in a test.
     pub(crate) fn is_here(&self) -> bool {
         self.address

@@ -1491,6 +1491,16 @@ Read from 2026-12-29 to 2026-12-31 for ADR 0030 and 0047.
   <https://developer.apple.com/forums/thread/133063> (2026-12-31)
 - minisign 2.0.1 makes SLH-DSA keys unless it gets `-E`. We signed a file with such a key and
   `gpui-updater-release` 0.5.3, and minisign accepted it. <https://jedisct1.github.io/minisign/> (2026-12-31)
+- Windows Installer cannot check a cabinet inside an `.msi`. It checks the signature of a cabinet beside one, and
+  that needs a certificate. The hash in the table `MsiFileHash` only saves copying a file that is there already. So
+  the signature of the whole package has to do it (issue 31).
+  <https://learn.microsoft.com/en-us/windows/win32/msi/digital-signatures-and-external-cabinet-files>
+  <https://learn.microsoft.com/en-us/windows/win32/msi/msifilehash-table> (2026-12-31)
+- An immutable release keeps its files and its tag. Its title and its text can still be changed, and it can be
+  deleted. <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>
+- GitHub stops a schedule in a public repository after 60 days without activity. Its pages name no warning
+  before, no way to prevent it, and not what counts as activity. `gh workflow enable` turns one on again.
+  <https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows> (2026-12-31)
 - GitHub's API allows 60 requests an hour for one address without a login.
   <https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api>
 - A file of a GitHub release can be up to 2 GiB, and there is no limit on bandwidth.

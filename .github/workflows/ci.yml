@@ -163,6 +163,8 @@ jobs:
           packaging/protected.sh --self-test
           packaging/version.sh --self-test
           packaging/linux/start.sh
+          packaging/versions.sh --self-test
+          MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
       - name: What a Linux desktop shows about the app
         run: |
           set -euo pipefail

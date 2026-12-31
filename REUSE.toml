@@ -18,6 +18,8 @@ path = [
     "docs/design/*.jpg",
     "docs/design/brand/*.ico",
     "docs/design/brand/*.jpg",
+    "packaging/oldest.json",
+    "packaging/tests/*.json",
     "scripts/checks/file-length-allow.txt",
 ]
 precedence = "aggregate"
