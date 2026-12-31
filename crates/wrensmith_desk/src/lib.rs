@@ -31,14 +31,15 @@
 //!
 //! ```no_run
 //! use wrensmith_desk::{Desk, Unsaved};
-//! use wrensmith_link::message::{LoadScene, PathInProject, Undo};
-//! # use wrensmith_project::{Folders, ProjectRoot};
+//! use wrensmith_link::message::{LoadScene, PathInProject, ProjectFolder, Undo};
+//! # use wrensmith_project::Folders;
 //! use wrensmith_scene::file::Recovery;
 //!
-//! # fn run(folders: &Folders, project: &ProjectRoot) -> Result<(), Box<dyn std::error::Error>> {
+//! // The folder comes with its mark, so another one that takes its place is refused.
+//! # fn run(folders: &Folders, folder: ProjectFolder) -> Result<(), Box<dyn std::error::Error>> {
 //! let desk = Desk::open(Some(Recovery::folder(folders)))?;
-//! let scene = PathInProject::new(&project.resolve("assets/village.bsn")?)?;
-//! let project = desk.open_project(project.into(), Unsaved::Keep).wait()?;
+//! let scene = PathInProject::try_from("assets/village.bsn".to_owned())?;
+//! let project = desk.open_project(folder, Unsaved::Keep).wait()?;
 //! project.ask(LoadScene { scene: scene.clone() }).wait()?;
 //! project.ask(Undo { scene }).wait()?;
 //! # Ok(())
