@@ -77,7 +77,7 @@ the editor that Bevy points to for experiments. Bevy 0.21 will bring its own ins
    - In CI, each template is built without the feature, and the program is searched for the names. The same search has to find the engine in the
      program with the feature, or the check fails.
 
-   A test proves both sides: a game with the two passes, and each other crate of ours is refused. `ours.sh` at the tag `spike/game-code` does it.
+   A test proves both sides: a game with the two passes, and each other crate of ours is refused. `ours.sh` in issue 238 does it.
 
 ### Versions
 
@@ -197,7 +197,7 @@ It asks which crates are built again when somebody builds the game with the feat
 
 - **One job on Linux,** for each template and each of the three systems, runs `cargo build --unit-graph
   -Z unstable-options --target <system>` with and without the feature. That prints what Cargo would build, and builds nothing.
-  `units.py` at the tag `spike/game-code` compares the two.
+  `units.py` in issue 238 compares the two.
 - **Only the game itself may be there twice.** The message names the crate, the feature that is too much, and who asks for it:
   `windows-sys 0.61.2 is built twice on Windows: Win32_System_Pipes, asked for by interprocess`.
 - **On Windows the 51 crates above stand on a list of exceptions.** A crate that is not on it fails the check.
@@ -236,8 +236,9 @@ card.** The template gets `line-tables-only` for the game and no debug informati
 The outline of `bevy_mod_outline` 0.14.0 did not show there in 30 seconds. The meshes and the lines of the physics did. On macOS and Linux all three were there.
 The shader of the outline has the same form that
 [#241](https://github.com/Vernum-Projecten/wrensmith/issues/241) found in the sprites of Bevy: it keeps `instance_index` in a `let`, and naga 30.0.2 then counts the
-first thing twice for DirectX 12. That is the likely cause, and not proven. If it is right, the finished game lacks the outline as well, and it comes back with the
-next wgpu. Add-ons with a shader of their own have to be tried on Windows, also the ten of
+first thing twice for DirectX 12. That is the cause: on 31 December 2026 every outline was there on Windows once the shader no longer kept the number in a `let`. The
+finished game lacks the outline as well, and it comes back with wgpu 31.
+A model that changes its shape can have the wrong one there. Add-ons with a shader of their own have to be tried on Windows, also the ten of
 [#212](https://github.com/Vernum-Projecten/wrensmith/issues/212).
 
 ## Consequences

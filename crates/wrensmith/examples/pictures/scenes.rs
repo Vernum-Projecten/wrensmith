@@ -29,7 +29,10 @@ fn built(name: &str) -> Result<PathBuf, Box<dyn Error>> {
 }
 
 /// Makes a computer with this engine, and a game with these scenes.
-fn game(engine: &str, scenes: &[(&str, &str)]) -> Result<(Desk, PathBuf), Box<dyn Error>> {
+pub(super) fn game(
+    engine: &str,
+    scenes: &[(&str, &str)],
+) -> Result<(Desk, PathBuf), Box<dyn Error>> {
     let mut desk = new_desk()?;
     desk.has_engine(&built("wrensmith_stand_in")?, &built(engine)?)?;
     let folder = desk.game("evolution", GAME)?;
@@ -39,7 +42,7 @@ fn game(engine: &str, scenes: &[(&str, &str)]) -> Result<(Desk, PathBuf), Box<dy
     Ok((desk, folder))
 }
 
-fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
+pub(super) fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
     let mut scene = Scene::open(desk)?;
     scene.open_folder(folder)?;
     scene.click("trust")?;
@@ -47,12 +50,12 @@ fn open(desk: Desk, folder: &Path) -> Result<Scene, Box<dyn Error>> {
     Ok(scene)
 }
 
-fn show(scene: &mut Scene, name: &str) -> Made {
+pub(super) fn show(scene: &mut Scene, name: &str) -> Made {
     let tab = format!("scene:assets/{name}");
     scene.run("panel::Open", Some(serde_json::json!({ "tab": tab })))
 }
 
-fn wait_for_the_picture(scene: &mut Scene) -> Made {
+pub(super) fn wait_for_the_picture(scene: &mut Scene) -> Made {
     scene.wait("the picture", &|window| {
         window.try_find("view").is_some() && window.try_find("scene-card").is_none()
     })

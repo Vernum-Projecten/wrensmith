@@ -75,10 +75,11 @@ See [all the screens](docs/design/README.md), or
 | 0.1.0 | Open a project and see its scenes | Being built |
 | 0.2.0 to 0.5.0 | Build a scene by hand, play it, keep it safe, and work with your AI tool | Partly being built |
 | 0.6.0 to 0.11.0 | Everything a game needs: add-ons, physics, 2D, Blender, menus, sound, animation and large worlds | Planned |
-| 0.12.0 to 0.14.0 | Finished games that others can download, and working together | Planned |
+| 0.12.0 to 0.15.0 | Finished games for Windows, macOS and Linux, and then for the browser, Android, iPhone and iPad | Planned |
+| 0.16.0 and 0.17.0 | Working together, a signed installer for Windows, and a guide | Planned |
 | 1.0.0 | Stable: all of it is tested and stays compatible | Planned |
 
-The [roadmap](docs/roadmap.md) has all fifteen releases.
+The [roadmap](docs/roadmap.md) has all eighteen releases.
 
 What is in the code today:
 
