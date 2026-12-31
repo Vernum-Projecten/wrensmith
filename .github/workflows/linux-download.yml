@@ -136,7 +136,7 @@ jobs:
       - name: Tools that look at a window
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: display window no-driver
+          lists: display window driverless
       # The computers of GitHub have no graphics card, and no driver either before the next step.
       - name: What the app says without a driver
         run: |
