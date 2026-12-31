@@ -780,6 +780,8 @@ game:
     runs: "The game runs"
     crashed: "The game stopped with an error"
     not_started: "The game did not start"
+    # Nobody can look into the folder of the project any more. The reason stands below it.
+    cut_off: "The game has stopped"
   runs: "It has a window of its own. What it writes is in the details."
   ends_with_the_window: "It also ends when you close this project."
   crashed: "These are its last words. The details have more of them."
@@ -808,6 +810,8 @@ build:
     # Cargo ended without an error, and never said that it is done.
     unheard: "It is not clear whether the game is built"
     not_started: "The build did not start"
+    # Nobody can look into the folder of the project any more. The reason stands below it.
+    cut_off: "The build has stopped"
   not_trusted: "Nothing of it runs, so it cannot be built or played. Look at what it can start, and then decide."
   unheard: "Cargo ended and did not say how it went. That can happen on a very busy computer, or when you chose another program as Cargo in the settings. Build again. This is quick when everything was finished already."
   ask_about_trust: "Look and decide…"

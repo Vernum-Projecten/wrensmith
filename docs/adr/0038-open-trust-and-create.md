@@ -68,7 +68,9 @@ folder. It left open what happens when the files change afterwards.
    watches it from before the look that the question shows, until the answer ends. That is one watch for each
    answer. The engine watches the folder that it got too. An open folder would do the same, and then nobody
    could take the stick out. The app opens the folder only when the system gives it no watch, and then the
-   question says that the disk has to stay until the app ends. When the folder
+   question says that the disk has to stay until the app ends. The engine can meet that limit when the app did
+   not, because other programs use watches too. Then it keeps the folder open while the 3D view runs, and
+   nobody says so. Closing the project lets the disk go. When the folder
    is deleted or its disk goes, the watch ends and the answer with it, because another folder can get the
    number then. The app does this for every disk whose answer stays in its memory, also for kinds that we did not
    try. A disk with something else that moves asks once more, and never trusts another folder.

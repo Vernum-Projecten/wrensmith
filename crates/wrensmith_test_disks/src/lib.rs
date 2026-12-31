@@ -473,10 +473,13 @@ impl Disk {
     #[cfg(unix)]
     pub fn eject(&self) -> Answer {
         let at = self.at.as_os_str();
-        if cfg!(target_os = "macos") {
+        #[cfg(target_os = "linux")]
+        run("sudo", &["-n".as_ref(), "umount".as_ref(), at])?;
+        #[cfg(target_os = "macos")]
+        {
+            // The folder is ours alone, and the name of the device is not. The holder sees that the disk is gone.
             run("/usr/bin/hdiutil", &["detach".as_ref(), at])?;
-        } else {
-            run("sudo", &["-n".as_ref(), "umount".as_ref(), at])?;
+            self.take_away_now()?;
         }
         self.is_connected.store(false, Ordering::Relaxed);
         Ok(())

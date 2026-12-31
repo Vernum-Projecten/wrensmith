@@ -22,7 +22,7 @@ use wrensmith_project::Foreign;
 use wrensmith_project::settings::ProgramPlace;
 use wrensmith_project::trust::TrustEnded;
 
-use super::build::{Running, Stage};
+use super::build::{Running, Stage, Why};
 use super::page::Page;
 use super::words::{self, Way};
 use super::{BuildGame, Project, RunGame, ShowProjectFolder, StopBuild, StopGame, problems};
@@ -85,6 +85,10 @@ impl Page {
             Stage::NotStarted(why) => {
                 let (what, way) = words::not_started(why);
                 self.failed(Text::new("build.title.not_started"), what, way, cx)
+            }
+            Stage::CutOff(at_work, why) => {
+                let (what, way) = words::not_started(&Why::Gone(*why));
+                self.failed(words::cut_off(*at_work), what, way, cx)
             }
         };
         let has_details = !project.details().raw().trim().is_empty();
