@@ -6,13 +6,14 @@
 //! Run them with `cargo nextest run -p wrensmith_build --run-ignored only`. They are for the
 //! run at night. They share one folder for what Cargo builds, in `target/tmp/templates`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use wrensmith_build::{Build, GameEnd, Outcome, RunningGame};
 use wrensmith_process::{Folder, Output, Program, Programs, Start, Word};
 use wrensmith_project::create::{NewProject, ProjectName, Template, templates};
+use wrensmith_project::loader::LoaderSource;
 use wrensmith_project::trust::{NewTrust, OwnFolders, TrustFile, TrustedProject};
 use wrensmith_project::{Build as AppBuild, Folders};
 
@@ -46,13 +47,15 @@ fn app() -> Result<App, Box<dyn std::error::Error>> {
 }
 
 fn create(app: &App, template: &Template) -> Result<TrustedProject, Box<dyn std::error::Error>> {
+    // The one in this folder, and not the last one that is released.
+    let loader = Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("wrensmith_loader");
     let created = NewProject {
         name: ProjectName::new(template.id())?,
         parent: &app.path("games"),
         template,
         instructions_for_ai: true,
     }
-    .create()?;
+    .create_with(&LoaderSource::Folder(loader))?;
     let file = TrustFile::new(&Folders::inside(&app.path("app"), AppBuild::Release));
     match file.trust_new(&created, &OwnFolders::default())? {
         NewTrust::Trusted(granted) => Ok(granted.project),
@@ -88,7 +91,32 @@ fn every_template_passes_cargo_check_with_and_without_dev() -> Answer {
                 .set("CARGO_BUILD_WARNINGS", Word::fixed("deny"));
             runs(&programs, start).map_err(|error| format!("{}: {error}", template.id()))?;
         }
+        check_crates(&template, project.root().folder())?;
     }
+    Ok(())
+}
+
+/// The crates of Windows and the ones that draw hand values of the system to each other. With two
+/// versions of one of them, a game does not build or has everything twice.
+fn check_crates(template: &Template, project: &Path) -> Answer {
+    let lock = std::fs::read_to_string(project.join("Cargo.lock"))?;
+    let names = lock.lines().filter_map(|line| line.strip_prefix("name = "));
+    let names: Vec<&str> = names.map(|name| name.trim_matches('"')).collect();
+    for name in [
+        "windows",
+        "windows-core",
+        "wgpu",
+        "wgpu-hal",
+        "bevy",
+        "bevy_ecs",
+    ] {
+        let count = names.iter().filter(|found| **found == name).count();
+        assert_eq!(count, 1, "{name} in the template {}", template.id());
+    }
+    let mut ours: Vec<&str> = names;
+    ours.retain(|name| name.starts_with("wrensmith"));
+    let expected = ["wrensmith_bsn", "wrensmith_loader"];
+    assert_eq!(ours, expected, "in the template {}", template.id());
     Ok(())
 }
 

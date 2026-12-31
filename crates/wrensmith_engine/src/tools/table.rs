@@ -58,7 +58,7 @@ impl Table {
     pub(crate) fn with(things: &[String], cubes: &[&str]) -> Self {
         let mut app = engine();
         let path = PathInProject::try_from("assets/a.bsn".to_owned()).expect("a path");
-        let text = format!("bevy_ecs::hierarchy::Children [ {} ]", things.join(" -- "));
+        let text = things.join(" -- ");
         let pixels = PixelSize::new(1600, 1200).expect("a size");
         let size = ViewSize::new(pixels, 2.0).expect("a scale");
         input::give(app.world_mut(), &Input::View { size });

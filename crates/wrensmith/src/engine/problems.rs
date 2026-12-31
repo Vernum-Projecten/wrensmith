@@ -77,6 +77,7 @@ impl Problem {
                     | ReasonCode::OtherScenes
                     | ReasonCode::TextTooLarge
                     | ReasonCode::OtherRelationships
+                    | ReasonCode::OwnRelationships
                     | ReasonCode::WouldGetLost
                     | ReasonCode::MoreProblems
                     | ReasonCode::SecondWindow

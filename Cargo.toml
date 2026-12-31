@@ -54,6 +54,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }
 percent-encoding = "2.3.2"
 polling = "3.12"
+proc-macro2 = { version = "1.0.113", features = ["span-locations"] }
 process-wrap = { version = "11.1", default-features = false, features = ["std"] }
 proptest = "1.12"
 rmp-serde = "1.3.1"
@@ -92,6 +93,7 @@ wrensmith_build = { path = "crates/wrensmith_build" }
 wrensmith_console = { path = "crates/wrensmith_console" }
 wrensmith_desktop = { path = "crates/wrensmith_desktop" }
 wrensmith_link = { path = "crates/wrensmith_link" }
+wrensmith_loader = { path = "crates/wrensmith_loader" }
 wrensmith_place = { path = "crates/wrensmith_place" }
 wrensmith_process = { path = "crates/wrensmith_process" }
 wrensmith_project = { path = "crates/wrensmith_project" }
