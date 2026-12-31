@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Measures edits of a scene with 100,000 things while it is in the view.
+//! Measures edits of a scene with 100,000 things in the app while it is in the view.
 //!
 //! ```text
 //! cargo test --release -p wrensmith_engine --test it -- --ignored --nocapture large::
@@ -11,21 +11,16 @@ use std::fmt::Write as _;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wrensmith_link::message::{
-    EditScene, InputNumber, ListThings, SaveScene, SceneAuthor, SceneCommand, SceneEdit,
-    ThingHolder, ThingNumber, ThingPlace, Undo,
-};
+use wrensmith_link::message::{ListThings, SceneEdit, ThingHolder, ThingNumber, ThingPlace};
 
-use crate::ENGINE;
-use crate::app_side::{Outcome, Running, start, view};
+use crate::app_side::{Outcome, wait_until};
+use crate::desk::{App, Drawing, SCENE};
 use crate::measure::{ps, spread};
 use crate::project::{Project, TRANSFORM, place, scene};
 
-const SCENE: &str = "assets/large.bsn";
-
 struct Large {
-    running: Running,
-    size: InputNumber,
+    app: App,
+    drawing: Drawing,
     all: Vec<ThingNumber>,
 }
 
@@ -35,7 +30,7 @@ fn edits_of_a_large_scene() -> Outcome {
     let project = Project::new()?;
     let text = text()?;
     project.write(SCENE, &text)?;
-    let large = Large::open(&project)?;
+    let large = Large::open(project)?;
     let one = large.all.get(50_000..50_001).ok_or("one")?;
     let many = large.all.get(10_000..20_000).ok_or("many")?;
     large.time("one value", || large.set(one, 1.0, None))?;
@@ -48,7 +43,7 @@ fn edits_of_a_large_scene() -> Outcome {
         thread::sleep(Duration::from_millis(8));
     }
     println!("a step while dragging  {}", spread(&mut steps));
-    large.running.settle()?;
+    large.drawing.settle()?;
     large.time("undo of the drag", || large.undo())?;
     large.time("a value of 10,000", || large.set(many, 1.0, None))?;
     large.time("undo of it", || large.undo())?;
@@ -67,15 +62,20 @@ fn edits_of_a_large_scene() -> Outcome {
     let things = one.to_vec();
     large.time("copy one", || large.edit(SceneEdit::Duplicate { things }))?;
     large.time("save", || {
-        let scene = scene(SCENE);
-        large.running.ask(SaveScene { scene })?;
+        large.app.save()?;
         Ok(())
     })?;
     large.time("one change outside", || {
-        project.write(SCENE, text.replacen("x: -300.0", "x: -301.0", 1))?;
+        large
+            .app
+            .files
+            .write(SCENE, text.replacen("x: -300.0", "x: -301.0", 1))?;
         Ok(())
     })?;
-    println!("memory                 {}", ps(&large.running, "rss=")?);
+    println!(
+        "memory                 {}",
+        ps(&large.drawing.process, "rss=")?
+    );
     Ok(())
 }
 
@@ -97,42 +97,40 @@ fn text() -> Outcome<String> {
 }
 
 impl Large {
-    fn open(project: &Project) -> Outcome<Self> {
-        let running = start(ENGINE)?;
-        let size = running.engine.input(view(640, 400, 1.0));
-        running.open(project)?;
+    fn open(project: Project) -> Outcome<Self> {
         let began = Instant::now();
-        running.load(SCENE)?;
+        let app = App::open(project)?;
+        let drawing = app.draws()?;
+        app.wait_for_view()?;
         println!("open                   {:.1?}", began.elapsed());
-        running.wait_for_picture(size, |_| true)?;
-        running.settle()?;
+        drawing.settle()?;
         let mut all = Vec::new();
         loop {
-            let some = running.ask(ListThings {
+            let question = ListThings {
                 scene: scene(SCENE),
                 of: ThingHolder::Top,
                 from: u32::try_from(all.len())?,
                 most: 1000,
-            })?;
+            };
+            let some = app.opened.ask(question).wait()?;
             if some.things.is_empty() {
                 break;
             }
             all.extend(some.things.into_iter().map(|info| info.thing));
         }
-        Ok(Self { running, size, all })
+        Ok(Self { app, drawing, all })
     }
 
-    /// Prints how long the engine takes to answer, and to show it.
+    /// Prints how long the app takes to answer, and the engine to show it.
     fn time(&self, what: &str, work: impl FnOnce() -> Outcome) -> Outcome {
-        while self.running.engine.picture().is_some() {}
+        while self.drawing.engine.picture().is_some() {}
         let began = Instant::now();
         work()?;
         let answer = began.elapsed();
-        self.running.wait_for_picture(self.size, |_| true)?;
+        wait_until("a picture", || Ok(self.drawing.engine.picture().is_some()))?;
         let picture = began.elapsed();
         println!("{what:<22} {answer:.1?}, a picture after {picture:.1?}");
-        self.running.settle()?;
-        Ok(())
+        self.drawing.settle()
     }
 
     fn set(&self, things: &[ThingNumber], value: f32, gesture: Option<u64>) -> Outcome {
@@ -142,25 +140,14 @@ impl Large {
             field: "translation.x".into(),
             value: format!("{value:?}").into(),
         };
-        let command = SceneCommand {
-            name: None,
-            author: SceneAuthor::Person,
-            edits: vec![edit],
-            gesture,
-        };
-        let scene = scene(SCENE);
-        self.running.ask(EditScene { scene, command })?;
-        Ok(())
+        self.app.edit_during(edit, gesture).map(drop)
     }
 
     fn edit(&self, edit: SceneEdit) -> Outcome {
-        self.running.edit(SCENE, edit)?;
-        Ok(())
+        self.app.edit(edit).map(drop)
     }
 
     fn undo(&self) -> Outcome {
-        let scene = scene(SCENE);
-        self.running.ask(Undo { scene })?;
-        Ok(())
+        self.app.undo()
     }
 }

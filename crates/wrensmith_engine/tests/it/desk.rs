@@ -3,6 +3,7 @@
 
 //! The desk of the app with the real engine, which can end at any moment.
 
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,7 @@ use wrensmith_link::message::{
 };
 
 use crate::ENGINE;
-use crate::app_side::{Outcome, Process, Running, pixel, pointer, start, view, wait_until};
+use crate::app_side::{Outcome, Process, QUIET, Running, pixel, pointer, start, view, wait_until};
 use crate::project::{Project, deep_scene, scene, write_cube};
 use crate::tools::two_cubes_text;
 
@@ -32,7 +33,7 @@ const LEFT: (u32, u32) = (392, 185);
 
 /// The app with its desk, without a window.
 pub(crate) struct App {
-    files: Project,
+    pub(crate) files: Project,
     pub(crate) opened: Opened,
     pub(crate) news: ProjectNews,
     desk: Desk,
@@ -42,7 +43,7 @@ pub(crate) struct App {
 /// An engine that draws for the desk.
 pub(crate) struct Drawing {
     pub(crate) engine: Arc<Engine>,
-    process: Process,
+    pub(crate) process: Process,
 }
 
 impl App {
@@ -50,6 +51,11 @@ impl App {
         let files = Project::new()?;
         write_cube(&files.path("assets"), [0.1, 0.1, 0.6])?;
         files.write(SCENE, text)?;
+        Self::open(files)
+    }
+
+    /// Opens a project that has a scene already.
+    pub(crate) fn open(files: Project) -> Outcome<Self> {
         let recovery = tempfile::tempdir()?;
         let desk = Desk::open(Some(recovery.path().to_owned()))?;
         let (opened, news) = desk.open_project(files.trusted()?, Unsaved::Keep).wait()?;
@@ -106,7 +112,7 @@ impl App {
     }
 
     /// Saves the scene and returns what the file has then.
-    fn save(&self) -> Outcome<String> {
+    pub(crate) fn save(&self) -> Outcome<String> {
         let scene = scene(SCENE);
         self.opened.ask(SaveScene { scene }).wait()?;
         Ok(std::fs::read_to_string(self.files.path(SCENE))?)
@@ -114,7 +120,7 @@ impl App {
 
     /// Waits for news of a drag that moved something.
     fn wait_for_drag(&self) -> Outcome<DragView> {
-        let found = std::cell::RefCell::new(None);
+        let found = RefCell::new(None);
         wait_until("news of the drag", || {
             if let Some(view) = self.news.dragged() {
                 *found.borrow_mut() = Some(view);
@@ -150,7 +156,7 @@ impl Drawing {
             how: SelectHow::Only,
         };
         self.engine.ask(question, LONG).wait()?;
-        self.wait_for("the right cube", is_blue)?;
+        self.wait_for(LEFT, "the right cube", is_blue)?;
         let there = self.engine.input(pointer(ARROW.0, ARROW.1));
         self.wait_for_input(there)
     }
@@ -178,7 +184,7 @@ impl Drawing {
 
     /// Waits for a picture that shows an input.
     fn picture_of(&self, input: InputNumber) -> Outcome<Picture> {
-        let found = std::cell::RefCell::new(None);
+        let found = RefCell::new(None);
         wait_until("a picture of the input", || {
             let picture = self.engine.picture();
             let picture = picture.filter(|picture| picture.input() >= input);
@@ -189,13 +195,29 @@ impl Drawing {
         Ok(found.take().ok_or("a picture")?)
     }
 
-    /// Waits until the place that the cube leaves looks like this.
-    fn wait_for(&self, what: &str, is_so: fn([u8; 3]) -> bool) -> Outcome {
+    /// Waits until no picture comes any more.
+    pub(crate) fn settle(&self) -> Outcome {
+        let quiet = Cell::new(Instant::now());
+        wait_until("the end of the pictures", || {
+            if self.engine.picture().is_some() {
+                quiet.set(Instant::now());
+            }
+            Ok(quiet.get().elapsed() > QUIET)
+        })
+    }
+
+    /// Waits until a place in the view looks like this.
+    pub(crate) fn wait_for(
+        &self,
+        (x, y): (u32, u32),
+        what: &str,
+        is_so: fn([u8; 3]) -> bool,
+    ) -> Outcome {
         wait_until(what, || {
             // A view that rests sends none by itself.
             let size = self.engine.input(view(640, 400, 1.0));
             let picture = self.picture_of(size)?;
-            Ok(is_so(pixel(&picture, LEFT.0, LEFT.1)))
+            Ok(is_so(pixel(&picture, x, y)))
         })
     }
 }
@@ -231,9 +253,9 @@ fn a_drag_in_the_view_is_an_edit_of_the_app() -> Outcome {
     assert_ne!(saved, text);
     // It is still there after the engine heard of the end.
     std::thread::sleep(Duration::from_millis(300));
-    drawing.wait_for("the cube further to the right", is_not_blue)?;
+    drawing.wait_for(LEFT, "the cube further to the right", is_not_blue)?;
     app.undo()?;
-    drawing.wait_for("the cube where it was", is_blue)?;
+    drawing.wait_for(LEFT, "the cube where it was", is_blue)?;
     assert_eq!(app.save()?, text);
     Ok(())
 }
@@ -256,7 +278,7 @@ fn a_drag_with_copies_is_one_step_and_the_first_one_stays() -> Outcome {
         Ok(news.any(|news| news == News::DragOver))
     })?;
     assert_eq!(app.steps()?, 1);
-    drawing.wait_for("the first cube in its place", is_blue)?;
+    drawing.wait_for(LEFT, "the first cube in its place", is_blue)?;
     let saved = app.save()?;
     assert_eq!(
         saved.matches("cube.gltf").count(),
@@ -283,9 +305,9 @@ fn an_engine_that_ends_in_a_drag_loses_nothing() -> Outcome {
     let next = app.draws()?;
     app.wait_for_view()?;
     next.look()?;
-    next.wait_for("the cube further to the right", is_not_blue)?;
+    next.wait_for(LEFT, "the cube further to the right", is_not_blue)?;
     app.undo()?;
-    next.wait_for("the cube where it was", is_blue)?;
+    next.wait_for(LEFT, "the cube where it was", is_blue)?;
     assert_eq!(app.save()?, text);
     Ok(())
 }
@@ -309,12 +331,11 @@ fn an_engine_can_end_at_any_moment() -> Outcome {
     for wait in [0, 5, 40, 200] {
         let mut drawing = app.draws()?;
         std::thread::sleep(Duration::from_millis(wait));
+        let things = first.clone();
         let command = SceneCommand {
             name: None,
             author: SceneAuthor::Person,
-            edits: vec![SceneEdit::Duplicate {
-                things: first.clone(),
-            }],
+            edits: vec![SceneEdit::Duplicate { things }],
             gesture: None,
         };
         let edit = EditScene {

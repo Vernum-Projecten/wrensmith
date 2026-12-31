@@ -12,7 +12,7 @@ use std::time::Instant;
 use wrensmith_link::app::{News, Picture};
 use wrensmith_link::message::{
     Button, CameraMove, CameraStand, ChangeView, End, Event, HandleTool, Input, MoveCamera, Point,
-    Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ThingNumber, Undo,
+    Position, ReadSelection, ReadView, Select, SelectHow, SelectWhat, Shading, ThingNumber,
     ViewChange, ViewSide,
 };
 
@@ -165,60 +165,6 @@ fn a_click_draws_a_line_around_a_model() -> Outcome {
     let row: Vec<bool> = (0..640).map(|x| is_line(pixel(&picture, x, 190))).collect();
     let lines = row.windows(2).filter(|pair| *pair == [false, true]).count();
     assert_eq!(lines, 3, "left, between and right");
-    Ok(())
-}
-
-#[test]
-fn a_handle_moves_a_model_and_one_undo_brings_it_back() -> Outcome {
-    let project = Project::new()?;
-    let running = two_cubes(&project)?;
-    running.change(vec![ViewChange::Tool(HandleTool::Move)])?;
-    running.click(410.0, 200.0);
-    let before = running.settle()?;
-    // The arrow to the right, away from the middle.
-    running.engine.input(pointer(470.0, 200.0));
-    running.settle()?;
-    let pressed = running.engine.input(button(Button::Left, true));
-    // Bevy begins where the pointer is in the round of the press.
-    running.wait_for_picture(pressed, |_| true)?;
-    for step in 1..=12_u8 {
-        let moved = running
-            .engine
-            .input(pointer(470.0 + 5.0 * f32::from(step), 200.0));
-        running.wait_for_picture(moved, |_| true)?;
-    }
-    running.engine.input(button(Button::Left, false));
-    let after = running.settle()?;
-    // A unit further. Its left side was at 380 pixels and is at 440 now.
-    let is_blue = |[red, _, blue]: [u8; 3]| blue > red.saturating_add(20);
-    assert!(
-        is_blue(pixel(&before, 392, 185)),
-        "{:?}",
-        pixel(&before, 392, 185)
-    );
-    assert!(
-        !is_blue(pixel(&after, 392, 185)),
-        "{:?}",
-        pixel(&after, 392, 185)
-    );
-    assert_eq!(running.selection()?.len(), 1);
-    let undone = running.ask(Undo {
-        scene: scene(SCENE),
-    })?;
-    assert!(undone.step.is_some());
-    let back = running.settle()?;
-    assert!(
-        is_blue(pixel(&back, 392, 185)),
-        "{:?}",
-        pixel(&back, 392, 185)
-    );
-    let nothing = running.ask(Undo {
-        scene: scene(SCENE),
-    })?;
-    assert!(
-        nothing.step.is_none(),
-        "the whole drag is one step: {nothing:?}"
-    );
     Ok(())
 }
 

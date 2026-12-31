@@ -12,14 +12,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use wrensmith_link::message::{
-    Button, CameraMove, CameraStand, End, HandleTool, Input, ListThings, Position, SceneText,
-    SelectHow, SelectWhat, Shading, ThingHolder, ThingNumber, ViewChange,
+    Button, CameraMove, CameraStand, End, HandleTool, Input, Position, SelectHow, SelectWhat,
+    Shading, ThingNumber, ViewChange,
 };
+
+use wrensmith_scene::OpenScene;
 
 use crate::ENGINE;
 use crate::app_side::{Outcome, Running, pointer, start, view};
 use crate::measure::save;
-use crate::project::{Project, TRANSFORM, scene, write_cube};
+use crate::project::{Project, TRANSFORM, write_cube};
 
 const SCENE: &str = "assets/island.bsn";
 
@@ -200,31 +202,18 @@ fn pictures_of_a_real_scene() -> Outcome {
         println!("{error:?} {}", fs::read_to_string(project.path(SCENE))?);
         return Err(error);
     }
-    let top = ListThings {
-        scene: scene(SCENE),
-        of: ThingHolder::Top,
-        from: 0,
-        most: 1,
-    };
-    let list = running.ask(top)?.things[0].thing;
-    let of = ThingHolder::Thing {
-        thing: list,
-        relationship: "bevy_ecs::hierarchy::Children".into(),
-    };
-    let inside = ListThings {
-        scene: scene(SCENE),
-        of,
-        from: 0,
-        most: 100,
-    };
-    let things = running.ask(inside)?.things.into_iter();
-    let name = |name: Option<SceneText>| name.map_or_else(String::new, |name| name.as_str().into());
+    let text = fs::read_to_string(project.path(SCENE))?;
+    // The engine reads the same file, and gives the things the same numbers.
+    let scene = OpenScene::from_file(&text)?;
+    let document = scene.document();
+    let things = document.all_things().into_iter().filter_map(|thing| {
+        let name = document.thing(thing)?.name()?;
+        Some((name.into_raw(), ThingNumber(thing.number())))
+    });
     let shooting = Shooting {
         running: &running,
         folder,
-        things: things
-            .map(|thing| (name(thing.name), thing.thing))
-            .collect(),
+        things: things.collect(),
     };
     let done = shoot_all(&shooting);
     if done.is_ok() {
