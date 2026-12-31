@@ -267,7 +267,19 @@ fn kept_edits_that_cannot_be_read_are_told() -> Outcome {
     size(&mut desk, "2")?;
     finish(desk.app.world_mut());
     drop(desk);
-    let [file] = &Recovery::left_behind(&room.work())?[..] else {
+    // The end of an engine waits a moment for a slow disk, and the thread that writes goes on.
+    let start = Instant::now();
+    let files = loop {
+        let files = Recovery::left_behind(&room.work())?;
+        if !files.is_empty() {
+            break files;
+        }
+        if start.elapsed() > LONG {
+            return Err("no file".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let [file] = &files[..] else {
         return Err("one file".into());
     };
     let kept = fs::read(file)?;
