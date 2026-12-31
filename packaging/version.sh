@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Prints the version of the app, which stands in Cargo.toml and nowhere else.
+# Prints the version of the app, which stands in Cargo.toml and nowhere else. It is three numbers, because Windows
+# would take 0.1.0-rc.1 and 0.1.0-rc.2 for the same one.
 #   version.sh [<Cargo.toml>] | version.sh --self-test
 #   version.sh --check <folder>   asks both programs in a folder whether they are this version
 #   version.sh --test <0.0.N> [<folder>]   gives the source here the version of a test release
@@ -45,7 +46,7 @@ if [[ "${1:-}" = --self-test ]]; then
   file="$(mktemp)"
   printf '[package]\nversion = "9.9.9"\n[workspace.package]\nversion = "1.2.3"\n[x]\nversion = "8.8.8"\n' > "$file"
   [[ "$(version_of "$file")" = 1.2.3 ]] || { echo "it read another version" >&2; exit 1; }
-  for wrong in '[workspace.package]\nversion = "1.2"' '[package]\nversion = "1.2.3"'; do
+  for wrong in '[workspace.package]\nversion = "1.2"' '[package]\nversion = "1.2.3"' '[workspace.package]\nversion = "1.2.3-rc.1"'; do
     printf '%b\n' "$wrong" > "$file"
     if version_of "$file" 2> /dev/null; then echo "taken: $wrong" >&2; exit 1; fi
   done

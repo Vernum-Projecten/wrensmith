@@ -107,6 +107,9 @@ function Invoke-Case {
       Check 'who looks after the installed app' '' (Test-Keeper $place App)
       Check 'who looks after a copy of it' '' (Test-Keeper $Work Elsewhere)
       Check 'the licences' True (Test-Path (Join-Path $place 'licences\deep\two.txt'))
+      # A program that restores a backup does this. Without a version in the file, Windows then keeps the old one:
+      # https://learn.microsoft.com/en-us/windows/win32/msi/file-versioning-rules
+      foreach ($program in $app, $engine) { (Get-Item $program).LastWriteTime = (Get-Date).AddHours(1) }
       Check 'the update' 0 (Install "/i $(Msi $new)")
       Check 'icon on the desktop after it' True (Test-Icon Desktop)
       Check 'a licence that is gone' False (Test-Path (Join-Path $place "licences\$old.txt"))
@@ -240,13 +243,28 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
   [GC]::WaitForPendingFinalizers()
 }
 
+# Returns the resource of one of the real programs, with another version.
+function New-Resource([string] $Name, [string] $Version) {
+  $made = Join-Path $Work "$Name-$Version.res"
+  $major, $minor, $patch = $Version.Split('.')
+  $kit = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
+  $compiler = Get-Item (Join-Path $kit 'bin\10.*\x64\rc.exe') | Select-Object -Last 1
+  # The compiler looks for the other files from the folder that it runs in.
+  Push-Location (Join-Path $PSScriptRoot "..\..\crates\$Name")
+  & $compiler /nologo /d "MAJOR=$major" /d "MINOR=$minor" /d "PATCH=$patch" /fo $made windows.rc | Out-Host
+  $ended = $LASTEXITCODE
+  Pop-Location
+  if ($ended -ne 0) { throw 'no resource' }
+  $made
+}
+
 function New-Packages {
   foreach ($version in $old, $new, $newest, $broken, $hanging) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
     $env:STAND_IN = $version
     foreach ($name in 'wrensmith', 'wrensmith_engine') {
-      rustc -O --edition 2024 -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
+      rustc -O --edition 2024 -C "link-arg=$(New-Resource $name $version)" -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
       if ($LASTEXITCODE -ne 0) { throw 'no program to try' }
       # So large that a full disk matters.
       $bytes = [byte[]]::new(8MB)
@@ -264,6 +282,11 @@ function New-Packages {
     'two' | Set-Content "$programs\licences\deep\two.txt"
     & (Join-Path $PSScriptRoot 'package.ps1') $programs "$Work\made" $Tools $version
   }
+  Check 'a package of programs with another version' 'refused' (Test-Refused "$Work\programs-$old")
+  $bare = Join-Path $Work 'programs-bare'
+  Copy-Item -Recurse "$Work\programs-$new" $bare
+  'no version' | Set-Content "$bare\wrensmith_engine.exe"
+  Check 'a package of a program without a version' 'refused' (Test-Refused $bare)
   $once = 'cmd.exe /c if not exist "%TEMP%\once" (echo once> "%TEMP%\once" & exit 1)'
   New-Failing early InstallFiles $once
   # Behind this only Windows itself works, and writes down what is installed.
@@ -275,6 +298,15 @@ function New-Packages {
   $cut = [byte[]]::new($half)
   [Array]::Copy($bytes, $cut, $half)
   [IO.File]::WriteAllBytes((Msi $new '-cut'), $cut)
+}
+
+# Says whether package.ps1 refuses programs because of the version in them.
+function Test-Refused([string] $Programs) {
+  try { & (Join-Path $PSScriptRoot 'package.ps1') $Programs "$Work\refused" $Tools $new | Out-Host } catch {
+    if ("$_" -match 'in its properties') { return 'refused' }
+    return "$_"
+  }
+  'taken'
 }
 
 # Runs one case as a new user.

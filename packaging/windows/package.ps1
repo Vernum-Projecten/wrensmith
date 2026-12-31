@@ -16,6 +16,16 @@ $icon = Join-Path $here '..\..\docs\design\brand\icon.ico'
 # https://docs.firegiant.com/wix/osmf/
 $terms = '-acceptEula', 'wix7'
 
+# Returns what one column of a table in a package holds for a key.
+function Get-Cell([string] $Package, [string] $Table, [string] $Column, [string] $Key, [string] $Value) {
+  $base = (New-Object -ComObject WindowsInstaller.Installer).OpenDatabase($Package, 0)
+  $view = $base.OpenView("SELECT ``$Column`` FROM ``$Table`` WHERE ``$Key``='$Value'")
+  $view.Execute()
+  $row = $view.Fetch()
+  if ($row) { $row.StringData(1) }
+  $view.Close()
+}
+
 function Invoke-Wix {
   & (Join-Path $Tools 'wix.exe') @args | Out-Host
   if ($LASTEXITCODE -ne 0) { throw "wix $($args[0]) failed" }
@@ -40,6 +50,12 @@ function New-Picture([string] $File, [int] $Width, [int] $Height, [int] $Logo, [
 foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'dxcompiler.dll', 'licences') {
   if (-not (Test-Path (Join-Path $Programs $name))) { throw "$name is missing in $Programs" }
 }
+# During an update, Windows Installer replaces a program by the version inside it.
+foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe') {
+  $told = (Get-Item (Join-Path $Programs $name)).VersionInfo
+  $seen = "$($told.ProductName) $($told.ProductVersion), $($told.FileVersionRaw)"
+  if ($seen -ne "Wrensmith $Version, $Version.0") { throw "$name says '$seen' in its properties, and this is $Version" }
+}
 Add-Type -AssemblyName System.Drawing
 $Programs = (Resolve-Path $Programs).Path
 $Out = (New-Item -ItemType Directory -Force $Out).FullName
@@ -59,4 +75,13 @@ Invoke-Wix build @terms -arch x64 -pdbtype none -intermediatefolder $work -out $
 # https://learn.microsoft.com/en-us/windows/win32/msi/ice-reference
 Invoke-Wix msi validate @terms -sice ICE38 -sice ICE64 -sice ICE91 $made
 Remove-Item -Recurse $work
+# Every version has to know the engine and its compiler by this id (wrensmith.wxs). Another one removes both at an update.
+foreach ($file in 'Engine', 'Compiler') {
+  $component = Get-Cell $made File Component_ File $file
+  $id = Get-Cell $made Component ComponentId Component $component
+  if ($id -ne '{CE2FBC38-A180-4087-9352-E25C875B9877}') { throw "$file is in the component $id" }
+}
+# The package is open until every object of it is gone.
+[GC]::Collect()
+[GC]::WaitForPendingFinalizers()
 $made
