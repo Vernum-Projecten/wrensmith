@@ -28,16 +28,19 @@ TARGETS = ("x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-unknown-lin
 PROGRAMS = ("wrensmith", "wrensmith_engine")
 # The libraries that hold most work of others, with their many small packages.
 READ_BY_US = re.compile(r"(bevy|gpui)[ _-]")
+OURS = re.compile(r"wrensmith(_|$)")
 # An empty or broken answer of Cargo must not pass.
 LEAST = 750
 
 LICENCE_FILE = re.compile(r"(licen[sc]e|copying|copyright|notice|authors|unlicense|ftl\.txt)", re.I)
 # cargo-about gives these to the page, and no others: the licences of the library itself.
 LICENCE_OF_ALL = re.compile(
-    r"((un)?licen[sc]e|copying|copyright|authors)"
+    r"((un)?licen[sc]e|copying)"
     r"([-_.](mit0?|apache[-_.0-9a-z]*|a2(llvm)?|zlib|bsd(-3-clause)?|0bsd|cc0|boost|gplv2))?(\.(md|txt))?$",
     re.I,
 )
+# These name people, and nothing gives them to the page.
+HOLDERS_FILE = re.compile(r"(copyright|authors)(\.(md|txt))?$", re.I)
 NOT_IN_THE_PROGRAM = re.compile(
     r"(^|/)(tests?|benches|fuzz|testdata|\.github)/|^(?!src/)(.*/)?(examples|docs?)/"
     r"|(^|/)(readme|changelog|history|contributing)(\.(md|txt|rst|adoc))?$"
@@ -100,9 +103,11 @@ def libraries(cargo=cargo, least=LEAST):
     features = {found.groups() for found in map(FEATURE.match, lines) if found}
     folders, known = {}, {}
     for package in json.loads(cargo("metadata", "--locked", "--format-version", "1"))["packages"]:
-        # Ours have no source of a registry.
-        if (package["name"], package["version"]) in built and package["source"]:
+        if (package["name"], package["version"]) in built and not OURS.match(package["name"]):
             folder = Path(package["manifest_path"]).parent
+            # Cargo takes a copy in the project for one of ours, and cargo-about leaves those out.
+            if not package["source"]:
+                fail(f"{package['name']} comes from {folder}, and the page can miss its licence then. Take it from a registry or from Git")
             if not folder.is_dir():
                 fail(f"the source of {package['name']} is not in {folder}")
             folders[f"{package['name']} {package['version']}"] = folder
@@ -176,11 +181,12 @@ def notices(folders):
         licences = holder(" ".join(text for path, text in read if LICENCE_OF_ALL.match(path)))
         seen = set()
         for path, text in read:
-            if LICENCE_OF_ALL.match(path) or not COPYRIGHT.search(text):
+            if LICENCE_OF_ALL.match(path):
                 continue
-            if is_licence(path):
-                if holder(text) not in licences:
-                    found.setdefault(text.replace("\r", "").strip(), []).append(library)
+            has_holder = COPYRIGHT.search(text) and holder(text) not in licences
+            if HOLDERS_FILE.match(path.rpartition("/")[2]) or (is_licence(path) and has_holder):
+                found.setdefault(text.replace("\r", "").strip(), []).append(library)
+            if is_licence(path) or not COPYRIGHT.search(text):
                 continue
             lines = text.splitlines()
             for at, line in enumerate(lines):
@@ -318,6 +324,8 @@ def self_test():
             "// Source: https://example.com/no\n/// See https://github.com/a/b/blob/main/c.rs.\n"
             "// Source: https://example.org/three\n// https://github.com/a/tracker/issues/3\n"
             "// https://github.com/bevyengine/bevy\n// from Them (MIT-licensed)\n",
+            "AUTHORS": "Kim\n",
+            "part/COPYRIGHT": "Copyright 2019 Ann Maker\nand others\n",
             "part/LICENSE.txt": "Copyright 2017 Eve\nAll of it.\n",
             "tests/a.rs": "// Copyright 2022 Nobody\n",
         }.items():
@@ -331,6 +339,8 @@ def self_test():
             == {
                 "Copyright (c) 2021 Bob\n\nKeep this.": ["one 1.0", "two 1.0"],
                 "Copyright (C) 1999 Cara\nKeep this too.": ["one 1.0", "two 1.0"],
+                "Kim": ["one 1.0", "two 1.0"],
+                "Copyright 2019 Ann Maker\nand others": ["one 1.0", "two 1.0"],
                 "Copyright 2016 Gus\nThis part.": ["one 1.0", "two 1.0"],
                 "SPDX-FileCopyrightText: Hal": ["one 1.0", "two 1.0"],
                 "Copyright: Jo Moss": ["one 1.0", "two 1.0"],
@@ -361,9 +371,9 @@ def self_test():
 
         def answer(*words):
             if words[0] == "tree":
-                return f"lib v1.0\n\nlib v1.0 (*)\nours v0.0.0 ({folder})\n"
+                return f"lib v1.0\n\nlib v1.0 (*)\nwrensmith_a v0.0.0 ({folder})\n"
             there = {"name": "lib", "version": "1.0", "source": "a registry", "features": ["more"]}
-            ours = {"name": "ours", "version": "0.0.0", "source": None, "features": []}
+            ours = {"name": "wrensmith_a", "version": "0.0.0", "source": None, "features": []}
             place = str(folder / "Cargo.toml")
             return json.dumps({"packages": [{**package, "manifest_path": place} for package in (there, ours)]})
 
@@ -375,6 +385,8 @@ def self_test():
         stops("not one notice", lambda: write(folder / "out", {}))
         gone = lambda *words: answer(*words).replace("Cargo.toml", "gone/Cargo.toml")
         stops("the source of lib is not in", lambda: libraries(gone, 1))
+        copied = lambda *words: answer(*words).replace('"a registry"', "null")
+        stops("lib comes from", lambda: libraries(copied, 1))
         expect("source outside of src was not read", named(folder / "src/docs") == {"© 2020 Ida"})
     stops("it broke", lambda: cargo("import sys; sys.exit('it broke')", program=(sys.executable, "-c")))
     good = "# text\na | page | a.txt\nb | about | word\nc | off | lib more\nd | link | an idea\n"

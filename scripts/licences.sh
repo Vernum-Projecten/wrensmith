@@ -11,6 +11,13 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir "${1:?usage: licences.sh <new folder>}"
 folder="$(cd "$1" && pwd)"
+# Rust makes this page itself, for its own library that is in every program. It comes with each toolchain.
+sysroot="$(cd "$root" && rustc --print sysroot)"
+rust="$sysroot/share/doc/rust/COPYRIGHT-library.html"
+if ! grep -q "Copyright notices for The Rust Standard Library" "$rust" 2> /dev/null; then
+  echo "The toolchain has no notices of the library of Rust in $rust. Install it again with rustup." >&2
+  exit 1
+fi
 log="$(mktemp)"
 # It fails for a licence that about.toml does not know.
 cargo about generate --workspace --locked --fail \
@@ -25,7 +32,6 @@ fi
 cp "$root/crates/wrensmith/fonts/"*-LICENSE.txt "$root/site/licences/"*.txt "$folder/"
 cp "$root/LICENSE-MIT" "$folder/LICENSE-MIT.txt"
 cp "$root/LICENSE-APACHE" "$folder/LICENSE-APACHE.txt"
-# Rust makes this page itself, for its own library that is in every program.
-cp "$(cd "$root" && rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$folder/rust-library.html"
+cp "$rust" "$folder/rust-library.html"
 "$root/scripts/checks/notices.py" --write "$folder/notices.txt"
 chmod 644 "$folder"/*
