@@ -18,6 +18,8 @@ path = [
     "docs/design/*.jpg",
     "docs/design/brand/*.ico",
     "docs/design/brand/*.jpg",
+    "packaging/oldest.json",
+    "packaging/tests/*.json",
     "scripts/checks/file-length-allow.txt",
 ]
 precedence = "aggregate"
@@ -35,17 +37,45 @@ path = "site/fonts/inter.woff2"
 SPDX-FileCopyrightText = "2020 The Inter Project Authors (https://github.com/rsms/inter)"
 SPDX-License-Identifier = "OFL-1.1"
 
-# The licences of work inside our libraries, for the website.
+# Debian gives this file its form.
+[[annotations]]
+path = "packaging/linux/copyright"
+SPDX-FileCopyrightText = "2026 Wrensmith contributors"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# The licences of work inside our libraries, for the website and the packages.
 [[annotations]]
 path = "site/licences/*.txt"
 SPDX-FileCopyrightText = [
+    "1993 Sun Microsystems, Inc.",
+    "2011 Morten S. Mikkelsen",
+    "2008-2024 the makers of the Wayland descriptions of KDE",
+    "2015 Playdead",
     "2016 MJP",
     "2016-2021 Intel Corporation",
     "2017 Simon Rodriguez",
+    "2015 Mike Bostock",
+    "2015 The Chromium Authors",
+    "2017 Eric Lengyel",
+    "2017-2023 World Wide Web Consortium",
+    "2017-2026 Stephen M. Coakley",
+    "2018 Jorge Aparicio",
+    "2018 dirs-rs contributors",
     "2019 Dmitry Stepanov and Fyrox Engine contributors",
+    "2021 Björn Ottosson",
+    "2021 David Koloski",
     "2023 Tomasz Stachowiak",
     "2024 Advanced Micro Devices, Inc.",
     "2024 CDRIN",
+    "1985-1998 The Open Group, 2008-2009 Dan Nicholson, Silicon Graphics and Digital Equipment Corporation",
+    "2001-2006 Bart Massey, Jamey Sharp and Josh Triplett",
+    "2004-2023 probonopd and the makers of the libraries in the runtime of AppImage",
+    "2023 shadcn",
+    "2024 Aevyrie",
+    "Brainium Studios LLC",
+    "Martin Gallagher",
+    "Microsoft Corporation",
+    "Tailwind Labs, Inc.",
 ]
 SPDX-License-Identifier = "MIT"
 

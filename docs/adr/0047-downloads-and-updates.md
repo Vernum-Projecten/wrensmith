@@ -1,0 +1,317 @@
+<!-- SPDX-FileCopyrightText: 2026 Wrensmith contributors -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# 0047: How downloads are made, and how an update takes their place
+
+Status: accepted, 2026-12-31. The owner answered the points that were open. Replaces
+[ADR 0030](0030-updates.md).
+
+## Context
+
+The first version that people download has to update itself (issues 223 and 50). The app and the
+engine are two programs of the same version, so an update replaces all files or none.
+
+We tried a small app with an engine beside it on the branch `spike/downloads`: on macOS 27.2 and 26,
+Ubuntu 22.04 and 26.04, and Windows Server 2025 as a user who is no administrator. The packages of the
+real app were tried on Ubuntu 24.04 and 26.04.
+
+## Decision
+
+### Packages
+
+1. **The tools of each system make its package**, from files in `packaging/`.
+
+   | System | Package | Made with |
+   | --- | --- | --- |
+   | macOS, Apple Silicon | `.dmg` | `codesign`, `notarytool`, `stapler`, and `dmgbuild` 2.0.0 for the window |
+   | Windows, x86-64 | `.msi` for one user, in `%LOCALAPPDATA%\Programs\Wrensmith` | WiX Toolset 7.0.1 and its windows, both by their hash |
+   | Linux, x86-64 | AppImage | `appimagetool` 1.9.1 and its runtime 20251108, both by their hash |
+   | Linux, x86-64 | `.deb` | `dpkg-shlibdeps` and `dpkg-deb` |
+
+2. **The same file installs and updates on Windows and Linux.** On macOS people open the `.dmg`, and an
+   installed app takes a `.tar.gz` with the same signed app. `package.sh` unpacks it again and compares
+   every file, link and right, and the ticket of the notary. We tried the `.dmg` first. A helper of
+   macOS holds the open image. When our app ends its programs, that helper ends too, and the image was gone in
+   the middle of a copy. An app that is killed leaves its image open, and
+   [many of those stop `hdiutil` for every program](https://github.com/AprilNEA/gpui-updater/pull/16).
+   macOS 27.2 also calls the tool deprecated. Our own code unpacks an archive, hears of a full disk and
+   leaves nothing open.
+3. **Each package holds** the app, the engine beside it, the icons, and the licences of all crates and
+   fonts. `scripts/licences.sh` makes that list once, for the website and every package. On Windows the programs hold the C library of Microsoft (`crt-static`), a check refuses a program
+   that needs a DLL of anybody else, and the compiler for DirectX 12 comes along once its terms are
+   accepted (ADR 0040). The AppImage brings the three libraries for the keyboard that not every desktop
+   has, and the `.deb` names what it needs.
+4. **The oldest Linux is Ubuntu 24.04, or another one with glibc 2.39 or newer**, as the owner decided on
+   30 December 2026. We build there, because a program asks for the C library of the computer that built
+   it, and then it also runs on newer ones. It lets in Debian 13, Linux Mint 22, Fedora 43 and 44, and
+   openSUSE Leap 16. It keeps out Ubuntu 22.04, Linux Mint 21, Debian 12 and openSUSE Leap 15.6. On these,
+   `apt` names the version that the `.deb` misses, and the AppImage says it in words. Every run tries both
+   packages on Ubuntu 24.04 and 26.04, and that both refuse Debian 12.
+5. **The windows follow the design** in `docs/design`. The one of macOS is written without Finder, so
+   it works in CI. Its names are readable in light and in dark. Windows shows one page and asks for no
+   administrator. The `.deb` has AppStream data that `appstreamcli validate` accepts.
+6. **A package is installed and started before the version file names it.** On Linux nothing else
+   looks inside a file with our signature.
+
+### Signing on macOS
+
+7. **`packaging/macos/package.sh` signs with a certificate that the environment names.** No file of
+   the repository holds a name, a team or a key. Without one it still works, and the name of the file
+   says `not-signed` or `not-notarized`. The version comes from `Cargo.toml`, a program for another
+   processor is refused, and the seal is checked once more in the finished image and in a copy from it.
+8. **Wrensmith has a Developer ID certificate of its own.** Withdrawing one stops every app that it signed,
+   so no other app shares it. [Apple allows five](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/),
+   and only the Account Holder can make one. Ours exists since 31 December 2026, comes from the G2 Sub-CA and
+   counts until 29 January 2028. The older one of the owner's other apps is not used. `package.sh` stops when
+   a certificate has ended, and warns in the last 30 days. [Apple says](https://developer.apple.com/support/developer-id/) that people can
+   install and start an app after that, when the certificate was valid at the moment of signing. A
+   timestamp of Apple proves that moment. A new version needs a new certificate. The same page says what
+   is different after a certificate was withdrawn: then an installed app does not start any more.
+9. **CI signs, with secrets in the protected environment `release`** (ADR 0008). Each release waits for an
+   approval of the owner. An administrator of the repository can skip that, as with the checks of a pull
+   request, and the owner keeps it that way. Notarizing goes with a key of App Store Connect and never with a password. It is a
+   Team Key, because [Apple says](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api)
+   that an individual one does not work with `notarytool`. The script asks
+   for the role Developer. Apple's pages name no smallest role. `notarytool` accepted our key on 31 December 2026. The job that builds
+   runs code of others and sees no secret. A job before it stops the run when nobody has to approve, or
+   when more than `main` and the tags `v*` can use the environment, because GitHub makes a missing
+   environment by itself, without protection.
+
+### Updates
+
+10. **The files stand on GitHub Releases.** A small file on `wrensmith.eu` names the newest version,
+    the address, size, hash and signature of each file, and has the text of the releases.
+11. **`gpui-updater-core`, pinned to `=0.5.3`, checks and downloads**, in a crate without an
+    interface. We set `Verification::Strict`, `VersionBinding::Required`, our app id and our line of
+    releases. The defaults accept a file without a signature. Each package names the oldest system that it
+    runs on. The library reads that nowhere, so our crate, `wrensmith_update`, reads the version file
+    itself: with the check of the signature that the library has, and with `ureq`, which it brings.
+12. **There are two keys.** One signs packages and stands in the environment `release`.
+    The other signs the version file and stands in the environment `versions`, where nobody approves and only
+    `main` can ask. Who may merge into `main` can therefore reach that key. The app trusts the file for 30 days,
+    and the workflow of the website signs it again every week and after each release. The 30 days are our choice,
+    and the owner can change them. A job with that key builds nothing and runs no code of others beside the one
+    tool that signs, which comes by its hash. Who steals
+    the second cannot make a package. They can offer any version that the first key ever signed, also a
+    bad one that we withdrew, with any text and any end date. So the app accepts no end date that lies
+    further away than the time that we allow, which is one setting. Both public keys stand in `wrensmith_update`.
+13. **The new version waits beside the old one until the app quits.** Then the app ends its programs,
+    puts the new version in place and ends. So a running app never starts a program through the file of
+    another version.
+14. **The last step on macOS and Linux is ours.** The new version is laid beside the old one and written
+    to the disk. Then both change places with `wrensmith_project::swap`, the function that also saves
+    files of a project. It asks the disk first whether it can do that in one step, because macOS before
+    27.2 says "done" on a FAT disk and loses the old file (issue 249). APFS can do it, and there is a whole
+    app at every moment. HFS+, exFAT and FAT cannot. There the old app moves into our folder beside its
+    place first, and for a moment no app stands there. When the computer stops in that moment, the old app
+    is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
+    one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
+    certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
+    Windows `msiexec` works after the app has ended. When the app only ends, the library starts it. When it starts
+    again, a script of ours does. That starts `msiexec` with its whole path and in the folder of Windows, so nothing
+    in the folder of a project can take its place (T-18). It starts the app after every end of `msiexec`, also
+    after a 1603, and it holds no part of a path that a person chose, because `cmd` reads a script in the code page
+    of the computer.
+15. **The app that people have stays working when an update fails.** A test on each system holds that for
+    a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
+    well and does not start is not covered yet, and is an open point.
+16. **The file manager can hand a folder to the app** (DSK-14). The app takes it since issue 239. On
+    macOS and Ubuntu the installed package got a folder while it was closed and while it ran. Windows
+    follows with the `.msi`. Wrensmith stands in the list, and the app
+    never becomes the first choice for folders. macOS gets `CFBundleDocumentTypes` with `public.folder` and the rank Alternate.
+    Windows gets "Open with Wrensmith" under `Software\Classes\Directory\shell` of the user. Linux
+    gets `Exec=wrensmith %f` and no `inode/directory`: with that line, our app
+    became the first choice for every folder on Ubuntu 26.04. Visual Studio Code leaves it out too. A type of our own for `wrensmith.toml` gives a
+    file to click on, and is made with issue 223.
+17. **Everybody will be able to prove where a file comes from.** This is planned with the workflow that makes a
+    release ([issue 223](https://github.com/Vernum-Projecten/wrensmith/issues/223)). Each package then gets an
+    [attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) of GitHub,
+    which names the commit and the workflow (SLSA 1.0, build level 2). A release is
+    [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases):
+    its files and its tag cannot change after it is published. That is on since 31 December 2026.
+18. The rules of ADR 0030 about older versions, lines of releases, asking the user, and apps from
+    `apt`, winget or Homebrew stay.
+
+### The file about the newest version
+
+19. **Each line of releases has one, such as `https://wrensmith.eu/updates/0.x.json`**, with the signature
+    behind `.minisig`. `packaging/versions.sh` makes it from the releases that are published, after it checked the
+    hash and the signature of every package. A release that lacks a package or a signature is told to
+    nobody. What a version needs from the system stands in `packaging/oldest.json` at its own tag.
+20. **The workflow of the website makes it**, because a deployment to GitHub Pages takes the place of the whole
+    site. The job with the key makes the file itself and takes nothing from another job, because the tools that
+    build the site come from others. When a line has no new file, the one that the website has now comes along
+    unchanged. When the website does not give it, the copy of an earlier run takes its place, and an
+    issue tells it. When the site cannot be built, the last good one goes out with
+    the new file. A release that is wrong holds back its own line alone.
+21. **A release starts that workflow on `main`.** The event of a release runs on its tag, and the key only goes to
+    `main`. GitHub sends no event for a release that a workflow publishes, so that workflow has to start it
+    itself, and a check insists on that. A release that was removed is no longer offered either.
+22. **Somebody hears it when the signing fails.** The workflow opens an issue at once, with three weeks left. The
+    checks at night look at the website itself, and fail when a file counts for less than 14 days. GitHub
+    [stops both](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+    in a public repository without activity for 60 days, so then nobody hears it. Its pages name no way to
+    prevent that. The apps work on and hear of no new version. A person has to turn both on again, as
+    [the page about releasing](../releasing.md) says, and a new release does it too.
+
+## What the test showed
+
+| Step | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Install, start, update at quit, keep settings, remove | Yes | Yes, without an administrator | Yes |
+| Refuse a file of a stranger, without a signature, changed, expired, or of another app or line | Yes | Yes | Yes |
+| Refuse an old package under a new number, and offer no older version | Yes | Yes | Yes |
+| Work after a cut download, and after the app was killed | Yes | Yes | Yes |
+| Work after a full disk | Only with our own last step | Yes | Yes |
+| Work after a damaged package that we signed | Yes | When it is no package any more, see below | No, so point 6 |
+
+The spike used the last step of the library on Windows and Linux, and on macOS for all rows but the full
+disk. Our own step now does it on macOS and Linux. The tests of `wrensmith_update` go through it for an
+update at quit, a full disk, a cut download, a damaged package and a kill at each step. On Windows
+`packaging/windows/try.ps1` lets the updater install real packages, as a user "Jürgen Try" who is no administrator
+and in a folder with a false `msiexec.exe`: one that fails, one that works, and one when the app only ends. Windows
+shows a bar without a button then, so a person cannot stop it.
+
+- **On macOS 27.2 `ditto` says that the disk is full and ends with 0.** `gpui-updater-core` 0.5.3
+  believes the 0, reports success and leaves an app without some of its files. It also moves the old
+  app away before the new one comes. Nothing brings it back when the computer stops in that moment. The
+  newest version of 30 December 2026 still did. We told its author with
+  [an issue](https://github.com/AprilNEA/gpui-updater/issues/19) and
+  [a repair](https://github.com/AprilNEA/gpui-updater/pull/20).
+- **On Windows the order inside the package decides what a failure leaves.** With
+  `afterInstallInitialize` a normal user kept a working app, and Windows forgot that it was installed,
+  so nobody could remove it. With `afterInstallFinalize` the old version goes last, and the app works
+  and can be removed after a failure and after a full disk. We use that one. When a step fails after
+  Windows wrote down what is installed, a normal user cannot undo that. The app works, that one version can
+  no longer be installed, and an old entry stays in the list of apps. The next version is then installed and
+  works, but `msiexec` ends with 1603, as if it had failed, because it cannot remove that entry. So a 1603 alone
+  does not say that the old version is still there. Nothing of ours runs that late.
+- **Windows does not see a few wrong bytes inside an `.msi`.** We changed 4 KB in the middle of one, and Windows
+  installed it with a damaged program and without a word. Half a package it refuses. An update is safe, because the app
+  checks our signature first. Who downloads by hand has only the checksum until the package is signed
+  (issue 31).
+
+## The Windows installer: `.msi` or Inno Setup
+
+GPUI Kit names Inno Setup, and [ADR 0030](0030-updates.md) said `.msi`. Both install for one user. We ran
+both on Windows Server 2025, Inno Setup the way
+[its documentation](https://jrsoftware.org/ishelp/topic_setupcmdline.htm) says.
+
+| | `.msi` with WiX | Inno Setup 6.7.1 |
+| --- | --- | --- |
+| The old engine still runs | Both programs are the new ones | Both are the new ones. Setup closes the engine by itself |
+| Killed between the two programs | The next installer brings the old version back | **The app is new and the engine is old**, until somebody runs the installer again |
+| A file cannot be written | Both programs are the old ones | **The app is new and the engine is old.** Setup says "Rolling back changes", and that does not bring back a file that it replaced |
+| The updater can run it | Yes | No, the library takes an `.exe` for the app itself, so we would start it ourselves |
+| One page as in the design | Needs a dialog of our own in WiX | Easier |
+| Price | WiX 7 is maintained and asks some companies for a fee. 3.14.1 is free and [archived](https://github.com/wixtoolset/wix3) since February 2025 | Free, asks companies to buy a licence |
+
+We choose `.msi`, because Windows then brings the old version back after a failure in the middle. That is
+the only strong reason.
+
+**It is made with WiX 7.** The owner accepted
+[its terms](https://github.com/wixtoolset/wix/blob/main/OSMFEULA.txt) for Wrensmith on 31 December 2026.
+The [fee](https://docs.firegiant.com/wix/osmf/) is only for who uses WiX in work that earns money and has
+10,000 US dollars or more of revenue in a year. Wrensmith is free and earns nothing. **Look at this again
+when Wrensmith earns money.** `package.ps1` accepts the terms with `-acceptEula wix7`, the way that its
+documentation gives. `try.ps1` runs what we tried with 3.14.1 again, with a new user for each case.
+
+## The rules of GPUI Kit, one by one
+
+From [packaging](https://gpui-kit.com/docs/packaging):
+
+| Rule | Here |
+| --- | --- |
+| Build with `--release --locked` on each system | Yes |
+| List all that the program opens while it runs, and ship it | Yes, in `docs/research.md` |
+| One stable identity, and `cx.set_app_identity` | Yes, `eu.wrensmith.Wrensmith` in the app, the `.plist`, the shortcut and the desktop file |
+| Files of the user stay outside the app | Yes (ADR 0032) |
+| A bundle with `MacOS`, `Resources`, `Info.plist` and an `.icns`, both version fields for each release | Yes |
+| Sign from the inside out, with hardened runtime and a timestamp, and never sign with `--deep` | Yes. First the engine, then the app |
+| Check the signed app before the `.dmg` is made | Yes, `codesign --verify --deep --strict` |
+| Sign the `.dmg`, notarize it, look for "Accepted", staple and validate | Yes. The app inside gets its own ticket too, because the update holds only the app |
+| Start the downloaded `.dmg` on a clean Mac | After the sign-in at Apple exists (issue 7) |
+| MSVC, and test the installed files and not `target` | Yes |
+| Inno Setup | No, see above |
+| A stable `AppId` | Yes, the `UpgradeCode` of the `.msi`, which never changes |
+| Sign the program first, then the installer | When there is a certificate (issue 31) |
+| A `.tar.gz` with an install script | No. The AppImage is one file and needs no script |
+| `.deb`: files in `/usr/lib`, a desktop file, an icon, `Depends` from `dpkg-shlibdeps`, `--root-owner-group` | Yes |
+| Test on the oldest system that we support | Yes |
+| Publish checksums, and compare a fresh download with them | Yes, with the release |
+| Install N, then N+1, then remove, and look at what stays | Yes |
+
+From [auto update](https://gpui-kit.com/docs/auto-update):
+
+| Rule | Here |
+| --- | --- |
+| macOS: replace and check the whole `.app` | Yes, with our own last step |
+| Windows: the installer owns the files | Yes, `msiexec` |
+| `.deb`: the package manager owns it | Yes. The app only says that there is a new version |
+| Never change the owner of an installation | Yes |
+| A contract with identity, line, system, processor, size, hash and signature | Yes, all in the signed version file |
+| Compare versions by a defined scheme | Yes, `semver` |
+| No secret for the download inside the app | Yes |
+| Check the hash and a trusted signature before the installation | Yes |
+| Prepare beside the app, check everything, then replace | Yes |
+| Promise a way back only when it exists | Yes. We promise that the old version stays after a failure, and no button to go back |
+| `self_update` for a single program | No, we have two programs |
+| "Check for updates" by hand, no two checks at once, keep the time of the last one | Yes, with issue 225 |
+| Work in the background, with a state for each phase, and a way to stop | Yes, the crate gives these states to issue 225 |
+| Restart only after a yes, and call it done when the new version runs | Yes |
+
+The table of tests at the end of that page:
+
+| Test | Here |
+| --- | --- |
+| Up to date, offline, slow, bad data | Yes, in the tests of the crate |
+| Wrong system, missing file, cut file, bad hash, bad signature | Yes, in the tests of the crate |
+| A new version while work is unsaved | With issue 225 |
+| Two checks at once, or a release in between | Two checks are one, in the tests of the crate. The hash belongs to the version that was chosen |
+| A folder that cannot be written, a locked file, a bad seal, a package manager | Yes. The locked file was tried on Windows in the spike, the others in the tests of the crate |
+| A cut installation, a failed start, a way back | A cut installation was tried. A new version that does not start is an open point |
+
+## Alternatives
+
+| Choice | Why not |
+| --- | --- |
+| `cargo-packager` 0.11.8 | Its `.msi` needs an administrator. Its AppImage fetches the newest tool without a hash, and failed because that tool had changed. Last release in November 2025 |
+| `cargo-packager-updater` 0.2.3 | Leaves the version file unsigned. Last release in July 2025 |
+| Velopack 1.2 | Checks a hash and no key of ours. Makes no `.deb` |
+| cargo-dist 0.34 | Makes no `.dmg`, AppImage or `.deb`. Its updater runs a downloaded script |
+| Sparkle | Very good, and for macOS only |
+
+## Consequences
+
+- Losing the key of the packages means that installed apps accept no more updates. It needs a safe
+  copy. The app can trust two keys, so a key can be changed while the old one exists.
+- **When Apple withdraws the certificate, no installed copy starts any more on macOS**, and the updater
+  inside does not run either. People then need a new download. So a certificate is only withdrawn when
+  somebody else has it, and a stolen one is a serious loss.
+- When the version file is not signed again in time, each check fails until it is. The app works on.
+- Before a download the library makes an empty file beside the app, and leaves it there when the app is
+  killed in that instant. Our next start removes it.
+- `gpui-updater-core` is young. Its repository began on 2026-05-31, one person wrote most of it, and
+  it had four releases in two days. We read what changed before each upgrade. Its licence lets us go on
+  with it ourselves.
+- An update on macOS has to come from our team at Apple. A move from the owner's account to one of
+  the company (ADR 0008) needs a version in between that accepts both.
+- **In a virtual machine with an old Linux the window can stay black.** The software driver of Mesa before
+  24.0 draws nothing in a window that can be transparent, and GPUI asks for one on X11.
+  [GPUI has a repair that waits](https://github.com/zed-industries/gpui/pull/848). Ubuntu 24.04 has Mesa
+  25.2 and draws. [Issue 260](https://github.com/Vernum-Projecten/wrensmith/issues/260) makes the app say
+  it in words.
+- macOS 15 is the oldest one, because
+  [GPUI Kit](https://gpui-kit.com/docs/installation/) needs it. `Info.plist` says so.
+- `deny.toml` gets the licence `CDLA-Permissive-2.0`, for the list of root certificates.
+- Windows warns about our installer until it is signed (issue 31), and macOS refuses an app that is not
+  notarized.
+
+## Decided by the owner, and what is open
+
+On 31 December 2026 the owner chose WiX 7, a certificate for Wrensmith alone, and the two environments at
+GitHub. The safe copies of the two keys stand in the owner's password manager. `packaging/owner-keys.sh`
+made the keys and put them at GitHub, and [Releasing](../releasing.md) says how to renew them.
+
+Open is what the app does when a new version does not start
+([issue 261](https://github.com/Vernum-Projecten/wrensmith/issues/261)).

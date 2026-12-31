@@ -7,13 +7,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Licences of what we use, Wrensmith</title>
 <meta name="description" content="The libraries and fonts in Wrensmith, with their licences.">
-<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
 </head>
 <body>
 <main class="band licences">
   <h1>Licences of what we use</h1>
-  <p><a href="/">Wrensmith</a> is made with the work of many people. Here are their licences, for the newest source on Windows, macOS and Linux.</p>
+  <p><a href="https://wrensmith.eu/">Wrensmith</a> is made with the work of many people. Here are their licences, for Windows, macOS and Linux.</p>
+  <p>Wrensmith itself is under the <a href="LICENSE-MIT.txt">MIT licence</a> or <a href="LICENSE-APACHE.txt">Apache 2.0</a>, as you choose.</p>
   <h2>Fonts and icons</h2>
   <ul>
     <li>Inter, under the <a href="Inter-LICENSE.txt">SIL Open Font License 1.1</a></li>
@@ -25,8 +26,8 @@
   <p>Bevy holds work of others, and the view of a scene needs it.</p>
   <ul>
     <li><a href="https://github.com/h3r2tic/tony-mc-mapface">Tony McMapface</a> and a shader for reflections by Tomasz Stachowiak, under the <a href="tony-mc-mapface.txt">MIT licence</a> or Apache 2.0</li>
-    <li><a href="https://github.com/sobotka/AgX">AgX</a> by Troy Sobotka, as a <a href="https://github.com/MrLixm/AgXc">table by MrLixm</a>. Both published it without naming a licence.</li>
-    <li>The Filmic colours of Blender, in a table that the makers of Bevy <a href="https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/tonemapping/luts/info.txt">made with Blender</a></li>
+    <li><a href="https://github.com/sobotka/AgX">AgX</a> by Troy Sobotka, as a <a href="https://github.com/MrLixm/AgXc">table by MrLixm</a>. Neither names a licence. People asked both makers, and it is still not clear.</li>
+    <li>The Filmic colours of Blender, in a table that the makers of Bevy <a href="https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/tonemapping/luts/info.txt">made with Blender</a>. They go back to <a href="https://github.com/sobotka/filmic-blender">Filmic</a> by Troy Sobotka, which names no licence. That is not clear either.</li>
     <li>The colours of ACES from <a href="https://github.com/TheRealMJP/BakingLab">Baking Lab</a> by MJP and David Neubelt, under the <a href="baking-lab.txt">MIT licence</a></li>
     <li><a href="https://github.com/KhronosGroup/ToneMapping">PBR Neutral</a> and parts of the <a href="https://github.com/KhronosGroup/glTF-Sample-Renderer">glTF Sample Renderer</a> by the Khronos Group, under Apache 2.0</li>
     <li>Smaller pictures with <a href="https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK">FidelityFX</a> by AMD, under the <a href="fidelityfx.txt">MIT licence</a></li>
@@ -34,10 +35,57 @@
     <li>Smooth edges with FXAA from <a href="https://github.com/kosua20/Rendu">Rendu</a>, under the <a href="rendu.txt">MIT licence</a>, and <a href="https://github.com/FyroxEngine/Fyrox">Fyrox</a>, under the <a href="fyrox.txt">MIT licence</a></li>
     <li>SMAA by Jorge Jimenez and others, and sharpening by AMD, at <code>bevy_anti_alias</code> below</li>
     <li>The sky by Eric Bruneton and INRIA, at <code>bevy_pbr</code> below</li>
+    <li>Pictures without shimmer from <a href="https://github.com/playdeadgames/temporal">Playdead</a>, under the <a href="playdead.txt">MIT licence</a>, and by MJP, under the <a href="catmull-rom.txt">MIT licence</a></li>
+    <li>Glass in the right order from the <a href="https://github.com/KhronosGroup/Vulkan-Samples">Vulkan Samples</a>, copyright Google, under Apache 2.0</li>
+    <li>The colours of <a href="https://github.com/bottosson/bottosson.github.io/blob/master/misc/ok_color.h">Okhsl and Okhsv</a> by Björn Ottosson, under the <a href="ok-color.txt">MIT licence</a></li>
+    <li>The directions for normal maps from <a href="https://github.com/mmikk/MikkTSpace">MikkTSpace</a> by Morten S. Mikkelsen, under the <a href="mikktspace.txt">zlib licence</a></li>
+    <li>A function for the order of a Hilbert curve. Bevy names <a href="https://www.shadertoy.com/view/3tB3z3">a page on Shadertoy</a> for it and no licence. As far as we know, Shadertoy has a licence for works that name none, and we could not open its terms. Intel's XeGTAO above has the same steps under the MIT licence and names the same page. Whether that is enough is not clear.</li>
+    <li>The shapes of a <a href="https://behreajj.medium.com/making-a-capsule-mesh-via-script-in-five-3d-environments-c2214abf02db">capsule</a> and a <a href="http://apparat-engine.blogspot.com/2013/04/procedural-meshes-torus.html">ring</a> after two articles. Bevy names no licence for them.</li>
+    <li>Depth on flat surfaces, with code after <a href="https://web.archive.org/web/20150419215321/http://sunandblackcat.com/tipFullView.php?l=eng&amp;topicid=28">an article on sunandblackcat.com</a>. We found no licence for it.</li>
+    <li>The colours of dark, middle and light parts, after the compositor of Blender. Bevy says that it <a href="https://github.com/bevyengine/bevy/blob/v0.20.1/crates/bevy_core_pipeline/src/tonemapping.wesl">took the formulas from there</a>. The <a href="https://github.com/blender/blender/blob/v4.2.0/source/blender/compositor/realtime_compositor/shaders/library/gpu_shader_compositor_color_correction.glsl">file of Blender 4.2</a> with these steps is under the GPL 2 or later, and Bevy is not. What that means for these formulas is not clear.</li>
+    <li>Letters made of lines, by A. V. Hershey of the U.S. National Bureau of Standards. The <a href="https://paulbourke.net/dataformats/hershey/">page that Bevy names</a> calls them public domain.</li>
+  </ul>
+  <h2>More inside Bevy</h2>
+  <ul>
+    <li>The names of the keys and of the mouse pointers, with their descriptions, by the World Wide Web Consortium, under the <a href="w3c.txt">W3C licence</a></li>
+    <li>The colours of <a href="https://tailwindcss.com/docs/customizing-colors">Tailwind CSS</a> by Tailwind Labs, under the <a href="tailwind.txt">MIT licence</a></li>
+    <li>The camera that turns around a point, from <a href="https://github.com/aevyrie/bevy_editor_cam">bevy_editor_cam</a> by Aevyrie, under the <a href="bevy-editor-cam.txt">MIT licence</a></li>
+    <li>A list in memory from <a href="https://github.com/rkyv/rkyv">rkyv</a> by David Koloski, under the <a href="rkyv.txt">MIT licence</a></li>
+    <li>Two structures for graphs from <a href="https://github.com/petgraph/petgraph">petgraph</a>, under Apache 2.0</li>
+    <li>The cube root of <a href="https://github.com/rust-lang/libm">libm</a> by Jorge Aparicio and Sun Microsystems, under the <a href="libm.txt">MIT licence and the one of Sun</a></li>
+    <li>On Windows, the folders of a person from <a href="https://github.com/dirs-dev/dirs-sys-rs">dirs-sys</a>, under the <a href="dirs.txt">MIT licence</a></li>
+  </ul>
+  <h2>Inside GPUI and GPUI Kit</h2>
+  <ul>
+    <li>The contrast of letters from <a href="https://github.com/microsoft/terminal">Windows Terminal</a> by Microsoft, under the <a href="microsoft-terminal.txt">MIT licence</a></li>
+    <li>Smooth edges of shapes from <a href="https://github.com/EricLengyel/Slug">Slug</a> by Eric Lengyel, under the <a href="slug.txt">MIT licence</a> or Apache 2.0</li>
+    <li>On macOS, the beat of the screen from <a href="https://github.com/BrainiumLLC/display-link">display-link</a> by Brainium, under the <a href="display-link.txt">MIT licence</a></li>
+    <li>Shorter HTML from <a href="https://github.com/martingallagher/html5minify">html5minify</a> by Martin Gallagher, under the <a href="html5minify.txt">MIT licence</a></li>
+    <li>The body of an answer from the web, after <a href="https://github.com/sagebind/isahc">isahc</a> by Stephen M. Coakley, under the <a href="isahc.txt">MIT licence</a></li>
+    <li>The colours of the first theme from <a href="https://github.com/shadcn-ui/ui">shadcn/ui</a>, under the <a href="shadcn.txt">MIT licence</a></li>
+    <li>The plan of a flow diagram after <a href="https://github.com/d3/d3-sankey">d3-sankey</a> by Mike Bostock, under the <a href="d3-sankey.txt">BSD licence</a></li>
+    <li>How far a flick scrolls, from the Android Open Source Project, under Apache 2.0</li>
+    <li>On Linux, the clipboard of X11 from <a href="https://github.com/1Password/arboard">arboard</a>, copyright 2022 The Arboard contributors, under Apache 2.0</li>
+    <li>On Linux, how often a screen shows a new picture, from <a href="https://github.com/rust-windowing/winit">winit</a>, under Apache 2.0</li>
+  </ul>
+  <h2>Inside AccessKit</h2>
+  <p>Its model of what a screen shows comes from Chromium, under the <a href="chromium.txt">BSD licence of The Chromium Authors</a>.</p>
+  <h2>FreeType, on Linux</h2>
+  <p>The library <code>freetype-sys</code> can build FreeType into the app. Portions of this software are copyright 1996-2023 The FreeType Project (<a href="https://freetype.org">freetype.org</a>). All rights reserved. Its licence is in the notices below.</p>
+  <h2>Notices inside all libraries</h2>
+  <p>Files of a library can name somebody whom its licence does not name. <a href="notices.txt">These are the notices that a program found</a> in the source of all libraries below. Work that somebody took over without a word about it is not in there.</p>
+  <h2>Rust</h2>
+  <p>Every program holds the library of Rust itself. Its makers wrote <a href="rust-library.html">a page with its licences</a>.</p>
+  <h2>Only in the AppImage for Linux</h2>
+  <ul>
+    <li><a href="https://xkbcommon.org">libxkbcommon</a> and libxkbcommon-x11 for the keyboard, under the <a href="libxkbcommon.txt">MIT licence and older ones like it</a></li>
+    <li><a href="https://xcb.freedesktop.org">libxcb-xkb</a> for the keyboard, under a <a href="libxcb.txt">licence like that of MIT</a></li>
+    <li>The first part of the file, which opens it, by the <a href="https://github.com/AppImage/type2-runtime/tree/20251108">AppImage project</a>. It holds libfuse under the LGPL 2.1, squashfuse, musl, Zstandard, zlib and mimalloc. <a href="appimage-runtime.txt">All their licences</a></li>
   </ul>
   <h2>Libraries</h2>
   <p>These name nobody who holds the copyright, in their package or in their repository: <code>block2</code>, <code>objc-sys</code>, <code>objc2</code>, <code>objc2-app-kit</code> 0.2.2, <code>objc2-encode</code> and <code>objc2-foundation</code>, made by Mads Marquart and Steven Sheldon, and <code>seahash</code>, made by ticki and Tom Almeida. Their licence below has an empty place for the name.</p>
-  <p>On Linux, <code>wayland-protocols-plasma</code> follows the <a href="https://invent.kde.org/libraries/plasma-wayland-protocols">descriptions of KDE</a>. Most of them are under the <a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">LGPL 2.1</a> or later.</p>
+  <p>On Linux, <code>wayland-protocols-plasma</code> makes its code from the <a href="https://invent.kde.org/libraries/plasma-wayland-protocols">descriptions of KDE</a>. The library says MIT. 17 of the descriptions say LGPL 2.1 or later, and others have other licences. It is not clear which of these holds for the code that is made from them, so all their texts are below. <a href="kde-wayland.txt">The makers of each description</a></p>
+  <p>Did you make something on this page, and is it wrong or unwelcome here? <a href="https://github.com/Vernum-Projecten/wrensmith/issues">Tell us</a>. When a maker of AgX, of Filmic or of the descriptions of KDE objects, that part goes out in the next version.</p>
   <ul>
     {{#each overview}}
     <li>{{name}}: {{count}}</li>

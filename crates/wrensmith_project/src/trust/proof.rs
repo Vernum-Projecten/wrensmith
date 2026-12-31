@@ -231,9 +231,18 @@ impl TrustedProject {
     ///
     /// Returns a [`TrustEnded`] when the folder of the project is not the one that the user trusted.
     pub fn mark_of(&self, folder: &ProjectPath) -> Result<FolderMark, TrustEnded> {
+        self.mark_with(folder, FolderMark::of)
+    }
+
+    /// Does [`Self::mark_of`] with this way to make a mark.
+    pub(super) fn mark_with(
+        &self,
+        folder: &ProjectPath,
+        make: impl FnOnce(&Path, bool) -> Option<FolderMark>,
+    ) -> Result<FolderMark, TrustEnded> {
         self.is_the_folder()?;
         let is_doubted = self.folder.as_ref().is_some_and(|mark| !mark.lasts());
-        let mark = FolderMark::of(folder.absolute(), is_doubted).ok_or(TrustEnded::Closed)?;
+        let mark = make(folder.absolute(), is_doubted).ok_or(TrustEnded::Closed)?;
         // Another one could have come in between.
         self.is_the_folder()?;
         Ok(mark)
@@ -323,6 +332,7 @@ impl TrustedGit {
 mod tests {
     use super::*;
     use crate::look::look_at;
+    use crate::save::move_folder;
     use crate::trust::{AnswerLasts, AskBecause, Trust, TrustFile};
     use crate::{Build, Folders};
 
@@ -359,5 +369,26 @@ mod tests {
         let old = file.look_up(&question).unwrap();
         assert!(matches!(old, Trust::Ask(AskBecause::DiskWasAway)));
         assert_eq!(newer.still_holds(), Ok(()));
+    }
+
+    #[test]
+    fn a_mark_that_was_made_while_another_folder_came_is_no_mark() {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let question = TrustQuestion::about(&look_at(&game).unwrap(), &OwnFolders::default());
+        let project = file.user_trusts(&question).unwrap().project;
+        let place = project.root().resolve("").unwrap();
+        assert!(project.mark_of(&place).is_ok());
+        let marked = project.mark_with(&place, |folder, is_doubted| {
+            // A virus scanner can hold the new file on Windows for a moment.
+            move_folder(&game, &around.path().join("ours")).unwrap();
+            std::fs::create_dir_all(&game).unwrap();
+            std::fs::write(game.join("Cargo.toml"), "").unwrap();
+            FolderMark::of(folder, is_doubted)
+        });
+        assert_eq!(marked, Err(TrustEnded::AnotherFolder));
     }
 }

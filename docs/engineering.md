@@ -43,6 +43,7 @@ flowchart TB
   LINK["wrensmith_link"]
   LSP["wrensmith_lsp"]
   DESK["wrensmith_desktop"]
+  UPD["wrensmith_update"]
   PRJ["wrensmith_project"]
   PLA["wrensmith_place"]
   PROC["wrensmith_process"]
@@ -61,6 +62,9 @@ flowchart TB
   APP --> LSP
   APP --> DESK
   DESK --> PRJ
+  APP --> UPD
+  UPD --> PROC
+  UPD --> PRJ
   PRJ --> PLA
   DESK --> LINK
   LINK --> PRJ
@@ -114,6 +118,9 @@ flowchart TB
   ([ADR 0042](adr/0042-scene-document.md)).
 - `wrensmith_desktop` holds what the app needs as a program: logs, crash reports and the
   hand-over from a second start.
+- `wrensmith_update` finds a new version, checks it and puts it in place
+  ([ADR 0047](adr/0047-downloads-and-updates.md)). It is the only one that uses `gpui-updater-core`. That
+  library starts `msiexec` on Windows and `dpkg-query` on Linux by itself.
 - `wrensmith_process` starts every other program. Nothing else may, and a lint in
   `clippy.toml` checks it. A test, an example or a build script takes an exception with
   `#[expect(clippy::disallowed_types, reason = "...")]`. A tool of our own outside the

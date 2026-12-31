@@ -32,6 +32,10 @@ fn the_engine_does_not_start_for_a_folder_that_took_the_place(cx: &mut TestAppCo
     write(&folder.join("assets/island.bsn"), "").unwrap();
     choose("island.bsn", window, cx);
     wait_words("The 3D view does not run", cx);
+    wait_words(
+        "Another folder is in the place of this project now. Look at the project, and decide again.",
+        cx,
+    );
     assert!(starts(&desk).is_empty(), "no engine");
     // It is the old one again.
     let theirs = folder.with_file_name("theirs");

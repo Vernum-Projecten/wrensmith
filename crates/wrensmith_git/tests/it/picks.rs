@@ -537,6 +537,10 @@ fn a_twin_of_a_commit_does_not_stand_for_it() -> Answer {
     let list = game.read(".git/sequencer/todo")?;
     let rest = list.split_once('\n').ok_or("three lines")?.1;
     game.write(".git/sequencer/todo", rest)?;
+    // The changes of the step can lie in the folder then, and the person throws them away. This writes a line
+    // into the log of `HEAD`.
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    game.git(&["reset", "--quiet", "--hard"])?;
     let repository = game.open()?;
     let step = question(&repository)?;
     let went_on = repository.go_on_after(&step, StepIs::Missing, &quiet());

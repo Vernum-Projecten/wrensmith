@@ -192,7 +192,7 @@ impl Loading {
     }
 
     /// Takes the way to find out whether the scene in the view still waits for a file.
-    pub(super) fn ask_whether_it_waits(&self, waits: Waits) {
+    pub(crate) fn ask_whether_it_waits(&self, waits: Waits) {
         self.now().waits = Some(waits);
     }
 
@@ -214,7 +214,7 @@ impl Loading {
     }
 
     /// Notes a file that is read from now on. It is done when the return value is dropped.
-    pub(super) fn begins(&self, name: String) -> Underway {
+    pub(crate) fn begins(&self, name: String) -> Underway {
         let mut now = self.now();
         now.last_file = now.last_file.saturating_add(1);
         let (number, scene, turn) = (now.last_file, now.shown.clone(), now.turn);
@@ -242,6 +242,13 @@ impl Loading {
             loading: self.clone(),
             number,
         }
+    }
+
+    /// Whether the scene in the view waits for a file, also for one that no thread reads yet.
+    pub(crate) fn scene_waits(&self) -> bool {
+        let waits = self.now().waits.clone();
+        // Bevy has a lock of its own for the answer.
+        waits.is_some_and(|waits| waits())
     }
 
     pub(crate) fn is_reading(&self) -> bool {
@@ -437,7 +444,7 @@ impl Now {
 }
 
 /// A file that is being read.
-pub(super) struct Underway {
+pub(crate) struct Underway {
     loading: Loading,
     number: u64,
 }

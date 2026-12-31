@@ -132,7 +132,8 @@ fn a_large_picture_still_loads() -> Outcome {
     running.open(&project)?;
     running.load("assets/a.bsn")?;
     running.wait_for_picture(input, |picture| is_green(middle(picture)))?;
-    while let Some(news) = running.news() {
+    running.settle()?;
+    for news in running.all_news()? {
         // Without a graphics card the engine tells that, and names no file. On a slow computer it
         // also tells that this one takes long.
         let News::Event(Event::Problem {
@@ -194,7 +195,8 @@ fn letters_have_a_largest_size() -> Outcome {
         let input = running.engine.input(view(128, 128, 16.0));
         running.wait_for_picture(input, |_| true)?;
         running.settle()?;
-        assert!(!matches!(running.news(), Some(News::Gone { .. })));
+        let news = running.all_news()?;
+        assert!(!news.iter().any(|news| matches!(news, News::Gone { .. })));
     }
     Ok(())
 }

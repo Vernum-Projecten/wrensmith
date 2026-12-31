@@ -979,6 +979,7 @@ scene:
     no_graphics: "No graphics card can draw. Update its driver, and start the 3D view again."
     other_bevy: "The game uses Bevy %{needed}, and this version of Wrensmith draws Bevy %{found}."
     project: "The folder of the game cannot be read. Check whether it is still there and who may read it."
+    silent_disk: "The disk of this project gives no answer. Check whether it is connected, and start the 3D view again."
     ended: "It was started several times, and it stopped each time before it was ready."
     did_not_come: "It gave no answer for a minute. Another program may hold it up, such as a virus scanner."
 

@@ -1,0 +1,153 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# Makes the AppImage and the .deb, and starts both on two versions of Ubuntu (ADR 0047). It publishes nothing
+# and has no secret.
+name: Linux download
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    name: build
+    # The oldest Ubuntu that we support, because a program asks for the C library that built it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Libraries
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig-dev libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev \
+            libssl-dev libzstd-dev libasound2-dev
+      - name: Toolchain
+        run: rustup toolchain install
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-about@0.9.3
+      # Two builds of one commit name the same day: https://reproducible-builds.org/specs/source-date-epoch/
+      - name: Build
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          cargo build --release --locked -p wrensmith --bin wrensmith -p wrensmith_engine --bin wrensmith_engine
+          mkdir programs
+          cp target/release/wrensmith target/release/wrensmith_engine programs/
+          packaging/version.sh --check programs
+          scripts/licences.sh programs/licences
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-programs
+          path: programs
+          if-no-files-found: error
+          retention-days: 1
+
+  package:
+    name: package
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-programs
+          path: programs
+      - name: Tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dpkg-dev patchelf libxkbcommon-x11-0
+          packaging/linux/tools.sh "$RUNNER_TEMP/appimage" >> "$GITHUB_ENV"
+      - name: Package
+        run: |
+          set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          packaging/linux/package.sh programs made
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-download
+          path: |
+            made/*.AppImage
+            made/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  try:
+    name: try (${{ matrix.os }})
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        # By number, because "latest" becomes another one by itself.
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-download
+          path: made
+      - name: Install, start and remove
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick mesa-vulkan-drivers libvulkan1
+          dpkg-query --show --showformat='Mesa on this Ubuntu: ${Version}\n' mesa-vulkan-drivers
+          mkdir pictures
+          chmod +x made/*.AppImage
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          packaging/linux/try.sh pictures/appimage.png made/*.AppImage
+          sudo apt-get install -y --no-install-recommends ./made/*.deb
+          packaging/linux/try.sh pictures/deb.png wrensmith
+          [ -f /usr/share/doc/wrensmith/licences/index.html ]
+          sudo apt-get remove -y wrensmith
+          [ ! -e /usr/bin/wrensmith ] && [ ! -e /usr/lib/wrensmith ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-${{ matrix.os }}
+          path: pictures
+          retention-days: 3
+
+  refuse:
+    name: refuse an older system
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-download
+          path: made
+      # Debian 12 has glibc 2.36.
+      - name: Both packages say why
+        run: |
+          chmod +x made/*.AppImage
+          docker run --rm --volume "$PWD:/work:ro" --workdir /work debian:12 packaging/linux/refuse.sh made
