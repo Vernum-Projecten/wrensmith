@@ -318,7 +318,7 @@ mod tests {
     fn a_link_or_a_file_is_no_folder_of_the_app() -> io::Result<()> {
         let around = tempfile::tempdir()?;
         let real = around.path().join("real");
-        fs::create_dir(&real)?;
+        fs::create_dir_all(&real)?;
         assert_eq!(OpenFolder::of_the_app(&real)?.names()?.len(), 0);
         let at = around.path().join("link");
         link(&real, &at)?;
@@ -344,7 +344,7 @@ mod tests {
     fn what_a_link_leads_to_stays() -> io::Result<()> {
         let around = tempfile::tempdir()?;
         let (theirs, ours) = (around.path().join("theirs"), around.path().join("ours"));
-        fs::create_dir(&theirs)?;
+        fs::create_dir_all(&theirs)?;
         fs::write(theirs.join("one"), "one")?;
         fs::create_dir_all(ours.join("old/deep"))?;
         link(&theirs, &ours.join("old/deep/link"))?;

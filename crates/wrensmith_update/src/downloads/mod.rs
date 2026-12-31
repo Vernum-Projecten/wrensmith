@@ -147,17 +147,26 @@ impl Downloads {
 
     /// Removes these of our files and folders. Nobody waits for that, so an error only goes to the log.
     pub(crate) fn remove(&self, which: impl Fn(Ours) -> bool) {
-        if let Some(folder) = self.open()
-            && let Err(error) = remove(&folder, which)
-        {
-            tracing::debug!(%error, "an old download stays");
-        }
+        let _was_there: bool = self.try_to_remove(which);
     }
 
     /// Removes everything of ours, and the folder too when nothing else is in it.
     pub(crate) fn remove_all(&self) {
-        self.remove(|_| true);
-        let _stays = fs::remove_dir(&self.0);
+        // Windows would remove a link in its place.
+        if self.try_to_remove(|_| true) {
+            let _stays = fs::remove_dir(&self.0);
+        }
+    }
+
+    /// Returns whether the folder is there and a real one.
+    fn try_to_remove(&self, which: impl Fn(Ours) -> bool) -> bool {
+        let Some(folder) = self.open() else {
+            return false;
+        };
+        if let Err(error) = remove(&folder, which) {
+            tracing::debug!(%error, "an old download stays");
+        }
+        true
     }
 
     fn open(&self) -> Option<OpenFolder> {
