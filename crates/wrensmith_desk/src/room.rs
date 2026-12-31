@@ -187,6 +187,7 @@ impl Room {
                 break;
             }
         }
+        self.watch_the_files();
         self.tell_the_app();
     }
 

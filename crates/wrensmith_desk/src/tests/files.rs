@@ -5,7 +5,7 @@
 
 use std::fs;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wrensmith_link::message::{
     AnswerFileChange, EditScene, FileAnswer, ForgetWork, LoadScene, PathInProject, ReasonCode,
@@ -477,6 +477,22 @@ fn a_late_look_at_a_file_does_not_undo_a_save() -> Outcome {
     app.look(move |room| room.hear_late(scene(), known, door(7)));
     assert_eq!(app.text(), door(2));
     assert_eq!(app.state()?, before);
+    Ok(())
+}
+
+/// Nobody asks anything after the scene opened, and the desk rests.
+#[test]
+fn a_scene_is_watched_as_soon_as_it_is_open() -> Outcome {
+    let place = Place::with(TEXT)?;
+    let app = place.start()?;
+    thread::sleep(Duration::from_millis(1500));
+    while app.news.now().is_some() {}
+    let began = Instant::now();
+    place.write(door(5))?;
+    wait("news of the file", || Ok(app.news.now().is_some()))?;
+    println!("heard after {:?}", began.elapsed());
+    assert!(began.elapsed() < Duration::from_secs(10));
+    assert_eq!(app.text(), door(5));
     Ok(())
 }
 

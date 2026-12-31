@@ -202,11 +202,16 @@ impl Room {
             self.take_look(seen);
         }
         let disk = &mut self.disk;
-        disk.watch.follow(&self.scenes, &disk.bell);
         for job in disk.keeper.jobs(&self.scenes, false) {
             disk.start(job);
         }
         self.tell_about_the_folder();
+    }
+
+    /// Watches the files of the scenes that are open now. Call it at the end of a round, because the desk can rest for
+    /// long after it.
+    pub(crate) fn watch_the_files(&mut self) {
+        self.disk.watch.follow(&self.scenes, &self.disk.bell);
     }
 
     /// Keeps all unsaved edits before the desk closes, and says which ones are not on the disk then.
