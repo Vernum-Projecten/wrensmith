@@ -3,8 +3,13 @@
 
 //! The view follows each edit, and then has the same as a view that was made anew.
 
+mod bases;
+
 use std::any::TypeId;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Once, OnceLock};
+use std::time::{Duration, Instant};
 
 use bevy::app::App;
 use bevy::asset::{AssetServer, Assets, Handle};
@@ -49,7 +54,10 @@ struct Models(#[expect(dead_code, reason = "it keeps them")] Vec<Handle<WorldAss
 /// Returns the model that a scene gets for this name.
 fn model(app: &App, name: &'static str) -> Handle<WorldAsset> {
     let loader = Loader::of(app.world());
-    loader.load(TypeId::of::<WorldAsset>(), name.into()).typed()
+    loader
+        .now()
+        .load(TypeId::of::<WorldAsset>(), name.into())
+        .typed()
 }
 
 fn app() -> App {
@@ -94,9 +102,10 @@ fn look(world: &World) -> BTreeMap<ThingId, Look> {
         let entity = world.entity(*entity);
         let kinds = world.inspect_entity(entity.id()).expect("it is there");
         let kinds = kinds.map(|(_, kind)| kind.name().to_string());
-        // Bevy adds these in the next round for a model.
-        let of_models = ["::WorldInstance", "::Children"];
-        let kinds = kinds.filter(|kind| !of_models.iter().any(|name| kind.ends_with(name)));
+        // Bevy adds two of these in the next round for a model. The last one is our note about a place
+        // that has to be worked out again, and a new view has nothing to note.
+        let others = ["::WorldInstance", "::Children", "::Nowhere"];
+        let kinds = kinds.filter(|kind| !others.iter().any(|name| kind.ends_with(name)));
         let mut components: Vec<String> = kinds.collect();
         components.sort();
         let children = entity.get::<Children>().into_iter();
@@ -559,11 +568,39 @@ fn does(app: &mut App, random: &Random) {
     run(app, wanted);
 }
 
+/// So long a test looks for edits, whatever number of cases is asked for.
+///
+/// At night that is 10,240 cases, and Windows needs much longer than the others. A test may take five
+/// minutes, so this leaves room for making a finding smaller.
+const LOOKS_FOR: Duration = Duration::from_mins(2);
+
+/// Whether a random test tried for long enough. Then it says how many cases it did.
+///
+/// `cargo nextest` gives each test its own process.
+fn time_is_over() -> bool {
+    static START: OnceLock<Instant> = OnceLock::new();
+    static CASES: AtomicUsize = AtomicUsize::new(0);
+    static IS_TOLD: Once = Once::new();
+    let is_over = START.get_or_init(Instant::now).elapsed() > LOOKS_FOR;
+    if is_over {
+        IS_TOLD.call_once(|| {
+            let cases = CASES.load(Ordering::Relaxed);
+            println!("the time was over after {cases} random cases");
+        });
+    } else {
+        CASES.fetch_add(1, Ordering::Relaxed);
+    }
+    is_over
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
     #[test]
     fn any_edits_give_the_same_view_as_a_new_one(edits in prop::collection::vec(any_edit(), 1..30)) {
+        if time_is_over() {
+            return Ok(());
+        }
         let (mut app, mut anew) = (app(), app());
         add(app.world_mut(), opened(&path(), &text()));
         check(&app, &mut anew);

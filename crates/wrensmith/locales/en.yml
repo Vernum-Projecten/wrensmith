@@ -906,6 +906,9 @@ reason:
   not_components: "These are no components, so the 3D view leaves them out: %{value}. They stay in the file."
   templates: "The 3D view leaves out what these templates make: %{value}. They stay in the file."
   other_scenes: "The 3D view leaves out what comes from these scenes: %{value}. It stays in the file."
+  other_scene_too_deep: "The 3D view leaves out these scenes: %{value}. With them, too many things stand inside each other, and the game cannot load this scene."
+  other_scene_too_large: "The 3D view leaves out these scenes: %{value}. With them, this scene gets too large, and the game cannot load it."
+  own_relationships: "The game says what these lists of things mean: %{value}. In the 3D view, the things in them stand at their own place."
   value_refused: "A value does not fit: %{value}"
   text_too_large: "The letters of a text are larger than %{value}, so the 3D view shows them smaller."
   other_relationships: "The 3D view shows these relationships as if they were Children: %{value}. Wrensmith cannot save this scene."
@@ -920,6 +923,8 @@ reason:
   graphics_hang: "The graphics card does not answer."
   graphics_memory_full: "The scene needs more memory than the graphics card has, so the 3D view stopped. Your files did not change."
   graphics_failed: "The graphics card refused to draw this scene, so the 3D view stopped. Your files did not change."
+  graphics_not_opened: "The graphics card did not open. Close other programs that use it, update its driver, and start the 3D view again. Your files did not change."
+  shader_refused: "The driver of the graphics card could not prepare a part of the 3D view, so the 3D view stopped. Try it again. If it happens again, update the driver. Your files did not change."
   system_refused: "The system does not give the 3D view what it needs: %{value}"
   and_more:
     one: "%{names} and %{count} more"

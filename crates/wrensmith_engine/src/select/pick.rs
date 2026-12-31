@@ -99,7 +99,7 @@ impl Marks<'_, '_> {
     pub(crate) fn is_empty(&self, entity: Entity) -> bool {
         self.others.contains(entity)
             && !self.lights.contains(entity)
-            && self.scene.has_own_place(entity)
+            && self.scene.is_thing(entity)
             && self.bodies.parts(entity).next().is_none()
     }
 

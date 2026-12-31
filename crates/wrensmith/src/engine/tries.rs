@@ -31,9 +31,14 @@ impl Tries {
         pause
     }
 
+    /// Whether an engine that worked for so long did not fail because of its start.
+    pub(super) fn is_steady(time: Duration) -> bool {
+        time >= STEADY
+    }
+
     /// Notes that an engine worked until now.
     pub(super) fn worked_for(&mut self, time: Duration) {
-        if time >= STEADY {
+        if Self::is_steady(time) {
             self.0 = 0;
         }
     }

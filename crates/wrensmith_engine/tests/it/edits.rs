@@ -51,19 +51,9 @@ impl Running {
         Ok(thing.ok_or("a thing with this name")?.thing)
     }
 
-    /// Returns the square, which stands in the list at the top of the scene.
+    /// Returns the square, which stands at the top of the scene.
     fn square(&self) -> Outcome<ThingNumber> {
-        let list = self.ask(ListThings {
-            scene: scene(SCENE),
-            of: ThingHolder::Top,
-            from: 0,
-            most: 1,
-        })?;
-        let of = ThingHolder::Thing {
-            thing: list.things[0].thing,
-            relationship: "bevy_ecs::hierarchy::Children".into(),
-        };
-        self.thing(of, "Square")
+        self.thing(ThingHolder::Top, "Square")
     }
 
     fn state(&self) -> Result<SceneState, AskError> {

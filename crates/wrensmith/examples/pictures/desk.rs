@@ -210,6 +210,10 @@ pub(crate) fn write(file: &Path, text: &str) -> io::Result<()> {
     fs::write(file, text)
 }
 
+/// The time between two questions. In a test each `step` moves the clock of the app by 100 ms, and without
+/// this pause the minute that a disk gets for its answer is over before a busy computer asks it.
+const PAUSE: Duration = Duration::from_millis(5);
+
 /// Asks `is_there` until it is so, while threads and programs of the computer do their work.
 /// `step` lets the app go on, and `limit` is for when something is wrong.
 pub(crate) fn wait_until(
@@ -226,6 +230,6 @@ pub(crate) fn wait_until(
         if std::time::Instant::now() > end {
             return false;
         }
-        std::thread::yield_now();
+        std::thread::sleep(PAUSE);
     }
 }

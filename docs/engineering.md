@@ -52,6 +52,7 @@ flowchart TB
   GIT["wrensmith_git"]
   SCENE["wrensmith_scene"]
   BSN["wrensmith_bsn"]
+  LOAD["wrensmith_loader"]
   APP --> TERM
   APP --> AG
   APP --> CHK
@@ -72,6 +73,8 @@ flowchart TB
   ENG --> LINK
   ENG --> SCENE
   SCENE --> BSN
+  ENG --> LOAD
+  LOAD --> BSN
   SCENE --> PRJ
   MCP --> LINK
   AG --> PRJ
@@ -98,7 +101,7 @@ flowchart TB
 ```
 
 - Only `wrensmith`, `wrensmith_terminal` and the feature crates `wrensmith_ui_*` use GPUI.
-  Only `wrensmith_engine` uses Bevy. The two sides never depend on each other.
+  Only `wrensmith_engine` and `wrensmith_loader` use Bevy. The two sides never depend on each other.
 - `wrensmith_place` holds the paths of a project and the mark of the folder that the person trusted. It
   uses none of our crates and stays small, because the engine becomes a part of a game. The other crates
   take it from `wrensmith_project`.
@@ -113,6 +116,9 @@ flowchart TB
 - `wrensmith_git` works with the repository of a project, through the Git of the computer. Nothing else
   runs Git over the files of a project, because each command needs the care of
   [ADR 0035](adr/0035-git-in-the-app.md).
+- `wrensmith_loader` reads the scenes in a game, and makes values of Bevy from their text for the engine too. It
+  goes into the games of other people, so it uses only `wrensmith_bsn` of our crates, and only the parts of
+  Bevy for assets and scenes ([ADR 0049](adr/0049-scenes-in-games.md)).
 - `wrensmith_scene` holds scenes, every edit of them and undo. `wrensmith_bsn` reads the text of a
   scene. A game uses that one too, so it stays small and uses none of our crates
   ([ADR 0042](adr/0042-scene-document.md)).
