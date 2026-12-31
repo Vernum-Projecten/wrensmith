@@ -617,9 +617,9 @@ fn git(to: &Path) -> Made {
     scene.click("cancel")?;
     desk::write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n")?;
     scene.click("build-again")?;
-    scene.wait_for("look-again")?;
-    scene.draw("project-trust-ended", to)?;
-    scene.click("look-again")?;
+    scene.wait_for("look-at-folder")?;
+    scene.draw("trust-ended", to)?;
+    scene.click("look-at-folder")?;
     scene.wait_for("because")?;
     scene.draw("trust-again", to)
 }

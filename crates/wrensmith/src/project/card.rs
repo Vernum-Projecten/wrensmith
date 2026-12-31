@@ -20,6 +20,7 @@ use gpui_kit::{
 use wrensmith_build::Failure;
 use wrensmith_project::Foreign;
 use wrensmith_project::settings::ProgramPlace;
+use wrensmith_project::trust::TrustEnded;
 
 use super::build::{Running, Stage};
 use super::page::Page;
@@ -47,7 +48,7 @@ impl Page {
     pub(super) fn card(&self, cx: &mut Context<Self>) -> AnyElement {
         let project = self.project.read(cx);
         let mut parts = match &project.stage {
-            Stage::NotTrusted => Self::not_trusted(cx),
+            Stage::NotTrusted(why) => Self::not_trusted(*why, cx),
             Stage::Checking => checking(cx),
             Stage::PartsMissing => parts_missing(project, cx),
             Stage::Building(running) => building(project, running, cx),
@@ -129,10 +130,11 @@ impl Page {
             .into_any_element()
     }
 
-    fn not_trusted(cx: &Context<Self>) -> Parts {
+    fn not_trusted(why: Option<TrustEnded>, cx: &Context<Self>) -> Parts {
+        let what = why.map_or(Text::new("build.not_trusted"), words::trust_ended);
         Parts {
             title: Text::new("build.title.not_trusted"),
-            middle: vec![text("what", Text::new("build.not_trusted")).into_any_element()],
+            middle: vec![text("what", what).into_any_element()],
             buttons: vec![
                 Self::ask_again("ask-about-trust", Text::new("build.ask_about_trust"), cx)
                     .primary(),
@@ -165,9 +167,6 @@ impl Page {
                 run_game(Text::new("game.run_again"), cx).primary(),
                 build_again(cx),
             ],
-            Way::AskAgain => {
-                vec![Self::ask_again("look-again", Text::new("build.look_again"), cx).primary()]
-            }
             Way::ShowComputer => vec![
                 button("show-computer", Text::new("build.show_computer"))
                     .primary()

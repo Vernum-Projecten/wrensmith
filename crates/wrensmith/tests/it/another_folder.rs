@@ -1,0 +1,314 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! An open project whose folder goes, or gives its place to another one (T-26).
+
+use std::path::{Path, PathBuf};
+use std::{fs, thread, time};
+
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{AnyWindowHandle, TestAppContext};
+
+use crate::desk::{Desk, write};
+use crate::person::*;
+use crate::scenes::{
+    act_with, activate, choose, draws, is_running, open_and_trust, prepare, starts,
+};
+
+const TITLE: &str = "Another folder is in the place of this project";
+const AWAY: &str = "The folder of this project is not there now";
+
+/// Returns the scenes that an engine was asked for, one after the other.
+fn asked(desk: &Desk) -> Vec<String> {
+    let text = fs::read_to_string(desk.path("programs/scenes")).unwrap_or_default();
+    text.lines().map(ToOwned::to_owned).collect()
+}
+
+/// Moves a folder. Windows refuses that while a build or a look has something open in it.
+fn rename(from: &Path, to: &Path) {
+    let start = time::Instant::now();
+    while let Err(error) = fs::rename(from, to) {
+        assert!(start.elapsed().as_secs() < 30, "{error}");
+        thread::sleep(time::Duration::from_millis(50));
+    }
+}
+
+/// Opens a project with two scenes and shows the first one.
+fn open(cx: &mut TestAppContext) -> (Desk, PathBuf, AnyWindowHandle) {
+    let (desk, folder) = prepare(&["island.bsn", "second.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_work("The game is built", cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    (desk, folder, window)
+}
+
+/// Puts another project where this one was, with scenes of the same names.
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn replace(desk: &Desk, folder: &Path) {
+    rename(folder, &folder.with_file_name("moved"));
+    assert_eq!(desk.game("herd", MAIN).unwrap(), folder);
+    for scene in ["island.bsn", "second.bsn"] {
+        write(&folder.join("assets").join(scene), "").unwrap();
+    }
+}
+
+fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    look(window, cx, |window| !window.find_all(id).is_empty()) == Some(true)
+}
+
+fn show(tab: &str, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    act_with(window, "panel::Open", serde_json::json!({ "tab": tab }), cx);
+}
+
+fn asks(window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+    has("look-at-folder", window, cx)
+}
+
+#[gpui_kit::test]
+fn another_folder_in_the_place_stops_everything_and_asks(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    let first = starts(&desk)[0];
+    replace(&desk, &folder);
+    activate(window, cx);
+    wait_words(TITLE, cx);
+    assert!(words(window, cx).contains(&shown(&desk, &folder)));
+    wait_so("the end of the engine", cx, |_| !is_running(first));
+    // Whoever closes the question keeps a window in which nothing runs, and it says why.
+    press(window, "escape", cx);
+    wait_so("the window", cx, |cx| !asks(window, cx));
+    show("game", window, cx);
+    wait_words("Another folder is in the place of this project now", cx);
+    activate(window, cx);
+    for _ in 0..20 {
+        step(cx);
+    }
+    assert!(!asks(window, cx), "it asks once");
+    assert_eq!(starts(&desk).len(), 1);
+    assert_eq!(asked(&desk), ["assets/island.bsn"]);
+    // The normal question comes from the page.
+    click("ask-about-trust", cx);
+    wait_words("Another project is in this folder now", cx);
+    click("trust", cx);
+    show("scene:assets/island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    assert_eq!(starts(&desk).len(), 2);
+}
+
+#[gpui_kit::test]
+fn the_engine_gets_no_scene_of_another_folder(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    // The window stays in front the whole time, so only the scene brings a look.
+    replace(&desk, &folder);
+    choose("second.bsn", window, cx);
+    wait_words(TITLE, cx);
+    assert_eq!(asked(&desk), ["assets/island.bsn"]);
+    // The question has the focus on the button that looks, and that leads to the normal one.
+    press(window, "enter", cx);
+    wait_words("Another project is in this folder now", cx);
+    click("cancel", cx);
+    assert_eq!(asked(&desk), ["assets/island.bsn"], "nobody agreed");
+    assert_eq!(starts(&desk).len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_folder_that_is_away_asks_nothing_and_goes_on_when_it_is_back(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    let away = folder.with_file_name("away");
+    rename(&folder, &away);
+    activate(window, cx);
+    wait_words(AWAY, cx);
+    // The list still has the scene for a moment, or not any more. A tab opens it in both cases.
+    show("scene:assets/second.bsn", window, cx);
+    wait_words("Is its disk connected? The scene opens", cx);
+    assert!(!asks(window, cx));
+    assert!(is_running(starts(&desk)[0]));
+    assert_eq!(asked(&desk), ["assets/island.bsn"]);
+    rename(&away, &folder);
+    wait_for("the picture", cx, draws("second.bsn"));
+    wait_so("the end of the words", cx, |cx| {
+        !words(window, cx).iter().any(|it| it.contains(AWAY))
+    });
+    assert!(!asks(window, cx));
+    assert_eq!(starts(&desk).len(), 1);
+}
+
+#[gpui_kit::test]
+fn an_answer_that_was_taken_back_stops_everything_and_asks(cx: &mut TestAppContext) {
+    let (desk, _, window) = open(cx);
+    let first = starts(&desk)[0];
+    fs::remove_file(desk.folders().unwrap().data().join("trust.toml")).unwrap();
+    activate(window, cx);
+    wait_words("Wrensmith has to ask about this project again", cx);
+    wait_so("the end of the engine", cx, |_| !is_running(first));
+    click("close-project", cx);
+    wait_id("projects", cx);
+}
+
+#[gpui_kit::test]
+fn a_program_that_changed_stops_everything_and_asks(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    let first = starts(&desk)[0];
+    write(&folder.join(".cargo/config.toml"), "[env]\nA = \"1\"\n").unwrap();
+    activate(window, cx);
+    wait_words("have changed since you trusted it. Look at them", cx);
+    wait_so("the end of the engine", cx, |_| !is_running(first));
+    click("look-at-folder", cx);
+    wait_words("The programs that this project can start have changed", cx);
+    click("trust", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// The first scene is the first time that the engine needs the folder.
+#[gpui_kit::test]
+fn the_engine_does_not_start_for_a_folder_that_took_the_place(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["island.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_words("island.bsn", cx);
+    wait_work("The game is built", cx);
+    let ours = folder.with_file_name("ours");
+    rename(&folder, &ours);
+    write(&folder.join("assets/island.bsn"), "").unwrap();
+    choose("island.bsn", window, cx);
+    wait_words(TITLE, cx);
+    assert!(starts(&desk).is_empty(), "no engine");
+    // It is the old one again, so the answer of before still counts.
+    rename(&folder, &folder.with_file_name("theirs"));
+    rename(&ours, &folder);
+    click("look-at-folder", cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+}
+
+/// The engine sees it while it opens a file, and nobody came to the window or asked for a scene.
+#[gpui_kit::test]
+fn an_engine_that_misses_the_folder_brings_the_question(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["misses.bsn"]);
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    wait_work("The game is built", cx);
+    choose("misses.bsn", window, cx);
+    wait_so("the engine", cx, |_| desk.path("programs/asked").exists());
+    rename(&folder, &folder.with_file_name("moved"));
+    fs::create_dir_all(&folder).unwrap();
+    assert!(!asks(window, cx));
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    wait_words(TITLE, cx);
+    wait_so("the end of the engine", cx, |_| {
+        !is_running(starts(&desk)[0])
+    });
+}
+
+/// The folder can be back before the app hears that it was missing.
+#[gpui_kit::test]
+fn an_engine_that_missed_the_folder_for_a_moment_goes_on(cx: &mut TestAppContext) {
+    let (desk, folder) = prepare(&["misses.bsn"]);
+    write(&desk.path("programs/goes-on"), "").unwrap();
+    start(&desk, cx);
+    let window = open_and_trust(&folder, cx);
+    choose("misses.bsn", window, cx);
+    wait_so("one more question", cx, |_| asked(&desk).len() == 2);
+    wait_for("the picture", cx, draws("misses.bsn"));
+    assert!(!asks(window, cx));
+    assert_eq!(starts(&desk).len(), 1);
+}
+
+/// Git can make the folder of a game anew. The project is the same, and the engine has an old mark.
+#[gpui_kit::test]
+fn a_folder_of_the_game_that_was_made_anew_gets_a_new_engine(cx: &mut TestAppContext) {
+    let desk = new_desk();
+    let game = desk.game("herds/herd", MAIN).unwrap();
+    let project = game.parent().unwrap().to_owned();
+    write(
+        &project.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"herd\"]\nresolver = \"3\"\n",
+    )
+    .unwrap();
+    for scene in ["island.bsn", "second.bsn"] {
+        write(&game.join("assets").join(scene), "").unwrap();
+    }
+    start(&desk, cx);
+    let window = open_and_trust(&project, cx);
+    wait_work("The game is built", cx);
+    choose("island.bsn", window, cx);
+    wait_for("the picture", cx, draws("island.bsn"));
+    let old = project.join("old");
+    rename(&game, &old);
+    copy(&old, &game);
+    choose("second.bsn", window, cx);
+    wait_for("the picture", cx, draws("second.bsn"));
+    assert!(!asks(window, cx), "it is the same project");
+    assert_eq!(starts(&desk).len(), 2);
+}
+
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let place = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &place);
+        } else {
+            fs::copy(entry.path(), place).unwrap();
+        }
+    }
+}
+
+/// Writes one more line in the folder of the project each moment, until somebody ends it.
+#[cfg(unix)]
+const WRITES: &str = "#!/bin/sh
+case \"$*\" in
+  *build*) while :; do echo step >> \"$STEPS\"; /bin/sleep 0.1; done ;;
+  *) echo 'cargo 1.101.0' ;;
+esac
+";
+
+/// Windows moves no folder in which a program works.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn a_build_ends_when_its_folder_is_another_one_or_away(cx: &mut TestAppContext) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    for has_another in [true, false] {
+        let mut app = cx.new_app();
+        let cx = &mut app;
+        let desk = new_desk();
+        let folder = desk.game("herd", MAIN).unwrap();
+        let (cargo, steps) = (desk.home().join("cargo"), desk.home().join("steps"));
+        let text = WRITES.replace("$STEPS", &steps.display().to_string());
+        write(&cargo, &text).unwrap();
+        fs::set_permissions(&cargo, fs::Permissions::from_mode(0o755)).unwrap();
+        let settings = desk.folders().unwrap().settings().join("settings.toml");
+        let text = format!("programs.cargo = '{}'\n", cargo.display());
+        write(&settings, &text).unwrap();
+        start(&desk, cx);
+        open_folder(&folder, cx);
+        click("trust", cx);
+        wait_so("the build", cx, |_| steps.exists());
+        // Nobody comes to the window or does something in it.
+        rename(&folder, &folder.with_file_name("moved"));
+        if has_another {
+            fs::create_dir_all(&folder).unwrap();
+            wait_words(TITLE, cx);
+        } else {
+            wait_words("Bring it back, or connect its disk again", cx);
+            wait_id("build-again", cx);
+        }
+        let count = || fs::read_to_string(&steps).unwrap().lines().count();
+        wait_so("the end of the build", cx, |_| {
+            let before = count();
+            thread::sleep(time::Duration::from_millis(500));
+            count() == before
+        });
+        if has_another {
+            assert_eq!(
+                fs::read_dir(&folder).unwrap().count(),
+                0,
+                "nothing wrote in it"
+            );
+        }
+        cx.quit();
+    }
+}

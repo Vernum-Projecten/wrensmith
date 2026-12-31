@@ -15,7 +15,6 @@ use crate::language::Text;
 pub(super) enum Way {
     BuildAgain,
     RunAgain,
-    AskAgain,
     ShowComputer,
 }
 
@@ -47,7 +46,7 @@ pub(super) fn failure(failure: &Failure) -> (SharedString, Way) {
 /// Says why Cargo did not start.
 pub(super) fn not_started(why: &Why) -> (SharedString, Way) {
     match why {
-        Why::Trust(why) => (trust_ended(*why).into(), Way::AskAgain),
+        Why::Gone(why) => (trust_ended(*why).into(), Way::BuildAgain),
         Why::FolderGone => (
             Text::new("build.not_started.folder_gone").into(),
             Way::BuildAgain,

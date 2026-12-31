@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Whether the folder of an open project is still the one that the person trusted (T-26).
+//!
+//! The app looks when the window comes to the front, before the engine or Cargo gets the folder, when
+//! the engine misses it, and again and again while a build or a game runs. When the answer of the
+//! person does not hold any more, everything of the project stops, and the window asks. A folder that
+//! is only away asks nothing. A build and a game end then too, because another one can come in its
+//! place, and the engine waits.
+
+use gpui_kit::{Context, Entity, Subscription, Task, Window};
+use wrensmith_project::trust::TrustEnded;
+
+use super::build::Why;
+use super::{Project, Stage, ended};
+use crate::engine::Engine;
+use crate::projects;
+use crate::tasks::{EVERY, Look};
+
+/// What the app knows about the folder of a trusted project.
+#[derive(Default)]
+pub(super) struct Follows {
+    look: Option<Look>,
+    /// Why nobody can look into it now, when it can come back: it is away or closed.
+    gone: Option<TrustEnded>,
+    /// Takes what a look found, and looks again and again while that matters.
+    _work: Option<[Task<()>; 2]>,
+}
+
+/// Looks at the folder of a project each time that its window comes to the front.
+pub(crate) fn look_again_with<V: 'static>(
+    project: &Entity<Project>,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) -> Subscription {
+    let project = project.clone();
+    cx.observe_window_activation(window, move |_, window, cx| {
+        if window.is_window_active()
+            && let Some(look) = &project.read(cx).follows.look
+        {
+            look.at_once();
+        }
+    })
+}
+
+impl Project {
+    /// Returns why nothing of the folder can start now, when it can come back by itself.
+    pub(crate) const fn gone(&self) -> Option<TrustEnded> {
+        self.follows.gone
+    }
+
+    /// Looks at the folder now, and from now on for the answer that the person gave last.
+    pub(super) fn follow_the_folder(&mut self, cx: &mut Context<Self>) {
+        self.look_anew(false, cx);
+    }
+
+    /// Looks because the engine did not find the folder. It can be back since then.
+    pub(super) fn engine_lacks_the_folder(&mut self, cx: &mut Context<Self>) {
+        // One that is away is looked at already, and a disk that is gone can hold a thread for long.
+        if self.gone().is_none() {
+            self.look_anew(true, cx);
+        }
+    }
+
+    fn look_anew(&mut self, was_missing: bool, cx: &mut Context<Self>) {
+        let Some(project) = self.trusted().cloned() else {
+            self.follows = Follows::default();
+            return;
+        };
+        let mut was_missing = was_missing;
+        let find = move |_: Option<&_>| {
+            if std::mem::take(&mut was_missing) {
+                project.note_that_it_was_away();
+            }
+            project.still_holds()
+        };
+        // A look tells its first answer, also when that is the same as before.
+        let (look, found) = Look::begin("folder", find, cx);
+        let listens = cx.spawn(async move |this, cx| {
+            while let Ok(found) = found.recv().await {
+                if this.update(cx, |this, cx| this.saw(found, cx)).is_err() {
+                    return;
+                }
+            }
+        });
+        let repeats = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(EVERY).await;
+                let asked = this.update(cx, |this, _| {
+                    let matters = this.gone().is_some() || this.is_busy() || this.is_playing();
+                    if let Some(look) = this.follows.look.as_ref().filter(|_| matters) {
+                        look.again();
+                    }
+                });
+                if asked.is_err() {
+                    return;
+                }
+            }
+        });
+        self.follows = Follows {
+            look: Some(look),
+            gone: self.follows.gone,
+            _work: Some([listens, repeats]),
+        };
+    }
+
+    fn saw(&mut self, found: Result<(), TrustEnded>, cx: &mut Context<Self>) {
+        match found {
+            Ok(()) => {
+                self.follows.gone = None;
+                self.engine.update(cx, Engine::folder_is_right);
+            }
+            Err(why @ (TrustEnded::Away | TrustEnded::Closed)) => {
+                self.follows.gone = Some(why);
+                if self.is_busy() || self.is_playing() {
+                    self.let_go_of_the_build();
+                    self.stage = Stage::NotStarted(Why::Gone(why));
+                }
+            }
+            Err(why) => self.trust_ended(why, cx),
+        }
+        cx.notify();
+    }
+
+    /// Stops everything of the project, and asks in its window what to do.
+    pub(super) fn trust_ended(&mut self, why: TrustEnded, cx: &mut Context<Self>) {
+        if self.agreed.is_none() {
+            return;
+        }
+        tracing::warn!(?why, "the answer about a project does not hold any more");
+        self.forbid(Some(why), cx);
+        let project = cx.entity();
+        cx.defer(move |cx| {
+            let window = projects::the(cx).read(cx).window_of(&project);
+            if let Some(window) = window {
+                // Fails when the window closes at this moment.
+                drop(window.update(cx, |_, window, cx| {
+                    ended::ask(&project, why, window, cx);
+                }));
+            }
+        });
+    }
+
+    /// Ends everything that needs the trust of the person.
+    pub(super) fn forbid(&mut self, why: Option<TrustEnded>, cx: &mut Context<Self>) {
+        self.let_go_of_the_build();
+        self.engine.update(cx, Engine::forbid);
+        self.agreed = None;
+        self.stage = Stage::NotTrusted(why);
+        self.follow_the_folder(cx);
+        cx.notify();
+    }
+}

@@ -686,6 +686,11 @@ trust:
     bare_way: "Set safe.bareRepository to all in your settings of Git, if you want Git to work here."
   # Why an answer that was given does not count any more.
   ended:
+    title: "Wrensmith has to ask about this project again"
+    stopped: "The 3D view has stopped, and nothing of this project runs."
+    folder_title: "Another folder is in the place of this project"
+    folder_what: "The folder that is here now is not the one that you trusted. The 3D view has stopped, and nothing in the new folder was opened."
+    look_at_folder: "Look at the new folder…"
     programs_changed: "The programs that this project can start have changed since you trusted it. Look at them, and decide again."
     git_changed: "What Git starts in this project has changed since you agreed. Look at it, and decide again."
     no_answers: "The file with your answers cannot be read, so nothing of the project runs. Look again to give a new answer."
@@ -695,7 +700,7 @@ trust:
     unreadable: "A file that says which programs start cannot be read any more. Repair it, and look again."
     another_folder: "Another folder is in the place of this project now. Look at the project, and decide again."
     away: "The folder of this project is not in its place now. Bring it back, or connect its disk again. Nothing starts until then."
-    closed: "Wrensmith cannot look into the folder of this project now. Nothing starts until it can. If this message stays, check that you may read the folder."
+    closed: "Wrensmith cannot look into the folder of this project now. Nothing starts until it can. If this message stays, check that you may read the folder, or look at the project and decide again."
     disk_was_away: "The disk of this project was away, and Wrensmith cannot tell it apart from another one like it. Look at the project, and decide again."
     changed: "Your answer does not count any more, because the project changed. Look at it, and decide again."
   not_kept:
@@ -709,6 +714,8 @@ trust:
 
 # An open project.
 project:
+  away: "The folder of this project is not there now"
+  closed: "Wrensmith cannot look into the folder of this project"
   show_folder: "Show the folder"
   stop_trusting: "Stop trusting this project"
   new_ai_files:
@@ -801,7 +808,6 @@ build:
   stopped: "The finished parts are kept, so it goes on from there."
   go_on_building: "Go on building"
   again: "Build again"
-  look_again: "Look again…"
   show_computer: "Show what is missing"
   show_details: "Show details"
   hide_details: "Hide details"
@@ -913,6 +919,7 @@ scenes:
 scene:
   view: "3D view of %{name}"
   not_trusted: "Wrensmith draws its scenes when you trust it. Look at what it can start, and then decide."
+  away: "Is its disk connected? The scene opens when the folder is back."
   starts: "Starting the 3D view"
   opens: "Opening the scene"
   busy:

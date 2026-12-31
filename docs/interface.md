@@ -148,6 +148,7 @@ While there is no picture, a card in the tab says why:
 | The scene has a mistake or is gone | The reason with the line, and "Open it again" |
 | It does not answer for 5 seconds, or a scene takes longer than 2 minutes | "Start it again" |
 | The project is not trusted | "Look and decide" |
+| The folder of the project is not there | Nothing. The scene opens when the folder is back |
 | Another scene is in the 3D view | "Show this one" |
 
 The mouse in the 3D view does this. The engine does it already, and each action is also a message, so
@@ -330,8 +331,15 @@ agrees to nothing. The buttons that agree take no click in the first second, bec
 row of the list would agree unread. Firefox waits as long. What can start a program stands first, long
 lists come in pages, and a Bevy that is not the released one is named. When a file cannot be read, "Trust and build" is off and the question names the
 file. An adapter of more than 1 MB counts as one, because nobody could look at all of it. "Open without trust" opens the window and runs nothing, also no Git. When the settings of Git
-change later, the build goes on and the app uses no Git until you agree. When what Cargo starts changes, the
-next build asks first.
+change later, the build goes on and the app uses no Git until you agree.
+
+**When the answer does not count any more,** the window of the project says so and everything of the
+project stops: the build, the game and the 3D view. That happens when another folder is in its place,
+what Cargo starts has changed, or the answer was taken back. The app looks when you come back to the window, and before
+a scene opens or a build starts. The question agrees to nothing. "Look at the new folder" leads to
+the question about trust, and Escape leaves the window with nothing running. Its page then says why. A folder that is
+away, for example because its disk is not connected, asks nothing. The bar at the bottom says it,
+nothing starts, and the app goes on when the folder is back.
 
 **Running the game** is the main button once it is built. The app builds what changed, starts the game
 as `cargo run` does, in a window of its own, and shows "Stop the game". What the game writes is in the

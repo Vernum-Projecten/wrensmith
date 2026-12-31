@@ -59,6 +59,7 @@ fn wait_for_the_picture(scene: &mut Scene) -> Made {
 }
 
 pub(crate) fn draw_all(to: &Path) -> Made {
+    folders(to)?;
     let (desk, folder) = game("wrensmith_engine", &[])?;
     let mut scene = open(desk, &folder)?;
     scene.wait_for("no-scenes")?;
@@ -88,6 +89,35 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     right_to_left(to)?;
     faults_of_the_card(to)?;
     troubles(to)
+}
+
+/// A project whose folder goes, and then another one in its place.
+fn folders(to: &Path) -> Made {
+    let (desk, folder) = game(
+        "wrensmith_stand_in",
+        &[("island.bsn", ""), ("herd.bsn", "")],
+    )?;
+    let other = game("wrensmith_stand_in", &[])?;
+    let mut scene = open(desk, &folder)?;
+    scene.wait_for("run-game")?;
+    show(&mut scene, "island.bsn")?;
+    wait_for_the_picture(&mut scene)?;
+    fs::rename(&folder, folder.with_file_name("moved"))?;
+    show(&mut scene, "herd.bsn")?;
+    scene.wait_for("scene-card")?;
+    scene.wait("the words", &|window| {
+        window.try_find("build-status").is_some()
+    })?;
+    scene.draw("folder-away", to)?;
+    fs::rename(&other.1, &folder)?;
+    scene.wait_for("look-at-folder")?;
+    scene.draw("folder-replaced", to)?;
+    let window = scene.window().ok_or("no window")?;
+    scene
+        .cx
+        .update_window(window, |_, window, cx| window.press("escape", cx))?;
+    scene.run("panel::Open", Some(serde_json::json!({ "tab": "game" })))?;
+    scene.draw("folder-not-trusted", to)
 }
 
 /// What the tab shows until there is a picture.

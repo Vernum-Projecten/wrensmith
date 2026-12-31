@@ -5,9 +5,10 @@
 //! name of a scene can say what goes wrong.
 //!
 //! It writes the number of its process in the file `starts` beside it, and each size of the view in
-//! `sizes`, and every other input in `inputs`. With a file `dies` there, it ends before it joins.
-//! With `mute` it never joins, and `bevy` has another version of Bevy for it. The file `ends` has a
-//! word for each start and says how that one ends when it gets a scene, see `end_as_wanted`.
+//! `sizes`, every scene that it gets in `scenes`, and every other input in `inputs`. With a file
+//! `dies` there, it ends before it joins. With `mute` it never joins, and `bevy` has another version
+//! of Bevy for it. The file `ends` has a word for each start and says how that one ends when it gets
+//! a scene, see `end_as_wanted`.
 
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
@@ -19,8 +20,8 @@ use std::{env, process, thread};
 use wrensmith_link::Invitation;
 use wrensmith_link::engine::{Abilities, Drawing, FromApp, Introduction, Link, PixelFormat};
 use wrensmith_link::message::{
-    Asked, Done, Event, Input, InputNumber, Key, Loaded, PathInProject, PixelSize, Reason,
-    ReasonCode, Refusal, Text,
+    Asked, Done, Event, FolderFound, Input, InputNumber, Key, Loaded, PathInProject, PixelSize,
+    Reason, ReasonCode, Refusal, Text,
 };
 use wrensmith_project::ProjectRoot;
 
@@ -40,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let file = program.with_file_name(name);
         OpenOptions::new().create(true).append(true).open(file)
     };
-    let (mut sizes, mut inputs) = (list("sizes")?, list("inputs")?);
+    let (mut sizes, mut scenes, mut inputs) = (list("sizes")?, list("scenes")?, list("inputs")?);
     if program.with_file_name("dies").exists() {
         return Err("a test wants this".into());
     }
@@ -56,6 +57,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
             FromApp::Asked(Asked::LoadScene(question, reply)) => {
                 let scene = question.scene.as_str();
+                writeln!(scenes, "{scene}")?;
                 end_as_wanted(&link, &program, false)?;
                 if scene.contains("slow") {
                     File::create(program.with_file_name("asked"))?;
@@ -77,6 +79,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                 }
                 if scene.contains("prepares") {
                     link.tell(Event::Preparing { goes_on: true })?;
+                }
+                if scene.contains("misses") {
+                    miss_the_folder(&link, &program)?;
                 }
                 if scene.contains("hangs") {
                     thread::sleep(LONG);
@@ -125,6 +130,19 @@ fn main() -> Result<(), Box<dyn Error>> {
             FromApp::Gone(_) => break,
             _ => {}
         }
+    }
+    Ok(())
+}
+
+/// Says once that the folder of the project is not the trusted one, when the test wants it.
+fn miss_the_folder(link: &Link, program: &Path) -> Result<(), Box<dyn Error>> {
+    let missed = program.with_file_name("missed");
+    if !missed.exists() {
+        File::create(program.with_file_name("asked"))?;
+        wait(&program.with_file_name("goes-on"));
+        File::create(missed)?;
+        let found = FolderFound::Another;
+        link.tell(Event::FolderMissing { found })?;
     }
     Ok(())
 }

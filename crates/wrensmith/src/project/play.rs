@@ -83,6 +83,12 @@ impl Project {
         let Some(end) = end else {
             return true;
         };
+        if let GameEnd::NotStarted(why) = &end
+            && let Some(why) = super::build::trust_ended(why)
+        {
+            self.trust_ended(why, cx);
+            return false;
+        }
         self.stage = match end {
             GameEnd::Crashed { last_words } => Stage::Crashed(last_words),
             // The build tells a mistake in the code with its place.
