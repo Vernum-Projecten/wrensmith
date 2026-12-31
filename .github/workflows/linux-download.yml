@@ -194,12 +194,16 @@ jobs:
           path: made
       - name: Toolchain
         run: rustup toolchain install
-      # The second line is what the app asks a person to install before the first game.
+      - name: Tools that look at a window, and a driver
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: display driver window
       - name: Install, open a new project and play it
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libvulkan1 mesa-vulkan-drivers \
+          # The app asks a person to install these before the first game.
+          sudo apt-get install -y --no-install-recommends \
             g++ pkg-config libx11-dev libasound2-dev libudev-dev libxkbcommon-x11-0 libwayland-dev libxkbcommon-dev
           sudo apt-get install -y --no-install-recommends ./made/*.deb
           mkdir pictures "$RUNNER_TEMP/projects"
