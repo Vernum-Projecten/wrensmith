@@ -28,11 +28,11 @@ few languages, and a person in the Netherlands can use the app in English.
 
 2. **The app asks again when a window comes to the front**, because a person can change these at any time.
 3. **The interface waits for none of this.** macOS loads a part of itself at the first question, which took from
-   8 to 221 ms. GNOME answers over D-Bus. So the app asks in another thread, begins with the clock of the
-   region on GNOME, and stops to wait for it after a second. It asks only on GNOME: the
-   portal can give the values of GNOME on another desktop too, where nobody chose them.
-4. **The time zone.** `jiff` asks the system again after five minutes at most. The app writes the words again each
-   minute, so another zone or clock shows by itself.
+   4 to 221 ms. GNOME answers over D-Bus. So the app asks in another thread. On GNOME it begins with the clock
+   of the region, and stops to wait for the desktop after a second. It asks only on GNOME: the portal can give
+   the values of GNOME on another desktop too, where nobody chose them.
+4. **The time zone.** `jiff` asks the system again after five minutes at most. The app writes the words again
+   each minute, so another zone or clock shows by itself.
 
 ### What we decide
 
