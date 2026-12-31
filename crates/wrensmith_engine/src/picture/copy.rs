@@ -18,6 +18,7 @@ use bevy::render::renderer::{RenderDevice, RenderQueue};
 use bevy::render::texture::GpuImage;
 use wrensmith_link::message::{InputNumber, PixelSize};
 
+use super::marks::Marks;
 use super::pipelines::{Pipelines, Progress};
 use super::pool::Pool;
 use super::send::Copied;
@@ -34,6 +35,7 @@ pub(crate) struct Copier {
     to: Sender<Copied>,
     view: Option<AssetId<Image>>,
     shows: InputNumber,
+    marks: Marks,
     last: Last,
     /// Whether only what the tools need later is being made. The scene shows whole meanwhile.
     prepares: bool,
@@ -76,6 +78,7 @@ impl Copier {
             to,
             view: None,
             shows: InputNumber::default(),
+            marks: Marks::default(),
             last: Last::Sent,
             prepares: false,
         }
@@ -132,6 +135,11 @@ pub(super) fn note_view(
     copier.shows = view.shows();
 }
 
+/// Marks the picture that is drawn next.
+pub(super) fn mark(mut copier: ResMut<Copier>, device: Res<RenderDevice>, queue: Res<RenderQueue>) {
+    copier.marks.add(&device, &queue);
+}
+
 /// Tells the graphics card to copy the picture after it is drawn. It returns before that is done.
 pub(super) fn copy(
     mut copier: ResMut<Copier>,
@@ -172,7 +180,8 @@ fn start_copy(
     let step = RenderDevice::align_copy_bytes_per_row(row);
     let bytes_per_row = u32::try_from(step).ok()?;
     let bytes = u64::from(bytes_per_row).checked_mul(u64::from(extent.height))?;
-    let (buffer, give_back) = copier.pool.take(device, bytes)?;
+    let marks = copier.marks.buffer()?;
+    let (buffer, give_back) = copier.pool.take(device, bytes.checked_add(marks.size())?)?;
     let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
         label: Some("picture for the app"),
     });
@@ -188,9 +197,17 @@ fn start_copy(
         },
         extent,
     );
+    encoder.copy_buffer_to_buffer(marks, 0, &buffer, bytes, marks.size());
     queue.submit([encoder.finish()]);
     // It ends when the app does, and then nobody needs the picture.
-    let picture = Copied::new(buffer, give_back, size, step, copier.shows);
+    let picture = Copied::new(
+        buffer,
+        give_back,
+        size,
+        step,
+        copier.shows,
+        copier.marks.last(),
+    );
     copier.to.send(picture).ok()
 }
 
