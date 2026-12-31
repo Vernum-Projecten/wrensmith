@@ -35,6 +35,13 @@ use crate::project::{Project, deep_scene, flat_scene, scene, write_cube};
 
 const SIZES: [(u32, u32); 2] = [(1280, 800), (3200, 2000)];
 
+/// The longest time to the first whole picture with `dxcompiler.dll`, for the faster of two starts of a
+/// development build on a computer of GitHub. On 31 December 2026 single starts took up to 8.8 seconds
+/// there, and the faster of two up to 6.2. The slowest processor that GitHub gave us needs 1.7 times as
+/// long as others, and the rest is for a busy computer. The test in `joining` says which compiler it is.
+/// No specification governs this: our own design.
+const LONGEST_START: Duration = Duration::from_secs(15);
+
 #[test]
 #[ignore = "it takes minutes and has nothing to fail for"]
 fn the_engine_on_this_computer() -> Outcome {
@@ -209,13 +216,16 @@ fn a_picture_of_each_scene() -> Outcome {
     Ok(())
 }
 
-/// From the start of the process to a whole picture of a scene. The checks print it on each system.
+/// From the start of the process to a whole picture of a scene. The checks print it on each system. With
+/// the compiler that the app for Windows brings along, it has a limit.
 #[test]
-#[ignore = "it has nothing to fail for"]
+#[ignore = "its time belongs to the computers of the checks"]
 fn the_first_whole_picture() -> Outcome {
     let project = Project::new()?;
     write_cube(&project.path("assets"), [0.8, 0.05, 0.05])?;
     project.write("assets/deep.bsn", deep_scene(9)?)?;
+    let mut fastest = Duration::MAX;
+    let mut has_limit = false;
     for number in 1..=2 {
         let began = Instant::now();
         let running = start(ENGINE)?;
@@ -226,7 +236,17 @@ fn the_first_whole_picture() -> Outcome {
         let scene = began.elapsed();
         let whole = last_picture(&running).duration_since(began);
         println!("start {number}: the scene after {scene:.1?}, whole after {whole:.1?}");
+        let line = running
+            .process
+            .wait_for_line("the engine draws with this")?;
+        println!("  {}", line.trim());
+        has_limit = line.contains("compiler=\"dxcompiler.dll\"");
+        fastest = fastest.min(whole);
     }
+    assert!(
+        !has_limit || fastest < LONGEST_START,
+        "the first picture took {fastest:.1?}, and {LONGEST_START:?} is the limit"
+    );
     Ok(())
 }
 

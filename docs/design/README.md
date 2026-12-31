@@ -169,6 +169,12 @@ A card in the place of the picture, with the reason and the way to go on. Requir
 
 ![Screen of a 3D view that does not run: a card in the place of the picture, with the reason and a button to start it again](view-not-running.jpg)
 
+### 3D view gets ready
+
+A card while the graphics card gets ready, which on Windows can happen at each start. Requirements: SCN-1.
+
+![Screen of a 3D view that gets ready: a card says that the picture lacks something until the graphics card is ready](view-gets-ready.jpg)
+
 ## Make things for the game
 
 ### Material

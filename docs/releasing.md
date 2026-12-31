@@ -55,9 +55,9 @@ text of a published release, and the app then shows the new text.
 
 ## A new compiler for DirectX 12
 
-The app for Windows brings `dxcompiler.dll` along, which we build ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has
-releases of its own, such as `dxc-1.10.2611-1`, and the app and the website do not see them. Look for a new version when wgpu or Bevy
-goes up, or when its makers repair something that we need.
+We build `dxcompiler.dll` ourselves ([ADR 0040](adr/0040-directx-compiler.md)). It has releases of its own, such as `dxc-1.10.2611-1`, and
+the app and the website do not see them. **There is none yet, and nobody pushes such a tag before the owner answered the open
+question in that record.** Look for a new version when wgpu or Bevy goes up, or when its makers repair something that we need.
 
 1. Choose a release that is no preview at [DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler/releases).
    Put its commit, with the full hash, in `.github/workflows/directx-compiler-build.yml`. The version goes in
@@ -65,19 +65,25 @@ goes up, or when its makers repair something that we need.
 2. Compare `LICENSE.TXT` and `ThirdPartyNotices.txt` with the version before, and change
    `site/licences/directx-compiler.txt` and `site/licences.hbs` to fit.
 3. After the merge, give that commit on `main` a signed tag with the same version, and push it. The workflow "DirectX compiler"
-   takes less than an hour. It publishes only when two computers made the same file and all tests of the engine pass with it.
+   takes less than an hour. It looks at the version, the signature and `main` before it builds, and publishes only when two computers made the same file and all tests of the engine pass with it.
 
    ```sh
    git tag -s dxc-1.10.2611-1 -m "DirectX compiler 1.10.2611-1" && git push origin dxc-1.10.2611-1
    ```
 
    Started by hand on a branch, the same workflow builds and tests, and publishes nothing.
-4. Check the file from the release, and keep the hash that the second command prints:
+4. Check the file from the release, and keep the hash that the last command prints:
 
    ```sh
-   gh attestation verify dxcompiler.dll -R Vernum-Projecten/wrensmith --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/directx-compiler-build.yml
+   commit="$(git rev-parse 'dxc-1.10.2611-1^{commit}')"
+   git fetch origin main && git merge-base --is-ancestor "$commit" origin/main && echo "main has $commit"
+   gh attestation verify dxcompiler.dll -R Vernum-Projecten/wrensmith \
+     --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/directx-compiler-build.yml \
+     --source-ref refs/tags/dxc-1.10.2611-1 --source-digest "$commit"
    shasum -a 256 dxcompiler.dll
    ```
+
+   The first answer has to be there. Without it, the file can come from a commit that nobody looked at.
 
 A run that stops halfway can leave a draft. Delete that on the page of the releases, and run the workflow of the tag again. A release that is
 published cannot be changed, and its tag never comes back, so a repair gets the next number.

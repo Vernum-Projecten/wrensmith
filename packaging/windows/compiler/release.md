@@ -4,8 +4,10 @@ It is one file that the app for Windows brings along: `dxcompiler.dll`, the [Dir
 
 `licences.txt` has the licences of its makers.
 
-You can check that a workflow of this repository built it:
+You can check that a workflow of this repository built it, from [this commit](https://github.com/Vernum-Projecten/wrensmith/commit/@COMMIT@) of `main`:
 
 ```sh
-gh attestation verify dxcompiler.dll -R Vernum-Projecten/wrensmith --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/directx-compiler-build.yml
+gh attestation verify dxcompiler.dll -R Vernum-Projecten/wrensmith \
+  --signer-workflow Vernum-Projecten/wrensmith/.github/workflows/directx-compiler-build.yml \
+  --source-ref refs/tags/@TAG@ --source-digest @COMMIT@
 ```

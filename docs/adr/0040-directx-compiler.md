@@ -3,8 +3,10 @@
 
 # 0040: We build the compiler for DirectX 12 ourselves, and it lies beside the engine
 
-Status: accepted, 2026-12-31. The owner decided that we build it from its source (issue 276). The question
-about the C++ libraries of Microsoft at the end is open, and no release goes to people before it is answered.
+Status: accepted, 2026-12-31. The owner decided that we build it from its source (issue 276). One question at
+the end is open, about the C++ libraries of Microsoft. **Until the owner answers it, nobody pushes a tag `dxc-*`**, because the
+release of the compiler is public and stays for good. The app then goes without the file and uses FXC. The workflow, its trials on
+a branch, and all other work go on.
 
 ## Context
 
@@ -46,11 +48,13 @@ makes the hash itself. We tried it on Windows Server 2022 and 2025, without deve
    the file by its hash.
 4. **The file says that we built it**, with our name and version, because Microsoft did not. The page with
    the licences names all its makers.
-5. **The engine uses it when it lies beside its own program**, by its whole path. Otherwise, or
-   when it cannot be loaded, it uses FXC.
+5. **The engine uses it when it lies beside its own program**, by its whole path. Without it, it uses FXC. When
+   the file cannot be loaded, wgpu leaves DirectX 12 out, so the engine takes a driver for Vulkan when there is one, and else FXC.
+   Its log says which compiler it uses. A test holds that it is the one beside it, because everything else also works with FXC.
 6. **It never looks in the current folder.** Only the variable `WGPU_DX12_COMPILER` stands above
    this, as in every Bevy game.
-7. **The checks on Windows measure and test what people get.** They also measure FXC, which still has to work.
+7. **The checks on Windows measure and test what people get**, as soon as the installer brings the file along. Until then that is FXC, and
+   they measure the file of Microsoft beside it.
 8. **The wait for a picture stays as it is.** Some of the programs belong to things that a scene
    may not use, such as the atmosphere. Leaving them out of the wait saves nothing, because Bevy
    makes the ones of the scene after all of them, and it has no switch to leave them out. We tried
@@ -75,6 +79,8 @@ this and is no lawyer. What could be done:
 
 ## Consequences
 
+- The proof alone does not say that a file came from `main`: it holds for each commit that somebody tags. So the check names the commit too,
+  and only the rules of the repository for tags can stop another tag. They cover `v*` and not `dxc-*` yet, which is a setting of the owner.
 - An update is a new commit in the workflow, a new number in `version.inc`, one run, and a look at the
   licences. [Releasing](../releasing.md#a-new-compiler-for-directx-12) has the steps. The makers published five
   versions in 2026 that were no preview.

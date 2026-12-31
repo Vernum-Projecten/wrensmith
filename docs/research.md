@@ -2018,8 +2018,9 @@ Read and tried on 31 December 2026, with the source at `v1.10.2611`, commit
 
 - **The build** took 14 to 28 minutes, and two computers made the same file. With SPIR-V it has 22.5 MB.
 - **Its licences** are in `LICENSE.TXT` and `ThirdPartyNotices.txt`. Without SPIR-V, no file of SPIRV-Headers, SPIRV-Tools or
-  DirectX-Headers goes into it. We compared this with the list of files that the build read. `DxilHash.cpp` says that it is derived from the MD5 of RSA,
-  and neither file names RSA for it.
+  DirectX-Headers goes into it. We compared this with the list of files that the build read. `include/dxc/DxilHash/DxilHash.h` says "Derived from: RSA Data
+  Security, Inc." and names its MD5, `lib/DxilHash/DxilHash.cpp` names the same algorithm without "derived", and neither list of
+  licences names RSA.
 
 ### The C++ libraries of Microsoft in our programs
 
