@@ -300,7 +300,7 @@ const REASONS: [ReasonCode; 71] = [
     ReasonCode::WorkFromNewer,
     ReasonCode::WorkNotKept,
     ReasonCode::TextNotReadable,
-    ReasonCode::SpritesMisplaced,
+    ReasonCode::WrongWithDirectX12,
     ReasonCode::ShaderRefused,
     ReasonCode::GraphicsNotOpened,
     ReasonCode::OwnRelationships,
@@ -356,6 +356,14 @@ fn from_the_engine() -> Vec<Sample> {
                 scene: Some(path("assets/village.bsn")),
                 text: text("the file is missing"),
                 reason: None,
+            },
+        ),
+        sample(
+            "problem_gone",
+            Kind::Event,
+            &Event::ProblemGone {
+                scene: Some(path("assets/village.bsn")),
+                reason: ReasonCode::WrongWithDirectX12,
             },
         ),
         sample(

@@ -14,7 +14,7 @@ use wrensmith_project::trust::FolderMark;
 use wrensmith_project::{Build, Folders};
 
 use super::shared::{Incoming, LastPicture};
-use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat};
+use super::{Drawing, Ended, FromApp, Gone, Link, PixelFormat, Reply};
 use crate::app::MOST_QUESTIONS;
 use crate::app::tests::{LONG, Outcome, introduction};
 use crate::channel::{Listener, Stream};
@@ -104,6 +104,15 @@ fn a_question_that_nobody_knows_is_refused_and_the_next_one_works() -> Outcome {
 /// A crash at the first scene cannot take this answer along, because the engine does not go on before.
 #[test]
 fn the_answer_about_a_project_waits_until_it_is_out() -> Outcome {
+    waits_until_it_is_out(Kind::Answer, |reply| reply.give(Done::new()))
+}
+
+#[test]
+fn a_refused_project_waits_until_that_is_out() -> Outcome {
+    waits_until_it_is_out(Kind::Refusal, |reply| reply.refuse(Refusal::FolderAway))
+}
+
+fn waits_until_it_is_out(expected: Kind, answer: impl FnOnce(Reply<OpenProject>)) -> Outcome {
     const BUSY: Duration = Duration::from_millis(300);
     let (link, app) = meet()?;
     let around = tempfile::tempdir()?;
@@ -131,13 +140,13 @@ fn the_answer_about_a_project_waits_until_it_is_out() -> Outcome {
         all_said(&messages)
     });
     let start = Instant::now();
-    reply.give(Done::new());
+    answer(reply);
     assert!(start.elapsed() >= BUSY, "{:?}", start.elapsed());
     drop(link);
     let said = finish("the app reads", reads);
     assert!(
         said.iter()
-            .any(|(kind, number, _)| (*kind, *number) == (Kind::Answer, 1))
+            .any(|(kind, number, _)| (*kind, *number) == (expected, 1))
     );
     Ok(())
 }
@@ -522,6 +531,36 @@ fn the_engine_knows_when_its_last_words_are_out() -> Outcome {
     assert!(read);
     in_time("the goodbye", move || drop(link));
     assert!(finish("the app reads as far as the goodbye", reader) > 1);
+    Ok(())
+}
+
+/// The engine then still has unsaved edits to keep, and only a second for it.
+#[test]
+fn the_engine_does_not_wait_for_an_app_that_is_gone() -> Outcome {
+    const SOON: Duration = Duration::from_secs(20);
+    let news = || Event::Problem {
+        file: None,
+        scene: None,
+        text: Text::shortened(&"n".repeat(4000)),
+        reason: None,
+    };
+    for goes_before in [true, false] {
+        let (link, app) = meet()?;
+        while link.tell(news()).is_ok() {}
+        let start = Instant::now();
+        let goes = thread::spawn(move || {
+            if !goes_before {
+                thread::sleep(Duration::from_millis(300));
+            }
+            drop(app);
+        });
+        if goes_before {
+            finish("the app goes", goes);
+            while !matches!(link.next_within(LONG), Some(FromApp::Gone(_)) | None) {}
+        }
+        assert!(!link.flush(LONG));
+        assert!(start.elapsed() < SOON, "{goes_before}");
+    }
     Ok(())
 }
 

@@ -12408,6 +12408,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.27",
  "tracing",
+ "tracing-subscriber",
  "url",
  "winsafe",
  "wrensmith_build",
@@ -12415,6 +12416,7 @@ dependencies = [
  "wrensmith_link",
  "wrensmith_process",
  "wrensmith_project",
+ "wrensmith_test_disks",
 ]
 
 [[package]]

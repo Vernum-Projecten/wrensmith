@@ -28,17 +28,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui_kit::{AppContext, Context, Entity, Task};
-use wrensmith_link::app::{AskError, Engine as Link, News};
+use gpui_kit::{AppContext, Context, Entity, EventEmitter, Task};
+use wrensmith_link::app::{AskError, Engine as Link, News, Pending};
 use wrensmith_link::message::{
     CloseScene, End, Event, Input, LoadScene, Loaded, OpenProject, PathInProject, ProjectFolder,
     Refusal, UnsavedEdits, ViewSize,
 };
-use wrensmith_project::bevy::SUPPORTED;
-use wrensmith_project::look::{BevyVersion, Game};
+use wrensmith_project::look::Game;
 use wrensmith_project::trust::TrustedProject;
 
-use crate::{tasks, tools};
+use crate::tools;
 use blame::{Ends, Refusals};
 use closed::Closed;
 use problems::Problems;
@@ -53,11 +52,28 @@ pub(crate) use screen::Screen;
 /// How long the engine may take for a question. A large scene waits for the disk.
 const ANSWERS: Duration = Duration::from_secs(120);
 
+/// How often the engine may miss a folder that is right, before another one starts.
+const MOST_MISSES: u8 = 3;
+
+/// Told when the engine did not find the folder that the person trusted. It can be back already, so
+/// whoever hears this asks the disk, and then tells [`Engine::folder_is_right`].
+pub(crate) struct LacksTheFolder;
+
+/// The folder that the engine did not find.
+#[derive(Default)]
+struct Misses {
+    /// Nothing is asked of the engine until somebody looked at the folder.
+    waits: bool,
+    /// How often it was right after all, since a scene opened.
+    count: u8,
+}
+
 /// The engine of one project, as its window sees it.
 pub(crate) struct Engine {
     /// The game, as long as the person trusts it. The engine runs for no other one.
     game: Option<Trusted>,
     stage: Stage,
+    misses: Misses,
     /// The scene of the tab in front, which is the only one that the engine draws.
     front: Option<PathInProject>,
     /// Whether anybody sees that tab. Without it, the app takes no pictures.
@@ -85,6 +101,8 @@ pub(crate) struct Engine {
     pictures: Option<Task<()>>,
 }
 
+impl EventEmitter<LacksTheFolder> for Engine {}
+
 /// How far the engine is.
 enum Stage {
     /// Nobody needs it yet.
@@ -107,8 +125,8 @@ struct Running {
     is_silent: bool,
     /// The graphics card gets its programs ready, so the picture lacks something.
     is_preparing: bool,
-    /// Waits until the project is open.
-    _opens: Task<()>,
+    /// The folder that it got, and what waits until it is open. Nothing before the first scene.
+    opens: Option<(ProjectFolder, Task<()>)>,
     /// Dropping it ends the process.
     _process: Process,
 }
@@ -164,6 +182,7 @@ impl Engine {
         Self {
             game: None,
             stage: Stage::Rests,
+            misses: Misses::default(),
             front: None,
             is_seen: false,
             has_focus: false,
@@ -191,17 +210,7 @@ impl Engine {
 
     /// Lets the engine run for a game that the person trusts.
     pub(crate) fn allow(&mut self, project: &TrustedProject, game: &Game, cx: &mut Context<Self>) {
-        // As `cargo run` does it, the files of a game are beside its `Cargo.toml`.
-        let place = game.manifest.absolute().parent();
-        let game = place.map(|place| Trusted {
-            project: project.clone(),
-            place: place.to_owned(),
-            bevy: match &game.bevy.version {
-                BevyVersion::Exact(version) => version.clone(),
-                // Without a lock file Cargo takes the newest one that fits, and the engine too.
-                BevyVersion::Wanted(_) | BevyVersion::Unknown => SUPPORTED,
-            },
-        });
+        let game = Trusted::new(project, game);
         if self.game != game {
             self.forbid(cx);
             self.game = game;
@@ -213,6 +222,7 @@ impl Engine {
     /// Ends the engine, because the person does not trust the project any more.
     pub(crate) fn forbid(&mut self, cx: &mut Context<Self>) {
         self.game = None;
+        self.misses = Misses::default();
         self.stop(cx);
         self.scenes.clear();
         self.knows_left_closed = false;
@@ -313,7 +323,8 @@ impl Engine {
         if let Stage::Runs(running) = &self.stage
             && self.front.as_ref() == Some(scene)
         {
-            running.link.input(input);
+            let number = running.link.input(input);
+            tracing::trace!(number = number.get(), "an input goes to the engine");
         }
     }
 
@@ -409,8 +420,7 @@ impl Engine {
             return;
         };
         let bevy = game.bevy.clone();
-        // It asks the disk, and one of a network can take long.
-        let folder = tasks::on_own_thread("folder", move || game.folder(), cx);
+        let looking = game.folder(cx);
         self.stage = Stage::Starts {
             process: None,
             is_again,
@@ -433,13 +443,13 @@ impl Engine {
                 drop(this.update(cx, |this, cx| this.gave_up(Some(Why::NoPrograms), cx)));
                 return;
             };
-            let folder = match trusted::asked(folder, cx.background_executor()).await {
-                Ok(folder) => folder,
-                Err(why) => {
-                    drop(this.update(cx, |this, cx| this.did_not_join(why, cx)));
-                    return;
-                }
-            };
+            if let Err(why) = looking.await {
+                drop(this.update(cx, |this, cx| {
+                    this.stage = Stage::Rests;
+                    this.has_no_folder(why, cx);
+                }));
+                return;
+            }
             let begun = this.update(cx, |this, _| {
                 let own = Process::start(programs, folders, bevy);
                 let joined = own.joined();
@@ -459,19 +469,16 @@ impl Engine {
                 }
             };
             let own = Arc::clone(&link);
-            if this
-                .update(cx, |this, cx| this.joined(own, folder, cx))
-                .is_err()
-            {
+            if this.update(cx, |this, cx| this.joined(own, cx)).is_err() {
                 return;
             }
             while let Some(news) = link.next_news().await {
                 if matches!(news, News::Gone { .. }) {
                     // The link ends each question before it says this, so what the engine still told about
-                    // the scene comes first, such as a mistake in it.
-                    let loading = this.update(cx, |this, _| this.loading.take());
-                    if let Ok(Some(loading)) = loading {
-                        loading.await;
+                    // the project and the scene comes first, such as a mistake in it.
+                    let answers = this.update(cx, |this, _| this.last_answers());
+                    for answer in answers.into_iter().flatten().flatten() {
+                        answer.await;
                     }
                 }
                 if this.update(cx, |this, cx| this.hear(news, cx)).is_err() {
@@ -503,26 +510,13 @@ impl Engine {
         }
     }
 
-    fn joined(&mut self, link: Arc<Link>, folder: ProjectFolder, cx: &mut Context<Self>) {
+    fn joined(&mut self, link: Arc<Link>, cx: &mut Context<Self>) {
         let Stage::Starts { process, .. } = &mut self.stage else {
             return;
         };
         let Some(process) = process.take() else {
             return;
         };
-        let opened = link.ask(
-            OpenProject {
-                folder,
-                unsaved: UnsavedEdits::Keep,
-            },
-            ANSWERS,
-        );
-        let opens = cx.spawn(async move |this, cx| {
-            // A lost engine says so by itself.
-            if let Err(AskError::Refused(_) | AskError::TimedOut) = opened.await {
-                drop(this.update(cx, |this, cx| this.gave_up(Some(Why::Project), cx)));
-            }
-        });
         if let Some(size) = self.view {
             link.input(Input::View { size });
         }
@@ -533,13 +527,22 @@ impl Engine {
             since: cx.background_executor().now(),
             is_silent: false,
             is_preparing: false,
-            _opens: opens,
+            opens: None,
             _process: process,
         });
         self.problems.forget_the_engine();
         self.load(cx);
         self.look(cx);
         cx.notify();
+    }
+
+    /// Takes what still waits for an answer about the project, and then about the scene.
+    fn last_answers(&mut self) -> [Option<Task<()>>; 2] {
+        let opens = match &mut self.stage {
+            Stage::Runs(running) => running.opens.take().map(|(_, opens)| opens),
+            _ => None,
+        };
+        [opens, self.loading.take()]
     }
 
     /// Asks for the scene of the tab in front. One that is open already is shown again.
@@ -552,19 +555,130 @@ impl Engine {
         let (Stage::Runs(running), Some(scene)) = (&self.stage, self.front.clone()) else {
             return;
         };
+        let Some(game) = &self.game else {
+            return;
+        };
         let link = Arc::clone(&running.link);
-        let question = scene.clone();
-        let answer = link.ask(LoadScene { scene: question }, ANSWERS);
-        // What went down over the scene before never goes up over this one.
-        link.input(Input::AllReleased {});
+        let looking = game.folder(cx);
         // The engine says them again.
         self.problems.forget(&scene);
         self.scenes.insert(scene.clone(), Scene::Opens);
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let answer = answer.await;
-            // Fails when the window closed in the meantime.
-            drop(this.update(cx, |this, cx| this.loaded(scene, answer, &link, cx)));
+            // The window can close at any moment.
+            let folder = match looking.await {
+                Ok(folder) => folder,
+                Err(why) => {
+                    drop(this.update(cx, |this, cx| this.has_no_folder(why, cx)));
+                    return;
+                }
+            };
+            let asked = this.update(cx, |this, cx| this.hand_over(folder, &scene, cx));
+            if let Ok(Some(answer)) = asked {
+                let answer = answer.await;
+                drop(this.update(cx, |this, cx| this.loaded(scene, answer, &link, cx)));
+            }
         }));
+    }
+
+    /// Asks the engine for a scene, right after a look at the folder. The first time it opens
+    /// the project too.
+    fn hand_over(
+        &mut self,
+        folder: ProjectFolder,
+        scene: &PathInProject,
+        cx: &mut Context<Self>,
+    ) -> Option<Pending<Loaded>> {
+        let Stage::Runs(running) = &mut self.stage else {
+            return None;
+        };
+        match &running.opens {
+            Some((given, _)) if *given != folder => {
+                self.begin_with_another_mark(cx);
+                return None;
+            }
+            Some(_) => {}
+            None => {
+                let question = OpenProject {
+                    folder: folder.clone(),
+                    unsaved: UnsavedEdits::Keep,
+                };
+                let opened = running.link.ask(question, ANSWERS);
+                let opens = cx.spawn(async move |this, cx| {
+                    let answer = opened.await;
+                    drop(this.update(cx, |this, cx| match answer {
+                        Err(AskError::Refused(why)) if is_about_the_folder(&why) => {
+                            this.lack_the_folder(cx);
+                        }
+                        Err(AskError::Refused(_) | AskError::TimedOut) => {
+                            this.gave_up(Some(Why::Project), cx);
+                        }
+                        // A lost engine says so by itself.
+                        _ => {}
+                    }));
+                });
+                running.opens = Some((folder, opens));
+            }
+        }
+        let scene = scene.clone();
+        let answer = running.link.ask(LoadScene { scene }, ANSWERS);
+        // What went down over the scene before never goes up over this one.
+        running.link.input(Input::AllReleased {});
+        Some(answer)
+    }
+
+    /// Takes over why a look gave no folder.
+    fn has_no_folder(&mut self, why: Why, cx: &mut Context<Self>) {
+        match why {
+            // The project says it, and possibly asks.
+            Why::Trust(_) => self.lack_the_folder(cx),
+            Why::SilentDisk => {
+                self.did_not_join(why, cx);
+                // The next look ends when the disk answers.
+                self.lack_the_folder(cx);
+            }
+            _ => self.did_not_join(why, cx),
+        }
+    }
+
+    /// Waits for somebody who looks at the folder.
+    fn lack_the_folder(&mut self, cx: &mut Context<Self>) {
+        self.misses.waits = true;
+        cx.emit(LacksTheFolder);
+        cx.notify();
+    }
+
+    /// Goes on, because somebody looked and the folder is the trusted one.
+    pub(crate) fn folder_is_right(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.misses.waits) {
+            return;
+        }
+        self.misses.count += 1;
+        match &self.stage {
+            Stage::Rests if self.misses.count > MOST_MISSES => {
+                self.misses.count = 0;
+                self.gave_up(Some(Why::Project), cx);
+            }
+            Stage::Rests => self.go_on(cx),
+            Stage::Runs(_) if self.misses.count > MOST_MISSES => {
+                self.misses.count = 0;
+                self.begin_with_another_mark(cx);
+            }
+            // The scene in front asks for the folder, and that shows whether its mark is still the same.
+            Stage::Runs(_) => self.load(cx),
+            Stage::GaveUp(Some(Why::SilentDisk)) => {
+                self.stage = Stage::Rests;
+                self.go_on(cx);
+            }
+            Stage::Starts { .. } | Stage::GaveUp(_) => {}
+        }
+        cx.notify();
+    }
+
+    /// Ends the engine and starts it with the new mark. It refuses every file with the old one, for
+    /// example when Git made the folder of the game anew.
+    fn begin_with_another_mark(&mut self, cx: &mut Context<Self>) {
+        self.stop(cx);
+        self.begin_after_a_pause(Some(Why::Project), cx);
     }
 
     fn loaded(
@@ -578,11 +692,15 @@ impl Engine {
             Ok(Loaded { is_empty, .. }) => Scene::IsOpen { is_empty },
             // Another answer says so too, and why.
             Err(AskError::Gone | AskError::Refused(Refusal::NoProject)) => return,
+            Err(AskError::Refused(why)) if is_about_the_folder(&why) => {
+                return self.lack_the_folder(cx);
+            }
             Err(AskError::Refused(why)) => Scene::Refused(why),
             Err(AskError::TimedOut) => Scene::TookTooLong,
             Err(_) => Scene::Refused(Refusal::NotAnswered),
         };
         if matches!(state, Scene::IsOpen { .. }) {
+            self.misses.count = 0;
             // Every picture after this input shows the scene.
             let from = self.view.map(|size| link.input(Input::View { size }));
             let scene = scene.clone();
@@ -633,6 +751,8 @@ impl Engine {
         };
         match news {
             News::Event(Event::Preparing { goes_on }) => running.is_preparing = goes_on,
+            // One can come late, and the folder is back since then. So it is not said here which it is.
+            News::Event(Event::FolderMissing { .. }) => return self.lack_the_folder(cx),
             News::Silent => running.is_silent = true,
             News::Answering => running.is_silent = false,
             News::Event(Event::Problem {
@@ -652,9 +772,19 @@ impl Engine {
                     return;
                 }
             }
+            News::Event(Event::ProblemGone { scene, reason }) => {
+                if !self.problems.is_over(scene.as_ref(), reason) {
+                    return;
+                }
+            }
             News::Gone { how, state } => return self.gone(how, &state, cx),
             _ => return,
         }
         cx.notify();
     }
+}
+
+/// Whether the engine says that the folder is not the one that it got.
+const fn is_about_the_folder(why: &Refusal) -> bool {
+    matches!(why, Refusal::FolderAway | Refusal::NotTheTrustedFolder)
 }

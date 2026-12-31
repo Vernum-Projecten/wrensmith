@@ -216,8 +216,8 @@ pub enum ReasonCode {
     /// the engine. Its value is the line.
     TextNotReadable,
     /// The engine draws with DirectX 12, and this version of Bevy then leaves sprites out or puts them
-    /// in the wrong place. The scene is right.
-    SpritesMisplaced,
+    /// in the wrong place, and can give a model that changes its shape the wrong one. The scene is right.
+    WrongWithDirectX12,
     /// The game says what these lists of things mean, so the view shows the things at their own place.
     /// Its values are the names of the lists.
     OwnRelationships,

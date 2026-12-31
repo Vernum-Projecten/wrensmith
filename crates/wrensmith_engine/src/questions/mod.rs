@@ -101,8 +101,8 @@ pub(crate) fn work(world: &mut World) {
             let Some(asked) = next(world, &mut questions) else {
                 return;
             };
+            // What a question changes wakes the view by itself, so one that only reads costs no picture.
             begin(world, &mut questions, asked);
-            world.resource_mut::<Redraw>().ask();
         }
     });
 }

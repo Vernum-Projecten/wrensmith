@@ -309,7 +309,7 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: app display driver fonts
+          lists: app display driver fonts disks
           cache: true
       - name: Toolchain
         run: rustup toolchain install
@@ -334,6 +334,13 @@ jobs:
         run: |
           cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast \
             -E 'not (package(wrensmith_checkpoint) or package(wrensmith_git) or package(wrensmith_process))'
+      # The window of a project on a disk that somebody pulls out. The other tests with disks are in the job
+      # `disks`, which does not build the app.
+      - name: A project on a disk that goes away
+        if: ${{ !cancelled() }}
+        run: |
+          cargo nextest run --locked --workspace --exclude wrensmith_engine --run-ignored only \
+            --no-fail-fast -E 'package(wrensmith) & test(/^disks::/)'
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine
       # The step with the tests has built both programs.

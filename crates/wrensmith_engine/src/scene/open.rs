@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 
-use bevy::ecs::change_detection::Mut;
+use bevy::ecs::change_detection::{DetectChangesMut, Mut};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
 use wrensmith_link::engine::Link;
@@ -224,30 +224,42 @@ pub(crate) fn edit<T, E>(
     path: &PathInProject,
     change: impl FnOnce(&mut Opened) -> Result<(T, Changes), E>,
 ) -> Option<Result<T, E>> {
-    world.resource_scope(|world, mut scenes: Mut<Scenes>| {
-        let is_shown = scenes.shown.as_ref() == Some(path);
-        let opened = scenes.get_mut(path)?;
-        let before = opened.state();
-        let done = change(opened);
-        let is_different = opened.state() != before;
-        let (answer, changes) = match done {
-            Ok((answer, changes)) => (Ok(answer), changes),
-            Err(error) => (Err(error), Changes::default()),
-        };
-        if is_shown && !changes.is_empty() {
-            shown::follow(world, path, opened.scene.document(), &changes);
-            world.resource_mut::<Redraw>().ask();
-        }
-        if !changes.removed.is_empty() {
-            world
-                .resource_mut::<Selected>()
-                .forget(path, &changes.removed);
-        }
-        if is_different || !changes.is_empty() {
+    // Whoever follows the scenes draws again when they change, and a save changes nothing to see.
+    // NOTE: bevy_ecs 0.20.1, `World::try_resource_scope`: it puts the resource back as a new one, so
+    // the scenes count as changed after each one.
+    let mut scenes = world.resource_mut::<Scenes>();
+    let scenes = scenes.bypass_change_detection();
+    let is_shown = scenes.shown.as_ref() == Some(path);
+    let opened = scenes.get_mut(path)?;
+    let before = opened.state();
+    let done = change(opened);
+    let is_different = opened.state() != before;
+    let (answer, changes) = match done {
+        Ok((answer, changes)) => (Ok(answer), changes),
+        Err(error) => (Err(error), Changes::default()),
+    };
+    if changes.is_empty() {
+        if is_different {
             scenes.tell_later(path, to_message(changes));
         }
-        Some(answer)
-    })
+        return Some(answer);
+    }
+    if is_shown {
+        world.resource_scope(|world, scenes: Mut<Scenes>| {
+            if let Some(opened) = scenes.get(path) {
+                shown::follow(world, path, opened.scene.document(), &changes);
+            }
+        });
+        world.resource_mut::<Redraw>().ask();
+    }
+    if !changes.removed.is_empty() {
+        let mut selected = world.resource_mut::<Selected>();
+        selected.forget(path, &changes.removed);
+    }
+    // This also marks the scenes as changed.
+    let mut scenes = world.resource_mut::<Scenes>();
+    scenes.tell_later(path, to_message(changes));
+    Some(answer)
 }
 
 /// Splits what an edit did into its step and its changes.

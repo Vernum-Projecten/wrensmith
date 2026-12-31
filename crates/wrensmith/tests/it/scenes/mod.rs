@@ -9,6 +9,7 @@
     reason = "a pointer has its place in pixels"
 )]
 
+mod held;
 mod refused;
 
 use std::fs;
@@ -18,7 +19,7 @@ use std::time::Duration;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, AppContext, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, Role,
-    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, px,
+    ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, px, size,
 };
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
@@ -49,7 +50,7 @@ pub(crate) fn starts(desk: &Desk) -> Vec<u32> {
     text.lines().map(|line| line.parse().unwrap()).collect()
 }
 
-fn is_running(number: u32) -> bool {
+pub(crate) fn is_running(number: u32) -> bool {
     let pid = Pid::from_u32(number);
     let mut system = System::new().unwrap();
     system.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
@@ -88,7 +89,12 @@ pub(crate) fn draws(name: &str) -> impl Fn(&Window) -> bool {
     }
 }
 
-fn act_with(window: AnyWindowHandle, name: &str, data: serde_json::Value, cx: &mut TestAppContext) {
+pub(crate) fn act_with(
+    window: AnyWindowHandle,
+    name: &str,
+    data: serde_json::Value,
+    cx: &mut TestAppContext,
+) {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let action = cx.build_action(name, Some(data)).unwrap();
@@ -271,7 +277,7 @@ fn sizes(desk: &Desk) -> (Option<(f32, f32)>, usize) {
     (last, text.lines().count())
 }
 
-fn activate(window: AnyWindowHandle, cx: &mut TestAppContext) {
+pub(crate) fn activate(window: AnyWindowHandle, cx: &mut TestAppContext) {
     // A test window that is in front from its start hears nothing of that.
     VisualTestContext::from_window(window, cx).deactivate_window();
     cx.update_window(window, |_, window, _| window.activate_window())

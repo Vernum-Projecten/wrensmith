@@ -439,7 +439,7 @@ Nothing but the game itself is built twice. The view stood on the lean connectio
   ([ADR 0040](adr/0040-directx-compiler.md)), and a graphics card does not make that part faster.
 - **The outline is missing on Windows, for the whole time.** 0 blue points in both Windows jobs up to 33 s, and 2,145 in all four others. Our test for a whole picture counted only the
   crate and the ring, so it did not see this. `outline.wesl` of `bevy_mod_outline` 0.14.0 has `let iid = vertex_no_morph.instance_index;`, the form with which naga 30.0.2 goes
-  wrong for DirectX 12 (see "Sprites with DirectX 12"). That this is the cause is not proven.
+  wrong for DirectX 12 (see "What Bevy draws wrong with DirectX 12"). Proven on 31 December 2026.
 - **The view draws all the time, though nothing in the scene changes.** 739 and 765 pictures in about 30 s on macOS, and the last one less than 0.1 s before the end. The lines of the physics
   ask for them: with `PhysicsDebugPlugin` there were 176 pictures in 3 s before, and 5 without it. Without it the view rests.
 - **A build beside such a view takes longer:** about 2.2 times on macOS, and 1.3 to 1.5 times on Linux and Windows. On Linux and Windows the engine said that the processor
@@ -1888,6 +1888,18 @@ Git 2.54:
   `GIT_WORK_TREE` or `core.worktree` says another. <https://git-scm.com/docs/git#_the_git_repository>
 - `include.path` and `includeIf` can name any file, seen from the file that includes it, and Git passes
   over a missing one. <https://git-scm.com/docs/git-config#_includes>
+- Since Git 2.52.0 a setting with a path, such as `core.hooksPath`, can begin with `:(optional)`. Git takes the
+  word off, and passes over the setting when nothing stands there. Git 2.51.0 reads the whole value as a name.
+  `include.path` does not know the word. Read on 2026-12-31 in `config.c` of 2.43.0, 2.51.0, 2.52.0 and 2.98.0
+  (<https://github.com/git/git/blob/v2.98.0/config.c>), in `config.c` of Git for Windows 2.54.0 and 2.56.1, and
+  tried with Git 2.54 on macOS.
+- Git sees a relative `core.hooksPath` from the working folder. When `core.worktree` names one, it is that folder while
+  Git runs inside it. Without a working folder Git stays where it runs, and does not go into the repository
+  (`setup.c` of 2.56.1.windows.2). Held on 2026-12-31 against Git 2.56.1 on Ubuntu 24.04 and 26.04 with 198,693 random
+  layouts.
+- Git puts a relative `include.path` behind the folder of the file that names it, as text, and lets the system
+  follow it. This is the same in Git for Windows 2.54.0.windows.1 and 2.56.1.windows.2. The second one also has
+  `includeIf "worktree:..."`. We read an included file whatever its condition says.
 - `std::fs::Dir` opens files from an open folder too, and Rust 1.101 has it only behind the unstable feature
   `dirfd`, so we use `cap-std` until it is stable.
   <https://doc.rust-lang.org/std/fs/struct.Dir.html>
@@ -2083,7 +2095,7 @@ Read on 31 December 2026. An AI read it, and is no lawyer.
   `.lib` files in the folder `ucrt`, "when built as part of your program". The
   [terms of the SDK](https://learn.microsoft.com/en-us/legal/windows-sdk/license) ask the same about end users.
 
-## Sprites with DirectX 12
+## What Bevy draws wrong with DirectX 12
 
 Measured on 30 December 2026 on the runner `windows-latest`, which draws with the Microsoft Basic Render
 Driver, and read in the source of Bevy 0.20.1 and naga 30.0.2.
@@ -2102,8 +2114,28 @@ with DXC, also when all sprites are there from the start. Shapes with `Mesh2d` a
   branch in <https://github.com/bevyengine/bevy/pull/26657>. No release has that yet.
 - **Known at wgpu:** repaired in <https://github.com/gfx-rs/wgpu/pull/11090>, which came with 31.0.0. Bevy
   0.20.1 uses 30.0.2.
-- **What we do:** the engine tells the user (`scene/sprites.rs`). The test for several sprites is off on
-  Windows, and another test fails as soon as our Bevy is newer than 0.20.1. We keep no changed copy of Bevy,
+- **What else it hits,** drawn on 31 December 2026 on `windows-latest` with only Bevy and two add-ons, 13
+  pictures there and 13 on Linux:
+  - Of eight sprites four were missing.
+  - Of eight models with morph targets one kept its old shape. They all had the same target at every point, so
+    this could not show a wrong shape. By reading, a model can get one: the number of its point is too small,
+    and `get_morph_target` in `morph.wesl` then reads a target that lies earlier, which can be that of another
+    model. `decompress_vertex` of Bevy reads the number
+    of a point outside the entry of the shader, and there naga never adds the first one
+    ([Bevy 26798](https://github.com/bevyengine/bevy/issues/26798), open). The repair for sprites does not
+    change that.
+  - Every outline of `bevy_mod_outline` 0.14.0 was missing. `outline.wesl` keeps `instance_index` in a
+    `let`. With only that `let` taken out, all of them were there.
+  - Models, shadows, shapes, letters, the interface, the lines of gizmos and the particles of
+    `bevy_hanabi` were right.
+  - With the repair of naga 31 put into 30.0.2, models with their shadows and all eight morph targets were
+    right too.
+- **Who sees it:** wgpu sorts by the kind of card first, and takes Vulkan before DirectX 12 for the same kind
+  (`request_adapter` in `wgpu-core/src/instance.rs`). So it is a computer whose best card has no Vulkan
+  driver. `WGPU_BACKEND=vulkan` brings no driver. It helps only when another card there has one.
+- **What we do:** the engine tells the user, and takes it back when the scene has no such thing any more
+  (`scene/directx.rs`). The test for several sprites is off on
+  Windows, and another test fails as soon as our Bevy is newer than 0.20.1 or its naga than 30.0.2. We keep no changed copy of Bevy,
   because the games of the user would have the fault all the same.
 
 ## Checkpoints
@@ -2390,10 +2422,9 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
 - Linux makes up the number of a folder on
   [FAT](https://github.com/torvalds/linux/blob/v6.12/fs/fat/inode.c) and
   [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/inode.c) each time that it reads the folder. That
-  can happen while the disk stays connected. It tells the moment on both. On
-  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/file.c) that was first written down wrong here
-  (looked up again on 2026-12-31). The first folder of a disk has none on FAT, and
-  the moment of connecting on [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
+  can happen while the disk stays connected. The next part says what is steady there. The first folder of a
+  disk has no moment on FAT, and the moment of connecting on
+  [exFAT](https://github.com/torvalds/linux/blob/v6.12/fs/exfat/super.c).
 - [OpenZFS](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/os/linux/zfs/zfs_vfsops.c) puts the number
   `ds_fsid_guid` into `f_fsid` (looked up on 2026-12-31). It is random, has 56 bits, and
   [stays on the disk](https://github.com/openzfs/zfs/blob/zfs-2.3.4/module/zfs/dsl_dataset.c) for each file
@@ -2409,6 +2440,34 @@ Tried on 2026-12-30 with images of disks on macOS 27.2, two of each kind. The re
   computer itself. A shared folder of a virtual machine was not tried.
 - The 64-bit number of a folder on Windows may not be unique on ReFS.
   <https://learn.microsoft.com/en-us/windows/win32/api/fileapi/ns-fileapi-by_handle_file_information>
+
+## What keeps a folder the same on Linux
+
+Measured on 2026-12-31 on computers of GitHub with Ubuntu 24.04 and 26.04, both with Linux 7.0. Each kind of
+disk had two folders. We made a file, moved one in, let Linux forget its folders with
+[`drop_caches`](https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches), renamed a folder, and let two
+change places.
+
+| Disk | Number after forgetting | Moment when it was made |
+|---|---|---|
+| exFAT | **Another one each time** | **Moves when a file is moved into the folder** |
+| FAT (`vfat`) | **Another one each time** | Steady |
+| exFAT with `exfat-fuse` | **Another one each time** | None |
+| NTFS with `ntfs-3g`, f2fs | Steady | None |
+| NTFS with `ntfs3`, XFS, Btrfs, ext4 | Steady | Steady |
+
+- The moment moves because `exfat_rename` sets `i_crtime` of the folder that gets the file, in
+  [line 1339 of v6.8](https://github.com/torvalds/linux/blob/v6.8/fs/exfat/namei.c#L1339) and
+  [line 1271 of v7.0](https://github.com/torvalds/linux/blob/v7.0/fs/exfat/namei.c#L1271). FAT has no such line.
+  Cargo saves `Cargo.lock` by moving it into place, so a first build is enough.
+- FAT has the moment in steps of 10 milliseconds, so two folders can share it.
+- **A held folder keeps its number, on all of them.** An open folder does it, also one that is open with `O_PATH`,
+  and a watch of [inotify](https://man7.org/linux/man-pages/man7/inotify.7.html) too. With an open folder `umount`
+  says "target is busy". With a watch it works, and the watch says `IN_UNMOUNT` and then `IN_IGNORED`.
+- After the disk was away, a folder on exFAT and FAT has another number, held or not, and every connection has a
+  new number.
+- A person has at most
+  [`max_user_instances`](https://man7.org/linux/man-pages/man7/inotify.7.html) of inotify, often 128.
 
 ## Packages of Ubuntu in the checks
 
