@@ -4,7 +4,9 @@
 //! Reads the signed file about versions. `packaging/versions.jq` makes it.
 
 use std::env::consts::{ARCH, OS};
+use std::path::Path;
 use std::time::{Duration, SystemTime};
+use std::{fs, io};
 
 use semver::Version;
 use serde::Deserialize;
@@ -77,18 +79,76 @@ pub(crate) struct Package {
     pub(crate) signature: String,
 }
 
-/// Fetches the file and reads nothing in it before its signature is right.
-pub(crate) fn newest(source: &Source, keeper: Keeper, now: SystemTime) -> Result<Release, Problem> {
-    let agent = web::for_small_files(source.is_here());
-    let file = web::get(&agent, &source.address, MOST)?;
-    let signature = format!("{}.minisig", source.address);
-    let signature = web::get(&agent, &signature, MOST_OF_A_SIGNATURE)?;
-    seal::check_bytes(
-        &file,
-        &String::from_utf8_lossy(&signature),
-        &source.versions,
-    )?;
-    read(&file, source, keeper, now)
+/// The file about versions with its signature, as they came.
+#[derive(Clone, Debug)]
+pub(crate) struct Signed {
+    file: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+impl Signed {
+    /// The names on this computer.
+    const FILE: &str = "versions.json";
+    const SIGNATURE: &str = "versions.json.minisig";
+
+    fn fetch(source: &Source) -> Result<Self, Problem> {
+        let agent = web::for_small_files(source.is_here());
+        let signature = format!("{}.minisig", source.address);
+        Ok(Self {
+            file: web::get(&agent, &source.address, MOST)?,
+            signature: web::get(&agent, &signature, MOST_OF_A_SIGNATURE)?,
+        })
+    }
+
+    /// Keeps both in a folder, for the next start.
+    pub(crate) fn keep(&self, folder: &Path) -> io::Result<()> {
+        fs::write(folder.join(Self::FILE), &self.file)?;
+        fs::write(folder.join(Self::SIGNATURE), &self.signature)
+    }
+
+    /// Returns what an earlier start kept.
+    pub(crate) fn kept(folder: &Path) -> io::Result<Self> {
+        let read = |name: &str, most: u64| {
+            let path = folder.join(name);
+            if fs::metadata(&path)?.len() > most {
+                return Err(io::ErrorKind::FileTooLarge.into());
+            }
+            fs::read(path)
+        };
+        Ok(Self {
+            file: read(Self::FILE, MOST)?,
+            signature: read(Self::SIGNATURE, MOST_OF_A_SIGNATURE)?,
+        })
+    }
+
+    /// Lets the next start know nothing.
+    pub(crate) fn forget(folder: &Path) {
+        for name in [Self::FILE, Self::SIGNATURE] {
+            let _gone = fs::remove_file(folder.join(name));
+        }
+    }
+
+    /// Reads nothing in the file before its signature is right.
+    pub(crate) fn newest(
+        &self,
+        source: &Source,
+        keeper: Keeper,
+        now: SystemTime,
+    ) -> Result<Release, Problem> {
+        let signature = String::from_utf8_lossy(&self.signature);
+        seal::check_bytes(&self.file, &signature, &source.versions)?;
+        read(&self.file, source, keeper, now)
+    }
+}
+
+/// Asks for the newest version.
+pub(crate) fn newest(
+    source: &Source,
+    keeper: Keeper,
+    now: SystemTime,
+) -> Result<(Release, Signed), Problem> {
+    let signed = Signed::fetch(source)?;
+    Ok((signed.newest(source, keeper, now)?, signed))
 }
 
 fn read(file: &[u8], source: &Source, keeper: Keeper, now: SystemTime) -> Result<Release, Problem> {
@@ -111,7 +171,7 @@ fn read(file: &[u8], source: &Source, keeper: Keeper, now: SystemTime) -> Result
         page: file.release_url.filter(|page| page.starts_with("https://")),
     };
     let format = match keeper {
-        Keeper::App => PACKAGE,
+        Keeper::App | Keeper::Unmoved => PACKAGE,
         Keeper::DebPackage => "deb",
         Keeper::Elsewhere => return Ok(release),
     };

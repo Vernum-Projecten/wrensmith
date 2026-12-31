@@ -184,8 +184,8 @@ fn a_proxy_in_the_environment_is_asked() -> Answer {
     world.server.serve(PACKAGE, File::Whole(package));
     let described = world.description().replace(&world.server.address, NOBODY);
     for (proxy, wanted) in [
-        (&*world.server.address, "Ready"),
         ("http://127.0.0.8:9", "NoAnswer"),
+        (&*world.server.address, "Ready"),
     ] {
         let mut command = std::process::Command::new(std::env::current_exe()?);
         for name in ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"] {

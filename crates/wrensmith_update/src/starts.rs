@@ -122,7 +122,7 @@ impl Starts {
                 drop(sender.send(newest));
             })
             .ok()?;
-        let newest = answer.recv_timeout(PATIENCE).ok()?.ok()?;
+        let (newest, _) = answer.recv_timeout(PATIENCE).ok()?.ok()?;
         let fits = system::fits(newest.oldest.as_deref(), programs);
         (newest.version > self.version && !matches!(fits, Fits::Needs { .. }))
             .then_some(newest.version)

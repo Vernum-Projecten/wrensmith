@@ -195,8 +195,11 @@ for the web.
 
     Somebody with our `.deb` gets the address of the new one. The app knows that by a file in the package, and asks
     `dpkg-query` whether it was really installed that way. Every other copy only hears that there is a new version.
-    An app that still runs from its `.dmg` says that it has to move first.
-26. **What managers do with our own forms**, read on 31 December 2026:
+    An app that still runs from its `.dmg` says that it has to move to Applications first.
+26. **A version that was ready stays ready.** When the app ends without putting it in place, such as when the
+    system ends the session, the next start checks the kept package and tries it again, without the internet.
+    It is forgotten when it is not right any more, or when the file about versions has ended.
+27. **What managers do with our own forms**, read on 31 December 2026:
     - **winget** and **Chocolatey** run our `.msi` as it is
       ([winget](https://learn.microsoft.com/en-us/windows/package-manager/package/manifest),
       [Chocolatey](https://docs.chocolatey.org/en-us/create/functions/install-chocolateyinstallpackage/)). So the app
