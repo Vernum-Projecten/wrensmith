@@ -54,7 +54,7 @@ fn replace(desk: &Desk, folder: &Path) {
     }
 }
 
-fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
+pub(crate) fn has(id: &'static str, window: AnyWindowHandle, cx: &mut TestAppContext) -> bool {
     look(window, cx, |window| !window.find_all(id).is_empty()) == Some(true)
 }
 

@@ -11,6 +11,7 @@ use gpui_kit::{AnyWindowHandle, AppContext, TestAppContext, Window};
 use wrensmith::{About, CheckForUpdates, EditorSettings};
 use wrensmith_update::{Fits, Keeper, Offer, Problem, State, Step};
 
+use crate::another_folder::has;
 use crate::desk::{Desk, write};
 use crate::person::*;
 use crate::stand_in::{
