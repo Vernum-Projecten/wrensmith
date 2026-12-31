@@ -3,6 +3,8 @@
 
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{CursorShape, Rgb};
+use proptest::collection::vec;
+use proptest::prelude::*;
 
 use super::{after, lines, size};
 use crate::look::{contrast, for_tests};
@@ -164,4 +166,54 @@ fn a_wide_window_keeps_fewer_lines() {
     let mut screen = Screen::new(size(1_000, 2), for_tests());
     screen.feed("\n".repeat(20_000).as_bytes());
     assert_eq!(screen.frame().above, 2_500);
+}
+
+#[test]
+fn lines_are_counted_that_are_not_kept() {
+    let mut screen = after("");
+    screen.feed("a\r\n".repeat(20_000).as_bytes());
+    assert_eq!(screen.frame().passed, 19_997);
+    // The other screen keeps none, and has a count of its own.
+    screen.feed(b"\x1b[?1049h\x1b[H1\r\n2\r\n3\r\n4\r\n5");
+    assert_eq!(screen.frame().passed, 1);
+    // Here only the lines from the second one on scroll.
+    screen.feed(b"\x1b[2;4r\x1b[4;1H\n\n");
+    assert_eq!(screen.frame().passed, 1);
+    screen.feed(b"\x1b[?1049l");
+    assert_eq!(screen.frame().passed, 19_997);
+}
+
+proptest! {
+    /// While there is room above the screen, the lines there are the ones that left it.
+    #[test]
+    fn the_count_is_that_of_the_lines_above(parts in vec(part(), 0..60)) {
+        let mut screen = after("");
+        for part in &parts {
+            screen.feed(part.as_bytes());
+        }
+        let frame = screen.frame();
+        prop_assert_eq!(frame.passed, frame.above);
+    }
+}
+
+fn part() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "[a-z ]{0,50}",
+        "[\u{65e5}\u{672c}a]{0,30}",
+        "[\r\n\t]{1,4}",
+        Just("\x1bD".to_owned()),
+        Just("\x1bE".to_owned()),
+        (0..6_u8).prop_map(|lines| format!("\x1b[{lines}S")),
+        (0..6_u8).prop_map(|lines| format!("\x1b[{lines}M")),
+        (0..6_u8).prop_map(|lines| format!("\x1b[{lines}T")),
+        (1..5_u8, 1..5_u8).prop_map(|(top, end)| format!("\x1b[{top};{end}r")),
+        (1..5_u8, 1..21_u8).prop_map(|(line, column)| format!("\x1b[{line};{column}H")),
+        prop_oneof![
+            Just("\x1b[?7l"),
+            Just("\x1b[?7h"),
+            Just("\x1b[4h"),
+            Just("\x1b[4l")
+        ]
+        .prop_map(str::to_owned),
+    ]
 }

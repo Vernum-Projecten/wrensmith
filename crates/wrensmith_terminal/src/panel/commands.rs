@@ -104,7 +104,7 @@ impl TerminalPanel {
             }))
             .on_action(cx.listener(|this, _: &Paste, _, cx| {
                 let text = cx.read_from_clipboard().and_then(|item| item.text());
-                this.paste(text);
+                this.paste(text, cx);
             }))
             .on_action(cx.listener(|this, _: &SelectAll, _, _| {
                 this.send(Command::SelectAll);
@@ -142,8 +142,9 @@ impl TerminalPanel {
     }
 
     /// Sends text of the clipboard, which the program may not get at once.
-    pub(super) fn paste(&self, text: Option<String>) {
+    pub(super) fn paste(&mut self, text: Option<String>, cx: &mut Context<Self>) {
         if let Some(text) = text.filter(|text| !text.is_empty()) {
+            self.reader.wrote(&text, cx);
             self.send(Command::Paste {
                 text,
                 agreed: false,

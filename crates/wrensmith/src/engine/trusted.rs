@@ -15,7 +15,7 @@ use wrensmith_project::look::{BevyVersion, Game};
 use wrensmith_project::trust::TrustedProject;
 
 use super::Why;
-use crate::tasks;
+use crate::{tasks, tools};
 
 /// How long the disk may take to say whether the folder of the game is there.
 const DISK: Duration = Duration::from_secs(60);
@@ -72,6 +72,11 @@ fn ask(
     look: impl FnOnce() -> Result<ProjectFolder, Why> + Send + 'static,
     cx: &App,
 ) -> Task<Result<ProjectFolder, Why>> {
+    let disk = tools::disk(cx);
+    let look = move || {
+        disk.begins();
+        look()
+    };
     let folder = tasks::on_own_thread("folder", look, cx);
     let clock = cx.background_executor().clone();
     cx.background_spawn(async move { asked(folder, &clock).await })

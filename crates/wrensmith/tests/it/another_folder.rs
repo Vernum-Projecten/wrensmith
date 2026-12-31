@@ -14,7 +14,7 @@ use crate::desk::wait_until;
 use crate::desk::{Desk, write};
 use crate::person::*;
 use crate::scenes::{
-    act_with, activate, choose, draws, is_running, open_and_trust, prepare, starts,
+    act_with, activate, choose, draws, end, is_running, open_and_trust, prepare, starts,
 };
 
 const TITLE: &str = "Another folder is in the place of this project";
@@ -209,6 +209,42 @@ fn nothing_starts_when_the_programs_changed(cx: &mut TestAppContext) {
         wait_words("have changed since you trusted it. Look at them", cx);
         cx.quit();
     }
+}
+
+/// Ends the engine while a look at the folder waits for the disk, and returns when the app knows it.
+#[expect(clippy::unwrap_used, reason = "a helper of a test may fail the test")]
+fn end_during_a_look(desk: &Desk, window: AnyWindowHandle, cx: &mut TestAppContext) {
+    write(&desk.path("silent"), "").unwrap();
+    choose("second.bsn", window, cx);
+    wait_so("the look", cx, |_| desk.path("held").exists());
+    let clock = cx.executor().now();
+    end(starts(desk).pop().unwrap());
+    wait_words("The 3D view starts again", cx);
+    let took = cx.executor().now().duration_since(clock);
+    // A look has a minute.
+    assert!(took < time::Duration::from_secs(30), "{took:?}");
+    assert_eq!(starts(desk).len(), 1, "nobody looked at the folder yet");
+}
+
+#[gpui_kit::test]
+fn the_end_of_an_engine_is_heard_while_a_disk_says_nothing(cx: &mut TestAppContext) {
+    let (desk, _, window) = open(cx);
+    end_during_a_look(&desk, window, cx);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_for("the picture", cx, draws("second.bsn"));
+    assert_eq!(asked(&desk), ["assets/island.bsn", "assets/second.bsn"]);
+    assert_eq!(starts(&desk).len(), 2);
+}
+
+#[gpui_kit::test]
+fn no_engine_starts_for_another_folder_that_came_during_a_look(cx: &mut TestAppContext) {
+    let (desk, folder, window) = open(cx);
+    end_during_a_look(&desk, window, cx);
+    replace(&desk, &folder);
+    fs::remove_file(desk.path("silent")).unwrap();
+    wait_words(TITLE, cx);
+    assert_eq!(asked(&desk), ["assets/island.bsn"]);
+    assert_eq!(starts(&desk).len(), 1);
 }
 
 /// An engine that never finds the folder, although the app does, gets a few chances.
