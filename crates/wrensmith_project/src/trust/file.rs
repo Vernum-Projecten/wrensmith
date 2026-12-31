@@ -87,9 +87,9 @@ pub enum AskBecause {
     Unreadable,
     /// The project names other programs than at each earlier answer.
     ProgramsChanged,
-    /// The disk says too little about itself, as those with FAT and exFAT do, so nobody can tell it apart
-    /// from another one like it. The answer counts until the app ends or the disk goes away. Say that, also the first time.
-    DiskSaysLittle,
+    /// The disk was away since the answer, or it is another one, and it says too little about itself to know.
+    /// [`TrustQuestion::answer_lasts`] says so before each answer.
+    DiskWasAway,
 }
 
 /// What came of the answer of the user.
@@ -101,7 +101,7 @@ pub struct Granted {
     /// Whether Git may run in it too, because the question showed its settings as well.
     pub git: GitTrust,
     /// Whether the answer was kept. Otherwise the app asks again next time, so tell the user. For
-    /// [`AskBecause::DiskSaysLittle`] it is kept until the app ends, and the question has said so.
+    /// [`AnswerLasts::UntilTheDiskGoes`](super::AnswerLasts::UntilTheDiskGoes) it is kept until the app ends, and the question has said so.
     pub remembered: Result<Changed, NotRemembered>,
 }
 
@@ -122,6 +122,9 @@ pub enum CannotTrust {
     /// the project opens as files.
     #[error("a file that names programs cannot be read")]
     Unreadable,
+    /// Nothing tells the folder apart from another one on this disk.
+    #[error("the disk says too little to know the folder again")]
+    NothingTellsItApart,
     /// Git itself does not work in this repository. [`TrustQuestion::git_refuses`] says why.
     #[error("Git does not work in this repository")]
     GitRefuses,
@@ -204,21 +207,24 @@ impl TrustFile {
     /// Returns an error when the file cannot be used. Then show the question.
     pub fn look_up(&self, question: &TrustQuestion) -> Result<Trust, ListError> {
         let book = self.book(question.folder.as_ref());
-        let other = |because| {
-            let is_doubted = matches!(book, Book::Memory(_));
-            Ok(Trust::Ask(if is_doubted {
-                AskBecause::DiskSaysLittle
-            } else {
-                because
-            }))
-        };
         let document = book.read()?;
         let name = book.name(&question.root);
         let Some(entry) = document.zip(name).and_then(|(all, name)| find(&all, &name)) else {
-            return other(AskBecause::NeverAsked);
+            return Ok(Trust::Ask(AskBecause::NeverAsked));
         };
         if !entry.is_about(question) {
-            return other(AskBecause::AnotherProject);
+            let is_here = |then: &FolderMark| {
+                let now = question.folder.as_ref();
+                now.is_some_and(|now| now.has_the_connection_of(then))
+            };
+            let is_kept = matches!(book, Book::File(_));
+            let is_here = is_kept || entry.folder.as_ref().is_some_and(is_here);
+            if is_here || !entry.is_the_project(question) {
+                return Ok(Trust::Ask(AskBecause::AnotherProject));
+            }
+            // This disk is another one, or it was away. So an answer in another window ends too.
+            book.note_that_it_was_away(&question.root);
+            return Ok(Trust::Ask(AskBecause::DiskWasAway));
         }
         let kept = || Answers::In(book.clone());
         let Some(project) = TrustedProject::after(question, kept()) else {
@@ -243,8 +249,8 @@ impl TrustFile {
     ///
     /// # Errors
     ///
-    /// Returns [`CannotTrust`] when [`TrustQuestion::unreadable`] has a file. Turn the button off
-    /// then, and say why.
+    /// Returns [`CannotTrust`] when [`TrustQuestion::unreadable`] has a file, or when
+    /// [`TrustQuestion::answer_lasts`] says never. Turn the button off then, and say why.
     pub fn user_trusts(&self, question: &TrustQuestion) -> Result<Granted, CannotTrust> {
         self.trust(question, true)
     }
@@ -253,6 +259,9 @@ impl TrustFile {
     fn trust(&self, question: &TrustQuestion, saw_git: bool) -> Result<Granted, CannotTrust> {
         if !question.unreadable.is_empty() {
             return Err(CannotTrust::Unreadable);
+        }
+        if question.folder.is_none() {
+            return Err(CannotTrust::NothingTellsItApart);
         }
         // Without the file there are no earlier answers, and what is wrong with it is told below.
         let book = self.book(question.folder.as_ref());
@@ -400,7 +409,7 @@ impl TrustFile {
     }
 
     /// Takes an answer back. Programs that run already keep running, and every proof that rests on the
-    /// answer ends at once, in every window and also in another app.
+    /// answer ends at once, in every window. An answer in the file also ends in another app.
     ///
     /// # Errors
     ///
@@ -495,13 +504,16 @@ impl Entry {
     fn is_about(&self, question: &TrustQuestion) -> bool {
         // Anyone can copy an id, and nobody can choose the number of a folder on this disk.
         let is_the_folder = question.folder.is_some() && question.folder == self.folder;
-        let is_the_project = match (&question.id, &self.id) {
+        is_the_folder && self.is_the_project(question)
+    }
+
+    fn is_the_project(&self, question: &TrustQuestion) -> bool {
+        match (&question.id, &self.id) {
             (FoundId::Known(now), Some(then)) => now.as_str() == then,
             // A branch from before the file was committed has no id, and somebody can add one later.
             (FoundId::Known(_), None) | (FoundId::None, _) => true,
             (FoundId::Unreadable, _) => false,
-        };
-        is_the_folder && is_the_project
+        }
     }
 
     /// Adds the answer to the earlier ones about this project. Those about another project in the same

@@ -5,17 +5,17 @@
 //! Windows, so only `cargo nextest run -p wrensmith_checkpoint --run-ignored only disks` runs them.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use wrensmith_checkpoint::{Found, Progress, Rule, Step, StoreError, WhyKept, Work};
 
-use wrensmith_test_disks::{Disk, Kind};
+use wrensmith_test_disks::{Disk, Kind, copy_whole};
 
 use crate::support::{Answer, World, asked, differences, quiet, times_are_coarse};
 
 /// Makes a disk, and notes for the helpers of the tests that its times are coarse.
-fn make_disk(kind: Kind, image: &Path, at: PathBuf) -> Result<Disk, Box<dyn std::error::Error>> {
+fn make_disk(kind: Kind, image: &Path, at: &Path) -> Result<Disk, Box<dyn std::error::Error>> {
     times_are_coarse();
     Disk::make(kind, image, at)
 }
@@ -30,7 +30,7 @@ struct OnADisk {
 fn on_a_disk(kind: Kind) -> Result<OnADisk, Box<dyn std::error::Error>> {
     let around = tempfile::tempdir()?;
     let at = around.path().join("disk");
-    let disk = make_disk(kind, &around.path().join("disk.dmg"), at.clone())?;
+    let disk = make_disk(kind, &around.path().join("disk.dmg"), &at)?;
     let world = World::of(at.join("world"));
     fs::create_dir_all(world.game())?;
     Ok(OnADisk {
@@ -262,7 +262,7 @@ fn a_full_disk_does_not_stay_full() -> Answer {
 #[cfg(unix)]
 fn in_project(world: &World, name: &str, kind: Kind) -> Result<Disk, Box<dyn std::error::Error>> {
     let image = world.path(name).with_extension("dmg");
-    make_disk(kind, &image, world.game().join("disk"))
+    make_disk(kind, &image, &world.game().join("disk"))
 }
 
 /// A restore that ended in the middle, with a text that somebody wrote to an open file after it.
@@ -345,7 +345,7 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
                 make_disk(
                     *kind,
                     &world.path(name).with_extension("dmg"),
-                    world.path(name),
+                    &world.path(name),
                 )
             };
             let (one, two) = (make("one")?, make("two")?);
@@ -376,7 +376,7 @@ fn disk_of_its_own_for_each_of_two_games() -> Answer {
             // Even in the place of the first one nothing is taken for unchanged.
             one.take_away()?;
             two.take_away()?;
-            let moved = Disk::connected(*kind, two.image().to_owned(), one.at.clone())?;
+            let moved = Disk::connected(*kind, two.image(), &one.at)?;
             let id = first
                 .record(asked("the other one"), &quiet())?
                 .checkpoint
@@ -451,7 +451,7 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
                 make_disk(
                     *kind,
                     &world.path(name).with_extension("dmg"),
-                    world.path(name),
+                    &world.path(name),
                 )
             };
             let (one, two) = (make("one")?, make("two")?);
@@ -473,10 +473,10 @@ fn two_open_projects_on_two_disks_never_share_a_store() -> Answer {
 fn a_copy_of_a_whole_disk_gets_a_store_of_its_own() -> Answer {
     for kind in Kind::COARSE {
         let world = World::new()?;
-        let one = make_disk(*kind, &world.path("one.dmg"), world.path("one"))?;
+        let one = make_disk(*kind, &world.path("one.dmg"), &world.path("one"))?;
         fill(&one.at.join("game"), "work of one")?;
         one.take_away()?;
-        let two = one.duplicate(&world.path("two.dmg"), world.path("two"))?;
+        let two = one.duplicate(&world.path("two.dmg"), &world.path("two"))?;
         one.connect()?;
         fill(&two.at.join("game"), "work of two")?;
         let games = [one.at.join("game"), two.at.join("game")];
@@ -484,7 +484,7 @@ fn a_copy_of_a_whole_disk_gets_a_store_of_its_own() -> Answer {
         // Alone it can be the first one, connected elsewhere, and only a person knows.
         one.take_away()?;
         two.take_away()?;
-        let three = Disk::connected(*kind, two.image().to_owned(), world.path("three"))?;
+        let three = Disk::connected(*kind, two.image(), &world.path("three"))?;
         let found = world.look_for(&three.at.join("game"))?.found;
         assert!(matches!(found, Found::Choose(_)), "{kind:?}: {found:?}");
     }
@@ -524,8 +524,43 @@ fn the_marks_of_a_disk_without_numbers_are_not_sure() -> Answer {
             Ok(Marks::of(&ProjectRoot::open(folder)?).is_sure)
         };
         assert!(!is_sure(on.world.around().parent().ok_or("no disk")?)?);
-        let game = is_sure(&on.world.game())?;
-        assert_eq!(game, cfg!(not(target_os = "linux")), "{kind:?}");
+        assert!(!is_sure(&on.world.game())?, "{kind:?}");
     }
+    Ok(())
+}
+
+/// A backup has the number and the moment of the first project, and on another disk it is another one.
+#[test]
+#[ignore = "it makes disks"]
+fn a_backup_on_another_disk_does_not_take_the_checkpoints() -> Answer {
+    let world = World::new()?;
+    let source = world.path("source");
+    fs::create_dir_all(&source)?;
+    fs::write(source.join("Cargo.toml"), "work")?;
+    let make = |name: &str| {
+        let image = world.path(name).with_extension("dmg");
+        make_disk(Kind::Usual, &image, &world.path(name))
+    };
+    let (one, two) = (make("one")?, make("two")?);
+    for disk in [&one, &two] {
+        copy_whole(&source, &disk.at.join("game"))?;
+    }
+    let first = world.open_at(&one.at.join("game"))?;
+    first.record(asked("one"), &quiet())?;
+    // Both are connected, and then only the backup is.
+    for is_alone in [false, true] {
+        if is_alone {
+            one.take_away()?;
+        }
+        match world.look_for(&two.at.join("game"))?.found {
+            Found::Ready(checkpoints) => assert_eq!(checkpoints.list()?.0, [], "{is_alone}"),
+            Found::Choose(_) => return Err("nobody has to choose".into()),
+        }
+    }
+    // In the place of the first one only a person knows.
+    two.take_away()?;
+    let _moved = Disk::connected(Kind::Usual, two.image(), &one.at)?;
+    let found = world.look_for(&one.at.join("game"))?.found;
+    assert!(matches!(found, Found::Choose(_)), "{found:?}");
     Ok(())
 }

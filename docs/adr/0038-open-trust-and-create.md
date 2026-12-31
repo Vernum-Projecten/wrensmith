@@ -51,12 +51,15 @@ folder. It left open what happens when the files change afterwards.
 8. **The answer lies outside the project,** in `trust.toml` in the data folder. A copy, a clone, a
    moved folder and another project in the same place are asked about again. The id in
    `wrensmith.toml` is public, so a copy can have the same one. The app also keeps the number that
-   the disk gave to the folder, and the moment when the folder was made.
+   the disk gave to the folder, the moment when the folder was made, and the UUID of the disk. A backup on
+   another disk can have the same number and the same moment, and not the same UUID. Windows gives a shorter
+   number for the disk.
 
-   **Some disks say too little.** FAT and exFAT number their folders alike, Linux makes the numbers up
-   each time, and some disks do not know when a folder was made. On macOS and Linux an answer about such
-   a disk stays in the memory of the app. It ends with the app, or when the app sees that the disk was
-   away, and the question says so. On Windows the number of the disk is part of the mark, so it lasts.
+   **Some disks say too little.** FAT and exFAT number their folders alike and have only a small number of
+   their own. A disk of a network has none, and others do not know when a folder was made. On macOS and Linux
+   an answer about such a disk stays in the memory of the app. It ends with the app, or when the app sees that
+   the disk was away, or that another one was in its place. The question says so. On Linux before 6.8 nothing
+   tells two disks with FAT apart, so a project there cannot be trusted.
 
    **A folder that is away is not another one.** While its disk is gone, nothing starts and nothing is
    asked. An empty folder counts as away too, because Linux leaves one where a disk was connected.
@@ -213,10 +216,11 @@ folder. It left open what happens when the files change afterwards.
 - **After a restore from a backup, or a move to another disk, the app asks again,** because it is
   another folder with the same content. That also holds for a folder that you delete and clone
   again. Updating files inside the folder changes nothing. A USB stick with FAT or exFAT
-  asks again after each start on macOS and Linux. A network drive can give new numbers by itself, and then
-  it asks too.
+  asks again after each start on macOS and Linux, and so does a drive of a network. So somebody whose home
+  folder is on another computer is asked every day.
 - A true copy of a whole disk in the same place looks like the first one. A setting in it that names other
-  programs asks again, and other code does not.
+  programs asks again, and other code does not. On Windows that also holds for a disk that somebody gave the
+  same number.
 - Someone who can replace the content of a trusted folder, and not the folder itself, is not
   noticed. They change code, as a pull does.
 - A project whose Cargo settings include a file outside its folder cannot be trusted. Open the

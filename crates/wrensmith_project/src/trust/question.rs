@@ -158,7 +158,30 @@ pub struct TrustQuestion {
     pub(super) folder: Option<FolderMark>,
 }
 
+/// How long the app can keep an answer about a project. Say so when it is not [`AnswerLasts::Always`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AnswerLasts {
+    /// Until the user takes it back, or something changes.
+    Always,
+    /// Until the app ends or the disk goes away. The disk says too little about itself to be known again, as
+    /// most with FAT and exFAT, or those of a network.
+    UntilTheDiskGoes,
+    /// Not at all, because nothing tells the folder apart from another one. The project cannot be trusted
+    /// on this disk. It can on another one.
+    Never,
+}
+
 impl TrustQuestion {
+    /// Says how long an answer would count.
+    #[must_use]
+    pub fn answer_lasts(&self) -> AnswerLasts {
+        match &self.folder {
+            Some(mark) if mark.lasts() => AnswerLasts::Always,
+            Some(_) => AnswerLasts::UntilTheDiskGoes,
+            None => AnswerLasts::Never,
+        }
+    }
+
     /// Gathers everything that the user has to know. It reads files and runs nothing.
     ///
     /// After ten seconds it stops. What it did not reach counts as a file that cannot be read.

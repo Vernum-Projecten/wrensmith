@@ -111,12 +111,13 @@ starts no program.
     waiting. The system ends the lock with the program.
 11. **Cleaning up:** a checkpoint goes after 30 days. The newest ten stay, however old they are. So does
     one that you keep, one that an unfinished task needs, and both of an unfinished restore.
-12. **Finding the store again:** by the number of the folder on its disk with the moment when it was made.
+12. **Finding the store again:** by the number of the folder on its disk, the moment when it was made and the
+    UUID of the disk, as with trust ([ADR 0038](0038-open-trust-and-create.md)).
     That is enough without a question for the same place, and for a folder that moved on the same disk.
     - The app asks you when it cannot be sure. Then it shows what stands in the old place, and says why it
       asks and that no answer loses anything. Until you answer, no store changes hands.
-    - The first folder of a disk with FAT or exFAT has the same number on each of them. Linux makes up all
-      numbers there anew each time that it connects the disk. So for a project there the app asks each time.
+    - A disk with FAT or exFAT, and one of a network, says too little on macOS and Linux to be known again. So
+      for a project there the app asks each time.
       When the disk gets another place, it finds the checkpoints by the name of the folder, and asks too.
       It also reads every file on such a disk again for each checkpoint, because another disk can stand
       there.

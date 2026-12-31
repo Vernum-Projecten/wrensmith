@@ -12,21 +12,22 @@ use std::{fmt, fs, io};
 
 use serde::{Deserialize, Serialize};
 
-/// Stands before the part about the disk. No number has it.
-const DISK: char = '@';
+/// Stands before the connection of the disk, in a mark that ends with it. No number has it.
+const CONNECTION: char = '@';
 
 /// No mark that the app makes is longer.
 const LONGEST: usize = 200;
 
 /// Tells the folder that the user trusted apart from another one that takes its place.
 ///
-/// It can go to another process of the app, which compares it with [`FolderMark::fits`] before it opens or writes a file.
-/// On the way it is a text that names no folder, with the same form on every system. A malformed one is an
-/// error. Its [`Debug`](fmt::Debug) form does not show it.
+/// It can go to another process of the app, which compares it with [`FolderMark::fits`] before it opens or
+/// writes a file. On the way it is a text that names no folder, with the same form on every system. A
+/// malformed one is an error. Its [`Debug`](fmt::Debug) form does not show it, but everybody who can look at
+/// the folder can work it out, so it is no secret.
 ///
-/// On most disks it is the number of the folder with the moment when it was made. FAT and exFAT number
-/// their folders alike, and Linux does it anew each time. There the mark also says which disk it is, and it
-/// ends when the disk goes away.
+/// It is the number of the folder, the moment when it was made and the UUID of its disk. On macOS and Linux
+/// some disks say too little for that, such as those with FAT. There it has the connection of the disk
+/// instead, and ends when the disk goes away.
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct FolderMark(String);
@@ -46,6 +47,8 @@ pub enum FolderNow {
     Away,
     /// Another one. Nothing of it may be opened before the user agreed.
     Another,
+    /// Something is there, and the app may not look into it or cannot at this moment.
+    Closed,
 }
 
 impl FolderMark {
@@ -61,22 +64,25 @@ impl FolderMark {
         identity::open(folder)
     }
 
-    /// Marks a folder, or returns nothing when the system does not tell about it.
+    /// Marks a folder, or returns nothing when nothing tells it apart from another one.
     ///
-    /// `is_doubted` takes the disk for one without marks of its own.
+    /// `is_doubted` takes the disk for one that says too little.
     pub(super) fn of(folder: &Path, is_doubted: bool) -> Option<Self> {
         let folder = identity::open(folder).ok()?;
-        let number = identity::of(&folder)?;
-        if is_doubted || identity::says_little(&folder, &number) {
-            Self::with_disk(&number, &folder)
-        } else {
-            Some(Self(number))
-        }
+        let lasting = (!is_doubted).then(|| Self::lasting(&folder)).flatten();
+        lasting.or_else(|| Self::for_now(&folder))
     }
 
-    fn with_disk(number: &str, folder: &File) -> Option<Self> {
-        let disk = identity::disk(folder)?;
-        Some(Self(format!("{number}{DISK}{disk}")))
+    fn lasting(folder: &File) -> Option<Self> {
+        let number = identity::of(folder)?;
+        let disk = identity::lasting_disk(folder, &number)?;
+        Some(Self(format!("{number}-{disk}")))
+    }
+
+    fn for_now(folder: &File) -> Option<Self> {
+        let number = identity::of(folder)?;
+        let disk = identity::connection(folder)?;
+        Some(Self(format!("{number}{CONNECTION}{disk}")))
     }
 
     /// Returns the text for a file or another process.
@@ -89,11 +95,10 @@ impl FolderMark {
     /// It asks the system about the handle and opens no file, so it can be asked before each file.
     #[must_use]
     pub fn fits(&self, folder: &File) -> bool {
-        let number = identity::of(folder);
         let now = if self.lasts() {
-            number.map(Self)
+            Self::lasting(folder)
         } else {
-            number.and_then(|number| Self::with_disk(&number, folder))
+            Self::for_now(folder)
         };
         now.as_ref() == Some(self)
     }
@@ -109,11 +114,13 @@ impl FolderMark {
             .symlink_metadata()
             .map(|found| found.is_dir() || identity::is_a_disk(folder));
         match is_folder {
+            Err(error) if identity::is_closed(&error) => return FolderNow::Closed,
             Err(_) => return FolderNow::Away,
             Ok(false) => return FolderNow::Another,
             Ok(true) => {}
         }
         match identity::open(folder) {
+            Err(error) if identity::is_closed(&error) => FolderNow::Closed,
             Err(_) => FolderNow::Away,
             Ok(open) if self.fits(&open) => FolderNow::Same,
             // Linux leaves an empty folder where a disk was connected.
@@ -122,26 +129,27 @@ impl FolderMark {
         }
     }
 
-    /// Says whether another folder on the same disk took the place. Only a mark that does not last can tell.
-    pub(super) fn is_on_the_same_disk(&self, folder: &Path) -> bool {
-        let now = || identity::disk(&identity::open(folder).ok()?);
-        let disk = self.0.split_once(DISK).map(|(_, disk)| disk);
-        disk.is_some_and(|disk| now().is_some_and(|now| now == disk))
+    /// Says whether two folders are on the same disk, without a time in between in which it was away. Only
+    /// marks that do not last can tell.
+    pub(super) fn has_the_connection_of(&self, other: &Self) -> bool {
+        let connection = |mark: &Self| Some(mark.0.split_once(CONNECTION)?.1.to_owned());
+        connection(self).is_some_and(|own| connection(other) == Some(own))
     }
 
     /// Says whether it still means something after the disk was away.
     pub(super) fn lasts(&self) -> bool {
-        !self.0.contains(DISK)
+        !self.0.contains(CONNECTION)
     }
 }
 
 /// Returns the identity of a folder, for what the app keeps about it outside its folder. It also says
 /// whether no other disk can have a folder with the same one, now and after the disk was away.
+///
+/// When the disk says too little, it is only the number of the folder.
 pub(super) fn identity(folder: &Path) -> Option<(String, bool)> {
     let folder = identity::open(folder).ok()?;
-    let identity = identity::of(&folder)?;
-    let is_sure = identity::is_sure(&folder, &identity);
-    Some((identity, is_sure))
+    let lasting = FolderMark::lasting(&folder).map(|mark| (mark.into(), true));
+    lasting.or_else(|| Some((identity::of(&folder)?, false)))
 }
 
 /// Returns the number of the disk that a folder lies on, as long as it is connected.
@@ -157,7 +165,8 @@ impl TryFrom<String> for FolderMark {
     type Error = NotAMark;
 
     fn try_from(text: String) -> Result<Self, NotAMark> {
-        let is_known = |sign: char| sign.is_ascii_alphanumeric() || sign == '-' || sign == DISK;
+        let is_known =
+            |sign: char| sign.is_ascii_alphanumeric() || sign == '-' || sign == CONNECTION;
         let fits = !text.is_empty() && text.len() <= LONGEST && text.chars().all(is_known);
         fits.then_some(Self(text)).ok_or(NotAMark)
     }

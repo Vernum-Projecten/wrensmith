@@ -143,8 +143,8 @@ impl Disk {
     /// # Errors
     ///
     /// Returns what the tool of the system said.
-    pub fn make(kind: Kind, image: &Path, at: PathBuf) -> Result<Self, Box<dyn Error>> {
-        let image = image.with_extension(if cfg!(windows) { "vhd" } else { "dmg" });
+    pub fn make(kind: Kind, image: &Path, at: &Path) -> Result<Self, Box<dyn Error>> {
+        let image = whole(&image.with_extension(if cfg!(windows) { "vhd" } else { "dmg" }))?;
         #[cfg(target_os = "macos")]
         run(
             "/usr/bin/hdiutil",
@@ -162,7 +162,11 @@ impl Disk {
         #[cfg(target_os = "linux")]
         {
             fs::File::create_new(&image)?.set_len(40 << 20)?;
-            run(&format!("mkfs.{}", kind.name()), &[image.as_os_str()])?;
+            // Two disks that were made in the same second are the hard case, so ext4 gets it each time.
+            let time = "E2FSPROGS_FAKE_TIME=1700000000".as_ref();
+            let newer = "SOURCE_DATE_EPOCH=1700000000".as_ref();
+            let make = format!("mkfs.{}", kind.name());
+            run("env", &[time, newer, make.as_ref(), image.as_os_str()])?;
         }
         #[cfg(windows)]
         diskpart(&[
@@ -172,7 +176,7 @@ impl Disk {
             &format!("format fs={} quick", kind.name()),
             "detach vdisk",
         ])?;
-        Self::connected(kind, image, at)
+        Self::connected(kind, &image, at)
     }
 
     /// Connects a disk that is there already.
@@ -180,8 +184,9 @@ impl Disk {
     /// # Errors
     ///
     /// Returns what the tool of the system said.
-    pub fn connected(kind: Kind, image: PathBuf, at: PathBuf) -> Result<Self, Box<dyn Error>> {
-        fs::create_dir_all(&at)?;
+    pub fn connected(kind: Kind, image: &Path, at: &Path) -> Result<Self, Box<dyn Error>> {
+        make_place(at)?;
+        let (image, at) = (whole(image)?, whole(at)?);
         let disk = Self {
             kind,
             image,
@@ -256,9 +261,7 @@ impl Disk {
 
     #[cfg(windows)]
     fn connect_now(&self) -> Answer {
-        // The place of a disk that went away still leads there, and only an empty folder takes another one.
-        fs::remove_dir(&self.at)?;
-        fs::create_dir_all(&self.at)?;
+        make_place(&self.at)?;
         diskpart(&[
             &format!("select vdisk file=\"{}\"", self.image.display()),
             "attach vdisk",
@@ -282,9 +285,9 @@ impl Disk {
     /// # Errors
     ///
     /// Returns what the tool of the system said.
-    pub fn duplicate(&self, image: &Path, at: PathBuf) -> Result<Self, Box<dyn Error>> {
+    pub fn duplicate(&self, image: &Path, at: &Path) -> Result<Self, Box<dyn Error>> {
         fs::copy(&self.image, image)?;
-        Self::connected(self.kind, image.to_owned(), at)
+        Self::connected(self.kind, image, at)
     }
 
     /// Returns the file with the disk.
@@ -292,6 +295,83 @@ impl Disk {
     pub fn image(&self) -> &Path {
         &self.image
     }
+}
+
+/// Copies a project as a person does it for a backup, with the moments of its folders.
+///
+/// # Errors
+///
+/// Returns what the tool of the system said, or that there is no `Cargo.toml` in the copy.
+#[expect(clippy::disallowed_types, reason = "only these tools copy the moments")]
+pub fn copy_whole(from: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
+    // The first folder of a disk takes no attributes on Windows, so there only the files come over.
+    if cfg!(windows) && to.symlink_metadata().is_ok_and(|found| found.is_symlink()) {
+        for file in from.read_dir()? {
+            let file = file?;
+            fs::copy(file.path(), to.join(file.file_name()))?;
+        }
+        return Ok(());
+    }
+    let mut command = std::process::Command::new(if cfg!(windows) {
+        "robocopy"
+    } else if cfg!(target_os = "macos") {
+        "/usr/bin/ditto"
+    } else {
+        "cp"
+    });
+    if cfg!(target_os = "linux") {
+        command.args(["--archive", "--no-target-directory"]);
+        // FAT keeps no owner, and it says so.
+        command.arg("--no-preserve=ownership");
+    }
+    // `robocopy` stumbles over a separator at the end.
+    let to: PathBuf = to.components().collect();
+    command.arg(from).arg(&to);
+    if cfg!(windows) {
+        // It would try a million times.
+        command.args(["/E", "/COPY:DAT", "/DCOPY:DAT", "/R:1", "/W:1"]);
+    }
+    let done = command.output()?;
+    // `robocopy` says with 1 to 7 what it did.
+    let is_done = done
+        .status
+        .code()
+        .is_some_and(|code| code == 0 || cfg!(windows) && code < 8);
+    (is_done && to.join("Cargo.toml").is_file())
+        .then_some(())
+        .ok_or_else(|| format!("{done:?}").into())
+}
+
+/// Makes the empty folder in which a disk is connected.
+fn make_place(at: &Path) -> std::io::Result<()> {
+    // On Windows the place of a disk that went away still leads there, and it takes no other one.
+    if at.symlink_metadata().is_ok_and(|found| found.is_symlink()) {
+        fs::remove_dir(at)?;
+    }
+    fs::create_dir_all(at)
+}
+
+/// Writes out the short names in a path, such as `RUNNER~1`.
+///
+/// `diskpart` takes a file with such a name for another one than the disk that is connected, and then says
+/// that it is not connected.
+#[cfg(windows)]
+fn whole(path: &Path) -> std::io::Result<PathBuf> {
+    let (folder, name) = path
+        .parent()
+        .zip(path.file_name())
+        .ok_or(std::io::ErrorKind::InvalidInput)?;
+    let folder = folder.canonicalize()?;
+    let plain = folder.to_str().and_then(|text| text.strip_prefix(r"\\?\"));
+    Ok(plain
+        .map_or_else(|| folder.clone(), PathBuf::from)
+        .join(name))
+}
+
+#[cfg(unix)]
+#[expect(clippy::unnecessary_wraps, reason = "it can fail on Windows")]
+fn whole(path: &Path) -> std::io::Result<PathBuf> {
+    Ok(path.to_owned())
 }
 
 /// Lets the tool of Windows do one step after the other. It ends with an error at the first that fails.

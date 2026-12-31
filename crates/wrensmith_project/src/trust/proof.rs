@@ -112,6 +112,10 @@ pub enum TrustEnded {
     /// again when something is there. The answer holds again when the same folder comes back.
     #[error("the folder is not there")]
     Away,
+    /// The folder is there, and the app may not look into it or cannot at this moment. Nothing starts, and the
+    /// answer holds again when that works.
+    #[error("the folder cannot be looked into")]
+    Closed,
     /// The disk was away, and it says too little about itself, as those with FAT or exFAT do. Nobody can
     /// tell it apart from another one like it, so ask again.
     #[error("the disk was away, and it cannot be told apart from another one")]
@@ -174,34 +178,48 @@ impl TrustedProject {
     ///
     /// # Errors
     ///
-    /// Returns [`TrustEnded::Away`], [`TrustEnded::AnotherFolder`] or [`TrustEnded::DiskWasAway`].
+    /// Returns [`TrustEnded::Away`], [`TrustEnded::Closed`], [`TrustEnded::AnotherFolder`],
+    /// [`TrustEnded::DiskWasAway`] or [`TrustEnded::TakenBack`].
     pub fn is_the_folder(&self) -> Result<(), TrustEnded> {
-        let folder = self.root.folder();
-        let Some(mark) = &self.folder else {
-            // The system said nothing about it, so nobody knows which one was meant.
-            return Err(if folder.exists() {
-                TrustEnded::AnotherFolder
-            } else {
-                TrustEnded::Away
-            });
+        let Answers::In(book) = &self.answers else {
+            return self.stands_there();
         };
+        let now = self.stands_there();
+        if matches!(now, Err(TrustEnded::Away | TrustEnded::DiskWasAway)) {
+            self.note_that_it_was_away();
+        }
+        now?;
+        // The disk can be back, after somebody saw that it was away.
+        let mark = self.folder.as_ref();
+        mark.map_or(Ok(()), |mark| book.is_about(&self.root, mark))
+    }
+
+    /// Ends the answer when another process saw that the folder was away, and its disk says too little to be
+    /// known again. The folder can be back before this process looks itself.
+    ///
+    /// On any other disk this does nothing, because there a look tells whether it is the same folder.
+    pub fn note_that_it_was_away(&self) {
+        if let Answers::In(book) = &self.answers {
+            book.note_that_it_was_away(&self.root);
+        }
+    }
+
+    fn stands_there(&self) -> Result<(), TrustEnded> {
+        let folder = self.root.folder();
+        // Without a mark there is no proof, so this is only for a system that stops telling about it.
+        let mark = self.folder.as_ref().ok_or(TrustEnded::AnotherFolder)?;
         match mark.now(folder) {
-            // Somebody saw that the disk was away. It can be another one like it since then.
-            FolderNow::Same if matches!(&self.answers, Answers::In(book) if book.was_away(&self.root)) => {
-                Err(TrustEnded::DiskWasAway)
-            }
             FolderNow::Same => Ok(()),
-            FolderNow::Another if mark.lasts() || mark.is_on_the_same_disk(folder) => {
-                Err(TrustEnded::AnotherFolder)
-            }
-            FolderNow::Another => Err(TrustEnded::DiskWasAway),
-            FolderNow::Away => {
-                if let Answers::In(book) = &self.answers
-                    && !mark.lasts()
-                {
-                    book.note_that_it_was_away(&self.root);
-                }
-                Err(TrustEnded::Away)
+            FolderNow::Away => Err(TrustEnded::Away),
+            FolderNow::Closed => Err(TrustEnded::Closed),
+            FolderNow::Another => {
+                let now = FolderMark::of(folder, true);
+                let is_here = now.is_some_and(|now| now.has_the_connection_of(mark));
+                Err(if mark.lasts() || is_here {
+                    TrustEnded::AnotherFolder
+                } else {
+                    TrustEnded::DiskWasAway
+                })
             }
         }
     }
@@ -213,9 +231,10 @@ impl TrustedProject {
     ///
     /// Returns a [`TrustEnded`] when the folder of the project is not the one that the user trusted.
     pub fn mark_of(&self, folder: &ProjectPath) -> Result<FolderMark, TrustEnded> {
+        self.is_the_folder()?;
         let is_doubted = self.folder.as_ref().is_some_and(|mark| !mark.lasts());
-        let mark = FolderMark::of(folder.absolute(), is_doubted).ok_or(TrustEnded::Away)?;
-        // The other one could have come just before this.
+        let mark = FolderMark::of(folder.absolute(), is_doubted).ok_or(TrustEnded::Closed)?;
+        // Another one could have come in between.
         self.is_the_folder()?;
         Ok(mark)
     }
@@ -297,5 +316,37 @@ impl TrustedGit {
             return Err(TrustEnded::AnotherRepository);
         }
         self.place_from(folder)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::look::look_at;
+    use crate::trust::{AnswerLasts, TrustFile};
+    use crate::{Build, Folders};
+
+    /// The connection of a disk can come back on an older Linux, so somebody has to note what the app saw.
+    #[test]
+    fn another_disk_in_the_place_ends_the_answer_for_good() {
+        let around = tempfile::tempdir().unwrap();
+        let game = around.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("Cargo.toml"), "[package]\nname = \"game\"\n").unwrap();
+        let file = TrustFile::new(&Folders::inside(around.path(), Build::Release));
+        let own = OwnFolders::default().doubting_disks();
+        let mut question = TrustQuestion::about(&look_at(&game).unwrap(), &own);
+        // The answer was about a disk that is not the one there now.
+        let mark = FolderMark::try_from("7-7@7-7".to_owned()).unwrap();
+        question.folder = Some(mark.clone());
+        assert_eq!(question.answer_lasts(), AnswerLasts::UntilTheDiskGoes);
+        let project = file.user_trusts(&question).unwrap().project;
+        let Answers::In(book) = &project.answers else {
+            panic!("the answer was not kept");
+        };
+        assert_eq!(book.is_about(&project.root, &mark), Ok(()));
+        assert_eq!(project.is_the_folder(), Err(TrustEnded::DiskWasAway));
+        let after = book.is_about(&project.root, &mark);
+        assert_eq!(after, Err(TrustEnded::DiskWasAway));
     }
 }
