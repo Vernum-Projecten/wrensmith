@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Other disks, and folders of another user. Both need the rights of an administrator on Linux and Windows, so only
-//! `cargo nextest run -p wrensmith_update --run-ignored only disks` runs them there.
+//! `cargo nextest run -p wrensmith_update --run-ignored only disks` runs them.
 
 use std::fs;
 
@@ -12,7 +12,7 @@ use wrensmith_update::{Problem, State, Step};
 use crate::support::{Answer, NEW, OLD, World, failed};
 
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "it makes a disk")]
+#[ignore = "it makes a disk"]
 fn a_disk_in_the_place_of_the_folder_stays_as_it_is() -> Answer {
     let world = World::new()?;
     let folder = world.folders().cache().join("update");
@@ -66,7 +66,7 @@ fn a_disk_on_the_way_to_the_folder_is_refused() -> Answer {
 /// The app never makes a disk there, so it is of a person.
 #[cfg(unix)]
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "it makes a disk")]
+#[ignore = "it makes a disk"]
 fn a_disk_below_a_folder_of_ours_stays_as_it_is() -> Answer {
     let world = World::new()?;
     let folder = world.folders().cache().join("update");
@@ -82,7 +82,7 @@ fn a_disk_below_a_folder_of_ours_stays_as_it_is() -> Answer {
 /// Such a disk says that everything is open to everybody, and Linux refuses to change that.
 #[cfg(unix)]
 #[test]
-#[cfg_attr(not(target_os = "macos"), ignore = "it makes a disk")]
+#[ignore = "it makes a disk"]
 fn an_app_and_its_downloads_on_a_disk_without_rights_are_updated() -> Answer {
     let mut world = World::new()?;
     let place = world.path().join("disk");

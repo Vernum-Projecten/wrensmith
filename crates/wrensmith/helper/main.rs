@@ -189,14 +189,21 @@ enum Moment {
 
 /// Ends when the test wants that of this start. `crash` gives no reason, `card` could not open the
 /// graphics card, and `shader` got one refused by the driver. `early` gets that while it opens the project,
-/// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project.
+/// and `later` when the key x goes down or at the second mistake. `away` gives no reason and opens no project,
+/// and `held` does so when the test lets it go on.
 fn end_as_wanted(link: &Link, program: &Path, now: Moment) -> Result<(), Box<dyn Error>> {
     let Ok(words) = fs::read_to_string(program.with_file_name("ends")) else {
         return Ok(());
     };
     let starts = fs::read_to_string(program.with_file_name("starts"))?;
     let before = starts.lines().count().saturating_sub(1);
-    let code = match (now, words.split_whitespace().nth(before)) {
+    let word = words.split_whitespace().nth(before);
+    if matches!(now, Moment::Project) && word == Some("held") {
+        File::create(program.with_file_name(format!("held-{before}")))?;
+        wait(&program.with_file_name(format!("goes-on-{before}")));
+        crash();
+    }
+    let code = match (now, word) {
         (Moment::Scene, Some("crash")) | (Moment::Project, Some("away")) => crash(),
         (Moment::Scene, Some("card")) => ReasonCode::GraphicsNotOpened,
         (Moment::Project, Some("early"))
