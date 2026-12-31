@@ -60,9 +60,9 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 went 200 points at 1000 points a second and let go while it moved. That alone is a turn of 1.00. With the
 settings of Bevy it became 1.4 at 240 rounds a second, 1.8 at 60, 2.3 at 30, and 1.0 at 15 and 10.
 `controller/momentum.rs` keeps the speed for each round and not for each second, so a slower computer goes
-farther. `controller/smoothing.rs` spreads the way over 30 ms of the system's clock, and what is left when
-the button goes up is lost. With both at zero the camera goes exactly the way of the hand at each of these
-speeds. The wheel and the trackpad do not use this controller. After a flick on some
+farther. `controller/smoothing.rs` spreads a turn over 30 ms of the system's clock and a slide over 10, and what is
+left when the button goes up is lost. With both at zero the camera goes the way of the hand at each of these
+speeds: a turn to 0.001 and a slide to half a point. The wheel and the trackpad do not use this controller. After a flick on some
 trackpads macOS sends scroll events that get weaker over time
 ([`momentumPhase`](https://developer.apple.com/documentation/appkit/nsevent/momentumphase)), and we take
 each one as it comes.

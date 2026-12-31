@@ -47,7 +47,7 @@ const FIRST_DISTANCE: f64 = 10.0;
 
 /// The camera goes the way of the hand in the same round.
 ///
-/// Bevy would spread it over 30 ms, and drop the rest when the button goes up earlier.
+/// Bevy would spread a turn over 30 ms and a slide over 10, and drop the rest when the button goes up earlier.
 const AT_ONCE: Smoothing = Smoothing {
     pan: Duration::ZERO,
     orbit: Duration::ZERO,
