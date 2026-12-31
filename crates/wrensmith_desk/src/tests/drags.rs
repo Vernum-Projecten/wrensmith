@@ -215,6 +215,35 @@ fn a_drag_with_shift_moves_copies_in_the_same_step() -> Outcome {
     Ok(())
 }
 
+/// With copies, Escape takes a real step back.
+#[test]
+fn escape_leaves_undo_and_redo_as_they_were() -> Outcome {
+    let table = Table::new()?;
+    let name = Some("Fence".into());
+    table.app.edit(SceneEdit::Rename { thing: WALL, name })?;
+    let edited = table.app.text();
+    table.undo()?;
+    let before = table.app.state()?;
+    assert!(before.undo.is_none() && before.redo.is_some());
+    for with_copies in [false, true] {
+        let press = table.press(with_copies);
+        if with_copies {
+            table.says(Dragged::Copy { things: vec![DOOR] });
+            wait("the copy", || Ok(table.app.text().contains("#Door2")))?;
+        } else {
+            table.drags(&at(&[DOOR], 2.0))?;
+        }
+        table.says(Dragged::Nothing {});
+        table.wait_for_end(press)?;
+        let after = table.app.state()?;
+        assert_eq!((after.undo, after.redo), (before.undo, before.redo));
+        assert_eq!(table.app.text(), TEXT, "{with_copies}");
+    }
+    table.app.ask(Redo { scene: scene() })?;
+    assert_eq!(table.app.text(), edited);
+    Ok(())
+}
+
 #[test]
 fn no_copies_come_without_shift_or_twice() -> Outcome {
     let table = Table::new()?;
