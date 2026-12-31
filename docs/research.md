@@ -2440,6 +2440,23 @@ stopped after 20 minutes.
 - **Not used:** an image of our own for the jobs (`container:`), because we would have to look after it and the jobs mount disks. The
   [snapshots of Ubuntu](https://snapshot.ubuntu.com) fix the versions and need the network as well.
 
+## What the caches of the checks hold
+
+Read and measured on 31 December 2026, with Cargo 1.101 and `rust-cache` 2.9.3.
+
+- **Where the room went.** The caches had 10.51 of the 10 GB that GitHub gives. The set of `test` on Linux had 6.4 GB of builds, and 2.2 GB with each library once.
+  876 of its 1182 libraries were from the day before.
+- **Why.** Since Cargo 1.100 each build stands in `build/<library>/<hash>`, and the [layout is internal to Cargo](https://doc.rust-lang.org/cargo/reference/build-cache.html).
+  [`cleanup.ts`](https://github.com/Swatinem/rust-cache/blob/d1527c8f67ef9af357290475d4af4b0fab8f12e0/src/cleanup.ts) keeps a folder with the name of a library that is in use, with
+  every hash in it, and looks at the age of the outer folder only. 2.9.3 is the newest release.
+- **What tells the old ones.** [`--message-format=json`](https://doc.rust-lang.org/cargo/reference/external-tools.html#artifact-messages) names every file of a build, also those that
+  Cargo did not build again. We moved the others away and built again: no library was compiled. The builds of `test` on Linux went from 1.95 to 0.87 GB, packed and with our own
+  crates, which `rust-cache` leaves out.
+- **Each set also has the crates that Cargo downloaded**, 240 MB packed. We found no setting that shares them between jobs.
+- **Not used:** [`cargo clean gc --max-build-age`](https://doc.rust-lang.org/nightly/cargo/reference/unstable.html#gc) deletes builds that were not used for some time. It needs `-Zgc`, which
+  only the nightly Cargo has. When it is stable, it can take the place of our script. A key with the hash of `Cargo.lock` in front keeps the sets small as well, but then a pull
+  request that changes one library builds all of them.
+
 ## Pictures and reports with a pull request
 
 Read on 2026-12-30: [the announcement](https://github.blog/changelog/2026-12-15-pull-request-artifacts-public-preview/),
