@@ -4,9 +4,9 @@
 //! Questions over a real connection, with both sides in this process and no graphics card.
 
 mod copy;
+mod drawing;
 mod edits;
 
-use std::fmt::Debug;
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
@@ -99,10 +99,14 @@ impl Asker {
     }
 
     /// Asks something, and returns how many pictures the view draws until it rests again.
-    fn pictures<Q: Question>(&mut self, question: Q) -> Outcome<usize>
-    where
-        Q::Answer: Debug,
-    {
+    fn pictures<Q: Question>(&mut self, question: Q) -> Outcome<usize> {
+        let (pictures, answer) = self.asks(question)?;
+        answer.map_err(|why| format!("{}: {why:?}", Q::NAME))?;
+        Ok(pictures)
+    }
+
+    /// Asks something, and returns the answer too.
+    fn asks<Q: Question>(&mut self, question: Q) -> Outcome<(usize, Result<Q::Answer, AskError>)> {
         let answer = self.editor.ask(question, LONG);
         hear(&self.link, &mut self.app)?;
         let (start, mut pictures, mut still) = (Instant::now(), 0, 0);
@@ -116,10 +120,7 @@ impl Asker {
                 || !self.app.world().resource::<disk::Disk>().is_idle();
             still = if draws || is_busy { 0 } else { still + 1 };
         }
-        answer
-            .wait()
-            .map_err(|why| format!("{}: {why:?}", Q::NAME))?;
-        Ok(pictures)
+        Ok((pictures, answer.wait()))
     }
 }
 

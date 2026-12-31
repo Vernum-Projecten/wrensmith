@@ -139,6 +139,11 @@ impl Selected {
         self.forget(scene, &gone);
     }
 
+    /// Whether there is something to forget about a scene.
+    pub(crate) fn knows(&self, scene: &PathInProject) -> bool {
+        self.scenes.contains_key(scene) || self.waiting.contains(scene)
+    }
+
     /// Forgets a scene that is closed.
     pub(crate) fn close(&mut self, scene: &PathInProject) {
         self.scenes.remove(scene);

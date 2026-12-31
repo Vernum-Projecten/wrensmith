@@ -158,11 +158,11 @@ pub(crate) fn show(world: &mut World, question: ShowScene) -> Result<Loaded, Ref
 
 /// Brings the copy and the view to the next version.
 pub(crate) fn change(world: &mut World, question: ChangeShown) -> Result<Done, Refusal> {
+    if !has_version(world, &question.scene, question.from) {
+        return Err(Refusal::OtherVersion);
+    }
     world.resource_scope(|world, mut copy: Mut<SceneCopy>| {
-        let now = copy.now.as_mut();
-        let now = now.filter(|now| now.path == question.scene);
-        let now = now.filter(|now| now.version == Some(question.from));
-        let now = now.ok_or(Refusal::OtherVersion)?;
+        let now = copy.now.as_mut().ok_or(Refusal::OtherVersion)?;
         let change = Handover::from_bytes(question.change.into_bytes());
         let changes = now.document.follow(&change).map_err(|_broken| {
             // The picture stays until the whole scene is here again.
@@ -189,7 +189,11 @@ pub(crate) fn forget(world: &mut World, scene: &PathInProject) {
         tools::let_go(world);
         hide(world);
     }
-    world.resource_mut::<Selected>().close(scene);
+    let mut selected = world.resource_mut::<Selected>();
+    // Who draws what is selected looks at every change of it.
+    if selected.knows(scene) {
+        selected.close(scene);
+    }
     world.resource_mut::<Kept>().close(scene);
 }
 

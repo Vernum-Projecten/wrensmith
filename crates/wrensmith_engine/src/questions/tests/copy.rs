@@ -19,13 +19,13 @@ use crate::desk::{Desk, Outcome, Room, scene};
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
 /// The side of the app: a scene with its list of undo, and the version that the engine has.
-struct Held {
-    scene: OpenScene,
+pub(super) struct Held {
+    pub(super) scene: OpenScene,
     version: u64,
 }
 
 impl Held {
-    fn new(text: &str) -> Outcome<Self> {
+    pub(super) fn new(text: &str) -> Outcome<Self> {
         let scene = OpenScene::from_file(text)?;
         Ok(Self { scene, version: 0 })
     }
@@ -37,7 +37,7 @@ impl Held {
         Ok(())
     }
 
-    fn pieces(&self) -> Vec<ShowScene> {
+    pub(super) fn pieces(&self) -> Vec<ShowScene> {
         let pieces = self.scene.document().hand_over();
         let mut more = u32::try_from(pieces.len()).expect("few pieces");
         let mut all = Vec::new();
@@ -54,7 +54,7 @@ impl Held {
         all
     }
 
-    fn change(
+    pub(super) fn change(
         &mut self,
         change: impl FnOnce(&mut OpenScene) -> wrensmith_scene::Done,
     ) -> ChangeShown {
@@ -69,7 +69,7 @@ impl Held {
         }
     }
 
-    fn duplicate_first(&mut self) -> ChangeShown {
+    pub(super) fn duplicate_first(&mut self) -> ChangeShown {
         let first = self.scene.document().all_things()[0];
         let edit = Edit::Duplicate {
             things: vec![first],
