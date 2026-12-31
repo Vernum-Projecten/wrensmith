@@ -454,7 +454,22 @@ impl Disk {
             // The system can remember a letter for it.
             "remove all noerr",
             &format!("assign mount=\"{}\"", self.at.display()),
-        ])
+        ])?;
+        // The system connects it at its former folder too, a moment after it came back. Then that one is its
+        // name, and a project here would be the one there.
+        for _ in 0..5 {
+            let there = whole(&self.at.join("there"))?;
+            let there = there.parent().ok_or("a disk without a folder")?;
+            if there == self.at {
+                return Ok(());
+            }
+            diskpart(&[
+                &format!("select vdisk file=\"{}\"", self.image.display()),
+                "select partition 1",
+                &format!("remove mount=\"{}\" noerr", there.display()),
+            ])?;
+        }
+        Err("the disk has another folder all the time".into())
     }
 
     #[cfg(windows)]
@@ -480,6 +495,51 @@ impl Disk {
     pub fn image(&self) -> &Path {
         &self.image
     }
+}
+
+/// Copies a project as a person does it for a backup, with the moments of its folders.
+///
+/// # Errors
+///
+/// Returns what the tool of the system said, or that there is no `Cargo.toml` in the copy.
+#[expect(clippy::disallowed_types, reason = "only these tools copy the moments")]
+pub fn copy_whole(from: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
+    // The first folder of a disk takes no attributes on Windows, so there only the files come over.
+    if cfg!(windows) && to.symlink_metadata().is_ok_and(|found| found.is_symlink()) {
+        for file in from.read_dir()? {
+            let file = file?;
+            fs::copy(file.path(), to.join(file.file_name()))?;
+        }
+        return Ok(());
+    }
+    let mut command = std::process::Command::new(if cfg!(windows) {
+        "robocopy"
+    } else if cfg!(target_os = "macos") {
+        "/usr/bin/ditto"
+    } else {
+        "cp"
+    });
+    if cfg!(target_os = "linux") {
+        command.args(["--archive", "--no-target-directory"]);
+        // FAT keeps no owner, and it says so.
+        command.arg("--no-preserve=ownership");
+    }
+    // `robocopy` stumbles over a separator at the end.
+    let to: PathBuf = to.components().collect();
+    command.arg(from).arg(&to);
+    if cfg!(windows) {
+        // It would try a million times.
+        command.args(["/E", "/COPY:DAT", "/DCOPY:DAT", "/R:1", "/W:1"]);
+    }
+    let done = command.output()?;
+    // `robocopy` says with 1 to 7 what it did.
+    let is_done = done
+        .status
+        .code()
+        .is_some_and(|code| code == 0 || cfg!(windows) && code < 8);
+    (is_done && to.join("Cargo.toml").is_file())
+        .then_some(())
+        .ok_or_else(|| format!("{done:?}").into())
 }
 
 /// Makes the empty folder in which a disk is connected.
