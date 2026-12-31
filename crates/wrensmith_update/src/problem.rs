@@ -44,6 +44,10 @@ pub enum Problem {
         #[source]
         cause: Cause,
     },
+    /// A link or a file stands in the place of the folder for downloads. The app follows no link there, because it
+    /// removes old files in that folder.
+    #[error("a link or a file stands in the place of the folder for downloads, {}", .0.display())]
+    NotAFolder(PathBuf),
     /// Nobody can write in the place of the app any more, although that worked when it started.
     #[error("the app runs from a place where it cannot be replaced")]
     WrongPlace(#[source] Cause),
@@ -96,6 +100,7 @@ impl Problem {
     /// The same, for the folder that holds downloads.
     pub(crate) fn of_downloads(folder: &Path) -> impl Fn(io::Error) -> Self + Copy {
         move |error| match error.kind() {
+            io::ErrorKind::NotADirectory => Self::NotAFolder(folder.to_owned()),
             io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem => Self::NoFolder {
                 folder: folder.to_owned(),
                 cause: error.into(),

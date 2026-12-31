@@ -164,7 +164,10 @@ fn folders(app: &Path) -> io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(app.parent().ok_or(io::ErrorKind::InvalidInput)?)? {
         let entry = entry?;
-        if entry.file_name().as_bytes().starts_with(prefix.as_bytes()) {
+        // We make no links.
+        if entry.file_type()?.is_dir()
+            && entry.file_name().as_bytes().starts_with(prefix.as_bytes())
+        {
             found.push(entry.path());
         }
     }
