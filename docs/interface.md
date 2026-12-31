@@ -163,7 +163,7 @@ that a key, a menu or an agent can do the same.
 | Drag a handle | Moves, turns or scales the selection. The whole drag is one step of undo |
 | `Shift` and drag a handle | Leaves the things where they are, and moves a copy |
 | `Alt` and drag | Turns the camera around what is under the pointer |
-| Middle button | Slides the camera. In a flat scene the right button does too |
+| Middle button | Slides the camera. In a flat scene the right button does too. The camera stops with the hand, for turning too |
 | Wheel | Comes nearer to what is under the pointer. With `Shift` it slides |
 | Right button | Looks around, and flies with `W`, `A`, `S`, `D`, `Q` and `E`. The wheel sets the speed, and up and down can be turned around |
 | `Escape` | Takes a box or the drag of a handle back |

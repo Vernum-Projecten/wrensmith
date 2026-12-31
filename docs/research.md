@@ -41,7 +41,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 
 | Part of Bevy | Used | Why |
 | --- | --- | --- |
-| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours. Its `momentum` and `smoothing` are off, see below the table |
 | `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
 | `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
@@ -55,6 +55,17 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
 | `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
 | `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+**Why the camera does not go on after the hand,** measured on 31 December 2026 on an Apple M5 Pro. The hand
+went 200 points at 1000 points a second and let go while it moved. That alone is a turn of 1.00. With the
+settings of Bevy it became 1.4 at 240 rounds a second, 1.8 at 60, 2.3 at 30, and 1.0 at 15 and 10.
+`controller/momentum.rs` keeps the speed for each round and not for each second, so a slower computer goes
+farther. `controller/smoothing.rs` spreads a turn over 30 ms of the system's clock and a slide over 10, and what is
+left when the button goes up is lost. With both at zero the camera goes the way of the hand at each of these
+speeds: a turn to 0.001 and a slide to half a point. The wheel and the trackpad do not use this controller. After a flick on some
+trackpads macOS sends scroll events that get weaker over time
+([`momentumPhase`](https://developer.apple.com/documentation/appkit/nsevent/momentumphase)), and we take
+each one as it comes.
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
@@ -162,6 +173,24 @@ What we met when it ran:
     `ShaderRefused` comes only from naga.
   - Metal: a refused library or pipeline is `ShaderRefused`. A full card is seen only when it gives no
     memory.
+- **macOS can ignore work, and wgpu says nothing.** wgpu 30.0.2 takes a command buffer that ended with an
+  error for one that is done (`Fence::get_latest` in `wgpu-hal/src/metal/mod.rs`). Its issue
+  [9545](https://github.com/gfx-rs/wgpu/issues/9545) is open, and pull request
+  [10875](https://github.com/gfx-rs/wgpu/pull/10875) would lose the device. We ran our tests for 50 minutes
+  on a virtual Mac of GitHub on 31 December 2026. The system log had a "GPU Hang" for 14 engines. For
+  one of them macOS then ignored all other work, 1184 command buffers, and the app got old
+  memory for each new picture. So each drawing writes a number of its own, all numbers travel with the picture, and a wrong one ends the engine with
+  `GraphicsLost`.
+  - **What it finds:** that macOS ignores everything, a lost copy of the picture, and a lost piece with what
+    the engine wrote before the drawing: meshes, pictures and values. wgpu puts all of that in one command buffer
+    (`PendingWrites` in `wgpu-core/src/device/queue.rs`), and the number is written last into it. That also holds for a drawing that is not sent, such as one while shaders are made. When a
+    buffer of Bevy has to grow, or an image or storage buffer gets another size, Bevy sends what was written
+    until then by itself (`slab_allocator.rs`, `storage.rs` and `texture/gpu_image.rs` of `bevy_render`
+    0.20.1), and that part is not covered. A loss more than 1023 drawings back stays unseen too.
+  - **What it does not find:** one lost pass of the drawing. A picture has 67 command buffers, and wgpu gives each
+    pass its own (`close_if_open` and `close_and_swap` in `wgpu-core/src/command`). A copy after a pass is
+    always in another one, so it cannot prove that the pass was done. The next picture is right again.
+  - It goes when wgpu tells such a fault.
 - On 31 December 2026 an engine ended with SIGSEGV on a Mac with macOS 27.2, inside Apple's cache of
   compiled shaders (`MTLCompilerFSCache`, `libCoreFSCache`), while Bevy made a compute pipeline. It read
   from a file that was not open. Programs without a bundle share one such cache, the folder
