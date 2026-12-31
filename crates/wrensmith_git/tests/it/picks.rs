@@ -10,8 +10,8 @@ use std::time::Duration;
 use wrensmith_git::{GoingOn, Leaving, OpenStep, Problem, Repository, StepIs, WentOn};
 
 use crate::support::{
-    Answer, App, Game, file, leave, listed, new_commit, problem, quiet, told, until_git_is_gone,
-    whole,
+    Answer, App, Game, file, leave, listed, new_commit, problem, quiet, remove_locks, told,
+    until_git_is_gone, whole,
 };
 use crate::throwing::Everything;
 
@@ -437,16 +437,7 @@ fn no_commit_is_missing_after_a_kill() -> Answer {
             "{rebases} {skips}: {:?}",
             listed(&state)
         );
-        // A Git that was ended hard leaves its lock, and the person agrees to remove it.
-        for lock in repository.locks()? {
-            // An older Git does not say who held it, and then a minute has to go by.
-            let file = fs::File::options().write(true).open(&lock.file)?;
-            file.set_modified(lock.since - Duration::from_mins(2))?;
-        }
-        for lock in repository.locks()? {
-            let removed = repository.remove_lock(&lock);
-            removed.map_err(|error| format!("{lock:?}: {}", told(&error)))?;
-        }
+        remove_locks(&repository)?;
         // What Git had written of `Two` can stand in the way.
         drop(fs::remove_file(game.folder.join("two")));
         let went_on = match repository.go_on(&[], false, &quiet()) {

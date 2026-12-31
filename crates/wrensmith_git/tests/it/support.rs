@@ -58,6 +58,38 @@ pub(crate) fn until_git_is_gone(repository: &Repository) -> Answer {
     }
 }
 
+/// Removes what a Git left behind that was ended hard, as a person does who agrees.
+///
+/// A Git of another test can get the number of the one that is gone between two looks. Then the app keeps the lock,
+/// as it has to, and the person looks again.
+pub(crate) fn remove_locks(repository: &Repository) -> Answer {
+    let begun = Instant::now();
+    loop {
+        let locks = repository.locks()?;
+        if locks.is_empty() {
+            return Ok(());
+        }
+        for lock in locks {
+            // A Git that was ended before it wrote its number leaves a lock of nobody known, and then a minute has
+            // to go by.
+            let file = fs::File::options().write(true).open(&lock.file)?;
+            file.set_modified(lock.since - Duration::from_mins(2))?;
+        }
+        for lock in repository.locks()? {
+            match repository.remove_lock(&lock) {
+                Err(error) if matches!(error.problem(), Problem::Locked) => {
+                    if begun.elapsed() > Duration::from_secs(30) {
+                        let now = repository.locks()?;
+                        return Err(format!("{lock:?} stays: {}, now {now:?}", told(&error)).into());
+                    }
+                }
+                removed => removed.map_err(|error| format!("{lock:?}: {}", told(&error)))?,
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Hears nothing, says no to each question, and never stops.
 pub(crate) fn quiet() -> Watch<'static> {
     Watch::new(&|_news| {}, &|| true)
