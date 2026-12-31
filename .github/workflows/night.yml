@@ -18,6 +18,14 @@ concurrency:
 permissions: {}
 
 jobs:
+  # The jobs of the next day take their packages from this.
+  packages:
+    name: packages
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/ubuntu-packages.yml
+
   release:
     name: release (${{ matrix.os }})
     strategy:
@@ -42,6 +50,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: app display driver fonts
+          cache: true
       # No saved libraries: the night also shows that a build from nothing works, and the
       # room for them belongs to the pull requests.
       - name: Toolchain
@@ -103,7 +112,8 @@ jobs:
         if: runner.os == 'Linux'
         uses: ./.github/actions/ubuntu-packages
         with:
-          lists: app display driver fonts
+          lists: app display driver fonts git
+          cache: true
       # No saved libraries: the room for them belongs to the pull requests.
       - name: Toolchain
         run: rustup toolchain install
@@ -123,11 +133,6 @@ jobs:
         run: |
           cargo nextest run --release --locked -p wrensmith_git --run-ignored only \
             -E 'test(every_kill_point)'
-      - name: A library for the oldest Git
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
-        uses: ./.github/actions/ubuntu-packages
-        with:
-          lists: git
       # The oldest Git that the app takes does other things after a kill.
       - name: The same with the oldest Git
         if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -179,6 +184,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: bevy display driver game
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
@@ -300,7 +306,7 @@ jobs:
 
   tell:
     name: tell
-    needs: [release, random, templates, disks, versions, told, appimage]
+    needs: [packages, release, random, templates, disks, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

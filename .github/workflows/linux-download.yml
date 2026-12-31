@@ -26,7 +26,6 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: app
-          keep: false # A release takes nothing from a cache.
       - name: Toolchain
         run: rustup toolchain install
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
@@ -69,7 +68,6 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: package
-          keep: false # A release takes nothing from a cache.
       - name: Tools
         run: |
           set -euo pipefail
@@ -109,11 +107,15 @@ jobs:
         with:
           name: linux-download
           path: made
+      - name: Tools that look at a window
+        uses: ./.github/actions/ubuntu-packages
+        with:
+          lists: display driver window
       - name: Install, start and remove
+        timeout-minutes: 8 # apt installs the .deb as a person does, and it has no limit of its own.
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick mesa-vulkan-drivers libvulkan1
           dpkg-query --show --showformat='Mesa on this Ubuntu: ${Version}\n' mesa-vulkan-drivers
           mkdir pictures
           chmod +x made/*.AppImage

@@ -1,25 +1,39 @@
 # SPDX-FileCopyrightText: 2026 Wrensmith contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# Installs packages of Ubuntu, also when its servers are slow. A job reads them from the cache of GitHub, and only a new list
-# needs the network. packages.sh says why this is as safe as a download.
-# https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+# Installs packages of Ubuntu, also when its servers are slow. With `cache: true` a job takes them from the mirror that
+# .github/workflows/ubuntu-packages.yml makes each night. apt refuses a package or a list in it that was changed. It does
+# not protect from somebody who can write the cache of main, because unpacking a cache can write any file of the job.
+# Only jobs on main can write there. https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
 name: Packages of Ubuntu
-description: Installs the packages of the named lists, from what an earlier run kept or from the servers of Ubuntu.
+description: Installs the packages of the named lists, from the mirror of the night or from the servers of Ubuntu.
 
 inputs:
   lists:
     description: Names of files in the folder "lists", with a space between them.
     required: true
-  keep:
-    description: Whether to use the cache of GitHub. A release takes everything from Ubuntu.
-    default: "true"
+  cache:
+    description: Whether to take them from the mirror. A release takes everything from Ubuntu, so nobody has to say no.
+    default: "false"
 
 runs:
   using: composite
   steps:
-    - name: What the job needs
-      id: wanted
+    - name: What the computer is
+      id: computer
+      if: inputs.cache == 'true'
+      shell: bash
+      run: echo "key=ubuntu-packages-$ImageOS-$RUNNER_ARCH-" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.cache == 'true'
+      env:
+        # Without the cache the job goes on. https://github.com/actions/cache/blob/main/tips-and-workarounds.md
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+      with:
+        path: /var/tmp/ubuntu-packages
+        key: ${{ steps.computer.outputs.key }}${{ github.run_id }}
+        restore-keys: ${{ steps.computer.outputs.key }}
+    - name: Install
       shell: bash
       env:
         LISTS: ${{ inputs.lists }}
@@ -27,33 +41,4 @@ runs:
       run: |
         set -euo pipefail
         packages="$("$HERE/packages.sh" read "$LISTS")"
-        hash="$(cat "$HERE/packages.sh" <(echo "$packages") | sha256sum | cut -c1-16)"
-        {
-          echo "packages=${packages//$'\n'/ }"
-          echo "key=ubuntu-packages-$ImageOS-$RUNNER_ARCH-$hash"
-          echo "image=$ImageVersion"
-        } >> "$GITHUB_OUTPUT"
-    # The newest one of this image, or else of an older one. When apt cannot use that, it comes from Ubuntu again.
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: inputs.keep == 'true'
-      with:
-        path: /var/tmp/ubuntu-packages
-        key: ${{ steps.wanted.outputs.key }}-${{ steps.wanted.outputs.image }}-${{ github.run_id }}
-        restore-keys: |
-          ${{ steps.wanted.outputs.key }}-${{ steps.wanted.outputs.image }}-
-          ${{ steps.wanted.outputs.key }}-
-    - name: Install
-      id: install
-      shell: bash
-      env:
-        PACKAGES: ${{ steps.wanted.outputs.packages }}
-        HERE: ${{ github.action_path }}
-      run: |
-        set -euo pipefail
-        xargs "$HERE/packages.sh" install /var/tmp/ubuntu-packages <<< "$PACKAGES"
-    # Only main keeps something, as with the libraries of Rust. A pull request can never write where main reads.
-    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      if: inputs.keep == 'true' && steps.install.outputs.fetched == 'true' && github.ref == 'refs/heads/main'
-      with:
-        path: /var/tmp/ubuntu-packages
-        key: ${{ steps.wanted.outputs.key }}-${{ steps.wanted.outputs.image }}-${{ github.run_id }}
+        xargs "$HERE/packages.sh" install /var/tmp/ubuntu-packages <<< "$packages"

@@ -3,18 +3,24 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Installs packages of Ubuntu in a job, also when its servers are slow.
 #   packages.sh read "<list>..."                print the packages of these lists
-#   packages.sh install <folder> <package>...   from the folder, or else from Ubuntu, and then the folder has them
+#   packages.sh install <folder> <package>...   from the mirror in this folder, or else from Ubuntu
+#   packages.sh mirror <folder> <package>...    ask Ubuntu, and make the mirror
 #   packages.sh --self-test
-# The folder is a small mirror of Ubuntu, with its signed lists as they came. So apt checks the signature and the hash of
-# each package every time. In its own folder of packages it only compares the size, so keeping that one would lose this.
+# The mirror has the signed lists of Ubuntu as they came. So apt checks the signature and the hash of each package every
+# time. In its own folder of packages it only compares the size, so keeping that one would lose this.
 # https://manpages.ubuntu.com/manpages/resolute/man5/sources.list.5.html
 # https://manpages.ubuntu.com/manpages/resolute/man8/apt-secure.8.html
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-# The first one is what the computers of GitHub use. apt changes the server when one is silent, and never when one is slow,
-# so each gets a time limit. What is there already stays, and the next one goes on from it.
-servers=("120 http://azure.archive.ubuntu.com/ubuntu" "120 https://archive.ubuntu.com/ubuntu" "300 http://azure.archive.ubuntu.com/ubuntu")
+# The first one is what the computers of GitHub use. apt changes the server when one is silent, and never when one is slow.
+# So the first two get two minutes each, and the last one gets the rest. What is there already stays, and the next one goes
+# on from it. All together it is six minutes, because the tests need the time of the job.
+servers=("http://azure.archive.ubuntu.com/ubuntu" "https://archive.ubuntu.com/ubuntu" "http://azure.archive.ubuntu.com/ubuntu")
+each=120
+all=360
+# Ubuntu changes its lists nearly each day, and they never end by themselves. So an old mirror has to say so.
+old=14
 
 fail() { echo "::error::$*" >&2; exit 1; }
 
@@ -68,39 +74,63 @@ END
     -o APT::Update::Error-Mode=any -o APT::Install-Recommends=false)
 }
 
+# parts_of <folder of a system>   prints which parts it has. Only these two, because the names go into a file for apt, and
+# the name of a folder can hold a line that turns the check of the signature off
+parts_of() {
+  local part found=""
+  for part in main universe; do
+    if [[ -d "$1/$part" ]]; then found="$found $part"; fi
+  done
+  printf '%s\n' "${found# }"
+}
+
+# in_time <command>...   until the time of this server is over
+in_time() {
+  local left=$((until - SECONDS))
+  ((left > 0)) || return 1
+  sudo timeout -k 10 "$left" "$@"
+}
+
+# say_date <folder>   how old the lists are
+say_date() {
+  local date days
+  date="$(sed -n 's/^Date: //p' "$1/dists/$system-security/InRelease" | head -1)"
+  days=$((($(date +%s) - $(date -d "$date" +%s)) / 86400))
+  echo "The lists of Ubuntu are of $date"
+  ((days <= old)) || echo "::warning::The packages of Ubuntu are $days days old. Look at why the workflow Packages of Ubuntu fails"
+}
+
 # from_folder <folder> <package>...
 from_folder() {
   local folder="$1"
   shift
   [[ -d "$folder/dists/$system" ]] || return 1
-  parts="$(cd "$folder/dists/$system" && printf '%s ' */)"
-  parts="${parts//\//}"
+  parts="$(parts_of "$folder/dists/$system")"
   # Its own empty folder, because apt would not look at the hash of a package that a download left.
   use "file:$folder" "$work/none"
   options+=(-o Acquire::By-Hash=no)
-  sudo apt-get "${options[@]}" update && sudo apt-get "${options[@]}" install "$@"
+  sudo apt-get "${options[@]}" update && sudo apt-get "${options[@]}" install "$@" && say_date "$folder"
 }
 
-# fetch <seconds> <uri> <package>...   everything that is not on this computer yet
+# fetch <uri> <package>...   everything that is not on this computer yet
 fetch() {
-  local seconds="$1" uri="$2"
-  shift 2
+  local uri="$1"
+  shift
   # The list of universe has 20 MB, and few of our packages are in there.
   for parts in main "main universe"; do
     use "$uri" "$work/packages"
-    sudo timeout -k 10 60 apt-get "${options[@]}" update || return 1
+    in_time apt-get "${options[@]}" update || return 1
     # From an empty folder, because this names only what is missing.
     if sudo apt-get "${options[@]}" -o "Dir::Cache::Archives=$work/none" --print-uris -qq install "$@" \
       | cat > "$work/uris"; then break; fi
     [[ "$parts" = main ]] || fail "Ubuntu has no such packages together: $*"
   done
-  sudo timeout -k 10 "$seconds" apt-get "${options[@]}" --download-only install "$@"
+  in_time apt-get "${options[@]}" --download-only install "$@"
 }
 
-# keep <folder>   makes the mirror
+# keep <new folder>   makes the mirror
 keep() {
   local folder="$1" file place uri package
-  [[ ! -e "$folder" ]] || mv "$folder" "$work/old"
   for file in "$lists"/*_InRelease "$lists"/*_Packages.xz; do
     place="$folder/$(place_of "$file")"
     mkdir -p "$(dirname "$place")"
@@ -114,29 +144,46 @@ keep() {
   chmod -R a+rX "$folder"
 }
 
-install() {
-  local folder="$1" server
+# ask <new folder> <package>...   asks one server after the other, and makes the mirror
+ask() {
+  local folder="$1" server number=0 end=$((SECONDS + all))
   shift
+  for server in "${servers[@]}"; do
+    number=$((number + 1)) until=$((SECONDS + each))
+    if ((number == ${#servers[@]} || until > end)); then until="$end"; fi
+    if fetch "$server" "$@"; then keep "$folder"; return; fi
+    echo "::warning::$server did not give everything in time"
+  done
+  fail "The servers of Ubuntu are too slow or away: $((all / 60)) minutes were not enough. This has nothing to do with your" \
+    "change. Look at https://status.canonical.com, and run this job again later"
+}
+
+begin() {
   system="$(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)"
   work="$(mktemp -d /var/tmp/ubuntu-XXXXXX)"
   chmod a+rx "$work"
   mkdir -p "$work/none/partial"
+}
+
+install() {
+  local folder="$1"
+  shift
+  begin
   if from_folder "$folder" "$@"; then return; fi
-  for server in "${servers[@]}"; do
-    if fetch "${server% *}" "${server#* }" "$@"; then
-      keep "$folder"
-      from_folder "$folder" "$@" || fail "apt does not take what it fetched"
-      echo "fetched=true" >> "${GITHUB_OUTPUT:-/dev/null}"
-      return
-    fi
-    echo "::warning::${server#* } did not give everything in time"
-  done
-  fail "The servers of Ubuntu are too slow or away. This has nothing to do with your change. Look at" \
-    "https://status.canonical.com, and run this job again later"
+  ask "$work/mirror" "$@"
+  # The same way as from the night, so that it is checked in the same way.
+  from_folder "$work/mirror" "$@" || fail "apt does not take what it fetched"
+}
+
+mirror() {
+  begin
+  [[ ! -e "$1" ]] || fail "$1 is there already"
+  ask "$@"
+  say_date "$1"
 }
 
 self_test() {
-  local name
+  local name work
   [[ "$(place_of /x/lists/_var_tmp_dists_resolute_InRelease)" = dists/resolute/InRelease ]] || fail "the place of InRelease"
   [[ "$(place_of a.ubuntu.com_ubuntu_dists_resolute-updates_main_binary-amd64v3_Packages.xz)" \
     = dists/resolute-updates/main/binary-amd64v3/Packages.xz ]] || fail "the place of a list"
@@ -145,6 +192,10 @@ self_test() {
   if place_of lock > /dev/null; then fail "a file that is no list has a place"; fi
   for name in "$here"/lists/*; do (read_lists "$(basename "$name")") > /dev/null; done
   if (read_lists ../action.yml) > /dev/null 2>&1; then fail "it reads a file elsewhere"; fi
+  work="$(mktemp -d)"
+  mkdir "$work/main" "$work/universe" "$work/main
+Trusted: yes" "$work/by-hash"
+  [[ "$(parts_of "$work")" = "main universe" ]] || fail "it takes a part that Ubuntu does not have"
   if (read_lists nothing) > /dev/null 2>&1; then fail "it reads a list that is not there"; fi
   echo "packages.sh: self-test passed"
 }
@@ -152,6 +203,7 @@ self_test() {
 case "${1:-}" in
   read) read_lists "${2:?which lists}" ;;
   install) shift; install "${1:?which folder}" "${@:2}" ;;
+  mirror) shift; mirror "${1:?which folder}" "${@:2}" ;;
   --self-test) self_test ;;
-  *) echo "usage: packages.sh read | install | --self-test" >&2; exit 2 ;;
+  *) echo "usage: packages.sh read | install | mirror | --self-test" >&2; exit 2 ;;
 esac

@@ -37,6 +37,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: bevy driver
+          cache: true
       # The next Bevy can need a newer Rust than the one that we use.
       - name: Toolchain
         run: rustup toolchain install stable --profile minimal

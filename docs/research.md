@@ -2398,10 +2398,16 @@ stopped after 20 minutes.
 - **The lists have to stay as they came.** apt unpacks them, and 24.04 packs them again as lz4, and the signature covers neither there.
   [`KeepCompressedAs` and `CompressionTypes`](https://github.com/Debian/apt/blob/main/doc/acquire-additional-files.md) keep them as `xz`.
 - **Who can change the cache.** One that a pull request makes "can only be restored by re-runs of the pull request", and not by the
-  base branch. An unused one goes after 7 days.
-  <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
-- **The time** for the packages of the job `test`: 11 to 28 seconds in five runs before, 16 to 20 with a new list, and 24 to 35 from the cache
-  with the servers cut off. So a good day gets no faster. With 400 kB a second from the first server it took 151 seconds.
+  base branch. Any job on `main` can write there, and unpacking a cache can write any file of a job, so apt's check does not help against
+  somebody who has that. <https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching>
+- **The lists never end by themselves.** `InRelease` of Ubuntu has a `Date` and no `Valid-Until`, so apt takes an old mirror without a word. We
+  make it new each night, and a job warns when it is older than 14 days.
+- **What a folder can do.** [sources.list(5)](https://manpages.ubuntu.com/manpages/resolute/man5/sources.list.5.html) knows `Trusted: yes`, which turns the check of the
+  signature off. So no name from the cache goes into that file, only `main` and `universe`.
+- **A download of the cache that hangs** ends after ten minutes, or after `SEGMENT_DOWNLOAD_TIMEOUT_MINS`.
+  <https://github.com/actions/cache/blob/main/tips-and-workarounds.md>
+- **The time** for the packages of the job `test`: 11 to 28 seconds in five runs before, and 12 to 35 from the mirror without a network. So a good day
+  gets no faster. With 400 kB a second from the first server it took 151 seconds, and with 90 kB from each it stopped after 360 with its message.
 - **Not used:** an image of our own for the jobs (`container:`), because we would have to look after it and the jobs mount disks. The
   [snapshots of Ubuntu](https://snapshot.ubuntu.com) fix the versions and need the network as well.
 

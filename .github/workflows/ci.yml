@@ -173,6 +173,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: desktop
+          cache: true
       - name: What a Linux desktop shows about the app
         run: packaging/linux/check.sh
 
@@ -235,6 +236,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: app
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -293,6 +295,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: app display driver fonts
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -366,6 +369,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: disks
+          cache: true
       # A USB stick has FAT. On some versions of macOS such a disk writes over a file that it should keep,
       # and two of them are hard to tell apart. The tests connect real disks, which needs an administrator
       # on Linux and Windows. The computers of GitHub give both that right.
@@ -409,6 +413,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: driver
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -499,6 +504,7 @@ jobs:
         uses: ./.github/actions/ubuntu-packages
         with:
           lists: bevy driver
+          cache: true
       - name: Toolchain
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
