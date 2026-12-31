@@ -144,50 +144,86 @@ fn above(file: &impl AsFd) -> io::Result<OwnedFd> {
 /// by the system, so each round here needs a new process.
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
+    use std::cell::Cell;
+    use std::path::Path;
+    use std::sync::Arc;
     use std::thread;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use notify::{RecursiveMode, Watcher as _};
 
     use super::*;
     use crate::Environment;
     use crate::ending::Ended;
-    use crate::launch::{spawn, testing};
+    use crate::launch::{Life, spawn, testing};
 
     const ROUNDS: usize = 10;
     const AT_ONCE: usize = 4;
 
+    /// Runs a round in a process of its own, and returns all that it knows when it went wrong.
     #[expect(
         clippy::disallowed_types,
         reason = "a test starts itself a second time"
     )]
+    fn round(me: &Path) -> Result<(), String> {
+        let begun = Instant::now();
+        let output = std::process::Command::new(me)
+            .args(["--exact", "launch::start::unix::tests::one_round"])
+            .args(["--ignored", "--nocapture"])
+            .env("RUST_BACKTRACE", "1")
+            .output()
+            .map_err(|error| format!("the round did not start: {error}"))?;
+        let said = String::from_utf8_lossy(&output.stdout);
+        if output.status.success() && said.contains("1 passed") {
+            return Ok(());
+        }
+        let errors = String::from_utf8_lossy(&output.stderr);
+        let (status, took) = (output.status, begun.elapsed());
+        Err(format!("{status} after {took:?}\n{said}\n{errors}"))
+    }
+
     #[test]
     fn every_program_starts_while_a_watch_on_files_begins() {
         let me = std::env::current_exe().expect("this program");
-        let round = || {
-            let output = std::process::Command::new(&me)
-                .args(["--exact", "launch::start::unix::tests::one_round"])
-                .args(["--ignored", "--nocapture"])
-                .output()
-                .expect("a round");
-            let said = String::from_utf8_lossy(&output.stdout);
-            let is_well = output.status.success() && said.contains("1 passed");
-            if !is_well {
-                let errors = String::from_utf8_lossy(&output.stderr);
-                eprintln!("{}\n{said}\n{errors}", output.status);
-            }
-            is_well
-        };
-        let failed: usize = thread::scope(|scope| {
+        let failed: Vec<String> = thread::scope(|scope| {
             let rounds: Vec<_> = (0..AT_ONCE)
-                .map(|_| scope.spawn(|| (0..ROUNDS).filter(|_| !round()).count()))
+                .map(|_| scope.spawn(|| (0..ROUNDS).filter_map(|_| round(&me).err()).collect()))
                 .collect();
-            rounds
-                .into_iter()
-                .map(|failed| failed.join().unwrap_or(ROUNDS))
-                .sum()
+            let failed = rounds.into_iter().map(|rounds| rounds.join());
+            failed
+                .flat_map(|failed: thread::Result<Vec<_>>| failed.expect("no panic"))
+                .collect()
         });
-        assert_eq!(failed, 0, "of {AT_ONCE} times {ROUNDS} rounds");
+        assert!(
+            failed.is_empty(),
+            "{} of {AT_ONCE} times {ROUNDS} rounds:\n{}",
+            failed.len(),
+            failed.join("\n")
+        );
+    }
+
+    /// Starts a program, and says how far it came when it did not run well.
+    fn start_one(blueprint: &Blueprint, app: &App) -> Result<(), String> {
+        let begun = Instant::now();
+        // A report of the system about a crash has this number.
+        let id = Cell::new(None);
+        let known = |life: &Arc<Life>| {
+            id.set(Some((life.id(), begun.elapsed())));
+            Ok(())
+        };
+        let told = |what: String| {
+            let (now, took) = (std::time::SystemTime::now(), begun.elapsed());
+            format!(
+                "{what}, process and when it was known: {:?}, after {took:?}, at {now:?}",
+                id.get()
+            )
+        };
+        let started = spawn(blueprint, app, Box::new(|| {}), &known)
+            .map_err(|error| told(format!("no start: {error:?} ({error})")))?;
+        match started.life.wait(Duration::from_secs(60)) {
+            Some(Ended::Code(0)) => Ok(()),
+            ended => Err(told(format!("{ended:?}, now {:?}", started.life.stage()))),
+        }
     }
 
     /// Starts eight programs from four threads, just after four others began to watch a folder.
@@ -206,7 +242,7 @@ mod tests {
             output: Output::Ignore,
             errors: Output::Ignore,
         };
-        let all_well = thread::scope(|scope| {
+        let failed: Vec<String> = thread::scope(|scope| {
             for _ in 0..AT_ONCE {
                 scope.spawn(|| {
                     let mut watcher = notify::recommended_watcher(|_change| {}).expect("a watcher");
@@ -217,20 +253,15 @@ mod tests {
             }
             let starts: Vec<_> = (0..AT_ONCE)
                 .map(|_| {
-                    scope.spawn(|| {
-                        (0..2).all(|_| {
-                            let started = spawn(&blueprint, &app, Box::new(|| {}), &|_| Ok(()))
-                                .expect("a program");
-                            let ended = started.life.wait(Duration::from_secs(60));
-                            ended == Some(Ended::Code(0))
-                        })
-                    })
+                    let two = || (0..2).filter_map(|_| start_one(&blueprint, &app).err());
+                    scope.spawn(move || two().collect::<Vec<_>>())
                 })
                 .collect();
-            starts
-                .into_iter()
-                .all(|starts| starts.join().is_ok_and(|well| well))
+            let failed = starts.into_iter().map(|starts| starts.join());
+            failed
+                .flat_map(|failed| failed.expect("no panic"))
+                .collect()
         });
-        assert!(all_well, "a program did not run");
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
     }
 }

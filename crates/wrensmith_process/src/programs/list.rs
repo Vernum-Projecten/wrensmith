@@ -485,15 +485,20 @@ mod tests {
     }
 
     /// The next start finds the program in this file, also when the app is killed right now.
+    ///
+    /// The file comes long after a program could have looked, and well before a start stops waiting.
     #[test]
     fn a_program_is_written_down_before_it_runs() {
         let (list, folder) = list().expect("a list");
+        let records = folder.path().join("records");
+        list.notebook()
+            .write_slowly(records.clone(), Duration::from_millis(300));
         let looks = Blueprint {
             program: "/bin/sh".into(),
             arguments: vec![
                 "-c".into(),
                 "grep -q \"\\\"id\\\":$$,\" \"$0\"/*.json".into(),
-                folder.path().join("records").into(),
+                records.into(),
             ],
             environment: [("PATH".into(), "/usr/bin:/bin".into())]
                 .into_iter()
