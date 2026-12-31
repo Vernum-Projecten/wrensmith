@@ -102,11 +102,15 @@ to sign in to GitHub and GitLab.
       `sequencer/todo` for copied commits), `HEAD` stands exactly where the last finished step left it, and
       nothing of the person lies in the files or the index that the step would write over. So nothing is
       guessed there.
-    - It goes on by itself also when the commit is certainly there: made in the app, or by the same author at
-      the same second, and committed in a later second than the one in which Git began with it. A title or an
-      author alone proves nothing, because an AI tool can make several commits in one second with one title.
-      The time of the log of `HEAD` proves nothing either, because `git reset --hard` writes a line there. We
-      used it at first, and the app then passed over a commit without a word.
+    - It passes over a step without a question only when nothing can get lost by that. Either the app ended the
+      step itself, and the log of `HEAD` has its commit with the number of the step. Or each file that the step
+      changes stands in `HEAD` exactly as the step leaves it, so making it again would change nothing. For an
+      undone commit Git itself writes its number into the message.
+    - No author, title or time counts. We used the author with the time of the commit, the list and the log. But
+      an AI tool makes several commits in one second with one title, changing a commit gives it a new time,
+      `git reset --hard` writes a line into the log, a FAT disk writes times that are up to two seconds old,
+      and a clock can be wrong. Each of these made the app pass over a commit without a word. So after a
+      commit in a terminal that solves a conflict, the app asks once.
     - **The app never makes a step that no list names.** Git takes a step out of `git-rebase-todo` first and
       adds it to `done` after that, so a kill in between leaves it in neither. The count in `rebase-merge/end`
       tells it. The app stops (`Problem::StepsAreLost`), shows both lists, and offers to leave the rebase, which
@@ -119,8 +123,8 @@ to sign in to GitHub and GitLab.
       and only the end names their commits.
     - In all other cases the app asks whether the step is done (`Problem::IsItDone`). It shows what the step
       does, its commit, its files and the commits since Git looked last. Making it a second time could undo
-      what the person decided, and passing over it could lose it. So there is one more question after a commit
-      in a terminal with a message of its own, and after `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
+      what the person decided, and passing over it could lose it. So there is a question also after
+      `git reset --hard` in a conflict of a rebase. The question comes only when Git can go on after it.
     - **Nothing is lost without a word.** At the end of a rebase the app looks whether the history leads to a
       copy of each commit that the branch had. It names every other one (`WentOn::ToTheEnd`), also a commit
       that joined two branches when the rebase keeps branches. It says "you removed this" only when a list

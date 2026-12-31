@@ -5,7 +5,6 @@
 //! `ended.rs` really kills it, and cannot aim between two lists.
 
 use std::fs;
-use std::time::{Duration, SystemTime};
 
 use wrensmith_git::{Leaving, Problem, StepDoes, StepIs, WentOn, WhyLeftOut};
 
@@ -371,32 +370,6 @@ fn leaving_stands_in_the_log() -> Answer {
         log.lines().next().is_some_and(|line| line.ends_with(&last)),
         "{log}"
     );
-    Ok(())
-}
-
-/// The log of `HEAD` is newer than the list also after `git reset --hard`, so its time proves nothing.
-#[test]
-fn a_copy_of_the_same_second_is_asked_about() -> Answer {
-    for is_later in [true, false] {
-        let app = App::new()?;
-        let game = app.game()?;
-        three_to_pick(&game)?;
-        game.write("src/main.rs", "both\n")?;
-        game.git(&["add", "--all"])?;
-        game.git(&["-c", "core.editor=true", "commit", "--quiet"])?;
-        let made: u64 = game.git(&["log", "-1", "--format=%ct"])?.parse()?;
-        let began = if is_later { made - 1 } else { made };
-        let list = fs::File::options()
-            .append(true)
-            .open(game.folder.join(".git/sequencer/todo"))?;
-        list.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(began))?;
-        let repository = game.open()?;
-        if is_later {
-            assert_eq!(missed(&go_on(&repository)?)?, [""; 0]);
-        } else {
-            assert_eq!(question(&repository)?.title, "One");
-        }
-    }
     Ok(())
 }
 

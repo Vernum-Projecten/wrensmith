@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
 use std::fs;
-use std::time::{Duration, UNIX_EPOCH};
 
 use wrensmith_process::Word;
 use wrensmith_project::Foreign;
@@ -27,8 +27,6 @@ pub(super) const MADE: &str = "rebase-merge/rewritten-list";
 const STOPPED: &str = "rebase-merge/stopped-sha";
 /// It is there when the commit was made, and the rebase stopped for the person to change it.
 const TO_CHANGE: &str = "rebase-merge/amend";
-/// Linux gives a file the time of its last tick, which is some milliseconds old.
-const TICK: Duration = Duration::from_millis(20);
 /// Every command of these lists. <https://git-scm.com/docs/git-rebase#INTERACTIVE_MODE>
 const COMMANDS: [&str; 26] = [
     "pick",
@@ -112,6 +110,11 @@ impl Step {
     /// Says whether the commit becomes one with the one before it.
     pub(super) fn joins(&self) -> bool {
         matches!(self.what.as_str(), "fixup" | "f" | "squash" | "s")
+    }
+
+    /// Says whether the person writes another message in it.
+    fn edits_the_message(&self) -> bool {
+        matches!(self.what.as_str(), "reword" | "r")
     }
 
     /// Says whether it joins two branches.
@@ -339,38 +342,73 @@ fn pick(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Result<How, 
     let (Some(since), Some(whole)) = (since, whole(repository, step, watch)?) else {
         return Ok(How::Unsure);
     };
-    let range = Word::name(&Foreign::<String>::from(format!("{since}..HEAD")))?;
-    let found = about(repository, looking().fixed(MOST).word(range), watch)?;
-    // The app names the commit in the log of `HEAD` when it ends such a step.
-    let ours = commits_of_the_app(repository, &whole, watch)?;
-    if found.iter().any(|found| ours.contains(&found.commit)) {
-        return Ok(How::Done);
-    }
+    let found = commits_since(repository, &since, watch)?;
     if step.undoes() {
         let is_named = |found: &About| names_as_undone(&found.message, whole.as_str());
-        let is_done = found.iter().any(is_named);
-        return Ok(if is_done { How::Done } else { How::Unsure });
+        if found.iter().any(is_named) {
+            return Ok(How::Done);
+        }
     }
-    let Some(wanted) = about_one(repository, &whole, watch)? else {
-        return Ok(How::Unsure);
-    };
-    let mut copies = found.iter().filter(|found| found.author == wanted.author);
-    // The one before can have the same author and second. That copy is older than the list, which Git writes
-    // when it begins with a step.
-    let list = second_of_the_list(repository);
-    let is_done = copies.any(|copy| list.is_some_and(|list| copy.made > list));
-    Ok(if is_done { How::Done } else { How::Unsure })
+    if is_there(repository, step, &whole, &found, watch)? {
+        Ok(How::Done)
+    } else {
+        Ok(How::Unsure)
+    }
 }
 
-/// Returns the last second in which Git can have begun with the present step.
+/// Says whether the history has this step for certain.
 ///
-/// A commit of a later second is certainly newer. Within one second nothing tells it. The time of the log of
-/// `HEAD` does not, because `git reset --hard` writes a line there too.
-fn second_of_the_list(repository: &Repository) -> Option<u64> {
-    let list = repository.inside().join(PICKS).metadata().ok()?;
-    let latest = list.modified().ok()? + TICK;
-    let since = latest.duration_since(UNIX_EPOCH).ok()?;
-    Some(since.as_secs())
+/// `found` are the commits since Git was certainly not there yet. An author, a title or a time proves nothing:
+/// an AI tool makes several commits in one second, and changing one gives it a new time. Two things do:
+///
+/// - The app ended the step itself, and wrote its commit into the log of `HEAD`.
+/// - Each file that the commit changes stands in `HEAD` as the commit left it. Making the step once more would
+///   change nothing then, so nothing can get lost.
+fn is_there(
+    repository: &Repository,
+    step: &Step,
+    whole: &CommitId,
+    found: &[About],
+    watch: &Watch<'_>,
+) -> Result<bool, GitError> {
+    let ours = commits_of_the_app(repository, whole, watch)?;
+    if found.iter().any(|found| ours.contains(&found.commit)) {
+        return Ok(true);
+    }
+    // These two change a message too, and a step that undoes leaves other files.
+    if step.undoes() || step.joins() || step.edits_the_message() {
+        return Ok(false);
+    }
+    // A commit in its right place stays as it is.
+    if repository.last(watch)?.as_ref() == Some(whole) {
+        return Ok(true);
+    }
+    let paths = |order: Order| {
+        let answer = repository.ask(order, watch)?;
+        let paths = answer
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty());
+        Ok::<BTreeSet<Vec<u8>>, GitError>(paths.map(<[u8]>::to_vec).collect())
+    };
+    // For a commit that joins two branches Git lists nothing here.
+    let changes = paths(
+        files_between()
+            .fixed("--root")
+            .fixed("--no-commit-id")
+            .word(whole.word()),
+    )?;
+    if changes.is_empty() {
+        return Ok(false);
+    }
+    let differ = paths(files_between().word(whole.word()).fixed("HEAD"))?;
+    Ok(changes.is_disjoint(&differ))
+}
+
+/// Names files with an old and a new name both, whatever the settings say.
+///
+/// <https://git-scm.com/docs/git-diff-tree>
+fn files_between() -> Order {
+    Order::look(&["diff-tree", "-r", "-z", "--name-only", "--no-renames"])
 }
 
 /// A rebase notes what it made of each commit that it is done with.
@@ -385,12 +423,12 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
     {
         return Ok(How::Done);
     }
-    let is_fixup = match step.what.as_str() {
+    match step.what.as_str() {
         // These change no file, and twice is the same as once.
         "label" | "l" | "reset" | "t" | "update-ref" | "u" => return Ok(How::Open),
         "exec" | "x" | "break" | "b" | "noop" | "drop" | "d" => return Ok(How::Done),
-        _ => step.joins(),
-    };
+        _ => {}
+    }
     let made_of = text(repository, MADE).unwrap_or_default();
     let pairs: Vec<(&str, &str)> = made_of
         .lines()
@@ -408,18 +446,19 @@ fn in_a_rebase(repository: &Repository, step: &Step, watch: &Watch<'_>) -> Resul
     }
     let last = repository.last(watch)?;
     // Only then nothing came since the last step that is done, neither from Git nor from a person.
-    let is_before = last.as_ref() != Some(&whole) && last == last_of_the_rebase(repository, watch)?;
-    if is_before {
+    if last.as_ref() != Some(&whole) && last == last_of_the_rebase(repository, watch)? {
         // After a stop it can be the wish of the person that nothing is left of it.
         return Ok(if has(STOPPED) { How::Unsure } else { How::Open });
     }
-    let (Some(last), Some(wanted)) = (last, about_one(repository, &whole, watch)?) else {
-        return Ok(How::Unsure);
+    let found = match last_of_the_rebase(repository, watch)? {
+        Some(since) => commits_since(repository, &since, watch)?,
+        None => Vec::new(),
     };
-    // The last commit comes from no step before this one.
-    let is_copy = about_one(repository, &last, watch)?
-        .is_some_and(|last| !is_fixup && last.author == wanted.author);
-    Ok(if is_copy { How::Done } else { How::Unsure })
+    if is_there(repository, step, &whole, &found, watch)? {
+        Ok(How::Done)
+    } else {
+        Ok(How::Unsure)
+    }
 }
 
 /// Returns the last commit that Git knows of in this rebase.
@@ -451,13 +490,21 @@ fn since(repository: &Repository, watch: &Watch<'_>) -> Result<Vec<NamedCommit>,
     let Some(from) = from else {
         return Ok(Vec::new());
     };
-    let range = Word::name(&Foreign::<String>::from(format!("{from}..HEAD")))?;
-    let found = about(repository, looking().fixed(MOST).word(range), watch)?;
+    let found = commits_since(repository, &from, watch)?;
     let named = found.into_iter().map(|about| NamedCommit {
         commit: about.commit,
         title: about.message.lines().next().unwrap_or_default().into(),
     });
     Ok(named.collect())
+}
+
+fn commits_since(
+    repository: &Repository,
+    from: &CommitId,
+    watch: &Watch<'_>,
+) -> Result<Vec<About>, GitError> {
+    let range = Word::name(&Foreign::<String>::from(format!("{from}..HEAD")))?;
+    about(repository, looking().fixed(MOST).word(range), watch)
 }
 
 /// Lists the files that a commit changed.
@@ -480,23 +527,16 @@ fn files_of(
     Ok(names.map(RepoPath::from_git).collect())
 }
 
-/// What tells whether a commit is the copy of another one.
 struct About {
     commit: CommitId,
-    /// The name, the address and the time of the author. A copy keeps them.
-    author: String,
-    /// When it was made, in seconds.
-    made: u64,
     message: String,
 }
 
 impl About {
     fn read(text: &str) -> Option<Self> {
-        let mut parts = text.splitn(4, '\n');
+        let mut parts = text.splitn(2, '\n');
         Some(Self {
             commit: CommitId::read(parts.next()?)?,
-            author: parts.next()?.to_owned(),
-            made: parts.next()?.parse().ok()?,
             message: parts.next()?.to_owned(),
         })
     }
@@ -507,7 +547,7 @@ fn looking() -> Order {
 }
 
 fn about(repository: &Repository, order: Order, watch: &Watch<'_>) -> Result<Vec<About>, GitError> {
-    let order = order.fixed("--format=%H%n%an <%ae> %at%n%ct%n%B");
+    let order = order.fixed("--format=%H%n%B");
     let answer = repository.ask(order, watch)?;
     let answer = String::from_utf8_lossy(&answer);
     Ok(answer.split('\0').filter_map(About::read).collect())

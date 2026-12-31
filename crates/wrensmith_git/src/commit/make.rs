@@ -189,7 +189,8 @@ impl Repository {
         self.person(watch)?;
         self.put_into_index(&entries, None, watch)?;
         let step = match state.going_on {
-            Some(GoingOn::CherryPick) => Some("CHERRY_PICK_HEAD"),
+            // Git writes it at a conflict of a rebase too.
+            Some(GoingOn::CherryPick | GoingOn::Rebase { .. }) => Some("CHERRY_PICK_HEAD"),
             Some(GoingOn::Revert) => Some("REVERT_HEAD"),
             _ => None,
         };
