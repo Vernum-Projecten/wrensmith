@@ -417,6 +417,36 @@ pub(crate) fn lies_on_a_disk(world: &World, disk: &str) -> Answer {
     Ok(std::fs::write(note, serde_json::to_vec(&text)?)?)
 }
 
+/// No step may look for `b/c` below a file, and none may leave the project half done.
+#[test]
+fn a_file_and_a_folder_with_one_name_change_places() -> Answer {
+    for (then, now) in [("b/c", "b"), ("b", "b/c")] {
+        for way in [Way::On, Way::Back] {
+            for at in 0..4 {
+                let world = World::new()?;
+                world.write("a", "then")?;
+                world.write(then, "then")?;
+                world.record()?;
+                let before = world.there()?;
+                let b = world.game().join("b");
+                std::fs::remove_file(&b).or_else(|_| std::fs::remove_dir_all(&b))?;
+                world.write("a", "now")?;
+                world.write(now, "now")?;
+                let after = world.there()?;
+                let has_ended = restore_and_end(world.around(), &format!("changing {at}"))?;
+                let checkpoints = world.open()?;
+                let finished = checkpoints.finish(way, SystemTime::now(), &quiet())?;
+                let goes_back = way == Way::Back && !has_ended;
+                assert!(has_ended || finished.is_some(), "{now} {way:?} {at}");
+                let expected = if goes_back { after } else { before };
+                assert_eq!(world.there()?, expected, "{now} {way:?} {at}");
+                assert_eq!(checkpoints.unfinished(&quiet())?, None);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Nobody can wait for ever for a disk, so the restore ends without it.
 #[test]
 fn a_text_on_a_disk_that_is_not_connected_comes_back_with_it() -> Answer {
