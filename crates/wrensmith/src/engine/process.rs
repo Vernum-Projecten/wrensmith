@@ -37,7 +37,7 @@ const LONGEST_LINE: u64 = 1_000;
 const MOST_LINES: usize = 500;
 
 /// Why no engine came.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub(crate) enum Why {
     /// The app can start nothing. A message says why.
     NoPrograms,

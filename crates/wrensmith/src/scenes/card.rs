@@ -12,6 +12,7 @@ use gpui_kit::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled,
     Window, div, rems,
 };
+use wrensmith_project::trust::TrustEnded;
 
 use super::view::SceneView;
 use super::{reasons, words};
@@ -57,8 +58,20 @@ impl Says {
         }
     }
 
-    fn of(status: Status<'_>, is_live: bool) -> Option<Self> {
+    fn of(status: Status<'_>, gone: Option<TrustEnded>, is_live: bool) -> Option<Self> {
         Some(match status {
+            Status::Opens | Status::Starts { .. } if let Some(why) = gone => match why {
+                // On some systems nobody can tell that it is another folder, so a person can look.
+                TrustEnded::Closed => Self::stands(
+                    Text::new("project.closed"),
+                    Text::new("scene.closed"),
+                    Way::Decide,
+                ),
+                _ => Self {
+                    more: Some(Text::new("scene.away").into()),
+                    ..Self::busy(Text::new("project.away"))
+                },
+            },
             Status::NotTrusted => Self::stands(
                 Text::new("build.title.not_trusted"),
                 Text::new("scene.not_trusted"),
@@ -124,7 +137,8 @@ impl SceneView {
     /// Says why there is no picture, or only an old one, and what a person can do.
     pub(super) fn card(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let status = self.engine.read(cx).status(&self.scene);
-        let says = Says::of(status, self.is_live(cx))?;
+        let gone = self.project.read(cx).gone();
+        let says = Says::of(status, gone, self.is_live(cx))?;
         let spinner = says.is_busy.then(|| Spinner::new().small());
         let more = says.more.map(|more| text("what", more));
         let way = says.way.map(|way| at_start(Self::button(way, cx), cx));

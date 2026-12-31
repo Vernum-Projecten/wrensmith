@@ -91,11 +91,12 @@ fn a_layout_without_a_name_says_that_it_needs_one() {
     cx.quit();
 }
 
-/// A Cargo that builds without an end, and does not stop at the first word.
+/// A Cargo that builds without an end, and does not stop at the first word. It says with a file `ready` beside it
+/// that the word does nothing any more.
 #[cfg(unix)]
 const NEVER_READY: &str = "#!/bin/sh
 case \"$*\" in
-  *build*) trap '' TERM; while :; do /bin/sleep 1; done ;;
+  *build*) trap '' TERM; : > \"$(dirname \"$0\")/ready\"; while :; do /bin/sleep 1; done ;;
   *) echo 'cargo 1.101.0' ;;
 esac
 ";
@@ -106,7 +107,7 @@ esac
 fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
     let (mut cx, drawn) = Drawn::context();
     let cx = &mut cx;
-    let (_desk, window) = building(NEVER_READY, cx);
+    let (desk, window) = building(NEVER_READY, cx);
     let run = ("bar-run", "Run the game");
     let why = "You can run the game when the build is done.";
     assert_says(run, why, window, &drawn, cx);
@@ -114,6 +115,7 @@ fn while_a_build_runs_or_stops_the_reason_is_the_true_one() {
         in_the_list("run the game", window, cx),
         [not_now(run.1, why)]
     );
+    crate::person::wait_so("the script", cx, |_| desk.home().join("ready").exists());
     click("stop", cx);
     let why = "You can run the game when the build has stopped.";
     assert_says(run, why, window, &drawn, cx);

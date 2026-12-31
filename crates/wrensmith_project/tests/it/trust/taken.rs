@@ -136,6 +136,38 @@ fn an_answer_about_a_disk_that_says_little_ends_when_it_was_away() -> Outcome {
     Ok(())
 }
 
+/// The system can give the number of a deleted folder to the next one.
+#[test]
+fn an_answer_about_a_disk_that_says_little_ends_with_its_folder() -> Outcome {
+    let place = Place::new()?;
+    let project = place.file.user_trusts(&doubted(&place)?)?.project;
+    let mark = project.mark_of(&project.root().resolve("")?)?;
+    fs::remove_dir_all(place.game())?;
+    place.write("Cargo.toml", GAME)?;
+    assert_eq!(project.still_holds(), Err(TrustEnded::AnotherFolder));
+    assert_eq!(mark.now(project.root().folder()), FolderNow::Another);
+    assert_eq!(asks(&place.file, &place)?, AskBecause::AnotherProject);
+    Ok(())
+}
+
+/// Between the look at a project and the question somebody can move another one into its place.
+#[test]
+fn a_question_about_two_folders_can_get_no_answer() -> Outcome {
+    let place = Place::new()?;
+    let look = look_at(&place.game())?;
+    fs::rename(place.game(), place.around.path().join("away"))?;
+    place.write("Cargo.toml", GAME)?;
+    for own in [
+        OwnFolders::default(),
+        OwnFolders::default().doubting_disks(),
+    ] {
+        let question = TrustQuestion::about(&look, &own);
+        assert_eq!(question.answer_lasts(), AnswerLasts::Never);
+        assert!(place.file.user_trusts(&question).is_err());
+    }
+    Ok(())
+}
+
 /// Linux can need a moment to learn the UUID of a disk, and the file has the answer all the time.
 #[test]
 fn an_answer_in_the_file_is_not_called_new_on_a_disk_that_says_nothing_yet() -> Outcome {
