@@ -1,0 +1,281 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# What `prove` has to know to try each part of data/bevy/parts.toml. The app never reads it.
+#
+# value: the code that makes the part, when Bevy does not offer a start value to other programs. `world` is the world
+# camera: what `before` asks of the camera, "no-smooth-edges" or "depth". `prove` then tries it with and without
+# without: what Bevy says when nobody did what `before` asks
+# silent: Bevy says nothing then, and this is why nobody can hold `before` against it
+# says: what Bevy always says about a part that works
+# alone: why nothing in Bevy asks for the part before it is there. Without it, `prove` says that its code is missing
+# untried: why nobody tries it, or why nobody tries it with what `before` asks
+
+[part."bevy_camera::visibility::range::VisibilityRange"]
+value = "bevy::camera::visibility::VisibilityRange::abrupt(0.0, 100.0)"
+
+[part."bevy_pbr::ForwardDecal"]
+value = "bevy::pbr::decal::ForwardDecal"
+camera = ["depth"]
+silent = "The picture is wrong, and the log says nothing."
+
+[part."bevy_camera::NoAutoAabb"]
+value = "bevy::camera::visibility::NoAutoAabb"
+
+[part."bevy_light::point_light::PointLightTexture"]
+value = "bevy::light::PointLightTexture { image: picture(world), cubemap_layout: bevy::camera::primitives::CubemapLayout::CrossVertical }"
+
+[part."bevy_light::spot_light::SpotLightTexture"]
+value = "bevy::light::SpotLightTexture { image: picture(world) }"
+
+[part."bevy_light::directional_light::DirectionalLightTexture"]
+value = "bevy::light::DirectionalLightTexture { image: picture(world), tiled: false }"
+
+[part."bevy_light::Atmosphere"]
+value = "bevy::light::Atmosphere::earth(world.resource_mut::<Assets<bevy::light::atmosphere::ScatteringMedium>>().add(bevy::light::atmosphere::ScatteringMedium::default()))"
+
+[part."bevy_light::SunDisk"]
+value = "bevy::light::SunDisk::default()"
+
+[part."bevy_light::AtmosphereEnvironmentMapLight"]
+value = "bevy::light::AtmosphereEnvironmentMapLight::default()"
+
+[part."bevy_post_process::LensDistortion"]
+value = "bevy::post_process::effect_stack::LensDistortion::default()"
+
+[part."bevy_pbr::AtmosphereSettings"]
+value = "bevy::pbr::AtmosphereSettings::default()"
+
+[part."bevy_core_pipeline::OrderIndependentTransparencySettings"]
+value = "bevy::core_pipeline::oit::OrderIndependentTransparencySettings::default()"
+camera = ["no-smooth-edges"]
+without = "MSAA is not supported when using OrderIndependentTransparency"
+
+[part."bevy_anti_alias::taa::TemporalAntiAliasing"]
+camera = ["no-smooth-edges"]
+without = "Temporal anti-aliasing requires MSAA to be disabled"
+
+[part."bevy_pbr::ssao::ScreenSpaceAmbientOcclusion"]
+camera = ["no-smooth-edges"]
+without = "SSAO is being used which requires Msaa::Off"
+
+[part."bevy_render::occlusion_culling::OcclusionCulling"]
+camera = ["depth"]
+without = "TBD"
+
+[part."bevy_pbr::lightmap::Lightmap"]
+without = "Quitting the application due to Validation RenderError"
+untried = "it needs a file with baked light"
+
+[part."bevy_light::probe::IrradianceVolume"]
+without = "it still waits for its shaders"
+untried = "it needs a file with baked light"
+
+[part."bevy_audio::AudioPlayer"]
+value = "bevy::audio::AudioPlayer::<bevy::audio::AudioSource>(world.resource_mut::<Assets<bevy::audio::AudioSource>>().add(bevy::audio::AudioSource { bytes: SOUND.into() }))"
+
+[part."bevy_text::Underline"]
+value = "bevy::text::Underline"
+
+[part."bevy_text::Strikethrough"]
+value = "bevy::text::Strikethrough"
+
+[part."bevy_ui::ui_node::UiTargetCamera"]
+value = "bevy::ui::UiTargetCamera(view(world))"
+
+[part."bevy_ui::widget::viewport::ViewportNode"]
+value = "bevy::ui::widget::ViewportNode::new(view(world))"
+
+[part."bevy_ui_render::MaterialNode"]
+value = "bevy::ui_render::prelude::MaterialNode(world.resource_mut::<Assets<OwnShader>>().add(OwnShader {}))"
+
+[part."bevy_ui::experimental::ghost_hierarchy::GhostNode"]
+value = "bevy::ui::experimental::GhostNode"
+
+[part."bevy_a11y::AccessibilityNode"]
+value = "bevy::a11y::AccessibilityNode::default()"
+
+[part."bevy_ui_widgets::button::Button"]
+value = "bevy::ui_widgets::Button"
+
+[part."bevy_ui_widgets::button::ActivateOnPress"]
+value = "bevy::ui_widgets::ActivateOnPress"
+
+[part."bevy_ui_widgets::checkbox::Checkbox"]
+value = "bevy::ui_widgets::Checkbox"
+
+[part."bevy_ui_widgets::radio::RadioButton"]
+value = "bevy::ui_widgets::RadioButton"
+
+[part."bevy_ui_widgets::radio::RadioGroup"]
+value = "bevy::ui_widgets::RadioGroup"
+
+[part."bevy_ui_widgets::slider::Slider"]
+value = "bevy::ui_widgets::Slider::default()"
+
+[part."bevy_ui_widgets::slider::SliderStep"]
+value = "bevy::ui_widgets::SliderStep::default()"
+
+[part."bevy_ui_widgets::slider::SliderThumb"]
+value = "bevy::ui_widgets::SliderThumb"
+
+[part."bevy_ui_widgets::text_input::TextInput"]
+value = "bevy::ui_widgets::TextInput"
+
+[part."bevy_ui_widgets::text_input::SelectAllOnFocus"]
+value = "bevy::ui_widgets::SelectAllOnFocus"
+
+[part."bevy_ui_widgets::scrollbar::Scrollbar"]
+value = "bevy::ui_widgets::Scrollbar::new(view(world), bevy::ui_widgets::ControlOrientation::Vertical, 8.0)"
+
+[part."bevy_ui_widgets::scrollbar::ScrollbarThumb"]
+value = "bevy::ui_widgets::ScrollbarThumb::default()"
+
+[part."bevy_ui_widgets::scrollarea::ScrollArea"]
+value = "bevy::ui_widgets::ScrollArea"
+
+[part."bevy_ui_widgets::list::ListItem"]
+value = "bevy::ui_widgets::ListItem"
+
+[part."bevy_ui_widgets::menu::MenuButton"]
+value = "bevy::ui_widgets::MenuButton"
+
+[part."bevy_ui_widgets::menu::MenuPopup"]
+value = "bevy::ui_widgets::MenuPopup::default()"
+
+[part."bevy_ui_widgets::menu::MenuItem"]
+value = "bevy::ui_widgets::MenuItem"
+
+[part."bevy_ui_widgets::popover::Popover"]
+value = "bevy::ui_widgets::popover::Popover::default()"
+
+[part."bevy_ui_widgets::dialog::Dialog"]
+value = "bevy::ui_widgets::Dialog"
+
+[part."bevy_ui_widgets::dialog::DialogDragHandle"]
+value = "bevy::ui_widgets::DialogDragHandle"
+
+[part."bevy_ui_widgets::modal::ModalDialog"]
+value = "bevy::ui_widgets::ModalDialog"
+
+[part."bevy_ui_widgets::modal::ModalDialogBarrier"]
+value = "bevy::ui_widgets::ModalDialogBarrier"
+
+[part."bevy_ui_widgets::ListBox"]
+value = "bevy::ui_widgets::ListBox"
+
+[part."bevy_ui::Selectable"]
+value = "bevy::ui::Selectable"
+
+[part."bevy_text::TextCursorStyle"]
+value = "bevy::text::TextCursorStyle::default()"
+
+[part."bevy_picking::mesh_picking::ray_cast::SimplifiedMesh"]
+value = "bevy::picking::mesh_picking::ray_cast::SimplifiedMesh(world.resource_mut::<Assets<Mesh>>().add(Cuboid::default()))"
+
+[part."bevy_state::DespawnOnExit"]
+value = "DespawnOnExit(PartOfTheGame::Plays)"
+
+[part."bevy_state::DespawnOnEnter"]
+value = "DespawnOnEnter(PartOfTheGame::Menu)"
+
+[part."bevy_state::DisableOnExit"]
+value = "DisableOnExit(PartOfTheGame::Plays)"
+
+[part."bevy_state::DisableOnEnter"]
+value = "DisableOnEnter(PartOfTheGame::Menu)"
+
+[part."bevy_state::EnableOnExit"]
+value = "EnableOnExit(PartOfTheGame::Plays)"
+
+[part."bevy_state::EnableOnEnter"]
+value = "EnableOnEnter(PartOfTheGame::Menu)"
+
+[part."bevy_ui_render::debug_overlay::UiDebugOptions"]
+value = "bevy::ui_render::UiDebugOptions::default()"
+
+[part."bevy_text::RemSize"]
+value = "bevy::text::RemSize::default()"
+
+[part."bevy_winit::WinitSettings"]
+value = "bevy::winit::WinitSettings::default()"
+
+[part."bevy_gltf::DefaultGltfImageSampler"]
+untried = "Bevy makes it from the settings of its plugin, and nobody else can"
+
+[part."bevy_camera_controller::PanOrbitCamera"]
+value = "bevy::camera_controller::pan_orbit_camera::controller::component::PanOrbitCamera::default()"
+
+[part."bevy_camera_controller::FreeCamera"]
+value = "bevy::camera_controller::free_camera::FreeCamera::default()"
+
+[part."bevy_camera_controller::PanCamera"]
+value = "bevy::camera_controller::pan_camera::PanCamera::default()"
+
+[part."bevy_camera_controller::AnchorIndicator"]
+value = "bevy::camera_controller::pan_orbit_camera::extensions::anchor_indicator::AnchorIndicator::default()"
+
+[part."bevy_camera_controller::IndependentSkybox"]
+value = "bevy::camera_controller::pan_orbit_camera::extensions::independent_skybox::IndependentSkybox::default()"
+
+[part."bevy_camera_controller::LookTo"]
+value = "bevy::camera_controller::pan_orbit_camera::extensions::look_to::LookTo::default()"
+
+[part."bevy_camera_controller::DollyZoom"]
+value = "bevy::camera_controller::pan_orbit_camera::extensions::dolly_zoom::DollyZoom::default()"
+
+[part."bevy_camera_controller::FreeCameraState"]
+value = "bevy::camera_controller::free_camera::FreeCameraState::default()"
+
+[part."bevy_dev_tools::RenderDebugOverlayKeybindings"]
+value = "bevy::dev_tools::render_debug::RenderDebugOverlayKeybindings::default()"
+
+[part."bevy_dev_tools::DebugPickingMode"]
+value = "bevy::dev_tools::picking_debug::DebugPickingMode::default()"
+
+[part."bevy_dev_tools::DiagnosticsOverlay"]
+value = "bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlay::default()"
+
+[part."bevy_dev_tools::DiagnosticsOverlayStyle"]
+value = "bevy::dev_tools::diagnostics_overlay::DiagnosticsOverlayStyle::default()"
+
+[part."bevy_dev_tools::CameraMovement"]
+value = "bevy::dev_tools::CameraMovement { translation: Vec3::ZERO, rotation: Quat::IDENTITY }"
+
+[part."bevy_anti_alias::Dlss"]
+untried = "it cannot be built without the SDK of NVIDIA"
+
+[part."bevy_anti_alias::DlssProjectId"]
+untried = "it cannot be built without the SDK of NVIDIA"
+
+[part."bevy_pbr::meshlet::MeshletMesh3d"]
+without = "MeshletPlugin can't be used with MSAA"
+untried = "it needs a model that was turned into this kind of shape"
+
+[part."bevy_ui::auto_directional_navigation::AutoDirectionalNavigation"]
+silent = "The keys do nothing, and the log says nothing."
+
+[part."bevy_ui::accessibility::AccessibleLabel"]
+alone = "Bevy does its work in the moment it is added."
+
+[part."bevy_input_focus::autofocus::AutoFocus"]
+alone = "Bevy does its work in the moment it is added."
+
+[part."bevy_window::cursor::CursorIcon"]
+alone = "The part of Bevy for real windows reads it, and `prove` opens none."
+
+[part."bevy_dev_tools::infinite_grid::InfiniteGrid"]
+alone = "The plugin draws it by its settings and by what is visible."
+
+[part."bevy_solari::realtime::SolariLighting"]
+without = "TBD"
+untried = "it needs shapes that are made for rays"
+
+[part."bevy_picking::mesh_picking::MeshPickingCamera"]
+silent = "Clicks count for every camera then, and the log says nothing."
+
+[part."bevy_sprite::picking_backend::SpritePickingCamera"]
+silent = "Clicks count for every camera then, and the log says nothing."
+
+[part."bevy_ui::picking_backend::UiPickingCamera"]
+silent = "Clicks count for every camera then, and the log says nothing."

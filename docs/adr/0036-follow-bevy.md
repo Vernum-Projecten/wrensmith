@@ -48,15 +48,21 @@ found this about Bevy 0.20.1:
      when a feature or `runs_on` is missing, and when nothing says why a feature is there. For a few parts the
      source does not show it, because they are there without the feature and then do nothing. They stand in
      `does_nothing`, with the feature.
-   - `prove` builds a program with each line of code exactly as a person gets it. Then it starts a small game for
-     each part that can be added, without a window, with the first values of Bevy. It fails when the game ends,
-     when Bevy writes an error, and when nothing in Bevy knows the part, because then a line is missing.
-     `before` can give the reason, or a graphics card that the computer lacks. A few parts work without anything that
-     knows them, and `alone` says why. A reason that is no longer true fails too.
+   - `prove` builds a program with each line of code exactly as a person gets it, so a plugin that Bevy does not have
+     stops it. Then it starts a small game for each part that a person can add, without a window. There are three
+     answers: fine, wrong, or not tried with the reason. A part is only fine when it is still there after 30 pictures,
+     the game ends by its own word, and the log has no warning or error that the same game without the part does not
+     have. `tools/bevy-values/prove.toml` has what it needs for that: a value where Bevy has none for other programs,
+     what Bevy says when nobody did what `before` asks, and why a part is not tried. A reason that is no longer true
+     fails too. Before all that, it starts some games with a mistake, and it has to find each one.
 
-   This cannot see everything. A part that a person adds and that draws the wrong picture passes. What needs a
-   graphics card that the computer lacks is not tried, and `prove` names it. DLSS is never built, because of its
-   SDK. Both programs run when the list or the version of Bevy changes, and not in every pull request.
+   This cannot see everything. A person has to read the source for these: a unit, a `before` or a line of code about
+   which Bevy says nothing when it is missing, and a picture that is wrong. The tool has every feature on, so only
+   `check` sees that one is missing in `needs`. What needs a graphics card that the computer lacks is not tried. DLSS
+   is never built, because of its SDK. Both programs run when the list or the version of Bevy changes, and not in every
+   pull request.
+   For a part without a start value in Bevy, the list says which values the person gives (`choose`) and what the
+   app fills in (`start`), and `check` fails when a value has neither.
 8. **Code gets help, no promise.** The app shows the text of Bevy's guide beside each place, and
    the names it can change safely. The agent can do the rest, and the build and the pictures
    show the result.

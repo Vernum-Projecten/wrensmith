@@ -62,7 +62,6 @@ features = [
     "bevy_audio",
     "bevy_camera",
     "bevy_camera_controller",
-    "bevy_ci_testing",
     "bevy_clipboard",
     "bevy_color",
     "bevy_core_pipeline",

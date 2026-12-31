@@ -3,14 +3,17 @@
 
 //! Starts a small game for each part that a person can add, as they would have it after "Add component".
 //!
-//! Each runs in a program of its own, because Bevy ends the whole program for some mistakes. A part fails when
-//! that game ends early, when Bevy writes an error, or when nothing in Bevy knows the part. A reason for that is
-//! `before` in our list, or a graphics card that `runs_on` asks for and this computer does not have.
+//! Each runs in a program of its own, because Bevy ends the whole program for some mistakes. `verdict` says what
+//! counts as working. What a part needs for that stands in `prove.toml`.
 //!
-//! - `prove` tries all of them.
+//! - `prove` tries all of them, and first some games with a mistake that it has to find.
 //! - `prove <name in Bevy>` runs one and shows what it writes. `ready` behind it gets the camera ready first.
+//! - `prove usual` runs the game without a part. A word for the camera can stand behind it.
 
-use std::any::TypeId;
+mod verdict;
+
+use std::any::{TypeId, type_name};
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::process::{Child, ExitCode, Stdio};
 use std::sync::Mutex;
@@ -24,11 +27,13 @@ use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent, ReflectResource};
 use bevy::log::LogPlugin;
 use bevy::prelude::*;
 use bevy::render::pipelined_rendering::PipelinedRenderingPlugin;
-use bevy::render::render_resource::{PipelineCache, TextureFormat};
+use bevy::render::render_resource::{AsBindGroup, PipelineCache, TextureFormat};
 use bevy::render::renderer::{RenderAdapter, RenderAdapterInfo};
 use bevy::render::{RenderApp, RenderPlugin};
 use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
+
+use verdict::{Became, Expected, LAST_WORD, Run, Said, complaints, has_to_fail, judge};
 
 include!(concat!(env!("OUT_DIR"), "/parts.rs"));
 
@@ -37,14 +42,19 @@ pub struct Tried {
     ty: &'static str,
     group: &'static str,
     place: &'static str,
-    read: &'static str,
-    before: Option<&'static str>,
-    alone: Option<&'static str>,
+    has_before: bool,
+    /// Why nobody tries it, or why nobody tries it with what `before` asks.
+    untried: Option<&'static str>,
+    /// What `before` asks of the camera.
     camera: &'static [&'static str],
+    /// What goes wrong without `before`.
+    without: Option<&'static str>,
+    expected: Expected,
     needed: Option<Needed>,
+    value: Option<fn(&mut World) -> Value>,
+    has_code: bool,
     /// The lines for `main` of the game.
     code: fn(&mut App),
-    has_code: bool,
 }
 
 /// What the graphics card has to have.
@@ -54,33 +64,75 @@ pub struct Needed {
     makers: &'static [&'static str],
 }
 
+/// A part that code of ours made.
+struct Value {
+    ty: TypeId,
+    name: &'static str,
+    add: Box<dyn FnOnce(&mut World, Entity)>,
+}
+
+fn component<T: Component>(value: T) -> Value {
+    Value {
+        ty: TypeId::of::<T>(),
+        name: type_name::<T>(),
+        add: Box::new(|world, place| {
+            world.entity_mut(place).insert(value);
+        }),
+    }
+}
+
+fn resource<T: Resource>(value: T) -> Value {
+    Value {
+        ty: TypeId::of::<T>(),
+        name: type_name::<T>(),
+        add: Box::new(|world, _| world.insert_resource(value)),
+    }
+}
+
 /// So many pictures each game draws when its shaders are ready. Some mistakes only show then.
 const PICTURES: usize = 30;
+/// Shaders that take longer than this never come.
+const SHADERS: Duration = Duration::from_secs(90);
 /// A game that takes longer than this hangs.
 const LONGEST: Duration = Duration::from_mins(3);
 const AT_ONCE: usize = 4;
 /// The word that gets the camera ready first.
 const READY: &str = "ready";
-
-/// How the program for one part says what happened, beside 0 for a good end.
-mod said {
-    pub const NOT_THIS_CARD: u8 = 77;
-    pub const NO_START_VALUE: u8 = 78;
-    pub const NOBODY_KNOWS_IT: u8 = 79;
-    pub const BROUGHT_NOTHING: u8 = 80;
-}
+/// The word for the game without a part.
+const USUAL: &str = "usual";
+/// The shortest sound that there is.
+const SOUND: &[u8] = b"RIFF\x24\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\0\0\0\0";
 
 fn main() -> ExitCode {
-    match env::args().nth(1) {
-        Some(ty) => match PARTS.iter().find(|part| part.ty == ty) {
-            Some(part) => ExitCode::from(run(part, env::args().nth(2).as_deref() == Some(READY))),
+    let mut words = env::args().skip(1);
+    let (first, second) = (words.next(), words.next());
+    let how = match first.as_deref() {
+        None => return all(),
+        Some(USUAL) => {
+            let camera: Vec<&str> = second.iter().map(String::as_str).collect();
+            run(None, &camera)
+        }
+        Some(ty) => match PLANTED
+            .iter()
+            .map(|(it, _)| it)
+            .chain(PARTS)
+            .find(|part| part.ty == ty)
+        {
+            Some(part) => run(
+                Some(part),
+                if second.as_deref() == Some(READY) {
+                    part.camera
+                } else {
+                    &[]
+                },
+            ),
             None => {
                 eprintln!("not in our list: {ty}");
-                ExitCode::from(2)
+                return ExitCode::from(2);
             }
         },
-        None => all(),
-    }
+    };
+    how.map_or_else(|said| ExitCode::from(said as u8), |()| ExitCode::SUCCESS)
 }
 
 /// Returns the usual game without a window.
@@ -109,74 +161,144 @@ fn get_ready(app: &mut App) {
     app.cleanup();
 }
 
-/// Runs the game with one part.
-fn run(part: &Tried, is_camera_ready: bool) -> u8 {
-    if let Some(needed) = &part.needed {
+/// Runs the game, with one part or without any.
+fn run(part: Option<&Tried>, camera: &[&str]) -> Result<(), Said> {
+    if let Some(needed) = part.and_then(|part| part.needed.as_ref()) {
         // Bevy knows the graphics card once a game is ready, and then no code can come any more.
         let mut other = App::new();
         other.add_plugins(game().disable::<LogPlugin>());
         get_ready(&mut other);
         if !has(&other, needed) {
-            return said::NOT_THIS_CARD;
+            return Err(Said::NotThisCard);
         }
     }
     let mut app = App::new();
     app.add_plugins(game());
-    (part.code)(&mut app);
-    app.add_systems(Startup, scene);
-    if is_camera_ready {
-        let camera = part.camera;
-        app.add_systems(
-            PostStartup,
-            move |mut commands: Commands, view: Single<Entity, With<View>>| {
-                let mut view = commands.entity(*view);
-                for need in camera {
-                    match *need {
-                        "no-smooth-edges" => view.insert(Msaa::Off),
-                        "depth" => view.insert(DepthPrepass),
-                        _ => unreachable!("`check` knows the words"),
-                    };
-                }
-            },
-        );
+    // Some parts belong to a shader or a state of the game itself.
+    app.add_plugins(UiMaterialPlugin::<OwnShader>::default());
+    app.init_state::<PartOfTheGame>();
+    if let Some(part) = part {
+        (part.code)(&mut app);
     }
+    app.add_systems(Startup, scene);
     get_ready(&mut app);
-    app.update();
-    app.update();
+    draw(&mut app)?;
+    let view = view(app.world_mut());
+    for need in camera {
+        let mut view = app.world_mut().entity_mut(view);
+        match *need {
+            "no-smooth-edges" => view.insert(Msaa::Off),
+            "depth" => view.insert(DepthPrepass),
+            _ => unreachable!("`build.rs` knows the words"),
+        };
+    }
+    draw(&mut app)?;
+    let added = part.map(|part| add(part, &mut app)).transpose()?;
+    let mut drawn = 0;
+    let begun = Instant::now();
+    while drawn < PICTURES {
+        draw(&mut app)?;
+        drawn = if has_all_shaders(&app) { drawn + 1 } else { 0 };
+        if drawn == 0 && begun.elapsed() > SHADERS {
+            return Err(Said::StillWaits);
+        }
+    }
+    if added
+        .as_ref()
+        .is_some_and(|added| !added.is_there(app.world()))
+    {
+        return Err(Said::TakenAway);
+    }
+    println!("{LAST_WORD}");
+    match added {
+        Some(added) if !added.is_known => Err(Said::NobodyKnowsIt),
+        _ => Ok(()),
+    }
+}
 
+/// Draws one picture, and hears when something wants to end the game.
+fn draw(app: &mut App) -> Result<(), Said> {
+    app.update();
+    app.should_exit().map_or(Ok(()), |_| Err(Said::WantsToEnd))
+}
+
+/// A part that is in the game now.
+struct Added {
+    ty: TypeId,
+    /// The thing that has it, or nothing for a part of the whole scene.
+    place: Option<Entity>,
+    /// Whether something in Bevy asked for it before.
+    is_known: bool,
+}
+
+impl Added {
+    fn is_there(&self, world: &World) -> bool {
+        let Some(id) = world.components().get_id(self.ty) else {
+            return false;
+        };
+        match self.place {
+            Some(place) => world.get_entity(place).is_ok_and(|it| it.contains_id(id)),
+            None => world.contains_resource_by_id(id),
+        }
+    }
+}
+
+/// Adds the part as a person would, with the start value of Bevy or with ours.
+fn add(part: &Tried, app: &mut App) -> Result<Added, Said> {
+    let is_of_the_scene = part.place == "scene";
+    let place = (!is_of_the_scene).then(|| place_for(part, app));
+    let nowhere = Entity::PLACEHOLDER;
+    let added = |ty, world: &World| Added {
+        ty,
+        place,
+        // A system, an observer or another part asked for it before anybody added one.
+        is_known: world.components().get_id(ty).is_some(),
+    };
+    if let Some(value) = part.value {
+        let value = value(app.world_mut());
+        let short = |name: &str| {
+            let name = name.split('<').next().unwrap_or(name);
+            name.rsplit("::").next().unwrap_or(name).to_owned()
+        };
+        assert_eq!(
+            short(value.name),
+            short(part.ty),
+            "prove.toml has a value of another type"
+        );
+        let added = added(value.ty, app.world());
+        if is_of_the_scene && part.has_code && !added.is_there(app.world()) {
+            return Err(Said::BroughtNothing);
+        }
+        (value.add)(app.world_mut(), place.unwrap_or(nowhere));
+        return Ok(added);
+    }
     let registry = app.world().resource::<AppTypeRegistry>().clone();
     let registry = registry.read();
-    let Some(about) = registry.get_with_type_path(part.ty) else {
-        return said::NO_START_VALUE;
-    };
-    let is_known = knows(app.world(), about.type_id());
+    let about = registry
+        .get_with_type_path(part.ty)
+        .ok_or(Said::NotRegistered)?;
+    let added = added(about.type_id(), app.world());
     if about.data::<ReflectResource>().is_some() {
         // The code or Bevy itself puts it there.
-        let id = app.world().components().get_id(about.type_id());
-        if !id.is_some_and(|id| app.world().contains_resource_by_id(id)) {
-            return said::BROUGHT_NOTHING;
-        }
-    } else if let (Some(component), Some(start)) = (
+        return if added.is_there(app.world()) {
+            Ok(added)
+        } else {
+            Err(Said::BroughtNothing)
+        };
+    }
+    let (Some(component), Some(start)) = (
         about.data::<ReflectComponent>(),
         about.data::<ReflectDefault>(),
-    ) {
-        let start = start.default();
-        let place = place_for(part, &mut app);
-        let mut place = app.world_mut().entity_mut(place);
-        // The camera of the scene has some of them already, and then the pictures try that one.
-        if !component.contains(&place) {
-            component.insert(&mut place, &*start, &registry);
-        }
-    } else {
-        return said::NO_START_VALUE;
+    ) else {
+        return Err(Said::NoStartValue);
+    };
+    let start = start.default();
+    let mut place = app.world_mut().entity_mut(place.unwrap_or(nowhere));
+    // The camera of the scene has some of them already, and then the pictures try that one.
+    if !component.contains(&place) {
+        component.insert(&mut place, &*start, &registry);
     }
-    drop(registry);
-    let mut drawn = 0;
-    while drawn < PICTURES {
-        app.update();
-        drawn = if has_all_shaders(&app) { drawn + 1 } else { 0 };
-    }
-    if is_known { 0 } else { said::NOBODY_KNOWS_IT }
+    Ok(added)
 }
 
 /// Says whether Bevy waits for no shader. A thing is not drawn before that, and then nothing says what is wrong.
@@ -186,10 +308,28 @@ fn has_all_shaders(app: &App) -> bool {
     shaders.waiting_pipelines().next().is_none()
 }
 
-/// Says whether a system, an observer or another part asked for it before anybody added one.
-fn knows(world: &World, ty: TypeId) -> bool {
-    let components = world.components();
-    components.get_id(ty).is_some()
+/// A state of the game, for the parts that come and go with it.
+#[derive(States, Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+enum PartOfTheGame {
+    Menu,
+    #[default]
+    Plays,
+}
+
+/// A shader of the game, for the part that shows one in a menu.
+#[derive(AsBindGroup, Asset, Clone, Debug, TypePath)]
+struct OwnShader {}
+
+impl UiMaterial for OwnShader {}
+
+fn picture(world: &mut World) -> Handle<Image> {
+    world.resource_mut::<Assets<Image>>().add(Image::default())
+}
+
+/// Returns the camera of the scene.
+fn view(world: &mut World) -> Entity {
+    let mut views = world.query_filtered::<Entity, With<View>>();
+    views.single(world).expect("the scene has one camera")
 }
 
 #[derive(Component)]
@@ -225,7 +365,7 @@ fn place_for(part: &Tried, app: &mut App) -> Entity {
     let world = app.world_mut();
     let is_for_a_camera = ["camera", "effects"].contains(&part.group) || part.ty.contains("Camera");
     if is_for_a_camera {
-        world.query_filtered::<Entity, With<View>>().single(world)
+        Ok(view(world))
     } else if ["look", "place", "tests"].contains(&part.group) {
         world.query_filtered::<Entity, With<Thing>>().single(world)
     } else {
@@ -253,17 +393,106 @@ fn has(app: &App, needed: &Needed) -> bool {
         && (needed.makers.is_empty() || needed.makers.contains(&maker))
 }
 
-/// What became of a part.
-enum Became {
-    Fine,
-    Wrong(String),
-    /// It needs something that this run does not have.
-    NotTried(&'static str),
+/// A part that every planted game has.
+#[derive(Component)]
+struct Planted;
+
+const fn planted(ty: &'static str, code: fn(&mut App)) -> Tried {
+    Tried {
+        ty,
+        group: "place",
+        place: "add",
+        has_before: false,
+        untried: None,
+        camera: &[],
+        without: None,
+        expected: Expected {
+            alone: None,
+            says: None,
+        },
+        needed: None,
+        value: Some(|_| component(Planted)),
+        has_code: true,
+        code,
+    }
 }
 
-/// Tries every part that a person can add by itself, and what comes with code.
+/// Games with a mistake, and what `prove` has to say about each. Otherwise its answers mean nothing.
+static PLANTED: &[(Tried, &str)] = &[
+    (
+        planted("planted::ends::Planted", |app| {
+            app.add_systems(
+                Update,
+                |mut ends: MessageWriter<AppExit>, _: Single<&Planted>| {
+                    ends.write(AppExit::error());
+                },
+            );
+        }),
+        "it ends the game",
+    ),
+    (
+        planted("planted::leaves_early::Planted", |app| {
+            app.add_systems(Update, |_: Single<&Planted>| std::process::exit(0));
+        }),
+        "before its last picture",
+    ),
+    (
+        planted("planted::taken_away::Planted", |app| {
+            app.add_systems(
+                Update,
+                |mut commands: Commands, it: Single<Entity, With<Planted>>| {
+                    commands.entity(*it).remove::<Planted>();
+                },
+            );
+        }),
+        "not there any more",
+    ),
+    (
+        planted("planted::warns::Planted", |app| {
+            app.add_systems(Update, |_: Single<&Planted>| warn!("a planted warning"));
+        }),
+        "a planted warning",
+    ),
+    (
+        planted("planted::panics::Planted", |app| {
+            app.add_systems(Update, |_: Single<&Planted>| panic!("planted"));
+        }),
+        "panicked at",
+    ),
+    (
+        planted("planted::nobody_knows_it::Planted", |_| {}),
+        "nothing in Bevy knows it",
+    ),
+];
+
+/// Tries every part that a person can add, each value of the whole scene, and what comes with code.
 fn all() -> ExitCode {
-    let is_tried = |part: &&Tried| part.read == "listed" && (part.place == "add" || part.has_code);
+    let mut usual = BTreeMap::new();
+    let cameras: BTreeSet<&[&str]> = PARTS
+        .iter()
+        .map(|part| part.camera)
+        .chain([&[][..]])
+        .collect();
+    for camera in cameras {
+        let game = in_a_program([USUAL].into_iter().chain(camera.iter().copied()));
+        let game = game.expect("this program starts");
+        let became = judge(&game, &complaints(&game.text), Expected::default());
+        assert_eq!(
+            became,
+            Became::Fine,
+            "the game without a part, camera {camera:?}"
+        );
+        usual.insert(camera, complaints(&game.text));
+    }
+    for (part, finds) in PLANTED {
+        let became = try_it(part, &[], &usual);
+        assert!(
+            matches!(&became, Became::Wrong(why) if why.contains(finds)),
+            "`prove` does not find a planted mistake: {}, {became:?}",
+            part.ty
+        );
+    }
+    let is_tried = |part: &&Tried| ["add", "scene"].contains(&part.place) || part.has_code;
     let parts: Vec<&Tried> = PARTS.iter().filter(is_tried).collect();
     let next = AtomicUsize::new(0);
     let became = Mutex::new(Vec::new());
@@ -271,7 +500,7 @@ fn all() -> ExitCode {
         for _ in 0..AT_ONCE {
             scope.spawn(|| {
                 while let Some(part) = parts.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    let how = try_one(part);
+                    let how = try_one(part, &usual);
                     became.lock().expect("no panic").push((part.ty, how));
                 }
             });
@@ -279,18 +508,24 @@ fn all() -> ExitCode {
     });
     let mut became = became.into_inner().expect("no panic");
     became.sort_by_key(|(ty, _)| *ty);
-    let (mut fine, mut wrong) = (0, 0);
+    let (mut fine, mut wrong, mut not_tried) = (0, 0, 0);
     for (ty, how) in &became {
         match how {
             Became::Fine => fine += 1,
-            Became::NotTried(why) => println!("not tried, {why}: {ty}"),
+            Became::NotTried(why) => {
+                not_tried += 1;
+                println!("not tried, because {why}: {ty}");
+            }
             Became::Wrong(why) => {
                 wrong += 1;
-                eprintln!("{ty}: {why}");
+                eprintln!("wrong, {ty}: {why}");
             }
         }
     }
-    println!("{} parts: {fine} fine, {wrong} wrong", became.len());
+    println!(
+        "{} parts: {fine} fine, {wrong} wrong, {not_tried} not tried",
+        became.len()
+    );
     if wrong == 0 {
         ExitCode::SUCCESS
     } else {
@@ -298,61 +533,44 @@ fn all() -> ExitCode {
     }
 }
 
+/// What each game writes without a part, by its camera.
+type Usual = BTreeMap<&'static [&'static str], BTreeSet<String>>;
+
 /// Tries a part, and what our list says about it. A reason that is no longer true is wrong too.
-fn try_one(part: &Tried) -> Became {
-    if !part.camera.is_empty() {
-        return match (try_it(part, false), try_it(part, true)) {
-            (Became::Wrong(_), end) => end,
-            (Became::Fine, _) => Became::Wrong("it works without what `before` asks".to_owned()),
-            (end, _) => end,
-        };
+fn try_one(part: &Tried, usual: &Usual) -> Became {
+    let not_tried = |why: &str| Became::NotTried(why.to_owned());
+    if let Some(without) = part.without {
+        if let Err(became) = has_to_fail(try_it(part, &[], usual), without) {
+            return became;
+        }
+    } else if let Some(why) = part.untried {
+        return not_tried(why);
     }
-    match (try_it(part, false), part.before) {
-        (Became::Wrong(_), Some(_)) => Became::Fine,
-        (Became::Fine, Some(_)) => Became::Wrong("it works without what `before` asks".to_owned()),
-        (end, _) => end,
+    match part.untried {
+        Some(why) => not_tried(why),
+        None => {
+            debug_assert!(part.has_before || part.camera.is_empty());
+            try_it(part, part.camera, usual)
+        }
     }
 }
 
-fn try_it(part: &Tried, is_camera_ready: bool) -> Became {
-    let (code, text) = match in_a_program(part.ty, is_camera_ready) {
-        Ok(ended) => ended,
-        Err(error) => return Became::Wrong(format!("the program did not run: {error}")),
-    };
-    let errors: Vec<&str> = text
-        .lines()
-        .filter(|line| line.contains("ERROR") || line.contains("panicked"))
-        .collect();
-    let because = match (code.map(u8::try_from), part.alone) {
-        (Some(Ok(said::NOT_THIS_CARD)), _) => {
-            return Became::NotTried("this graphics card cannot show it");
-        }
-        (Some(Ok(said::NO_START_VALUE)), _) => {
-            return Became::NotTried("Bevy has no start value for it");
-        }
-        (Some(Ok(said::BROUGHT_NOTHING)), _) => "nothing puts it there, so its code is missing",
-        (Some(Ok(said::NOBODY_KNOWS_IT)), None) => {
-            "nothing in Bevy knows it, so its code is missing"
-        }
-        (Some(Ok(0)), Some(_)) => "something in Bevy knows it by now, so `alone` is not true",
-        (Some(Ok(0 | said::NOBODY_KNOWS_IT)), _) if errors.is_empty() => return Became::Fine,
-        (Some(Ok(0 | said::NOBODY_KNOWS_IT)), _) => "Bevy writes errors",
-        (None, _) => "the game hangs",
-        (Some(_), _) => "the game ends",
-    };
-    let last = errors.first().copied().unwrap_or_default();
-    Became::Wrong(format!("{because}. {}", last.trim()))
+fn try_it(part: &Tried, camera: &'static [&'static str], usual: &Usual) -> Became {
+    let ready = (!camera.is_empty()).then_some(READY);
+    match in_a_program([part.ty].into_iter().chain(ready)) {
+        Ok(run) => judge(&run, &usual[camera], part.expected),
+        Err(error) => Became::Wrong(format!("the program did not run: {error}")),
+    }
 }
 
-/// Runs this program for one part. Returns its end, or nothing when it hangs, and what it wrote.
+/// Runs this program for one game.
 #[expect(
     clippy::disallowed_types,
     reason = "a tool of its own does not have the crates of the app"
 )]
-fn in_a_program(ty: &str, is_camera_ready: bool) -> std::io::Result<(Option<i32>, String)> {
+fn in_a_program<'a>(words: impl Iterator<Item = &'a str>) -> std::io::Result<Run> {
     let mut child = std::process::Command::new(env::current_exe()?)
-        .arg(ty)
-        .args(is_camera_ready.then_some(READY))
+        .args(words)
         .env("NO_COLOR", "1")
         .env("RUST_BACKTRACE", "0")
         .stdin(Stdio::null())
@@ -364,9 +582,12 @@ fn in_a_program(ty: &str, is_camera_ready: bool) -> std::io::Result<(Option<i32>
     std::thread::scope(|scope| {
         let output = scope.spawn(|| text_of(output));
         let errors = scope.spawn(|| text_of(errors));
-        let ended = wait(&mut child)?;
+        let code = wait(&mut child)?;
         let text = [output, errors].map(|it| it.join().unwrap_or_default());
-        Ok((ended, text.concat()))
+        Ok(Run {
+            code,
+            text: text.join("\n"),
+        })
     })
 }
 

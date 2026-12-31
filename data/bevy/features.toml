@@ -47,3 +47,7 @@ because = "Unpacks the same files as `zstd_rust`, with a library in C."
 [[left_out]]
 features = ["basis-universal", "compressed_image_saver", "compressed_image_saver_universal"]
 because = "Makes and reads small pictures with a library in C++, and adds no part."
+
+[[left_out]]
+features = ["bevy_ci_testing"]
+because = "It takes pictures in the tests of Bevy itself, and adds nothing for a game. With it, the line of code for `CameraMovement` ends the game."

@@ -17,8 +17,8 @@
 #       program with each of them, and starts it. A plugin of `DefaultPlugins` is there already
 # runs_on: a key of `computer`, which says what a computer has to have
 # before: what a person has to do first, and the app cannot. Without it, Bevy stops or draws with errors
-# camera: what `before` asks of the camera, "no-smooth-edges" or "depth". `prove` then tries it with and without
-# alone: why nothing in Bevy asks for the part before it is there. Without it, `prove` says that its code is missing
+# choose: the values that a person has to give before the part is added, because Bevy has no start value for them
+# start: what the app gives the other values then, as Bevy writes it
 # first: the path of a value, our name for it, and its unit. The other values show after
 #        "more", with the name from Bevy.
 #
@@ -700,7 +700,7 @@ parts = [
 # and `drivers` are names that Vulkan tells. Each part that needs one of `features` runs on it.
 [computer.rays]
 features = ["bevy_solari"]
-say = "It needs a graphics card that can follow rays of light, such as an NVIDIA RTX, an AMD RX 6000 or newer, or an Apple M3 or newer."
+say = "It needs a graphics card that can follow rays of light, such as an NVIDIA RTX, an AMD RX 6000 or newer, or an Apple M3 or newer. On Windows and Linux it needs Vulkan. DirectX does not work."
 abilities = [
     "BUFFER_BINDING_ARRAY",
     "EXPERIMENTAL_RAY_QUERY",
@@ -708,6 +708,7 @@ abilities = [
     "SAMPLED_TEXTURE_AND_STORAGE_BUFFER_ARRAY_NON_UNIFORM_INDEXING",
     "TEXTURE_BINDING_ARRAY",
 ]
+ways = ["metal", "vulkan"]
 
 [computer.meshlets]
 features = ["meshlet"]
@@ -735,13 +736,6 @@ drivers = ["NVIDIA"]
 without = "area_light_luts"
 parts = [
     "bevy_light::rect_light::RectLight",
-]
-
-[[does_nothing]]
-without = "bevy_ui_debug"
-parts = [
-    "bevy_ui_render::debug_overlay::UiDebugOptions",
-    "bevy_ui_render::debug_overlay::GlobalUiDebugOptions",
 ]
 
 [[does_nothing]]
@@ -958,7 +952,7 @@ group = "look"
 use = "add"
 
 [part."bevy_mesh::components::MeshTag"]
-name = "Number for a shader"
+name = "Number for your own shader"
 group = "look"
 use = "add"
 first = [
@@ -966,7 +960,7 @@ first = [
 ]
 
 [part."bevy_light::cluster::ClusteredDecal"]
-name = "Sticker on surfaces"
+name = "Decal"
 group = "look"
 use = "add"
 needs = ["pbr_clustered_decals"]
@@ -994,10 +988,11 @@ first = [
 ]
 
 [part."bevy_pbr::ForwardDecal"]
-name = "Sticker on what is behind it"
+name = "Decal with soft edges"
 group = "look"
 use = "add"
 read = "we-list"
+before = "Give each camera that sees it \"Depth for effects\" first, and the decal a `ForwardDecalMaterial` in the code of the game."
 
 [part."bevy_camera::NoAutoAabb"]
 name = "Outer box set by hand"
@@ -1114,6 +1109,10 @@ name = "Picture in the light of a lamp"
 group = "light"
 use = "add"
 needs = ["pbr_light_textures"]
+choose = ["image"]
+start = [
+    ["cubemap_layout", "CrossVertical"],
+]
 first = [
     ["image", "Picture"],
 ]
@@ -1123,6 +1122,7 @@ name = "Picture in the light of a spotlight"
 group = "light"
 use = "add"
 needs = ["pbr_light_textures"]
+choose = ["image"]
 first = [
     ["image", "Picture"],
 ]
@@ -1132,6 +1132,10 @@ name = "Picture in the sunlight"
 group = "light"
 use = "add"
 needs = ["pbr_light_textures"]
+choose = ["image"]
+start = [
+    ["tiled", "false"],
+]
 first = [
     ["image", "Picture"],
     ["tiled", "Repeat"],
@@ -1194,6 +1198,12 @@ name = "Sky of real air"
 group = "light"
 use = "add"
 read = "own"
+start = [
+    ["medium", "ScatteringMedium::default()"],
+    ["inner_radius", "6360000.0"],
+    ["outer_radius", "6460000.0"],
+    ["ground_albedo", "Vec3::splat(0.3)"],
+]
 first = [
     ["medium", "Air"],
     ["inner_radius", "Size of the planet", "m"],
@@ -1217,7 +1227,7 @@ group = "light"
 use = "add"
 read = "own"
 first = [
-    ["intensity", "Strength", "cd/m2"],
+    ["intensity", "Strength"],
     ["size", "Sharpness", "px"],
 ]
 
@@ -1424,7 +1434,6 @@ name = "Soft shadows in corners"
 group = "effects"
 use = "add"
 before = "Switch off \"Smooth edges\" of the camera first."
-camera = ["no-smooth-edges"]
 first = [
     ["quality_level", "Quality"],
     ["radius", "Size", "m"],
@@ -1486,6 +1495,7 @@ first = [
 name = "Smooth edges over time"
 group = "effects"
 use = "add"
+before = "Switch off \"Smooth edges\" of the camera first."
 
 [part."bevy_anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening"]
 name = "Sharper picture"
@@ -1520,7 +1530,7 @@ group = "effects"
 use = "add"
 
 [part."bevy_core_pipeline::prepass::DeferredPrepass"]
-name = "Draw in two steps"
+name = "Deferred rendering"
 group = "effects"
 use = "add"
 
@@ -1529,7 +1539,6 @@ name = "Skip what is hidden"
 group = "effects"
 use = "add"
 before = "Give the camera \"Depth for effects\" first."
-camera = ["depth"]
 
 [part."bevy_core_pipeline::prepass::background_motion_vectors::NoBackgroundMotionVectors"]
 name = "No blur in the background"
@@ -1563,6 +1572,7 @@ name = "Glass behind glass"
 group = "effects"
 use = "add"
 read = "we-list"
+before = "Switch off \"Smooth edges\" of the camera first. Bevy ends the whole game otherwise."
 first = [
     ["fragments_per_pixel_average", "Layers"],
     ["alpha_threshold", "Skips below"],
@@ -1603,6 +1613,7 @@ name = "Sound file"
 group = "sound"
 use = "add"
 read = "we-list"
+choose = ["0"]
 first = [
     ["0", "File"],
 ]
@@ -1928,6 +1939,7 @@ first = [
 name = "Shows on this camera"
 group = "menus"
 use = "add"
+choose = ["0"]
 first = [
     ["0", "Camera"],
 ]
@@ -1941,6 +1953,7 @@ use = "add"
 name = "Camera picture in a menu"
 group = "menus"
 use = "add"
+choose = ["camera"]
 first = [
     ["camera", "Camera"],
 ]
@@ -1983,7 +1996,6 @@ use = "add"
 name = "Name for a screen reader"
 group = "menus"
 use = "add"
-alone = "Bevy does its work in the moment it is added."
 first = [
     ["0", "Name"],
 ]
@@ -2095,6 +2107,11 @@ use = "add"
 name = "Scroll bar"
 group = "controls"
 use = "add"
+choose = ["target"]
+start = [
+    ["orientation", "Vertical"],
+    ["min_thumb_length", "8.0"],
+]
 first = [
     ["target", "Scrolls"],
     ["orientation", "Direction"],
@@ -2210,6 +2227,7 @@ use = "add"
 name = "Place in the Tab order"
 group = "controls"
 use = "add"
+code = ["app.add_plugins(bevy::input_focus::tab_navigation::TabNavigationPlugin);"]
 first = [
     ["0", "Order"],
 ]
@@ -2218,6 +2236,7 @@ first = [
 name = "Group in the Tab order"
 group = "controls"
 use = "add"
+code = ["app.add_plugins(bevy::input_focus::tab_navigation::TabNavigationPlugin);"]
 first = [
     ["order", "Order"],
     ["modal", "Tab stays inside"],
@@ -2227,7 +2246,6 @@ first = [
 name = "Has the focus at the start"
 group = "controls"
 use = "add"
-alone = "Bevy does its work in the moment it is added."
 
 [part."bevy_ui::auto_directional_navigation::AutoDirectionalNavigation"]
 name = "Arrow keys and controller find it"
@@ -2297,7 +2315,7 @@ use = "add"
 read = "own"
 
 [part."bevy_ui_widgets::ListBoxMultiSelect"]
-name = "List to choose more than one from"
+name = "More than one can be chosen"
 group = "controls"
 use = "add"
 read = "own"
@@ -2328,7 +2346,6 @@ first = [
 name = "Shape of the mouse in the window"
 group = "input"
 use = "add"
-alone = "The part of Bevy for real windows reads it, and `prove` opens none."
 first = [
     ["0", "Shape"],
 ]
@@ -2352,16 +2369,19 @@ name = "Only here clicks find shapes"
 group = "input"
 use = "add"
 code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
+before = "Switch on \"Only marked things\" of \"Clicks on shapes\" in the settings of the scene. Without it clicks count for every camera."
 
 [part."bevy_sprite::picking_backend::SpritePickingCamera"]
 name = "Only here clicks find pictures"
 group = "input"
 use = "add"
+before = "Switch on \"Only marked things\" of \"Clicks on pictures\" in the settings of the scene. Without it clicks count for every camera."
 
 [part."bevy_ui::picking_backend::UiPickingCamera"]
 name = "Only here clicks find menus"
 group = "input"
 use = "add"
+before = "Switch on \"Only marked things\" of \"Clicks on menus\" in the settings of the scene. Without it clicks count for every camera."
 
 [part."bevy_picking::mesh_picking::ray_cast::RayCastBackfaces"]
 name = "Clicks find the back too"
@@ -2374,6 +2394,7 @@ name = "Simple shape for clicks"
 group = "input"
 use = "add"
 code = ["app.add_plugins(bevy::picking::mesh_picking::MeshPickingPlugin);"]
+choose = ["0"]
 first = [
     ["0", "Shape"],
 ]
@@ -2723,7 +2744,6 @@ code = ["app.add_plugins(bevy::sprite_render::Wireframe2dPlugin::default());"]
 name = "Show the boxes of a menu"
 group = "tests"
 use = "add"
-needs = ["bevy_ui_debug"]
 first = [
     ["enabled", "On"],
     ["line_width", "Width", "px"],
@@ -2753,7 +2773,6 @@ first = [
 name = "Show the boxes of all menus"
 group = "tests"
 use = "scene"
-needs = ["bevy_ui_debug"]
 first = [
     ["enabled", "On"],
     ["line_width", "Width", "px"],
@@ -3000,6 +3019,7 @@ use = "add"
 needs = ["bevy_solari"]
 code = ["app.add_plugins(bevy::solari::SolariPlugins);"]
 runs_on = "rays"
+before = "Switch off \"Smooth edges\" of the camera, and give it `CameraMainTextureUsages` with `STORAGE_BINDING` in the code of the game. A shape only counts with normals, places for pictures and tangents, and with U32 indices."
 first = [
     ["max_bounces", "How often light bounces"],
     ["restir", "Less noise, more work"],
@@ -3068,6 +3088,7 @@ use = "scene"
 read = "own"
 needs = ["dlss"]
 runs_on = "dlss"
+choose = ["0"]
 first = [
     ["0", "Number"],
 ]
@@ -3076,7 +3097,6 @@ first = [
 name = "Endless grid"
 group = "tests"
 use = "add"
-alone = "The plugin draws it by its settings and by what is visible."
 needs = ["render_dev_tools"]
 code = ["app.add_plugins(bevy::dev_tools::infinite_grid::InfiniteGridPlugin);"]
 
@@ -3177,6 +3197,10 @@ use = "add"
 read = "own"
 needs = ["bevy_dev_tools"]
 code = ["app.add_plugins(bevy::dev_tools::EasyCameraMovementPlugin::default());"]
+start = [
+    ["translation", "Vec3::ZERO"],
+    ["rotation", "Quat::IDENTITY"],
+]
 first = [
     ["translation", "Position", "m"],
     ["rotation", "Rotation", "deg"],

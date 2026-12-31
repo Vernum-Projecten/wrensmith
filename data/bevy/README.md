@@ -26,9 +26,11 @@ cargo run --locked -- compare 0.20.1 0.21.0    # what changed, and what has no r
 2. Run `check`. Give every new part a name and a group in `parts.toml`, or put it in
    `inside_bevy`. Use every new feature in `tools/bevy-values/Cargo.toml`, or give a reason in
    `features.toml`. Run `save` again, because the file marks the parts of our list.
-3. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
+3. Run `cargo run --locked --bin prove`. It starts a small game with each part. What it needs to know stands in
+   `tools/bevy-values/prove.toml`.
+4. Run `compare`. Write a rule for each line until none is left. The guides of Bevy say what a
    change means. They are in the `bevy` package, in `_release-content/migration-guides`.
-4. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
+5. Open the scenes that we keep for tests, made with the old version, and compare the pictures.
 
 ## Rules in `moves`
 

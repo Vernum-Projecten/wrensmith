@@ -926,9 +926,9 @@ window and prints every registered type.
 - 10 of the 271 cannot be changed in place, such as `ChildOf`. A change replaces them.
 - `Camera3d` brings 20 components along and `Camera2d` 17. Two of the 20 and one of the 17 are not readable.
 - `StandardMaterial` has 41 values and is no component. It is an asset.
-- Asked again on 31 December 2026, with 151 of the 177 features of Bevy in place of 77: 363 readable
+- Asked again on 31 December 2026, with 150 of the 177 features of Bevy in place of 77: 363 readable
   components and 49 resources. 219 public components and 302 public resources are not in the list of Bevy. The
-  26 features that are left out have a reason in `data/bevy/features.toml`.
+  27 features that are left out have a reason in `data/bevy/features.toml`.
 - `bevy_feathers` says about itself that it is for "building editors and inspectors", and that it is
   "deliberately not intended for" the interface of a game. Its controls are made with `spawn_scene`, and
   not as components that a person adds. <https://docs.rs/bevy_feathers/0.20.1/bevy_feathers/>

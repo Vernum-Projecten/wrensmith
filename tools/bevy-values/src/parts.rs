@@ -114,33 +114,15 @@ pub struct Part {
     /// What a person has to do before, and the app cannot.
     #[serde(default)]
     pub before: Option<String>,
-    /// What `before` asks of the camera. `prove` tries the part with and without it.
+    /// The values that a person has to give before it is added.
     #[serde(default)]
-    pub camera: Vec<Camera>,
-    /// Why nothing in Bevy asks for it before it is there.
+    pub choose: Vec<String>,
+    /// What the other values get then: path and value, as Bevy writes it.
     #[serde(default)]
-    pub alone: Option<String>,
+    pub start: Vec<(String, String)>,
     /// The values that show first: path, our name and the unit.
     #[serde(default)]
     pub first: Vec<Vec<String>>,
-}
-
-/// Is something that the camera needs before a part works.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "kebab-case")]
-pub enum Camera {
-    NoSmoothEdges,
-    Depth,
-}
-
-impl Camera {
-    /// Returns the words that a person sees for it.
-    const fn name(self) -> &'static str {
-        match self {
-            Self::NoSmoothEdges => "Smooth edges",
-            Self::Depth => "Depth for effects",
-        }
-    }
 }
 
 /// Where a person meets a part.
@@ -239,15 +221,9 @@ impl Parts {
             if part.before.as_deref().is_some_and(|it| !is_text(it)) {
                 out.push(format!("`before` says nothing: {ty}"));
             }
-            if part.alone.as_deref().is_some_and(|it| !is_text(it)) {
-                out.push(format!("`alone` says nothing: {ty}"));
-            }
-            let told = part.before.as_deref().unwrap_or_default();
-            for need in part.camera.iter().filter(|it| !told.contains(it.name())) {
-                out.push(format!("`before` does not name \"{}\": {ty}", need.name()));
-            }
             self.features(ty, part, bevy, &mut out);
             self.runs_on(ty, part, &mut out);
+            given_values(ty, part, bevy, &mut out);
             for field in &part.first {
                 let (2 | 3, Some(path)) = (field.len(), field.first()) else {
                     out.push(format!(
@@ -351,6 +327,35 @@ impl Parts {
     }
 }
 
+/// Holds the values that a person or the app gives against a part without a start value.
+fn given_values(ty: &str, part: &Part, bevy: &Snapshot, out: &mut Vec<String>) {
+    // Every value, and those that Bevy has no start for.
+    let (fields, open): (BTreeSet<&String>, BTreeSet<&String>) =
+        match (bevy.types.get(ty), bevy.unlisted.get(ty)) {
+            (Some(kind), _) => {
+                let open = kind.fields.iter().filter(|(_, it)| it.start.is_none());
+                let open = open.filter(|_| kind.start.is_none());
+                let open = open.map(|(path, _)| path).collect();
+                (kind.fields.keys().collect(), open)
+            }
+            (None, Some(source)) => {
+                let open = source.fields.keys().filter(|_| source.start.is_none());
+                (source.fields.keys().collect(), open.collect())
+            }
+            (None, None) => return,
+        };
+    let paths = part.start.iter().map(|(path, _)| path);
+    let given: BTreeSet<&String> = part.choose.iter().chain(paths).collect();
+    for path in given.difference(&fields) {
+        out.push(format!("no value {path} to give: {ty}"));
+    }
+    if matches!(part.place, Place::Add | Place::Scene) {
+        for path in open.difference(&given) {
+            out.push(format!("nobody gives the value {path}: {ty}"));
+        }
+    }
+}
+
 /// What we know about Bevy beside its types.
 pub struct About {
     /// What the graphics card has to offer, by the key of `computer`.
@@ -364,13 +369,16 @@ mod tests {
 
     /// What is wrong with a lamp that is written like this.
     fn wrong(lines: &str) -> Vec<String> {
-        let bevy: Snapshot = serde_json::from_str(
-            r#"{"bevy": "1", "unlisted": {},
+        wrong_with("", lines)
+    }
+
+    /// The same, for a lamp of which Bevy says this too.
+    fn wrong_with(says: &str, lines: &str) -> Vec<String> {
+        let bevy = r#"{"bevy": "1", "unlisted": {},
                 "features": {"default": ["default", "look"], "look": ["look"],
                              "rays": ["glow", "rays"], "glow": ["glow"]},
-                "types": {"a::Lamp": {"kind": "struct", "role": "component", "needs": ["rays"]}}}"#,
-        )
-        .unwrap();
+                "types": {"a::Lamp": {SAYS "kind": "struct", "role": "component", "needs": ["rays"]}}}"#;
+        let bevy: Snapshot = serde_json::from_str(&bevy.replace("SAYS", says)).unwrap();
         let parts: Parts = toml::from_str(&format!(
             "groups = [[\"light\", \"Light\"]]\ninside_bevy = []\nnot_offered = []\ndoes_nothing = []\n\
              [computer.rays]\nfeatures = [\"rays\"]\nsay = \"It needs rays.\"\nabilities = [\"RAYS\"]\n\
@@ -390,19 +398,23 @@ mod tests {
         assert_eq!(nothing, ["`before` says nothing: a::Lamp"]);
     }
 
+    /// Bevy has no start value for the lamp, so somebody has to give each value.
     #[test]
-    fn what_the_camera_needs_is_told_to_the_person() {
+    fn a_part_without_a_start_value_says_who_gives_its_values() {
         let right = "runs_on = \"rays\"\nneeds = [\"rays\"]\n";
-        let part = |before: &str| {
-            wrong(&format!(
-                "{right}camera = [\"depth\"]\nbefore = \"{before}\""
-            ))
+        let part = |lines: &str| {
+            wrong_with(
+                r#""fields": {"glow": {"type": "f32"}},"#,
+                &format!("{right}{lines}"),
+            )
         };
+        assert_eq!(part(""), ["nobody gives the value glow: a::Lamp"]);
+        assert_eq!(part("choose = [\"glow\"]"), [""; 0]);
+        assert_eq!(part("start = [[\"glow\", \"1.0\"]]"), [""; 0]);
         assert_eq!(
-            part("Do it."),
-            ["`before` does not name \"Depth for effects\": a::Lamp"]
+            part("choose = [\"glow\", \"blue\"]"),
+            ["no value blue to give: a::Lamp"]
         );
-        assert!(part("Add Depth for effects.").is_empty());
     }
 
     #[test]
