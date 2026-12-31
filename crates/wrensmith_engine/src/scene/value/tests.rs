@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use bevy::MinimalPlugins;
 use bevy::app::App;
-use bevy::asset::{AssetApp as _, AssetPlugin, AssetServer, Handle};
+use bevy::asset::{AssetApp as _, AssetPlugin, Handle};
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::reflect::{AppTypeRegistry, ReflectComponent};
@@ -19,6 +19,8 @@ use bevy::reflect::{FromReflect, Reflect};
 use wrensmith_bsn::{Limits, PartKind, read_part};
 
 use super::{Maker, find_type, write};
+use crate::scene::Files;
+use crate::scene::source::{Loader, SourcePlugin};
 
 #[derive(Clone, Component, Debug, PartialEq, Reflect)]
 #[reflect(Component, Default)]
@@ -112,26 +114,30 @@ const STRICT: &str = "wrensmith_engine::scene::value::tests::Strict";
 
 fn app() -> App {
     let mut app = App::new();
-    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Image>()
-        .register_type::<Every>()
-        .register_type::<Strict>()
-        .register_type::<Only>()
-        .register_type::<Deep>()
-        .register_type::<Option<Handle<Image>>>();
+    app.add_plugins((
+        SourcePlugin(Files::default()),
+        MinimalPlugins,
+        AssetPlugin::default(),
+    ))
+    .init_asset::<Image>()
+    .register_type::<Every>()
+    .register_type::<Strict>()
+    .register_type::<Only>()
+    .register_type::<Deep>()
+    .register_type::<Option<Handle<Image>>>();
     app
 }
 
 /// Makes a component from its parts, and returns what did not fit.
 fn make<T: FromReflect>(app: &App, parts: &[&str]) -> (Option<T>, Vec<String>) {
     let registry = app.world().resource::<AppTypeRegistry>().read();
-    let server = app.world().resource::<AssetServer>();
+    let loader = Loader::of(app.world());
     let find = |name: &str| {
         (name == "Door")
             .then_some(Entity::from_raw_u32(7))
             .flatten()
     };
-    let mut maker = Maker::new(&registry, server, &find);
+    let mut maker = Maker::new(&registry, &loader, &find);
     let parts: Vec<_> = parts
         .iter()
         .map(|part| match read_part(part, Limits::default()) {

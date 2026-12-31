@@ -20,12 +20,14 @@ mod hostile;
 mod joining;
 mod large;
 mod limits;
+mod looks;
 mod measure;
 mod net;
 mod pictures;
 mod project;
 mod scenes;
 mod sprites;
+mod tools;
 
 /// The engine that Cargo built for these tests.
 const ENGINE: &str = env!("CARGO_BIN_EXE_wrensmith_engine");

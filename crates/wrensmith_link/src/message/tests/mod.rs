@@ -3,6 +3,7 @@
 
 mod recorded;
 mod recorded_scenes;
+mod recorded_viewing;
 
 use std::error::Error;
 use std::path::Path;

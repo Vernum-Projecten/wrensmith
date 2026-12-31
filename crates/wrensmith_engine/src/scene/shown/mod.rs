@@ -32,6 +32,7 @@ use wrensmith_scene::{Changes, Document, PartView, ThingId};
 use super::Files;
 use super::files::name_of;
 use super::problems::Problems;
+use super::source::Loader;
 use super::value::file_path;
 use crate::view::{self, Stand};
 use build::Builder;
@@ -66,6 +67,36 @@ impl ShownScene {
     pub(crate) fn contains(&self, thing: Entity, parents: &Query<&ChildOf>) -> bool {
         let top = parents.iter_ancestors(thing).last().unwrap_or(thing);
         self.entities.contains_key(&top)
+    }
+
+    /// Returns the thing of the scene that something in the world belongs to, such as a part of a
+    /// model.
+    pub(crate) fn thing_of(&self, entity: Entity, parents: &Query<&ChildOf>) -> Option<ThingId> {
+        let all = std::iter::once(entity).chain(parents.iter_ancestors(entity));
+        let mut things = all.filter_map(|entity| self.entities.get(&entity));
+        things.next().copied()
+    }
+
+    /// Returns what stands for a thing in the world.
+    pub(crate) fn entity_of(&self, thing: ThingId) -> Option<Entity> {
+        self.things.get(&thing).copied()
+    }
+
+    /// Returns everything in the world that stands for a thing.
+    pub(crate) fn entities(&self) -> impl Iterator<Item = Entity> {
+        self.entities.keys().copied()
+    }
+
+    /// Whether something in the world stands for a thing itself.
+    pub(crate) fn is_thing(&self, entity: Entity) -> bool {
+        self.entities.contains_key(&entity)
+    }
+
+    /// Whether something in the world stands for a thing with a place of its own. A list of others has
+    /// one only for them.
+    pub(crate) fn has_own_place(&self, entity: Entity) -> bool {
+        let thing = self.entities.get(&entity);
+        thing.is_some_and(|thing| !self.lists.contains(thing))
     }
 
     fn add_files(&self, files: HashSet<UntypedAssetId>) {
@@ -126,8 +157,8 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let loader = Loader::of(world);
+        let mut builder = Builder::new(&registry, &loader, document);
         for thing in document.all_things() {
             builder.look_at(world, &shown, thing);
         }
@@ -170,8 +201,8 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let server = world.resource::<AssetServer>().clone();
-        let mut builder = Builder::new(&registry, &server, document);
+        let loader = Loader::of(world);
+        let mut builder = Builder::new(&registry, &loader, document);
         shown.names.follow(document, changes);
         let new = changes.added.iter().chain(&changes.moved);
         let new: Vec<ThingId> = new.copied().collect();

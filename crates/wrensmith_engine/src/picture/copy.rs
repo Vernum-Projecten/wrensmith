@@ -21,6 +21,7 @@ use wrensmith_link::message::{InputNumber, PixelSize};
 use super::pipelines::{Pipelines, Progress};
 use super::pool::Pool;
 use super::send::Copied;
+use crate::show::Samples;
 use crate::view::View;
 
 /// The bytes of a pixel in the format of the view.
@@ -34,6 +35,8 @@ pub(crate) struct Copier {
     view: Option<AssetId<Image>>,
     shows: InputNumber,
     last: Last,
+    /// Whether only what the tools need later is being made. The scene shows whole meanwhile.
+    prepares: bool,
 }
 
 /// What became of the last picture.
@@ -49,11 +52,17 @@ enum Last {
 
 /// What the main loop has to know before it draws.
 #[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is an answer by itself"
+)]
 pub(crate) struct Outlook {
     /// Whether the app lacks something that can be drawn now.
     pub(crate) owes: bool,
     /// Whether a picture that is drawn now would reach the app. When not, it soon does.
     pub(crate) can_send: bool,
+    /// Whether everything is ready that Bevy wants to draw.
+    pub(crate) is_whole: bool,
     /// Whether the view lacks something for a long time, because it is still being prepared.
     pub(crate) is_late: bool,
 }
@@ -66,6 +75,7 @@ impl Copier {
             view: None,
             shows: InputNumber::default(),
             last: Last::Sent,
+            prepares: false,
         }
     }
 
@@ -76,13 +86,18 @@ impl Copier {
         }
         let owes = match self.last {
             Last::Sent => false,
+            // A shader only comes in while something is drawn.
+            Last::SentWithGaps if self.prepares => {
+                matches!(progress, Progress::Complete | Progress::NotBegun)
+            }
             Last::SentWithGaps => progress == Progress::Complete,
             Last::HeldBack => true,
         };
         Outlook {
             owes,
-            can_send: has_room && progress != Progress::Making,
-            is_late: progress == Progress::Late,
+            can_send: has_room && (self.prepares || progress != Progress::Making),
+            is_whole: progress == Progress::Complete,
+            is_late: progress == Progress::Late && !self.prepares,
         }
     }
 }
@@ -104,7 +119,12 @@ pub(crate) fn look_ahead(render: &mut World) -> Outlook {
     })
 }
 
-pub(super) fn note_view(view: Extract<Res<View>>, mut copier: ResMut<Copier>) {
+pub(super) fn note_view(
+    view: Extract<Res<View>>,
+    samples: Extract<Res<Samples>>,
+    mut copier: ResMut<Copier>,
+) {
+    copier.prepares = samples.are_drawn();
     copier.view = view.image();
     copier.shows = view.shows();
 }
@@ -127,7 +147,7 @@ pub(super) fn copy(
     if progress == Progress::Complete {
         pipelines.done(&cache, now);
     }
-    let is_sent = progress.is_worth_sending()
+    let is_sent = (copier.prepares || progress.is_worth_sending())
         && start_copy(&mut copier, images.get(view), &device, &queue).is_some();
     copier.last = match progress {
         _ if !is_sent => Last::HeldBack,
@@ -190,6 +210,22 @@ mod tests {
                 "drawing brings the shader in"
             );
         }
+    }
+
+    #[test]
+    fn the_scene_shows_while_the_tools_are_prepared() {
+        let mut copier = Copier::new(channel().0);
+        copier.prepares = true;
+        copier.last = Last::SentWithGaps;
+        for progress in [Progress::Making, Progress::Late] {
+            let outlook = copier.outlook(progress);
+            assert!(outlook.can_send && !outlook.is_late, "{progress:?}");
+            assert!(!outlook.owes && !outlook.is_whole, "{progress:?}");
+        }
+        let outlook = copier.outlook(Progress::NotBegun);
+        assert!(outlook.owes, "drawing brings the shader in");
+        let outlook = copier.outlook(Progress::Complete);
+        assert!(outlook.owes && outlook.is_whole);
     }
 
     #[test]

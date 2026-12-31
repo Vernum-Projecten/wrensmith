@@ -75,8 +75,8 @@ it input and shows its frames. Only this crate uses Bevy, so a new Bevy version
 has one place to land.
 
 This is what is built. It opens scenes, draws them, changes them with undo, saves them, and keeps
-unsaved edits for a crash. Selection and moving the camera of the view are not built. The app shows
-scenes, and has no screens for edits yet.
+unsaved edits for a crash. The mouse moves the camera, selects, and moves things with handles. The app
+shows scenes, and has no screens for edits or the tools of the view yet.
 
 - **Start.** The program `wrensmith_engine` reads the invitation of the app from its standard
   input, finds what can draw, and joins. Started by hand it says so and ends.
@@ -93,9 +93,16 @@ scenes, and has no screens for edits yet.
   drawn again.
 - **Scenes** are `.bsn` files ([ADR 0039](adr/0039-scene-files.md)). A thread of its own reads them, another
   one writes them, and a third looks whether a file changed outside. The view follows each edit, and
-  makes only what changed again. The app hears of it as `SceneChanged`. The
+  makes only what changed again. The app hears of it as `SceneChanged`. Each project that opens has an
+  asset source of its own, so a file of the one before never shows in it. The
   camera of the view starts where the first camera of the scene stands, flat or with depth, and
   the cameras of the scene draw nothing.
+- **Tools of the view.** The camera, the handles, the lines and the wireframe are Bevy's
+  ([ADR 0024](adr/0024-bevy-first.md)). What a handle does becomes a command of the scene, and a drag is
+  one step of undo. The selection and the camera belong to an open scene and are not saved. After a crash the app
+  sends the camera back with `CameraMove::Return`. Everything that the mouse does
+  is a message too: `MoveCamera`, `ChangeView`, `Select` and `MoveThings`. The app hears
+  `SelectionChanged` and `ViewChanged`, whoever did it. A view that rests draws nothing.
 - **Input** becomes the events that Bevy gets from a real window. The app knows which sign a key
   has and not where it is, so the engine takes the place on an American keyboard.
 - **What is wrong** with a scene or a file goes to the user as a `Problem`, and the engine goes

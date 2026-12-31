@@ -3,26 +3,26 @@
 
 //! What the registry of Bevy knows, for an edit that needs it.
 
-use bevy::asset::AssetServer;
 use bevy::ecs::reflect::AppTypeRegistry;
 use bevy::ecs::world::World;
 use bevy::reflect::{PartialReflect, ReflectMut};
 use wrensmith_bsn::{Limits, PartKind, read_part, read_value};
 use wrensmith_scene::{Step, Types};
 
+use super::source::Loader;
 use super::value::{Maker, find_type, write};
 
 /// The types that Bevy has registered, and the ones of the game.
 pub(crate) struct KnownTypes {
     registry: AppTypeRegistry,
-    server: AssetServer,
+    loader: Loader,
 }
 
 impl KnownTypes {
     pub(crate) fn of(world: &World) -> Self {
         Self {
             registry: world.resource::<AppTypeRegistry>().clone(),
-            server: world.resource::<AssetServer>().clone(),
+            loader: Loader::of(world),
         }
     }
 }
@@ -48,7 +48,7 @@ impl Types for KnownTypes {
         let (kind, _) = find_type(&registry, &name)?;
         // A value that points to a thing cannot be written whole, so nobody has to be found.
         let nobody = |_: &str| None;
-        let mut maker = Maker::new(&registry, &self.server, &nobody);
+        let mut maker = Maker::new(&registry, &self.loader, &nobody);
         let mut component = maker.component(kind, &found)?;
         let outer = follow(&mut *component, way)?;
         maker.misfits.clear();

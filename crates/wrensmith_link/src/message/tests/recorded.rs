@@ -61,7 +61,7 @@ fn token(byte: u8) -> Token {
     read_body(&bytes(&[byte; 32])).expect("a token")
 }
 
-fn point(x: f32, y: f32) -> Point {
+pub(super) fn point(x: f32, y: f32) -> Point {
     Point::new(x, y).expect("a place")
 }
 
@@ -71,12 +71,14 @@ pub(super) fn text(text: &str) -> Text {
 
 pub(super) fn samples() -> Vec<Sample> {
     let scenes = super::recorded_scenes::samples();
+    let viewing = super::recorded_viewing::samples();
     [
         greetings(),
         questions(),
         inputs(),
         from_the_engine(),
         scenes,
+        viewing,
     ]
     .into_iter()
     .flatten()

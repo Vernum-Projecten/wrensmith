@@ -19,11 +19,15 @@ use bevy::window::{ExitCondition, Window, WindowPlugin};
 use tracing::error;
 
 use crate::disk::DiskPlugin;
+use crate::gaze::GazePlugin;
 use crate::input::InputPlugin;
 use crate::pace::{Breakage, PacePlugin};
 use crate::picture::{Copied, PicturePlugin};
 use crate::questions::QuestionPlugin;
 use crate::scene::{FILE_THREADS, Files, ScenePlugin};
+use crate::select::SelectPlugin;
+use crate::show::ShowPlugin;
+use crate::tools::ToolsPlugin;
 use crate::view::ViewPlugin;
 
 /// The stack of a thread that reads files. The reader of models calls itself for each part inside
@@ -73,6 +77,7 @@ pub(crate) fn app(graphics: RenderCreation, pictures: Sender<Copied>, files: Fil
     app.add_plugins((
         InputPlugin,
         ViewPlugin,
+        (GazePlugin, SelectPlugin, ShowPlugin, ToolsPlugin),
         ScenePlugin,
         QuestionPlugin,
         DiskPlugin,

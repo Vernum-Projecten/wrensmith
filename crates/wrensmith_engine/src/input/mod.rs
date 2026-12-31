@@ -12,6 +12,8 @@ mod pointer;
 #[cfg(test)]
 mod tests;
 
+use std::collections::VecDeque;
+
 use bevy::app::{App, Plugin};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::world::World;
@@ -20,7 +22,7 @@ use bevy::input::mouse::MouseButton;
 use bevy::math::Vec2;
 use bevy::picking::input::PointerInputSettings;
 use bevy::window::{Ime, Window, WindowEvent, WindowFocused};
-use wrensmith_link::message::Input;
+use wrensmith_link::message::{Input, InputNumber};
 
 use crate::pace::Redraw;
 use crate::view;
@@ -31,6 +33,7 @@ pub(crate) struct InputPlugin;
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Held>()
+            .init_resource::<Waiting>()
             .insert_resource(PointerInputSettings {
                 is_touch_enabled: false,
                 is_mouse_enabled: false,
@@ -45,6 +48,45 @@ struct Held {
     buttons: Vec<MouseButton>,
     /// In pixels of the picture. There is none while the pointer is outside.
     pointer: Option<Vec2>,
+}
+
+/// The inputs that Bevy did not hear yet, in the order of the app. One without a text is of a newer
+/// link, and still has a number.
+#[derive(Debug, Default, Resource)]
+struct Waiting(VecDeque<(InputNumber, Option<Input>)>);
+
+/// Keeps an input for the next rounds.
+pub(crate) fn add(world: &mut World, number: InputNumber, input: Option<Input>) {
+    let mut waiting = world.resource_mut::<Waiting>();
+    waiting.0.push_back((number, input));
+}
+
+/// Gives Bevy the inputs of one round. Returns whether more wait for a round of their own.
+///
+/// Bevy looks once in a round where the pointer is, so a button is alone in its round. The one
+/// before saw what is under the pointer, and the one after it sees where the pointer goes.
+pub(crate) fn give_round(world: &mut World) -> bool {
+    let mut is_first = true;
+    loop {
+        let mut waiting = world.resource_mut::<Waiting>();
+        let Some((_, next)) = waiting.0.front() else {
+            return false;
+        };
+        let is_button = matches!(next, Some(Input::Button { .. } | Input::AllReleased {}));
+        if is_button && !is_first {
+            return true;
+        }
+        if let Some((number, input)) = waiting.0.pop_front() {
+            if let Some(input) = input {
+                give(world, &input);
+            }
+            view::note_input(world, number);
+        }
+        if is_button {
+            return !world.resource::<Waiting>().0.is_empty();
+        }
+        is_first = false;
+    }
 }
 
 /// Gives Bevy one input, before the systems of this round run.

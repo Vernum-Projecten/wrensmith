@@ -35,6 +35,62 @@ examples, and the crates named here. Nothing was run.
 - Rendering: atmosphere, volumetric fog, bloom, reflections, decals, lightmaps, and an
   experimental ray traced light called Solari.
 
+### The tools of a 3D view
+
+Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran what is used, on macOS.
+
+| Part of Bevy | Used | Why |
+| --- | --- | --- |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
+| `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
+| `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
+| `MeshPickingPlugin` | `MeshRayCast` of it | The plugin looks at each move of the pointer. We look at a click, and need everything behind too |
+| `TransformGizmoPlugin` | Yes | On a helper, because it writes to one thing and knows no undo |
+| `TransformGizmoRenderPlugin` | Without its material | It gives the handles `StandardMaterial` with `unlit`, which brings the whole arithmetic of the light too. `tools/colours.rs` gives them ours, with the colours of the design |
+| `WireframePlugin` | Yes | Where the graphics card can do it. `ViewState` says so |
+| Lights of `bevy_light::gizmos` | For what a light reaches | Only when it is selected alone. The lines of several fill the view |
+| `ShowFrustumGizmo` | No | They go to the farthest place, which is a kilometre as a rule |
+| `InfiniteGridPlugin` | Its shader | The crate brings sound and Bevy UI |
+| `FullscreenMaterial` | For the line around the selection | Bevy has none |
+| `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
+| `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+The grey ring and the grey circle of the handles turn around the line of sight and move along the
+plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
+turns only what holds them. So they lie flat, while `transform_gizmo_hover` looks for the pointer on a ring
+that faces the camera. The
+[main branch](https://github.com/bevyengine/bevy/blob/dcba42879860faf8513a4b53c1cc2b8b04567c04/crates/bevy_gizmos_render/src/transform_gizmo_render.rs)
+of 30 December 2026 does the same. No issue or pull request about it was found that day, and the open
+[#27285](https://github.com/bevyengine/bevy/pull/27285) is about things inside others. `tools/handles.rs`
+turns them.
+
+`transform_gizmo_drag` asks `Window::cursor_position`, which has no place outside the window. So a drag
+stands still there, and `tools/outside.rs` goes on with it. It uses the arithmetic that Bevy makes public,
+and a test compares both inside the view.
+
+Counted with `the_first_time_of_each_tool` in a scene of two cubes, on macOS. Opening it made 46
+pipelines, the first click on a model 4 and the first handle 2. Now the click makes at most one, for a
+mesh with other parts than the sample of `show/sample.rs`, and a handle none. The sample is drawn right
+after the first whole picture of the scene.
+
+On 30 December 2026 on `windows-latest`, which draws with the processor (FXC, a debug build), the first
+handle came after 8.4 s: 1.7 s to make its pipeline and 6.5 s to draw with it for the first time. With our
+small material the first runs gave 1.2 s, and two more with the dark edge around the handles 1.4 s. The
+test waits four times as long as the first picture took, so its numbers above 5 s are five times those
+(42, 6.2 and 7.0 s). The computers differ too: the old code opened the same scene in 17.4 and 20.9 s on
+one of them, and the new code in 25.8 s there and in 22.4 and 22.5 s in the last two runs.
+
+The edges of the triangles still make 1 pipeline when they are first asked for. A straight view makes 5
+and comes after 2.2 s there. That is known and Bevy's own: it makes each material anew for a lens without
+depth, also the light of the scene.
+
+The directions X, Y and Z are `#df2a2a`, `#4ade80` and `#3072f0`. The arrows in the design had `#ef4444`,
+`#4ade80` and `#3b82f6`. Worked out with the numbers of
+[Machado, Oliveira and Fernandes](https://doi.org/10.1109/TVCG.2009.113), red and green of those are
+15.1 apart (OKLab, times 100) without the cones for green, and green and blue 17.3 without those for blue.
+Ours are at least 20 apart for everybody, which `everybody_can_tell_the_axes_apart` checks.
+
 ### Bevy without a window
 
 Read on 30 December 2026 in the source of Bevy 0.20.1 and wgpu 30.0.2, and in the examples

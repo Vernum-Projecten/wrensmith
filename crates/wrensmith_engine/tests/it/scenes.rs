@@ -7,8 +7,8 @@ use std::fs;
 
 use wrensmith_link::app::{AskError, News};
 use wrensmith_link::message::{
-    CloseProject, CloseScene, Event, LoadScene, OpenProject, Reason, ReasonCode, Refusal,
-    UnsavedEdits,
+    CloseProject, CloseScene, Event, HelperKind, LoadScene, OpenProject, Reason, ReasonCode,
+    Refusal, UnsavedEdits, ViewChange,
 };
 
 use crate::ENGINE;
@@ -137,6 +137,11 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
         write_cube(&project.path("assets"), colour)?;
         project.write("assets/deep.bsn", deep_scene(1)?)?;
     }
+    // One of its lines is red too.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
     running.open(&first)?;
     running.load("assets/deep.bsn")?;
     running.wait_for_picture(size, |picture| is_red(middle(picture)))?;
@@ -160,6 +165,40 @@ fn a_file_with_the_same_name_in_the_next_project_is_the_right_one() -> Outcome {
             loaded.wait()?;
             running.wait_for_picture(size, |picture| fits(middle(picture)))?;
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_model_that_is_still_read_stays_out_of_the_next_project() -> Outcome {
+    /// Reading this takes longer than closing a project.
+    const LARGE: u64 = 64 << 20;
+    let (first, second) = (Project::new()?, Project::new()?);
+    let running = start(ENGINE)?;
+    let size = running.engine.input(view(64, 64, 1.0));
+    // One of its lines is red too.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
+    for (project, colour) in [(&first, [0.8, 0.05, 0.05]), (&second, [0.05, 0.6, 0.05])] {
+        write_cube(&project.path("assets"), colour)?;
+        project.write("assets/deep.bsn", deep_scene(1)?)?;
+    }
+    // The model of the first one names a large file too, which is all zeros.
+    fs::File::create(first.path("assets/models/large.bin"))?.set_len(LARGE)?;
+    let model = first.path("assets/models/cube.gltf");
+    let text = fs::read_to_string(&model)?;
+    let (before, _) = text.rsplit_once(']').ok_or("a list of files")?;
+    let text = format!("{before}, {{ \"uri\": \"large.bin\", \"byteLength\": {LARGE} }}] }}");
+    fs::write(&model, text)?;
+    for _ in 0..3 {
+        running.open(&first)?;
+        running.load("assets/deep.bsn")?;
+        // Nobody waits for its model.
+        running.open(&second)?;
+        running.load("assets/deep.bsn")?;
+        running.wait_for_picture(size, |picture| is_green(middle(picture)))?;
     }
     Ok(())
 }
@@ -311,6 +350,11 @@ fn what_is_no_component_is_told_and_changes_nothing() -> Outcome {
         .with("bevy_camera::clear_color::ClearColor")
         .with("glam::Vec3");
     assert_eq!(reason, Some(expected));
+    // The axes of the grid cross in the middle of the view, and one of them is red.
+    running.change(vec![ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    }])?;
     let input = running.engine.input(view(64, 64, 1.0));
     let picture = running.wait_for_picture(input, |_| true)?;
     assert!(!is_red(middle(&picture)), "it changed the background");
