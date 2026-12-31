@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Wrensmith contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::fs::{self, Metadata};
-use std::io;
+use std::fs::{self, File, Metadata};
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use sha2::{Digest as _, Sha256};
 use wrensmith_process::running_programs;
 use wrensmith_project::move_to_free_place;
 
@@ -26,7 +28,8 @@ pub struct Lock {
     pub since: SystemTime,
     /// Who holds it, as far as the app knows.
     pub held_by: HeldBy,
-    size: u64,
+    /// The checksum of what is in it, or nothing when nobody can read it.
+    content: Option<[u8; 32]>,
 }
 
 /// Who holds a [`Lock`].
@@ -84,31 +87,9 @@ impl Repository {
             return Ok(Vec::new());
         }
         // The files come first. A Git that began after this look cannot hold one of them.
-        let seen: Vec<_> = files
-            .into_iter()
-            .filter_map(|file| {
-                let about = file.symlink_metadata().ok()?;
-                let holder = holder_of(&file, &about);
-                Some((file, about, holder))
-            })
-            .collect();
-        let running = running_programs(|name| name == "git" || name.starts_with("git-"))?;
-        let locks = seen.into_iter().map(|(file, about, holder)| {
-            let since = about.modified()?;
-            let age = SystemTime::now().duration_since(since).unwrap_or_default();
-            let held_by = match holder {
-                Some(process) if running.contains(&process) => HeldBy::Git { process },
-                Some(_gone) => HeldBy::Nobody,
-                None if running.is_empty() && age > NEW => HeldBy::Nobody,
-                None => HeldBy::NotKnown,
-            };
-            Ok(Lock {
-                file,
-                since,
-                held_by,
-                size: about.len(),
-            })
-        });
+        let seen: Vec<Seen> = files.into_iter().filter_map(Seen::at).collect();
+        let running = running_gits()?;
+        let locks = seen.into_iter().map(|seen| seen.held(&running));
         Ok(locks.collect::<io::Result<_>>()?)
     }
 
@@ -122,19 +103,17 @@ impl Repository {
     /// Returns [`Problem::Locked`] when somebody can still hold it or it is another lock by now, and
     /// [`Problem::Files`] when it cannot be removed. It is still there then.
     pub fn remove_lock(&self, lock: &Lock) -> Result<(), GitError> {
-        let is_same = |now: &Lock| now == lock && now.held_by == HeldBy::Nobody;
-        if !self.locks()?.iter().any(is_same) {
+        if !self.locks()?.iter().any(|now| lock.is_still(now)) {
             return Err(Problem::Locked.into());
         }
         // Another program can remove it and lock again in this moment. Moving takes whatever is there in one
-        // step, and only then it is compared.
+        // step, and only then it is certain what goes.
         let aside = tempfile::Builder::new()
             .prefix("wrensmith-lock-")
             .tempdir_in(self.inside())?;
         let taken = aside.path().join("lock");
         fs::rename(&lock.file, &taken)?;
-        let about = taken.symlink_metadata()?;
-        if about.len() != lock.size || about.modified()? != lock.since {
+        if !lock.was_taken_to(&taken, running_gits)? {
             move_to_free_place(&taken, &lock.file)?;
             return Err(Problem::Locked.into());
         }
@@ -142,6 +121,89 @@ impl Repository {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
         }
+    }
+}
+
+impl Lock {
+    /// Says whether this is the same one after another look, and nobody holds it.
+    fn is_still(&self, now: &Self) -> bool {
+        self == now && now.held_by == HeldBy::Nobody && now.content.is_some()
+    }
+
+    /// Says whether the file that was moved to `taken` is this one, and nobody holds it.
+    ///
+    /// Two locks can have the same size and time, and often both are empty. So this asks again who holds the one
+    /// that was taken. Its Git runs, if there is one.
+    fn was_taken_to(
+        &self,
+        taken: &Path,
+        running: impl FnOnce() -> io::Result<BTreeSet<u32>>,
+    ) -> io::Result<bool> {
+        let seen = Seen::moved(self.file.clone(), taken);
+        let Some(seen) = seen else {
+            return Ok(false);
+        };
+        Ok(self.is_still(&seen.held(&running()?)?))
+    }
+}
+
+/// A lock before anybody asked which programs run.
+struct Seen {
+    file: PathBuf,
+    about: Metadata,
+    holder: Option<u32>,
+    content: Option<[u8; 32]>,
+}
+
+impl Seen {
+    fn at(file: PathBuf) -> Option<Self> {
+        let now = file.clone();
+        Self::moved(file, &now)
+    }
+
+    /// Looks at the lock `file` that lies at `now`.
+    fn moved(file: PathBuf, now: &Path) -> Option<Self> {
+        let about = now.symlink_metadata().ok()?;
+        Some(Self {
+            holder: holder_of(&file, &about),
+            content: about.is_file().then(|| checksum(now).ok()).flatten(),
+            file,
+            about,
+        })
+    }
+
+    fn held(self, running: &BTreeSet<u32>) -> io::Result<Lock> {
+        let since = self.about.modified()?;
+        let age = SystemTime::now().duration_since(since).unwrap_or_default();
+        let held_by = match self.holder {
+            Some(process) if running.contains(&process) => HeldBy::Git { process },
+            Some(_gone) => HeldBy::Nobody,
+            None if running.is_empty() && age > NEW => HeldBy::Nobody,
+            None => HeldBy::NotKnown,
+        };
+        Ok(Lock {
+            file: self.file,
+            since,
+            held_by,
+            content: self.content,
+        })
+    }
+}
+
+fn running_gits() -> io::Result<BTreeSet<u32>> {
+    running_programs(|name| name == "git" || name.starts_with("git-"))
+}
+
+fn checksum(file: &Path) -> io::Result<[u8; 32]> {
+    let mut file = File::open(file)?;
+    let mut sum = Sha256::new();
+    let mut part = vec![0; 64 * 1024];
+    loop {
+        let read = file.read(&mut part)?;
+        let Some(new) = part.get(..read).filter(|new| !new.is_empty()) else {
+            return Ok(sum.finalize().into());
+        };
+        sum.update(new);
     }
 }
 
@@ -189,4 +251,46 @@ fn holder_of(lock: &Path, about: &Metadata) -> Option<u32> {
     }
     let text = fs::read_to_string(file).ok()?;
     text.trim_end().strip_prefix("pid ")?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    #![expect(
+        clippy::panic_in_result_fn,
+        reason = "a test uses `?` for its setup and an assertion for its answer"
+    )]
+
+    use super::*;
+
+    /// The app looks, and another program locks before the app takes the file away.
+    #[test]
+    fn a_lock_that_came_after_the_look_is_no_old_one() -> io::Result<()> {
+        const GONE: u32 = 4_000_000_000;
+        const HERE: u32 = 7;
+        let folder = tempfile::tempdir()?;
+        let [file, taken] = ["index.lock", "taken"].map(|name| folder.path().join(name));
+        let running = || Ok(BTreeSet::from([HERE]));
+        fs::write(&file, "half")?;
+        fs::write(beside(&file), format!("pid {GONE}\n"))?;
+        let seen = Seen::at(file.clone()).ok_or(io::ErrorKind::NotFound)?;
+        let lock = seen.held(&running()?)?;
+        let write_taken = |text: &str| -> io::Result<()> {
+            fs::write(&taken, text)?;
+            File::options()
+                .write(true)
+                .open(&taken)?
+                .set_modified(lock.since)
+        };
+        write_taken("half")?;
+        fs::write(beside(&file), format!("pid {GONE}\n"))?;
+        assert!(lock.was_taken_to(&taken, running)?);
+        // The other one has the same size and time.
+        write_taken("HALF")?;
+        assert!(!lock.was_taken_to(&taken, running)?);
+        // And this one has the same content too, and somebody holds it.
+        write_taken("half")?;
+        fs::write(beside(&file), format!("pid {HERE}\n"))?;
+        assert!(!lock.was_taken_to(&taken, running)?);
+        Ok(())
+    }
 }
