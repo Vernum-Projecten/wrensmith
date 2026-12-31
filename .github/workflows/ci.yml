@@ -439,6 +439,19 @@ jobs:
         env:
           WRENSMITH_ENGINE_LOG: all
         run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      # macOS can ignore the work of an engine after a fault of the graphics card, and says so only in
+      # its own log: https://github.com/gfx-rs/wgpu/issues/9545. The log here is public, so it only gets
+      # the count of our engine's errors.
+      - name: Work that macOS stopped or ignored
+        if: always() && runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          log show --last 40m --style compact --predicate \
+            'process == "wrensmith_engine" AND eventMessage CONTAINS "command buffer was aborted"' |
+            sed -nE 's/^[0-9-]+ ([0-9:]+).* wrensmith_engine\[([0-9]+):.*:kIOGPUCommandBufferCallbackError([A-Za-z]+).*/\2 \3 \1/p' |
+            awk '{ key = $1 " " $2; if (!count[key]++) from[key] = $3; to[key] = $3 }
+              END { for (key in count) print "engine " key ": " count[key] ", " from[key] " to " to[key]
+                if (!NR) print "none" }'
       # Compares the two compilers for DirectX 12 (ADR 0040), after the tests, which check what
       # users get. The library stays in this job, and without the download only this number lacks.
       - name: The compiler of Microsoft for DirectX 12
