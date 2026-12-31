@@ -695,7 +695,10 @@ impl Inner {
         if !self.change(job, &State::Preparing(Arc::clone(offer)), |_| {}) {
             return;
         }
-        match Prepared::new(&folder, &seal, app, &offer.version, &self.setup) {
+        let prepared = Prepared::new(&folder, &seal, app, &offer.version, &self.setup);
+        // Windows lets nobody remove an open folder, and whoever hears the next state may do that.
+        drop(folder);
+        match prepared {
             Ok(prepared) => {
                 self.keep_for_the_next_start(&signed);
                 let offer = Arc::clone(offer);
