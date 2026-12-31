@@ -160,6 +160,15 @@ jobs:
         env:
           WRENSMITH_ENGINE_LOG: all
         run: cargo nextest run --locked -p wrensmith_engine --no-fail-fast
+      # A repair by Windows Installer can leave a damaged file there.
+      - name: With a damaged compiler it takes the one of Windows
+        shell: bash
+        env:
+          WRENSMITH_COMPILER: FXC
+        run: |
+          set -euo pipefail
+          truncate -s 5M target/debug/dxcompiler.dll
+          cargo nextest run --locked -p wrensmith_engine -E 'test(=joining::the_engine_uses_the_compiler_beside_it_and_says_so)'
 
   package:
     name: package
