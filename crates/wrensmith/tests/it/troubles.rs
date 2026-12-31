@@ -358,7 +358,7 @@ fn the_end_of_the_app_ends_what_it_started(cx: &mut TestAppContext) {
     let window = wait_id("project", cx);
     let kept = cx.update_window(window, |view, _, _| view).unwrap();
     cx.quit();
-    // The end of a program comes a moment later on a busy computer.
+    // NOTE: this proves that the app ends the game, and not how soon. A busy computer needs a moment.
     crate::playing::wait_for_the_end(&folder, cx);
     drop(kept);
 }

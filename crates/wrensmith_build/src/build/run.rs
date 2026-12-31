@@ -133,7 +133,9 @@ fn wait(running: &mut Running, manifest: &Path, game: &Game, shared: &Shared) ->
         }
     };
     shared.wait_for_the_outputs(REST);
-    if ended.is_some_and(wrensmith_process::Ended::went_well) {
+    // Another program can end well too, and then there is no game.
+    let ended_well = ended.is_some_and(wrensmith_process::Ended::went_well);
+    if ended_well && shared.is_built() {
         let program = shared.program(
             manifest,
             game.default_program

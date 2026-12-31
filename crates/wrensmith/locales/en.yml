@@ -315,6 +315,8 @@ editor_settings:
   use_all_ours: "Use the usual shortcuts"
   no_such_command: "No command in this list has this name, so these keys do nothing."
   take_out: "Take it out of the file"
+  # What a screen reader says for that button. %{name} is what stands in the file.
+  take_out_name: "Take it out of the file: %{name}"
   keys_for: "Shortcut for “%{name}”"
   keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
   keys_refused: "This types something. Press a key together with Ctrl or Command, or a key such as F5."

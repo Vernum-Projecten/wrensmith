@@ -563,6 +563,12 @@ When another action has the keys already, you see which one before anything is s
 
 ![A window that asks for new keys and says that another action has them already](shortcut-taken.jpg)
 
+### Shortcuts for commands that do not exist
+
+When your settings file has keys for a command that the app does not know, the page says so above the list. You can look at the file or take the line out. Requirements: DSK-11.
+
+![The page Shortcuts with a warning above the list: no command has this name](shortcut-lost.jpg)
+
 ## Shape an idea together
 
 ### Connect an AI tool

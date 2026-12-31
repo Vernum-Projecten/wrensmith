@@ -18,6 +18,7 @@ use gpui_kit::{
     ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
     Window, div, prelude::FluentBuilder, rems,
 };
+use wrensmith_project::Foreign;
 use wrensmith_project::settings::Shortcut;
 
 use super::key_field::KeyField;
@@ -80,9 +81,14 @@ fn without_a_command(others: &[(Option<String>, NotUsed)], cx: &App) -> AnyEleme
             return warning(title, wrong, ours, cx);
         };
         let words = Text::new("editor_settings.take_out");
-        let out = button("take-out", words).on_click(move |_, _, cx| {
-            change([(name.clone(), Shortcut::Ours)], cx);
-        });
+        // Two of them would have one name for a screen reader.
+        let shown = Foreign::<String>::from(name.as_str()).to_string();
+        let label = Text::new("editor_settings.take_out_name").with(&[("name", &shown)]);
+        let out = button("take-out", words)
+            .accessibility_label(label)
+            .on_click(move |_, _, cx| {
+                change([(name.clone(), Shortcut::Ours)], cx);
+            });
         let title = Text::new("editor_settings.no_such_command").into();
         warning(title, wrong, out, cx)
     });
@@ -272,11 +278,10 @@ impl Question {
         let field = self.field.read(cx);
         let (keys, pressed) = (field.keys()?, field.pressed()?);
         let menus = cx.global::<Menus>();
-        if menus.has_by_itself(self.command.id, std::slice::from_ref(pressed)) {
-            // It keeps what it has, and nobody chose anything.
-            return Some(Vec::new());
-        }
-        let mut change = vec![(self.command.id.to_owned(), Shortcut::Keys(vec![keys]))];
+        // It keeps what it has by itself, and only the others change.
+        let is_new = !menus.has_by_itself(self.command.id, std::slice::from_ref(pressed));
+        let own = is_new.then(|| (self.command.id.to_owned(), Shortcut::Keys(vec![keys])));
+        let mut change = Vec::from_iter(own);
         change.extend(self.others(cx).into_iter().map(|other| {
             let left = other.without(std::slice::from_ref(pressed));
             let left: Vec<_> = left.iter().map(|keys| in_the_file(keys)).collect();

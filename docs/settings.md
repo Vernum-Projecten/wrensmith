@@ -78,7 +78,7 @@ check = true
 **The places of programs.** `"system"` stands for the one that a terminal finds. A path on Windows is
 easiest between single quotes: `git = 'C:\Tools\git.exe'`. A change counts from the next start of the
 program. When your file is not there or does not start, the app says which file it is and starts no
-other one. If you choose a Cargo, the `rustc` beside it is used too.
+other one. When it is another program, the page says so, and a build with it fails. If you choose a Cargo, the `rustc` beside it is used too.
 
 **Shortcuts** stand in the table `[shortcuts]`, by the name of the command:
 

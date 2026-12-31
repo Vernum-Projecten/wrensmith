@@ -49,8 +49,8 @@ enum Found {
     #[default]
     Nowhere,
     At(PathBuf),
-    /// The person chose a file, and that is not there or is no program.
-    ChosenIsGone,
+    /// The person chose this file, and it is not there or is no program.
+    ChosenIsGone(PathBuf),
 }
 
 impl Programs {
@@ -89,7 +89,7 @@ impl Programs {
                 [GIT, CARGO].map(|name| {
                     match programs.find(&Program::named(name), None) {
                         Ok(found) => Found::At(found.path().to_owned()),
-                        Err(FindError::ChosenIsNoProgram(_)) => Found::ChosenIsGone,
+                        Err(FindError::ChosenIsNoProgram(file)) => Found::ChosenIsGone(file),
                         // NOTE: a missing one is a normal answer, and the check of the computer says it.
                         Err(_) => Found::Nowhere,
                     }
@@ -199,15 +199,18 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
     } else {
         (values.git, programs.read(cx).git.clone(), Part::Git)
     };
-    let is_chosen = place != ProgramPlace::System;
-    let is_gone = is_chosen && matches!(found, Found::ChosenIsGone);
-    let file = match &place {
-        ProgramPlace::System => match found {
-            Found::At(file) => Some(file),
-            Found::Nowhere | Found::ChosenIsGone => None,
-        },
+    let chosen = match &place {
+        ProgramPlace::System => None,
         ProgramPlace::At(file) => Some(file.to_path()),
     };
+    let is_chosen = chosen.is_some();
+    // Right after a choice the answers are still about the file before it.
+    let is_this = |file: &PathBuf| chosen.as_ref() == Some(file);
+    let is_gone = matches!(&found, Found::ChosenIsGone(file) if is_this(file));
+    let file = chosen.clone().or(match found {
+        Found::At(file) => Some(file),
+        Found::Nowhere | Found::ChosenIsGone(_) => None,
+    });
     let computer = computer::the(cx);
     let rows = computer.read(cx).rows().iter();
     let row = rows.into_iter().find(|row| row.part == part).cloned();
@@ -217,7 +220,7 @@ fn facts(setting: Name, programs: &Entity<Programs>, cx: &mut App) -> AnyElement
     let is_gone = is_gone
         || matches!(
             state,
-            Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(_)))
+            Some(State::Unknown(WhyUnknown::ChosenDoesNotStart(file))) if is_this(file)
         );
     let words = match (state, part) {
         _ if is_checking => Some(Text::new("editor_settings.looking").into()),

@@ -41,6 +41,8 @@ struct State {
     words: Words,
     general: Vec<String>,
     programs: Vec<Program>,
+    /// How it went by the last word of Cargo itself, which another program does not have.
+    went_well: Option<bool>,
     outcome: Option<Outcome>,
     /// How many of the two outputs have ended.
     ended_outputs: u8,
@@ -171,7 +173,13 @@ impl Shared {
                     state.has_new_progress = true;
                 }
             }
+            Said::Finished { went_well } => state.went_well = Some(went_well),
         });
+    }
+
+    /// Whether Cargo itself said that everything is built.
+    pub(super) fn is_built(&self) -> bool {
+        self.lock().went_well == Some(true)
     }
 
     /// Returns the file of the program that `cargo run` would start.

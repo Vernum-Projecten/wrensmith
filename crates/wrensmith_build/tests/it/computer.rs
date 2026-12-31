@@ -116,6 +116,22 @@ fn what_cannot_be_checked_is_unknown() -> Answer {
     Ok(())
 }
 
+/// A person can choose any file, and many programs say a version.
+#[test]
+fn a_version_of_another_program_is_no_answer() -> Answer {
+    let computer = Computer::new(System::Linux)?;
+    computer.tool("tools/rustc", RUSTC)?;
+    for says in ["echo hello", "echo 'Python 3.14.0'", "echo 'rustc 1.101.0'"] {
+        computer.tool("tools/cargo", says)?;
+        computer.tool("tools/git", says)?;
+        for part in [Part::Rust, Part::Git] {
+            let strange = State::Unknown(WhyUnknown::StrangeAnswer);
+            assert_eq!(computer.state(part)?, strange, "{part:?}: {says}");
+        }
+    }
+    Ok(())
+}
+
 fn at(app: &App, name: &str) -> Result<ProgramPlace, Box<dyn std::error::Error>> {
     let path = FullPath::new(&app.path(name)).ok_or("no full path")?;
     Ok(ProgramPlace::At(path))

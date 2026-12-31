@@ -123,6 +123,34 @@ fn taken_keys_leave_the_other_command_without_any(cx: &mut TestAppContext) {
     assert_eq!(in_the_menu(&Smaller, cx).as_deref(), Some("ctrl-alt-l"));
 }
 
+/// The first command has the keys of the app again, and the second one still has them too.
+#[gpui_kit::test]
+fn a_command_takes_its_own_keys_back(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let modifier = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    let keys = format!("{modifier}-=");
+    write(
+        around.path(),
+        &format!("[shortcuts]\n\"wrensmith::Smaller\" = \"{keys}\"\n"),
+    );
+    let main = start_app(around.path(), cx);
+    let settings = open_page(cx);
+    click_name("Change the shortcut: Larger", settings, cx);
+    press(&[&keys], settings, cx);
+    assert!(says("“Smaller” then has no shortcut", settings, cx));
+    press(&["enter"], settings, cx);
+    crate::messages::tests::settle(cx);
+    let text = read(around.path());
+    assert!(text.contains("\"wrensmith::Smaller\" = []"), "{text}");
+    assert!(!text.contains("Larger"), "nobody chose anything: {text}");
+    press(&[&keys], main, cx);
+    assert_eq!(percent(cx), 110);
+}
+
 /// The next start of the test above.
 #[gpui_kit::test]
 fn a_command_without_keys_stays_without_after_a_new_start(cx: &mut TestAppContext) {
