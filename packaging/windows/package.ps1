@@ -40,6 +40,11 @@ function New-Picture([string] $File, [int] $Width, [int] $Height, [int] $Logo, [
 foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe', 'licences') {
   if (-not (Test-Path (Join-Path $Programs $name))) { throw "$name is missing in $Programs" }
 }
+foreach ($name in 'wrensmith', 'wrensmith_engine') {
+  # The pipe makes PowerShell wait, also for a program with windows.
+  $said = (& (Join-Path $Programs "$name.exe") --version | Out-String).Trim()
+  if ($said -ne "$name $Version") { throw "the program says '$said', and the package is for $Version" }
+}
 Add-Type -AssemblyName System.Drawing
 $Programs = (Resolve-Path $Programs).Path
 $Out = (New-Item -ItemType Directory -Force $Out).FullName

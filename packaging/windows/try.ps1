@@ -9,6 +9,7 @@ param([Parameter(Mandatory)] [string] $Tools, [Parameter(Mandatory)] [string] $W
 $ErrorActionPreference = 'Stop'
 $old = '1.0.0'
 $new = '1.1.0'
+$newest = '1.2.0'
 $place = Join-Path $env:LOCALAPPDATA 'Programs\Wrensmith'
 $app = Join-Path $place 'wrensmith.exe'
 $engine = Join-Path $place 'wrensmith_engine.exe'
@@ -59,6 +60,7 @@ function Check-Removed([string] $Package) {
 
 function Invoke-Case {
   $package = Msi $new
+  $end = $new
   Check 'installing the old one' 0 (Install "/i $(Msi $old)$(if ($Case -eq 'plain') { ' WRENSMITH_DESKTOP=0' })")
   Check-Version 'installed' $old
   switch ($Case) {
@@ -90,15 +92,19 @@ function Invoke-Case {
       Write-Host "   Windows knows: $(Get-Entry)"
       $package = Msi $new "-$Case"
     }
-    { $_ -in 'damaged', 'cut' } {
+    # Known, and we cannot change it: a normal user cannot undo what Windows wrote down at the very end. The app
+    # works, and that one version can never be installed. This looks whether the next version gets out of it.
+    'last' {
+      Check 'an update that fails at the very end' 1603 (Install "/i $(Msi $new '-last')")
+      Check 'after it, the programs' "$old and $old" (Get-Programs)
+      Write-Host "   Windows knows: $(Get-Entry)"
+      $package = Msi $newest
+      $end = $newest
+    }
+    'cut' {
       $said = Install "/i $(Msi $new "-$Case")"
-      foreach ($name in 'wrensmith.exe', 'wrensmith_engine.exe') {
-        $same = foreach ($version in $old, $new) {
-          if ((Get-FileHash "$place\$name").Hash -eq (Get-FileHash "$Work\programs-$version\$name").Hash) { $version }
-        }
-        Write-Host "   $name is the one of: $same"
-      }
-      Check 'a damaged package is refused' True ($said -ne 0)
+      # Windows does not see a few wrong bytes inside a package. The signature of our updates does.
+      Check 'half a package is refused' True ($said -ne 0)
       Check-Version 'after it' $old
     }
     { $_ -like 'full*' } {
@@ -114,7 +120,7 @@ function Invoke-Case {
     }
   }
   if ($Case -notin 'update', 'plain') { Check 'the next try' 0 (Install "/i $package") }
-  Check-Version 'at the end' $new
+  Check-Version 'at the end' $end
   Check-Removed $package
 }
 
@@ -132,7 +138,7 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
   $base = (New-Object -ComObject WindowsInstaller.Installer).OpenDatabase($copy, 1)
   $view = $base.OpenView("SELECT ``Sequence`` FROM ``InstallExecuteSequence`` WHERE ``Action``='$After'")
   $view.Execute()
-  $number = $view.Fetch().IntegerData(1) + $(if ($After -eq 'InstallFinalize') { -1 } else { 1 })
+  $number = $view.Fetch().IntegerData(1) + $(if ($After -eq 'InstallFiles') { 1 } else { -1 })
   $view.Close()
   # 34 is a program that starts in a folder, and 1024 lets it run while the files are placed:
   # https://learn.microsoft.com/en-us/windows/win32/msi/custom-action-type-34
@@ -143,15 +149,18 @@ function New-Failing([string] $Kind, [string] $After, [string] $Command) {
     $view.Close()
   }
   $base.Commit()
-  $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($base)
+  # The file stays open until every object of it is gone.
+  $view = $base = $null
+  [GC]::Collect()
+  [GC]::WaitForPendingFinalizers()
 }
 
 function New-Packages {
-  foreach ($version in $old, $new) {
+  foreach ($version in $old, $new, $newest) {
     $programs = Join-Path $Work "programs-$version"
     New-Item -ItemType Directory "$programs\licences\deep" | Out-Null
-    $env:STAND_IN = $version
     foreach ($name in 'wrensmith', 'wrensmith_engine') {
+      $env:STAND_IN = "$name $version"
       rustc -O --edition 2024 -o "$programs\$name.exe" (Join-Path $PSScriptRoot 'stand-in.rs')
       if ($LASTEXITCODE -ne 0) { throw 'no program to try' }
       # So large that a full disk matters.
@@ -168,15 +177,15 @@ function New-Packages {
   }
   $once = 'cmd.exe /c if not exist "%TEMP%\once" (echo once> "%TEMP%\once" & exit 1)'
   New-Failing early InstallFiles $once
-  New-Failing late InstallFinalize $once
+  # Behind this only Windows itself works, and writes down what is installed.
+  New-Failing late RegisterUser $once
+  New-Failing last InstallFinalize 'cmd.exe /c exit 1'
   New-Failing slow InstallFinalize 'ping.exe -n 60 127.0.0.1'
   $bytes = [IO.File]::ReadAllBytes((Msi $new))
   $half = [int]($bytes.Length / 2)
   $cut = [byte[]]::new($half)
   [Array]::Copy($bytes, $cut, $half)
   [IO.File]::WriteAllBytes((Msi $new '-cut'), $cut)
-  for ($at = $half; $at -lt $half + 4096; $at++) { $bytes[$at] = $bytes[$at] -bxor 255 }
-  [IO.File]::WriteAllBytes((Msi $new '-damaged'), $bytes)
 }
 
 # Runs one case as a new user.
@@ -287,7 +296,7 @@ New-Item $policy -Force | Out-Null
 New-ItemProperty $policy -Name DisableMSI -Value 0 -PropertyType DWord -Force | Out-Null
 New-Packages
 icacls $Work /grant 'Users:(OI)(CI)RX' /Q | Out-Null
-foreach ($name in 'update', 'plain', 'running', 'early', 'late', 'damaged', 'cut', 'full6', 'full30') { Start-Case $name }
+foreach ($name in 'update', 'plain', 'running', 'early', 'late', 'last', 'cut', 'full6', 'full30') { Start-Case $name }
 Test-Kill
 Test-Page $(if ($Real) { (Resolve-Path $Real).Path } else { Msi $new })
 if ($script:wrong) { throw "$script:wrong went wrong" }
