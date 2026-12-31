@@ -95,33 +95,10 @@ pub(crate) fn work(world: &mut World) {
             let Some(asked) = next(world, &mut questions) else {
                 return;
             };
-            let shows = !only_reads(&asked);
+            // What a question changes wakes the view by itself, so one that only reads costs no picture.
             begin(world, &mut questions, asked);
-            if shows {
-                world.resource_mut::<Redraw>().ask();
-            }
         }
     });
-}
-
-/// Whether the view looks the same after this question, so that a view at rest does no work for it.
-///
-/// A question that is not named here gets a picture. One too many costs little, and one that is missing
-/// leaves something wrong in the view.
-const fn only_reads(asked: &Asked) -> bool {
-    matches!(
-        asked,
-        Asked::LookAtScene(..)
-            | Asked::ListThings(..)
-            | Asked::ReadThing(..)
-            | Asked::CopyThings(..)
-            | Asked::ListSteps(..)
-            | Asked::ReadView(..)
-            | Asked::ReadSelection(..)
-            | Asked::SaveScene(..)
-            | Asked::KeepWork(..)
-            | Asked::ForgetWork(..)
-    )
 }
 
 /// Returns the next question that can be answered now. One that closes scenes waits for their saves.

@@ -14,18 +14,22 @@ use bevy::app::App;
 use wrensmith_link::app::{AskError, Engine};
 use wrensmith_link::engine::{FromApp, Link};
 use wrensmith_link::message::{
-    ChangeView, CloseProject, CopyThings, EditScene, ForgetWork, KeepWork, ListSteps, ListThings,
-    LoadScene, LookAtScene, PathInProject, Question, ReadSelection, ReadThing, ReadView, Refusal,
-    SaveScene, SceneAuthor, SceneCommand, SceneEdit, SceneText, Select, SelectHow, SelectWhat,
-    Shading, ThingHolder, ThingNumber, Undo, ViewChange, WorkFolder,
+    AnswerFileChange, CameraMove, ChangeView, CloseProject, CloseScene, CopyThings, EditScene,
+    FileAnswer, ForgetWork, GoToStep, HandleSpace, HelperKind, KeepWork, ListSteps, ListThings,
+    LoadScene, LookAtScene, MoveCamera, MoveThings, OpenProject, PathInProject, Position,
+    ProjectFolder, Question, ReadSelection, ReadThing, ReadView, Redo, Refusal, SaveScene,
+    SceneAuthor, SceneCommand, SceneEdit, SceneFile, SceneText, Select, SelectHow, SelectWhat,
+    Shading, ThingHolder, ThingMove, ThingNumber, Undo, UnsavedEdits, ViewChange, ViewSide,
+    WorkFolder,
 };
 use wrensmith_project::ProjectRoot;
+use wrensmith_project::trust::FolderMark;
 
 use super::{Questions, work};
 use crate::desk::{self, LONG, Outcome, both_sides, scene};
 use crate::disk;
 use crate::pace::tests::{engine, round};
-use crate::scene::Files;
+use crate::scene::{Files, Scenes};
 
 fn hear(link: &Link, app: &mut App) -> Outcome {
     match link.next_within(LONG) {
@@ -77,6 +81,22 @@ impl Asker {
         Ok(Self { app, editor, link })
     }
 
+    /// Works until the engine saw that another program changed the file.
+    fn wait_for_the_change(&mut self) {
+        let start = Instant::now();
+        let is_seen = |app: &App| {
+            let scenes = app.world().resource::<Scenes>();
+            scenes
+                .get(&scene())
+                .is_some_and(|it| it.state().file == SceneFile::Changed)
+        };
+        while !is_seen(&self.app) {
+            assert!(start.elapsed() < LONG, "the change is never seen");
+            disk::work(self.app.world_mut());
+            round(&mut self.app);
+        }
+    }
+
     /// Asks something, and returns how many pictures the view draws until it rests again.
     fn pictures<Q: Question>(&mut self, question: Q) -> Outcome<usize>
     where
@@ -114,16 +134,34 @@ fn edit(edit: SceneEdit) -> EditScene {
     }
 }
 
-#[test]
-fn only_a_question_that_can_change_the_view_draws_it_again() -> Outcome {
-    let around = tempfile::tempdir()?;
-    fs::create_dir_all(around.path().join("assets"))?;
-    fs::write(around.path().join(desk::SCENE), "#Door\n")?;
-    let mut asker = Asker::in_project(around.path())?;
-    let folder = WorkFolder::new(around.path().canonicalize()?.join("work"))?;
-    let door = ThingNumber(1);
+/// Makes a project with one scene, and opens it in the view.
+fn asks_about(around: &Path) -> Outcome<Asker> {
+    fs::create_dir_all(around.join("assets"))?;
+    let place = "bevy_transform::components::transform::Transform";
+    fs::write(around.join(desk::SCENE), format!("#Door {place}\n"))?;
+    let mut asker = Asker::in_project(around)?;
     assert!(asker.pictures(LoadScene { scene: scene() })? > 0);
+    Ok(asker)
+}
 
+fn open_project(around: &Path) -> Outcome<OpenProject> {
+    let project = ProjectRoot::open(around)?;
+    let mark = FolderMark::of(project.folder(), false).ok_or("a folder without a mark")?;
+    Ok(OpenProject {
+        folder: ProjectFolder::new(project.folder(), mark)?,
+        unsaved: UnsavedEdits::ThrowAway,
+    })
+}
+
+const DOOR: ThingNumber = ThingNumber(1);
+
+#[test]
+fn a_question_that_only_reads_or_saves_draws_nothing() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut asker = asks_about(around.path())?;
+    let folder = WorkFolder::new(around.path().canonicalize()?.join("work"))?;
+    let name = Some(SceneText::from("Gate"));
+    asker.pictures(edit(SceneEdit::Rename { thing: DOOR, name }))?;
     let draws = [
         asker.pictures(ReadView {})?,
         asker.pictures(ReadSelection { scene: scene() })?,
@@ -136,11 +174,11 @@ fn only_a_question_that_can_change_the_view_draws_it_again() -> Outcome {
         })?,
         asker.pictures(ReadThing {
             scene: scene(),
-            thing: door,
+            thing: DOOR,
         })?,
         asker.pictures(CopyThings {
             scene: scene(),
-            things: vec![door],
+            things: vec![DOOR],
         })?,
         asker.pictures(ListSteps {
             scene: scene(),
@@ -149,30 +187,94 @@ fn only_a_question_that_can_change_the_view_draws_it_again() -> Outcome {
         })?,
         asker.pictures(KeepWork { folder })?,
         asker.pictures(ForgetWork { scene: scene() })?,
-    ];
-    assert_eq!(draws, [0; 9]);
-
-    let grid = ChangeView {
-        changes: vec![ViewChange::Shading(Shading::Unlit)],
-    };
-    assert!(asker.pictures(grid)? > 0);
-    let select = Select {
-        scene: scene(),
-        what: SelectWhat::Things(vec![door]),
-        how: SelectHow::Only,
-    };
-    assert!(asker.pictures(select)? > 0);
-    let gone = SceneEdit::Remove { things: vec![door] };
-    assert!(asker.pictures(edit(gone))? > 0);
-    assert!(asker.pictures(Undo { scene: scene() })? > 0);
-    let name = Some(SceneText::from("Gate"));
-    asker.pictures(edit(SceneEdit::Rename { thing: door, name }))?;
-    // The first one writes the file.
-    let saves = [
+        // The first one writes the file.
         asker.pictures(SaveScene { scene: scene() })?,
         asker.pictures(SaveScene { scene: scene() })?,
     ];
-    assert_eq!(saves, [0; 2]);
+    assert_eq!(draws, [0; 11]);
     assert!(fs::read_to_string(around.path().join(desk::SCENE))?.contains("Gate"));
+    Ok(())
+}
+
+/// Nothing asks for these pictures in the name of the question. What it changes has to do that.
+#[test]
+fn each_question_that_changes_something_to_see_draws_it() -> Outcome {
+    let around = tempfile::tempdir()?;
+    let mut asker = asks_about(around.path())?;
+    let mut draws = Vec::new();
+    let mut note = |name, pictures: Outcome<usize>| -> Outcome {
+        draws.push((name, pictures? > 0));
+        Ok(())
+    };
+    let shading = ViewChange::Shading(Shading::Unlit);
+    let grid = ViewChange::Helper {
+        kind: HelperKind::Grid,
+        shown: false,
+    };
+    for change in [shading, grid] {
+        let changes = vec![change];
+        note("ChangeView", asker.pictures(ChangeView { changes }))?;
+    }
+    let what = SelectWhat::Things(vec![DOOR]);
+    let how = SelectHow::Only;
+    let scene_of = scene();
+    note(
+        "Select",
+        asker.pictures(Select {
+            scene: scene_of,
+            what,
+            how,
+        }),
+    )?;
+    let to = CameraMove::Side(ViewSide::Top);
+    note("MoveCamera", asker.pictures(MoveCamera { to }))?;
+    let by = ThingMove::Move(Position::new(1.0, 0.0, 0.0).ok_or("a place")?);
+    note(
+        "MoveThings",
+        asker.pictures(MoveThings {
+            scene: scene(),
+            things: vec![DOOR],
+            by,
+            space: HandleSpace::World,
+            author: SceneAuthor::Person,
+        }),
+    )?;
+    let gone = SceneEdit::Remove { things: vec![DOOR] };
+    note("EditScene", asker.pictures(edit(gone)))?;
+    note("Undo", asker.pictures(Undo { scene: scene() }))?;
+    note("Redo", asker.pictures(Redo { scene: scene() }))?;
+    let first = GoToStep {
+        scene: scene(),
+        step: None,
+    };
+    note("GoToStep", asker.pictures(first))?;
+    asker.pictures(Redo { scene: scene() })?;
+    // The person has unsaved edits, so the engine asks which of the two counts.
+    fs::write(around.path().join(desk::SCENE), "#Gate\n")?;
+    asker.wait_for_the_change();
+    let answer = FileAnswer::TakeFile;
+    note(
+        "AnswerFileChange",
+        asker.pictures(AnswerFileChange {
+            scene: scene(),
+            answer,
+        }),
+    )?;
+    let unsaved = UnsavedEdits::ThrowAway;
+    note(
+        "CloseScene",
+        asker.pictures(CloseScene {
+            scene: scene(),
+            unsaved,
+        }),
+    )?;
+    note("LoadScene", asker.pictures(LoadScene { scene: scene() }))?;
+    note("CloseProject", asker.pictures(CloseProject { unsaved }))?;
+    asker.pictures(open_project(around.path())?)?;
+    asker.pictures(LoadScene { scene: scene() })?;
+    // The scene of the project before goes out of the view.
+    note("OpenProject", asker.pictures(open_project(around.path())?))?;
+    let missing: Vec<_> = draws.iter().filter(|(_, draws)| !draws).collect();
+    assert!(missing.is_empty(), "{missing:?}");
     Ok(())
 }
