@@ -36,7 +36,7 @@ use crate::window::places;
 use crate::{layouts, preferences, projects, recovery};
 #[cfg(test)]
 pub(crate) use end::is_quitting;
-pub(crate) use end::{fail, quit, quit_with};
+pub(crate) use end::{fail, quit, quit_with, restart};
 use parts::Panics;
 use troubles::Trouble;
 

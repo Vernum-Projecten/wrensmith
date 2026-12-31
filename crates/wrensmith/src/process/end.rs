@@ -7,6 +7,7 @@
 //! shutdown. macOS reports the last two with `applicationWillTerminate`, Windows with
 //! `WM_ENDSESSION`, and Linux with a signal or the loss of its display server.
 
+use std::path::PathBuf;
 use std::process;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,10 +16,11 @@ use gpui_kit::{App, Global};
 use wrensmith_desktop::logs::Logs;
 use wrensmith_desktop::run::Run;
 use wrensmith_desktop::start::First;
+use wrensmith_update::Next;
 
 use super::parts;
 use crate::window::places;
-use crate::{layouts, preferences, tools};
+use crate::{layouts, preferences, tools, updates};
 
 /// How long the end waits for the last choices to be saved and for programs to end. Windows
 /// gives an app five seconds at shutdown.
@@ -40,7 +42,7 @@ impl Global for Kept {}
 pub(super) fn connect(kept: Kept, cx: &mut App) {
     cx.set_global(kept);
     cx.on_app_quit(|cx| {
-        end(Ending::Wanted, cx);
+        let _nothing_starts = end(Ending::Wanted, cx);
         async {}
     })
     .detach();
@@ -51,16 +53,19 @@ pub(super) fn connect(kept: Kept, cx: &mut App) {
 pub(super) enum Ending {
     /// A person or the system asked for it.
     Wanted,
+    /// A person wants the new version that is ready.
+    Restart,
     /// The app cannot go on, so the next start has to tell about it.
     Failed,
 }
 
-/// Saves what is left and notes how this run ends. A second call does nothing.
+/// Saves what is left and notes how this run ends. A second call does nothing. Returns the program to start
+/// after this one, which is only there for [`Ending::Restart`].
 ///
 /// The process can be gone right after GPUI calls this, so it finishes everything itself.
-pub(super) fn end(ending: Ending, cx: &mut App) {
+pub(super) fn end(ending: Ending, cx: &mut App) -> Option<PathBuf> {
     if !cx.has_global::<Kept>() {
-        return;
+        return None;
     }
     let Kept { first, run, logs } = cx.remove_global::<Kept>();
     let last = [
@@ -80,6 +85,14 @@ pub(super) fn end(ending: Ending, cx: &mut App) {
     if saved.is_err() {
         tracing::warn!("the last work was not finished in time");
     }
+    // Nothing of the app runs any more. At the end of a session there is no time for it.
+    let is_wanted = matches!(cx.try_global(), Some(Quitting::Person));
+    let next = match ending {
+        Ending::Restart => Some(Next::StartAgain),
+        Ending::Wanted => is_wanted.then_some(Next::End),
+        Ending::Failed => None,
+    };
+    let starts = next.and_then(|next| updates::put_in_place(next, cx));
     let noted = match run {
         Some(run) if ending == Ending::Failed => {
             run.fail();
@@ -97,17 +110,43 @@ pub(super) fn end(ending: Ending, cx: &mut App) {
     drop(first);
     // This writes the last lines.
     drop(logs);
+    starts
 }
 
 /// Someone asked for the end, and GPUI did not get to it yet.
-pub(super) struct Quitting;
+pub(super) enum Quitting {
+    /// A person, who then gets the version that is ready.
+    Person,
+    /// The system, which gives the app only a moment. The version that is ready waits for the next end.
+    System,
+}
 
 impl Global for Quitting {}
 
-/// Ends the app in an orderly way, soon after this returns.
+/// Ends the app in an orderly way, soon after this returns, because a person wants that.
 pub(crate) fn quit(cx: &mut App) {
-    cx.set_global(Quitting);
+    cx.set_global(Quitting::Person);
     cx.quit();
+}
+
+/// Does the same for a signal of the system, such as at the end of a session.
+#[cfg(unix)]
+pub(super) fn quit_for_the_system(cx: &mut App) {
+    cx.set_global(Quitting::System);
+    cx.quit();
+}
+
+/// Ends the app, puts the version that is ready in its place, and starts it.
+pub(crate) fn restart(cx: &mut App) {
+    cx.set_global(Quitting::Person);
+    // Only the updater knows where the app stands, which an AppImage does not say itself. On Windows its
+    // script starts the new version.
+    if let Some(program) = end(Ending::Restart, cx) {
+        cx.set_restart_path(program);
+        cx.restart();
+    } else {
+        cx.quit();
+    }
 }
 
 /// Whether the app is about to end, so that nothing new may begin in it.
@@ -121,7 +160,7 @@ pub(crate) fn fail(cx: &mut App) -> bool {
     let kept = cx.try_global::<Kept>();
     let logs = kept.and_then(|kept| kept.logs.as_ref());
     let has_log = logs.is_some_and(|logs| logs.is_saved(LAST_LINES));
-    end(Ending::Failed, cx);
+    let _nothing_starts = end(Ending::Failed, cx);
     has_log
 }
 
@@ -131,6 +170,6 @@ pub(crate) fn fail(cx: &mut App) -> bool {
     reason = "quitting would report success on macOS, whatever happened"
 )]
 pub(crate) fn quit_with(code: i32, cx: &mut App) -> ! {
-    end(Ending::Failed, cx);
+    let _nothing_starts = end(Ending::Failed, cx);
     process::exit(code)
 }

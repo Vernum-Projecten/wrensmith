@@ -1,0 +1,247 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! New versions of the app: looking for one, telling about it, and installing it (Q-7).
+//!
+//! `wrensmith_update` does the work in the background. The app asks once a day by itself, unless a person
+//! turned that off, and each time that a person wants to know.
+//!
+//! - `updater`: what does the work
+//! - `button`: the button in the bar at the bottom, and in the settings
+//! - `window`: the window with the changes, and what a person can do
+//! - `words`: what the app says about a version and about a problem
+
+mod button;
+mod updater;
+mod window;
+mod words;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use gpui_kit::component::dialog::DialogId;
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext, AsyncApp, Context, Entity, Global, WeakEntity, actions,
+};
+use wrensmith_update::{Asked, Keeper, Next, State};
+
+use crate::language::Text;
+use crate::menus::{MenuName, Menus, Place};
+use crate::preferences::{self, Preferences};
+use crate::{process, tasks, tools};
+
+pub(crate) use button::{add as add_button, update_button};
+pub use updater::{NewUpdater, Tell, Updater};
+pub(crate) use words::checked;
+
+actions!(
+    wrensmith,
+    [
+        /// Asks whether there is a new version, and shows the answer.
+        CheckForUpdates,
+    ]
+);
+
+/// How often the app looks whether a day has passed.
+const EVERY: Duration = Duration::from_hours(1);
+
+/// What the app knows about new versions. Every window shares it.
+pub(crate) struct Updating {
+    /// Nothing until the app can start programs, and for good when it cannot.
+    updater: Option<Arc<dyn Updater>>,
+    is_opening: bool,
+    state: State,
+    /// A person asked before the updater was there.
+    waits: bool,
+    /// The app asks by itself.
+    may_ask: bool,
+    /// The window with its dialog, while it is open.
+    shown: Option<(AnyWindowHandle, DialogId)>,
+}
+
+struct TheUpdating(Entity<Updating>);
+
+impl Global for TheUpdating {}
+
+pub(crate) fn add_items(menus: &mut Menus) {
+    let place = if menus.is_mac() {
+        Place(MenuName::App, 10, 20)
+    } else {
+        Place(MenuName::Help, 90, 5)
+    };
+    menus.item(place, Text::new("menu.app.updates"), CheckForUpdates);
+}
+
+pub(crate) fn connect(cx: &mut App) {
+    cx.on_action(|_: &CheckForUpdates, cx| {
+        the(cx).update(cx, Updating::check);
+        // A menu acts while the window in front is busy.
+        cx.defer(window::show);
+    });
+}
+
+/// Returns what is known about new versions.
+pub(crate) fn the(cx: &mut App) -> Entity<Updating> {
+    if let Some(TheUpdating(updating)) = cx.try_global::<TheUpdating>() {
+        return updating.clone();
+    }
+    let updating = cx.new(|_| Updating {
+        updater: None,
+        is_opening: true,
+        state: State::Unknown,
+        waits: false,
+        may_ask: false,
+        shown: None,
+    });
+    cx.set_global(TheUpdating(updating.clone()));
+    updating
+}
+
+/// Gets ready to look for new versions, in the background. Call it after the first window opened.
+pub(crate) fn open(cx: &mut App) {
+    let updating = the(cx);
+    let Some(new) = tools::new_updater(cx) else {
+        updating.update(cx, Updating::cannot_open);
+        return;
+    };
+    let programs = tools::programs(cx);
+    let (tells, told) = async_channel::unbounded();
+    let opening = cx.background_spawn(async move {
+        let tell = move |state: &State| {
+            // Fails when the app ends.
+            drop(tells.try_send(state.clone()));
+        };
+        Some(new.open(programs.await?, Box::new(tell)))
+    });
+    let hears = updating.update(cx, |_, cx| {
+        cx.observe_global::<Preferences>(Updating::settings_changed)
+            .detach();
+        cx.spawn(async move |this, cx| {
+            let opened = opening.await;
+            if this.update(cx, |this, cx| this.opened(opened, cx)).is_err() {
+                return;
+            }
+            while let Ok(state) = told.recv().await {
+                if this.update(cx, |this, cx| this.hears(state, cx)).is_err() {
+                    return;
+                }
+            }
+        })
+    });
+    let asks = updating.update(cx, |_, cx| {
+        cx.spawn(async |this, cx| ask_each_day(this, cx).await)
+    });
+    tasks::keep(hears, cx);
+    tasks::keep(asks, cx);
+}
+
+async fn ask_each_day(this: WeakEntity<Updating>, cx: &mut AsyncApp) {
+    loop {
+        cx.background_executor().timer(EVERY).await;
+        if this.update(cx, |this, _| this.ask_when_due()).is_err() {
+            return;
+        }
+    }
+}
+
+impl Updating {
+    fn cannot_open(&mut self, cx: &mut Context<Self>) {
+        self.is_opening = false;
+        cx.notify();
+    }
+
+    fn opened(&mut self, updater: Option<Arc<dyn Updater>>, cx: &mut Context<Self>) {
+        self.is_opening = false;
+        if let Some(updater) = &updater {
+            self.state = updater.state();
+        }
+        self.updater = updater;
+        self.may_ask = preferences::current(cx).looks_for_updates();
+        if std::mem::take(&mut self.waits) {
+            self.check(cx);
+        } else {
+            self.ask_when_due();
+        }
+        cx.notify();
+    }
+
+    fn hears(&mut self, state: State, cx: &mut Context<Self>) {
+        self.state = state;
+        cx.notify();
+    }
+
+    fn settings_changed(&mut self, cx: &mut Context<Self>) {
+        let may_ask = preferences::current(cx).looks_for_updates();
+        if self.may_ask != may_ask {
+            self.may_ask = may_ask;
+            self.ask_when_due();
+        }
+    }
+
+    /// Asks by itself, at most once a day and only when the person did not turn it off.
+    fn ask_when_due(&self) {
+        let now = SystemTime::now();
+        if let Some(updater) = self.updater.as_ref().filter(|_| self.may_ask)
+            && updater.is_due(now)
+        {
+            updater.check(Asked::ByApp, now);
+        }
+    }
+
+    /// Asks because a person wants to know. The answer always shows.
+    pub(crate) fn check(&mut self, _: &mut Context<Self>) {
+        match &self.updater {
+            Some(updater) => updater.check(Asked::ByPerson, SystemTime::now()),
+            None => self.waits = self.is_opening,
+        }
+    }
+
+    /// Lets the updater do something, when there is one.
+    fn act(&self, act: impl FnOnce(&dyn Updater)) {
+        if let Some(updater) = &self.updater {
+            act(updater.as_ref());
+        }
+    }
+
+    const fn state(&self) -> &State {
+        &self.state
+    }
+
+    /// Says whether nothing can look for a new version, which stays so until the next start.
+    fn cannot_look(&self) -> bool {
+        self.updater.is_none() && !self.is_opening
+    }
+
+    fn keeper(&self) -> Keeper {
+        let updater = self.updater.as_ref();
+        updater.map_or(Keeper::Elsewhere, |updater| updater.keeper())
+    }
+
+    pub(crate) fn last_checked(&self) -> Option<SystemTime> {
+        self.updater.as_ref()?.last_checked()
+    }
+
+    /// Whether a new version takes its place when the app ends.
+    const fn is_ready(&self) -> bool {
+        matches!(self.state, State::Ready(_))
+    }
+}
+
+/// Installs a version that is ready. Call it when nothing else of the app runs any more.
+///
+/// Returns the program to start after this one, when a person asked for that.
+pub(crate) fn put_in_place(next: Next, cx: &App) -> Option<PathBuf> {
+    let updating = cx.try_global::<TheUpdating>()?.0.read(cx);
+    if !updating.is_ready() {
+        return None;
+    }
+    let installed = updating.updater.as_ref()?.put_in_place(next);
+    // It is in the log, and the next start tells it.
+    installed.ok().flatten()
+}
+
+/// Ends the app, installs the version that is ready, and starts it.
+fn restart(cx: &mut App) {
+    cx.defer(process::restart);
+}

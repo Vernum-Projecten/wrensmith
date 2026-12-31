@@ -155,6 +155,7 @@ impl Desk {
             places,
             cargo_home: Some(self.home().join(".cargo")),
             user_behind_sudo: None,
+            updater: None,
         }
     }
 

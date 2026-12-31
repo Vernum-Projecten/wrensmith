@@ -1,0 +1,627 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The window about a new version. It lies over the window that a person works in.
+
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use gpui_kit::assets::IconName;
+use gpui_kit::base::{LogicalStyledExt, TestSupportExt};
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::dialog::DialogId;
+use gpui_kit::component::label::Label;
+use gpui_kit::component::progress::Progress;
+use gpui_kit::component::text::{MarkdownExtensions, TextView};
+use gpui_kit::component::{ActiveTheme, Icon, Sizable, StyledExt, WindowExt, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder;
+use gpui_kit::{
+    AnyElement, AnyWindowHandle, App, AppContext, Context, Div, Entity, FocusHandle, Hsla,
+    ImageSource, InteractiveElement, IntoElement, ParentElement, Rems, Render, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div, rems,
+};
+use wrensmith_update::{Change, Fits, Keeper, Offer, Problem, State, Step};
+
+use super::{Updating, restart, the, words};
+use crate::language::Text;
+use crate::layouts::give_back;
+use crate::pieces::{button, link, text};
+use crate::project::Stage;
+use crate::theme::{TextSizes, scaled};
+use crate::window::single::{self, Single};
+use crate::window::{keep_focus, reading};
+use crate::{home, projects};
+
+/// Every version with its files and its text.
+const RELEASES: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases");
+/// Says how to tell us about something dangerous.
+const SECURITY: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/security/policy");
+
+/// The width with the changes of a version, and with one or two sentences.
+const WIDE: f32 = 740.;
+const NARROW: f32 = 600.;
+
+/// The side of the mark at the start.
+const MARK: Rems = Rems(2.5);
+
+/// Shows the window over the one in front, or brings it to the front.
+pub(super) fn show(cx: &mut App) {
+    let updating = the(cx);
+    if let Some((window, _)) = updating.read(cx).shown {
+        let front = window.update(cx, |_, window, _| window.activate_window());
+        if front.is_ok() {
+            return;
+        }
+    }
+    let Some(window) = place(cx) else {
+        return;
+    };
+    let shown = window.update(cx, |_, window, cx| open_in(window, &updating, cx));
+    if let Ok(dialog) = shown {
+        updating.update(cx, |updating, _| updating.shown = Some((window, dialog)));
+    }
+}
+
+/// Returns the window that a person works in. The About window is too small for another one.
+fn place(cx: &App) -> Option<AnyWindowHandle> {
+    let has_room = |window: &AnyWindowHandle| !single::is(Single::About, window.window_id(), cx);
+    let front = cx.active_window().filter(has_room);
+    front
+        .or_else(|| home::window(cx))
+        .or_else(|| cx.windows().into_iter().find(has_room))
+}
+
+fn open_in(window: &mut Window, updating: &Entity<Updating>, cx: &mut App) -> DialogId {
+    let before = window.focused(cx);
+    let view = cx.new(|cx| UpdateWindow::new(updating, window, cx));
+    let back = std::rc::Rc::new(give_back(before));
+    let updating = updating.clone();
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let is_wide = Shown::of(&Known::by(updating.read(cx))).is_wide();
+        let (view, updating) = (view.clone(), updating.clone());
+        let back = std::rc::Rc::clone(&back);
+        dialog
+            .p_0()
+            .gap_0()
+            .width(scaled(if is_wide { WIDE } else { NARROW }, cx))
+            .content(move |content, _, _| {
+                content
+                    .min_h_0()
+                    .overflow_hidden()
+                    .p_0()
+                    .child(view.clone())
+            })
+            // The buttons say what they do. Enter elsewhere in the window does nothing.
+            .on_ok(|_, _, _| false)
+            .on_close(move |event, window, cx| {
+                back(event, window, cx);
+                updating.update(cx, |updating, _| updating.shown = None);
+            })
+    })
+}
+
+/// What the app knows, as long as the window is drawn.
+struct Known {
+    state: State,
+    keeper: Keeper,
+    cannot_look: bool,
+}
+
+impl Known {
+    fn by(updating: &Updating) -> Self {
+        Self {
+            state: updating.state().clone(),
+            keeper: updating.keeper(),
+            cannot_look: updating.cannot_look(),
+        }
+    }
+}
+
+/// What the window is about.
+enum Shown<'a> {
+    Checking,
+    Newest,
+    /// A new version, with what a person can do below its changes.
+    New(&'a Arc<Offer>, Foot<'a>),
+    /// What went wrong, and the version that it is about.
+    Failed(Step, Option<&'a Problem>, Option<&'a Offer>),
+}
+
+enum Foot<'a> {
+    /// The app gets it and installs it.
+    Install,
+    /// A person downloads the new package.
+    Download(&'a str),
+    /// It is updated where it came from.
+    Elsewhere,
+    TooOld {
+        oldest: &'a str,
+        present: &'a str,
+    },
+    Loading(wrensmith_update::Amount),
+    Preparing,
+    Ready,
+}
+
+impl<'a> Shown<'a> {
+    fn of(known: &'a Known) -> Self {
+        if known.cannot_look {
+            return Self::Failed(Step::Check, None, None);
+        }
+        match &known.state {
+            State::Newest { .. } => Self::Newest,
+            State::Offered(offer) | State::Declined(offer) => {
+                Self::New(offer, Foot::of(offer, known.keeper))
+            }
+            State::Downloading { offer, amount } => Self::New(offer, Foot::Loading(*amount)),
+            State::Preparing(offer) => Self::New(offer, Foot::Preparing),
+            State::Ready(offer) => Self::New(offer, Foot::Ready),
+            State::Failed {
+                step,
+                problem,
+                offer,
+            } => Self::Failed(*step, Some(problem), offer.as_deref()),
+            // A check begins in the moment in which somebody opens the window without an answer.
+            _ => Self::Checking,
+        }
+    }
+
+    const fn is_wide(&self) -> bool {
+        matches!(self, Self::New(..))
+    }
+}
+
+impl<'a> Foot<'a> {
+    fn of(offer: &'a Offer, keeper: Keeper) -> Self {
+        if let Fits::Needs { oldest, present } = &offer.fits {
+            return Self::TooOld { oldest, present };
+        }
+        match (keeper, &offer.deb) {
+            (Keeper::App, _) => Self::Install,
+            (Keeper::DebPackage, Some(address)) => Self::Download(address),
+            _ => Self::Elsewhere,
+        }
+    }
+}
+
+/// The mark, the two lines beside it, and the colour of the mark.
+struct Heading {
+    icon: IconName,
+    title: SharedString,
+    what: SharedString,
+    colour: Hsla,
+}
+
+impl Heading {
+    fn of(shown: &Shown<'_>, keeper: Keeper, cx: &App) -> Self {
+        let good = cx.theme().success;
+        match shown {
+            Shown::Checking => Self {
+                icon: IconName::ArrowDownToLine,
+                title: Text::new("updates.checking.title").into(),
+                what: Text::new("updates.checking.what").with(&[("version", words::VERSION)]),
+                colour: good,
+            },
+            Shown::Newest => Self {
+                icon: IconName::Check,
+                title: Text::new("updates.newest.title").into(),
+                what: Text::new("updates.newest.what").with(&[("version", words::VERSION)]),
+                colour: good,
+            },
+            Shown::New(offer, _) => {
+                let version = offer.version.to_string();
+                Self {
+                    icon: IconName::ArrowDownToLine,
+                    title: Text::new("updates.new.title").with(&[("version", &version)]),
+                    what: words::about(offer, keeper != Keeper::Elsewhere),
+                    colour: good,
+                }
+            }
+            Shown::Failed(step, ..) => Self {
+                icon: IconName::TriangleAlert,
+                title: if *step == Step::Check {
+                    Text::new("updates.problem.check").into()
+                } else {
+                    Text::new("updates.problem.title").into()
+                },
+                what: Text::new("updates.problem.works_as_before").into(),
+                colour: cx.theme().warning,
+            },
+        }
+    }
+
+    fn draw(self, cx: &App) -> Div {
+        h_flex()
+            .flex_row_dir(cx)
+            .flex_shrink_0()
+            .items_start()
+            .gap_3()
+            .p_5()
+            .child(
+                h_flex()
+                    .flex_shrink_0()
+                    .size(MARK)
+                    .justify_center()
+                    .rounded(cx.theme().radius_lg)
+                    .bg(self.colour.opacity(0.2))
+                    .child(Icon::new(self.icon).text_color(self.colour)),
+            )
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(text("title", self.title).text_lg().font_semibold())
+                    .child(text("what", self.what).text_color(cx.theme().muted_foreground)),
+            )
+            // The button that closes the window stands there.
+            .child(div().flex_shrink_0().w_4())
+    }
+}
+
+struct UpdateWindow {
+    updating: Entity<Updating>,
+    scroll: ScrollHandle,
+    /// Holds the focus while no button does.
+    focus: FocusHandle,
+    /// The button that changes nothing has the focus first.
+    safe: FocusHandle,
+    _changes: [Subscription; 3],
+}
+
+impl UpdateWindow {
+    fn new(updating: &Entity<Updating>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let (focus, safe) = (cx.focus_handle(), cx.focus_handle());
+        safe.focus(window, cx);
+        let projects = projects::the(cx);
+        Self {
+            _changes: [
+                cx.observe(updating, |_, _, cx| cx.notify()),
+                // What still runs is named before a restart.
+                cx.observe(&projects, |_, _, cx| cx.notify()),
+                // A button goes away with its state.
+                keep_focus(&focus, window, cx),
+            ],
+            updating: updating.clone(),
+            scroll: ScrollHandle::new(),
+            focus,
+            safe,
+        }
+    }
+
+    /// Makes the button that only closes the window.
+    fn closes(&self, name: Text) -> Button {
+        button("leave", name)
+            .track_focus(&self.safe)
+            .on_click(|_, window, cx| window.close_dialog(cx))
+    }
+
+    /// Makes a button that lets the updater do something.
+    fn acts(
+        &self,
+        id: &'static str,
+        name: Text,
+        act: impl Fn(&dyn super::Updater) + 'static,
+    ) -> Button {
+        let updating = self.updating.clone();
+        button(id, name).on_click(move |_, _, cx| updating.read(cx).act(&act))
+    }
+
+    /// Makes a button that says something about this version and closes the window.
+    fn declines(
+        &self,
+        id: &'static str,
+        name: Text,
+        act: impl Fn(&dyn super::Updater) + 'static,
+    ) -> Button {
+        let updating = self.updating.clone();
+        button(id, name).on_click(move |_, window, cx| {
+            updating.read(cx).act(&act);
+            window.close_dialog(cx);
+        })
+    }
+
+    fn skip(&self) -> Button {
+        self.declines("skip", Text::new("updates.skip"), |it| it.skip())
+    }
+
+    fn later(&self) -> Button {
+        let later = self.declines("leave", Text::new("updates.later"), |it| {
+            it.remind_later(SystemTime::now());
+        });
+        later.track_focus(&self.safe)
+    }
+
+    fn try_again(&self, step: Step, has_offer: bool) -> Button {
+        let updating = self.updating.clone();
+        button("try-again", Text::new("updates.try_again")).on_click(move |_, _, cx| {
+            updating.update(cx, |updating, cx| {
+                if has_offer && step != Step::Check {
+                    updating.act(|it| it.download());
+                } else {
+                    updating.check(cx);
+                }
+            });
+        })
+    }
+
+    /// Returns what stands at the bottom: words or a link first, and the buttons at the end.
+    fn foot(&self, shown: &Shown<'_>, cx: &mut App) -> Div {
+        let releases = || {
+            let link = link("releases", Text::new("updates.all_releases"), RELEASES, cx);
+            v_flex().items_start().child(link)
+        };
+        let close = Text::new("updates.close");
+        match shown {
+            Shown::Checking => row(None, vec![self.closes(close)], cx),
+            Shown::Newest => row(Some(releases()), vec![self.closes(close)], cx),
+            Shown::Failed(step, problem, offer) => {
+                let again = self.try_again(*step, offer.is_some());
+                let buttons = match problem {
+                    // Nothing changes before the next start.
+                    None => vec![self.closes(close)],
+                    Some(Problem::DoesNotStart(_)) => {
+                        vec![self.closes(close), again, self.skip().primary()]
+                    }
+                    Some(_) => vec![self.closes(close), again.primary()],
+                };
+                row(None, buttons, cx)
+            }
+            Shown::New(offer, foot) => match foot {
+                Foot::Install => {
+                    let install = self.acts("install", Text::new("updates.install"), |it| {
+                        it.download();
+                    });
+                    let buttons = vec![self.skip(), self.later(), install.primary()];
+                    row(Some(releases()), buttons, cx)
+                }
+                Foot::Download(address) => {
+                    let words = v_flex().child(text("how", Text::new("updates.deb")));
+                    let address = (*address).to_owned();
+                    let download = button("download", Text::new("updates.download"))
+                        .primary()
+                        .on_click(move |_, _, cx| cx.open_url(&address));
+                    row(Some(words), vec![self.skip(), self.later(), download], cx)
+                }
+                Foot::Elsewhere => {
+                    let words = releases();
+                    let words = v_flex()
+                        .child(text("how", Text::new("updates.elsewhere")))
+                        .child(words);
+                    row(Some(words), vec![self.skip(), self.later()], cx)
+                }
+                Foot::TooOld { oldest, present } => {
+                    let words = words::too_old(offer, oldest, present);
+                    let words = v_flex().child(text("how", words));
+                    row(Some(words), vec![self.skip(), self.closes(close)], cx)
+                }
+                Foot::Loading(amount) => {
+                    let part = words::percent(*amount);
+                    let bar = bar(words::long_amount(*amount), part, cx);
+                    let stop = self.acts("stop", Text::new("updates.stop"), |it| it.stop());
+                    row(Some(bar), vec![stop], cx)
+                }
+                Foot::Preparing => {
+                    let bar = bar(Text::new("updates.preparing").into(), None, cx);
+                    row(Some(bar), Vec::new(), cx)
+                }
+                Foot::Ready => self.ready(offer, cx),
+            },
+        }
+    }
+
+    fn ready(&self, offer: &Offer, cx: &mut App) -> Div {
+        let running = running(cx);
+        let count = u64::try_from(running.len()).unwrap_or(u64::MAX);
+        let muted = cx.theme().muted_foreground;
+        let (says, what, name) = if running.is_empty() {
+            let version = offer.version.to_string();
+            (
+                Text::new("updates.ready.title").with(&[("version", &version)]),
+                Text::new("updates.ready.on_quit").into(),
+                Text::new("updates.ready.restart"),
+            )
+        } else {
+            (
+                Text::new("updates.ready.running").count(count, &[]),
+                SharedString::from(running.join(" ")),
+                Text::new("updates.ready.end_and_restart"),
+            )
+        };
+        let mark = (count > 0).then(|| {
+            let icon = Icon::new(IconName::TriangleAlert).small().flex_shrink_0();
+            icon.text_color(cx.theme().warning)
+        });
+        let words = v_flex()
+            .child(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .min_w_0()
+                    .gap_2()
+                    .children(mark)
+                    .child(text("ready", says).font_semibold()),
+            )
+            .child(text("running", what).text_color(muted));
+        let leave = if count > 0 {
+            Text::new("updates.later")
+        } else {
+            Text::new("updates.close")
+        };
+        let restarts = button("restart", name)
+            .primary()
+            .on_click(|_, _, cx| restart(cx));
+        row(Some(words), vec![self.closes(leave), restarts], cx)
+    }
+}
+
+/// Puts words at the start and buttons at the end. In a narrow window the buttons go below.
+fn row(words: Option<Div>, buttons: Vec<Button>, cx: &App) -> Div {
+    h_flex()
+        .flex_row_dir(cx)
+        .flex_wrap()
+        .flex_shrink_0()
+        .gap_3()
+        .px_5()
+        .py_3()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .child(match words {
+            Some(words) => words
+                .min_w_0()
+                .flex_grow(1.)
+                .flex_shrink(1.)
+                .flex_basis(rems(14.)),
+            None => div().flex_1(),
+        })
+        .when(!buttons.is_empty(), |row| {
+            row.child(
+                h_flex()
+                    .flex_row_dir(cx)
+                    .flex_wrap()
+                    .max_w_full()
+                    .gap_2()
+                    .children(buttons),
+            )
+        })
+}
+
+/// Shows how far something is, or only that it goes on when nobody knows that.
+fn bar(says: SharedString, part: Option<u8>, cx: &App) -> Div {
+    let progress = Progress::new("progress")
+        .xsmall()
+        .color(cx.theme().success)
+        .accessibility_label(says.clone());
+    let progress = match part {
+        Some(part) => progress.value(f32::from(part)),
+        None => progress.loading(true),
+    };
+    v_flex().gap_2().child(text("doing", says)).child(progress)
+}
+
+/// Names what ends with a restart.
+fn running(cx: &mut App) -> Vec<String> {
+    let projects = projects::the(cx);
+    let open = projects.read(cx).all();
+    let named = open.filter_map(|project| {
+        let project = project.read(cx);
+        let text = match project.stage() {
+            Stage::Playing(_) => Text::new("updates.running.game"),
+            Stage::Building(_) => Text::new("updates.running.build"),
+            _ => return None,
+        };
+        Some(text.with(&[("name", &project.name())]).to_string())
+    });
+    named.collect()
+}
+
+/// Shows what one version changed. The text comes from our signed file, and still it can do nothing: HTML
+/// stays text, no picture is loaded, and only a click opens a page.
+fn change(place: usize, change: &Change, cx: &App) -> AnyElement {
+    let markdown = TextView::markdown(("changes", place), change.text.clone())
+        .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+        .image_source(|_| ImageSource::Custom(Arc::new(|_, _| None)))
+        .link(|link, _| is_page(&link.url).then(|| link.clone()))
+        .on_link_click(|page, _, _, cx| {
+            if is_page(page) {
+                cx.open_url(page);
+            }
+        })
+        .selectable(true);
+    let heading = (!change.heading.is_empty()).then(|| {
+        Label::new(change.heading.clone())
+            .id(("day", place))
+            .text_color(cx.theme().muted_foreground)
+    });
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .gap_3()
+        .px_5()
+        .py_4()
+        .when(place > 0, |this| {
+            this.border_t_1().border_color(cx.theme().border)
+        })
+        .child(
+            h_flex()
+                .flex_row_dir(cx)
+                .flex_wrap()
+                .gap_x_3()
+                .child(
+                    Label::new(change.version.to_string())
+                        .id(("version", place))
+                        .font_semibold(),
+                )
+                .children(heading),
+        )
+        .child(markdown)
+        .into_any_element()
+}
+
+fn is_page(address: &str) -> bool {
+    address.starts_with("https://")
+}
+
+impl Render for UpdateWindow {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let known = Known::by(self.updating.read(cx));
+        let shown = Shown::of(&known);
+        let heading = Heading::of(&shown, known.keeper, cx);
+        let title = heading.title.clone();
+        let body = match &shown {
+            Shown::New(offer, _) if !offer.changes.is_empty() => {
+                let changes = offer.changes.iter().enumerate();
+                let changes = changes.map(|(place, one)| change(place, one, cx));
+                let changes = reading::text("changes", &self.scroll, changes.collect::<Vec<_>>());
+                Some(
+                    div()
+                        .min_h_0()
+                        .border_t_1()
+                        .border_color(cx.theme().border)
+                        .child(changes)
+                        .into_any_element(),
+                )
+            }
+            Shown::Failed(_, problem, offer) => Some(why(*problem, *offer, cx)),
+            _ => None,
+        };
+        let foot = self.foot(&shown, cx);
+        reading::scrolls_with_keys(v_flex(), &self.scroll)
+            .id("update-window")
+            .test_support()
+            // The dialog of GPUI Kit 1.2.0 takes its name only from a title without a mark.
+            .role(Role::Group)
+            .aria_label(title)
+            .track_focus(&self.focus)
+            .w_full()
+            .min_h_0()
+            .text_normal()
+            .child(heading.draw(cx))
+            .children(body)
+            .child(foot)
+    }
+}
+
+/// Says what went wrong and what helps.
+fn why(problem: Option<&Problem>, offer: Option<&Offer>, cx: &App) -> AnyElement {
+    let words = match problem {
+        // Somebody can attack a person this way, so the words lead to who has to know it.
+        Some(Problem::NotTrusted(_)) => {
+            let words = Text::new("updates.problem.not_trusted").with(&[("page", SECURITY)]);
+            TextView::markdown("why", words)
+                .on_link_click(|_, _, _, cx| cx.open_url(SECURITY))
+                .into_any_element()
+        }
+        Some(problem) => text("why", words::problem(problem, offer)).into_any_element(),
+        None => text("why", Text::new("updates.problem.other")).into_any_element(),
+    };
+    let words = v_flex().flex_1().min_w_0().child(words);
+    // It stands below the words of the heading, and not below its mark.
+    h_flex()
+        .flex_row_dir(cx)
+        .items_start()
+        .px_5()
+        .pb_5()
+        .gap_3()
+        .child(div().flex_shrink_0().w(MARK))
+        .child(words)
+        .into_any_element()
+}

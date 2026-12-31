@@ -29,6 +29,7 @@ mod scenes;
 mod tasks;
 pub mod theme;
 mod tools;
+mod updates;
 mod window;
 mod workspace;
 
@@ -37,6 +38,7 @@ pub use app::{Icons, StartError, add_items, open_in, open_with, run, start};
 pub use editor_settings::EditorSettings;
 pub use language::{Text, UnknownLanguage, set_language};
 pub use tools::Outside;
+pub use updates::{NewUpdater, Tell, Updater};
 pub use window::{CloseWindow, MainWindow};
 
 /// The permanent id of the app on every system (ADR 0028). A development build has its own.
