@@ -122,19 +122,16 @@ impl Downloads {
 
     /// Refuses a folder outside of the profile of this user, such as one behind a link to another disk. Only the
     /// profile keeps other users out, and the app itself stands in it too.
+    ///
+    /// The cache is `Wrensmith\cache` there, so the profile is the third folder above this one.
     #[cfg(windows)]
     fn is_protected(&self) -> Result<(), Problem> {
-        let Some(profile) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else {
-            return Err(Problem::OutsideOfTheProfile(self.0.clone()));
-        };
-        // Only a test puts it elsewhere without a link.
-        if !self.0.starts_with(&profile) {
-            return Ok(());
-        }
         let real = |path: &std::path::Path| {
             std::fs::canonicalize(path).map_err(Problem::of_downloads(&self.0))
         };
-        if real(&self.0)?.starts_with(real(&profile)?) {
+        let profile = self.0.ancestors().nth(3).map(real).transpose()?;
+        if profile.is_some_and(|profile| real(&self.0).is_ok_and(|real| real.starts_with(profile)))
+        {
             Ok(())
         } else {
             Err(Problem::OutsideOfTheProfile(self.0.clone()))

@@ -216,6 +216,11 @@ fn copy(mut from: File, to: &Path, old: &Path) -> io::Result<()> {
         .mode(0o600)
         .open(to)?;
     io::copy(&mut from, &mut copy)?;
-    copy.set_permissions(Permissions::from_mode(rights | 0o500))?;
+    // A disk that keeps no rights can refuse this, and give the same ones to every file.
+    if let Err(error) = copy.set_permissions(Permissions::from_mode(rights | 0o500))
+        && copy.metadata()?.permissions().mode() & 0o500 != 0o500
+    {
+        return Err(error);
+    }
     flush_file(&copy)
 }
