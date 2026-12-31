@@ -41,7 +41,7 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 
 | Part of Bevy | Used | Why |
 | --- | --- | --- |
-| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours |
+| `PanOrbitCamera` (`pan_orbit_camera`) | For turning and sliding | Its zoom loses the place under the pointer without depth, so coming nearer is ours. Its `momentum` and `smoothing` are off, see below the table |
 | `FreeCamera` (`free_camera`) | Yes | Only while the right button is down |
 | `PanCamera` (`pan_camera`) | No | It listens for a drag on a window. The other one slides a flat view too |
 | `LookToPlugin`, `DollyZoomPlugin` | No | A straight side needs both at once, and the second one moves the camera thousands of times farther away |
@@ -55,6 +55,17 @@ Read on 30 December 2026 in the source of Bevy 0.20.1. `wrensmith_engine` ran wh
 | `FullscreenMaterial` | For the line around the selection | Bevy has none |
 | `Material` and `MeshTag` | For a line around each thing | A mesh has one material for every camera, so a twin of it has the colour of its thing, with the same holes |
 | `ExtendedMaterial` | No | It brings the whole arithmetic of the light into the shader of the twin, which only needs a colour |
+
+**Why the camera does not go on after the hand,** measured on 31 December 2026 on an Apple M5 Pro. The hand
+went 200 points at 1000 points a second and let go while it moved. That alone is a turn of 1.00. With the
+settings of Bevy it became 1.4 at 240 rounds a second, 1.8 at 60, 2.3 at 30, and 1.0 at 15 and 10.
+`controller/momentum.rs` keeps the speed for each round and not for each second, so a slower computer goes
+farther. `controller/smoothing.rs` spreads the way over 30 ms of the system's clock, and what is left when
+the button goes up is lost. With both at zero the camera goes exactly the way of the hand at each of these
+speeds. The wheel and the trackpad do not use this controller. After a flick on some
+trackpads macOS sends scroll events that get weaker over time
+([`momentumPhase`](https://developer.apple.com/documentation/appkit/nsevent/momentumphase)), and we take
+each one as it comes.
 
 The grey ring and the grey circle of the handles turn around the line of sight and move along the
 plane of the view. In 0.20.1 `spawn_gizmo_meshes` places both without a turn, and `update_gizmo_meshes`
