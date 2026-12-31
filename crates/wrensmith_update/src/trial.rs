@@ -3,12 +3,13 @@
 
 //! Lets a new version start once before it takes the place of the old one.
 //!
-//! The old app starts the new one with one word. The new one starts its engine, says that it is ready, and
-//! ends. The word and the answer never change, because every old version uses them.
+//! The old app starts the new one with one word, and with a folder for the files of that moment. The new one
+//! starts its engine, says that it is ready, and ends. The words and the answer never change, because every old
+//! version uses them.
 
 use std::ffi::OsString;
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -39,16 +40,21 @@ fn answer(version: &str) -> String {
 /// Answers when an older version asks whether this one works here, and says how the program ends then.
 ///
 /// Call it in the first lines of `main`, before a window or a log is opened. It starts the engine beside the
-/// app, opens no window and no project, and writes no file that stays.
+/// app, opens no window and no project, and writes only in the folder that the older version names.
 #[must_use]
 pub fn answer_when_asked(
     arguments: impl IntoIterator<Item = OsString>,
     version: &str,
 ) -> Option<ExitCode> {
-    if arguments.into_iter().nth(1)? != WORD {
+    let mut arguments = arguments.into_iter().skip(1);
+    if arguments.next()? != WORD {
         return None;
     }
-    let said = match engine_starts(version) {
+    // A person who tries it by hand names none.
+    let around = arguments
+        .next()
+        .map_or_else(std::env::temp_dir, PathBuf::from);
+    let said = match engine_starts(version, &around) {
         Ok(()) => writeln!(io::stdout(), "{}", answer(version)),
         Err(problem) => {
             let _said = writeln!(io::stderr(), "{problem}");
@@ -62,8 +68,8 @@ pub fn answer_when_asked(
     })
 }
 
-fn engine_starts(version: &str) -> Result<(), Cause> {
-    let records = tempfile::tempdir()?;
+fn engine_starts(version: &str, around: &Path) -> Result<(), Cause> {
+    let records = tempfile::tempdir_in(around)?;
     let environment: Environment = std::env::vars_os().collect();
     let mut setup = wrensmith_process::Setup::new(
         environment,
@@ -109,11 +115,12 @@ pub(crate) fn starts(
     let temporary = tempfile::tempdir_in(around).map_err(Problem::of_the_system)?;
     let ask = || -> Result<String, Cause> {
         let folder = app.parent().ok_or("no folder")?;
-        let mut start = Start::new(Program::of_the_system(app)?, Folder::elsewhere(folder)?)
-            .argument(Word::fixed(WORD));
-        for name in ["TMPDIR", "TEMP", "TMP"] {
-            start = start.set(name, Word::path(temporary.path())?);
-        }
+        // `TMPDIR` stays as it is, because an AppImage mounts itself there. Ubuntu 26.04 allows that below the
+        // home folder and `/tmp`, and not beside an app in `/opt`:
+        // <https://gitlab.com/apparmor/apparmor/-/blob/master/profiles/apparmor.d/fusermount3>
+        let start = Start::new(Program::of_the_system(app)?, Folder::elsewhere(folder)?)
+            .argument(Word::fixed(WORD))
+            .argument(Word::path(temporary.path())?);
         Ok(run(programs, start, limit)?)
     };
     let said = ask().map_err(Problem::DoesNotStart)?;

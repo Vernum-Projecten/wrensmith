@@ -246,9 +246,35 @@ jobs:
           echo "::error::Installed apps do not hear of new versions as they should. The job versions says why"
           exit 1
 
+  # AppArmor of Ubuntu 26.04 lets an AppImage mount itself in some folders only.
+  appimage:
+    name: appimage (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: A new version is tried wherever the app lies
+        run: |
+          set -euo pipefail
+          tools="$(packaging/linux/tools.sh "$RUNNER_TEMP/appimage")"
+          while read -r one; do export "${one?}"; done <<< "$tools"
+          sudo install -d -o "$(id -u)" /opt/apps
+          mkdir "$HOME/apps"
+          WRENSMITH_PLACES="/opt/apps:$HOME/apps" cargo test --locked -p wrensmith_update --test it -- \
+            --ignored --exact trying::a_real_appimage_is_tried_wherever_the_app_lies
+
   tell:
     name: tell
-    needs: [release, random, templates, versions, told]
+    needs: [release, random, templates, versions, told, appimage]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

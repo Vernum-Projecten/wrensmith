@@ -98,12 +98,21 @@ fn temporary(world: &World) -> std::io::Result<PathBuf> {
 /// Updates to a version that does this when it is tried.
 #[cfg(unix)]
 fn update_to(world: &World, wish: &str, limit: Duration) -> Result<State, Box<dyn Error>> {
-    let environment = env::vars_os().chain([
+    let own = [
         ("WRENSMITH_TEST_WISH".into(), wish.into()),
         ("TMPDIR".into(), temporary(world)?.into()),
-    ]);
+    ];
+    update_in(world, env::vars_os().chain(own).collect(), limit)
+}
+
+#[cfg(unix)]
+fn update_in(
+    world: &World,
+    environment: wrensmith_process::Environment,
+    limit: Duration,
+) -> Result<State, Box<dyn Error>> {
     let mut setup = setup_with(
-        environment.collect(),
+        environment,
         OLD,
         world.source(),
         world.folders(),
@@ -375,6 +384,80 @@ fn the_message_names_only_a_newer_version_that_can_start_here() -> Answer {
             2,
             "{case}"
         );
+    }
+    Ok(())
+}
+
+/// Makes an `AppImage` as `packaging/linux/package.sh` does, with small programs in it.
+#[cfg(target_os = "linux")]
+#[expect(clippy::disallowed_types, reason = "the test itself makes a package")]
+fn appimage(folder: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+    const START: &str = include_str!("../../../../packaging/linux/AppRun");
+    let given = |name: &str| env::var_os(name).ok_or_else(|| format!("{name} is missing"));
+    let app = folder.join("Wrensmith.AppDir");
+    let programs = app.join("usr/bin");
+    fs::create_dir_all(&programs)?;
+    for name in ["wrensmith", "wrensmith_engine"] {
+        fs::copy(HELPER, programs.join(name))?;
+    }
+    fs::write(app.join("AppRun"), START.replace("@GLIBC@", "2.39"))?;
+    fs::set_permissions(app.join("AppRun"), fs::Permissions::from_mode(0o755))?;
+    fs::write(
+        app.join("wrensmith.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Wrensmith\nExec=wrensmith\nIcon=wrensmith\nCategories=Development;\n",
+    )?;
+    fs::write(app.join("wrensmith.svg"), "<svg/>")?;
+    let result = folder.join("made");
+    let made = Command::new(given("APPIMAGETOOL")?)
+        .args([
+            "--appimage-extract-and-run",
+            "--no-appstream",
+            "--runtime-file",
+        ])
+        .arg(given("APPIMAGE_RUNTIME")?)
+        .args([&app, &result])
+        .env("ARCH", "x86_64")
+        .output()?;
+    if !made.status.success() {
+        return Err(format!("{made:?}").into());
+    }
+    Ok(fs::read(result)?)
+}
+
+/// It mounts itself while it runs, and a system does not allow that in every folder.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "it needs the tools of packaging/linux/tools.sh, and folders in WRENSMITH_PLACES"]
+fn a_real_appimage_is_tried_wherever_the_app_lies() -> Answer {
+    let places = env::var_os("WRENSMITH_PLACES").ok_or("WRENSMITH_PLACES is missing")?;
+    let mounts = || -> std::io::Result<usize> {
+        let mounts = fs::read_to_string("/proc/mounts")?;
+        Ok(mounts.matches("/.mount_").count())
+    };
+    let before = mounts()?;
+    for place in env::split_paths(&places) {
+        let world = World::empty_in(&place)?;
+        world.offer(appimage(world.path())?, &json!({}))?;
+        for (wish, limit) in [("", 60), ("hang", 5)] {
+            let own = [("WRENSMITH_TEST_WISH".into(), wish.into())];
+            let environment = env::vars_os().chain(own).collect();
+            let state = update_in(&world, environment, Duration::from_secs(limit))?;
+            let case = format!("{} {wish:?}: {state:?}", place.display());
+            if wish.is_empty() {
+                assert!(matches!(state, State::Ready(_)), "{case}");
+            } else {
+                let (_, problem) = failed(state)?;
+                assert!(matches!(&*problem, Problem::DoesNotStart(_)), "{case}");
+            }
+            // The mount goes away a moment after the program.
+            let begin = Instant::now();
+            while mounts()? > before && begin.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            assert_eq!(mounts()?, before, "{case}");
+            assert_eq!(world.beside()?, Vec::<String>::new(), "{case}");
+        }
     }
     Ok(())
 }

@@ -122,7 +122,8 @@ real app were tried on Ubuntu 24.04 and 26.04.
       fails, takes more than two minutes or names another version, it never takes the place. On Windows `msiexec /a`
       unpacks the `.msi` for that without installing it. This finds a missing library and a file that a scanner
       took away. It does not try the graphics card. The files that it writes for the moment lie in a folder that
-      the old app removes.
+      the old app names and removes. An AppImage mounts itself in the usual temporary folder, because AppArmor on
+      Ubuntu 26.04 refuses that beside an app in `/opt`.
     - **After:** the first lines of `main` count the starts, and a window sets the count back. The third start
       after two without a window shows a message of the system. It names the newest version when that can start on
       this system, and offers the page of that release, or of the present one. The help keeps nobody out: when

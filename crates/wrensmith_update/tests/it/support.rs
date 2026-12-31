@@ -74,7 +74,12 @@ pub(crate) const PACKAGE: &str = "package";
 impl World {
     /// Has version 0.1.0 installed, and nothing on the server.
     pub(crate) fn empty() -> Result<Self, Box<dyn Error>> {
-        let folder = tempfile::tempdir()?;
+        Self::empty_in(&std::env::temp_dir())
+    }
+
+    /// The same in this folder.
+    pub(crate) fn empty_in(around: &Path) -> Result<Self, Box<dyn Error>> {
+        let folder = tempfile::tempdir_in(around)?;
         let place = folder.path().join("Applications");
         fs::create_dir_all(&place)?;
         Ok(Self {

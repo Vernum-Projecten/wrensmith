@@ -54,7 +54,8 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         ("crash", _) => std::process::abort(),
         ("hang", _) => {
             // It is stopped, and then this file has to go away too.
-            std::fs::write(env::temp_dir().join("left"), "")?;
+            let folder = env::args_os().nth(2).ok_or("no folder")?;
+            std::fs::write(std::path::Path::new(&folder).join("left"), "")?;
             std::thread::sleep(Duration::from_mins(5));
         }
         ("ready", version) => writeln!(
