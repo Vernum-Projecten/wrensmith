@@ -168,3 +168,20 @@ fn a_signature_of_the_older_kind_is_refused() -> Tried {
     let wrong = package(b"one", SIGNATURE.into())?;
     so(&refused(&wrong, &keys, b"one")?, "none of our keys")
 }
+
+/// Whoever checked a file goes on with the same one, from its first byte.
+#[test]
+fn a_file_that_is_right_comes_back_at_its_begin() -> Tried {
+    use std::io::Read as _;
+    let key = Key::new()?;
+    let file = b"a package";
+    let package = package(file, key.sign(file, "version:0.2.0 file:package")?)?;
+    let folder = tempfile::tempdir()?;
+    let path = folder.path().join("one");
+    fs::write(&path, file)?;
+    let seal = Seal::of(&package, &Version::new(0, 2, 0), &key.keys())?;
+    let mut found = Vec::new();
+    seal.check(fs::File::open(&path)?)?
+        .read_to_end(&mut found)?;
+    so(&String::from_utf8(found)?, "a package")
+}

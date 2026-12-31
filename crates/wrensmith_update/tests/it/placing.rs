@@ -28,6 +28,22 @@ fn a_new_version_takes_its_place_at_the_end() -> Answer {
     Ok(())
 }
 
+/// A person can keep the app elsewhere. The link stays, and the app behind it is the new one.
+#[test]
+fn an_app_behind_a_link_is_replaced_where_it_is() -> Answer {
+    let world = World::new()?;
+    let elsewhere = world.path().join("elsewhere");
+    fs::create_dir_all(&elsewhere)?;
+    let real = elsewhere.join(world.app.file_name().ok_or("no name")?);
+    fs::rename(&world.app, &real)?;
+    std::os::unix::fs::symlink(&real, &world.app)?;
+    assert_eq!(world.start(OLD)?.update(Next::End)?, None);
+    assert!(world.app.is_symlink());
+    assert_eq!(world.installed()?, "0.2.0");
+    assert_eq!(fs::read_dir(&elsewhere)?.count(), 1);
+    Ok(())
+}
+
 #[test]
 fn the_new_version_can_start_after_the_old_one() -> Answer {
     let world = World::new()?;

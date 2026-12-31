@@ -11,7 +11,7 @@ use super::*;
 type Tried = Result<(), Box<dyn Error>>;
 
 /// What a person can have there. Some of it has a name that is nearly ours.
-const THEIRS: [&str; 9] = [
+const THEIRS: [&str; 10] = [
     "Wrensmith-summer/one",
     "Wrensmith-backup/one",
     "wrensmith.PART",
@@ -21,6 +21,8 @@ const THEIRS: [&str; 9] = [
     "eu-wrensmith-update-trial-holiday/one",
     "eu-wrensmith-update-package",
     "eu-wrensmith-update-trial-aB3dE9.txt",
+    // We make a folder with such a name, and no file.
+    "eu-wrensmith-update-trial-bbbbbb",
 ];
 
 const TRIED: &str = "eu-wrensmith-update-trial-aB3dE9";
