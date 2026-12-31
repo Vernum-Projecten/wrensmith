@@ -61,10 +61,10 @@ fn edits_of_a_large_scene() -> Outcome {
     large.time("undo of it", || large.undo())?;
     let things = one.to_vec();
     large.time("copy one", || large.edit(SceneEdit::Duplicate { things }))?;
-    large.time("save", || {
-        large.app.save()?;
-        Ok(())
-    })?;
+    // It changes nothing to see, so no picture comes.
+    let began = Instant::now();
+    large.app.save()?;
+    println!("save                   {:.1?}", began.elapsed());
     large.time("one change outside", || {
         large
             .app
