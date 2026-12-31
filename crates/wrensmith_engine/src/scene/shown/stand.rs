@@ -9,9 +9,10 @@ use bevy::ecs::change_detection::{DetectChangesMut as _, Mut};
 use bevy::ecs::hierarchy::ChildOf;
 use bevy::ecs::world::World;
 use bevy::transform::components::Transform;
-use wrensmith_scene::{Document, ThingId};
+use wrensmith_link::message::PathInProject;
+use wrensmith_scene::{Changes, Document, ThingId};
 
-use super::{ShownScene, place};
+use super::{ShownScene, follow, place};
 
 impl ShownScene {
     /// Returns the place that a thing has in what it is in. One without a written place has the one that it got when
@@ -48,18 +49,34 @@ impl ShownScene {
     }
 }
 
-/// Puts things and what they are in back where the scene has them. Nothing else of them is made again.
-pub(in crate::scene) fn stand_again(world: &mut World, document: &Document, things: &[ThingId]) {
-    world.resource_scope(|world, mut shown: Mut<ShownScene>| {
-        let mut seen = HashSet::with_capacity(things.len());
-        let mut all = Vec::with_capacity(things.len());
-        for thing in things {
-            let mut next = Some(*thing);
-            while let Some(thing) = next.filter(|thing| seen.insert(*thing)) {
-                all.push(thing);
-                next = shown.parent_of(thing);
-            }
+/// Puts things and what they are in back where the scene has them. Nothing else of them is made again, unless one is
+/// in the world no more.
+pub(in crate::scene) fn stand_again(
+    world: &mut World,
+    path: &PathInProject,
+    document: &Document,
+    things: &[ThingId],
+) {
+    let shown = world.resource::<ShownScene>();
+    let mut seen = HashSet::with_capacity(things.len());
+    let mut all = Vec::with_capacity(things.len());
+    for thing in things {
+        let mut next = Some(*thing);
+        while let Some(thing) = next.filter(|thing| seen.insert(*thing)) {
+            all.push(thing);
+            next = shown.parent_of(thing);
         }
+    }
+    let lost = all.iter().copied();
+    let lost: Vec<ThingId> = lost.filter(|thing| shown.is_lost(world, *thing)).collect();
+    if !lost.is_empty() {
+        let changes = Changes {
+            moved: lost,
+            ..Changes::default()
+        };
+        follow(world, path, document, &changes);
+    }
+    world.resource_scope(|world, mut shown: Mut<ShownScene>| {
         let elsewhere = all.iter().copied();
         let elsewhere = elsewhere.filter(|thing| shown.is_elsewhere(world, *thing));
         let elsewhere: Vec<ThingId> = elsewhere.collect();
@@ -67,14 +84,21 @@ pub(in crate::scene) fn stand_again(world: &mut World, document: &Document, thin
             place::place(world, &mut shown, document, &elsewhere);
         }
         for thing in all {
-            let (Some(entity), Some(place)) = (shown.entity_of(thing), shown.place_of(thing))
-            else {
+            let entity = shown.entity_of(thing);
+            let Some(Ok(mut entity)) = entity.map(|entity| world.get_entity_mut(entity)) else {
                 continue;
             };
-            if let Some(mut now) = world.get_mut::<Transform>(entity) {
-                now.set_if_neq(place);
-            } else if let Ok(mut entity) = world.get_entity_mut(entity) {
-                entity.insert(place);
+            match (shown.place_of(thing), entity.get_mut::<Transform>()) {
+                (Some(place), Some(mut now)) => {
+                    now.set_if_neq(place);
+                }
+                (Some(place), None) => {
+                    entity.insert(place);
+                }
+                (None, Some(_)) => {
+                    entity.remove_with_requires::<Transform>();
+                }
+                (None, None) => {}
             }
         }
     });

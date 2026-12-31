@@ -9,6 +9,7 @@
 mod base;
 mod build;
 mod left_out;
+mod lost;
 mod names;
 mod place;
 mod stand;
@@ -229,6 +230,7 @@ pub(super) fn take(world: &mut World) {
 /// Does what [`Changes`] says, in its order.
 fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: &Changes) {
     let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    let changes = &*lost::with_lost(world, &mut shown, document, changes);
     for thing in &changes.added {
         let entity = world.spawn_empty().id();
         shown.things.insert(*thing, entity);
@@ -262,7 +264,7 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         }
         builder.left_out
     };
-    place::remove(world, &mut shown, &changes.removed);
+    place::remove(world, &mut shown, document, &changes.removed);
     let edited = changes.parts.iter().map(|part| &part.thing);
     let touched = changes.added.iter().chain(&changes.moved).chain(edited);
     forget_old_places(

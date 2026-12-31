@@ -139,9 +139,13 @@ impl<'a> Builder<'a> {
             keys,
             kinds: &kinds,
         };
-        let had_place = shown
-            .entity_of(thing)
-            .is_some_and(|entity| world.get::<Transform>(entity).is_some());
+        if shown.place_of(thing).is_none()
+            && let Some(entity) = shown.entity_of(thing)
+            && let Ok(mut entity) = world.get_entity_mut(entity)
+        {
+            // A game gave it this one, and a component that comes now would find it in place of its own.
+            entity.remove_with_requires::<Transform>();
+        }
         let mut gone = kinds.clone();
         for (kind, parts) in self.components(world, shown, &view, wanted) {
             if self.insert(world, shown, thing, kind, &parts) {
@@ -149,9 +153,7 @@ impl<'a> Builder<'a> {
             }
         }
         if gone.is_empty() {
-            if !had_place {
-                shown.note_place(world, thing);
-            }
+            shown.note_place(world, thing);
             name(world, shown, &view);
             return;
         }

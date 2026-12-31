@@ -4,6 +4,7 @@
 //! The view follows each edit, and then has the same as a view that was made anew.
 
 mod bases;
+mod games;
 
 use std::any::TypeId;
 use std::collections::BTreeMap;
@@ -279,25 +280,6 @@ fn a_value_that_changes_leaves_everything_else_as_it_is() {
     );
     let mut anew = self::app();
     check(&app, &mut anew);
-}
-
-/// The scene gives it none, so a drag has nothing to begin with.
-#[test]
-fn a_place_from_a_game_is_no_place_of_the_scene() {
-    let mut app = app();
-    add(
-        app.world_mut(),
-        opened(&path(), &format!("#Door {LINK}(#Door)")),
-    );
-    let door = named(&app, "Door");
-    let place = Transform::from_xyz(0.0, 3.0, 0.0);
-    let entity = entity(&app, door);
-    app.world_mut().entity_mut(entity).insert(place);
-    let part = format!("{VISIBILITY}::Hidden");
-    let things = vec![door];
-    assert!(run(&mut app, Edit::AddPart { things, part }));
-    assert_eq!(app.world().get::<Transform>(entity), Some(&place));
-    assert_eq!(app.world().resource::<ShownScene>().place_of(door), None);
 }
 
 #[test]

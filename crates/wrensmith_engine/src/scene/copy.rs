@@ -101,7 +101,7 @@ pub(crate) fn put_back(world: &mut World, scene: &PathInProject, things: &[Thing
     world.resource_scope(|world, copy: Mut<SceneCopy>| {
         let now = copy.now.as_ref().filter(|now| now.path == *scene);
         if let Some(now) = now {
-            shown::stand_again(world, &now.document, things);
+            shown::stand_again(world, &now.path, &now.document, things);
             world.resource_mut::<Redraw>().ask();
         }
     });

@@ -86,13 +86,19 @@ fn place_few(
     owner: &ThingView<'_>,
     things: &[ThingId],
 ) {
+    // A system of a game can have removed some of them, or put them elsewhere.
+    let is_here = |thing: &ThingId| {
+        let entity = shown.things.get(thing);
+        let now = entity.and_then(|entity| parent_of(world, *entity));
+        now == Some(parent) || things.contains(thing)
+    };
     let before = |thing: ThingId| {
         let mut last = None;
         for other in children_in(owner) {
             if other.id() == thing {
                 return last;
             }
-            last = Some(other.id());
+            last = Some(other.id()).filter(is_here).or(last);
         }
         last
     };
@@ -157,7 +163,12 @@ fn leave(world: &mut World, things: &[Entity]) {
 }
 
 /// Removes things with everything in them.
-pub(super) fn remove(world: &mut World, shown: &mut ShownScene, things: &[ThingId]) {
+pub(super) fn remove(
+    world: &mut World,
+    shown: &mut ShownScene,
+    document: &Document,
+    things: &[ThingId],
+) {
     let gone = things.iter().filter_map(|thing| shown.things.remove(thing));
     let gone: Vec<Entity> = gone.collect();
     let all: EntityHashSet = gone.iter().copied().collect();
@@ -169,6 +180,9 @@ pub(super) fn remove(world: &mut World, shown: &mut ShownScene, things: &[ThingI
         shown.parents.remove(thing);
         shown.remove_base(world, *thing);
     }
+    let others = others_in(world, shown, &gone, &all);
+    let entities = others.iter().filter_map(|thing| shown.things.get(thing));
+    leave(world, &entities.copied().collect::<Vec<_>>());
     let is_outer = |thing: &Entity| {
         let parent = parent_of(world, *thing);
         parent.is_none_or(|parent| !all.contains(&parent))
@@ -181,4 +195,28 @@ pub(super) fn remove(world: &mut World, shown: &mut ShownScene, things: &[ThingI
             thing.despawn();
         }
     }
+    place(world, shown, document, &others);
+}
+
+/// Finds the things that a system of a game put into some that go, and that the scene has elsewhere.
+fn others_in(
+    world: &World,
+    shown: &ShownScene,
+    gone: &[Entity],
+    all: &EntityHashSet,
+) -> Vec<ThingId> {
+    let mut others = Vec::new();
+    let mut waiting = gone.to_vec();
+    while let Some(thing) = waiting.pop() {
+        let children = world.get::<Children>(thing).into_iter();
+        for child in children.flat_map(|all| all.iter()) {
+            match shown.entities.get(child) {
+                _ if all.contains(child) => {}
+                Some(other) => others.push(*other),
+                None => waiting.push(*child),
+            }
+        }
+    }
+    others.sort_unstable();
+    others
 }
