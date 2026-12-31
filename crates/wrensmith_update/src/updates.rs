@@ -10,7 +10,7 @@ use std::time::SystemTime;
 use semver::Version;
 
 use crate::download::{self, End, Patience, Stop};
-use crate::downloads::{Downloads, Ours};
+use crate::downloads::{Downloads, OpenDownloads, Ours};
 use crate::keeper::Keeper;
 use crate::memory::{Memory, MemoryFile};
 use crate::place::{self, Prepared};
@@ -125,7 +125,7 @@ impl Updates {
         };
         if let (Keeper::App, Some(app)) = (&keeper, &installed) {
             place::clean(app);
-            downloads.remove(|ours| ours == Ours::ForTheMoment);
+            downloads.remove(|ours| ours == Ours::Trial);
         }
         if let Some(version) = now.memory.placing.take() {
             file.write(&now.memory);
@@ -138,7 +138,7 @@ impl Updates {
                     offer: None,
                 };
             } else {
-                downloads.remove_all();
+                downloads.remove(|_| true);
             }
         }
         let was_ready = match &now.state {
@@ -232,7 +232,7 @@ impl Updates {
                 } => Arc::clone(offer),
                 _ => return None,
             };
-            if matches!(offer.fits, Fits::Needs { .. }) {
+            if offer.fits.is_no() {
                 return None;
             }
             chosen = Some(Arc::clone(&offer));
@@ -346,9 +346,11 @@ impl Updates {
 
 /// Returns the version that an earlier start had ready. When that is no use any more, its package goes away.
 fn ready_before(setup: &Setup, downloads: &Downloads, memory: &Memory) -> Option<Before> {
-    let before = downloads
-        .kept()
-        .and_then(|signed| can_be_ready(setup, memory, signed));
+    let kept = downloads
+        .open()
+        .ok()
+        .and_then(|folder| Signed::kept(&folder).ok());
+    let before = kept.and_then(|signed| can_be_ready(setup, memory, signed));
     if before.is_none() {
         downloads.remove(is_the_version);
     }
@@ -505,8 +507,7 @@ impl Inner {
         self.downloads.remove(is_the_version);
     }
 
-    /// Returns the version that is ready, when this newer one cannot take its place because the system is too old
-    /// for it.
+    /// Returns the version that is ready, when this newer one cannot take its place because it does not run here.
     ///
     /// The text of the newer one still has to name it, because a version that was taken back is not in there.
     fn stays_beside(&self, newer: &Offer) -> Option<Offer> {
@@ -516,9 +517,7 @@ impl Inner {
             .changes
             .iter()
             .any(|change| change.version == ready.version);
-        let stays = matches!(newer.fits, Fits::Needs { .. })
-            && newer.version > ready.version
-            && is_still_there;
+        let stays = newer.fits.is_no() && newer.version > ready.version && is_still_there;
         stays.then(|| Offer {
             newer: Some(Arc::new(newer.clone())),
             ..Offer::clone(ready)
@@ -550,7 +549,11 @@ impl Inner {
             });
             return;
         }
-        let fits = system::fits(release.oldest.as_deref(), &self.setup.programs);
+        let fits = if release.without.is_some() {
+            Fits::NoDownload
+        } else {
+            system::fits(release.oldest.as_deref(), &self.setup.programs)
+        };
         let offer = Offer::new(&release, self.keeper, &self.setup.version, fits);
         let wants = |offer: &Offer| {
             asked == Asked::ByPerson || lock(&self.now).memory.wants(&offer.version, now)
@@ -582,6 +585,26 @@ impl Inner {
             return;
         }
         self.forget_what_is_ready();
+        if let Some(problem) = &release.without {
+            // The file is an answer, so what an older one offered does not count any more.
+            let state = match asked {
+                Asked::ByApp => State::Unknown,
+                Asked::ByPerson => State::Failed {
+                    step: Step::Check,
+                    problem: Arc::clone(problem),
+                    offer: None,
+                },
+            };
+            tracing::info!(
+                problem = problem.whole(),
+                "the newest version is not for this computer"
+            );
+            self.change(job, &state, |now| {
+                now.release = None;
+                now.is_unsure = false;
+            });
+            return;
+        }
         let state = if wants(&offer) {
             State::Offered(Arc::new(offer))
         } else {
@@ -603,8 +626,15 @@ impl Inner {
     }
 
     fn keep_for_the_next_start(&self, signed: &Signed) {
-        if let Err(error) = signed.keep(self.downloads.path()) {
-            tracing::warn!(%error, "the next start will not know that a version is ready");
+        let kept = self
+            .downloads
+            .open()
+            .and_then(|folder| signed.keep(&folder));
+        if let Err(problem) = kept {
+            tracing::warn!(
+                problem = problem.whole(),
+                "the next start will not know that a version is ready"
+            );
         }
     }
 
@@ -613,8 +643,10 @@ impl Inner {
         let job = lock(&self.now).job;
         self.in_background(job, Step::Prepare, None, move |inner| {
             let Some(app) = &inner.installed else { return };
-            let package = inner.downloads.package();
-            match Prepared::new(&package, &seal, app, &offer.version, &inner.setup) {
+            let prepared = inner.downloads.open().and_then(|folder| {
+                Prepared::new(&folder, &seal, app, &offer.version, &inner.setup)
+            });
+            match prepared {
                 Ok(prepared) => {
                     let state = if is_for_later {
                         State::Declined(Arc::clone(&offer))
@@ -655,7 +687,7 @@ impl Inner {
             let problem = Problem::Other("nobody asked for this version".into());
             return self.fail(job, Step::Download, problem, kept());
         };
-        let (package, seal) = match self.download(job, offer, &release, app, &stop) {
+        let (folder, seal) = match self.download(job, offer, &release, app, &stop) {
             Ok(Some(found)) => found,
             Ok(None) => return,
             Err(problem) => return self.fail(job, Step::Download, problem, kept()),
@@ -663,7 +695,7 @@ impl Inner {
         if !self.change(job, &State::Preparing(Arc::clone(offer)), |_| {}) {
             return;
         }
-        match Prepared::new(&package, &seal, app, &offer.version, &self.setup) {
+        match Prepared::new(&folder, &seal, app, &offer.version, &self.setup) {
             Ok(prepared) => {
                 self.keep_for_the_next_start(&signed);
                 let offer = Arc::clone(offer);
@@ -675,7 +707,7 @@ impl Inner {
         }
     }
 
-    /// Returns the package with its seal when it is whole, and nothing when somebody stopped the download.
+    /// Returns the folder and the seal of the package in it when that is whole, and nothing when somebody stopped the download.
     fn download(
         &self,
         job: u64,
@@ -683,7 +715,7 @@ impl Inner {
         release: &Release,
         app: &Path,
         stop: &Stop,
-    ) -> Result<Option<(PathBuf, Seal)>, Problem> {
+    ) -> Result<Option<(OpenDownloads, Seal)>, Problem> {
         let package = release
             .package
             .as_ref()
@@ -691,10 +723,9 @@ impl Inner {
         let source = &self.setup.source;
         let seal = Seal::of(package, &release.version, &source.packages)?;
         place::check(app)?;
-        self.downloads.make_private()?;
+        let folder = self.downloads.make()?;
         // It makes room. The package stays, because it may be whole.
-        self.downloads.remove(|ours| ours != Ours::Package);
-        let file = self.downloads.package();
+        folder.remove(|ours| ours != Ours::Package);
         let mut told = 0;
         let report = |done: u64| {
             if done < told || done.saturating_sub(told) >= REPORT || done == package.size {
@@ -711,7 +742,7 @@ impl Inner {
         };
         let patience = Patience::USUAL;
         let agent = web::for_large_files(source.is_here(), patience.silent);
-        let end = download::fetch(package, &seal, &file, &agent, patience, stop, report)?;
-        Ok((end == End::Whole).then_some((file, seal)))
+        let end = download::fetch(package, &seal, &folder, &agent, patience, stop, report)?;
+        Ok((end == End::Whole).then_some((folder, seal)))
     }
 }

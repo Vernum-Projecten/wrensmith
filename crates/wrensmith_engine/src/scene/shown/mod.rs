@@ -6,6 +6,7 @@
 //! The document is the truth, and this follows it: what is new is made, what changed is made
 //! again, and everything else stays as it is.
 
+mod base;
 mod build;
 mod left_out;
 mod names;
@@ -25,7 +26,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::Query;
 use bevy::ecs::world::World;
 use tracing::error;
-use wrensmith_bsn::{Fields, PartKind, Value, ValueKind};
+use wrensmith_bsn::PartKind;
 use wrensmith_link::message::PathInProject;
 use wrensmith_scene::{Changes, Document, PartView, ThingId};
 
@@ -33,14 +34,17 @@ use super::Files;
 use super::files::name_of;
 use super::problems::Problems;
 use super::source::Loader;
-use super::value::file_path;
 use crate::view::{self, Stand};
+use base::Base;
 use build::Builder;
 use left_out::LeftOut;
 use names::Names;
+use wrensmith_loader::host::{Size, forget_old_places, know_relationships};
+use wrensmith_loader::values::{file_path, texts_in};
 
 /// Lets go of models that come too late.
 pub(super) fn add_to(app: &mut App) {
+    base::add_to(app);
     app.add_observer(build::remove_late_models);
 }
 
@@ -50,8 +54,10 @@ pub(crate) struct ShownScene {
     things: HashMap<ThingId, Entity>,
     entities: EntityHashMap<ThingId>,
     names: Names,
-    /// The things that have a place only because others are in them.
-    lists: HashSet<ThingId>,
+    /// The other scenes that things start from.
+    bases: HashMap<ThingId, Base>,
+    /// How large these are together.
+    size_of_bases: Size,
     /// The files that the scene uses. The watch of the files looks at them from its own thread.
     files: Arc<Mutex<HashSet<UntypedAssetId>>>,
     /// What the user heard already.
@@ -90,13 +96,6 @@ impl ShownScene {
     /// Whether something in the world stands for a thing itself.
     pub(crate) fn is_thing(&self, entity: Entity) -> bool {
         self.entities.contains_key(&entity)
-    }
-
-    /// Whether something in the world stands for a thing with a place of its own. A list of others has
-    /// one only for them.
-    pub(crate) fn has_own_place(&self, entity: Entity) -> bool {
-        let thing = self.entities.get(&entity);
-        thing.is_some_and(|thing| !self.lists.contains(thing))
     }
 
     fn add_files(&self, files: HashSet<UntypedAssetId>) {
@@ -149,6 +148,31 @@ pub(super) fn follow(
     apply(world, path, document, changes);
 }
 
+/// Makes some things again, because another scene that they start from was read.
+pub(super) fn make_again(
+    world: &mut World,
+    path: &PathInProject,
+    document: &Document,
+    things: &[ThingId],
+) {
+    let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    let left_out = {
+        let registry = world.resource::<AppTypeRegistry>().clone();
+        let registry = registry.read();
+        know_relationships(world, &registry);
+        let files = Loader::of(world).now();
+        let mut builder = Builder::new(&registry, &files, document);
+        for thing in things {
+            builder.make_anew(world, &mut shown, *thing);
+        }
+        builder.left_out
+    };
+    let changed = things.iter().filter_map(|thing| shown.things.get(thing));
+    forget_old_places(world, changed.copied());
+    tell(world, path, &mut shown, left_out);
+    world.insert_resource(shown);
+}
+
 /// Tells the problems of the scene in the view once more, as they are now.
 pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Document) {
     world.resource_mut::<Problems>().start_scene(path);
@@ -157,8 +181,9 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let loader = Loader::of(world);
-        let mut builder = Builder::new(&registry, &loader, document);
+        know_relationships(world, &registry);
+        let files = Loader::of(world).now();
+        let mut builder = Builder::new(&registry, &files, document);
         for thing in document.all_things() {
             builder.look_at(world, &shown, thing);
         }
@@ -172,7 +197,11 @@ pub(super) fn tell_again(world: &mut World, path: &PathInProject, document: &Doc
 pub(super) fn take(world: &mut World) {
     let loading = world.resource::<Files>().loading().clone();
     loading.show(None, &BTreeSet::new());
-    let shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    let mut shown = std::mem::take(&mut *world.resource_mut::<ShownScene>());
+    let bases: Vec<ThingId> = shown.bases.keys().copied().collect();
+    for thing in bases {
+        shown.remove_base(world, thing);
+    }
     let all: Vec<Entity> = shown.entities.into_keys().collect();
     // Those inside another one go with it.
     let is_top = |world: &World, thing: Entity| world.get::<ChildOf>(thing).is_none();
@@ -201,8 +230,9 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
     let left_out = {
         let registry = world.resource::<AppTypeRegistry>().clone();
         let registry = registry.read();
-        let loader = Loader::of(world);
-        let mut builder = Builder::new(&registry, &loader, document);
+        know_relationships(world, &registry);
+        let files = Loader::of(world).now();
+        let mut builder = Builder::new(&registry, &files, document);
         shown.names.follow(document, changes);
         let new = changes.added.iter().chain(&changes.moved);
         let new: Vec<ThingId> = new.copied().collect();
@@ -218,9 +248,20 @@ fn apply(world: &mut World, path: &PathInProject, document: &Document, changes: 
         for (thing, keys) in shown.names.pointers_to_follow(document, changes) {
             builder.make_again(world, &mut shown, thing, &keys);
         }
+        if !changes.moved.is_empty() {
+            for thing in shown.with_other_depth(world, document) {
+                builder.make_anew(world, &mut shown, thing);
+            }
+        }
         builder.left_out
     };
     place::remove(world, &mut shown, &changes.removed);
+    let edited = changes.parts.iter().map(|part| &part.thing);
+    let touched = changes.added.iter().chain(&changes.moved).chain(edited);
+    forget_old_places(
+        world,
+        touched.filter_map(|thing| shown.things.get(thing).copied()),
+    );
     tell(world, path, &mut shown, left_out);
     world.insert_resource(shown);
 }
@@ -245,12 +286,8 @@ fn files_of(
         // Most parts have no text at all, and reading them takes time.
         if part.text().raw().contains('"')
             && let Some(part) = part.read()
-            && let PartKind::Component { fields, .. } = &part.kind
         {
-            names.extend(texts_in(fields).filter_map(|text| {
-                let path = file_path(text)?;
-                Some(name_of(path.path()))
-            }));
+            names.extend(files_in(&part.kind));
         }
     };
     let all = things.iter().filter_map(|thing| document.thing(*thing));
@@ -265,30 +302,12 @@ fn files_of(
     names
 }
 
-/// Goes through the texts in some values. Some of them are the paths of files.
-fn texts_in<'v>(fields: &'v Fields<'_>) -> impl Iterator<Item = &'v str> {
-    let mut waiting: Vec<&Value<'_>> = values_in(fields).collect();
-    std::iter::from_fn(move || {
-        while let Some(value) = waiting.pop() {
-            match &value.kind {
-                ValueKind::Text(text) => return Some(&**text),
-                ValueKind::Type { fields, .. } => waiting.extend(values_in(fields)),
-                ValueKind::Tuple { values, .. } => {
-                    waiting.extend(values.iter().map(|listed| &listed.value));
-                }
-                _ => {}
-            }
-        }
-        None
-    })
-}
-
-fn values_in<'v, 't>(fields: &'v Fields<'t>) -> impl Iterator<Item = &'v Value<'t>> + use<'v, 't> {
-    let (named, listed) = match fields {
-        Fields::None => (None, None),
-        Fields::Named { values, .. } => (Some(values), None),
-        Fields::Listed { values, .. } => (None, Some(values)),
-    };
-    let named = named.into_iter().flatten().map(|named| &named.value);
-    named.chain(listed.into_iter().flatten().map(|listed| &listed.value))
+/// Finds the files that a part names.
+pub(super) fn files_in(part: &PartKind<'_>) -> Vec<String> {
+    let name = |text: &str| Some(name_of(file_path(text)?.path()));
+    match part {
+        PartKind::Component { fields, .. } => texts_in(fields).filter_map(name).collect(),
+        PartKind::Scene { file, .. } => name(file).into_iter().collect(),
+        _ => Vec::new(),
+    }
 }

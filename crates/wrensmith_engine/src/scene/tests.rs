@@ -5,6 +5,8 @@
 
 use std::error::Error;
 use std::fs;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use bevy::MinimalPlugins;
 use bevy::app::App;
@@ -36,6 +38,9 @@ use crate::view::{ViewCamera, ViewPlugin};
 
 type Outcome = Result<(), Box<dyn Error>>;
 
+/// Much longer than reading a small file takes.
+const LONG: Duration = Duration::from_secs(60);
+
 const NOTHING: [&str; 0] = [];
 const TRANSFORM: &str = "bevy_transform::components::transform::Transform";
 
@@ -46,6 +51,7 @@ fn app() -> App {
         ScenePlugin::sources(Files::default()),
         ScenePlugin::assets(),
         TransformPlugin,
+        bevy::scene::ScenePlugin,
         ViewPlugin,
         ScenePlugin,
     ))
@@ -184,7 +190,7 @@ fn the_deepest_scene_fits_on_a_small_stack() -> Outcome {
         close_all(app.world_mut());
         assert_eq!(names(&mut app), NOTHING);
     };
-    let small = std::thread::Builder::new().stack_size(1024 * 1024);
+    let small = thread::Builder::new().stack_size(1024 * 1024);
     small
         .spawn(work)?
         .join()
@@ -218,15 +224,13 @@ fn a_scene_is_shown_hidden_and_closed() {
 fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() -> Outcome {
     let mut app = app();
     let text = format!(
-        "bevy_ecs::hierarchy::Children [
-            #Goblin
+        "#Goblin
             {TRANSFORM}
             village::Goblin {{ hunger: 3 }}
             village::Mood::Angry
             @village::House {{ rooms: 2 }}
             --
-            :\"tree.bsn\"
-        ]"
+            :\"tree.bsn\""
     );
     let file = path("assets/village.bsn");
     show(&mut app, &file, &text);
@@ -239,8 +243,7 @@ fn what_the_engine_does_not_know_is_told_and_stays_in_the_document() -> Outcome 
     let has = |part: &str| told.iter().any(|text| text.contains(part));
     assert!(has("village::Goblin, village::Mood::Angry"), "{told:?}");
     assert!(has("village::House"), "{told:?}");
-    assert!(has("tree.bsn"), "{told:?}");
-    assert_eq!(told.len(), 3, "nothing is said twice: {told:?}");
+    assert_eq!(told.len(), 2, "nothing is said twice: {told:?}");
     // Another scene and back, and the document is still whole.
     show(&mut app, &path("assets/b.bsn"), "#Other");
     assert!(show_open(app.world_mut(), &file));
@@ -304,15 +307,13 @@ fn a_problem_names_the_scene_that_has_it() {
 fn the_view_stands_where_the_camera_of_the_scene_stands() {
     let mut app = app();
     let text = format!(
-        "bevy_ecs::hierarchy::Children [
-            bevy_camera::components::Camera2d
+        "bevy_camera::components::Camera2d
             --
             {TRANSFORM} {{ translation: glam::Vec3 {{ x: 1.0, y: 0.0, z: 0.0 }} }}
             bevy_ecs::hierarchy::Children [
                 bevy_camera::components::Camera3d
                 {TRANSFORM} {{ translation: glam::Vec3 {{ x: 0.0, y: 2.0, z: 0.0 }} }}
-            ]
-        ]"
+            ]"
     );
     show(&mut app, &path("assets/a.bsn"), &text);
     app.update();
@@ -483,7 +484,7 @@ fn a_missing_file_is_told_for_the_scene_that_wants_it() -> Outcome {
     let wants = |file: &str| format!("bevy_sprite::sprite::Sprite {{ image: \"{file}\" }}");
     let round = |app: &mut App| {
         app.update();
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        thread::sleep(Duration::from_millis(10));
     };
     let told = |app: &App| -> Vec<(Option<PathInProject>, Option<PathInProject>)> {
         let waiting = app.world().resource::<Problems>().waiting();
@@ -522,11 +523,16 @@ fn a_file_without_a_place_in_the_project_is_named() -> Outcome {
     app.world().resource::<Files>().open(root);
     let text = "bevy_sprite::sprite::Sprite { image: \"../../out.png\" }";
     add(app.world_mut(), opened(&path("assets/a.bsn"), text));
-    for _ in 0..20 {
+    // Another thread looks for the file, and a busy computer lets it wait.
+    let begun = Instant::now();
+    let problem = loop {
         app.update();
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    let problem = app.world().resource::<Problems>().waiting().next();
+        let problem = app.world().resource::<Problems>().waiting().next();
+        if problem.is_some() || begun.elapsed() > LONG {
+            break problem.cloned();
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
     let Some(Event::Problem {
         reason: Some(reason),
         ..
@@ -534,6 +540,6 @@ fn a_file_without_a_place_in_the_project_is_named() -> Outcome {
     else {
         panic!("{problem:?}");
     };
-    assert_eq!(*reason, Reason::new(reason.code).with("../../out.png"));
+    assert_eq!(reason, Reason::new(reason.code).with("../../out.png"));
     Ok(())
 }

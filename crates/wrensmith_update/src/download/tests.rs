@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use std::error::Error;
+use std::fs;
 use std::io::{BufRead as _, BufReader};
 use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::Sender;
@@ -10,9 +11,11 @@ use std::sync::mpsc::channel;
 use minisign::{KeyAlgorithm, KeyPair};
 use semver::Version;
 use sha2::{Digest as _, Sha256};
+use wrensmith_project::{Build, Folders};
 
 use super::*;
 use crate::Keys;
+use crate::downloads::Downloads;
 
 const SIZE: usize = 3_000_000;
 
@@ -43,7 +46,9 @@ enum Answer {
 }
 
 struct World {
-    folder: tempfile::TempDir,
+    around: tempfile::TempDir,
+    folder: OpenDownloads,
+    at: std::path::PathBuf,
     bytes: Vec<u8>,
     package: Package,
     seal: Seal,
@@ -149,8 +154,14 @@ impl World {
                 thread::spawn(move || drop(answer(stream, now, &served, &sender)));
             }
         });
+        let around = tempfile::tempdir()?;
+        let folders = Folders::inside(around.path(), Build::Release);
         Ok(Self {
-            folder: tempfile::tempdir()?,
+            folder: Downloads::of(&folders)
+                .make()
+                .map_err(|problem| problem.whole())?,
+            at: folders.cache().join("update"),
+            around,
             bytes,
             package,
             seal,
@@ -159,7 +170,7 @@ impl World {
     }
 
     fn file(&self) -> std::path::PathBuf {
-        self.folder.path().join("Wrensmith.package")
+        self.at.join(PACKAGE)
     }
 
     fn fetch(&self, stop: &Stop, report: impl FnMut(u64)) -> Result<End, Problem> {
@@ -173,7 +184,6 @@ impl World {
         report: impl FnMut(u64),
     ) -> Result<End, Problem> {
         let agent = web::for_large_files(true, silent);
-        let file = self.file();
         // A download that never ends is stopped, and then it has another end than the test wants.
         let (done, waits) = channel::<()>();
         let late = stop.clone();
@@ -185,7 +195,7 @@ impl World {
         let end = fetch(
             &self.package,
             &self.seal,
-            &file,
+            &self.folder,
             &agent,
             QUICK,
             stop,
@@ -209,7 +219,7 @@ impl World {
 
     /// Says whether the folder has so many files.
     fn only(&self, files: usize) -> Result<(), Box<dyn Error>> {
-        let found = fs::read_dir(self.folder.path())?.count();
+        let found = fs::read_dir(&self.at)?.count();
         if found == files {
             Ok(())
         } else {
@@ -275,10 +285,7 @@ fn it_goes_on_only_in_the_same_file() -> Tried {
 #[test]
 fn half_a_file_from_before_is_not_written_to() -> Tried {
     let world = World::new(vec![Answer::File("\"a\"", SIZE)])?;
-    let (part, other) = (
-        world.file().with_extension("part"),
-        world.folder.path().join("other"),
-    );
+    let (part, other) = (world.at.join(PART), world.around.path().join("other"));
     fs::write(&part, "half")?;
     fs::hard_link(&part, &other)?;
     world.fetch(&Stop::default(), |_| {})?;
@@ -391,11 +398,10 @@ fn a_stop_is_heard_while_the_server_is_silent() -> Tried {
         other.stop();
     });
     let agent = web::for_large_files(true, Duration::from_secs(20));
-    let file = world.file();
     let end = fetch(
         &world.package,
         &world.seal,
-        &file,
+        &world.folder,
         &agent,
         Patience::USUAL,
         &stop,

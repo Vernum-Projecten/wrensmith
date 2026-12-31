@@ -214,7 +214,7 @@ impl Link {
                 question,
                 cancelled,
             } => {
-                let slip = ReplySlip::new(number, cancelled, Arc::clone(&self.shared));
+                let slip = ReplySlip::new(number, &question, cancelled, Arc::clone(&self.shared));
                 if slip.is_cancelled() {
                     slip.refuse(Refusal::NotBegun);
                     return Taken::Handled;

@@ -15,6 +15,7 @@
 mod answers;
 mod choices;
 mod disk;
+mod disks;
 mod full;
 #[cfg(windows)]
 mod installing;

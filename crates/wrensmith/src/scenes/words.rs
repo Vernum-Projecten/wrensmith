@@ -41,6 +41,7 @@ pub(super) fn gave_up(why: Option<&Why>) -> SharedString {
         Why::NoPrograms => Text::new("build.not_started.no_programs").into(),
         Why::Missing | Why::OtherVersion => Text::new("scene.gave_up.incomplete").into(),
         Why::NoGraphics => Text::new("scene.gave_up.no_graphics").into(),
+        Why::Card(problem) => reasons::told(problem),
         Why::OtherBevy { needed, found } => Text::new("scene.gave_up.other_bevy").with(&[
             ("needed", &needed.to_string()),
             ("found", &found.to_string()),

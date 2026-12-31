@@ -44,10 +44,28 @@ days() {
 
 # made <releases> <line> <seconds since 1970> <oldest systems> <signatures>   prints the file
 made() {
-  local expires
+  local expires file told wanted
   expires="$(jq -nr --argjson end "$(($3 + $(days) * 86400))" '$end | todate')"
-  jq --arg line "$2" --arg expires "$expires" --slurpfile oldest "$4" --slurpfile signatures "$5" \
-    '$oldest[0] as $oldest | $signatures[0] as $signatures | '"$(cat "$here/versions.jq")" "$1"
+  file="$(jq --arg line "$2" --arg expires "$expires" --slurpfile oldest "$4" --slurpfile signatures "$5" \
+    '$oldest[0] as $oldest | $signatures[0] as $signatures | '"$(cat "$here/versions.jq")" "$1")" || return 1
+  # The app takes a version for withdrawn when its heading is missing, and removes it although it is ready.
+  told="$(jq -r .notes <<< "$file" | headings | sort -V)"
+  wanted="$(jq -r --arg line "$2" '.[] | select((.draft or .prerelease) | not) | .tag_name
+    | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v") | select(split(".")[0] + ".x" == $line)' "$1" | sort -V)"
+  if [[ "$told" != "$wanted" ]]; then
+    echo "error: the app would read other versions in the text than there are. Look for a code block without an end" >&2
+    diff <(echo "$wanted") <(echo "$told") >&2 || true
+    return 1
+  fi
+  printf '%s\n' "$file"
+}
+
+# headings   reads a text, and prints each version that the app finds in it, by the rule of offer.rs
+headings() {
+  awk '
+    { line = $0; sub(/^[ \t]+/, "", line); mark = substr(line, 1, 3) }
+    mark == "```" || mark == "~~~" { if (!open) open = mark; else if (open == mark) open = ""; next }
+    !open && /^# v?[0-9]/ { version = $2; sub(/,.*/, "", version); sub(/^v/, "", version); print version }'
 }
 
 # lines <releases>   prints each line that has a release
@@ -242,16 +260,35 @@ earlier() {
   fi
 }
 
+# compiler_only <workflow> <words that publish>   whether it is the one of the compiler for DirectX (ADR 0040), which starts only for its
+# own tags and publishes nothing but the tag that started it. No app looks for those.
+compiler_only() {
+  local starts
+  [[ "$(basename "$1")" = directx-compiler.yml ]] || return 1
+  starts="$(sed -n '/^on:/,/^$/p' "$1")"
+  [[ "$starts" = "$(printf 'on:\n  push:\n    tags: ["dxc-*"]\n  workflow_dispatch:')" ]] || return 1
+  [[ "$(grep -c '^on:' "$1")" = 1 ]] || return 1
+  # It only reads the name of the tag, and nothing gives it another one.
+  ! sed 's/[$]{*GITHUB_REF_NAME//g' "$1" | grep -q GITHUB_REF_NAME || return 1
+  # Word for word, with the line after each, because an option such as --tag or --latest changes what it does.
+  # shellcheck disable=SC2016 # These are the words of the workflow.
+  [[ "$(grep -E -A1 "$2" "$1")" = '          gh release create "$GITHUB_REF_NAME" --draft --prerelease --verify-tag \
+            --title "DirectX compiler ${GITHUB_REF_NAME#dxc-}" --notes-file notes.md made/dxcompiler.dll made/licences.txt
+          gh release edit "$GITHUB_REF_NAME" --draft=false
+          sha256sum made/dxcompiler.dll' ]]
+}
+
 # publishing <root>   prints each workflow that publishes a release, or starts a script that does, and does not
 # call released.yml. GitHub starts no workflow for what a workflow publishes.
 publishing() {
-  local changes='gh release (create|edit|delete)|gh-release@|repos\.(create|update|delete)Release|repos/[^ "]*/releases' script file words
+  local changes='gh ([^|;&]* )?release (create|edit|delete)|gh-release@|repos\.(create|update|delete)Release|repos/[^ "]*/releases' script file words
   words="$changes"
   while IFS= read -r script; do
     # This script and its test only read them.
     case "$script" in */versions.sh | */versions-test.sh) ;; *) words="$words|$(basename "$script")" ;; esac
   done < <(grep -rlE "$changes" "$1/packaging" "$1/scripts" || true)
   while IFS= read -r file; do
+    if compiler_only "$file" "$words"; then continue; fi
     grep -q 'uses: ./.github/workflows/released.yml' "$file" || echo "$file"
   done < <(grep -lE "$words" "$1"/.github/workflows/*.yml || true)
 }
@@ -308,6 +345,17 @@ self_test() {
       fail "it takes a release after $change"
     fi
   done
+  # A text that hides the heading of another version would let the app take that one for withdrawn.
+  # shellcheck disable=SC2016 # These are signs of Markdown.
+  for change in '```\ncode' '~~~\n```\ncode\n```' '  ```\ncode' '# 0.9.7\nNew'; do
+    jq --arg text "$(printf '%b' "$change")" 'map(.body = $text)' "$given" > "$work/hides.json"
+    if made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null 2>&1; then
+      fail "it takes the text: $change"
+    fi
+  done
+  jq '.[1].body = "~~~\n# code\n~~~\n```\n# 1.0.0\n```"' "$given" > "$work/hides.json"
+  made "$work/hides.json" 0.x 1803859200 "$here/oldest.json" "$work/signatures.json" > /dev/null \
+    || fail "it refuses a whole code block"
   # The packages say the same about the oldest systems.
   grep -A1 LSMinimumSystemVersion "$here/macos/Info.plist" | grep -qF "<string>$(jq -r .macos "$here/oldest.json")</string>" \
     || fail "Info.plist has another oldest macOS"
@@ -318,13 +366,35 @@ self_test() {
   [[ -z "$change" ]] || fail "this publishes a release and does not call released.yml: $change"
   mkdir -p "$work/.github/workflows" "$work/packaging" "$work/scripts"
   echo 'gh release create v1.0.0' > "$work/scripts/let-go.sh"
-  for change in 'gh release edit v1 --draft=false' 'uses: a/action-gh-release@1' 'gh api -X POST repos/a/b/releases' \
+  for change in 'gh release edit v1 --draft=false' 'gh -R a/b release create v1' 'uses: a/action-gh-release@1' 'gh api -X POST repos/a/b/releases' \
     'await github.rest.repos.createRelease({' 'run: scripts/let-go.sh'; do
     echo "$change" > "$work/.github/workflows/one.yml"
     [[ -n "$(publishing "$work")" ]] || fail "it does not find: $change"
     echo 'uses: ./.github/workflows/released.yml' >> "$work/.github/workflows/one.yml"
     [[ -z "$(publishing "$work")" ]] || fail "it refuses a good workflow with: $change"
   done
+  # The compiler for DirectX is no version of the app. Nothing else gets away with its name or its tag.
+  local compiler="$work/.github/workflows/directx-compiler.yml" good="$here/../.github/workflows/directx-compiler.yml"
+  rm "$work/.github/workflows/one.yml"
+  cp "$good" "$compiler"
+  [[ -z "$(publishing "$work")" ]] || fail "it refuses the release of the compiler"
+  cp "$good" "$work/.github/workflows/one.yml"
+  [[ "$(publishing "$work")" = */one.yml ]] || fail "another workflow gets away with a tag of the compiler"
+  rm "$work/.github/workflows/one.yml"
+  for change in 's/"\x24GITHUB_REF_NAME" --draft/"v9.9.9" --draft/' 's/^  workflow_dispatch:/$&\n  release:/' \
+    's/dxc-\*/v*/' 's/^          set -euo pipefail/$&\n          GITHUB_REF_NAME=v9.9.9/' \
+    's/^          set -euo pipefail/$&\n          gh api -X POST repos\/a\/b\/releases -f tag_name=v9.9.9/' \
+    's/^          set -euo pipefail/$&\n          scripts\/let-go.sh/' \
+    's/made\/licences.txt$/$& && gh release create v9.9.9/' 's/--draft=false/$& --tag v9.9.9/' \
+    's/--draft=false/$& --prerelease=false --latest/' \
+    's/^          set -euo pipefail/$&\n          gh -R a\/b release create v9.9.9/' \
+    's/^          set -euo pipefail/$&\n          read -r GITHUB_REF_NAME <<< v9.9.9/'; do
+    # Perl, because the sed of macOS knows no \n.
+    perl -pe "$change" "$good" > "$compiler"
+    if cmp -s "$good" "$compiler"; then fail "this changes nothing: $change"; fi
+    [[ -n "$(publishing "$work")" ]] || fail "the workflow of the compiler can publish a version with: $change"
+  done
+  rm "$compiler"
   echo 'gh release list' > "$work/.github/workflows/one.yml"
   [[ -z "$(publishing "$work")" ]] || fail "reading is no publishing"
   rm -r "$work"

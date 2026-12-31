@@ -29,6 +29,10 @@ impl Trouble {
         self
     }
 
+    pub(crate) fn is(&self, code: ReasonCode) -> bool {
+        self.reason.code == code
+    }
+
     /// Takes the part that an app explains in another language.
     pub(crate) fn into_reason(self) -> Reason {
         self.reason
