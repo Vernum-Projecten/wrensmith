@@ -88,10 +88,10 @@ real app were tried on Ubuntu 24.04 and 26.04.
     itself: with the check of the signature that the library has, and with `ureq`, which it brings.
 12. **There are two keys.** One signs packages and stands in the environment `release`.
     The other signs the version file and stands in the environment `versions`, where nobody approves and only
-    `main` can ask. Who may merge into `main` can therefore reach that key. The app trusts the file for 30 days.
-    Planned, in [issue 272](https://github.com/Vernum-Projecten/wrensmith/issues/272): a workflow makes the file and
-    signs it again every week, in a job that builds nothing and runs no code of others beside the one tool that
-    signs, which comes by its hash. The 30 days are our choice, and the owner can change them. Who steals
+    `main` can ask. Who may merge into `main` can therefore reach that key. The app trusts the file for 30 days,
+    and the workflow of the website signs it again every week and after each release. The 30 days are our choice,
+    and the owner can change them. A job with that key builds nothing and runs no code of others beside the one
+    tool that signs, which comes by its hash. Who steals
     the second cannot make a package. They can offer any version that the first key ever signed, also a
     bad one that we withdrew, with any text and any end date. So the app accepts no end date that lies
     further away than the time that we allow, which is one setting. Both public keys stand in `wrensmith_update`.
@@ -107,7 +107,11 @@ real app were tried on Ubuntu 24.04 and 26.04.
     is whole in the hidden folder. A copy of Wrensmith that starts for that place brings it back. Without
     one the person installs again, and the settings and projects are untouched. On macOS we first check the unpacked app with `codesign`: its seal, that Apple gave the
     certificate to our team, and that Apple's notary looked at it. Our team stands in `wrensmith_update`. The version has to fit too. On
-    Windows the library starts `msiexec` after the app has ended.
+    Windows `msiexec` works after the app has ended. When the app only ends, the library starts it. When it starts
+    again, a script of ours does. That starts `msiexec` with its whole path and in the folder of Windows, so nothing
+    in the folder of a project can take its place (T-18). It starts the app after every end of `msiexec`, also
+    after a 1603, and it holds no part of a path that a person chose, because `cmd` reads a script in the code page
+    of the computer.
 15. **The app that people have stays working when an update fails.** A test on each system holds that for
     a full disk, a cut download, a killed app and a package that is damaged. A new version that installs
     well and does not start is not covered yet, and is an open point.
@@ -128,6 +132,28 @@ real app were tried on Ubuntu 24.04 and 26.04.
 18. The rules of ADR 0030 about older versions, lines of releases, asking the user, and apps from
     `apt`, winget or Homebrew stay.
 
+### The file about the newest version
+
+19. **Each line of releases has one, such as `https://wrensmith.eu/updates/0.x.json`**, with the signature
+    behind `.minisig`. `packaging/versions.sh` makes it from the releases that are published, after it checked the
+    hash and the signature of every package. A release that lacks a package or a signature is told to
+    nobody. What a version needs from the system stands in `packaging/oldest.json` at its own tag.
+20. **The workflow of the website makes it**, because a deployment to GitHub Pages takes the place of the whole
+    site. The job with the key makes the file itself and takes nothing from another job, because the tools that
+    build the site come from others. When a line has no new file, the one that the website has now comes along
+    unchanged. When the website does not give it, the copy of an earlier run takes its place, and an
+    issue tells it. When the site cannot be built, the last good one goes out with
+    the new file. A release that is wrong holds back its own line alone.
+21. **A release starts that workflow on `main`.** The event of a release runs on its tag, and the key only goes to
+    `main`. GitHub sends no event for a release that a workflow publishes, so that workflow has to start it
+    itself, and a check insists on that. A release that was removed is no longer offered either.
+22. **Somebody hears it when the signing fails.** The workflow opens an issue at once, with three weeks left. The
+    checks at night look at the website itself, and fail when a file counts for less than 14 days. GitHub
+    [stops both](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+    in a public repository without activity for 60 days, so then nobody hears it. Its pages name no way to
+    prevent that. The apps work on and hear of no new version. A person has to turn both on again, as
+    [the page about releasing](../releasing.md) says, and a new release does it too.
+
 ## What the test showed
 
 | Step | macOS | Windows | Linux |
@@ -141,7 +167,10 @@ real app were tried on Ubuntu 24.04 and 26.04.
 
 The spike used the last step of the library on Windows and Linux, and on macOS for all rows but the full
 disk. Our own step now does it on macOS and Linux. The tests of `wrensmith_update` go through it for an
-update at quit, a full disk, a cut download, a damaged package and a kill at each step.
+update at quit, a full disk, a cut download, a damaged package and a kill at each step. On Windows
+`packaging/windows/try.ps1` lets the updater install real packages, as a user "Jürgen Try" who is no administrator
+and in a folder with a false `msiexec.exe`: one that fails, one that works, and one when the app only ends. Windows
+shows a bar without a button then, so a person cannot stop it.
 
 - **On macOS 27.2 `ditto` says that the disk is full and ends with 0.** `gpui-updater-core` 0.5.3
   believes the 0, reports success and leaves an app without some of its files. It also moves the old
