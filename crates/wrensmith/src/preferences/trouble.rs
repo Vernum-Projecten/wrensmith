@@ -3,6 +3,7 @@
 
 //! What can be wrong with a settings file, in a form that can be compared and told.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -97,8 +98,17 @@ impl Reading {
     }
 }
 
+/// What the files say, in the parts that the app needs.
+pub(super) struct Sorted {
+    pub(super) values: Values,
+    /// What does not count.
+    pub(super) found: Vec<Found>,
+    /// How each shortcut stands in the file, by the name of its command. Never log it.
+    pub(super) lines: BTreeMap<String, ValueText>,
+}
+
 /// Separates what counts from what does not.
-pub(super) fn sort(settings: &Settings, file: &Path) -> (Values, Vec<Found>) {
+pub(super) fn sort(settings: &Settings, file: &Path) -> Sorted {
     let values = Values::of(settings);
     let all = settings.problems().iter();
     // Those of the shortcuts come below, each with its command.
@@ -121,8 +131,18 @@ pub(super) fn sort(settings: &Settings, file: &Path) -> (Values, Vec<Found>) {
     let do_not_exist = values.shortcuts.iter().filter(|(_, chosen)| {
         matches!(chosen, Shortcut::Keys(all) if all.iter().any(|one| menus::keys::read(one).is_none()))
     });
-    found.extend(do_not_exist.map(|(command, _)| keys(command, None)));
-    (values, found)
+    let line = |command: &str| shortcuts.line(command).cloned();
+    found.extend(do_not_exist.map(|(command, _)| keys(command, line(command))));
+    let lines = shortcuts.iter().filter_map(|(command, _)| {
+        let line = shortcuts.line(command)?;
+        Some((command.to_owned(), line.clone()))
+    });
+    let lines = lines.collect();
+    Sorted {
+        values,
+        found,
+        lines,
+    }
 }
 
 fn is_about_keys(kind: &ProblemKind) -> bool {

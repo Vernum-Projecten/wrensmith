@@ -43,6 +43,11 @@ fn open_page(cx: &mut TestAppContext) -> AnyWindowHandle {
     settings
 }
 
+/// Writes a line as it stands in the answer of [`says`].
+fn json(line: &str) -> String {
+    line.replace('"', "\\\"")
+}
+
 /// Reads the file again, as the app does when a person comes back to it.
 fn change_file(around: &Path, text: &str, cx: &mut TestAppContext) {
     write(around, text);
@@ -203,8 +208,11 @@ fn keys_that_do_not_work_stand_at_their_command(cx: &mut TestAppContext) {
     );
     let main = start_app(around.path(), cx);
     let settings = open_page(cx);
-    for text in ["banana", "wrensmith::Smaller = 5"] {
-        assert!(says(text, settings, cx), "{text}");
+    for text in [
+        "\"wrensmith::Larger\" = \"banana\"",
+        "\"wrensmith::Smaller\" = 5",
+    ] {
+        assert!(says(&json(text), settings, cx), "{text}");
     }
     // Both have the keys of the app, and these work.
     let modifier = if cfg!(target_os = "macos") {
@@ -221,7 +229,7 @@ fn keys_that_do_not_work_stand_at_their_command(cx: &mut TestAppContext) {
     give("Larger", ours, settings, cx);
     assert_eq!(in_the_menu(&Larger, cx).as_deref(), Some(ours));
     assert!(!says("banana", settings, cx));
-    assert!(says("wrensmith::Smaller = 5", settings, cx));
+    assert!(says(&json("\"wrensmith::Smaller\" = 5"), settings, cx));
 }
 
 #[gpui_kit::test]
@@ -359,12 +367,12 @@ fn what_is_wrong_and_belongs_to_no_command_stands_on_the_page(cx: &mut TestAppCo
         ("shortcuts = 5\n", "shortcuts = 5", "use-usual"),
         (
             "[shortcuts]\n\"wrensmith::Gone\" = 5\n",
-            "wrensmith::Gone = 5",
+            "\"wrensmith::Gone\" = 5",
             "take-out",
         ),
         (
             "[shortcuts]\n\"wrensmith::Gone\" = \"banana\"\n",
-            "wrensmith::Gone = banana",
+            "\"wrensmith::Gone\" = \"banana\"",
             "take-out",
         ),
     ] {
@@ -376,14 +384,108 @@ fn what_is_wrong_and_belongs_to_no_command_stands_on_the_page(cx: &mut TestAppCo
         let settings = open(&mut app);
         click_name("Shortcuts", settings, &mut app);
         assert_eq!(open_topics(&mut app), [], "{text}");
-        assert!(says(shown, settings, &mut app), "{text}");
+        assert!(says(&json(shown), settings, &mut app), "{text}");
         assert!(says("Put all back", settings, &mut app), "{text}");
         click(repair, settings, &mut app);
-        assert!(!says(shown, settings, &mut app), "{text}");
+        assert!(!says(&json(shown), settings, &mut app), "{text}");
         assert!(!read(around.path()).contains("shortcuts = 5"));
         assert!(!read(around.path()).contains("Gone"));
         app.quit();
     }
+}
+
+/// The keys are right, and a letter is missing in the name.
+#[gpui_kit::test]
+fn a_name_that_no_command_has_is_told_with_good_keys_too(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let lines = "[shortcuts]\n\"wrensmith::Large\" = \"ctrl-alt-l\"\n\"wrensmith::Gone\" = []\n";
+    write(around.path(), lines);
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    for line in [
+        "\"wrensmith::Large\" = \"ctrl-alt-l\"",
+        "\"wrensmith::Gone\" = []",
+    ] {
+        assert!(says(&json(line), settings, cx), "{line}");
+    }
+    click_name("Take it out of the file: wrensmith::Large", settings, cx);
+    crate::messages::tests::settle(cx);
+    assert!(!says("wrensmith::Large ", settings, cx));
+    let text = read(around.path());
+    assert!(!text.contains("wrensmith::Large\""), "{text}");
+    assert!(text.contains("Gone"), "{text}");
+}
+
+/// One settings file can be in use on a Mac and on another computer.
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn a_command_of_macos_is_told_and_its_line_stays(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    write(
+        around.path(),
+        "[shortcuts]\n\"wrensmith::HideOthers\" = \"cmd-f5\"\n",
+    );
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    assert!(says("exists only on macOS", settings, cx));
+    assert!(!says("No command in this list", settings, cx));
+    see(settings, cx, |window, _| {
+        assert!(window.find_all("take-out").is_empty());
+    });
+}
+
+#[expect(clippy::disallowed_methods, reason = "a window has its size in pixels")]
+#[gpui_kit::test]
+fn a_command_of_an_open_file_says_where_its_keys_count(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app_with(around.path(), crate::scenes::add_panels, cx);
+    let settings = open(cx);
+    click_name("Shortcuts", settings, cx);
+    // Only a wide window has this column.
+    let wide = gpui_kit::size(gpui_kit::px(1200.), gpui_kit::px(4000.));
+    cx.simulate_window_resize(settings, wide);
+    crate::messages::tests::click("find-name", settings, cx);
+    press(
+        &["c", "l", "o", "s", "e", "space", "t", "a", "b"],
+        settings,
+        cx,
+    );
+    assert!(says("An open file", settings, cx));
+}
+
+#[gpui_kit::test]
+fn two_commands_with_the_same_keys_name_each_other_in_their_row(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    let lines = "[shortcuts]\n\"wrensmith::Larger\" = \"f5\"\n\"wrensmith::Smaller\" = \"f5\"\n";
+    write(around.path(), lines);
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    see(settings, cx, |window, _| {
+        assert_eq!(window.find_all("also").len(), 2);
+    });
+    assert!(says("“Smaller” has these keys too", settings, cx));
+    assert!(says("“Larger” has these keys too", settings, cx));
+    // The same button solves it, and has another name there.
+    give("Larger", "f6", settings, cx);
+    see(settings, cx, |window, _| {
+        assert_eq!(window.find_all("also").len(), 0);
+    });
+}
+
+#[gpui_kit::test]
+fn the_page_finds_a_command_by_its_name(cx: &mut TestAppContext) {
+    let around = tempfile::tempdir().unwrap();
+    start_app(around.path(), cx);
+    let settings = open_page(cx);
+    let has = |id: &'static str, cx: &mut TestAppContext| {
+        see(settings, cx, |window, _| window.try_find(id).is_some())
+    };
+    assert!(has("wrensmith::Larger", cx) && has("wrensmith::Smaller", cx));
+    crate::messages::tests::click("find-name", settings, cx);
+    press(&["l", "a", "r", "g"], settings, cx);
+    assert!(has("wrensmith::Larger", cx) && !has("wrensmith::Smaller", cx));
+    press(&["x"], settings, cx);
+    assert!(says("No command fits.", settings, cx));
 }
 
 /// Only what stands in the list has keys that a person can change.

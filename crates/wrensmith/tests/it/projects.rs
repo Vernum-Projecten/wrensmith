@@ -610,4 +610,8 @@ fn a_right_click_on_a_project_has_the_choices_of_its_button(cx: &mut TestAppCont
         assert!(shown.iter().any(|it| it == name), "{name}: {shown:?}");
     }
     assert_eq!(cx.windows().len(), 1, "the project did not open");
+    // The menu has the focus, and not the list below it.
+    press(home, "escape", cx);
+    let shown = words(home, cx);
+    assert!(!shown.iter().any(|it| it == "Remove from the list"));
 }

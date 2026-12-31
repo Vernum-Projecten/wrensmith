@@ -31,7 +31,7 @@ use crate::computer::{self, Computer, ShowComputer};
 use crate::language::Text;
 use crate::messages;
 use crate::opening::{self, OpenProject};
-use crate::pieces::{button, button_with_icon, card, mark, muted, text};
+use crate::pieces::{WithTip, button, button_with_icon, card, mark, muted, text};
 use crate::projects::{
     self, Entry, ForgetRecent, OpenRecent, Projects, Recent, ShowRecentFolder, Unread, is_missing,
     words,
@@ -547,6 +547,10 @@ fn choices(folder: &SharedString) -> [(Text, Box<dyn Action>); 3] {
 
 /// Opens the menu of a project at the pointer: that of the system on macOS and Windows.
 fn open_menu(folder: &SharedString, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    // The menu gets the focus on Linux, so there the press on the row may not take it back.
+    if cfg!(target_os = "linux") {
+        window.prevent_default();
+    }
     let [open, show, forget] = choices(folder);
     NativeMenu::new()
         .menu(open.0, open.1)
@@ -565,7 +569,7 @@ fn more(folder: SharedString, name: &str, is_selected: bool) -> impl IntoElement
         .small()
         .icon(Icon::new(IconName::Ellipsis))
         .accessibility_label(label.clone())
-        .tooltip(label)
+        .with_tip(label)
         .tab_stop(is_selected)
         .dropdown_menu(move |menu, _, _| {
             let [open, show, forget] = choices(&folder);

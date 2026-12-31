@@ -36,6 +36,8 @@ menu:
     left_side: "Left side"
     right_side: "Right side"
     bottom: "Bottom"
+    # Why nobody can open that side now.
+    no_panel_there: "There is no panel on this side."
     # A layout is where all panels are.
     save_layout: "Save the layout…"
     reset_layout: "Reset the layout"
@@ -44,6 +46,10 @@ menu:
     larger: "Larger"
     smaller: "Smaller"
     normal_size: "Normal size"
+    # Why the size cannot change in this way.
+    is_largest: "The text has the largest size already."
+    is_smallest: "The text has the smallest size already."
+    is_normal: "The text has its normal size already."
     # The app is light or dark when the system is.
     follow_system: "As the system"
     light: "Light"
@@ -103,6 +109,15 @@ panel:
   narrower: "Make this panel narrower"
   taller: "Make this panel taller"
   shorter: "Make this panel shorter"
+  # Why such a command can do nothing now.
+  why:
+    no_panel: "Click in a panel first."
+    no_file: "Click in the tab of an open file first."
+    is_a_file: "This is an open file. You can close its tab."
+    no_other_tab: "There is no other tab beside this one."
+    is_there: "This panel is there already."
+    fixed_width: "The width of this panel cannot change here."
+    fixed_height: "The height of this panel cannot change here."
 
 layout:
   # The name of the layout that comes with the app.
@@ -115,11 +130,15 @@ layout:
     name: "Name of the layout"
     save: "Save"
     what_it_is: "You can use it in every project."
+    # The tip of Save while the field is empty.
+    needs_a_name: "Type a name first."
     replaces: "This replaces the layout with the same name."
     # This is the name of the layout that comes with the app, such as Default.
     taken: "The layout of the app has this name. Choose another one."
     too_long: "This name is too long. Use at most 40 letters."
   delete:
+    # Why nothing can be deleted while the window shows the layout of the app.
+    which: "First choose a layout that you saved."
     title: "Delete the layout %{name}?"
     text: "Your panels stay where they are now. You cannot undo this."
     delete: "Delete"
@@ -151,6 +170,12 @@ palette:
   # What a screen reader says. %{name} is a command, such as Strong contrast.
   is_on: "%{name}, on"
   not_now: "%{name}, not possible now"
+  # %{reason} is a sentence that says why, such as: You can run the game when the build is done.
+  not_now_because: "%{name}, not possible now. %{reason}"
+  # Why a command can do nothing now. Some of these reasons stand at the part that they are about.
+  why:
+    no_text: "This works while you type in a text."
+    no_project: "Open a project first."
 
 about:
   title: "About Wrensmith"
@@ -294,16 +319,28 @@ editor_settings:
   usage_data: "Usage data"
   usage_data_what: "Wrensmith does not collect any"
   shortcuts: "Shortcuts"
+  find_by_name: "Search by name"
   # A field that finds a command by the keys that you press in it.
   find_by_keys: "Find by keys"
   # Stands in a field until somebody presses keys, such as Ctrl and P together.
   press_keys: "Press the keys"
-  nothing_with_keys: "No command has these keys."
+  nothing_with_keys: "No command fits."
   put_all_back: "Put all back"
   all_back_title: "Put all shortcuts back?"
   all_back_text: "Every command gets the keys again that Wrensmith comes with. The ones that you chose are gone."
   # The command has no keys.
   no_keys: "None"
+  # The button of a command whose keys run another command too.
+  solve: "Solve…"
+  # The names of the columns: the command, its keys, the part of the window in which they count,
+  # and another command with the same keys.
+  command: "Command"
+  shortcut: "Shortcut"
+  works_in: "Works in"
+  also_used_by: "Also used by"
+  everywhere: "Everywhere"
+  # The keys count while an open scene or another file has the focus.
+  in_a_tab: "An open file"
   change: "Change…"
   change_name: "Change the shortcut: %{name}"
   # %{other} is the name of another command.
@@ -314,16 +351,24 @@ editor_settings:
   wrong_table: "The shortcuts in your settings file do not work, so all the usual ones are used."
   use_all_ours: "Use the usual shortcuts"
   no_such_command: "No command in this list has this name, so these keys do nothing."
+  # The same file is in use on a Mac and on another system.
+  only_on_macos: "This command exists only on macOS, so these keys do nothing here."
   take_out: "Take it out of the file"
   # What a screen reader says for that button. %{name} is what stands in the file.
   take_out_name: "Take it out of the file: %{name}"
   keys_for: "Shortcut for “%{name}”"
+  # The tip of the button that saves, before any key.
+  press_first: "Press the new keys first."
   keys_hint: "Press keys together, such as Ctrl or Command with a letter, or a key such as F5."
   keys_refused: "This types something. Press a key together with Ctrl or Command, or a key such as F5."
   keys_in_fields: "A text field uses these keys itself, so there they may not work."
-  keys_taken: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” then has no shortcut."
-  keys_taken_one_of_more: "“%{other}” has these keys already. Press other keys, or take them. “%{other}” keeps its other keys."
-  keys_taken_by_more: "These have the keys already: %{other}. Press other keys, or take them away from all of these."
+  keys_taken: "“%{other}” has these keys already."
+  # %{other} are the names of two or more commands, with commas between them.
+  keys_taken_by_more: "These have the keys already: %{other}."
+  # What a person can do then, below the sentence about the keys.
+  then_it_has_none: "Press other keys, or take them. “%{other}” then has no shortcut."
+  then_it_keeps_others: "Press other keys, or take them. “%{other}” keeps its other keys."
+  then_none_has_them: "Press other keys, or take them away from all of these."
   use_keys: "Use these keys"
   take_keys: "Take the keys"
   remove_keys: "No shortcut"
@@ -454,6 +499,8 @@ new_project:
   git: "Start a Git repository"
   instructions: "Add instructions for AI tools"
   place: "The project goes into %{folder}"
+  # The tip of the button while Wrensmith works on it.
+  is_making: "Wrensmith makes your project now."
   what: "A normal Rust project with Bevy %{version}. It also runs without Wrensmith, with cargo run in a terminal."
   first_build: "The first build starts right away and takes a while, because it builds all of Bevy. You can use the app while it runs."
   create: "Create project"
@@ -551,6 +598,8 @@ trust:
   incomplete: "Wrensmith did not get to the end, so there can be more than this."
   trust: "Trust and build"
   open_without: "Open without trust"
+  # The tip of a button while the answer is written to the disk.
+  is_keeping: "Wrensmith writes your answer down."
   look_inside: "Show"
   hide: "Hide"
   show_more: "Show more"
@@ -681,6 +730,7 @@ trust:
 project:
   show_folder: "Show the folder"
   stop_trusting: "Stop trusting this project"
+  not_trusted_now: "You do not trust this project now."
   new_ai_files:
     one: "There is %{count} new file for AI tools that can start programs: %{names}. Look at it before you use an AI tool here."
     other: "There are %{count} new files for AI tools that can start programs: %{names}. Look at them before you use an AI tool here."
@@ -703,9 +753,17 @@ project:
 # The game while it runs in its own window.
 game:
   run: "Run the game"
+  # Why the game cannot run or stop now.
+  run_after_trust: "You can run the game after you trust this project."
+  runs_already: "The game runs already."
+  none_runs: "No game runs now."
+  run_after_build: "You can run the game when the build is done."
+  run_after_the_stop: "You can run the game when the build has stopped."
   run_again: "Run it again"
   stop: "Stop the game"
   stopping: "Stopping…"
+  # The tip while it stops.
+  wait_for_the_end: "The game gets a moment to end by itself."
   title:
     runs: "The game runs"
     crashed: "The game stopped with an error"
@@ -720,6 +778,12 @@ game:
 # The build of a game.
 build:
   progress: "Progress of the build"
+  # Why a build cannot start or stop now.
+  after_trust: "You can build the game after you trust this project."
+  after_the_stop: "You can build the game again when the build has stopped."
+  after_the_game: "You can build the game after it has ended."
+  is_running: "The game is being built already."
+  none_runs: "No build runs now."
   title:
     not_trusted: "This project is not trusted"
     checking: "Getting ready to build"
@@ -729,10 +793,18 @@ build:
     built: "The game is built"
     stopped: "The build is stopped"
     failed: "The build failed"
+    # Cargo ended without an error, and never said that it is done.
+    unheard: "It is not clear whether the game is built"
     not_started: "The build did not start"
   not_trusted: "Nothing of it runs, so it cannot be built or played. Look at what it can start, and then decide."
+  unheard: "Cargo ended and did not say how it went. That can happen on a very busy computer, or when you chose another program as Cargo in the settings. Build again. This is quick when everything was finished already."
   ask_about_trust: "Look and decide…"
   checking: "Looking at the tools on this computer"
+  # %{file} is the full path of a program that the person chose.
+  chosen_cargo: "You chose %{file} as Cargo, in the editor settings under Programs."
+  open_settings: "Open the settings"
+  # The program that the person chose is gone.
+  chosen_is_gone: "Choose another program, and the build starts by itself."
   parts_missing: "Install this, and the build starts by itself when you come back to this window."
   first: "Bevy and everything else the game needs is built once on this computer. That takes minutes, and on a slow computer more than half an hour. Later builds take seconds."
   later: "Only what changed is built again."
@@ -752,6 +824,8 @@ build:
     other: "Busy for %{count} minutes"
   stop: "Stop the build"
   stopping: "Stopping…"
+  # The tip while it stops.
+  wait_for_the_end: "Wrensmith waits for Cargo to end."
   stopped: "The finished parts are kept, so it goes on from there."
   go_on_building: "Go on building"
   again: "Build again"
@@ -777,6 +851,8 @@ build:
     linking: "All parts were built, and putting them together failed. The details say why."
     library: "The library %{name} is missing on this computer. Setup shows how to get it."
     unclear: "The details show what Cargo said."
+    # Cargo gave an error, and not one word.
+    silent: "Cargo ended with an error and did not say why."
   not_started:
     folder_gone: "The folder of the project is gone. It was moved, renamed or deleted. Put it back and build again, or open it at its new place."
     no_cargo: "Cargo is not found on this computer. Setup shows how to get it."
@@ -922,6 +998,8 @@ computer:
     ready: "Everything that a game needs is here."
     missing: "Install what is missing. Wrensmith looks again when you come back, and installs nothing by itself."
     unknown: "You can build all the same. The build says it when something is missing."
+  # The tip of the button that checks again.
+  still_checking: "Wrensmith still looks."
   needed: "Needed to build a game"
   useful: "Works together with Wrensmith"
   check_again: "Check again"

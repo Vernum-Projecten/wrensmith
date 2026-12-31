@@ -18,6 +18,7 @@ use super::{Page, ShowProjects, opened};
 use crate::computer::{self, ShowComputer};
 use crate::language::Text;
 use crate::panels::Content;
+use crate::pieces::WithTip;
 
 /// Below this width the bar at the side has only its icons.
 const NARROW: f32 = 60.;
@@ -139,7 +140,7 @@ impl Home {
                 .icon(item.icon)
                 .selected(item.is_active)
                 .accessibility_label(item.name)
-                .tooltip(item.name)
+                .with_tip(item.name)
                 .on_click(move |_, window, cx| window.dispatch_action(go(), cx))
         });
         v_flex()

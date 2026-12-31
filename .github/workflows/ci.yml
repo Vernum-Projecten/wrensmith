@@ -164,6 +164,7 @@ jobs:
           packaging/version.sh --self-test
           packaging/linux/start.sh
           packaging/versions.sh --self-test
+          scripts/gh/tell.sh --self-test
           MINISIGN="$(packaging/versions.sh tool "$RUNNER_TEMP/minisign")" packaging/versions-test.sh
       - name: What a Linux desktop shows about the app
         run: |
@@ -308,33 +309,12 @@ jobs:
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest@0.9.154
-      # The tests of updates fill it. On macOS they make one themselves.
-      - name: A small disk on Linux
-        if: runner.os == 'Linux'
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/small"
-          sudo mount -t tmpfs -o "size=40m,uid=$(id -u)" small "$RUNNER_TEMP/small"
-          echo "WRENSMITH_SMALL_DISK=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
-      - name: A small disk on Windows
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $place = Join-Path $env:RUNNER_TEMP 'small'
-          New-Item -ItemType Directory $place | Out-Null
-          $script = Join-Path $env:RUNNER_TEMP 'small.txt'
-          @(
-            "create vdisk file=`"$place.vhd`" maximum=48 type=fixed"
-            'attach vdisk'
-            'create partition primary'
-            'format fs=ntfs quick label=small'
-            "assign mount=`"$place`""
-          ) | Set-Content $script
-          diskpart /s $script
-          if ($LASTEXITCODE -ne 0) { throw 'no small disk' }
-          "WRENSMITH_SMALL_DISK=$place" | Add-Content $env:GITHUB_ENV
+      - name: A small disk
+        id: small
+        uses: ./.github/actions/small-disk
       - name: Tests
+        env:
+          WRENSMITH_SMALL_DISK: ${{ steps.small.outputs.place }}
         run: cargo nextest run --locked --workspace --exclude wrensmith_engine --no-fail-fast
       - name: Examples in the documentation
         run: cargo test --doc --locked --workspace --exclude wrensmith_engine

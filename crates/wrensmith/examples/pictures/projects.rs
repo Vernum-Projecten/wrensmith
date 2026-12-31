@@ -12,11 +12,12 @@ use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestEventExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, HeadlessAppContext, MouseButton, Window, platform, px, size};
-use wrensmith::theme::{Brightness, InterfaceSize, Look, set_look};
+use wrensmith::theme::{self, Brightness, InterfaceSize, Look, set_look};
 use wrensmith_project::recent::RecentFile;
 use wrensmith_project::{ProjectRoot, System};
 
 use super::desk::{self, Desk, LONG, wait_until};
+use super::frame::type_keys;
 use super::{picture, resize};
 
 pub(crate) type Made = Result<(), Box<dyn Error>>;
@@ -44,6 +45,8 @@ pub(crate) fn draw_all(to: &Path) -> Made {
     refusals(to)?;
     questions(to)?;
     builds(to)?;
+    chosen_cargo(to)?;
+    reasons(to)?;
     games(to)
 }
 
@@ -191,9 +194,19 @@ impl Scene {
                 size: InterfaceSize::new(percent),
                 ..Look::default()
             };
-            self.cx.update(|cx| set_look(look_of, cx));
-            resize(&mut self.cx, window, of)?;
-            self.settle()?;
+            // The settings of the app count again after each look at their file. A person chooses
+            // through them, and this does not.
+            for _ in 0..50 {
+                self.cx.update(|cx| set_look(look_of, cx));
+                resize(&mut self.cx, window, of)?;
+                self.settle()?;
+                if self.cx.update(|cx| theme::look(cx)) == look_of {
+                    break;
+                }
+            }
+            if self.cx.update(|cx| theme::look(cx)) != look_of {
+                return Err("the look does not stay".into());
+            }
             picture(
                 &mut self.cx,
                 window,
@@ -456,6 +469,72 @@ fn builds(to: &Path) -> Made {
     let mut scene = missing_part()?;
     scene.wait_for("check-again")?;
     scene.draw("project-parts-missing", to)
+}
+
+/// A Cargo that the person chose: another program, one that says nothing, and one that is gone.
+fn chosen_cargo(to: &Path) -> Made {
+    let windows = cfg!(windows);
+    let cmd = r"C:\Windows\System32\cmd.exe";
+    let echo = if windows { cmd } else { "/bin/echo" };
+    let gone = if windows {
+        r"C:\gone\cargo.exe"
+    } else {
+        "/gone/cargo"
+    };
+    let mut all = vec![
+        ("project-not-clear", echo, "build-again"),
+        ("project-chosen-gone", gone, "open-settings"),
+    ];
+    if !windows {
+        all.push(("project-silent", "/usr/bin/false", "build-again"));
+    }
+    for (name, program, button) in all {
+        let desk = new_desk()?;
+        let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+        let settings = desk.folders()?.settings().join("settings.toml");
+        desk::write(&settings, &format!("programs.cargo = '{program}'\n"))?;
+        let mut scene = Scene::open(desk)?;
+        scene.open_folder(&folder)?;
+        scene.click("trust")?;
+        scene.wait_for(button)?;
+        scene.draw(name, to)?;
+    }
+    Ok(())
+}
+
+/// Why the play button is off: in its tip, and in the list with every command.
+#[expect(clippy::disallowed_methods, reason = "the sizes of windows are pixels")]
+fn reasons(to: &Path) -> Made {
+    let desk = new_desk()?;
+    let folder = desk.game("evolution", "fn main() { bevy::run() }\n")?;
+    let mut scene = Scene::open(desk)?;
+    scene.open_folder(&folder)?;
+    scene.click("open-without-trust")?;
+    scene.wait_for("bar-run")?;
+    scene.run("palette::OpenPalette", None)?;
+    let window = scene.window().ok_or("no window")?;
+    type_keys(&mut scene.cx, window, "s i d e");
+    scene.draw("palette-reasons", to)?;
+    type_keys(&mut scene.cx, window, "escape escape");
+    scene.run("layout::Save", None)?;
+    scene.draw("layout-without-a-name", to)?;
+    type_keys(&mut scene.cx, window, "escape");
+    resize(&mut scene.cx, window, size(px(800.), px(500.)))?;
+    let look = Look {
+        size: InterfaceSize::new(200),
+        ..Look::default()
+    };
+    scene.cx.update(|cx| set_look(look, cx));
+    scene.settle()?;
+    scene.cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let place = window.find("bar-run").bounds().center();
+        window.pointer_move(place, None, cx);
+    })?;
+    scene.cx.advance_clock(Duration::from_secs(2));
+    scene.settle()?;
+    let file = to.join("projects-tip-with-a-reason-200.png");
+    picture(&mut scene.cx, window, &file)
 }
 
 /// The game in a window of its own, and one that crashes.

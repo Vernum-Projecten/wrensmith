@@ -1,0 +1,26 @@
+// SPDX-FileCopyrightText: 2026 Wrensmith contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Why a command in the list can do nothing now, when neither the project nor its window says it.
+
+use gpui_kit::Action;
+
+use crate::language::Text;
+use crate::menus::Item;
+use crate::project::CloseProject;
+use crate::{panels, theme};
+
+/// `is_there` says whether the part of the window with the focus can run a command.
+pub(super) fn usual(item: &Item, is_there: &dyn Fn(&dyn Action) -> bool) -> Option<Text> {
+    if item.is_edit() {
+        return Some(Text::new("palette.why.no_text"));
+    }
+    let action = item.action()?;
+    if let Some(why) = theme::why_not(action) {
+        return Some(why);
+    }
+    if !is_there(&CloseProject) {
+        return Some(Text::new("palette.why.no_project"));
+    }
+    panels::why_not(action, is_there)
+}

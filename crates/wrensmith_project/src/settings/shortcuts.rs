@@ -29,6 +29,8 @@ pub enum Shortcut {
 #[derive(Clone, Debug, Default)]
 pub struct Shortcuts {
     chosen: BTreeMap<String, Shortcut>,
+    /// The line of each choice, for the screen.
+    lines: BTreeMap<String, ValueText>,
     wrong: Vec<WrongShortcut>,
 }
 
@@ -57,6 +59,12 @@ impl Shortcuts {
         all.map(|(command, shortcut)| (command.as_str(), shortcut))
     }
 
+    /// Returns how a choice stands in the file, for one that names no command of this app.
+    #[must_use]
+    pub fn line(&self, command: &str) -> Option<&ValueText> {
+        self.lines.get(command)
+    }
+
     /// Returns what does not count.
     #[must_use]
     pub fn wrong(&self) -> &[WrongShortcut] {
@@ -69,6 +77,8 @@ impl Shortcuts {
         for (command, item) in table.into_iter().flat_map(TableLike::iter) {
             match read(item) {
                 Ok(shortcut) => {
+                    let line = ValueText::of(command, item);
+                    found.lines.insert(command.to_owned(), line);
                     found.chosen.insert(command.to_owned(), shortcut);
                 }
                 Err(reason) => found.wrong.push(WrongShortcut {

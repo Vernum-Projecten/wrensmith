@@ -40,6 +40,16 @@ pub enum Problem {
     /// The new version did not arrive whole beside the app.
     #[error("the new version is not whole")]
     NotWhole(#[source] Cause),
+    /// The new version did not start on this computer, or not in time, or it says that it is another one. It
+    /// never took the place of the old one.
+    #[error("the new version does not start on this computer")]
+    DoesNotStart(#[source] Cause),
+    /// Windows installs one thing at a time, and does something else now. It works again after that.
+    #[error("Windows is installing something else")]
+    AnotherInstallation(#[source] Cause),
+    /// This computer did not get the new version ready in time.
+    #[error("this computer took too long to unpack the new version")]
+    TooSlow(#[source] Cause),
     /// The app ended to make place for this version, and the old one started again.
     #[error("version {0} did not take its place")]
     NotInPlace(Version),

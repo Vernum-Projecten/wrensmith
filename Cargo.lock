@@ -12836,6 +12836,7 @@ dependencies = [
  "thiserror 2.0.27",
  "tracing",
  "ureq",
+ "winsafe",
  "wrensmith_process",
  "wrensmith_project",
 ]
