@@ -78,3 +78,4 @@
   - [0047: How downloads are made, and how an update takes their place](adr/0047-downloads-and-updates.md)
   - [0049: A game reads its scenes with a small library of ours](adr/0049-scenes-in-games.md)
   - [0050: Parts without a clear licence stay](adr/0050-parts-without-a-clear-licence.md)
+  - [0051: The system says how a day is written](adr/0051-days-and-times.md)

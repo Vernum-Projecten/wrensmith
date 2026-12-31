@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Wrensmith contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "wrensmith_moment"
+description = "Writes a day and a time in the language, region and calendar of the person"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish.workspace = true
+
+[dependencies]
+icu_calendar.workspace = true
+icu_datetime.workspace = true
+icu_locale_core.workspace = true
+# The zone of the person comes from the system, and Windows has no names of zones that others know.
+jiff = { workspace = true, features = ["tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd.workspace = true
+async-io.workspace = true
+futures-lite.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { workspace = true, features = ["NSDateFormatter", "NSFormatter", "NSLocale"] }
+
+[target.'cfg(windows)'.dependencies]
+wrensmith_console.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

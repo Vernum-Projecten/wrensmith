@@ -580,6 +580,8 @@ Read on 2026-12-29 on crates.io, docs.rs and in the source of each version.
 | [`sha2`](https://docs.rs/sha2/0.11.3/sha2/) | 0.11.3 | MIT or Apache-2.0 | The code in the name of a settings file, which has to stay the same for ever. The `RustCrypto` project | One line |
 | [`sysinfo`](https://docs.rs/sysinfo/0.40.5/sysinfo/) | 0.40.5 | MIT | The id of the user on Windows, for the rights of the pipe, and the version of the system for the top of a log. Guillaume Gomez | One small file in `wrensmith_link`, and one function |
 | [`jiff`](https://docs.rs/jiff/1.1.1/jiff/) | 1.1.1 | Unlicense or MIT | Writes dates in logs and names of files. Andrew Gallant | One function |
+| [`icu_datetime`](https://docs.rs/icu_datetime/2.4.0/icu_datetime/), [`icu_calendar`](https://docs.rs/icu_calendar/2.4.0/icu_calendar/) | 2.4.0 | Unicode-3.0 | Writes a day and a time in the language and calendar of the person. The Unicode project | One file in `wrensmith_moment` |
+| [`ashpd`](https://docs.rs/ashpd/0.14.3/ashpd/), [`async-io`](https://docs.rs/async-io/2.7.0/async_io/) | 0.14.3, 2.7.0 | MIT; MIT or Apache-2.0 | Asks GNOME for the clock of 12 or 24 hours, with a limit of time. GPUI brings both along | One function |
 | [`async-channel`](https://docs.rs/async-channel/2.5.0/async_channel/) | 2.5.0 | Apache-2.0 or MIT | Brings news from our threads to the interface thread. GPUI uses it too. The `smol-rs` project | Some lines in four files |
 | [`notify`](https://docs.rs/notify/9.0.1/notify/) | 9.0.1 | CC0-1.0 | Begins a watch on files in a test of `wrensmith_process`, because macOS then ends a copy made by `fork`. The app itself does not use it, see below. The `notify-rs` project | One test |
 | [`signal-hook`](https://docs.rs/signal-hook/0.4.7/signal_hook/) | 0.4.7 | MIT or Apache-2.0 | Hears that macOS or Linux asks the app to end. Michal Vaner | One file, `process/signals.rs` |
@@ -1626,6 +1628,29 @@ Read on 2026-12-29. <https://gpui-kit.com/docs/i18n/>
   <https://github.com/longbridge/rust-i18n>
 - `icu_plurals` 2.4 of the Unicode project (licence `Unicode-3.0`) has the CLDR rules that
   choose the form for a number. <https://docs.rs/icu_plurals/2.4.0/icu_plurals/>
+
+### Days and times
+
+Read on 2026-12-31, and tried on macOS 27.2. [ADR 0051](adr/0051-days-and-times.md) has the decision.
+
+- `icu_datetime` 2.4.0 writes a day, a time, or both, in each language and in 13 calendars. It takes the region, the
+  clock and the calendar from a language tag (`en-NL-u-ca-buddhist-hc-h23`). It does not follow `rg`, the
+  region that macOS puts beside another language (`en-US-u-rg-nlzzzz`), so we put the region in the tag.
+  <https://docs.rs/icu_datetime/2.4.0/icu_datetime/>
+- Plain `en`, and English in a region without an English of its own (Brazil, Mexico), is "January 30, 2027" and
+  2:05 PM. The formatter of macOS writes 31 December 2026 and 19:37 for English in Brazil. English in the
+  Netherlands is the same in both.
+- It puts a narrow space (U+202F) before PM. Inter, the font of the app, has that sign.
+- Its data is not `Send`, so the interface thread keeps the writer.
+- `icu_host_info` in the repository of ICU4X reads the wishes of the person on each system. Its `Cargo.toml` says
+  `publish = false`. <https://github.com/unicode-org/icu4x/tree/main/utils/host_info>
+- `GetLocaleInfoEx` with the locale of the user gives what the person changed, and Microsoft advises against
+  the flag that leaves that out.
+  <https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getlocaleinfoex>
+- The portal for settings does not describe `org.gnome.desktop.interface`. Its page says that a desktop can have
+  other keys, which are not documented. GPUI 0.3.0 reads the size of the text and of the pointer there.
+  <https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html>
+- `jiff` 1.1.1 keeps the zone of the system for five minutes (`tz/system/mod.rs`).
 
 ## Places of windows
 
