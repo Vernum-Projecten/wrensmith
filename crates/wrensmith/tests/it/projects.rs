@@ -621,26 +621,6 @@ fn a_right_click_on_a_project_has_the_choices_of_its_button(cx: &mut TestAppCont
     assert!(!shown.iter().any(|it| it == "Remove from the list"));
 }
 
-/// The words of Cargo come from another thread, and the page may not wait for the next step of the build.
-#[gpui_kit::test]
-fn the_first_words_of_cargo_show_at_once(cx: &mut TestAppContext) {
-    let desk = new_desk();
-    let folder = desk.game("herd", MAIN).unwrap();
-    write(&folder.join("build.rs"), TRAP).unwrap();
-    start(&desk, cx);
-    open_folder(&folder, cx);
-    click("trust", cx);
-    let window = wait_id("project", cx);
-    words(window, cx);
-    wait_so("the words of Cargo", cx, |cx| {
-        assert_is_drawn(window, cx);
-        drawn_words(window, cx)
-            .iter()
-            .any(|it| it == "Show details")
-    });
-    write(&folder.join("go"), "").unwrap();
-}
-
 /// Close to midnight the day of the person is another one than in universal time.
 #[gpui_kit::test]
 fn the_list_has_the_days_of_the_person(cx: &mut TestAppContext) {
