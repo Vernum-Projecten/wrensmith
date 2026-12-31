@@ -254,6 +254,8 @@ impl Updates {
     }
 
     /// Stops a download. The version stays on offer.
+    ///
+    /// The state changes at once. The folder for downloads stays open until the download hears it, a moment later.
     pub fn stop(&self) {
         let _stopped = self.0.begin(|state| match state {
             State::Downloading { offer, .. } => Some(State::Offered(Arc::clone(offer))),
