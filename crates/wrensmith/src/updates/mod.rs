@@ -62,7 +62,7 @@ pub(crate) struct Updating {
     system: SystemName,
     /// The app asks by itself.
     may_ask: bool,
-    /// The window with its dialog, while it is open.
+    /// The dialog and the window that holds it. Ask [`Updating::is_shown`] whether it is still open.
     shown: Option<(AnyWindowHandle, DialogId)>,
     /// Somebody saw the present state in the window.
     was_seen: bool,
@@ -158,7 +158,7 @@ pub(crate) fn open(cx: &mut App) {
 async fn ask_each_day(this: WeakEntity<Updating>, cx: &mut AsyncApp) {
     loop {
         cx.background_executor().timer(EVERY).await;
-        if this.update(cx, |this, _| this.ask_when_due()).is_err() {
+        if this.update(cx, |this, cx| this.ask_when_due(cx)).is_err() {
             return;
         }
     }
@@ -175,16 +175,18 @@ impl Updating {
         self.opening = Opening::Done;
         if let Some((updater, system)) = opened {
             self.state = updater.state();
+            self.was_seen = false;
             self.updater = Some(updater);
             self.system = system;
-            self.note_seen();
         }
         self.may_ask = preferences::current(cx).looks_for_updates();
         if is_waited_for {
+            // A failure that nobody saw keeps its place in the window that is open already.
             self.check(cx);
         } else {
-            self.ask_when_due();
+            self.ask_when_due(cx);
         }
+        self.note_seen(cx);
         cx.notify();
     }
 
@@ -193,8 +195,8 @@ impl Updating {
         let is_gone = matches!(state, State::Unknown) && self.state.offer().is_some();
         self.state = state;
         self.was_seen = false;
-        self.note_seen();
-        if is_gone && self.shown.is_some() {
+        self.note_seen(cx);
+        if is_gone && self.is_shown(cx) {
             self.check(cx);
         }
         cx.notify();
@@ -204,13 +206,19 @@ impl Updating {
         let may_ask = preferences::current(cx).looks_for_updates();
         if self.may_ask != may_ask {
             self.may_ask = may_ask;
-            self.ask_when_due();
+            self.ask_when_due(cx);
         }
     }
 
+    /// Says whether the dialog is open. It also goes with its window, and then nobody closes it.
+    fn is_shown(&self, cx: &App) -> bool {
+        self.shown
+            .is_some_and(|(window, _)| cx.windows().contains(&window))
+    }
+
     /// Notes that somebody sees the present state. The updater then no longer keeps a failure for the next start.
-    fn note_seen(&mut self) {
-        if self.shown.is_some() && !self.was_seen {
+    fn note_seen(&mut self, cx: &App) {
+        if self.is_shown(cx) && !self.was_seen {
             self.was_seen = true;
             self.act(|it| it.was_seen());
         }
@@ -230,9 +238,9 @@ impl Updating {
 
     /// Asks by itself, at most once a day and only when the person did not turn it off. It never changes a window
     /// that is open.
-    fn ask_when_due(&self) {
+    fn ask_when_due(&self, cx: &App) {
         let now = SystemTime::now();
-        let may_ask = self.may_ask && self.shown.is_none() && !self.has_untold_failure();
+        let may_ask = self.may_ask && !self.is_shown(cx) && !self.has_untold_failure();
         if let Some(updater) = self.updater.as_ref().filter(|_| may_ask)
             && updater.is_due(now)
         {

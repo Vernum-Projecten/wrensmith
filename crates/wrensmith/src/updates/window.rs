@@ -66,9 +66,9 @@ pub(super) fn show(cx: &mut App) {
     };
     let shown = window.update(cx, |_, window, cx| open_in(window, &updating, cx));
     if let Ok(dialog) = shown {
-        updating.update(cx, |updating, _| {
+        updating.update(cx, |updating, cx| {
             updating.shown = Some((window, dialog));
-            updating.note_seen();
+            updating.note_seen(cx);
         });
     }
 }

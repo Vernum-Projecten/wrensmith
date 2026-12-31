@@ -396,16 +396,65 @@ fn the_app_does_not_ask_while_the_window_is_open(cx: &mut TestAppContext) {
     wait_wanted(&updater, &["check by the app"], cx);
 }
 
+/// Nobody closes the dialog then, and it is gone.
+#[gpui_kit::test]
+fn a_window_that_closes_takes_the_dialog_with_it(cx: &mut TestAppContext) {
+    let mut updater = StandIn::new(State::Unknown);
+    updater.is_due = true;
+    let (_desk, updater) = begin(updater, cx);
+    wait_wanted(&updater, &["check by the app"], cx);
+    cx.update(|cx| cx.dispatch_action(&EditorSettings));
+    let settings = wait_id("text-size", cx);
+    cx.update_window(settings, |_, window, _| window.activate_window())
+        .unwrap();
+    check(cx);
+    wait_wanted(&updater, &["check"], cx);
+    assert_eq!(wait_id(WINDOW, cx), settings);
+    cx.update_window(settings, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    updater.is_seen.store(false, Ordering::Relaxed);
+    updater.becomes(&not_in_place());
+    wait_words("Update failed", cx);
+    assert!(!updater.is_seen.load(Ordering::Relaxed));
+    updater.becomes(&offered());
+    wait_words("Update to 0.3.0", cx);
+    cx.executor().advance_clock(Duration::from_hours(1));
+    wait_wanted(&updater, &["check by the app"], cx);
+}
+
+/// Returns what the start after a failed update knows, which is no offer.
+fn not_in_place() -> State {
+    State::Failed {
+        step: Step::PutInPlace,
+        problem: Arc::new(Problem::NotInPlace("0.3.0".parse().unwrap())),
+        offer: None,
+    }
+}
+
+/// The question comes before anything can answer it.
+#[gpui_kit::test]
+fn an_early_question_hides_no_failure(cx: &mut TestAppContext) {
+    let mut desk = new_desk();
+    let updater = Arc::new(StandIn::new(not_in_place()));
+    desk.updater = Some(updater.updater());
+    cx.executor().allow_parking();
+    cx.update(wrensmith::start);
+    let folders = desk.folders().unwrap();
+    cx.update(|cx| wrensmith::open_with(&folders, Ok(desk.outside()), cx));
+    while cx.windows().is_empty() {
+        cx.executor().tick();
+    }
+    cx.update(|cx| cx.dispatch_action(&CheckForUpdates));
+    wait_words("The update did not work", cx);
+    assert_eq!(updater.wanted(), NOTHING);
+    assert!(updater.is_seen.load(Ordering::Relaxed));
+}
+
 /// An answer about versions would hide it, and then it could go wrong again and again.
 #[gpui_kit::test]
 fn a_version_that_did_not_take_its_place_is_told_first(cx: &mut TestAppContext) {
-    let version = "0.3.0".parse().unwrap();
-    // The start after it knows no offer.
-    let mut updater = StandIn::new(State::Failed {
-        step: Step::PutInPlace,
-        problem: Arc::new(Problem::NotInPlace(version)),
-        offer: None,
-    });
+    let mut updater = StandIn::new(not_in_place());
     updater.is_due = true;
     let (_desk, updater) = begin(updater, cx);
     wait_words("Update failed", cx);
