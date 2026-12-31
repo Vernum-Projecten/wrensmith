@@ -155,7 +155,9 @@ fn keep_time(shared: &Shared) {
                     tell(Outcome::TimedOut);
                 }
             }
-            Task::Ping(number) => shared.outbox.put_always(Outgoing::Ping(number)),
+            Task::Ping(number) => {
+                shared.outbox.put_always(Outgoing::Ping(number));
+            }
             Task::Silent => shared.tell_pulse(),
             Task::Settled(questions) => shared.settle(&questions),
             Task::End => return,
