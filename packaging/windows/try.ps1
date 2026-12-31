@@ -180,11 +180,26 @@ function Invoke-Case {
     }
     # There is room for the download, and not for the unpacked app.
     'little' {
-      $file = [IO.File]::Create((Join-Path $Work "$env:USERNAME\full.bin"))
-      $file.SetLength([IO.DriveInfo]::new('C').AvailableFreeSpace - 52MB)
+      # Windows wants about 52 MB for it. Other programs on this computer give and take many MB in a second, so
+      # something takes what is over all the time.
+      $file = Join-Path $Work "$env:USERNAME\full.bin"
+      $taker = Start-ThreadJob -ArgumentList $file {
+        param($Name)
+        $all = [IO.File]::Create($Name)
+        try {
+          while ($true) {
+            $over = [IO.DriveInfo]::new('C').AvailableFreeSpace - 40MB
+            # It fails when somebody else was faster, and the next one takes the rest.
+            if ($over -gt 0) { try { $all.SetLength($all.Length + $over) } catch { } }
+            Start-Sleep -Milliseconds 20
+          }
+        } finally { $all.Close() }
+      }
+      while ([IO.DriveInfo]::new('C').AvailableFreeSpace -gt 41MB) { Start-Sleep -Milliseconds 50 }
       Check 'an update without room' DiskFull (Update-Itself (Msi $newest) again $newest)
-      $file.Close()
-      Remove-Item $file.Name
+      Stop-Job $taker
+      Remove-Job $taker -Force
+      Remove-Item $file
       Check-Version 'after it' $old
       Check-Removed (Msi $old)
       return

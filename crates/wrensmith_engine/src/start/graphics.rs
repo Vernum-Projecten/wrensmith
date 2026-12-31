@@ -16,6 +16,7 @@ use wgpu::hal::DeviceError;
 use wgpu::{Backend, ErrorFilter};
 use wrensmith_link::message::ReasonCode;
 
+use super::qualcomm;
 use crate::trouble::Trouble;
 
 /// Why nothing draws.
@@ -86,6 +87,7 @@ impl Graphics {
         }
         info!(
             name = card.name,
+            vendor = card.vendor,
             driver = card.driver,
             version = card.driver_info,
             backend = ?card.backend,
@@ -129,6 +131,11 @@ impl Graphics {
     pub(super) fn is_software(&self) -> bool {
         // Bevy does not hand on the type of this value.
         format!("{:?}", self.0.2.device_type) == "Cpu"
+    }
+
+    /// Whether Bevy loses things on this card.
+    pub(super) fn is_of_qualcomm(&self) -> bool {
+        qualcomm::is_the_maker(self.0.2.vendor)
     }
 
     pub(super) fn into_creation(self) -> RenderCreation {
@@ -374,7 +381,9 @@ pub(super) mod tests {
 
     use bevy::render::render_resource::{BufferDescriptor, BufferUsages, COPY_BUFFER_ALIGNMENT};
     use bevy::render::renderer::{RenderDevice, RenderQueue};
-    use bevy::render::settings::{Backends, RenderResources, WgpuFeatures, WgpuSettings};
+    use bevy::render::settings::{
+        Backends, RenderCreation, RenderResources, WgpuFeatures, WgpuSettings,
+    };
     use wgpu::hal::DeviceError;
     use wgpu::{Backend, MemoryBudgetThresholds, PollType};
     use wrensmith_link::message::ReasonCode;
@@ -458,6 +467,10 @@ pub(super) mod tests {
     pub(crate) fn open_card() -> (RenderDevice, RenderQueue) {
         let RenderResources(device, queue, ..) = open(&WgpuSettings::default()).0;
         (device, queue)
+    }
+
+    pub(crate) fn creation() -> RenderCreation {
+        open(&WgpuSettings::default()).into_creation()
     }
 
     /// Finds a card that wgpu gives up when so much of its memory is in use, in percent.
